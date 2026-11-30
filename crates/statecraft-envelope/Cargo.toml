@@ -33,7 +33,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 blake3 = "1.8.7"
 sha2 = "0.11.0"
-ed25519-dalek = "2.2.0"
+ed25519-dalek = "3.0.0"
 hex = "0.4.3"
 thiserror = "2.0.20"
 # Admission's closed evaluation mode (spec 037; action-gate spec 004).
