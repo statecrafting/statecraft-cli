@@ -1,7 +1,7 @@
 ---
 id: "074-the-pinned-toolchain-follows-stable"
 title: "The pinned toolchain follows stable, and the workspace is clean under it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-11-30"
 summary: >
@@ -88,6 +88,13 @@ more honest than a waiver.
 
 **2026-11-30: acceptance names no version.** It compares the compiler that
 runs with the pin file, so it stays true at the next move.
+
+**2026-11-30: ratification.** This pull request flips the spec from
+`draft` to `approved`. The flip takes effect only through the owner's
+approval of the `review-exception` environment on this pull request's run,
+which the gate enforces and which is the ratification of record.
+This entry records that mechanism; it is not itself evidence of the
+approval.
 
 ## Verification
 

@@ -18,7 +18,7 @@
     "id": "074-the-pinned-toolchain-follows-stable",
     "implementation": "pending",
     "sectionDigests": {
-      "074-the-pinned-toolchain-follows-stable-and-the-workspace-is-clean-under-it": "1d3d563d8a206a38d1593cd4398d0071bb85726f9edbffdfe2e120b42662b2ff",
+      "074-the-pinned-toolchain-follows-stable-and-the-workspace-is-clean-under-it": "7191dbf32d647863b02413e83155a88dfc640aa94fd7a998d4d8188688a39049",
       "1-purpose": "2f45149e2faa228082fc1fb9785c10a941d73cc3d0bf1ffbb209a1a36c9ea6b1",
       "2-territory": "aa7aaff8c594addb6e7f49bcf2bb5dc60bf34412ebc2f1aab49b3e97d69a30d2",
       "3-1-the-two-edits-change-no-behavior": "a00685fd8482e8e49ba985083daa6d67266a526b855112519c62546afd9b315d",
@@ -26,7 +26,7 @@
       "3-3-later-moves": "38efe7bb76b56c5a861c499c86b97f98ed95899212e0309748fabd8e30a77608",
       "3-behavior": "2323493d2b217aad9ba852e7c5d2723cc7d43c3c06b508ddc9c11075d13f59d9",
       "4-out-of-scope": "c8ec8f43666ecec94963d0b7273a706f7ff546fe696c23302a7350d3d312b71c",
-      "5-resolved-decisions": "7e2a225429757f1dbf28a732a086359aca758a0e09278c7b1c7250f236c3fcc0",
+      "5-resolved-decisions": "9c99628b99965a826b7e6ec9bb12bce5dd035c6484e22a59c88e7b15dfc58f92",
       "verification": "de232113417cab70c268a80585594421ff950814bbae14e1978c203e2e559ee8"
     },
     "sectionHeadings": [
@@ -42,10 +42,10 @@
       "Verification"
     ],
     "specPath": "specs/074-the-pinned-toolchain-follows-stable/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "The repository builds and checks with the exact toolchain rust-toolchain.toml names, 1.96.0 since the pin was written. The owner directed on 2026-11-29 that the Statecrafting family run the newest stable Rust. This spec covers the two source edits the newer clippy requires in crates/statecraft-cli, which change no behavior, and states the order: the edits land first and pass under both toolchains, then the pin moves in a change of its own, because the pin is an authority file. rust-version, the floor a consumer needs, does not move.\n",
     "title": "The pinned toolchain follows stable, and the workspace is clean under it"
   },
-  "shardHash": "60560a1ee515252c968b1ac79af3d4756eff71a04461658929a7f6c002c63a9e",
+  "shardHash": "67344af50f5ec1dcee1ce7228e1a2ad4b312a9a43e42a305edcee365aab4bc10",
   "specVersion": "1.11.0"
 }
