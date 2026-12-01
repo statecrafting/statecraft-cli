@@ -1,7 +1,7 @@
 ---
 id: "074-the-pinned-toolchain-follows-stable"
 title: "The pinned toolchain follows stable, and the workspace is clean under it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-11-30"
 summary: >
@@ -91,7 +91,7 @@ runs with the pin file, so it stays true at the next move.
 
 ## Verification
 
-Each line is one command.
+Ratified by the owner on 2026-11-30. Each line is one command.
 
 ```verify:cli
 sh -c 'test "$(rustc --version | cut -d" " -f2)" = "$(sed -n "s/^channel = \"\(.*\)\"$/\1/p" rust-toolchain.toml)"'
