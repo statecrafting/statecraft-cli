@@ -1,0 +1,57 @@
+{
+  "mapping": {
+    "amends": [
+      "008-harness-delivery",
+      "042-per-run-provider-configuration",
+      "004-execution-adapter"
+    ],
+    "dependsOn": [
+      "004-execution-adapter",
+      "008-harness-delivery",
+      "042-per-run-provider-configuration",
+      "015-managed-session-evidence"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-adapter-claude-code/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-adapter-claude-code/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "specId": "078-managed-session-write-grant",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "d2efbf619fa1524b01de5fbb040a58798cf7735d4e3403241c7f64553171d62f"
+}
