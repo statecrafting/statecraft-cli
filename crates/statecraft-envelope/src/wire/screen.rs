@@ -22,7 +22,7 @@ use super::manifest::Shape;
 /// at the pinned release, which wire-witness spec 003 section 3.2 names for
 /// the producer's own redaction, plus exact values the attempt registers.
 pub const DEFAULT_DETECTOR: &str =
-    "statecraft/secret-detector/v1:action-gate-core@0.3.0+registered";
+    "statecraft/secret-detector/v1:action-gate-core@0.3.1+registered";
 
 /// Why a scan could not complete.
 #[derive(Debug, Clone, PartialEq, Eq)]

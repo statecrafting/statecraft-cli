@@ -22,7 +22,7 @@
       }
     ],
     "id": "075-envelope-dependency-moves",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-the-gate-pin-and-the-closure",
@@ -80,6 +80,6 @@
     "summary": "Amends 037 section 3.4 and requirement R-3, and one resolved decision of 014. RUSTSEC-2026-0620 has no fixed curve25519-dalek 4.x release, so the envelope moves ed25519-dalek from 2.2.0 to 3.0.0. That removes sha2 0.10 from the envelope's own closure, which made the three-crate statement of 037 false under action-gate-core 0.3.0. action-gate-core 0.3.1 is the same source on sha2 0.11, the envelope's own sha2. The exact pin moves to 0.3.1, the three-crate closure holds again, the shipped secret detector's identity names 0.3.1, and the dated advisory ignore is removed.\n",
     "title": "The envelope moves to ed25519-dalek 3 and action-gate-core 0.3.1, and its closure is restated"
   },
-  "shardHash": "93178a4aed4cd639dde1b981ddb401714099d5b57221d4a038e8729b7aa9d2a2",
+  "shardHash": "e30d91cfce00facb8a0932c0908ab0cb0d97822df62ec28d71beed534b2c0f49",
   "specVersion": "1.11.0"
 }
