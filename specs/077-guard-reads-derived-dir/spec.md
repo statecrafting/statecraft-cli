@@ -2,7 +2,7 @@
 id: "077-guard-reads-derived-dir"
 title: "Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-01"
 summary: >
   Amends spec 044 section 3.3 and spec 002's setup profile. The
@@ -153,9 +153,37 @@ which the gate enforces and which is the ratification of record.
 This entry records that mechanism; it is not itself evidence of the
 approval.
 
+**2026-12-02: choices made in the implementation, which the text left
+open.** The derived directory is decided once, before the changed paths are
+listed, so an unsupported value is refused whatever the change holds. A
+`derived_dir` written any other way than section 3.2's form (single quotes,
+a dotted `layout.derived_dir` key, a line outside the `[layout]` table) is
+no such line and gives `.derived`. The value is judged before its trailing
+`/` is removed. A `.` segment or an empty segment is not refused: no path
+git prints begins with such a value, so nothing is generated under it. The
+refusal prints the value without interpreting it. Revision 30 is rebuilt in
+the tests from the guard captured byte for byte from main at 04df6e08,
+under `tests/support/profile-r30/`, and section 3.4 is tested by comparing
+the two guards' exit and whole report on one history. The fixture of spec
+044's guard test now declares `.statecraft/derived` at its merge base, the
+directory its cases already used.
+
+**2026-12-02: the survey section 4 asks for.** Two other rules of the
+profile hold the literal. `context_path_refusal`, written in
+`scripts/ai-review.sh` and in `setup.rs`, refuses a review context path
+under `.statecraft/state/` or `.statecraft/derived/` as a runtime or derived
+path; in a target that keeps its shards elsewhere it does not refuse a
+context path under them. The default of `review.exclude`, the prefixes the
+AI review does not read, is the derived directory `setup::plan` is given,
+and `flow.rs` gives it the constant `project::DERIVED`,
+`.statecraft/derived`, whatever the target's `spec-spine.toml` declares; a
+target that keeps its shards elsewhere excludes them only by setting
+`review.exclude`. No rendered workflow holds the literal. Neither rule is
+changed here.
+
 ## Verification
 
-Pending ratification and implementation. Each line is one command.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --test setup_workflows the_policy_guard
