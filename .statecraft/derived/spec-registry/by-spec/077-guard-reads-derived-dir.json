@@ -23,7 +23,7 @@
       }
     ],
     "id": "077-guard-reads-derived-dir",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-derived-directory",
@@ -83,6 +83,6 @@
     "summary": "Amends spec 044 section 3.3 and spec 002's setup profile. The policy-isolation guard classes a path as generated only under .statecraft/derived/, a literal. spec-spine lets a repository choose its derived directory in spec-spine.toml, and four repositories of the family keep it at .derived, so there a policy file, its owning spec and that spec's regenerated shards read as policy mixed with other paths and no split passes without a waiver. Revision 31 reads derived_dir from the merge base's spec-spine.toml and treats that directory as generated.\n",
     "title": "Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares"
   },
-  "shardHash": "e3f5bf3c8ce16e07d3685fa82a128f504bd2258c8cc41567cc0ff6d149961187",
+  "shardHash": "2bd36b6d645fc00b78609aea774d58f03ac5b3b4c7ba7d1852dd6f36eca75f5b",
   "specVersion": "1.11.0"
 }

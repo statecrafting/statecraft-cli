@@ -2,7 +2,7 @@
 id: "077-guard-reads-derived-dir"
 title: "Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-01"
 summary: >
   Amends spec 044 section 3.3 and spec 002's setup profile. The
