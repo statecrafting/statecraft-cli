@@ -60,14 +60,15 @@
       }
     ],
     "sectionDigests": {
-      "078-a-managed-run-s-session-is-granted-the-edits-and-commands-its-confinement-already-bounds": "a5b40be85b416165af60a56fd0198598b344630e23e2ecf248e43c3e09abaa63",
+      "078-a-managed-run-s-session-is-granted-the-edits-and-commands-its-confinement-already-bounds": "f98dce1d015cea8d2491987b016ed4f75e03e5857160ca43bcb0b180377210bb",
       "1-purpose": "b256ff770f22e6ace895222ec7b935ce0b192903b0ee83279a41fe42bef9acb4",
       "2-territory": "798134dee28855420a9770b06449b2f407dfebfd61079f44dd7a22c0f1fc13a9",
       "3-1-the-grant": "a5cd012474597e794cb3890ceca8a615e9f4ca6a73ca15f4e206789f4588f6fe",
       "3-2-where-the-grant-is-carried": "fba3c1eaaa11033b499e67ea0f02f80f6100e7c6addd92c326ed73ecf7386db2",
       "3-3-the-grant-is-observed-not-assumed": "65b27d8f9299379b77ad71fe2cf123cf4c5f576a8a40a8111d6affc4960a79c3",
       "3-4-the-refusal-label": "d30cdd43e28aec6e031bc85879ac886bf51038b7e80a510aa46161de704361e1",
-      "3-behavior": "817dd7a8006a1756c619ef8694dcd1515eab03f0196d2d4059fed025d55d97c4",
+      "3-5-the-amended-specs-acceptance": "b1b418ec93ee1d453856946e987d775e95fbdcf18c23f0209676ed25bed11327",
+      "3-behavior": "0fd7e04e57e6e0910b27b37365cad82f1b422f74efad5c8bd1c3c66b18222b80",
       "4-out-of-scope": "96949b5e640d6707cc704b8225d57b1f001bd6afeab8b2dbcdc2336eab4c6f6f",
       "5-resolved-decisions": "d1ba9aff3451e65f03b72c520ba07b1ddfbd7d6753841cac5e2374cd107e0e72",
       "verification": "2d7969c1896df4af6a6cae12c77c6af5e861ba3f0bcf19f7599dd2b88a7cb32a"
@@ -81,6 +82,7 @@
       "3.2 Where the grant is carried",
       "3.3 The grant is observed, not assumed",
       "3.4 The refusal label",
+      "3.5 The amended specs' acceptance",
       "4. Out of scope",
       "5. Resolved decisions",
       "Verification"
@@ -90,6 +92,6 @@
     "summary": "Amends spec 008 section 3.27 and spec 042 section 3.1. A managed run's settings carry the deny floor and no grant, because a grant is the user's setting; a confined attempt loads none of the user's settings. The two rules together leave a session that may read and may not write: on 2026-12-02 a run of spec 075 had all seven of its edits and commands refused and changed nothing. This spec has the run's settings carry a permission mode, bounded by the confinement and the deny floor, reports it in the posture, and stops labelling a default refusal as a deny rule.\n",
     "title": "A managed run's session is granted the edits and commands its confinement already bounds"
   },
-  "shardHash": "d137273dce2c5f7cccc002d2fd9f53132ac1066e412c592c7dfc0f78221aa65c",
+  "shardHash": "39d4b63fb7ba9da50e10c4cb3e22ef11c98958ff5cfabaff9bb4f12618487a13",
   "specVersion": "1.11.0"
 }

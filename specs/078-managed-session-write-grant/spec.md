@@ -119,6 +119,15 @@ the label is `permission-denial/<tool>`, which says a tool call was refused
 and attributes no mechanism. The count and the supervisor's decision are
 unchanged: any refusal still fails the attempt.
 
+### 3.5 The amended specs' acceptance
+
+No acceptance command of spec 004, 008, 015 or 042 is replaced, so this spec
+declares no `amends_verification`. Their blocks name test targets
+(`negative_cases`, `settings_transport`, `settings_modification` and the
+rest), and every one of them keeps running. Where 3.1 or 3.4 changes what a
+target asserts, the implementation changes that assertion in the same pull
+request, and the target must pass there.
+
 ## 4. Out of scope
 
 - The Codex adapter. Its sessions take their approval policy another way;
