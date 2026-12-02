@@ -50,8 +50,8 @@
       }
     ],
     "specId": "078-managed-session-write-grant",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d2efbf619fa1524b01de5fbb040a58798cf7735d4e3403241c7f64553171d62f"
+  "shardHash": "f313e7732d7a03c10073f31bb0373f75b49888b41cd47a02c48c586aa08622ed"
 }
