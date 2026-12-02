@@ -1,7 +1,7 @@
 ---
 id: "077-guard-reads-derived-dir"
 title: "Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-01"
 summary: >
@@ -145,6 +145,13 @@ and exit 2 is the guard's existing answer for what it cannot decide.
 **2026-12-01: built on revision 30.** Spec 076 is filed first and takes
 revision 30; this is 31 so the two do not compete for one number. If 076 is
 not ratified, this spec is amended to take 30 before it is.
+
+**2026-12-02: ratification.** This pull request flips the spec from
+`draft` to `approved`. The flip takes effect only through the owner's
+approval of the `review-exception` environment on this pull request's run,
+which the gate enforces and which is the ratification of record.
+This entry records that mechanism; it is not itself evidence of the
+approval.
 
 ## Verification
 
