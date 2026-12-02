@@ -146,8 +146,6 @@ frozen evaluator and the existing suites hold this, unchanged.
 
 ## 5. Resolved decisions
 
-Taken by the agent drafting this spec; the owner ratifies them by approving it.
-
 **2026-12-01: one spec for both moves.** The gate pin moves only because the
 signature crate does, and neither is green without the other: the signature
 move alone fails 037's closure test, and the advisory stays open without it.
