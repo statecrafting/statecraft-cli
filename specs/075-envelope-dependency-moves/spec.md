@@ -1,7 +1,7 @@
 ---
 id: "075-envelope-dependency-moves"
 title: "The envelope moves to ed25519-dalek 3 and action-gate-core 0.3.1, and its closure is restated"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-01"
 summary: >
@@ -160,6 +160,13 @@ by construction; its cost is that a policy is rewritten at each pin move.
 **2026-12-01: 037 keeps its verification.** Its commands still test what
 this spec requires of the gate, so this spec adds acceptance and replaces
 none.
+
+**2026-12-01: ratification.** This pull request flips the spec from
+`draft` to `approved`. The flip takes effect only through the owner's
+approval of the `review-exception` environment on this pull request's run,
+which the gate enforces and which is the ratification of record.
+This entry records that mechanism; it is not itself evidence of the
+approval.
 
 ## Verification
 
