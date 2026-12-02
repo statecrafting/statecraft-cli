@@ -31,8 +31,8 @@
       }
     ],
     "specId": "075-envelope-dependency-moves",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "e30d91cfce00facb8a0932c0908ab0cb0d97822df62ec28d71beed534b2c0f49"
+  "shardHash": "2b10cae71d550afbc8cf5e5cfc6371386b2e9b480656d6bdf15746810ff2ec0c"
 }

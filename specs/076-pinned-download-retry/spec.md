@@ -1,7 +1,7 @@
 ---
 id: "076-pinned-download-retry"
 title: "Setup profile revision 30: a pinned tool download retries a transient failure"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-01"
 summary: >
@@ -194,6 +194,13 @@ under `scripts/statecraft/` would be a new managed file that each job has to
 read at the base or, on adoption, from the candidate, as the gate is. A
 function with one definition in the profile and four rendered copies gives
 one text to review and adds no file and no read.
+
+**2026-12-01: ratification.** This pull request flips the spec from
+`draft` to `approved`. The flip takes effect only through the owner's
+approval of the `review-exception` environment on this pull request's run,
+which the gate enforces and which is the ratification of record.
+This entry records that mechanism; it is not itself evidence of the
+approval.
 
 ## Verification
 

@@ -1,0 +1,88 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile"
+    ],
+    "created": "2026-12-01",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile",
+      "072-self-pin-and-owning-spec",
+      "076-pinned-download-retry"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "077-guard-reads-derived-dir",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-derived-directory",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The generated class is every path under the derived directory, which is the derived_dir value of the [layout] table of spec-spine.toml at the merge base, and .statecraft/environment.json."
+      },
+      {
+        "anchor": "3-2-where-the-value-is-read",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The value is read from the merge base and never from the head; a merge base with no spec-spine.toml or no derived_dir line uses .derived, spec-spine's own default."
+      },
+      {
+        "anchor": "3-3-a-value-the-guard-refuses",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A derived_dir that is empty, absolute, contains a `..` segment or a character outside letters, digits, `.`, `_`, `-` and `/` makes the guard exit 2, naming the value."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "For a target whose derived_dir is .statecraft/derived the guard classes every path as revision 30 does; its exits and its merge-base comparison are spec 044's."
+      }
+    ],
+    "sectionDigests": {
+      "077-setup-profile-revision-31-the-policy-isolation-guard-reads-the-derived-directory-the-target-declares": "aaf255930b5674caa0219407928f3cb013b789d76e8d2fc220f567c18c98e42e",
+      "1-purpose": "45a9a3d21509e62a38b33019419655c41a332b4f148652f408e8e4446f2d71d4",
+      "2-territory": "c8b7f377ba59fa36072c8966414c7d9a2fdc5e9333fc6a50b086f6d4269f6113",
+      "3-1-the-derived-directory": "d531133a1d8eb448cc041d539dae1838342b1ecec5f2bc36d8deb4823d81eeac",
+      "3-2-where-the-value-is-read": "cfe4db5d88fdb2b0e7253c40453967081031d24b4e6b23a879ccd5e567f8492d",
+      "3-3-a-value-the-guard-refuses": "7cd485092c3530b2c2e5fcaf514957b6a37fb510549895a9707c100abd1eb49b",
+      "3-4-what-does-not-change": "4ce45ab54a9455b9fe3a8c13d60000934d35b0ef80740819862a5573668a443f",
+      "3-5-the-revision": "c7926eeee08f2fef322563040e4918f17ade4fc2e59632ec0ec92283a24f2723",
+      "3-behavior": "97d076eab1ca6e4dd75034c2a5578a4384f02cd86e0fcd061806edd8908815f3",
+      "4-out-of-scope": "467fc873d1f00e568f96fcef48b010c9fc681aa8b2a712346be248093edc1a2c",
+      "5-resolved-decisions": "1e782adaa08f2f86a9723820f455830b8f9ba1c81b27e57527e6b73347f404a9",
+      "verification": "80c518c522fdeea61f4d72a13be6119a9ae2449655d0787df750bd283f00fc6b"
+    },
+    "sectionHeadings": [
+      "077: Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The derived directory",
+      "3.2 Where the value is read",
+      "3.3 A value the guard refuses",
+      "3.4 What does not change",
+      "3.5 The revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/077-guard-reads-derived-dir/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 044 section 3.3 and spec 002's setup profile. The policy-isolation guard classes a path as generated only under .statecraft/derived/, a literal. spec-spine lets a repository choose its derived directory in spec-spine.toml, and four repositories of the family keep it at .derived, so there a policy file, its owning spec and that spec's regenerated shards read as policy mixed with other paths and no split passes without a waiver. Revision 31 reads derived_dir from the merge base's spec-spine.toml and treats that directory as generated.\n",
+    "title": "Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares"
+  },
+  "shardHash": "156d1e12803f1713c3ef95da6ca9ebf09c902d63b8ed536cefd1c0abbc4211c4",
+  "specVersion": "1.11.0"
+}

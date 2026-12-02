@@ -50,7 +50,7 @@
       }
     ],
     "sectionDigests": {
-      "075-the-envelope-moves-to-ed25519-dalek-3-and-action-gate-core-0-3-1": "8f560dd384fea501dc31ecf9cef851b649db083a1510ba92a395c6b1bb2c68a7",
+      "075-the-envelope-moves-to-ed25519-dalek-3-and-action-gate-core-0-3-1": "b5ebe2d6910a314dec7c3007e8725307b7a003d1434af9f0494b5612a84b050c",
       "1-purpose": "4df1de76673fad3eaf7cc865b9971bb53e6057f1627c24e91741c0a148d87415",
       "2-territory": "c8248ee88f4baa52c3e906851135bfb5d8bc272a1bf1412fd1935e6eec6f1ea0",
       "3-1-the-signature-crate": "713ef65971398ab15f743ae2956685d54fcda5f4cc3de938f7e30ca69d66f779",
@@ -59,7 +59,7 @@
       "3-4-what-does-not-change": "76a0569705b0e8e09fc2238475ea4c2f2b39c1bb5dbdc5958dca495686514757",
       "3-behavior": "8d545125fb655bf94dfd4f42faeee5ab6c14aa58209d353c23d5d718626350b7",
       "4-out-of-scope": "662538e77717715d79383e7a6e6d05da0eff25e7695e448a576deda6cee70e28",
-      "5-resolved-decisions": "c9cf8f4fb1f63f05bb9624ef0ff815b58bdf72f4fe753175a5161eb6b02668b1",
+      "5-resolved-decisions": "b92b9e8b973d7af57fc3866ec11a2ef59548401b08dd5c51102370ba1a0ac35c",
       "verification": "ad09308b540695b04a0c8db5d7bd9f8f34d7a8a59e3b356445ddb0b902f8b7e4"
     },
     "sectionHeadings": [
@@ -76,10 +76,10 @@
       "Verification"
     ],
     "specPath": "specs/075-envelope-dependency-moves/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends 037 section 3.4 and requirement R-3, and one resolved decision of 014. RUSTSEC-2026-0620 has no fixed curve25519-dalek 4.x release, so the envelope moves ed25519-dalek from 2.2.0 to 3.0.0. That removes sha2 0.10 from the envelope's own closure, which made the three-crate statement of 037 false under action-gate-core 0.3.0. action-gate-core 0.3.1 is the same source on sha2 0.11, the envelope's own sha2. The exact pin moves to 0.3.1, the three-crate closure holds again, the shipped secret detector's identity names 0.3.1, and the dated advisory ignore is removed.\n",
     "title": "The envelope moves to ed25519-dalek 3 and action-gate-core 0.3.1, and its closure is restated"
   },
-  "shardHash": "e30d91cfce00facb8a0932c0908ab0cb0d97822df62ec28d71beed534b2c0f49",
+  "shardHash": "2b10cae71d550afbc8cf5e5cfc6371386b2e9b480656d6bdf15746810ff2ec0c",
   "specVersion": "1.11.0"
 }
