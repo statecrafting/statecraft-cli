@@ -843,7 +843,7 @@ mod tests {
             .filter(|d| d["name"] == "action-gate-core")
             .collect();
         assert_eq!(pin.len(), 1, "one action-gate-core dependency");
-        assert_eq!(pin[0]["req"], "=0.3.0", "the pin is exact");
+        assert_eq!(pin[0]["req"], "=0.3.1", "the pin is exact");
         assert!(pin[0]["kind"].is_null(), "a normal dependency");
         assert_eq!(pin[0]["uses_default_features"], false);
         assert_eq!(pin[0]["features"], J::Array(vec![]));
@@ -866,7 +866,7 @@ mod tests {
             added,
             BTreeSet::from(
                 [
-                    "action-gate-core 0.3.0",
+                    "action-gate-core 0.3.1",
                     "action-gate-types 0.1.0",
                     "canonical-keysort-json 0.1.0"
                 ]

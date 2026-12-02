@@ -2,7 +2,7 @@
 id: "075-envelope-dependency-moves"
 title: "The envelope moves to ed25519-dalek 3 and action-gate-core 0.3.1, and its closure is restated"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-01"
 summary: >
   Amends 037 section 3.4 and requirement R-3, and one resolved decision of
