@@ -5964,7 +5964,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 29, "the registered profile is revision 29");
+    assert_eq!(p.revision, 30, "the registered profile is revision 30");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -8774,4 +8774,258 @@ fn revision_twenty_six_keeps_the_recorded_review_of_an_edited_pull_request() {
     assert_eq!(again.exit, 0, "{}", again.text);
     assert_eq!(again.output("result"), "no-findings", "{}", again.text);
     assert!(again.stub_file("claude-called").is_some(), "{}", again.text);
+}
+
+// ------------------------------------------------------------ revision 30
+
+/// A curl that answers from a plan: each line of `curl-plan` is one call,
+/// `http <code>` (the code on standard output, a body at `-o`, exit 0) or
+/// `exit <n>` (no answer, that exit). A call past the plan exits 99.
+const FETCH_CURL: &str = r#"#!/bin/sh
+here="$STUB_STATE"
+out=""; prev=""
+for a in "$@"; do
+  if [ "$prev" = "-o" ]; then out="$a"; fi
+  prev="$a"
+done
+echo "$*" >> "$here/curl-calls"
+n="$(wc -l < "$here/curl-calls" | tr -d ' ')"
+line="$(sed -n "${n}p" "$here/curl-plan")"
+case "$line" in
+  "http 200") printf 'pinned archive bytes\n' > "$out"; printf 200 ;;
+  http\ *) printf 'an error page\n' > "$out"; printf '%s' "${line#http }" ;;
+  exit\ *) printf 000; echo "curl: (${line#exit }) stub" >&2; exit "${line#exit }" ;;
+  *) echo "curl stub: call $n is past the plan" >&2; exit 99 ;;
+esac
+"#;
+
+const FETCH_SLEEP: &str = "#!/bin/sh\necho \"$1\" >> \"$STUB_STATE/sleeps\"\n";
+
+fn fetch_stub_bin() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        for (name, body) in [("curl", FETCH_CURL), ("sleep", FETCH_SLEEP)] {
+            statecraft_adapter::fixture::install_script(&dir.join(name), body, 0o755).unwrap();
+        }
+        dir
+    })
+}
+
+/// The function as a step's `run:` scalar holds it: the block's indentation
+/// removed.
+fn pinned_fetch_in_a_step() -> String {
+    setup::PINNED_FETCH
+        .lines()
+        .map(|l| l.strip_prefix("          ").expect("ten spaces"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What one `fetch` of a step did against a planned curl.
+struct Fetched {
+    exit: i32,
+    text: String,
+    calls: usize,
+    sleeps: Vec<String>,
+    left: bool,
+    continued: bool,
+}
+
+/// Run the rendered function as a downloading step runs it, `bash -e` with
+/// the step's `$dir`, against the plan, with the digest of the 200 body
+/// unless `digest` names another.
+fn fetch_against(plan: &[&str], digest: Option<&str>) -> Fetched {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    render(tmp.path());
+    let wf = workflow(tmp.path(), "statecraft-ci.yml");
+    let step = wf["jobs"]["workflow-lint"]["steps"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == "Install zizmor 1.31.1")
+        .expect("the zizmor install step")["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let function = pinned_fetch_in_a_step();
+    let at = step.find(&function).expect("the step holds the function");
+    // The step up to and including the function, then one planned download.
+    let good = {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(b"pinned archive bytes\n")
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    let run = format!(
+        "{}\nfetch tool.tgz https://example.invalid/tool.tgz {}\necho step-continues\n",
+        &step[..at + function.len()],
+        digest.unwrap_or(&good)
+    );
+    let path = format!(
+        "{}:{}",
+        fetch_stub_bin().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let plan = plan.join("\n") + "\n";
+    let ran = run_step(
+        tmp.path(),
+        &run,
+        &[],
+        &BTreeMap::new(),
+        &[("PATH", &path)],
+        |stubs| std::fs::write(stubs.join("curl-plan"), &plan).unwrap(),
+    );
+    let lines = |name: &str| -> Vec<String> {
+        ran.stub_file(name)
+            .map(|t| t.lines().map(str::to_string).collect())
+            .unwrap_or_default()
+    };
+    let calls = lines("curl-calls");
+    for call in &calls {
+        assert!(call.contains("--proto =https --tlsv1.2"), "{call}");
+        assert!(call.ends_with("https://example.invalid/tool.tgz"), "{call}");
+    }
+    Fetched {
+        exit: ran.exit,
+        calls: calls.len(),
+        sleeps: lines("sleeps"),
+        left: ran
+            .runner
+            .path()
+            .join("temp/statecraft-tools/tool.tgz")
+            .exists(),
+        continued: ran.text.contains("step-continues"),
+        text: ran.text,
+    }
+}
+
+/// Spec 076 section 3.5: a transient answer or transport failure is tried
+/// again, at most five times, and the digest is verified once.
+#[test]
+fn the_pinned_fetch_retries_a_transient_failure() {
+    let f = fetch_against(&["http 618", "http 618", "http 200"], None);
+    assert_eq!(f.exit, 0, "{}", f.text);
+    assert_eq!(f.calls, 3, "{}", f.text);
+    assert_eq!(f.sleeps, ["5", "10"], "{}", f.text);
+    assert_eq!(f.text.matches("tool.tgz: OK").count(), 1, "{}", f.text);
+    assert!(f.text.contains("HTTP 618 on attempt 1 of 5"), "{}", f.text);
+    assert!(f.left && f.continued, "{}", f.text);
+
+    for first in [
+        "http 503", "http 500", "http 429", "http 408", "exit 7", "exit 28", "exit 56",
+    ] {
+        let f = fetch_against(&[first, "http 200"], None);
+        assert_eq!((f.exit, f.calls), (0, 2), "{first}: {}", f.text);
+        assert_eq!(f.sleeps, ["5"], "{first}");
+    }
+
+    let f = fetch_against(&["http 618"; 6], None);
+    assert_ne!(f.exit, 0, "{}", f.text);
+    assert_eq!(f.calls, 5, "no sixth attempt: {}", f.text);
+    assert_eq!(f.sleeps, ["5", "10", "20", "40"], "{}", f.text);
+    assert!(
+        f.text.contains("failed on attempt 5 of 5 with HTTP 618"),
+        "{}",
+        f.text
+    );
+    assert!(!f.left && !f.continued, "{}", f.text);
+    assert!(!f.text.contains(": OK"), "{}", f.text);
+}
+
+/// Spec 076 sections 3.2 and 3.3: any other answer or exit fails at once,
+/// and a digest mismatch is never retried.
+#[test]
+fn the_pinned_fetch_fails_at_once_on_what_is_not_transient() {
+    for only in [
+        "http 404", "http 403", "http 401", "http 400", "http 301", "exit 3", "exit 1", "exit 60",
+        "exit 23",
+    ] {
+        let f = fetch_against(&[only, "http 200"], None);
+        assert_ne!(f.exit, 0, "{only}: {}", f.text);
+        assert_eq!(f.calls, 1, "{only}: {}", f.text);
+        assert!(f.sleeps.is_empty(), "{only}: {:?}", f.sleeps);
+        assert!(
+            f.text.contains("which is not retried"),
+            "{only}: {}",
+            f.text
+        );
+        assert!(!f.left && !f.continued, "{only}: {}", f.text);
+    }
+
+    let wrong = "0".repeat(64);
+    let f = fetch_against(&["http 200", "http 200"], Some(&wrong));
+    assert_ne!(f.exit, 0, "{}", f.text);
+    assert_eq!(f.calls, 1, "a mismatch is not retried: {}", f.text);
+    assert!(f.sleeps.is_empty(), "{:?}", f.sleeps);
+    assert!(f.text.contains("FAILED"), "{}", f.text);
+    assert!(!f.continued, "{}", f.text);
+}
+
+/// Spec 076 section 3.1: the one function is in each downloading step,
+/// identical, and no pinned archive is downloaded outside it.
+#[test]
+fn the_pinned_fetch_is_the_only_download_of_every_job() {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    render(tmp.path());
+    let text =
+        std::fs::read_to_string(tmp.path().join(".github/workflows/statecraft-ci.yml")).unwrap();
+    assert_eq!(text.matches(setup::PINNED_FETCH).count(), 4);
+    assert!(!text.contains("--retry"), "curl's own retry is gone");
+    let wf = workflow(tmp.path(), "statecraft-ci.yml");
+    let function = pinned_fetch_in_a_step();
+    assert_eq!(function.matches("$(curl ").count(), 1);
+    assert_eq!(function.matches("sha256sum -c -").count(), 1);
+    let mut downloads = 0;
+    for (job, calls) in [
+        ("supply-chain", 3),
+        ("workflow-lint", 1),
+        ("sg-scan", 1),
+        ("secret-scan", 1),
+    ] {
+        let steps: Vec<&str> = wf["jobs"][job]["steps"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(|s| s["run"].as_str())
+            .collect();
+        let holding: Vec<&&str> = steps.iter().filter(|s| s.contains(&function)).collect();
+        assert_eq!(holding.len(), 1, "{job}");
+        let rest = steps.join("\n").replacen(&function, "", 1);
+        assert!(!rest.contains("curl"), "{job}: a download outside fetch");
+        assert!(!rest.contains("fetch()"), "{job}: a second definition");
+        let made = rest
+            .lines()
+            .filter(|l| l.trim_start().starts_with("fetch "))
+            .inspect(|l| {
+                let words: Vec<&str> = l.split_whitespace().collect();
+                assert_eq!(words.len(), 4, "{job}: {l}");
+                assert!(words[2].starts_with("https://github.com/"), "{job}: {l}");
+                assert!(words[2].contains("/releases/download/"), "{job}: {l}");
+                assert_eq!(words[3].len(), 64, "{job}: {l}");
+            })
+            .count();
+        assert_eq!(made, calls, "{job}");
+        downloads += made;
+    }
+    assert_eq!(downloads, 6);
+    // No other job of the workflow downloads with curl.
+    for (name, job) in wf["jobs"].as_mapping().unwrap() {
+        let name = name.as_str().unwrap();
+        if matches!(
+            name,
+            "supply-chain" | "workflow-lint" | "sg-scan" | "secret-scan"
+        ) {
+            continue;
+        }
+        let Some(steps) = job["steps"].as_sequence() else {
+            continue;
+        };
+        for run in steps.iter().filter_map(|s| s["run"].as_str()) {
+            assert!(!run.contains("curl "), "{name}");
+        }
+    }
 }

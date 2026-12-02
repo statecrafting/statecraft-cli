@@ -166,6 +166,8 @@ fn render(body: &str, extras: bool) -> String {
             "ci.code.free_disk" => {
                 "      - name: Free runner disk\n        run: |\n          df -h /\n          sudo rm -rf /opt/ghc || true\n          df -h /\n"
             }
+            // Revision 30 (spec 076): the one download function.
+            "ci.fetch" => statecraft_home::setup::PINNED_FETCH,
             "default_branch" => "main",
             "profile.revision" => "22",
             "profile.identity" => "0123456789abcdef",
@@ -187,7 +189,7 @@ fn render(body: &str, extras: bool) -> String {
 
 /// Every `statecraft-ci.yml` the suites read: the registered profile's and
 /// each retained revision's, with the jobs its `ci-gate` needs.
-const CI_WORKFLOWS: [(&str, &str, &[&str]); 10] = [
+const CI_WORKFLOWS: [(&str, &str, &[&str]); 11] = [
     (
         "profiles/github-actions-rust/workflows/statecraft-ci.yml",
         include_str!("../profiles/github-actions-rust/workflows/statecraft-ci.yml"),
@@ -256,6 +258,21 @@ const CI_WORKFLOWS: [(&str, &str, &[&str]); 10] = [
             "governance",
             "preflight",
             "code",
+            "ai-review",
+            "review-exception",
+        ],
+    ),
+    (
+        "tests/support/profile-r29/statecraft-ci.yml",
+        include_str!("support/profile-r29/statecraft-ci.yml"),
+        &[
+            "governance",
+            "preflight",
+            "code",
+            "supply-chain",
+            "workflow-lint",
+            "sg-scan",
+            "secret-scan",
             "ai-review",
             "review-exception",
         ],

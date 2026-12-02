@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 29;
+pub const REVISION: u32 = 30;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -144,6 +144,46 @@ pub const OWNING_SPEC_SINCE: u32 = 28;
 /// that adds no dependency: its Cargo.toml and its sourceless Cargo.lock
 /// entry (spec 073).
 pub const NEW_CRATE_SINCE: u32 = 29;
+/// The revision whose pinned tool downloads retry a transient failure
+/// (spec 076).
+pub const PINNED_FETCH_SINCE: u32 = 30;
+/// The one function every pinned download of the managed workflow goes
+/// through (spec 076 section 3.1): `fetch <file> <url> <sha256>` into the
+/// step's `$dir`. Rendered into each downloading step at the indentation of
+/// a step's `run:` block, without a trailing newline.
+pub const PINNED_FETCH: &str = r#"          # Revision 30 (spec 076): at most five attempts; a transport failure and a
+          # 408, 429, 5xx or 6xx answer are retried, any other fails at once; the
+          # digest is verified once, after the attempt that succeeded.
+          fetch() {
+            n=1
+            while :; do
+              rc=0
+              code="$(curl --proto '=https' --tlsv1.2 -sSL --connect-timeout 30 --max-time 300 -o "$dir/$1" -w '%{http_code}' "$2")" || rc=$?
+              case "$rc:$code" in
+                0:2??) break ;;
+                0:408 | 0:429 | 0:5?? | 0:6??) why="HTTP $code" ;;
+                0:*)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 answered HTTP $code, which is not retried" >&2
+                  return 1 ;;
+                5:* | 6:* | 7:* | 18:* | 28:* | 35:* | 52:* | 55:* | 56:* | 92:*) why="curl exit $rc" ;;
+                *)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 failed with curl exit $rc, which is not retried" >&2
+                  return 1 ;;
+              esac
+              rm -f "$dir/$1"
+              if [ "$n" -ge 5 ]; then
+                echo "fetch: $2 failed on attempt 5 of 5 with $why" >&2
+                return 1
+              fi
+              pause=$((5 << (n - 1)))
+              echo "fetch: $2: $why on attempt $n of 5; retrying in ${pause}s" >&2
+              sleep "$pause"
+              n=$((n + 1))
+            done
+            echo "$3  $dir/$1" | sha256sum -c -
+          }"#;
 /// What `ci.code.free_disk` removes: preinstalled toolchains a Rust build
 /// never reads (spec 069 section 3.2). Fixed by the profile.
 pub const FREE_DISK_COMMAND: &str = "sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true";
@@ -507,6 +547,7 @@ pub fn remote_obligations() -> Vec<String> {
         "revision 27: the policy-isolation guard gives a Cargo.toml or Cargo.lock a fourth class, version-only, when both revisions hold it and it is unchanged once every workspace package's version is masked (Cargo.toml's [package] or [workspace.package] version and the version of an inline table that also names a path; Cargo.lock's version of a [[package]] without a source); like generated paths it is ignored, so a release bump beside its changelog and re-blessed fixtures is one pull request, while any dependency, source or lockfile-format change keeps the file policy (spec 071)".to_string(),
         "revision 28: the policy-isolation guard ignores spec-spine.toml as version-only when both revisions hold it, its only change is required_version, and the head pins the version its root Cargo.toml declares for the workspace (a repository that pins itself), and ignores a spec.md whose front matter names, quoted, a policy path the change also changes (the owning spec the coupling gate requires beside it); a consumer's pin move and every other path keep their class. The obligations no longer ask for branches up to date, and the gate's comments no longer assume merge commits (spec 072)".to_string(),
         "revision 29: the policy-isolation guard ignores, as new-crate, a Cargo.toml in a directory the merge base holds nothing in whose every table is one a crate needs (no workspace, patch, replace or profile table, no links key) and whose every dependency is a single line inheriting from the workspace or a path to a workspace crate, and a Cargo.lock whose header and every block with a source are unchanged after revision 27's mask, whose existing sourceless blocks differ at most in their dependency lists, and whose added blocks are sourceless and named by such a manifest; a new crate that adds no package lands in one pull request, and any registry or git package change keeps the file policy (spec 073)".to_string(),
+        "revision 30: every pinned tool download of the supply-chain, workflow-lint, sg-scan and secret-scan jobs goes through one rendered function that makes at most five attempts, pausing 5, 10, 20 and 40 seconds, retries a transport failure and an HTTP 408, 429, 5xx or 6xx answer, fails at once on any other answer such as 403 or 404, and verifies the pinned SHA-256 once after the attempt that succeeded, never retrying a mismatch; the tools, versions, digests and URLs are unchanged, and this changes no required remote check or branch-protection authority (spec 076)".to_string(),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -1850,6 +1891,9 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
             String::new()
         },
     );
+    // Revision 30 (spec 076): the one download function, in each step that
+    // downloads a pinned archive.
+    values.insert("ci.fetch", PINNED_FETCH.to_string());
     let (extra_jobs, extra_needs) = extra_job_text(&params.extra_required_jobs, post_merge);
     values.insert("ci.extra_jobs", extra_jobs);
     values.insert("ci.extra_needs", extra_needs);

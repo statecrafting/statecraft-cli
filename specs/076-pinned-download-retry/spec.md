@@ -202,6 +202,14 @@ which the gate enforces and which is the ratification of record.
 This entry records that mechanism; it is not itself evidence of the
 approval.
 
+**2026-12-01: choices made in the implementation, which the text left
+open.** The function is the constant `PINNED_FETCH` in `setup.rs`, rendered
+through the template parameter `ci.fetch`. A failure returns 1 whatever
+curl's own exit was, so a step reports one code for a download that did not
+succeed. An attempt whose curl exit is not 0 is judged by that exit alone.
+Revision 29 is rebuilt in the tests from the workflow template captured byte
+for byte from main at 511414b0, under `tests/support/profile-r29/`.
+
 ## Verification
 
 Pending ratification and implementation. Each line is one command.
