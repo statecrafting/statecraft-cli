@@ -2,7 +2,7 @@
 id: "074-the-pinned-toolchain-follows-stable"
 title: "The pinned toolchain follows stable, and the workspace is clean under it"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-11-30"
 summary: >
   The repository builds and checks with the exact toolchain
