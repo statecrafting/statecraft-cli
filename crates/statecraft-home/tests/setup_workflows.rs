@@ -5964,7 +5964,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 30, "the registered profile is revision 30");
+    assert_eq!(p.revision, 31, "the registered profile is revision 31");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -7337,6 +7337,15 @@ fn the_policy_guard_exits_by_its_three_classes() {
     // Cargo.lock and a source file: exit 1, each class's paths listed.
     let repo = guard_repo();
     let root = repo.path();
+    // Revision 31 (spec 077): the target declares where its shards are, as
+    // this repository does. The cases below are revision 22's, unchanged.
+    commit_files(
+        root,
+        &[(
+            "spec-spine.toml",
+            "[layout]\nderived_dir = \".statecraft/derived\"\n",
+        )],
+    );
     git(root, &["checkout", "--quiet", "-b", "mixed"]);
     commit_files(
         root,
@@ -7474,6 +7483,547 @@ fn the_policy_guard_exits_by_its_three_classes() {
     let bare = tempfile::tempdir().unwrap();
     let (code, out) = run_script(bare.path(), guard, &["main", "feature"]);
     assert_eq!(code, 2, "{out}");
+}
+
+// ------------------------------------------------- revision 31 (spec 077)
+
+/// A `spec-spine.toml` whose `[layout]` table holds `line`.
+fn layout_toml(line: &str) -> String {
+    format!("[meta]\nrequired_version = \"=0.26.0\"\n\n[layout]\nspecs_dir = \"specs\"\n{line}\n")
+}
+
+/// A spec whose front matter claims `deny.toml`, as the coupling gate
+/// requires beside a change to it.
+const DENY_SPEC: &str =
+    "---\nid: \"010-x\"\nestablishes:\n  - { kind: file, path: \"deny.toml\" }\n---\n\n# 010\n";
+
+/// Run the guard a retained revision shipped, from its captured template.
+fn run_retained_guard(root: &Path, revision: &str, args: &[&str]) -> (i32, String) {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/support")
+        .join(revision)
+        .join("guard-policy-files.sh");
+    let out = Command::new("/bin/sh")
+        .arg(script)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.code().unwrap_or(-1), text)
+}
+
+/// Spec 077 section 3.1: the generated class is every path under the derived
+/// directory the target declares. A policy file, its owning spec and that
+/// spec's regenerated shards under `.derived/` are one pull request.
+#[test]
+fn the_policy_guard_ignores_the_shards_of_a_target_that_declares_dot_derived() {
+    let guard = "guard-policy-files.sh";
+    let repo = guard_repo();
+    let root = repo.path();
+    commit_files(
+        root,
+        &[(
+            "spec-spine.toml",
+            &layout_toml("derived_dir = \".derived\""),
+        )],
+    );
+
+    // The shape section 1 reports: an advisory decision in deny.toml, the
+    // spec that owns it, and that spec's shards.
+    git(root, &["checkout", "--quiet", "-b", "advisory", "main"]);
+    commit_files(
+        root,
+        &[
+            (
+                "deny.toml",
+                "[advisories]\nignore = [\"RUSTSEC-0000-0000\"]\n",
+            ),
+            ("specs/010-x/spec.md", DENY_SPEC),
+            (".derived/spec-registry/by-spec/010-x.json", "{}\n"),
+            (".derived/codebase-index/by-spec/010-x.json", "{}\n"),
+            (".statecraft/environment.json", "{}\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "advisory"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("policy-isolation: 1 policy, 3 generated (ignored), 0 other, 0 version-only (ignored), 1 owning spec (ignored), 0 new crate (ignored)"),
+        "{out}"
+    );
+    // Revision 30 calls the same change mixed: the shards are other.
+    let (code, out) = run_retained_guard(root, "profile-r30", &["main", "advisory"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("other:\n  .derived/codebase-index/by-spec/010-x.json\n"),
+        "{out}"
+    );
+
+    // The directory this repository uses is not generated there.
+    git(root, &["checkout", "--quiet", "-b", "elsewhere", "main"]);
+    commit_files(
+        root,
+        &[
+            ("deny.toml", "[bans]\n"),
+            (".statecraft/derived/spec-registry/by-spec/x.json", "{}\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "elsewhere"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("1 policy, 0 generated (ignored), 1 other"),
+        "{out}"
+    );
+    assert!(
+        out.contains("other:\n  .statecraft/derived/spec-registry/by-spec/x.json\n"),
+        "{out}"
+    );
+
+    // The value is a literal prefix followed by a slash, never a pattern: a
+    // name the dot would match as a pattern, a longer name, the directory
+    // deeper in the tree and the bare name are all other.
+    git(root, &["checkout", "--quiet", "-b", "literal", "main"]);
+    commit_files(
+        root,
+        &[
+            ("deny.toml", "[bans]\n"),
+            ("xderived/a.json", "{}\n"),
+            (".derivedx/a.json", "{}\n"),
+            ("docs/.derived/a.json", "{}\n"),
+            (".derived.json", "{}\n"),
+            (".derived/a.json", "{}\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "literal"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("1 policy, 1 generated (ignored), 4 other"),
+        "{out}"
+    );
+
+    // The line's other spellings: no spaces, a trailing comment, an indented
+    // line, one trailing slash, a nested directory; and the first such line
+    // of the table wins.
+    for (n, (line, shard)) in [
+        ("derived_dir=\"out\"", "out/a.json"),
+        ("derived_dir = \"out\" # the shards", "out/a.json"),
+        ("  derived_dir  =  \"out\"  ", "out/a.json"),
+        ("derived_dir = \"out/\"", "out/a.json"),
+        (
+            "derived_dir = \"build/spec_spine-1/out\"",
+            "build/spec_spine-1/out/a.json",
+        ),
+        (
+            "derived_dir = \"out\"\nderived_dir = \"later\"",
+            "out/a.json",
+        ),
+        (
+            "# derived_dir = \"later\"\nderived_dir = \"out\"",
+            "out/a.json",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let repo = guard_repo();
+        let root = repo.path();
+        commit_files(root, &[("spec-spine.toml", &layout_toml(line))]);
+        let branch = format!("spelling-{n}");
+        git(root, &["checkout", "--quiet", "-b", &branch, "main"]);
+        commit_files(root, &[("deny.toml", "[bans]\n"), (shard, "{}\n")]);
+        let (code, out) = run_script(root, guard, &["main", &branch]);
+        assert_eq!(code, 0, "{line}: {out}");
+        assert!(
+            out.contains("1 policy, 1 generated (ignored), 0 other"),
+            "{line}: {out}"
+        );
+        git(root, &["checkout", "--quiet", "-b", "not", "main"]);
+        commit_files(root, &[("deny.toml", "[bans]\n"), ("later/a.json", "{}\n")]);
+        let (code, out) = run_script(root, guard, &["main", "not"]);
+        assert_eq!(code, 1, "{line}: {out}");
+    }
+}
+
+/// Spec 077 section 3.2: a merge base with no `spec-spine.toml`, no
+/// `[layout]` table or no `derived_dir` line of that table uses `.derived`.
+#[test]
+fn the_policy_guard_defaults_the_derived_directory_to_dot_derived() {
+    let guard = "guard-policy-files.sh";
+    for (what, toml) in [
+        ("no spec-spine.toml", None),
+        ("no [layout] table", Some(TOML.to_string())),
+        (
+            "no derived_dir line",
+            Some(layout_toml("state_dir = \".statecraft/state\"")),
+        ),
+        (
+            "the key in another table",
+            Some(format!(
+                "{TOML}\n[paths]\nderived_dir = \".statecraft/derived\"\n\n[layout]\nspecs_dir = \"specs\"\n"
+            )),
+        ),
+        (
+            "the key before any table",
+            Some(format!("derived_dir = \".statecraft/derived\"\n{TOML}")),
+        ),
+        (
+            "the line commented out",
+            Some(layout_toml("# derived_dir = \".statecraft/derived\"")),
+        ),
+        (
+            "a line that is not of the form",
+            Some(layout_toml("derived_dir = '.statecraft/derived'")),
+        ),
+    ] {
+        let repo = guard_repo();
+        let root = repo.path();
+        if let Some(toml) = &toml {
+            commit_files(root, &[("spec-spine.toml", toml)]);
+        }
+        git(root, &["checkout", "--quiet", "-b", "default", "main"]);
+        commit_files(
+            root,
+            &[
+                ("deny.toml", "[bans]\n"),
+                (".derived/spec-registry/by-spec/x.json", "{}\n"),
+            ],
+        );
+        let (code, out) = run_script(root, guard, &["main", "default"]);
+        assert_eq!(code, 0, "{what}: {out}");
+        assert!(
+            out.contains("1 policy, 1 generated (ignored), 0 other"),
+            "{what}: {out}"
+        );
+        git(root, &["checkout", "--quiet", "-b", "literal", "main"]);
+        commit_files(
+            root,
+            &[
+                ("deny.toml", "[bans]\n"),
+                (".statecraft/derived/spec-registry/by-spec/x.json", "{}\n"),
+            ],
+        );
+        let (code, out) = run_script(root, guard, &["main", "literal"]);
+        assert_eq!(code, 1, "{what}: {out}");
+        assert!(
+            out.contains("1 policy, 0 generated (ignored), 1 other"),
+            "{what}: {out}"
+        );
+    }
+}
+
+/// Spec 077 section 3.2: the value is the merge base's, never the head's,
+/// the base tip's or the work tree's. A change that moves the derived
+/// directory is judged with the old one and reads as mixed.
+#[test]
+fn the_policy_guard_reads_the_derived_directory_from_the_merge_base() {
+    let guard = "guard-policy-files.sh";
+    let repo = guard_repo();
+    let root = repo.path();
+    let declares = |dir: &str| layout_toml(&format!("derived_dir = \"{dir}\""));
+    commit_files(root, &[("spec-spine.toml", &declares(".derived"))]);
+
+    // The head declares the directory its own changes are under.
+    git(root, &["checkout", "--quiet", "-b", "widened", "main"]);
+    commit_files(
+        root,
+        &[
+            ("spec-spine.toml", &declares("src")),
+            ("src/lib.rs", "\n"),
+            ("src/deep/x.rs", "\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "widened"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("1 policy, 0 generated (ignored), 2 other"),
+        "{out}"
+    );
+    assert!(out.contains("policy:\n  spec-spine.toml\n"), "{out}");
+    assert!(
+        out.contains("other:\n  src/deep/x.rs\n  src/lib.rs\n"),
+        "{out}"
+    );
+
+    // The head moves the shards and says so: still the old directory.
+    git(root, &["checkout", "--quiet", "-b", "moved", "main"]);
+    commit_files(
+        root,
+        &[
+            ("spec-spine.toml", &declares(".statecraft/derived")),
+            (".statecraft/derived/spec-registry/by-spec/x.json", "{}\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "moved"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("other:\n  .statecraft/derived/spec-registry/by-spec/x.json\n"),
+        "{out}"
+    );
+
+    // The head removes spec-spine.toml: the merge base still holds it.
+    git(root, &["checkout", "--quiet", "-b", "removed", "main"]);
+    git(root, &["rm", "--quiet", "spec-spine.toml"]);
+    commit_files(root, &[(".derived/a.json", "{}\n"), ("out/a.json", "{}\n")]);
+    let (code, out) = run_script(root, guard, &["main", "removed"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("1 policy, 1 generated (ignored), 1 other"),
+        "{out}"
+    );
+
+    // An uncommitted spec-spine.toml in the work tree is never read.
+    git(root, &["checkout", "--quiet", "-b", "dirty", "main"]);
+    commit_files(root, &[("deny.toml", "[bans]\n"), ("out/a.json", "{}\n")]);
+    write(root, "spec-spine.toml", &declares("out"));
+    let (code, out) = run_script(root, guard, &["main", "dirty"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("other:\n  out/a.json\n"), "{out}");
+    git(root, &["checkout", "--quiet", "--", "spec-spine.toml"]);
+
+    // The base branch moves the directory after the fork: the merge base is
+    // the fork point, so a branch cut before the move keeps its answer.
+    git(root, &["checkout", "--quiet", "-b", "before", "main"]);
+    commit_files(
+        root,
+        &[("deny.toml", "[bans]\n"), (".derived/a.json", "{}\n")],
+    );
+    git(root, &["checkout", "--quiet", "main"]);
+    commit_files(root, &[("spec-spine.toml", &declares("out"))]);
+    let (code, out) = run_script(root, guard, &["main", "before"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("1 policy, 1 generated (ignored), 0 other"),
+        "{out}"
+    );
+    // And a branch cut after it is judged with the new one.
+    git(root, &["checkout", "--quiet", "-b", "after", "main"]);
+    commit_files(
+        root,
+        &[
+            ("deny.toml", "[bans]\n"),
+            ("out/a.json", "{}\n"),
+            (".derived/a.json", "{}\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "after"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("1 policy, 1 generated (ignored), 1 other"),
+        "{out}"
+    );
+    assert!(out.contains("other:\n  .derived/a.json\n"), "{out}");
+}
+
+/// Spec 077 section 3.3: a value that is empty, absolute, has a `..` segment
+/// or a character outside the set makes the guard exit 2 and name it,
+/// whatever the change holds.
+#[test]
+fn the_policy_guard_refuses_a_derived_directory_it_does_not_support() {
+    let guard = "guard-policy-files.sh";
+    for (value, why) in [
+        ("", "is empty"),
+        ("/", "is absolute"),
+        ("/var/derived", "is absolute"),
+        ("..", "has a '..' segment"),
+        ("../derived", "has a '..' segment"),
+        ("out/../src", "has a '..' segment"),
+        ("out/..", "has a '..' segment"),
+        ("out/../", "has a '..' segment"),
+        ("my derived", "has a character outside"),
+        ("out/*", "has a character outside"),
+        ("[a-z]*", "has a character outside"),
+        ("out\\\\derived", "has a character outside"),
+        ("$(id)", "has a character outside"),
+        ("d\u{e9}riv\u{e9}", "has a character outside"),
+        ("~/derived", "has a character outside"),
+    ] {
+        let repo = guard_repo();
+        let root = repo.path();
+        commit_files(
+            root,
+            &[(
+                "spec-spine.toml",
+                &layout_toml(&format!("derived_dir = \"{value}\"")),
+            )],
+        );
+        git(root, &["checkout", "--quiet", "-b", "feature", "main"]);
+        commit_files(root, &[("src/lib.rs", "\n")]);
+        let (code, out) = run_script(root, guard, &["main", "feature"]);
+        assert_eq!(code, 2, "{value:?}: {out}");
+        assert!(
+            out.contains(&format!("declares derived_dir \"{value}\", which {why}")),
+            "{value:?}: {out}"
+        );
+        assert!(out.contains("the guard cannot decide"), "{value:?}: {out}");
+        assert!(!out.contains("policy-isolation:"), "{value:?}: {out}");
+    }
+
+    // The head cannot bring the refusal on or lift it: the value is the
+    // merge base's.
+    let repo = guard_repo();
+    let root = repo.path();
+    git(root, &["checkout", "--quiet", "-b", "head-only", "main"]);
+    commit_files(
+        root,
+        &[("spec-spine.toml", &layout_toml("derived_dir = \"../x\""))],
+    );
+    let (code, out) = run_script(root, guard, &["main", "head-only"]);
+    assert_eq!(code, 0, "{out}");
+
+    // What the set admits is not refused: dots that are not a segment, an
+    // underscore, a hyphen, digits.
+    for value in ["..out", "out..", "a..b/c", "out_1/sub-2/.d", "./out"] {
+        let repo = guard_repo();
+        let root = repo.path();
+        commit_files(
+            root,
+            &[(
+                "spec-spine.toml",
+                &layout_toml(&format!("derived_dir = \"{value}\"")),
+            )],
+        );
+        git(root, &["checkout", "--quiet", "-b", "feature", "main"]);
+        commit_files(root, &[("src/lib.rs", "\n")]);
+        let (code, out) = run_script(root, guard, &["main", "feature"]);
+        assert_eq!(code, 0, "{value}: {out}");
+    }
+}
+
+/// Spec 077 section 3.4: for a target that declares `.statecraft/derived`
+/// the guard's exit and its whole report are revision 30's, on every shape
+/// of change the earlier revisions distinguish.
+#[test]
+fn the_policy_guard_answers_as_revision_thirty_where_dot_statecraft_derived_is_declared() {
+    let guard = "guard-policy-files.sh";
+    let repo = guard_repo();
+    let root = repo.path();
+    let declared = layout_toml("derived_dir = \".statecraft/derived\"");
+    let mut base: Vec<(&str, String)> = workspace_files("0.5.0", "1.0.200").into_iter().collect();
+    base.push(("spec-spine.toml", declared.clone()));
+    let commit = |root: &Path, all: &[(&str, String)]| {
+        let refs: Vec<(&str, &str)> = all.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        commit_files(root, &refs);
+    };
+    commit(root, &base);
+    let shard = ".statecraft/derived/spec-registry/by-spec/x.json";
+    let bump: Vec<(&str, String)> = workspace_files("0.6.0", "1.0.200").into_iter().collect();
+    // A branch, the files it commits, and the exit both guards give.
+    type Files = Vec<(&'static str, String)>;
+    let branches: Vec<(&str, Files, i32)> = vec![
+        (
+            "mixed",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("src/lib.rs", "\n".into()),
+            ],
+            1,
+        ),
+        (
+            "shards",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                (shard, "{}\n".into()),
+                (".statecraft/environment.json", "{}\n".into()),
+            ],
+            0,
+        ),
+        (
+            "owning",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("specs/010-x/spec.md", DENY_SPEC.into()),
+                (shard, "{}\n".into()),
+            ],
+            0,
+        ),
+        (
+            "dot-derived",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                (".derived/spec-registry/by-spec/x.json", "{}\n".into()),
+            ],
+            1,
+        ),
+        (
+            "near",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                (".statecraft/derivedx/a.json", "{}\n".into()),
+                ("xstatecraft/derived/a.json", "{}\n".into()),
+                (".statecraft/derived", "a file, not the directory\n".into()),
+            ],
+            1,
+        ),
+        (
+            "quoted",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                (".statecraft/derived/caf\u{e9}.json", "{}\n".into()),
+            ],
+            0,
+        ),
+        (
+            "bump",
+            {
+                let mut all = bump.clone();
+                all.push(("CHANGELOG.md", "0.6.0\n".into()));
+                all.push((shard, "{}\n".into()));
+                all
+            },
+            0,
+        ),
+        (
+            "crate",
+            vec![
+                ("crates/b/Cargo.toml", "[package]\nname = \"b\"\n".into()),
+                ("crates/b/src/lib.rs", "\n".into()),
+                (shard, "{}\n".into()),
+            ],
+            0,
+        ),
+        (
+            "layout",
+            vec![
+                ("spec-spine.toml", layout_toml("derived_dir = \".derived\"")),
+                (".derived/a.json", "{}\n".into()),
+                (shard, "{}\n".into()),
+            ],
+            1,
+        ),
+        ("feature", vec![("src/main.rs", "fn main() {}\n".into())], 0),
+    ];
+    for (branch, files, exit) in &branches {
+        git(root, &["checkout", "--quiet", "-b", branch, "main"]);
+        commit(root, files);
+        let now = run_script(root, guard, &["main", branch]);
+        let was = run_retained_guard(root, "profile-r30", &["main", branch]);
+        assert_eq!(now, was, "{branch}");
+        assert_eq!(now.0, *exit, "{branch}: {}", now.1);
+        assert!(now.1.contains("policy-isolation: "), "{branch}: {}", now.1);
+    }
+    // The refusals are revision 30's too.
+    let unknown = "0123456789abcdef0123456789abcdef01234567";
+    for args in [
+        &["main"][..],
+        &[unknown, "feature"],
+        &["main", unknown],
+        &["-p", "main"],
+    ] {
+        let now = run_script(root, guard, args);
+        let was = run_retained_guard(root, "profile-r30", args);
+        assert_eq!(now, was, "{args:?}");
+        assert_eq!(now.0, 2, "{args:?}: {}", now.1);
+    }
+    git(root, &["checkout", "--quiet", "--orphan", "orphan"]);
+    commit_files(root, &[("other.txt", "\n")]);
+    let now = run_script(root, guard, &["main", "orphan"]);
+    let was = run_retained_guard(root, "profile-r30", &["main", "orphan"]);
+    assert_eq!(now, was);
+    assert_eq!(now.0, 2, "{}", now.1);
 }
 
 /// Spec 044 section 3.4 and section 4: the pin check's refusals, each naming
