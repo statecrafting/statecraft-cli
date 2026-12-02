@@ -269,12 +269,43 @@ fn swap(body: &mut String, new: &str, old: &str) {
     *body = body.replacen(new, old, 1);
 }
 
+/// Revision 30 of the registered profile: revision 31 (spec 077) changed only
+/// the policy-isolation guard, so revision 30 is the registered profile with
+/// the guard captured byte for byte from main at 04df6e08.
+fn revision_thirty() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 31, "the registered profile is revision 31");
+    p.revision = 30;
+    *body(&mut p, "scripts/statecraft/guard-policy-files.sh") =
+        include_str!("support/profile-r30/guard-policy-files.sh").into();
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 077"), "{}", t.path);
+    }
+    p
+}
+
+/// Revision 29 of the registered profile: revision 30 (spec 076) changed only
+/// the workflow, so revision 29 is revision 30 with the workflow template
+/// captured byte for byte from main at 511414b0.
+fn revision_twenty_nine() -> Profile {
+    let mut p = revision_thirty();
+    assert_eq!(p.revision, 30);
+    p.revision = 29;
+    *body(&mut p, ".github/workflows/statecraft-ci.yml") =
+        include_str!("support/profile-r29/statecraft-ci.yml").into();
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 076"), "{}", t.path);
+        assert!(!t.body.contains("{{sc:ci.fetch}}"), "{}", t.path);
+    }
+    p
+}
+
 /// Revision 28 of the registered profile: revision 29 (spec 073) changed only
 /// the policy-isolation guard, so revision 28 is the registered profile with
 /// the guard captured byte for byte from main at ae5c60ae.
 fn revision_twenty_eight() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 29, "the registered profile is revision 29");
+    let mut p = revision_twenty_nine();
+    assert_eq!(p.revision, 29);
     p.revision = 28;
     *body(&mut p, "scripts/statecraft/guard-policy-files.sh") =
         include_str!("support/profile-r28/guard-policy-files.sh").into();
@@ -1902,8 +1933,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 29 change no installer byte.
-    assert_eq!(next.revision, 29);
+    // Revisions 16 through 31 change no installer byte.
+    assert_eq!(next.revision, 31);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -2733,7 +2764,7 @@ fn a_revision_twenty_eight_project_upgrades_to_revision_twenty_nine() {
     let dir = project();
     let root = dir.path();
     let old = revision_twenty_eight();
-    let next = Profile::registered();
+    let next = revision_twenty_nine();
     assert_eq!(next.revision, setup::NEW_CRATE_SINCE);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = Manifest::new(Pins {
@@ -2774,6 +2805,143 @@ fn a_revision_twenty_eight_project_upgrades_to_revision_twenty_nine() {
     assert_eq!(policy["revision"], 29);
     let obligations = setup::remote_obligations().join("\n");
     assert!(obligations.contains("revision 29: the policy-isolation guard"));
+    let again = plan_and_apply(root, &next, &mut manifest);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+#[test]
+fn a_revision_twenty_nine_project_upgrades_to_revision_thirty() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_twenty_nine();
+    let next = revision_thirty();
+    assert_eq!(next.revision, setup::PINNED_FETCH_SINCE);
+    assert_ne!(old.identity(), next.identity());
+    let mut manifest = Manifest::new(Pins {
+        product: "test".into(),
+        spec_spine: "unpinned".into(),
+        adapters: Default::default(),
+        producer: None,
+    });
+    assert!(plan_and_apply(root, &old, &mut manifest).whole());
+    let changed = ".github/workflows/statecraft-ci.yml";
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let was_workflow = read(changed);
+    assert!(was_workflow.contains("-fsSL --retry 3"));
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| t.path != changed && root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    let upgraded = plan_and_apply(root, &next, &mut manifest);
+    assert!(upgraded.whole(), "{:?}", upgraded.withheld);
+    let written: Vec<&str> = upgraded
+        .files
+        .iter()
+        .filter(|f| f.action.writes())
+        .map(|f| f.path.as_str())
+        .collect();
+    assert!(written.contains(&changed), "{written:?}");
+    // Spec 076 section 3.4: nothing but the workflow and what names the
+    // revision moves.
+    for (path, was) in &before {
+        let now = read(path);
+        assert_eq!(
+            now.replace("revision 30", "revision 29")
+                .replace(&next.identity(), &old.identity()),
+            *was,
+            "{path}"
+        );
+    }
+    let now_workflow = read(changed);
+    assert!(!now_workflow.contains("--retry 3"));
+    assert_eq!(now_workflow.matches(setup::PINNED_FETCH).count(), 4);
+    // Every pinned download of revision 29 is still made, from the same URL
+    // against the same digest.
+    let pinned = |text: &str| -> Vec<(String, String)> {
+        let mut found = Vec::new();
+        let words: Vec<&str> = text.split_whitespace().collect();
+        for (i, w) in words.iter().enumerate() {
+            if w.starts_with("https://github.com/") && w.contains("/releases/download/") {
+                let digest = words[i + 1..]
+                    .iter()
+                    .map(|d| d.trim_matches('"'))
+                    .find(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .expect("a digest follows each pinned URL");
+                found.push((w.to_string(), digest.to_string()));
+            }
+        }
+        found
+    };
+    let (was_pins, now_pins) = (pinned(&was_workflow), pinned(&now_workflow));
+    assert_eq!(was_pins.len(), 6, "{was_pins:?}");
+    assert_eq!(was_pins, now_pins);
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 30);
+    let obligations = setup::remote_obligations().join("\n");
+    assert!(obligations.contains("revision 30: every pinned tool download"));
+    let again = plan_and_apply(root, &next, &mut manifest);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+#[test]
+fn a_revision_thirty_project_upgrades_to_revision_thirty_one() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_thirty();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::DERIVED_DIR_SINCE);
+    assert_ne!(old.identity(), next.identity());
+    let mut manifest = Manifest::new(Pins {
+        product: "test".into(),
+        spec_spine: "unpinned".into(),
+        adapters: Default::default(),
+        producer: None,
+    });
+    assert!(plan_and_apply(root, &old, &mut manifest).whole());
+    let changed = "scripts/statecraft/guard-policy-files.sh";
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let was_guard = read(changed);
+    assert!(was_guard.contains("p ~ /^\\.statecraft\\/derived\\//"));
+    assert!(!was_guard.contains("derived_dir"));
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| t.path != changed && root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    let upgraded = plan_and_apply(root, &next, &mut manifest);
+    assert!(upgraded.whole(), "{:?}", upgraded.withheld);
+    let written: Vec<&str> = upgraded
+        .files
+        .iter()
+        .filter(|f| f.action.writes())
+        .map(|f| f.path.as_str())
+        .collect();
+    assert!(written.contains(&changed), "{written:?}");
+    // Spec 077 section 3.5: nothing but the guard and what names the
+    // revision moves.
+    for (path, was) in &before {
+        let now = read(path);
+        assert_eq!(
+            now.replace("revision 31", "revision 30")
+                .replace(&next.identity(), &old.identity()),
+            *was,
+            "{path}"
+        );
+    }
+    let now_guard = read(changed);
+    assert!(now_guard.contains("revision 31."));
+    assert!(now_guard.contains("git show \"$merge_base:spec-spine.toml\""));
+    // The literal is gone from what classes a path; the value is compared as
+    // a prefix and never used as a pattern.
+    assert!(!now_guard.contains("statecraft\\/derived"));
+    assert!(now_guard.contains("index(p, derived) == 1"));
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 31);
+    let obligations = setup::remote_obligations().join("\n");
+    assert!(obligations.contains("revision 31: the policy-isolation guard's generated class"));
     let again = plan_and_apply(root, &next, &mut manifest);
     assert!(again.files.iter().all(|f| !f.action.writes()));
 }

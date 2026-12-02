@@ -23,7 +23,7 @@
       }
     ],
     "id": "077-guard-reads-derived-dir",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-derived-directory",
@@ -51,7 +51,7 @@
       }
     ],
     "sectionDigests": {
-      "077-setup-profile-revision-31-the-policy-isolation-guard-reads-the-derived-directory-the-target-declares": "aaf255930b5674caa0219407928f3cb013b789d76e8d2fc220f567c18c98e42e",
+      "077-setup-profile-revision-31-the-policy-isolation-guard-reads-the-derived-directory-the-target-declares": "bbd8444e6ca12bb38aa4021b437beda5035f8db6ceed086a62e75d139c6e2e9e",
       "1-purpose": "45a9a3d21509e62a38b33019419655c41a332b4f148652f408e8e4446f2d71d4",
       "2-territory": "c8b7f377ba59fa36072c8966414c7d9a2fdc5e9333fc6a50b086f6d4269f6113",
       "3-1-the-derived-directory": "d531133a1d8eb448cc041d539dae1838342b1ecec5f2bc36d8deb4823d81eeac",
@@ -61,8 +61,8 @@
       "3-5-the-revision": "c7926eeee08f2fef322563040e4918f17ade4fc2e59632ec0ec92283a24f2723",
       "3-behavior": "97d076eab1ca6e4dd75034c2a5578a4384f02cd86e0fcd061806edd8908815f3",
       "4-out-of-scope": "467fc873d1f00e568f96fcef48b010c9fc681aa8b2a712346be248093edc1a2c",
-      "5-resolved-decisions": "1e782adaa08f2f86a9723820f455830b8f9ba1c81b27e57527e6b73347f404a9",
-      "verification": "80c518c522fdeea61f4d72a13be6119a9ae2449655d0787df750bd283f00fc6b"
+      "5-resolved-decisions": "ceb8bfe056a3d5f1bc1d5ef94f2a9fecd8ddaee4132f01bdec1c7913ecddd87b",
+      "verification": "ba8fea93a1e04a7e8afba8b708c00fbb27e1618b2bb760219b80ef276c196546"
     },
     "sectionHeadings": [
       "077: Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares",
@@ -79,10 +79,10 @@
       "Verification"
     ],
     "specPath": "specs/077-guard-reads-derived-dir/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 044 section 3.3 and spec 002's setup profile. The policy-isolation guard classes a path as generated only under .statecraft/derived/, a literal. spec-spine lets a repository choose its derived directory in spec-spine.toml, and four repositories of the family keep it at .derived, so there a policy file, its owning spec and that spec's regenerated shards read as policy mixed with other paths and no split passes without a waiver. Revision 31 reads derived_dir from the merge base's spec-spine.toml and treats that directory as generated.\n",
     "title": "Setup profile revision 31: the policy-isolation guard reads the derived directory the target declares"
   },
-  "shardHash": "156d1e12803f1713c3ef95da6ca9ebf09c902d63b8ed536cefd1c0abbc4211c4",
+  "shardHash": "91858e6df2e908852574c8c3022111ec31470dd7845323fcc299296319b8ca0c",
   "specVersion": "1.11.0"
 }

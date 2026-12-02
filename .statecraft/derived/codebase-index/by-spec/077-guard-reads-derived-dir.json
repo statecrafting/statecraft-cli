@@ -32,8 +32,8 @@
       }
     ],
     "specId": "077-guard-reads-derived-dir",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "156d1e12803f1713c3ef95da6ca9ebf09c902d63b8ed536cefd1c0abbc4211c4"
+  "shardHash": "91858e6df2e908852574c8c3022111ec31470dd7845323fcc299296319b8ca0c"
 }

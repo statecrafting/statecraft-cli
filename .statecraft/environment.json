@@ -227,6 +227,10 @@
     "enrollment": {
       "kind": "solo"
     },
+    "commands": [
+      "cargo",
+      "grep"
+    ],
     "setup": {
       "profile": "github-actions-rust",
       "revision": 29,
