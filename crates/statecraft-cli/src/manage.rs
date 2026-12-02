@@ -255,13 +255,13 @@ fn setup_request(args: &[String]) -> Option<Option<statecraft_home::flow::SetupR
                         return None;
                     }
                     request.plan = Some(v.to_string());
-                } else if let Some(v) = arg.strip_prefix("--setup-input=") {
+                } else {
+                    // The last recognized form: any other argument refuses.
+                    let v = arg.strip_prefix("--setup-input=")?;
                     if request.input.is_some() || v.is_empty() {
                         return None;
                     }
                     request.input = Some(input_path(v));
-                } else {
-                    return None;
                 }
             }
         }
