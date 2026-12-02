@@ -32,8 +32,8 @@
       }
     ],
     "specId": "079-guard-admits-a-ratified-move",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "b173d1d735cf117d1196c2d00d27c0f06c21a2cf2652254c726a3df7278117e9"
+  "shardHash": "bc471df6f52fbc7a5b6d922d92a247cd95b9eaf2fd0e985b5014a419ce05afde"
 }

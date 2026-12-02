@@ -1,7 +1,7 @@
 ---
 id: "079-guard-admits-a-ratified-move"
 title: "Setup profile revision 32: the policy-isolation guard admits the territory of a ratified spec that names the policy file"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-02"
 summary: >
@@ -153,9 +153,16 @@ that file.
 every path once a ratified move exists would let an unrelated change travel
 with a dependency decision, which is the case the guard is for.
 
+**2026-12-02: ratification.** This pull request flips the spec from
+`draft` to `approved`. The flip takes effect only through the owner's
+approval of the `review-exception` environment on this pull request's run,
+which the gate enforces and which is the ratification of record.
+This entry records that mechanism; it is not itself evidence of the
+approval.
+
 ## Verification
 
-Pending ratification and implementation. Each line is one command.
+Pending implementation. Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --test setup_workflows the_policy_guard
