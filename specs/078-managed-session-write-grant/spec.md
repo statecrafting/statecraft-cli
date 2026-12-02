@@ -1,7 +1,7 @@
 ---
 id: "078-managed-session-write-grant"
 title: "A managed run's session is granted the edits and commands its confinement already bounds"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-02"
 summary: >
@@ -162,9 +162,16 @@ capability a run can do without. A session under another mode either cannot
 write or runs under settings this product did not supply; neither is a
 result to accept.
 
+**2026-12-02: ratification.** This pull request flips the spec from
+`draft` to `approved`. The flip takes effect only through the owner's
+approval of the `review-exception` environment on this pull request's run,
+which the gate enforces and which is the ratification of record.
+This entry records that mechanism; it is not itself evidence of the
+approval.
+
 ## Verification
 
-Pending ratification and implementation. Each line is one command.
+Pending implementation. Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib a_managed_run_document_carries_the_grant
