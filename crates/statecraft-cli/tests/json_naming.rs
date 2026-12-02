@@ -248,10 +248,8 @@ fn item_of(line: &str) -> Option<(&'static str, String)> {
     }
     let (kind, rest) = if let Some(r) = t.strip_prefix("struct ") {
         ("struct", r)
-    } else if let Some(r) = t.strip_prefix("enum ") {
-        ("enum", r)
     } else {
-        return None;
+        ("enum", t.strip_prefix("enum ")?)
     };
     let name: String = rest
         .chars()

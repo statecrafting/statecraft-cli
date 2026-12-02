@@ -16,7 +16,7 @@
       }
     ],
     "id": "074-the-pinned-toolchain-follows-stable",
-    "implementation": "pending",
+    "implementation": "complete",
     "sectionDigests": {
       "074-the-pinned-toolchain-follows-stable-and-the-workspace-is-clean-under-it": "7191dbf32d647863b02413e83155a88dfc640aa94fd7a998d4d8188688a39049",
       "1-purpose": "2f45149e2faa228082fc1fb9785c10a941d73cc3d0bf1ffbb209a1a36c9ea6b1",
@@ -46,6 +46,6 @@
     "summary": "The repository builds and checks with the exact toolchain rust-toolchain.toml names, 1.96.0 since the pin was written. The owner directed on 2026-11-29 that the Statecrafting family run the newest stable Rust. This spec covers the two source edits the newer clippy requires in crates/statecraft-cli, which change no behavior, and states the order: the edits land first and pass under both toolchains, then the pin moves in a change of its own, because the pin is an authority file. rust-version, the floor a consumer needs, does not move.\n",
     "title": "The pinned toolchain follows stable, and the workspace is clean under it"
   },
-  "shardHash": "67344af50f5ec1dcee1ce7228e1a2ad4b312a9a43e42a305edcee365aab4bc10",
+  "shardHash": "e0402d09d5e9c1c113e8940caf0786c8e73072eb5193a0286b5e3405c2953342",
   "specVersion": "1.11.0"
 }
