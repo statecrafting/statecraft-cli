@@ -1,0 +1,88 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile"
+    ],
+    "created": "2026-12-02",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile",
+      "072-self-pin-and-owning-spec",
+      "077-guard-reads-derived-dir"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "079-guard-admits-a-ratified-move",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-ratified-move",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A path is of class territory when it lies in a unit that a ratified move names, and the guard ignores it as it ignores the owning spec."
+      },
+      {
+        "anchor": "3-2-what-is-read-and-from-where",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A ratified move is a spec.md that, at the merge base, has status approved, has an implementation other than complete, and names in its front matter, quoted, a policy path this change changes; nothing at the head can make one."
+      },
+      {
+        "anchor": "3-3-the-units",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The units are the directory and file paths of that front matter's extends and establishes entries at the merge base; a policy path is never of class territory."
+      },
+      {
+        "anchor": "3-4-the-report-and-what-does-not-change",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The report names each ratified move and the paths it admitted; with no ratified move the guard's answer for every change is revision 31's."
+      }
+    ],
+    "sectionDigests": {
+      "079-setup-profile-revision-32-the-policy-isolation-guard-admits-the-territory-of-a-ratified-spec-that-names-the-policy-file": "0f242545f0dbcf1594e0c021c89d0cafe60f72bf521e04fe21cdcb3d0abc096e",
+      "1-purpose": "a5be0472c37274bb1f38722a9ca6a9d02740c09b79fc6f4e3c60a3970d8f220b",
+      "2-territory": "d3005cd4cc23d0d6d15bf087534befed9c6217d62deb8792451844b1e4997045",
+      "3-1-the-ratified-move": "5757443038804488b73061db44ed11c8b9fe51168047fe6a8abe959bfbe1ee14",
+      "3-2-what-is-read-and-from-where": "c8297e13e354eca90b729ce5d0a30996c86f2f3b831c7d33c5e863d94275ae7e",
+      "3-3-the-units": "03a7f288f5ecf8fd95a8596d82254bb4bcbf4773dabb905edeb7af4da2512ee4",
+      "3-4-the-report-and-what-does-not-change": "4c76fc164d163cb2be0cebd68de8055c0709b13182ed0d3819638e16b9cace2a",
+      "3-5-the-revision": "a6cfb6d867b38b107bad412a86175660e139bad5ba63dfb3a732ceee0d66c08d",
+      "3-behavior": "832ca44d25b0518223c27e4e8054f796ac88a5d9aae3e1a0199bc03a49c8aecb",
+      "4-out-of-scope": "57b4834b0d93faffe87ecc44c4270bb8b4deec9ecd8ec528fbee5641d5985163",
+      "5-resolved-decisions": "ed79753ed962f7789802af6d35f15972cc7f11847ae06836c60135b9f6f31b3a",
+      "verification": "a710379baec41e92749fc2c44b76b875260ea12fe3e486582752e1808facf0b5"
+    },
+    "sectionHeadings": [
+      "079: Setup profile revision 32: the policy-isolation guard admits the territory of a ratified spec that names the policy file",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The ratified move",
+      "3.2 What is read, and from where",
+      "3.3 The units",
+      "3.4 The report, and what does not change",
+      "3.5 The revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/079-guard-admits-a-ratified-move/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 044 section 3.3 and spec 002's setup profile. A dependency move whose crate asserts the moved pin in a test, or carries the dependency's version in an identity, cannot be split: the policy files alone fail the build, the source alone fails the same test, and the guard refuses them together. Revision 32 adds one class: paths inside the territory of a spec that was approved and unimplemented at the merge base and that names the changed policy file. The owner's ratification of that spec is the review the guard exists to protect.\n",
+    "title": "Setup profile revision 32: the policy-isolation guard admits the territory of a ratified spec that names the policy file"
+  },
+  "shardHash": "b173d1d735cf117d1196c2d00d27c0f06c21a2cf2652254c726a3df7278117e9",
+  "specVersion": "1.11.0"
+}
