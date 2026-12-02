@@ -1,0 +1,85 @@
+{
+  "record": {
+    "amends": [
+      "037-closed-admission-gate",
+      "014-wire-evidence-admission"
+    ],
+    "created": "2026-12-01",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "014-wire-evidence-admission",
+      "037-closed-admission-gate"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
+    "id": "075-envelope-dependency-moves",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-the-gate-pin-and-the-closure",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The envelope depends on action-gate-core exactly 0.3.1 with no default features, the three crates it adds to the envelope's normal closure are action-gate-core 0.3.1, action-gate-types 0.1.0 and canonical-keysort-json 0.1.0, and that closure stays pure and Apache-2.0 compatible."
+      },
+      {
+        "anchor": "3-1-the-signature-crate",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The envelope depends on ed25519-dalek 3, and no curve25519-dalek below 5.1.0 is in the workspace's resolved graph; deny.toml carries no ignore for RUSTSEC-2026-0620."
+      },
+      {
+        "anchor": "3-3-the-detector-identity",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The shipped secret detector's identity is statecraft/secret-detector/v1:action-gate-core@0.3.1+registered."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Admission decisions, refusal codes, their order, the serialized Admission, the policy-eval claim, signatures and the golden vectors are unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "075-the-envelope-moves-to-ed25519-dalek-3-and-action-gate-core-0-3-1": "734b529aef17ffe4ef784a7c714174f26a382dcf119a159b0fab4a11f9723fe3",
+      "1-purpose": "4df1de76673fad3eaf7cc865b9971bb53e6057f1627c24e91741c0a148d87415",
+      "2-territory": "c8248ee88f4baa52c3e906851135bfb5d8bc272a1bf1412fd1935e6eec6f1ea0",
+      "3-1-the-signature-crate": "713ef65971398ab15f743ae2956685d54fcda5f4cc3de938f7e30ca69d66f779",
+      "3-2-the-gate-pin-and-the-closure": "ee9e92812a4fbb29881b460bd12df77ef33e8b797c6ab1bfc2f1977918e49fe8",
+      "3-3-the-detector-identity": "236feb67d5b25a082d23bc61b7f3c9c5745a3437188a0ac30697e407cb0a1945",
+      "3-4-what-does-not-change": "76a0569705b0e8e09fc2238475ea4c2f2b39c1bb5dbdc5958dca495686514757",
+      "3-behavior": "8d545125fb655bf94dfd4f42faeee5ab6c14aa58209d353c23d5d718626350b7",
+      "4-out-of-scope": "662538e77717715d79383e7a6e6d05da0eff25e7695e448a576deda6cee70e28",
+      "5-resolved-decisions": "b6b51c39bad381d915584a526b609783ecf439b13e30340f5263c4d7b9a3fdfa",
+      "verification": "ad09308b540695b04a0c8db5d7bd9f8f34d7a8a59e3b356445ddb0b902f8b7e4"
+    },
+    "sectionHeadings": [
+      "075: The envelope moves to ed25519-dalek 3 and action-gate-core 0.3.1",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The signature crate",
+      "3.2 The gate pin and the closure",
+      "3.3 The detector identity",
+      "3.4 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/075-envelope-dependency-moves/spec.md",
+    "status": "draft",
+    "summary": "Amends 037 section 3.4 and requirement R-3, and one resolved decision of 014. RUSTSEC-2026-0620 has no fixed curve25519-dalek 4.x release, so the envelope moves ed25519-dalek from 2.2.0 to 3.0.0. That removes sha2 0.10 from the envelope's own closure, which made the three-crate statement of 037 false under action-gate-core 0.3.0. action-gate-core 0.3.1 is the same source on sha2 0.11, the envelope's own sha2. The exact pin moves to 0.3.1, the three-crate closure holds again, the shipped secret detector's identity names 0.3.1, and the dated advisory ignore is removed.\n",
+    "title": "The envelope moves to ed25519-dalek 3 and action-gate-core 0.3.1, and its closure is restated"
+  },
+  "shardHash": "8b559d53d7a19e678efc35490c984ddb683152b54ef1075bc50174b88db2c136",
+  "specVersion": "1.11.0"
+}
