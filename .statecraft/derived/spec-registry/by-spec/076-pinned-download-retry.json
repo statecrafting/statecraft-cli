@@ -49,7 +49,7 @@
       }
     ],
     "sectionDigests": {
-      "076-setup-profile-revision-30-a-pinned-tool-download-retries-a-transient-failure": "05b9219f59efb288c8510b221dafcba1c01f7d263d26cbe5f43eda7fa5cd9521",
+      "076-setup-profile-revision-30-a-pinned-tool-download-retries-a-transient-failure": "6b5edaeee6d9e32b32a4ba1b2ce88079e46b1446e4074e4d44c6fdf622d738c0",
       "1-purpose": "235f6a7d96b4c2ea8daabccb714ada60af2d9e990830747d00fa10665f8b0e37",
       "2-territory": "43252c094890bcd85dc1216085e63ebd269ea21d4e01e7962ebfe186bf1b9fc5",
       "3-1-one-function-for-every-pinned-download": "a36c341e1bd7fd2db0e3e8c8398d2aa4e7a3538fdb216d1fe0530efbb06a085a",
@@ -59,7 +59,7 @@
       "3-5-observable-cases": "2364b6698177543c4dfed4cc4a7b27b3d6605b94ebf5f64f98d811de9fbac56a",
       "3-behavior": "a019ed66f846cf5e644a7a006538774b46cfe5c1de2fd9525c95a39a67642802",
       "4-out-of-scope": "508540f410d714de7b3fb6e911f26be3e4fa9446f18350d73dd1be3de787c6bf",
-      "5-resolved-decisions": "e0d183d5ba524b8c99d56406267b8bbc418034b6119853f8e4cb89f896f7faf9",
+      "5-resolved-decisions": "e63c1a6bcba1cde28c15663b29011cca8939606d9fe0a9a582ccee1c1ea9765d",
       "verification": "80ef5312e4153b628c5bd713c8b86afae914735352c51a709c17c172be8a69fd"
     },
     "sectionHeadings": [
@@ -81,6 +81,6 @@
     "summary": "Amends spec 044's supply-chain jobs and spec 002's setup profile. The four jobs of revision 22 download six pinned release archives with curl, and curl's own retry covers only 408, 429, 500, 502, 503 and 504. The release host has answered HTTP 618, which is none of those, so the job failed in under a second and a re-run cleared it. Revision 30 gives every pinned download one shared function: at most five attempts with a growing pause, retried on a transport failure and on a 408, 429, 5xx or 6xx answer, never on any other 4xx, and followed by the same SHA-256 verification as today, which is run once and never retried.\n",
     "title": "Setup profile revision 30: a pinned tool download retries a transient failure"
   },
-  "shardHash": "04727462b9d0993c23d8e66d0bc4f0e2330f0b7be3bc29af7c712746df481d76",
+  "shardHash": "ae0a61011e00942d9516d42b2f65b64c9048e5a901f33f53d2a4fdb6373a6941",
   "specVersion": "1.11.0"
 }
