@@ -19,7 +19,7 @@ amends:
   - "042-per-run-provider-configuration"
   - "004-execution-adapter"
 extends:
-  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: corrective }
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: corrective }
 depends_on:
   - "004-execution-adapter"
