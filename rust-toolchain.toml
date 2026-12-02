@@ -4,5 +4,5 @@
 # `rust-version` in Cargo.toml is the separate, lower floor a consumer needs;
 # this pin is not that floor and must never be read as one.
 [toolchain]
-channel = "1.96.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
