@@ -41,6 +41,43 @@ pub fn context_refused(detail: &str) -> Response {
     )
 }
 
+/// Spec 080 section 3.1: a choice the work order's rules refuse. Refused
+/// before the intent, so no attempt was appended and nothing was launched.
+pub fn work_order_refused(refusal: &statecraft_run::work_order::Refusal) -> Response {
+    Answer::new(
+        serde_json::json!({
+            "outcome": "refused",
+            "reason": refusal.reason(),
+            "member": refusal.member,
+            "detail": refusal.to_string(),
+        }),
+        Exit::Refused,
+        format!("statecraft: work order refused: {refusal}"),
+    )
+    .with_kind(crate::render::ErrorKind::Refused)
+}
+
+/// Spec 080 section 3.2: `ask` needs the adapter to declare which of its
+/// tools write or execute, and no ratified adapter declares that list, so
+/// the mode is refused at dispatch with spec 047's reason. Nothing was
+/// appended or launched.
+pub fn ask_mode_undeclared(adapter: &str) -> Response {
+    let detail = format!(
+        "the adapter `{adapter}` does not declare which of its tools write or execute, so the          mode `ask` cannot say which calls are questions"
+    );
+    Answer::new(
+        serde_json::json!({
+            "outcome": "refused",
+            "reason": statecraft_adapter::capabilities::REASON,
+            "member": "mode",
+            "detail": detail,
+        }),
+        Exit::Refused,
+        format!("statecraft: work order refused: {detail}"),
+    )
+    .with_kind(crate::render::ErrorKind::Refused)
+}
+
 /// The confinement could not be established: nothing was launched.
 pub fn boundary_refused(detail: &str) -> Response {
     Answer::new(
@@ -122,6 +159,38 @@ pub fn launch_attempt(
     if let Err(refusal) = statecraft_run::halt::admit(&chain) {
         return slice::halt_refused_answer(&refusal);
     }
+    // Spec 080 section 3.1: the work order is resolved under the lock, from
+    // what `run` was told and from what the run's earlier attempts record,
+    // before anything is prepared; a refusal appends nothing. It is written
+    // with the intent below. The trial is not a unit of work and has none.
+    let work_order = match &plan.choices {
+        None => None,
+        Some(choices) => {
+            let ratified: Vec<String> = adapters::declarations()
+                .into_iter()
+                .map(|d| d.name)
+                .collect();
+            match statecraft_run::work_order::for_attempt(
+                &chain,
+                run_id,
+                choices,
+                &ratified,
+                &statecraft_home::home::host_name(),
+            ) {
+                Ok(order) => Some(order),
+                Err(refusal) => return work_order_refused(&refusal),
+            }
+        }
+    };
+    if let Some(order) = &work_order
+        && order.mode == statecraft_run::work_order::Mode::Ask
+    {
+        return ask_mode_undeclared(&order.adapter);
+    }
+    // Section 3.7: the budget replaces the plan's fixed deadline.
+    let deadline_seconds = work_order
+        .as_ref()
+        .map_or(plan.deadline_seconds, |order| order.budget_seconds);
     // Spec 002 section 3.37: the attempt's launch records and its exchange
     // directory, in the product home and keyed as the chain just opened.
     let places = statecraft_home::launch::Places::of(home, root);
@@ -320,6 +389,7 @@ pub fn launch_attempt(
             context_manifest: context.as_ref().map(|c| &c.manifest),
             context_policy: context.as_ref().map(|c| &c.policy),
             documentation_task: None,
+            work_order: work_order.as_ref(),
         },
         Some(&mut admission),
     ) {
@@ -851,7 +921,7 @@ pub fn launch_attempt(
         base_commit: session.workspace.base_commit.clone(),
         prompt: plan.prompt.clone(),
         capabilities: requested.clone(),
-        deadline_seconds: plan.deadline_seconds,
+        deadline_seconds,
         attempt: statecraft_adapter::protocol::AttemptIdentity {
             run_id: run_id.clone(),
             number: session.attempt,
@@ -894,6 +964,7 @@ pub fn launch_attempt(
         &run_id,
         session.attempt,
     );
+    let supervision_began = std::time::Instant::now();
     let supervised = match (watch.as_mut(), &sentinel) {
         // Spec 002 section 3.33 rule 34: the trial keeps a timeline beside
         // the attempt's own watch, which it forwards to unchanged.
@@ -950,6 +1021,7 @@ pub fn launch_attempt(
             }),
         ),
     };
+    let supervision_took = supervision_began.elapsed();
     let halted = poller.finish();
     let watched = watch.map(|w| w.watched()).unwrap_or_default();
     // ... and again once the process has ended, before anything is appended.
@@ -1206,6 +1278,16 @@ pub fn launch_attempt(
     });
     if let Some(evidence) = halted.evidence() {
         detail["halt"] = evidence;
+    }
+    // Spec 080 section 3.7: the record states the budget, the time used and
+    // the time spent waiting on questions. Nothing is asked yet, so nothing
+    // was waited for.
+    if let Some(order) = &work_order {
+        detail["budget"] = serde_json::json!({
+            "seconds": order.budget_seconds,
+            "usedSeconds": supervision_took.as_secs(),
+            "waitingSeconds": 0,
+        });
     }
     crate::attempt::conclude(
         clock,

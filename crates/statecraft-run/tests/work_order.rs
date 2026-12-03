@@ -1,0 +1,438 @@
+//! Spec 080 section 3.1 and R-1: the intent records the work order before the
+//! attempt's first effect, no later record rewrites it, a retry copies it and
+//! only adds to its review list, and a choice outside the rules is refused
+//! naming the member.
+//!
+//! Every test folds a chain re-opened from disk, so what it asserts is what
+//! the record holds.
+
+use statecraft_environment::time::FixedClock;
+use statecraft_run::attempt::Outcome;
+use statecraft_run::record::{Chain, Kind};
+use statecraft_run::refusal::Accounting;
+use statecraft_run::session::{self, INTENT_SUBJECT, IntentDetail};
+use statecraft_run::work_order::{
+    self, ACCEPTANCE, Choices, DEFAULT_BUDGET_SECONDS, DEFAULT_QUESTION_EXPIRY_SECONDS,
+    MAX_BUDGET_SECONDS, MAX_QUESTION_EXPIRY_SECONDS, Mode, NOT_RECORDED, REFUSED, WorkOrder,
+};
+use std::path::Path;
+
+const RUN: &str = "080-work-order";
+const HOST: &str = "host-one";
+
+fn ratified() -> Vec<String> {
+    vec!["claude-code".to_string()]
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+struct Fixture {
+    home: tempfile::TempDir,
+    target: tempfile::TempDir,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let target = tempfile::tempdir().unwrap();
+        git(target.path(), &["init", "--quiet"]);
+        git(target.path(), &["config", "user.email", "t@example.com"]);
+        git(target.path(), &["config", "user.name", "t"]);
+        std::fs::write(target.path().join("a.txt"), b"a").unwrap();
+        git(target.path(), &["add", "."]);
+        git(target.path(), &["commit", "--quiet", "-m", "one"]);
+        Self {
+            home: tempfile::tempdir().unwrap(),
+            target,
+        }
+    }
+
+    fn open(&self) -> Chain {
+        Chain::open(self.home.path(), self.target.path()).unwrap().0
+    }
+
+    /// One attempt under `order`, begun and concluded `failed`, so the next
+    /// is a retry.
+    fn attempt(&self, order: &WorkOrder, at: i64) -> u32 {
+        let mut chain = self.open();
+        let session = session::begin_with(
+            &mut chain,
+            self.target.path(),
+            RUN,
+            "HEAD",
+            &FixedClock(at),
+            &IntentDetail {
+                work_order: Some(order),
+                ..IntentDetail::default()
+            },
+        )
+        .unwrap();
+        session::conclude(
+            &mut chain,
+            self.target.path(),
+            &session,
+            Outcome::Failed,
+            &Accounting::default(),
+            serde_json::json!({}),
+            &FixedClock(at + 1),
+        )
+        .unwrap();
+        session.attempt
+    }
+}
+
+#[test]
+fn the_defaults_are_the_tables() {
+    let order = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    assert_eq!(order.adapter, "claude-code");
+    assert_eq!(order.mode, Mode::Worktree);
+    assert_eq!(order.budget_seconds, DEFAULT_BUDGET_SECONDS);
+    assert_eq!(order.budget_seconds, 900);
+    assert_eq!(
+        order.question_expiry_seconds,
+        DEFAULT_QUESTION_EXPIRY_SECONDS
+    );
+    assert_eq!(order.question_expiry_seconds, 1800);
+    assert_eq!(order.review, vec![ACCEPTANCE.to_string()]);
+    assert_eq!(order.operator, NOT_RECORDED);
+    assert_eq!(order.host, HOST);
+    assert_eq!(order.digest, work_order::digest_of(&order));
+    let wire = serde_json::to_value(&order).unwrap();
+    for member in [
+        "adapter",
+        "mode",
+        "budgetSeconds",
+        "questionExpirySeconds",
+        "review",
+        "operator",
+        "host",
+        "digest",
+    ] {
+        assert!(wire.get(member).is_some(), "{member} in {wire}");
+    }
+    assert_eq!(wire["mode"], "worktree");
+}
+
+#[test]
+fn the_intent_records_the_order_before_the_attempts_first_effect() {
+    let f = Fixture::new();
+    let order = work_order::resolve(
+        &Choices {
+            mode: Some(Mode::Ask),
+            budget_seconds: Some(120),
+            question_expiry_seconds: Some(60),
+            operator: Some("ada".to_string()),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    {
+        let mut chain = f.open();
+        session::begin_with(
+            &mut chain,
+            f.target.path(),
+            RUN,
+            "HEAD",
+            &FixedClock(0),
+            &IntentDetail {
+                work_order: Some(&order),
+                ..IntentDetail::default()
+            },
+        )
+        .unwrap();
+    }
+    let chain = f.open();
+    let entries = chain.entries();
+    // The attempt's first record is its intent, and the order is in it:
+    // nothing about the attempt precedes the order.
+    let first = entries
+        .iter()
+        .find(|e| e.run_id == RUN && e.attempt == 1)
+        .unwrap();
+    assert_eq!(first.kind, Kind::Intent);
+    assert_eq!(first.subject, INTENT_SUBJECT);
+    assert_eq!(
+        work_order::from_detail(&first.detail),
+        Some(Ok(order.clone()))
+    );
+    assert_eq!(first.detail["workOrder"]["mode"], "ask");
+    assert_eq!(first.detail["workOrder"]["budgetSeconds"], 120);
+    assert_eq!(work_order::recorded(&chain, RUN).unwrap(), vec![(1, order)]);
+}
+
+#[test]
+fn no_later_record_rewrites_the_order() {
+    let f = Fixture::new();
+    let order = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    f.attempt(&order, 0);
+    // A second intent for the same attempt number, as a replay would append,
+    // carrying another order: the fold keeps the first.
+    {
+        let mut chain = f.open();
+        let mut other = order.clone();
+        other.budget_seconds = 5;
+        other.digest = work_order::digest_of(&other);
+        chain
+            .append(
+                "replayed",
+                "t9",
+                &statecraft_run::Entry {
+                    kind: Kind::Intent,
+                    run_id: RUN.to_string(),
+                    attempt: 1,
+                    subject: INTENT_SUBJECT.to_string(),
+                    effect_id: statecraft_run::Identity::Absent,
+                    idempotency_key: None,
+                    detail: serde_json::json!({ "baseCommit": "x", "workOrder": other }),
+                },
+            )
+            .unwrap();
+    }
+    let chain = f.open();
+    assert_eq!(work_order::recorded(&chain, RUN).unwrap(), vec![(1, order)]);
+    // The outcome and accounting records carry no order of their own.
+    for entry in chain.entries() {
+        if entry.kind != Kind::Intent {
+            assert!(entry.detail.get("workOrder").is_none(), "{entry:?}");
+        }
+    }
+}
+
+#[test]
+fn a_retry_copies_the_order_and_only_adds_to_review() {
+    let f = Fixture::new();
+    let first = work_order::resolve(
+        &Choices {
+            budget_seconds: Some(300),
+            operator: Some("ada".to_string()),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    f.attempt(&first, 0);
+
+    // No choice given: the retry's order is the run's, from another host too.
+    let chain = f.open();
+    let retry =
+        work_order::for_attempt(&chain, RUN, &Choices::default(), &ratified(), "host-two").unwrap();
+    assert_eq!(retry, first);
+
+    // A check given again adds nothing, and the list never shrinks.
+    let again = work_order::for_attempt(
+        &chain,
+        RUN,
+        &Choices {
+            checks: vec![ACCEPTANCE.to_string()],
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(again.review, first.review);
+
+    // The same values stated again are not a change.
+    let same = work_order::for_attempt(
+        &chain,
+        RUN,
+        &Choices {
+            budget_seconds: Some(300),
+            operator: Some("ada".to_string()),
+            mode: Some(Mode::Worktree),
+            adapter: Some("claude-code".to_string()),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(same, first);
+    drop(chain);
+
+    // The retry's own intent holds the copy, and the run's review list is the
+    // union of what its attempts record.
+    assert_eq!(f.attempt(&retry, 10), 2);
+    let chain = f.open();
+    let orders = work_order::recorded(&chain, RUN).unwrap();
+    assert_eq!(orders, vec![(1, first.clone()), (2, first.clone())]);
+    assert_eq!(work_order::review_of(&orders), first.review);
+}
+
+#[test]
+fn a_retry_that_names_another_member_is_refused_naming_it() {
+    let f = Fixture::new();
+    let first = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    f.attempt(&first, 0);
+    let chain = f.open();
+    let before = chain.entries().len();
+    let cases: [(&str, Choices); 4] = [
+        (
+            "mode",
+            Choices {
+                mode: Some(Mode::Ask),
+                ..Choices::default()
+            },
+        ),
+        (
+            "budgetSeconds",
+            Choices {
+                budget_seconds: Some(901),
+                ..Choices::default()
+            },
+        ),
+        (
+            "questionExpirySeconds",
+            Choices {
+                question_expiry_seconds: Some(60),
+                ..Choices::default()
+            },
+        ),
+        (
+            "operator",
+            Choices {
+                operator: Some("grace".to_string()),
+                ..Choices::default()
+            },
+        ),
+    ];
+    for (member, choices) in cases {
+        let refusal =
+            work_order::for_attempt(&chain, RUN, &choices, &ratified(), HOST).expect_err(member);
+        assert_eq!(refusal.member, member);
+        assert_eq!(refusal.reason(), REFUSED);
+        assert_eq!(refusal.reason(), "work-order-refused");
+    }
+    assert_eq!(chain.entries().len(), before);
+}
+
+#[test]
+fn a_choice_outside_the_rules_is_refused_naming_the_member() {
+    let refused = |choices: Choices| {
+        work_order::resolve(&choices, &ratified(), HOST)
+            .expect_err("refused")
+            .member
+    };
+    assert_eq!(
+        refused(Choices {
+            adapter: Some("codex".to_string()),
+            ..Choices::default()
+        }),
+        "adapter"
+    );
+    for seconds in [0, MAX_BUDGET_SECONDS + 1] {
+        assert_eq!(
+            refused(Choices {
+                budget_seconds: Some(seconds),
+                ..Choices::default()
+            }),
+            "budgetSeconds"
+        );
+    }
+    for seconds in [0, MAX_QUESTION_EXPIRY_SECONDS + 1] {
+        assert_eq!(
+            refused(Choices {
+                question_expiry_seconds: Some(seconds),
+                ..Choices::default()
+            }),
+            "questionExpirySeconds"
+        );
+    }
+    assert_eq!(
+        refused(Choices {
+            checks: vec!["independent-judge".to_string()],
+            ..Choices::default()
+        }),
+        "review"
+    );
+    assert_eq!(
+        refused(Choices {
+            operator: Some("  ".to_string()),
+            ..Choices::default()
+        }),
+        "operator"
+    );
+    // The maxima themselves are accepted.
+    let order = work_order::resolve(
+        &Choices {
+            budget_seconds: Some(MAX_BUDGET_SECONDS),
+            question_expiry_seconds: Some(MAX_QUESTION_EXPIRY_SECONDS),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(order.budget_seconds, 86_400);
+    assert_eq!(order.question_expiry_seconds, 86_400);
+}
+
+#[test]
+fn a_run_begun_before_the_order_existed_gets_a_fresh_one() {
+    let f = Fixture::new();
+    {
+        let mut chain = f.open();
+        let session =
+            session::begin(&mut chain, f.target.path(), RUN, "HEAD", &FixedClock(0)).unwrap();
+        session::conclude(
+            &mut chain,
+            f.target.path(),
+            &session,
+            Outcome::Failed,
+            &Accounting::default(),
+            serde_json::json!({}),
+            &FixedClock(1),
+        )
+        .unwrap();
+    }
+    let chain = f.open();
+    assert!(work_order::recorded(&chain, RUN).unwrap().is_empty());
+    let order = work_order::for_attempt(
+        &chain,
+        RUN,
+        &Choices {
+            budget_seconds: Some(60),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(order.budget_seconds, 60);
+}
+
+#[test]
+fn an_order_that_does_not_read_is_refused_and_never_guessed() {
+    let f = Fixture::new();
+    {
+        let mut chain = f.open();
+        chain
+            .append(
+                "r/1/intent",
+                "t0",
+                &statecraft_run::Entry {
+                    kind: Kind::Intent,
+                    run_id: RUN.to_string(),
+                    attempt: 1,
+                    subject: INTENT_SUBJECT.to_string(),
+                    effect_id: statecraft_run::Identity::Absent,
+                    idempotency_key: None,
+                    detail: serde_json::json!({ "baseCommit": "x", "workOrder": { "mode": "plan" } }),
+                },
+            )
+            .unwrap();
+    }
+    let chain = f.open();
+    let refusal = work_order::for_attempt(&chain, RUN, &Choices::default(), &ratified(), HOST)
+        .expect_err("unreadable");
+    assert_eq!(refusal.member, "workOrder");
+}

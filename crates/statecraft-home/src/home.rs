@@ -450,6 +450,29 @@ pub fn presence(layout: &Layout) -> Presence {
     }
 }
 
+/// The host's name as the product home reports it (spec 080 section 3.1):
+/// what the operating system's `hostname` program answers, trimmed, or
+/// `not-recorded` when it answers nothing. The work order records it and
+/// chooses nothing by it.
+#[must_use]
+pub fn host_name() -> String {
+    ["/bin/hostname", "/usr/bin/hostname"]
+        .iter()
+        .find_map(|program| {
+            let out = std::process::Command::new(program)
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+                .ok()?;
+            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            (out.status.success() && !name.is_empty()).then_some(name)
+        })
+        .unwrap_or_else(|| HOST_NOT_RECORDED.to_string())
+}
+
+/// What [`host_name`] answers when the host reports no name.
+pub const HOST_NOT_RECORDED: &str = "not-recorded";
+
 #[cfg(test)]
 mod tests {
     use super::*;

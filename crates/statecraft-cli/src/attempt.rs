@@ -18,7 +18,9 @@ pub struct AttemptPlan {
     pub prompt: Vec<u8>,
     /// The turn cap, if any.
     pub max_turns: Option<u32>,
-    /// The session deadline, in seconds.
+    /// The session deadline, in seconds. For a unit of work this is the
+    /// default budget until the work order is resolved, and the launch then
+    /// uses the order's budget (spec 080 section 3.7).
     pub deadline_seconds: u64,
     /// How the unit of work was admitted, written into the intent (spec 003
     /// section 3.1.4 rule 5). The trial is not a unit of work and has none.
@@ -45,6 +47,11 @@ pub struct AttemptPlan {
     /// assembled, retained and composed into the attempt's manifest before
     /// the intent, and delivered beside the prompt.
     pub context: Option<std::path::PathBuf>,
+    /// What `run` was told about its work order (spec 080 section 3.1). The
+    /// order itself is resolved under the repository lock, from these and
+    /// from what the run's earlier attempts record, and written into the
+    /// intent. The trial is not a unit of work and has none.
+    pub choices: Option<statecraft_run::work_order::Choices>,
 }
 
 impl AttemptPlan {
@@ -58,7 +65,7 @@ impl AttemptPlan {
         Self {
             prompt: format!("Implement {spec_id} in this workspace.").into_bytes(),
             max_turns: None,
-            deadline_seconds: 900,
+            deadline_seconds: statecraft_run::work_order::DEFAULT_BUDGET_SECONDS,
             admission: Some(admission),
             planned: Some(planned),
             held: Some(held),
@@ -66,6 +73,7 @@ impl AttemptPlan {
             proposal: None,
             witness: statecraft_adapter::witness::posture::Requirement::DEFAULT,
             context: None,
+            choices: Some(statecraft_run::work_order::Choices::default()),
         }
     }
 
@@ -82,6 +90,7 @@ impl AttemptPlan {
             proposal: None,
             witness: statecraft_adapter::witness::posture::Requirement::DEFAULT,
             context: None,
+            choices: None,
         }
     }
 }
