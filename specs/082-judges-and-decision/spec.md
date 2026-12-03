@@ -806,6 +806,32 @@ left open, each taken the way that lands less.
   control character. A finding whose path fails it makes the verdict
   `malformed`.
 
+**2026-12-03: implementation, the records.** Choices the text left open.
+
+- An identity is numbered within its run and its subject, from 000001. A
+  record's digest is the SHA-256 of the detail it stores, so a verdict and a
+  decision name an acceptance by content and not only by position.
+- A delivery effect's intent and outcome are two `delivery` records of the
+  evidence kind, with a state of `intent`, `done` or `failed`, and the end of
+  the pull request is a fourth effect, `end`. They are not spec 003 intents:
+  its recovery reads an unanswered intent as an attempt's unfinished effect,
+  and a push is not an attempt's.
+- `tamper` is clean only when the accounting record's `tamperFindings` is
+  present and empty and both of its `tamperAnswers` read `none-observed`. A
+  kind of evidence nobody examined reads `tamper-unchecked`, as an absent
+  member does.
+- `review run` appends names to the review list with an intent of subject
+  `judge-session`; the run's list is every name any attempt's work order or
+  any such intent records, and its judge count the highest any of them asks,
+  never above 3.
+- An acceptance record carries the tree the candidate commit names, beside
+  the candidate identity, so delivery can compare what it wrote with what
+  was accepted (section 3.9).
+- The `review` member of the project block is kept as the JSON the project
+  wrote and read by the review crate. The manifest's own reader refuses
+  nothing in it, so a malformed policy refuses the verb that needed it and
+  no other verb.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each

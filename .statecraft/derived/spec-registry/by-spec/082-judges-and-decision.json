@@ -158,7 +158,7 @@
       }
     ],
     "sectionDigests": {
-      "082-judges-the-decision-and-delivery": "c41528eccd24f21913d38226462b61bfd71978533f7d453eef6a122a7d297f5a",
+      "082-judges-the-decision-and-delivery": "d77433d2cb9c7ca62a516ce453a1a5a70a83a2016590e9eece4cfc4e7860d2b8",
       "1-purpose": "fe6eb40f3852025e6e0351de1c602a28c14356d7ed69db66e87ea2b531e6ee6b",
       "2-territory": "2144b378144a9d016aee1601d00ab549828dec83aac03760c3046f1315c2c465",
       "3-1-the-verbs": "f4fe8c89f6fef7933987a45846ade158fd5f478be278003809f00d17124e25db",
@@ -177,7 +177,7 @@
       "3-9-delivery": "0c038d7580c3ba098ce6d450513c9f8b7ab67f7d54a04370064fbadfe1a0ddfd",
       "3-behavior": "11740034ece1ee6f72fc2bf14aa561685671e86a39ed40b276268fc3a3405ded",
       "4-out-of-scope": "4e9e1c126a17a0622a9fcce7f3f6d5ea5cf3e0062fe179d51765db4181726f7e",
-      "5-resolved-decisions": "97a91cc9865ac02e1bb3d4043349b1a0ee08f615a2c013074900304608aaf0ed",
+      "5-resolved-decisions": "474d07893f93bb9116c9ff20342c4c833b503474fb8882408d273c5bd1789717",
       "verification": "4bf401f46ecbe4956950c1b490cab16eff189b248cb59f24646e099fbd1e4550"
     },
     "sectionHeadings": [
@@ -208,6 +208,6 @@
     "summary": "Amends specs 002, 003, 004, 005, 006, 063 and 080. The local loop stops at `accept`: nothing reads an accepted candidate a second time, nothing decides what happens to it, and no verb turns it into a pull request. This spec adds the three missing stages. `review run` starts judge sessions that can read the candidate and write nothing, each returning a structured verdict for one named check, bound to the candidate and to the acceptance it was read under. A decision of `land` or `hold` is recorded with who made it: an operator, or the project's committed policy, which lands only on an accepted candidate that every required judge passed. A held candidate is reworked as a new attempt that carries the findings, up to a bound. `land open` commits exactly the accepted candidate, pushes it and opens the pull request; CI, the AI review and the merge queue stay the outer gate, and nothing here merges.\n",
     "title": "An accepted candidate is read by independent judges, decided land or hold on the record, and a landed one is delivered as a pull request"
   },
-  "shardHash": "f527edc8bef5bf7ced040c9e38edc746286f210a615254948db23ccff41a761b",
+  "shardHash": "7ff35440af86af3e84ac0692b97ac29a7e20bfafce56c443e73a9b7334a412d1",
   "specVersion": "1.11.0"
 }
