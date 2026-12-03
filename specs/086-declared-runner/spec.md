@@ -1,7 +1,7 @@
 ---
 id: "086-declared-runner"
 title: "Setup profile revision 33: the managed jobs run on the runner the project declares"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >

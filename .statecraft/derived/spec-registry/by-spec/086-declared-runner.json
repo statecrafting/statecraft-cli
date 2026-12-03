@@ -90,10 +90,10 @@
       "Verification"
     ],
     "specPath": "specs/086-declared-runner/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 002's setup profile. Every job of the two managed workflows is rendered with `runs-on: ubuntu-latest`, and no parameter says otherwise. A repository that must run its checks on its own runner edits the rendered workflows by hand, and from then on every upgrade reports both files as customized and stops: the statecraft platform repository has stayed at revision 15 since it moved to a self-hosted runner. Revision 33 adds one setup parameter, `ci.runner`, a hosted runner name or a list of runner labels, rendered into every `runs-on` of both managed workflows. Absent, the workflows are revision 32's byte for byte.\n",
     "title": "Setup profile revision 33: the managed jobs run on the runner the project declares"
   },
-  "shardHash": "7393cb86c8b2dd571176c467e9d3dcc8023d76eeb49bc0ea3d0e600fcaec1d33",
+  "shardHash": "3599e3a15cbf8cd7825b291e412d334d1a048e72a7ff1dd8b2d4896361d09559",
   "specVersion": "1.11.0"
 }
