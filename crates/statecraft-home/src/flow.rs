@@ -1534,7 +1534,6 @@ fn plan_setup(
         block: &block,
         manifest,
         spec_spine_toml: toml.as_deref(),
-        derived_dir: project::DERIVED,
         bound: &bound,
     })
     .map_err(refused)?;

@@ -2,7 +2,7 @@
 id: "088-review-names-what-it-excludes"
 title: "Setup profile revision 34: the AI review is told which changed paths it is not shown"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends spec 002's setup profile and spec 041's review input. The managed AI
@@ -200,6 +200,35 @@ derived directory. Here it protects nothing: a change cannot widen the
 exclusion without changing the rendered workflow, which is in the authority
 set, and the guard already refuses a `spec-spine.toml` change that travels
 with other paths.
+
+**2026-12-03: choices made in the implementation, which the text left
+open.** In SUBJECT the paths under one prefix are sorted among themselves,
+and the bound of 50 is filled in prefix order, so the names cut are those of
+the later prefixes; a prefix whose names are all cut keeps its line and its
+count. A path under two listed prefixes is counted under each. The line about
+the rest is indented as a prefix line is and counts every name not listed,
+across all prefixes.
+
+The plan reads `derived_dir` as the guard of revision 31 reads it at the
+merge base: the first line of the `[layout]` table of the form
+`derived_dir = "<value>"`, with optional spaces and an optional trailing
+comment. Another TOML spelling of the same key does not read and gives
+`.derived`, in the plan as in the guard, so the two read the same bytes the
+same way. Trailing slashes are dropped, as an entry's are. The refusal is made
+only where the default is used: a `review.exclude` that is recorded or
+supplied is not replaced by the declaration, so a declaration that is no
+entry refuses nothing then, and the plan says nothing about it.
+
+The default is not recorded in the declaration, as no default is, so each
+plan reads `spec-spine.toml` again and a project that later declares another
+derived directory gets it at its next plan. A profile revision before 34
+keeps the one path it rendered, which is what lets the plan reproduce the
+bytes a recorded earlier revision wrote. An exclusion covers the declared
+directory when one entry is that directory or a directory above it. The one
+line is printed for a value the setup input supplies as for a recorded one,
+names the value and the directory, and is carried in the plan's JSON as
+`uncoveredDerived`. Every plan carries a `revision 34:` line among its
+obligations, as each revision before it does.
 
 ## Verification
 

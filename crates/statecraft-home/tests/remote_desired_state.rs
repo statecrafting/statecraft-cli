@@ -65,7 +65,6 @@ fn plan_with(
         block,
         manifest,
         spec_spine_toml: Some(TOML),
-        derived_dir: ".statecraft/derived",
         bound: &setup_input::Bound::with_producer("0.26.0"),
     })
 }
