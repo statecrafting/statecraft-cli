@@ -43,6 +43,54 @@ pub struct Accounting {
     /// Section 3.5.1 rule 6: each kind's answer for this attempt.
     #[serde(rename = "tamperAnswers")]
     pub tamper_answers: crate::tamper::Answers,
+    /// Spec 080 section 3.5: each blocked call that was an operator's denial
+    /// of a question, beside the count, which leaves it out. Absent from a
+    /// record with none, so a record written before that section reads and
+    /// writes as it did.
+    #[serde(
+        rename = "operatorDenials",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub operator_denials: Vec<OperatorDenial>,
+}
+
+/// One question an operator denied, as [`Accounting::observe_stream`] is told
+/// of it: the question and the tool call identity the provider gave the held
+/// call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeniedCall {
+    /// The question, `question-NNNNNN`.
+    pub question_id: String,
+    /// The denied call's identity.
+    pub tool_use_id: String,
+}
+
+/// A stream refusal that was the operator's decision about one call (spec 080
+/// section 3.5): recorded, and not counted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperatorDenial {
+    /// The question the operator denied.
+    pub question_id: String,
+    /// The denied call's identity.
+    pub tool_use_id: String,
+    /// The refusal as the stream reported it.
+    pub refusal: RefusalEvent,
+}
+
+/// The tool call identity a stream refusal names, where it names one: the
+/// `tool_use_id` member of a `detail` that is a JSON object, which is how an
+/// adapter reports a provider's own denial record. A refusal that names none
+/// is nobody's denied question.
+#[must_use]
+pub fn tool_use_id_of(event: &RefusalEvent) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(&event.detail)
+        .ok()?
+        .get("tool_use_id")?
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
 }
 
 impl Accounting {
@@ -51,6 +99,25 @@ impl Accounting {
         self.count += 1;
         if self.sample.len() < SAMPLE_LIMIT {
             self.sample.push(event);
+        }
+    }
+
+    /// Observe a refusal from the stream, leaving out of the count one that
+    /// is an operator's denial of a question (spec 080 section 3.5): a
+    /// refusal naming the tool call identity of a denied question is the
+    /// operator's decision about that call, not a guard's, and is recorded
+    /// under `operatorDenials` instead. Every other refusal is counted as
+    /// [`Accounting::observe`] counts it.
+    pub fn observe_stream(&mut self, event: RefusalEvent, denied: &[DeniedCall]) {
+        let matched = tool_use_id_of(&event)
+            .and_then(|id| denied.iter().find(|d| d.tool_use_id == id).cloned());
+        match matched {
+            Some(d) => self.operator_denials.push(OperatorDenial {
+                question_id: d.question_id,
+                tool_use_id: d.tool_use_id,
+                refusal: event,
+            }),
+            None => self.observe(event),
         }
     }
 
@@ -105,6 +172,37 @@ mod tests {
         let a = Accounting::default();
         assert_eq!(decide(Outcome::Completed, &a), Outcome::Completed);
         assert_eq!(decide(Outcome::Failed, &a), Outcome::Failed);
+    }
+
+    #[test]
+    fn an_operators_denial_is_recorded_beside_the_count_and_is_not_a_refusal() {
+        let denied = [DeniedCall {
+            question_id: "question-000001".into(),
+            tool_use_id: "toolu_denied".into(),
+        }];
+        let stream = |id: &str| RefusalEvent {
+            guard: "permission-denial/Bash".into(),
+            detail: format!(r#"{{"tool_name":"Bash","tool_use_id":"{id}","tool_input":{{}}}}"#),
+        };
+        let mut a = Accounting::default();
+        a.observe_stream(stream("toolu_denied"), &denied);
+        assert_eq!(a.count, 0);
+        assert_eq!(decide(Outcome::Completed, &a), Outcome::Completed);
+        assert_eq!(a.operator_denials[0].question_id, "question-000001");
+        // Another call, and a refusal that names no call, are counted.
+        a.observe_stream(stream("toolu_other"), &denied);
+        a.observe_stream(refusal(1), &denied);
+        assert_eq!(a.count, 2);
+        assert_eq!(decide(Outcome::Completed, &a), Outcome::Refused);
+    }
+
+    #[test]
+    fn a_record_with_no_operator_denial_reads_and_writes_as_before() {
+        let a = Accounting::default();
+        let wire = serde_json::to_value(&a).unwrap();
+        assert!(wire.get("operatorDenials").is_none(), "{wire}");
+        let read: Accounting = serde_json::from_value(wire).unwrap();
+        assert_eq!(read, a);
     }
 
     #[test]
