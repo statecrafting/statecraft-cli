@@ -43,6 +43,7 @@ depends_on:
   - "005-acceptance-and-evidence"
   - "006-command-surface"
   - "081-base-ignored-paths-outside-the-candidate"
+  - "082-judges-and-decision"
 obligations:
   - id: "R-1"
     kind: requirement

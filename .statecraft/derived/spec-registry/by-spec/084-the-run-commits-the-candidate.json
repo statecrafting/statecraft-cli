@@ -13,7 +13,8 @@
       "004-execution-adapter",
       "005-acceptance-and-evidence",
       "006-command-surface",
-      "081-base-ignored-paths-outside-the-candidate"
+      "081-base-ignored-paths-outside-the-candidate",
+      "082-judges-and-decision"
     ],
     "extends": [
       {
@@ -161,6 +162,6 @@
     "summary": "Amends specs 003, 004, 005 and 081. Acceptance judges a commit, and nothing makes one: the session is not asked to commit, the supervisor does not, and on 2026-12-02 the first live managed run ended `completed` with seven modified files and one new directory uncommitted, so `accept` could only answer that the work tree was dirty. This spec has the supervisor build the candidate when an attempt ends `completed`: one commit whose tree is the workspace read as data (every path the base tracks, and every other path the base's committed ignore rules do not ignore), whose parent is the attempt's base, and whose author, dates and message are fixed, so its identity is a function of the base, the bytes, the run and the attempt. It is named by a reference no session can write. `accept` reads that commit and no object a session wrote. A completed attempt that changed nothing has an empty candidate, which is a named state and not a commit.\n",
     "title": "The run commits the candidate: when an attempt completes, the supervisor builds one deterministic commit from the workspace, and acceptance reads that commit"
   },
-  "shardHash": "172eb0834ad4ea5f9772326ffc3f224de025d4b105168f723df38563e5f1ac92",
+  "shardHash": "62e35a3f11e9865d701011f86f2d539e96b5417d6ade19269df881cf29a5e046",
   "specVersion": "1.11.0"
 }

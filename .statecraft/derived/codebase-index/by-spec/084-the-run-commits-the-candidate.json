@@ -11,7 +11,8 @@
       "004-execution-adapter",
       "005-acceptance-and-evidence",
       "006-command-surface",
-      "081-base-ignored-paths-outside-the-candidate"
+      "081-base-ignored-paths-outside-the-candidate",
+      "082-judges-and-decision"
     ],
     "implementingPaths": [
       {
@@ -89,5 +90,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "172eb0834ad4ea5f9772326ffc3f224de025d4b105168f723df38563e5f1ac92"
+  "shardHash": "62e35a3f11e9865d701011f86f2d539e96b5417d6ade19269df881cf29a5e046"
 }
