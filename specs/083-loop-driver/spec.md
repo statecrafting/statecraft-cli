@@ -22,6 +22,12 @@ amends:
   - "006-command-surface"
   - "050-local-halt"
   - "082-judges-and-decision"
+# The dependency lines the implementation changes, each named here beside the
+# change that makes it (spec 044 section 3.3 as spec 072 reads it):
+# "crates/statecraft-loop/Cargo.toml" takes serde, and serde_json for its
+# tests, at the versions the lockfile already holds;
+# "crates/statecraft-run/Cargo.toml" and "crates/statecraft-cli/Cargo.toml"
+# take the loop crate by path; "Cargo.lock" gains those edges and no package.
 # The crate this spec owns (section 2).
 establishes:
   - { kind: directory, path: "crates/statecraft-loop/" }
@@ -792,6 +798,16 @@ each: the tables, stops and record shapes; the `loop` member; the driver; the
 records' fold; the bindings. Section 3.16's two changes would each have been
 about 3,000 lines with their tests. This entry records an order; it changes
 nothing the sections above require.
+
+**2026-12-03: implementation, the dependency lines.** The loop crate depends
+on `serde`, and on `serde_json` for its tests, at the versions every other
+crate here already names, and on no crate of this workspace. `statecraft-run`
+depends on it for the shape of the loop records, and `statecraft-cli` for the
+driver. No registry package joins or moves in the lockfile. The four files
+are named, quoted, in a comment of the front matter, as spec 082's are: spec
+044's guard reads the front matter as text (spec 072 section 3.2) and admits
+a manifest change beside the spec that quotes its path. The implementation
+changes no other dependency line beside code.
 
 ## Verification
 
