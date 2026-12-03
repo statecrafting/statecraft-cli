@@ -433,7 +433,7 @@ oversight, and reopened by a concrete consumer need rather than by availability.
 | ID | Deferred | Reopened by |
 |---|---|---|
 | F-01 | Hosted platform selection, any hosted control plane, and hqgit integration. Lifted on 2026-10-12 for spec `038`'s three acts only (login, submit, decision) against one operator-named cell; see section 5. | A hosted decision by the owner (I-04). |
-| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. Read on 2026-12-03 as covering the same verbs when spec `083`'s `loop run`, itself invoked by a named operator outside a run attempt, calls them; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
+| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. Read on 2026-12-03 as covering the same verbs when spec `083`'s `loop run`, itself invoked by a named operator outside a run attempt, calls them; see section 5. Extended on 2026-12-03 so that `land open` may redeliver a reworked attempt to the pull request it opened; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
 | F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. | An external consumer that requires a signed record. |
 | F-04 | Any user-interface surface beyond command output, including a read-only web view. | A reviewable-outcome need that command output genuinely cannot serve. |
 | F-05 | Adaptive autonomy and outcome scoring (`trust-window`). | A measured need, never the library's availability. A score must never override authorization. |
@@ -811,3 +811,28 @@ that calls those verbs in sequence. Under the owner's delegation of
 
 `F-02` still defers every other publishing product verb, and release and
 deploy in particular.
+
+### 2026-12-03: `land open` may redeliver to its own pull request
+
+The entry of 2026-12-03 lifts `land open` from `F-02` for one commit, one
+push and one pull request. Spec `087` lets a delivered pull request that the
+hosted review failed be reworked, and the reworked attempt has to reach the
+same pull request. Under the owner's delegation of 2026-12-03 the lift is
+extended on four conditions:
+
+1. **Only its own delivery.** The branch and the pull request are the ones
+   the run's delivery record names, and the branch head is still the head
+   that record holds. A branch somebody else pushed to is left alone.
+2. **Only a decided rework.** The run holds a hold recorded after delivery
+   on a failed outer result, and a later `land` decision current for the
+   reworked candidate (spec `087`).
+3. **A fast-forward and a body.** One further commit is added on top of the
+   delivered head, pushed without force, and the body of that one pull
+   request is regenerated. No second pull request is opened, no branch is
+   rewritten, and auto-merge is disarmed before the push.
+4. **Bounded.** The attempt bound of spec `082` counts every attempt, so a
+   run redelivers at most twice.
+
+Every condition of the earlier entry holds for the redelivery as for the
+delivery, the refusal inside a run attempt included. `F-02` still defers
+every other publishing product verb, and release and deploy in particular.
