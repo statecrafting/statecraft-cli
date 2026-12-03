@@ -919,6 +919,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "statecraft-review"
+version = "0.0.0"
+
+[[package]]
 name = "statecraft-run"
 version = "0.0.0"
 dependencies = [

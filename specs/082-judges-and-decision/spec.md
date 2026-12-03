@@ -27,9 +27,11 @@ amends:
   - "063-land-verbs"
   - "080-work-order-and-questions"
 # This spec owns a new crate, `crates/statecraft-review/` (section 2). The
-# `establishes` edge for it is added by the change that creates the crate:
+# `establishes` edge for it was added by the change that created the crate:
 # the gate refuses a claim on a directory that does not exist yet
 # (`index check --fail-on-unresolved`).
+establishes:
+  - { kind: directory, path: "crates/statecraft-review/" }
 extends:
   # The acceptance, verdict, decision and delivery records and their fold,
   # the rework attempt, and the slot a judge session holds.
@@ -737,6 +739,15 @@ candidate a way to address the gates that judge it.
 **2026-12-03: the acceptance becomes a record.** A verdict and a decision
 have to name the acceptance they rest on, and until now an acceptance was an
 answer on standard output.
+
+**2026-12-03: implementation, the crate before its dependencies.** The
+implementation arrives in dependency order, and its first change creates
+`crates/statecraft-review/` holding no code and no dependency. Spec 044's
+policy-isolation guard classes a new crate's manifest as policy when it names
+a registry package, and an existing crate's manifest as policy when a
+dependency line in it changes, so the crate, then the dependency lines, then
+the code that needs them are separate changes. This entry records an order;
+it changes nothing the sections above require.
 
 ## Verification
 
