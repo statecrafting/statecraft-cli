@@ -2,7 +2,7 @@
 id: "076-pinned-download-retry"
 title: "Setup profile revision 30: a pinned tool download retries a transient failure"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-01"
 summary: >
   Amends spec 044's supply-chain jobs and spec 002's setup profile. The four
@@ -212,7 +212,7 @@ for byte from main at 511414b0, under `tests/support/profile-r29/`.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --test setup_workflows the_pinned_fetch
