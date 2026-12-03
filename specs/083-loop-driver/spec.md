@@ -30,7 +30,7 @@ amends:
 # prose only: an edge to a spec the default branch does not hold is refused
 # (L-004, V-010).
 extends:
-  # `nextReason` and the three further states of `next: operator`.
+  # `nextReason` and the further states of `next: operator`.
   - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
   # The loop records and their fold, the loop lock, the base fast-forward and
   # the `dispatch` halt scope consulted by a dispatcher.
@@ -324,6 +324,14 @@ the commit the supervisor built when the attempt completed (spec 084), so
 the driver commits nothing and stages nothing. A completed attempt that
 changed nothing has an empty candidate; `accept` answers `not-attempted`
 for it, which is `next: operator`, `not-accepted`.
+
+A candidate that acceptance reports as an authority change is never
+accepted on its own suite (spec 005 section 3.3), so no judge runs and no
+policy decides: `next` is `operator`, `authority-change`, and the driver
+stops there. It does not run `accept` again, start a retry or a rework, or
+try the next spec. Constitution VII has a person decide an authority
+change, and what that person does (land it by hand, or start a new run) is
+theirs.
 
 A question raised during a `run` or a rework (spec 080 section 3.4) is not a
 stop: the driver is inside that verb, the question is open in the run
@@ -620,10 +628,11 @@ spec.
   A halt of `dispatch` refuses `loop run` and stops a running loop before
   its next step; it does not cancel the step in flight, which is what
   halting `run-admission` or `tool-effects` does.
-- **Spec 082 section 3.11**: `next` is `operator` in three more states its
+- **Spec 082 section 3.11**: `next` is `operator` in four more states its
   table does not place: the latest attempt ended other than `completed`,
-  the latest attempt has no outcome and is not live, and the acceptance in
-  force is not `accepted`. `review show --json` gains `nextReason`, present
+  the latest attempt has no outcome and is not live, the acceptance in
+  force records an authority change, and the acceptance in force is
+  otherwise not `accepted`. `review show --json` gains `nextReason`, present
   when `next` is `operator`, one word from a closed set:
 
   | `nextReason` | State |
@@ -633,7 +642,8 @@ spec.
   | `rework-bound` | Held with findings, at the attempt bound. |
   | `attempt-not-completed` | The latest attempt ended `failed`, `refused`, `interrupted` or `cancelled`. |
   | `attempt-unresolved` | The latest attempt has an intent and no outcome. |
-  | `not-accepted` | The acceptance in force reads anything but `accepted`. |
+  | `authority-change` | The acceptance in force records that the candidate touches the authority set (spec 005 section 3.3): a declaration, a hook, a check, or a spec's `implementation`, `status`, `establishes`, `extends`, `amends` or `depends_on`. |
+  | `not-accepted` | The acceptance in force reads anything but `accepted`, for any other cause. |
 
   **Section 4**: the loop driver is this spec.
 
@@ -657,6 +667,7 @@ declares no `amends_verification`.
 | A question expires unanswered | The attempt ends `interrupted`; stop `operator-required`, `attempt-not-completed`, the detail naming `question-expired`. |
 | A completed attempt changed nothing | `accept` exits 1, `not-attempted`; stop `operator-required`, `not-accepted`. |
 | The pull request merged under `completion: delivery` | The fast-forwarded base holds the spec `complete`; `work list` no longer offers it; the next row is taken. |
+| A candidate adds an `extends` edge to its spec, or edits `.statecraft/environment.json` | `accept` records the authority change; stop `operator-required`, `authority-change`; no judge, no decision, no second `accept`, no rework. |
 | `accept` reports a failed suite | Exit 1 from the step; stop `operator-required`, `not-accepted`; `accept` is not run again by a later invocation. |
 | `review decide` under mode `operator` | Never invoked: `next` is `operator`; stop `operator-required`, `mode-operator`. |
 | A policy hold for `authority-change` | Stop `operator-required`, `hold-not-reworkable`, the detail naming the condition. |
