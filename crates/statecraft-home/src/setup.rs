@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 32;
+pub const REVISION: u32 = 33;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -190,6 +190,15 @@ pub const DERIVED_DIR_SINCE: u32 = 31;
 /// The revision whose policy-isolation guard admits the territory of a
 /// ratified move (spec 079).
 pub const RATIFIED_MOVE_SINCE: u32 = 32;
+/// The revision whose managed jobs run on the runner the project declares
+/// (spec 086).
+pub const RUNNER_SINCE: u32 = 33;
+/// The runner an absent `ci.runner` renders (spec 086 section 3.1).
+pub const DEFAULT_RUNNER: &str = "ubuntu-latest";
+/// The most labels a `ci.runner` list carries, and the most characters one
+/// name or label has (spec 086 section 3.1).
+const MAX_RUNNER_LABELS: usize = 8;
+const MAX_RUNNER_ENTRY: usize = 64;
 /// What `ci.code.free_disk` removes: preinstalled toolchains a Rust build
 /// never reads (spec 069 section 3.2). Fixed by the profile.
 pub const FREE_DISK_COMMAND: &str = "sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true";
@@ -556,6 +565,7 @@ pub fn remote_obligations() -> Vec<String> {
         "revision 30: every pinned tool download of the supply-chain, workflow-lint, sg-scan and secret-scan jobs goes through one rendered function that makes at most five attempts, pausing 5, 10, 20 and 40 seconds, retries a transport failure and an HTTP 408, 429, 5xx or 6xx answer, fails at once on any other answer such as 403 or 404, and verifies the pinned SHA-256 once after the attempt that succeeded, never retrying a mismatch; the tools, versions, digests and URLs are unchanged, and this changes no required remote check or branch-protection authority (spec 076)".to_string(),
         "revision 31: the policy-isolation guard's generated class is every path under the derived directory, and .statecraft/environment.json; the derived directory is the derived_dir of the [layout] table of spec-spine.toml at the merge base, never at the head, so a change cannot declare its own paths generated, and .derived, spec-spine's default, when the merge base holds no spec-spine.toml, no [layout] table or no such line; a value that is empty, absolute, has a .. segment or a character outside ASCII letters, digits, '.', '_', '-' and '/' makes the guard exit 2 naming it; a target that declares .statecraft/derived gets revision 30's answer for every change, and this changes no required remote check or branch-protection authority (spec 077)".to_string(),
         "revision 32: the policy-isolation guard ignores, as territory, a path inside a unit of a ratified move: a spec.md that at the merge base, and never at the head, has status approved, has an implementation other than complete and names, quoted, in its front matter a policy path the change changes; the units are the directory and file paths of that front matter's extends and establishes entries, compared as a literal prefix or a literal equality, and a unit path that is empty, absolute, has a .. segment or is . admits nothing; a policy path is never territory and a path outside the units stays other; the report names each ratified move and the paths it admitted; with no ratified move the guard's answer for every change is revision 31's, and this changes no required remote check or branch-protection authority (spec 079)".to_string(),
+        format!("revision 33: the setup parameter ci.runner, one runner name or a list of one to {MAX_RUNNER_LABELS} runner labels, each 1 to {MAX_RUNNER_ENTRY} characters of ASCII letters, digits, '.', '_' and '-', is rendered into every runs-on of the two managed workflows, the same value in every job, a list in flow form; absent, it is {DEFAULT_RUNNER} and both workflows are revision 32's; a recorded value is kept on upgrade, any other runner adds an obligation that names it, and a managed workflow that differs from what its recorded revision rendered only in runs-on values and comment lines, with one value in every job of both workflows, is upgraded with that value recorded as ci.runner instead of being reported as customized; a project-owned workflow names its own runner, and this changes no required remote check or branch-protection authority (spec 086)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -619,6 +629,9 @@ pub struct Parameters {
     /// 006's convention asks of a new key.
     #[serde(rename = "freeDisk")]
     pub free_disk: bool,
+    /// `ci.runner`: where every job of the two managed workflows runs
+    /// (revision 33, spec 086).
+    pub runner: Runner,
     /// `ci.extra_required_jobs`: jobs beyond the profile's that ci-gate
     /// requires, each a call of the project's own reusable workflow
     /// (revision 7).
@@ -627,6 +640,135 @@ pub struct Parameters {
     /// profile's fixed expectations (revision 16, spec 012).
     #[serde(skip_serializing_if = "remote_is_empty")]
     pub remote: crate::remote_state::RemoteParameters,
+}
+
+/// `ci.runner` (spec 086 section 3.1): one runner name, or the labels a
+/// runner must carry, kept as the operator wrote them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Runner {
+    /// One runner name, such as `ubuntu-latest`.
+    Name(String),
+    /// One to eight labels, neither sorted nor deduplicated.
+    Labels(Vec<String>),
+}
+
+impl Runner {
+    /// The value as a `runs-on` carries it (section 3.2): a name bare, a
+    /// list in flow form. The alphabet of section 3.1 needs no quoting.
+    pub fn rendered(&self) -> String {
+        match self {
+            Runner::Name(name) => name.clone(),
+            Runner::Labels(labels) => format!("[{}]", labels.join(", ")),
+        }
+    }
+
+    /// Whether this is the hosted runner an absent parameter renders.
+    pub fn is_default(&self) -> bool {
+        matches!(self, Runner::Name(name) if name == DEFAULT_RUNNER)
+    }
+
+    /// The remote obligation a runner other than the default adds (section
+    /// 3.3): what the managed jobs assume of it, which nothing here checks.
+    pub fn obligation(&self) -> Option<String> {
+        (!self.is_default()).then(|| format!("the managed jobs run on `runs-on: {}` (ci.runner) and assume of that runner what a hosted {DEFAULT_RUNNER} image provides and nothing here checks: Linux on x86-64, because the pinned tool archives of revision 22 are x86-64 Linux builds verified by digest; bash, git, curl, tar, jq, sha256sum and gh on the path, and a Rust toolchain installable by rustup; a clean checkout directory for each job; and, for a self-hosted runner, that the repository does not run pull requests from forks on it, because a job on a self-hosted runner executes the pull request's code on a machine the owner keeps (spec 086)", self.rendered()))
+    }
+}
+
+/// Validate `ci.runner` (spec 086 section 3.1). The closed alphabet is what
+/// lets the value reach a workflow without quoting: it carries no expression,
+/// space, quote or line break.
+fn runner(value: &serde_json::Value) -> Result<Runner, String> {
+    let entry = |which: &str, v: &str| {
+        let ok = (1..=MAX_RUNNER_ENTRY).contains(&v.len())
+            && v.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+        if ok {
+            Ok(v.to_string())
+        } else {
+            Err(format!(
+                "ci.runner {which} {v:?} is not 1 to {MAX_RUNNER_ENTRY} characters of ASCII letters, digits, `.`, `_` and `-`"
+            ))
+        }
+    };
+    match value {
+        serde_json::Value::String(name) => {
+            if name == "-" {
+                return Err(
+                    "ci.runner name \"-\" is refused: a lone hyphen after `runs-on:` is not a YAML scalar"
+                        .to_string(),
+                );
+            }
+            entry("name", name).map(Runner::Name)
+        }
+        serde_json::Value::Array(list) => {
+            if list.is_empty() || list.len() > MAX_RUNNER_LABELS {
+                return Err(format!(
+                    "ci.runner lists {} labels; a list carries 1 to {MAX_RUNNER_LABELS}",
+                    list.len()
+                ));
+            }
+            let mut labels = Vec::new();
+            for (i, item) in list.iter().enumerate() {
+                let which = format!("label {}", i + 1);
+                let v = item
+                    .as_str()
+                    .ok_or_else(|| format!("ci.runner {which} is not a string"))?;
+                labels.push(entry(&which, v)?);
+            }
+            Ok(Runner::Labels(labels))
+        }
+        _ => Err(format!(
+            "ci.runner must be one runner name or a list of 1 to {MAX_RUNNER_LABELS} runner labels"
+        )),
+    }
+}
+
+/// A job-level `runs-on:` line of a managed workflow, up to its value.
+const JOB_RUNS_ON: &str = "    runs-on:";
+
+/// The one runner every job-level `runs-on` of `text` names, when each value
+/// reads under section 3.1 and all agree (spec 086 section 3.4). A value is
+/// read as the profile writes one: a bare name, or bare labels in flow form.
+fn written_runner(text: &str) -> Option<Runner> {
+    let mut found: Option<Runner> = None;
+    for value in text.lines().filter_map(|l| l.strip_prefix(JOB_RUNS_ON)) {
+        let value = value.trim();
+        let json = match value.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
+            Some(inner) => serde_json::json!(inner.split(',').map(str::trim).collect::<Vec<_>>()),
+            None => serde_json::json!(value),
+        };
+        let one = runner(&json).ok()?;
+        if found.as_ref().is_some_and(|f| *f != one) {
+            return None;
+        }
+        found = Some(one);
+    }
+    found
+}
+
+/// `text` with every job-level `runs-on` value replaced by `value`.
+fn with_runner(text: &str, value: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if line.starts_with(JOB_RUNS_ON) {
+                let end = if line.ends_with('\n') { "\n" } else { "" };
+                format!("{JOB_RUNS_ON} {value}{end}")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect()
+}
+
+/// The two normalizations of spec 086 section 3.4: comment lines removed,
+/// and every job-level `runs-on` value replaced by one fixed token.
+fn without_runner_and_comments(text: &str) -> String {
+    with_runner(text, "{runner}")
+        .lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn remote_is_empty(r: &crate::remote_state::RemoteParameters) -> bool {
@@ -831,7 +973,11 @@ fn extra_required_jobs(root: &Path, value: &serde_json::Value) -> Result<Vec<Ext
 /// Revision 24 (spec 067): whether a push to the default branch is a
 /// post-merge push, the queue being required by the declared parameters.
 pub fn post_merge_push(profile: &Profile, params: &Parameters) -> bool {
-    profile.revision >= POST_MERGE_SINCE
+    post_merge_at(profile.revision, params)
+}
+
+fn post_merge_at(revision: u32, params: &Parameters) -> bool {
+    revision >= POST_MERGE_SINCE
         && params
             .remote
             .merge_queue
@@ -934,6 +1080,7 @@ impl Parameters {
             fail_on_unresolved: true,
             require_ratified: true,
             free_disk: false,
+            runner: Runner::Name(DEFAULT_RUNNER.to_string()),
             extra_required_jobs: Vec::new(),
             remote: crate::remote_state::RemoteParameters::default(),
         }
@@ -1022,6 +1169,7 @@ pub fn parameters(
             "review.deletion_cap" => p.deletion_cap = bounded(key, value, DELETION_CAP_RANGE)?,
             "ci.code" => p.code = code_selection(root, value)?,
             "ci.code.free_disk" => p.free_disk = flag(key, value)?,
+            "ci.runner" => p.runner = runner(value)?,
             "ci.extra_required_jobs" => p.extra_required_jobs = extra_required_jobs(root, value)?,
             "remote.merge_queue" => {
                 p.remote.merge_queue = Some(crate::remote_state::merge_queue(value)?)
@@ -1537,6 +1685,10 @@ pub struct Plan {
     pub credential_command: String,
     /// What the product states and never performs.
     pub remote: Vec<String>,
+    /// The runner recovered from hand-edited managed workflows and recorded
+    /// as `ci.runner`, as a `runs-on` carries it (spec 086 section 3.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovered_runner: Option<String>,
     /// The ignore patterns the profile adds.
     pub ignore_fragment: String,
     /// The six results.
@@ -1623,6 +1775,11 @@ impl Plan {
         }
         if let Some(why) = &self.withheld {
             out.push_str(&format!("setup      withheld: {why}\n"));
+        }
+        if let Some(runner) = &self.recovered_runner {
+            out.push_str(&format!(
+                "setup      runner recovered from the managed workflows: ci.runner = {runner}, recorded and rendered (spec 086)\n"
+            ));
         }
         for f in &self.files {
             out.push_str(&format!(
@@ -1770,60 +1927,38 @@ pub struct Inputs<'a> {
     pub bound: &'a crate::setup_input::Bound,
 }
 
-/// Compute the profile plan. Reads, never writes. `Err` is a refusal: a
-/// parameter the profile does not accept, or a template defect.
-pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
-    let root = inputs.root;
-    let profile = inputs.profile;
-    let block = effective_block(root, profile, inputs.manifest, inputs.block);
-    let params = parameters(root, &block, inputs.derived_dir)?;
-    if post_merge_push(profile, &params) {
-        let called = params
-            .extra_required_jobs
-            .iter()
-            .map(|e| ("ci.extra_required_jobs", e.workflow.as_str()))
-            .chain(match &params.code {
-                Code::External { workflow, .. } => Some(("ci.code.workflow", workflow.as_str())),
-                Code::Rust => None,
-            });
-        for (key, workflow) in called {
-            if !declares_post_merge(root, workflow) {
-                return Err(format!(
-                    "{key}: `{workflow}` must declare the boolean workflow_call input `{POST_MERGE_INPUT}` (on: workflow_call: inputs: {POST_MERGE_INPUT}: type: boolean), because revision {POST_MERGE_SINCE} passes it where the merge queue is required (spec 067)"
-                ));
-            }
-        }
-    }
-    let identity = profile.identity();
-    let source = profile.source_identity();
-
-    // Prerequisites, observed (S-4: the exact pin is required; spec 018
-    // section 3.4: each with its owner and consequence).
-    let mut prerequisites = crate::prerequisite::observe(
-        root,
-        &crate::prerequisite::Pin {
-            text: inputs.spec_spine_toml,
-            adopted: std::fs::symlink_metadata(root.join("spec-spine.toml")).is_ok(),
-            producer_version: &inputs.bound.producer_version,
-        },
-        &params,
-    );
-    // Spec 044 section 3.2, O-1: the supply-chain job judges against a
-    // committed deny.toml, so a revision that runs it is withheld without one.
-    if profile.revision >= SUPPLY_CHAIN_SINCE {
-        prerequisites.push(crate::prerequisite::dependency_policy(root));
-    }
-    let unmet: Vec<String> = prerequisites
+/// The paths code-owner review must cover: every rendered file but
+/// CODEOWNERS itself, the policy, the desired-state document, and an
+/// external code selection's workflow and script.
+fn owned_paths(profile: &Profile, params: &Parameters) -> Vec<String> {
+    let mut owned: Vec<String> = profile
+        .templates
         .iter()
-        .filter(|p| !p.met)
-        .map(|p| format!("{}: {}", p.name, p.observed))
+        .filter(|t| t.role != Role::Codeowners)
+        .map(|t| t.path.clone())
+        .chain([
+            POLICY_PATH.to_string(),
+            crate::remote_state::PATH.to_string(),
+        ])
         .collect();
-    let withheld =
-        (!unmet.is_empty()).then(|| format!("unmet prerequisite(s): {}", unmet.join("; ")));
+    if let Code::External { workflow, script } = &params.code {
+        owned.extend([workflow.clone(), script.clone()]);
+    }
+    owned
+}
 
-    let mut values: BTreeMap<&str, String> = BTreeMap::new();
-    values.insert("profile.revision", profile.revision.to_string());
-    values.insert("profile.identity", identity.clone());
+/// The value of every template parameter for `revision` and `identity` under
+/// `params`. The plan renders the profile's own; spec 086 section 3.4 also
+/// renders what a recorded selection rendered.
+fn template_values(
+    profile: &Profile,
+    revision: u32,
+    identity: &str,
+    params: &Parameters,
+) -> BTreeMap<&'static str, String> {
+    let mut values: BTreeMap<&'static str, String> = BTreeMap::new();
+    values.insert("profile.revision", revision.to_string());
+    values.insert("profile.identity", identity.to_string());
     values.insert("default_branch", params.default_branch.clone());
     values.insert("review.diff_cap", params.diff_cap.to_string());
     values.insert("review.context_tokens", params.context_tokens.to_string());
@@ -1871,7 +2006,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
         },
     );
     // Revision 24 (spec 067): what a post-merge push renders, or nothing.
-    let post_merge = post_merge_push(profile, &params);
+    let post_merge = post_merge_at(revision, params);
     for (name, line) in [
         (
             "ci.post_merge.skip",
@@ -1902,27 +2037,201 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
     // Revision 30 (spec 076): the one download function, in each step that
     // downloads a pinned archive.
     values.insert("ci.fetch", PINNED_FETCH.to_string());
+    // Revision 33 (spec 086): the one value every runs-on carries.
+    values.insert("ci.runner", params.runner.rendered());
     let (extra_jobs, extra_needs) = extra_job_text(&params.extra_required_jobs, post_merge);
     values.insert("ci.extra_jobs", extra_jobs);
     values.insert("ci.extra_needs", extra_needs);
-    let mut owned_paths: Vec<&str> = profile
-        .templates
-        .iter()
-        .filter(|t| t.role != Role::Codeowners)
-        .map(|t| t.path.as_str())
-        .chain([POLICY_PATH, crate::remote_state::PATH])
-        .collect();
-    if let Code::External { workflow, script } = &params.code {
-        owned_paths.extend([workflow.as_str(), script.as_str()]);
-    }
     values.insert(
         "codeowners.lines",
-        owned_paths
+        owned_paths(profile, params)
             .iter()
             .map(|p| format!("/{p} {}", params.code_owners.join(" ")))
             .collect::<Vec<_>>()
             .join("\n"),
     );
+    values
+}
+
+/// One template's text under `values`, with an external code selection's
+/// call in place of the managed code job.
+fn rendered(
+    t: &Template,
+    values: &BTreeMap<&'static str, String>,
+    params: &Parameters,
+    post_merge: bool,
+) -> Result<String, String> {
+    let mut text = render(&t.body, values)?;
+    if t.path == ".github/workflows/statecraft-ci.yml"
+        && let Code::External { workflow, .. } = &params.code
+    {
+        let start = text
+            .find("  code:\n")
+            .ok_or("code job absent from profile")?;
+        // The code job ends where revision 22's supply-chain job and its
+        // comment begin (spec 044).
+        let end = text[start..]
+            .find(SUPPLY_CHAIN_MARK)
+            .ok_or("supply-chain absent from profile")?
+            + start;
+        text.replace_range(start..end, &format!("  code:\n    name: code\n    needs: [preflight]\n{}{}    uses: ./{workflow} # zizmor: ignore[self-repository]\n{}    permissions:\n      contents: read\n\n", if post_merge { AFTER_PREFLIGHT_IF } else { "" }, job_concurrency("code"), if post_merge { post_merge_with() } else { String::new() }));
+    }
+    Ok(text)
+}
+
+/// A hand-edited runner, recovered (spec 086 section 3.4). `Some` when every
+/// managed workflow is the profile's, at least one no longer has its recorded
+/// bytes, each differs from what the recorded selection rendered only in
+/// job-level `runs-on` values and comment lines, and all of them name one
+/// runner that reads under section 3.1 and that a declared `ci.runner` does
+/// not contradict. Reads the project's own files and the recorded
+/// selection's rendering, nothing else.
+fn recovered_runner(
+    inputs: &Inputs<'_>,
+    declared: Option<&Runner>,
+    intended: &BTreeMap<&'static str, String>,
+    params: &Parameters,
+) -> Option<Runner> {
+    let (root, profile) = (inputs.root, inputs.profile);
+    let selection = inputs
+        .manifest
+        .project
+        .setup
+        .as_ref()
+        .filter(|s| s.profile == profile.id)?;
+    // What the recorded selection rendered, from the templates held here. It
+    // is used only where it reproduces the recorded digest: revision 32's
+    // workflows are these templates with the default runner (section 3.2).
+    let recorded = parameters(root, &selection.parameters, inputs.derived_dir).ok();
+    let values = recorded
+        .as_ref()
+        .map(|p| template_values(profile, selection.revision, &selection.identity, p));
+    let recorded_runner = recorded
+        .as_ref()
+        .map_or_else(|| DEFAULT_RUNNER.to_string(), |p| p.runner.rendered());
+    let mut edited = false;
+    let mut found: Option<Runner> = None;
+    for t in profile
+        .templates
+        .iter()
+        .filter(|t| t.role == Role::Workflow)
+    {
+        let was = inputs
+            .manifest
+            .entry(&t.path)
+            .filter(|e| e.class == Class::Managed && e.source.identity.starts_with(SOURCE_PREFIX))
+            .map(|e| e.digest.as_str())?;
+        let current = std::fs::read_to_string(root.join(&t.path)).ok()?;
+        let runner = written_runner(&current)?;
+        if found.as_ref().is_some_and(|f| *f != runner) {
+            return None;
+        }
+        found = Some(runner.clone());
+        if digest_bytes(current.as_bytes()) == was {
+            continue;
+        }
+        edited = true;
+        // Already what this plan renders with that runner: an interrupted
+        // apply of the recovery wrote it.
+        let mut with = intended.clone();
+        with.insert("ci.runner", runner.rendered());
+        if rendered(t, &with, params, post_merge_at(profile.revision, params))
+            .is_ok_and(|text| text == current)
+        {
+            continue;
+        }
+        // Only the runs-on values moved: the recorded bytes are the file
+        // with the recorded runner written back, whatever revision wrote it.
+        if digest_bytes(with_runner(&current, &recorded_runner).as_bytes()) == was {
+            continue;
+        }
+        // Comment lines moved as well: compare with the recorded rendering,
+        // which needs its bytes.
+        let reproduced = recorded.as_ref().zip(values.as_ref()).and_then(|(p, v)| {
+            rendered(t, v, p, post_merge_at(selection.revision, p))
+                .ok()
+                .filter(|text| digest_bytes(text.as_bytes()) == was)
+        })?;
+        if without_runner_and_comments(&current) != without_runner_and_comments(&reproduced) {
+            return None;
+        }
+    }
+    let found = found.filter(|_| edited)?;
+    declared.is_none_or(|d| *d == found).then_some(found)
+}
+
+/// Compute the profile plan. Reads, never writes. `Err` is a refusal: a
+/// parameter the profile does not accept, or a template defect.
+pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
+    let root = inputs.root;
+    let profile = inputs.profile;
+    let mut block = effective_block(root, profile, inputs.manifest, inputs.block);
+    let mut params = parameters(root, &block, inputs.derived_dir)?;
+    if post_merge_push(profile, &params) {
+        let called = params
+            .extra_required_jobs
+            .iter()
+            .map(|e| ("ci.extra_required_jobs", e.workflow.as_str()))
+            .chain(match &params.code {
+                Code::External { workflow, .. } => Some(("ci.code.workflow", workflow.as_str())),
+                Code::Rust => None,
+            });
+        for (key, workflow) in called {
+            if !declares_post_merge(root, workflow) {
+                return Err(format!(
+                    "{key}: `{workflow}` must declare the boolean workflow_call input `{POST_MERGE_INPUT}` (on: workflow_call: inputs: {POST_MERGE_INPUT}: type: boolean), because revision {POST_MERGE_SINCE} passes it where the merge queue is required (spec 067)"
+                ));
+            }
+        }
+    }
+    let identity = profile.identity();
+    let source = profile.source_identity();
+
+    // Prerequisites, observed (S-4: the exact pin is required; spec 018
+    // section 3.4: each with its owner and consequence).
+    let mut prerequisites = crate::prerequisite::observe(
+        root,
+        &crate::prerequisite::Pin {
+            text: inputs.spec_spine_toml,
+            adopted: std::fs::symlink_metadata(root.join("spec-spine.toml")).is_ok(),
+            producer_version: &inputs.bound.producer_version,
+        },
+        &params,
+    );
+    // Spec 044 section 3.2, O-1: the supply-chain job judges against a
+    // committed deny.toml, so a revision that runs it is withheld without one.
+    if profile.revision >= SUPPLY_CHAIN_SINCE {
+        prerequisites.push(crate::prerequisite::dependency_policy(root));
+    }
+    let unmet: Vec<String> = prerequisites
+        .iter()
+        .filter(|p| !p.met)
+        .map(|p| format!("{}: {}", p.name, p.observed))
+        .collect();
+    let withheld =
+        (!unmet.is_empty()).then(|| format!("unmet prerequisite(s): {}", unmet.join("; ")));
+
+    let mut values = template_values(profile, profile.revision, &identity, &params);
+    let post_merge = post_merge_push(profile, &params);
+    let owned_paths = owned_paths(profile, &params);
+
+    // Revision 33 (spec 086 section 3.4): a runner edited into the managed
+    // workflows by hand is recorded as ci.runner and rendered, once.
+    let recovered = withheld
+        .is_none()
+        .then(|| {
+            let declared = block.contains_key("ci.runner").then_some(&params.runner);
+            recovered_runner(inputs, declared, &values, &params)
+        })
+        .flatten();
+    if let Some(runner) = &recovered {
+        block.insert(
+            "ci.runner".to_string(),
+            serde_json::to_value(runner).expect("serializable"),
+        );
+        values.insert("ci.runner", runner.rendered());
+        params.runner = runner.clone();
+    }
 
     let resume = Resume::read(root);
     let recorded = |rel: &str| {
@@ -1934,6 +2243,12 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
 
     let mut files = Vec::new();
     let mut before = BTreeMap::new();
+    let workflows: Vec<&str> = profile
+        .templates
+        .iter()
+        .filter(|t| t.role == Role::Workflow)
+        .map(|t| t.path.as_str())
+        .collect();
     let classify = |rel: &str, bytes: &[u8]| -> (Action, String, Option<String>) {
         let intended = digest_bytes(bytes);
         let current = observe(&root.join(rel));
@@ -1946,7 +2261,10 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
         } else if let Some(prev) = &previous {
             if current == intended {
                 Action::Unchanged
-            } else if current == *prev || current == "absent" {
+            } else if current == *prev
+                || current == "absent"
+                || (recovered.is_some() && workflows.contains(&rel))
+            {
                 Action::Replace
             } else {
                 Action::Conflict {
@@ -1980,21 +2298,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
     };
 
     for t in &profile.templates {
-        let mut text = render(&t.body, &values)?;
-        if t.path == ".github/workflows/statecraft-ci.yml"
-            && let Code::External { workflow, .. } = &params.code
-        {
-            let start = text
-                .find("  code:\n")
-                .ok_or("code job absent from profile")?;
-            // The code job ends where revision 22's supply-chain job and its
-            // comment begin (spec 044).
-            let end = text[start..]
-                .find(SUPPLY_CHAIN_MARK)
-                .ok_or("supply-chain absent from profile")?
-                + start;
-            text.replace_range(start..end, &format!("  code:\n    name: code\n    needs: [preflight]\n{}{}    uses: ./{workflow} # zizmor: ignore[self-repository]\n{}    permissions:\n      contents: read\n\n", if post_merge { AFTER_PREFLIGHT_IF } else { "" }, job_concurrency("code"), if post_merge { post_merge_with() } else { String::new() }));
-        }
+        let text = rendered(t, &values, &params, post_merge)?;
         let bytes = text.into_bytes();
         let managed_before = inputs
             .manifest
@@ -2255,6 +2559,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
             schema: crate::remote_state::SCHEMA.to_string(),
         }
     });
+    let runner_obligation = params.runner.obligation();
     Ok(Plan {
         profile: profile.id.clone(),
         revision: profile.revision,
@@ -2269,7 +2574,11 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
         commands,
         credential: CREDENTIAL.to_string(),
         credential_command: CREDENTIAL_COMMAND.to_string(),
-        remote: remote_obligations(),
+        remote: remote_obligations()
+            .into_iter()
+            .chain(runner_obligation)
+            .collect(),
+        recovered_runner: recovered.as_ref().map(Runner::rendered),
         ignore_fragment: IGNORE_FRAGMENT.to_string(),
         results,
         selection: Some(SetupSelection {

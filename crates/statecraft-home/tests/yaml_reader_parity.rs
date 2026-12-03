@@ -166,6 +166,8 @@ fn render(body: &str, extras: bool) -> String {
             "ci.code.free_disk" => {
                 "      - name: Free runner disk\n        run: |\n          df -h /\n          sudo rm -rf /opt/ghc || true\n          df -h /\n"
             }
+            // Revision 33 (spec 086): the runner an absent parameter renders.
+            "ci.runner" => statecraft_home::setup::DEFAULT_RUNNER,
             // Revision 30 (spec 076): the one download function.
             "ci.fetch" => statecraft_home::setup::PINNED_FETCH,
             "default_branch" => "main",
@@ -189,7 +191,7 @@ fn render(body: &str, extras: bool) -> String {
 
 /// Every `statecraft-ci.yml` the suites read: the registered profile's and
 /// each retained revision's, with the jobs its `ci-gate` needs.
-const CI_WORKFLOWS: [(&str, &str, &[&str]); 11] = [
+const CI_WORKFLOWS: [(&str, &str, &[&str]); 12] = [
     (
         "profiles/github-actions-rust/workflows/statecraft-ci.yml",
         include_str!("../profiles/github-actions-rust/workflows/statecraft-ci.yml"),
@@ -277,6 +279,21 @@ const CI_WORKFLOWS: [(&str, &str, &[&str]); 11] = [
             "review-exception",
         ],
     ),
+    (
+        "tests/support/profile-r32/statecraft-ci.yml",
+        include_str!("support/profile-r32/statecraft-ci.yml"),
+        &[
+            "governance",
+            "preflight",
+            "code",
+            "supply-chain",
+            "workflow-lint",
+            "sg-scan",
+            "secret-scan",
+            "ai-review",
+            "review-exception",
+        ],
+    ),
 ];
 
 #[test]
@@ -333,7 +350,7 @@ fn every_rendered_ci_workflow_keeps_its_verdicts() {
 /// Every `statecraft-ai-review.yml` the suites read: the registered
 /// profile's and each retained revision's, each a reusable workflow with
 /// one job, `review`.
-const REVIEW_WORKFLOWS: [(&str, &str); 5] = [
+const REVIEW_WORKFLOWS: [(&str, &str); 6] = [
     (
         "profiles/github-actions-rust/workflows/statecraft-ai-review.yml",
         include_str!("../profiles/github-actions-rust/workflows/statecraft-ai-review.yml"),
@@ -353,6 +370,10 @@ const REVIEW_WORKFLOWS: [(&str, &str); 5] = [
     (
         "tests/support/profile-r20/statecraft-ai-review.yml",
         include_str!("support/profile-r20/statecraft-ai-review.yml"),
+    ),
+    (
+        "tests/support/profile-r32/statecraft-ai-review.yml",
+        include_str!("support/profile-r32/statecraft-ai-review.yml"),
     ),
 ];
 

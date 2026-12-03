@@ -269,12 +269,49 @@ fn swap(body: &mut String, new: &str, old: &str) {
     *body = body.replacen(new, old, 1);
 }
 
-/// Revision 31 of the registered profile: revision 32 (spec 079) changed only
-/// the policy-isolation guard, so revision 31 is the registered profile with
-/// the guard captured byte for byte from main at ebbf2997.
-fn revision_thirty_one() -> Profile {
+const CI_WORKFLOW: &str = ".github/workflows/statecraft-ci.yml";
+const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
+
+/// Revision 32 of the registered profile: revision 33 (spec 086) changed only
+/// the two workflows, and in them only the runner each job names, so revision
+/// 32 is the registered profile with both captured byte for byte from main at
+/// 82e0a34f.
+fn revision_thirty_two() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 32, "the registered profile is revision 32");
+    assert_eq!(p.revision, 33, "the registered profile is revision 33");
+    p.revision = 32;
+    for (path, old) in [
+        (
+            CI_WORKFLOW,
+            include_str!("support/profile-r32/statecraft-ci.yml"),
+        ),
+        (
+            AI_REVIEW_WORKFLOW,
+            include_str!("support/profile-r32/statecraft-ai-review.yml"),
+        ),
+    ] {
+        let now = body(&mut p, path);
+        assert_ne!(now, old, "{path}: revision 33 changed it");
+        assert_eq!(
+            now.replace("{{sc:ci.runner}}", "ubuntu-latest"),
+            old,
+            "{path}"
+        );
+        *now = old.into();
+    }
+    for t in &p.templates {
+        assert!(!t.body.contains("ci.runner"), "{}", t.path);
+        assert!(!t.body.contains("spec 086"), "{}", t.path);
+    }
+    p
+}
+
+/// Revision 31 of the registered profile: revision 32 (spec 079) changed only
+/// the policy-isolation guard, so revision 31 is revision 32 with the guard
+/// captured byte for byte from main at ebbf2997.
+fn revision_thirty_one() -> Profile {
+    let mut p = revision_thirty_two();
+    assert_eq!(p.revision, 32);
     p.revision = 31;
     *body(&mut p, "scripts/statecraft/guard-policy-files.sh") =
         include_str!("support/profile-r31/guard-policy-files.sh").into();
@@ -1948,8 +1985,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 32 change no installer byte.
-    assert_eq!(next.revision, 32);
+    // Revisions 16 through 33 change no installer byte.
+    assert_eq!(next.revision, 33);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -2966,9 +3003,8 @@ fn a_revision_thirty_one_project_upgrades_to_revision_thirty_two() {
     let dir = project();
     let root = dir.path();
     let old = revision_thirty_one();
-    let next = Profile::registered();
+    let next = revision_thirty_two();
     assert_eq!(next.revision, setup::RATIFIED_MOVE_SINCE);
-    assert_eq!(next.revision, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = Manifest::new(Pins {
         product: "test".into(),
@@ -3027,4 +3063,582 @@ fn a_revision_thirty_one_project_upgrades_to_revision_thirty_two() {
     assert!(obligations.contains("revision 32: the policy-isolation guard ignores, as territory,"));
     let again = plan_and_apply(root, &next, &mut manifest);
     assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+fn fresh_manifest() -> Manifest {
+    Manifest::new(Pins {
+        product: "test".into(),
+        spec_spine: "unpinned".into(),
+        adapters: Default::default(),
+        producer: None,
+    })
+}
+
+/// The parameters the declaration records, as the flow reads them back for
+/// the next plan.
+fn recorded_block(manifest: &Manifest) -> BTreeMap<String, serde_json::Value> {
+    manifest.project.setup.as_ref().unwrap().parameters.clone()
+}
+
+/// The plan's obligations that name the declared runner.
+fn runner_obligations(plan: &setup::Plan) -> Vec<&String> {
+    plan.remote
+        .iter()
+        .filter(|o| o.contains("(ci.runner)"))
+        .collect()
+}
+
+/// Spec 086 sections 3.2 and 3.3, I-1, R-3 and V-1: a revision-32 project
+/// upgrades to revision 33 in one ordinary plan. Without `ci.runner` every
+/// managed file, the two workflows included, moves in nothing but the
+/// revision and the identity it names; with it, the workflows also carry the
+/// runner in every `runs-on`. The value is recorded, survives the next
+/// upgrade as a recorded parameter, and a second identical plan writes
+/// nothing.
+#[test]
+fn a_revision_thirty_two_project_upgrades_to_revision_thirty_three() {
+    for (value, rendered) in [
+        (None, "ubuntu-latest"),
+        (Some(serde_json::json!("ubuntu-24.04")), "ubuntu-24.04"),
+        (
+            Some(serde_json::json!(["self-hosted", "Linux"])),
+            "[self-hosted, Linux]",
+        ),
+    ] {
+        let dir = project();
+        let root = dir.path();
+        let old = revision_thirty_two();
+        let next = Profile::registered();
+        assert_eq!(next.revision, setup::RUNNER_SINCE);
+        assert_eq!(next.revision, setup::REVISION);
+        assert_ne!(old.identity(), next.identity());
+        let mut manifest = fresh_manifest();
+        assert!(plan_and_apply(root, &old, &mut manifest).whole());
+        let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+        let before: BTreeMap<String, String> = old
+            .templates
+            .iter()
+            .filter(|t| root.join(&t.path).is_file())
+            .map(|t| (t.path.clone(), read(&t.path)))
+            .collect();
+        assert!(before.contains_key(CI_WORKFLOW) && before.contains_key(AI_REVIEW_WORKFLOW));
+
+        let mut block = recorded_block(&manifest);
+        assert!(!block.contains_key("ci.runner"));
+        if let Some(value) = &value {
+            block.insert("ci.runner".to_string(), value.clone());
+        }
+        let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+        assert!(upgraded.whole(), "{:?}", upgraded.shortfall());
+        assert_eq!(upgraded.recovered_runner, None);
+        for (path, was) in &before {
+            let now = read(path);
+            assert!(!now.contains("{{sc:"), "{path}");
+            // Spec 086 section 3.2: nothing moves but what names the
+            // revision and, in the workflows, the declared runner.
+            assert_eq!(
+                now.replace("revision 33", "revision 32")
+                    .replace(&next.identity(), &old.identity())
+                    .replace(
+                        &format!("    runs-on: {rendered}\n"),
+                        "    runs-on: ubuntu-latest\n"
+                    ),
+                *was,
+                "{path} {rendered}"
+            );
+        }
+        for (path, jobs) in [(CI_WORKFLOW, 9), (AI_REVIEW_WORKFLOW, 1)] {
+            let now = read(path);
+            assert_eq!(now.matches("runs-on:").count(), jobs, "{path}");
+            assert_eq!(
+                now.matches(&format!("    runs-on: {rendered}\n")).count(),
+                jobs,
+                "{path} {rendered}"
+            );
+        }
+        let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+        assert_eq!(policy["revision"], 33);
+        assert_eq!(
+            policy["parameters"]["runner"],
+            value.clone().unwrap_or(serde_json::json!("ubuntu-latest"))
+        );
+        assert_eq!(recorded_block(&manifest).get("ci.runner"), value.as_ref());
+        assert_eq!(
+            runner_obligations(&upgraded).len(),
+            usize::from(value.is_some()),
+            "{rendered}"
+        );
+        let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+        assert!(again.files.iter().all(|f| !f.action.writes()));
+
+        // The next upgrade plans from what the declaration records, and keeps
+        // the runner.
+        let mut later = next.clone();
+        later.revision += 1;
+        body(&mut later, "scripts/statecraft/gate.sh").push_str("# a later revision\n");
+        let recorded = recorded_block(&manifest);
+        let kept = plan_and_apply_with(root, &later, &mut manifest, &recorded);
+        assert!(kept.whole(), "{:?}", kept.shortfall());
+        assert_eq!(
+            read(CI_WORKFLOW)
+                .matches(&format!("    runs-on: {rendered}\n"))
+                .count(),
+            9,
+            "{rendered}"
+        );
+        assert_eq!(recorded_block(&manifest).get("ci.runner"), value.as_ref());
+        let effective = kept
+            .effective
+            .iter()
+            .find(|e| e.name == "ci.runner")
+            .unwrap();
+        assert_eq!(
+            effective.value,
+            value.clone().unwrap_or(serde_json::json!("ubuntu-latest"))
+        );
+        assert_eq!(
+            effective.provenance,
+            if value.is_some() {
+                setup_input::Provenance::Recorded
+            } else {
+                setup_input::Provenance::Default
+            }
+        );
+        assert_eq!(
+            kept.render().contains(&format!(
+                "parameter ci.runner = {} (recorded)",
+                effective.value
+            )),
+            value.is_some()
+        );
+    }
+    assert!(
+        setup::remote_obligations()
+            .join("\n")
+            .contains("revision 33: the setup parameter ci.runner")
+    );
+}
+
+/// A project at `old`, applied, whose two managed workflows are then edited
+/// by `edit`.
+fn hand_edited(
+    old: &Profile,
+    edit: &dyn Fn(&str, String) -> String,
+) -> (tempfile::TempDir, Manifest) {
+    let dir = project();
+    let mut manifest = fresh_manifest();
+    assert!(plan_and_apply(dir.path(), old, &mut manifest).whole());
+    for path in [CI_WORKFLOW, AI_REVIEW_WORKFLOW] {
+        let was = std::fs::read_to_string(dir.path().join(path)).unwrap();
+        assert!(was.contains("    runs-on: ubuntu-latest\n"), "{path}");
+        std::fs::write(dir.path().join(path), edit(path, was)).unwrap();
+    }
+    (dir, manifest)
+}
+
+/// A hand edit of one managed workflow: its path and text, to its new text.
+type Edit = Box<dyn Fn(&str, String) -> String>;
+/// A case that stays customized: its name, the recorded profile, the edit, a
+/// declared `ci.runner` if any, and the paths reported.
+type Customized = (
+    &'static str,
+    Profile,
+    Edit,
+    Option<serde_json::Value>,
+    Vec<&'static str>,
+);
+
+const HOSTED: &str = "    runs-on: ubuntu-latest\n";
+const SELF_HOSTED: &str = "    runs-on: [self-hosted, Linux]\n";
+
+fn plan_only(
+    root: &Path,
+    profile: &Profile,
+    manifest: &Manifest,
+    block: &BTreeMap<String, serde_json::Value>,
+) -> setup::Plan {
+    setup::plan(&Inputs {
+        root,
+        profile,
+        block,
+        manifest,
+        spec_spine_toml: Some(TOML),
+        derived_dir: ".statecraft/derived",
+        bound: &setup_input::Bound::with_producer("0.26.0"),
+    })
+    .unwrap()
+}
+
+/// Spec 086 section 3.4, R-4 and V-1: a project whose two workflows were
+/// edited only in `runs-on` values, and in comment lines, upgrades in one
+/// plan. Nothing is reported as customized, the value is recorded as
+/// `ci.runner` and rendered into the intended revision, the plan says in one
+/// line what was recovered, and the next plan has nothing to recover.
+#[test]
+fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
+    let next = Profile::registered();
+    let cases: Vec<(&str, Profile, Edit, serde_json::Value, &str)> = vec![
+        (
+            "runs-on only",
+            revision_thirty_two(),
+            Box::new(|_, text| text.replace(HOSTED, SELF_HOSTED)),
+            serde_json::json!(["self-hosted", "Linux"]),
+            "[self-hosted, Linux]",
+        ),
+        (
+            "a runner name",
+            revision_thirty_two(),
+            Box::new(|_, text| text.replace(HOSTED, "    runs-on: ubuntu-24.04\n")),
+            serde_json::json!("ubuntu-24.04"),
+            "ubuntu-24.04",
+        ),
+        (
+            "runs-on and comment lines, the list spaced by hand",
+            revision_thirty_two(),
+            Box::new(|path, text| {
+                let text = text
+                    .replacen(HOSTED, "    runs-on: [ self-hosted,Linux ]\n", 1)
+                    .replace(
+                        HOSTED,
+                        "    # was ubuntu-latest\n    runs-on: [self-hosted, Linux]\n",
+                    );
+                if path == CI_WORKFLOW {
+                    // A comment line removed, one changed and one added.
+                    let cut =
+                        "# Revision 3: a required merge queue judges each queued entry here. The\n";
+                    assert!(text.contains(&format!("  {cut}")));
+                    format!(
+                        "# moved to our own runner\n{}",
+                        text.replace(&format!("  {cut}"), "")
+                            .replace("# Revision 18 (specs", "# revision 18 (specs")
+                    )
+                } else {
+                    text
+                }
+            }),
+            serde_json::json!(["self-hosted", "Linux"]),
+            "[self-hosted, Linux]",
+        ),
+        (
+            // Section 3.4 compares with the recorded revision: an older one,
+            // whose bytes this build no longer renders, is recovered where
+            // writing its runner back gives the recorded digest.
+            "runs-on only, from revision 29",
+            revision_twenty_nine(),
+            Box::new(|_, text| text.replace(HOSTED, SELF_HOSTED)),
+            serde_json::json!(["self-hosted", "Linux"]),
+            "[self-hosted, Linux]",
+        ),
+    ];
+    for (what, old, edit, value, rendered) in cases {
+        let (dir, mut manifest) = hand_edited(&old, &edit);
+        let root = dir.path();
+        let block = recorded_block(&manifest);
+        assert!(!block.contains_key("ci.runner"), "{what}");
+        let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+
+        let planned = plan_only(root, &next, &manifest, &block);
+        assert!(planned.whole(), "{what}: {:?}", planned.shortfall());
+        assert_eq!(
+            planned.recovered_runner.as_deref(),
+            Some(rendered),
+            "{what}"
+        );
+        let said = planned.render();
+        let line = format!(
+            "setup      runner recovered from the managed workflows: ci.runner = {rendered}, recorded and rendered (spec 086)\n"
+        );
+        assert_eq!(said.matches(&line).count(), 1, "{what}: {said}");
+        assert!(planned.conflicts().is_empty(), "{what}");
+        let obligations = runner_obligations(&planned);
+        assert_eq!(obligations.len(), 1, "{what}");
+        assert!(obligations[0].contains(&format!("`runs-on: {rendered}`")));
+
+        let applied = plan_and_apply_with(root, &next, &mut manifest, &block);
+        assert_eq!(applied.plan_identity, planned.plan_identity, "{what}");
+        for (path, jobs) in [(CI_WORKFLOW, 9), (AI_REVIEW_WORKFLOW, 1)] {
+            let file = applied.files.iter().find(|f| f.path == path).unwrap();
+            assert_eq!(file.action, Action::Replace, "{what} {path}");
+            assert_eq!(file.intended_copy, None, "{what} {path}");
+            let now = read(path);
+            assert_eq!(digest_bytes(now.as_bytes()), file.intended, "{what} {path}");
+            assert_eq!(now.matches("runs-on:").count(), jobs, "{what} {path}");
+            assert_eq!(
+                now.matches(&format!("    runs-on: {rendered}\n")).count(),
+                jobs,
+                "{what} {path}"
+            );
+            assert!(now.contains("revision 33"), "{what} {path}");
+            assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
+            assert!(
+                !root
+                    .join(format!(".statecraft/state/setup/{path}.intended"))
+                    .exists()
+            );
+            assert_eq!(manifest.entry(path).unwrap().digest, file.intended);
+        }
+        // What was recovered is what a declared ci.runner renders.
+        let recorded = recorded_block(&manifest);
+        assert_eq!(recorded.get("ci.runner"), Some(&value), "{what}");
+        let declared = project();
+        let mut other = fresh_manifest();
+        let mut with = BTreeMap::new();
+        with.insert("ci.runner".to_string(), value.clone());
+        plan_and_apply_with(declared.path(), &next, &mut other, &with);
+        for path in [CI_WORKFLOW, AI_REVIEW_WORKFLOW] {
+            assert_eq!(
+                read(path),
+                std::fs::read_to_string(declared.path().join(path)).unwrap()
+            );
+        }
+        let effective = applied
+            .effective
+            .iter()
+            .find(|e| e.name == "ci.runner")
+            .unwrap();
+        assert_eq!(effective.value, value, "{what}");
+        assert_eq!(effective.provenance, setup_input::Provenance::Recorded);
+
+        // Once: the next plan reads a declared runner and recovers nothing.
+        let again = plan_and_apply_with(root, &next, &mut manifest, &recorded);
+        assert!(again.files.iter().all(|f| !f.action.writes()), "{what}");
+        assert_eq!(again.recovered_runner, None, "{what}");
+        assert_eq!(runner_obligations(&again).len(), 1, "{what}");
+    }
+}
+
+/// Spec 086 section 3.4: a `ci.runner` the plan is given that agrees with the
+/// edited files recovers them, and an apply of the recovery interrupted after
+/// its workflows were written, before the manifest, plans the same again.
+#[test]
+fn a_hand_edited_runner_agrees_with_a_declared_one_and_survives_an_interrupted_apply() {
+    let next = Profile::registered();
+    let (dir, mut manifest) = hand_edited(&revision_thirty_two(), &|_, text| {
+        text.replace(HOSTED, SELF_HOSTED)
+    });
+    let root = dir.path();
+    let mut block = recorded_block(&manifest);
+    block.insert(
+        "ci.runner".to_string(),
+        serde_json::json!(["self-hosted", "Linux"]),
+    );
+    let agreed = plan_only(root, &next, &manifest, &block);
+    assert!(agreed.whole(), "{:?}", agreed.shortfall());
+    assert_eq!(
+        agreed.recovered_runner.as_deref(),
+        Some("[self-hosted, Linux]")
+    );
+
+    let block = recorded_block(&manifest);
+    let planned = plan_only(root, &next, &manifest, &block);
+    assert!(planned.whole(), "{:?}", planned.shortfall());
+    // The bytes the apply writes are those a declared runner renders.
+    let declared = project();
+    let mut with = BTreeMap::new();
+    with.insert(
+        "ci.runner".to_string(),
+        serde_json::json!(["self-hosted", "Linux"]),
+    );
+    plan_and_apply_with(declared.path(), &next, &mut fresh_manifest(), &with);
+    for path in [CI_WORKFLOW, AI_REVIEW_WORKFLOW] {
+        let file = planned.files.iter().find(|f| f.path == path).unwrap();
+        let bytes = std::fs::read(declared.path().join(path)).unwrap();
+        assert_eq!(digest_bytes(&bytes), file.intended, "{path}");
+        std::fs::write(root.join(path), &bytes).unwrap();
+        let resumed = plan_only(root, &next, &manifest, &block);
+        assert!(resumed.whole(), "{path}: {:?}", resumed.shortfall());
+        assert_eq!(resumed.recovered_runner, planned.recovered_runner, "{path}");
+        let now = resumed.files.iter().find(|f| f.path == path).unwrap();
+        assert_eq!(now.action, Action::Unchanged, "{path}");
+        assert_eq!(now.intended, file.intended, "{path}");
+    }
+    let finished = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(finished.whole());
+    assert_eq!(
+        recorded_block(&manifest).get("ci.runner"),
+        Some(&serde_json::json!(["self-hosted", "Linux"]))
+    );
+}
+
+/// Spec 086 section 3.4, R-4 and V-1: any condition that fails leaves the
+/// file customized exactly as before revision 33: reported, left alone, its
+/// intended bytes written beside the state, and no runner recorded. A
+/// difference outside `runs-on` values and comment lines is never recovered.
+#[test]
+fn a_hand_edited_runner_beside_any_other_difference_is_customized() {
+    let next = Profile::registered();
+    let both = [CI_WORKFLOW, AI_REVIEW_WORKFLOW];
+    let swap_all = |text: String| text.replace(HOSTED, SELF_HOSTED);
+    let cases: Vec<Customized> = vec![
+        (
+            "edited elsewhere as well",
+            revision_thirty_two(),
+            Box::new(move |path, text| {
+                let text = swap_all(text);
+                if path == AI_REVIEW_WORKFLOW {
+                    assert!(text.contains("    timeout-minutes: 20\n"));
+                    text.replace("    timeout-minutes: 20\n", "    timeout-minutes: 60\n")
+                } else {
+                    text
+                }
+            }),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "a line added that is not a comment",
+            revision_thirty_two(),
+            Box::new(move |path, text| {
+                let text = swap_all(text);
+                if path == CI_WORKFLOW {
+                    text.replacen(
+                        SELF_HOSTED,
+                        "    runs-on: [self-hosted, Linux]\n    continue-on-error: true\n",
+                        1,
+                    )
+                } else {
+                    text
+                }
+            }),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "two runners in one workflow",
+            revision_thirty_two(),
+            Box::new(move |_, text| {
+                swap_all(text.replacen(HOSTED, "    runs-on: [self-hosted, macOS]\n", 1))
+            }),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "the two workflows disagree",
+            revision_thirty_two(),
+            Box::new(move |path, text| {
+                if path == CI_WORKFLOW {
+                    swap_all(text)
+                } else {
+                    text.replace(HOSTED, "    runs-on: [self-hosted, Windows]\n")
+                }
+            }),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "only one workflow edited",
+            revision_thirty_two(),
+            Box::new(move |path, text| {
+                if path == CI_WORKFLOW {
+                    swap_all(text)
+                } else {
+                    text
+                }
+            }),
+            None,
+            vec![CI_WORKFLOW],
+        ),
+        (
+            "a runner outside the alphabet",
+            revision_thirty_two(),
+            Box::new(|_, text| text.replace(HOSTED, "    runs-on: ${{ vars.RUNNER }}\n")),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "a quoted runner",
+            revision_thirty_two(),
+            Box::new(|_, text| text.replace(HOSTED, "    runs-on: \"self-hosted\"\n")),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "a runner group",
+            revision_thirty_two(),
+            Box::new(|_, text| text.replace(HOSTED, "    runs-on: { group: big }\n")),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "labels in block form",
+            revision_thirty_two(),
+            Box::new(|_, text| {
+                text.replace(HOSTED, "    runs-on:\n      - self-hosted\n      - Linux\n")
+            }),
+            None,
+            both.to_vec(),
+        ),
+        (
+            "a declared ci.runner that disagrees with the files",
+            revision_thirty_two(),
+            Box::new(move |_, text| swap_all(text)),
+            Some(serde_json::json!("ubuntu-24.04")),
+            both.to_vec(),
+        ),
+        (
+            // An older revision's bytes are not rendered by this build, so a
+            // comment edit beside the runner cannot be compared and stays
+            // customized.
+            "runs-on and a comment line, from revision 29",
+            revision_twenty_nine(),
+            Box::new(move |_, text| format!("# ours\n{}", swap_all(text))),
+            None,
+            both.to_vec(),
+        ),
+    ];
+    for (what, old, edit, declared, customized) in cases {
+        let (dir, mut manifest) = hand_edited(&old, &edit);
+        let root = dir.path();
+        let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+        let edited: BTreeMap<&str, String> = both.iter().map(|p| (*p, read(p))).collect();
+        let written: BTreeMap<&str, String> = both
+            .iter()
+            .map(|p| (*p, manifest.entry(p).unwrap().digest.clone()))
+            .collect();
+        let mut block = recorded_block(&manifest);
+        if let Some(value) = &declared {
+            block.insert("ci.runner".to_string(), value.clone());
+        }
+        let plan = plan_and_apply_with(root, &next, &mut manifest, &block);
+        assert!(!plan.whole(), "{what}");
+        assert_eq!(plan.recovered_runner, None, "{what}");
+        assert!(!plan.render().contains("runner recovered"), "{what}");
+        let conflicts: Vec<&str> = plan.conflicts().iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(conflicts, customized, "{what}");
+        for path in customized {
+            let file = plan.files.iter().find(|f| f.path == path).unwrap();
+            assert_eq!(
+                file.action,
+                Action::Conflict {
+                    kind: ConflictKind::Customized
+                },
+                "{what} {path}"
+            );
+            // Left alone, with the three digests and the intended bytes.
+            assert_eq!(read(path), edited[path], "{what} {path}");
+            assert_eq!(file.previous.as_deref(), Some(written[path].as_str()));
+            assert_eq!(file.current, digest_bytes(edited[path].as_bytes()));
+            let copy = file.intended_copy.as_ref().unwrap();
+            assert_eq!(copy, &format!(".statecraft/state/setup/{path}.intended"));
+            assert_eq!(digest(root, copy), file.intended, "{what} {path}");
+            assert_eq!(manifest.entry(path).unwrap().digest, written[path]);
+            // The intended bytes carry the runner the declaration states,
+            // never one read from the files.
+            let intended = read(copy);
+            let runner = match &declared {
+                Some(_) => "    runs-on: ubuntu-24.04\n",
+                None => HOSTED,
+            };
+            assert_eq!(
+                intended.matches("runs-on:").count(),
+                intended.matches(runner).count(),
+                "{what} {path}"
+            );
+        }
+        assert_eq!(
+            recorded_block(&manifest).get("ci.runner"),
+            declared.as_ref(),
+            "{what}"
+        );
+    }
 }

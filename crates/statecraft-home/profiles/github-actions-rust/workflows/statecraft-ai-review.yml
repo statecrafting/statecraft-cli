@@ -29,7 +29,7 @@ permissions:
 jobs:
   review:
     name: review
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     timeout-minutes: 20
     permissions:
       contents: read
