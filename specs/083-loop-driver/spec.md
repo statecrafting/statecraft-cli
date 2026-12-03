@@ -819,6 +819,18 @@ are named, quoted, in a comment of the front matter, as spec 082's are: spec
 a manifest change beside the spec that quotes its path. The implementation
 changes no other dependency line beside code.
 
+**2026-12-03: implementation, the tables, the stops and the record shapes.**
+The loop crate gains what the driver reads and writes, before the driver:
+`table` (the `next` words of spec 082 section 3.11, the actions of
+`land status`, and the two tables of sections 3.5 and 3.6), `stop` (the stop
+words and the exit code each gives) and `record` (the shape of the two loop
+records). Each vocabulary is a closed enum spelled in kebab-case, and a word
+outside it parses as nothing, which the driver will stop `failed` on. "Any
+step" for the exit code of `halted` and `refused` means a step that exited 0
+or 1. The driver's tests named in the verification block need the driver and
+arrive with it; until then `tests/vocabulary.rs` holds the spelling of every
+word, both tables row by row and every stop word's exit code.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the
