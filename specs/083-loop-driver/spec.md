@@ -831,6 +831,20 @@ or 1. The driver's tests named in the verification block need the driver and
 arrive with it; until then `tests/vocabulary.rs` holds the spelling of every
 word, both tables row by row and every stop word's exit code.
 
+**2026-12-03: implementation, the driver over a world.** The sequencing of
+sections 3.4 to 3.8 is one library operation, `drive`, over a `World` trait
+that performs a step: it reads the halt state, the delivered runs and the
+ready rows, reads `review show` and the delivered pull request, opens and
+closes a step record around each verb it invokes, and closes the iteration.
+The driver holds no rule of its own about a candidate, a verdict, a decision
+or a pull request. Admission (section 3.3) is the caller's and is checked
+before `drive` is entered; the halt state alone is folded again before every
+step. The tests of the verification block script a world and assert the
+verbs invoked and the stop reached: `step_table` holds the two tables and
+the paths that end merged and recorded, `stops` one case for each stop word
+and reason. `loop run`, which supplies the world that calls the real verbs,
+is a later change.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the
