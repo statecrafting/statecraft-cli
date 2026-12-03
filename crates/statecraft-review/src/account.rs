@@ -89,6 +89,11 @@ pub struct Situation {
     pub max_attempts: u32,
     /// How far delivery has gone.
     pub delivery: Delivery,
+    /// The caller read the pull request and it is no longer open, while the
+    /// record does not yet say how it ended. Only a caller that reads the
+    /// remote can know this; the record alone never does, so a caller that
+    /// folds the record and nothing else passes `false`.
+    pub ended_unrecorded: bool,
 }
 
 /// The one word.
@@ -97,6 +102,7 @@ pub fn next(s: &Situation) -> Next {
     match s.delivery {
         Delivery::Merged => return Next::Done,
         Delivery::Closed => return Next::Closed,
+        Delivery::Opened if s.ended_unrecorded => return Next::Record,
         Delivery::Opened => return Next::Land,
         Delivery::Begun => return Next::Deliver,
         Delivery::None => {}
@@ -134,6 +140,7 @@ mod tests {
             attempts: 1,
             max_attempts: 3,
             delivery: Delivery::None,
+            ended_unrecorded: false,
         }
     }
 
@@ -170,6 +177,26 @@ mod tests {
         );
         assert_eq!(with(|s| s.delivery = Delivery::Begun), Next::Deliver);
         assert_eq!(with(|s| s.delivery = Delivery::Opened), Next::Land);
+        assert_eq!(
+            with(|s| {
+                s.delivery = Delivery::Opened;
+                s.ended_unrecorded = true;
+            }),
+            Next::Record
+        );
+        // What the remote says matters only for an opened pull request, and
+        // never overrides what the record already holds.
+        for (delivery, word) in [
+            (Delivery::None, Next::Decide),
+            (Delivery::Begun, Next::Deliver),
+            (Delivery::Merged, Next::Done),
+            (Delivery::Closed, Next::Closed),
+        ] {
+            let mut s = base();
+            s.delivery = delivery;
+            s.ended_unrecorded = true;
+            assert_eq!(next(&s), word);
+        }
         assert_eq!(with(|s| s.delivery = Delivery::Merged), Next::Done);
         assert_eq!(with(|s| s.delivery = Delivery::Closed), Next::Closed);
     }

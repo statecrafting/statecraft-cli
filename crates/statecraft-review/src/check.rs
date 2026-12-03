@@ -55,10 +55,14 @@ pub struct Declared {
     pub instructions: String,
 }
 
-fn relative(path: &str) -> bool {
+/// Whether `path` is workspace-relative: not empty, not absolute, free of
+/// control characters, and made of segments none of which is empty, `.` or
+/// `..`. The one definition this crate has, for a declared check's
+/// instructions and for a finding's path alike.
+pub(crate) fn relative(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
-        && !path.contains('\0')
+        && !path.chars().any(char::is_control)
         && path
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")

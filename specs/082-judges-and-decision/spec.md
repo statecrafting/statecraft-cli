@@ -796,6 +796,14 @@ left open, each taken the way that lands less.
 - `next` is `operator` for an acceptance in force that is not `accepted`, and
   for a hold that carries no finding, also while a slot is owed: a hold is a
   decision, and only a finding gives a rework something to act on.
+- `next` is `record` only for a caller that has read the pull request and
+  found it no longer open while the record does not say how it ended. The
+  record alone cannot know that, so a fold of the record answers `land` for
+  an opened pull request until `land record` appends its end.
+- A finding's `path` and a declared check's `instructions` are
+  workspace-relative by one rule: no empty, `.` or `..` segment and no
+  control character. A finding whose path fails it makes the verdict
+  `malformed`.
 
 ## Verification
 

@@ -166,13 +166,6 @@ fn last_block(message: &str) -> Option<String> {
     last
 }
 
-fn relative(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.chars().any(char::is_control)
-        && path.split('/').all(|part| part != "..")
-}
-
 /// One line of at most [`SUMMARY_LIMIT`] bytes, cut on a character boundary.
 fn one_line(summary: &str) -> String {
     let line = summary.trim().lines().next().unwrap_or_default().trim_end();
@@ -184,7 +177,10 @@ fn one_line(summary: &str) -> String {
 }
 
 fn finding(value: &Value) -> Option<Finding> {
-    let path = value.get("path")?.as_str().filter(|p| relative(p))?;
+    let path = value
+        .get("path")?
+        .as_str()
+        .filter(|p| crate::check::relative(p))?;
     let summary = one_line(value.get("summary")?.as_str()?);
     if summary.is_empty() {
         return None;

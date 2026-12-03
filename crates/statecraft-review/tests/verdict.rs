@@ -84,6 +84,9 @@ fn every_malformed_shape_is_no_verdict_and_never_no_findings() {
         // A path that is not workspace-relative.
         fenced(r#"{"verdict":"findings","findings":[{"path":"/etc/passwd","summary":"b"}]}"#),
         fenced(r#"{"verdict":"findings","findings":[{"path":"../x","summary":"b"}]}"#),
+        fenced(r#"{"verdict":"findings","findings":[{"path":"a//b","summary":"b"}]}"#),
+        fenced(r#"{"verdict":"findings","findings":[{"path":"a/./b","summary":"b"}]}"#),
+        fenced(r#"{"verdict":"findings","findings":[{"path":"a/","summary":"b"}]}"#),
         // A block that is opened and never closed.
         "```json\n{\"verdict\":\"no-findings\"}\n".to_string(),
         String::new(),
