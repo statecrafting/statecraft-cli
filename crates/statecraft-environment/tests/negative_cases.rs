@@ -849,3 +849,154 @@ fn spec_008_a_second_adapter_declaring_this_ones_path_is_refused_at_plan_time() 
     }
     assert!(manifest.entries.is_empty());
 }
+
+// Spec 083 section 3.2: the `loop` member of the project block. Nothing is
+// guessed, so each absent required member is named, and a value outside its
+// range or an unknown member is refused by name.
+
+fn loop_member(
+    value: serde_json::Value,
+) -> Result<
+    statecraft_environment::loop_member::LoopMember,
+    statecraft_environment::loop_member::LoopMemberError,
+> {
+    statecraft_environment::loop_member::LoopMember::parse(Some(&value))
+}
+
+#[test]
+fn loop_member_absent_is_not_configured_and_no_default_is_used() {
+    use statecraft_environment::loop_member::{LoopMember, LoopMemberError};
+    assert_eq!(
+        LoopMember::parse(None),
+        Err(LoopMemberError::NotConfigured {
+            member: "loop".into()
+        })
+    );
+    for (value, member) in [
+        (
+            serde_json::json!({"wait_seconds": 60, "work_order": {}}),
+            "loop.max_runs",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "work_order": {}}),
+            "loop.wait_seconds",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 60}),
+            "loop.work_order",
+        ),
+    ] {
+        assert_eq!(
+            loop_member(value),
+            Err(LoopMemberError::NotConfigured {
+                member: member.into()
+            })
+        );
+    }
+}
+
+#[test]
+fn loop_member_an_empty_work_order_is_a_stated_value_with_every_member_defaulted() {
+    let member =
+        loop_member(serde_json::json!({"max_runs": 1, "wait_seconds": 86400, "work_order": {}}))
+            .unwrap();
+    assert_eq!(member.max_runs, 1);
+    assert_eq!(member.wait_seconds, 86_400);
+    assert!(member.work_order.flags().is_empty());
+    assert_eq!(member.work_order.defaulted().len(), 6);
+    assert!(member.digest.starts_with("sha256:"));
+}
+
+#[test]
+fn loop_member_values_become_one_flag_per_member_present() {
+    let member = loop_member(serde_json::json!({
+        "max_runs": 5,
+        "wait_seconds": 3600,
+        "work_order": {
+            "mode": "worktree",
+            "budget_seconds": 1800,
+            "review": ["acceptance", "spec-conformance"],
+            "judges": 1
+        }
+    }))
+    .unwrap();
+    assert_eq!(
+        member.work_order.flags(),
+        [
+            "--mode",
+            "worktree",
+            "--budget",
+            "1800s",
+            "--check",
+            "acceptance",
+            "--check",
+            "spec-conformance",
+            "--judges",
+            "1"
+        ]
+    );
+    assert_eq!(
+        member.work_order.defaulted(),
+        ["adapter", "question_expiry_seconds"]
+    );
+}
+
+#[test]
+fn loop_member_out_of_range_unknown_and_mistyped_entries_are_refused_by_name() {
+    use statecraft_environment::loop_member::LoopMemberError;
+    for (value, entry) in [
+        (
+            serde_json::json!({"max_runs": 0, "wait_seconds": 60, "work_order": {}}),
+            "loop.max_runs",
+        ),
+        (
+            serde_json::json!({"max_runs": 51, "wait_seconds": 60, "work_order": {}}),
+            "loop.max_runs",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 59, "work_order": {}}),
+            "loop.wait_seconds",
+        ),
+        (
+            serde_json::json!({"max_runs": "5", "wait_seconds": 60, "work_order": {}}),
+            "loop.max_runs",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 60, "work_order": {}, "until_idle": true}),
+            "loop.until_idle",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 60, "work_order": {"mode": "plan"}}),
+            "loop.work_order.mode",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 60, "work_order": {"judges": 4}}),
+            "loop.work_order.judges",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 60, "work_order": {"review": ["Has Space"]}}),
+            "loop.work_order.review",
+        ),
+        (
+            serde_json::json!({"max_runs": 5, "wait_seconds": 60, "work_order": {"prompt": "x"}}),
+            "loop.work_order.prompt",
+        ),
+        (serde_json::json!(null), "loop"),
+    ] {
+        match loop_member(value) {
+            Err(LoopMemberError::Malformed { entry: named, .. }) => assert_eq!(named, entry),
+            other => panic!("{entry}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn loop_member_survives_a_rewrite_of_the_declaration_and_stays_absent_when_absent() {
+    let mut manifest = Manifest::new(pins());
+    let text = String::from_utf8(manifest.to_bytes().unwrap()).unwrap();
+    assert!(!text.contains("\"loop\""), "{text}");
+    let value = serde_json::json!({"max_runs": 5, "wait_seconds": 60, "work_order": {}});
+    manifest.project.loop_member = Some(value.clone());
+    let read = Manifest::parse(&manifest.to_bytes().unwrap()).unwrap();
+    assert_eq!(read.project.loop_member, Some(value));
+}

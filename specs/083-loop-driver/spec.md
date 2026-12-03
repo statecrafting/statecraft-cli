@@ -793,6 +793,16 @@ records' fold; the bindings. Section 3.16's two changes would each have been
 about 3,000 lines with their tests. This entry records an order; it changes
 nothing the sections above require.
 
+**2026-12-03: the member's reader checks shape and range, and `run` checks
+the rest.** Section 3.2 says `run` validates the flags built from
+`work_order` as it validates an operator's. So the reader in the environment
+crate refuses an absent, unknown, mistyped or out-of-range entry by its
+dotted name, and does not ask whether an adapter is ratified or a check name
+is defined: a second copy of those rules would drift from `run`'s. A name is
+lowercase letters, digits and hyphens, the form spec 082 section 3.2 gives a
+check name. The member's digest, which the loop record repeats, is SHA-256
+over the member's JSON with its keys sorted.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the
