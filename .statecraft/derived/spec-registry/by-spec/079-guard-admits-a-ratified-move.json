@@ -23,7 +23,7 @@
       }
     ],
     "id": "079-guard-admits-a-ratified-move",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-ratified-move",
@@ -51,7 +51,7 @@
       }
     ],
     "sectionDigests": {
-      "079-setup-profile-revision-32-the-policy-isolation-guard-admits-the-territory-of-a-ratified-spec-that-names-the-policy-file": "cd74088549c3ba5b8ebf0cc0883e583ae4a02ed7315504045cbb8000bcc15681",
+      "079-setup-profile-revision-32-the-policy-isolation-guard-admits-the-territory-of-a-ratified-spec-that-names-the-policy-file": "28b36e6ef1b83d07c7c90b8cb9920180c64cae26c06bf66933f28c2ec553eada",
       "1-purpose": "a5be0472c37274bb1f38722a9ca6a9d02740c09b79fc6f4e3c60a3970d8f220b",
       "2-territory": "d3005cd4cc23d0d6d15bf087534befed9c6217d62deb8792451844b1e4997045",
       "3-1-the-ratified-move": "5757443038804488b73061db44ed11c8b9fe51168047fe6a8abe959bfbe1ee14",
@@ -61,8 +61,8 @@
       "3-5-the-revision": "a6cfb6d867b38b107bad412a86175660e139bad5ba63dfb3a732ceee0d66c08d",
       "3-behavior": "832ca44d25b0518223c27e4e8054f796ac88a5d9aae3e1a0199bc03a49c8aecb",
       "4-out-of-scope": "57b4834b0d93faffe87ecc44c4270bb8b4deec9ecd8ec528fbee5641d5985163",
-      "5-resolved-decisions": "5b5db0045567336f4471aad4c8082ffb4a07896c8a52a41d976ac8ebcc611e95",
-      "verification": "f7fbe6081c81f45298d220321b21e70306dcf0a6eb61d4c7c40f2d64312d3614"
+      "5-resolved-decisions": "efee0f743e5f9c76fe55fca19ce82947f9e30db052e6434b7884b6fec41472d1",
+      "verification": "0dddac62b7f52375d03b02a4ffb28a9549903964ee20119c94836f7fc400b7b0"
     },
     "sectionHeadings": [
       "079: Setup profile revision 32: the policy-isolation guard admits the territory of a ratified spec that names the policy file",
@@ -83,6 +83,6 @@
     "summary": "Amends spec 044 section 3.3 and spec 002's setup profile. A dependency move whose crate asserts the moved pin in a test, or carries the dependency's version in an identity, cannot be split: the policy files alone fail the build, the source alone fails the same test, and the guard refuses them together. Revision 32 adds one class: paths inside the territory of a spec that was approved and unimplemented at the merge base and that names the changed policy file. The owner's ratification of that spec is the review the guard exists to protect.\n",
     "title": "Setup profile revision 32: the policy-isolation guard admits the territory of a ratified spec that names the policy file"
   },
-  "shardHash": "bc471df6f52fbc7a5b6d922d92a247cd95b9eaf2fd0e985b5014a419ce05afde",
+  "shardHash": "0b2268baefd3e78ef01fc06b514b14cfa54c45d1507997263a3ebc9f84056a6a",
   "specVersion": "1.11.0"
 }

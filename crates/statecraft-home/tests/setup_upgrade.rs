@@ -269,12 +269,27 @@ fn swap(body: &mut String, new: &str, old: &str) {
     *body = body.replacen(new, old, 1);
 }
 
-/// Revision 30 of the registered profile: revision 31 (spec 077) changed only
-/// the policy-isolation guard, so revision 30 is the registered profile with
-/// the guard captured byte for byte from main at 04df6e08.
-fn revision_thirty() -> Profile {
+/// Revision 31 of the registered profile: revision 32 (spec 079) changed only
+/// the policy-isolation guard, so revision 31 is the registered profile with
+/// the guard captured byte for byte from main at ebbf2997.
+fn revision_thirty_one() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 31, "the registered profile is revision 31");
+    assert_eq!(p.revision, 32, "the registered profile is revision 32");
+    p.revision = 31;
+    *body(&mut p, "scripts/statecraft/guard-policy-files.sh") =
+        include_str!("support/profile-r31/guard-policy-files.sh").into();
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 079"), "{}", t.path);
+    }
+    p
+}
+
+/// Revision 30 of the registered profile: revision 31 (spec 077) changed only
+/// the policy-isolation guard, so revision 30 is revision 31 with the guard
+/// captured byte for byte from main at 04df6e08.
+fn revision_thirty() -> Profile {
+    let mut p = revision_thirty_one();
+    assert_eq!(p.revision, 31);
     p.revision = 30;
     *body(&mut p, "scripts/statecraft/guard-policy-files.sh") =
         include_str!("support/profile-r30/guard-policy-files.sh").into();
@@ -1933,8 +1948,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 31 change no installer byte.
-    assert_eq!(next.revision, 31);
+    // Revisions 16 through 32 change no installer byte.
+    assert_eq!(next.revision, 32);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -2890,7 +2905,7 @@ fn a_revision_thirty_project_upgrades_to_revision_thirty_one() {
     let dir = project();
     let root = dir.path();
     let old = revision_thirty();
-    let next = Profile::registered();
+    let next = revision_thirty_one();
     assert_eq!(next.revision, setup::DERIVED_DIR_SINCE);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = Manifest::new(Pins {
@@ -2942,6 +2957,74 @@ fn a_revision_thirty_project_upgrades_to_revision_thirty_one() {
     assert_eq!(policy["revision"], 31);
     let obligations = setup::remote_obligations().join("\n");
     assert!(obligations.contains("revision 31: the policy-isolation guard's generated class"));
+    let again = plan_and_apply(root, &next, &mut manifest);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+#[test]
+fn a_revision_thirty_one_project_upgrades_to_revision_thirty_two() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_thirty_one();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::RATIFIED_MOVE_SINCE);
+    assert_eq!(next.revision, setup::REVISION);
+    assert_ne!(old.identity(), next.identity());
+    let mut manifest = Manifest::new(Pins {
+        product: "test".into(),
+        spec_spine: "unpinned".into(),
+        adapters: Default::default(),
+        producer: None,
+    });
+    assert!(plan_and_apply(root, &old, &mut manifest).whole());
+    let changed = "scripts/statecraft/guard-policy-files.sh";
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let was_guard = read(changed);
+    assert!(was_guard.contains("revision 31."));
+    assert!(!was_guard.contains("territory"));
+    assert!(!was_guard.contains("ratified"));
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| t.path != changed && root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    assert!(before.len() > 1, "{:?}", before.keys());
+    let upgraded = plan_and_apply(root, &next, &mut manifest);
+    assert!(upgraded.whole(), "{:?}", upgraded.withheld);
+    let written: Vec<&str> = upgraded
+        .files
+        .iter()
+        .filter(|f| f.action.writes())
+        .map(|f| f.path.as_str())
+        .collect();
+    assert!(written.contains(&changed), "{written:?}");
+    // Spec 079 section 3.5: only the guard changes; every other managed file
+    // moves in nothing but what names the revision.
+    for (path, was) in &before {
+        let now = read(path);
+        assert_eq!(
+            now.replace("revision 32", "revision 31")
+                .replace(&next.identity(), &old.identity()),
+            *was,
+            "{path}"
+        );
+    }
+    let now_guard = read(changed);
+    assert!(now_guard.contains("revision 32."));
+    assert!(now_guard.contains("class = \"territory\""));
+    assert!(now_guard.contains("ratified move %s admitted:"));
+    // The ratified move is read at the merge base: no line of the scan reads
+    // a spec.md at the head.
+    assert!(now_guard.contains("git show \"$merge_base:$p\" | SPEC=\"$p\""));
+    // The guard of revision 31 is the new one with the class taken out: the
+    // summary line both print is the same text.
+    let summary = "policy-isolation: %d policy, %d generated (ignored), %d other, %d version-only (ignored), %d owning spec (ignored), %d new crate (ignored)\\n";
+    assert!(was_guard.contains(summary) && now_guard.contains(summary));
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 32);
+    let obligations = setup::remote_obligations().join("\n");
+    assert!(obligations.contains("revision 32: the policy-isolation guard ignores, as territory,"));
     let again = plan_and_apply(root, &next, &mut manifest);
     assert!(again.files.iter().all(|f| !f.action.writes()));
 }
