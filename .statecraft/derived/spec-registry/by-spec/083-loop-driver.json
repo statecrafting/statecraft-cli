@@ -1,0 +1,193 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "050-local-halt",
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "048-run-operations",
+      "050-local-halt",
+      "062-review-verdict-status",
+      "063-land-verbs",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate",
+      "085-delivery-completes-the-spec"
+    ],
+    "establishes": [
+      {
+        "kind": "directory",
+        "path": "crates/statecraft-loop/",
+        "planned": true
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "083-loop-driver",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-5-the-step-table",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The driver performs a step only by invoking an existing verb through the entry point that verb's command binding calls, chosen from the fixed step table by the next word review show reports or the action land status reports; it holds no rule of its own about a candidate, a verdict, a decision or a pull request."
+      },
+      {
+        "anchor": "3-3-admission",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "loop run refuses, performing no step, when the project is not armed, a halt denies run admission or dispatch, the base holds no loop member, an attempt is live or unresolved, another invocation holds the loop lock, or it is invoked inside a run attempt; no flag and no default supplies a missing configuration member."
+      },
+      {
+        "anchor": "3-4-the-pick",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The spec taken is the first row of work list's admitted ready set in the order the producer's plan gives, restricted to the named specs when any is named; the driver skips no row, reorders none, and starts no run for a spec whose latest run is not ended."
+      },
+      {
+        "anchor": "3-8-stops",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Every invocation ends in exactly one stop word from the closed set of section 3.8, with a reason from that word's closed set, and leaves every run in a state review show describes."
+      },
+      {
+        "anchor": "3-11-what-the-driver-never-does",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The driver never arms a project, answers a question, records an operator's decision, approves an Environment, merges, bypasses a merge queue, force-pushes, lifts a halt or raises a bound, and it invokes no writing verb a second time while the run's version and next word are unchanged."
+      },
+      {
+        "anchor": "3-9-the-loop-record",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Each step is bracketed in the repository's record by a loop-step intent durable before the verb is invoked and an outcome naming the verb's exit code and the last record it appended; each iteration closes with a loop record naming the spec, the run, its steps, how it ended and every human act the run's record holds."
+      },
+      {
+        "anchor": "3-10-resuming",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "An invocation started after another was killed at any point closes the step that was left open as abandoned, reads next again and continues from it; it repeats no step whose effect the record shows done and starts no second run for a spec that has an unended one."
+      },
+      {
+        "anchor": "3-7-the-base",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "The driver changes the operator's checkout only by fast-forwarding the default branch to the fetched remote head, and only when that branch is checked out, no tracked file is modified and the remote head descends from the local one; every other state stops the loop and changes nothing."
+      },
+      {
+        "anchor": "3-12-a-failed-pull-request",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "A delivered pull request whose required check failed, whose hosted review is not no-findings, or which waits for the owner's review-exception stops the loop with that state named; the driver starts no rework for it, pushes nothing to its branch and opens no second pull request."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-land/src/lib.rs",
+          "crates/statecraft-cli/src/commands.rs"
+        ],
+        "kind": "verification",
+        "text": "With a fake provider, a local bare repository as origin and a scripted gh, one invocation takes a ready spec to a merged and recorded pull request with no human act in its loop record and takes the next; it stops idle, at the bound, on each operator-required reason, on a halt, on a refusal, on a failed delivery and unarmed, naming each; killed after each step and started again it repeats none; with no loop member committed it refuses."
+      }
+    ],
+    "sectionDigests": {
+      "083-the-loop-driver": "64be1e6db35e81120450cb26e10b17abe62839ca845d425ed7879b06cd62e6a8",
+      "1-purpose": "0bf32170e41efd2bcffb5de89632628642385e9cb8c4f9065c8746a17c2e31ea",
+      "2-territory": "1f9dd08251e99194c5d383f1c6d39dc3f746719a250647bc8e3e91d9285b0ee6",
+      "3-1-the-verbs": "294c5538486cba5f93999caa95ad8887a7259eef19deb9183637ec71c8db7f20",
+      "3-10-resuming": "ea049775b81738967319ca3ad5734d12946189ec97b738b1db7fbefd95c84036",
+      "3-11-what-the-driver-never-does": "33f3c7c2ed9af0ea7ea947a516209d9085797fff07e2d08a2f15ecb9566b4a6c",
+      "3-12-a-failed-pull-request": "55879296bf8633f86165f65f896fc7cf9cecd77874216c7a0002ccb664923d32",
+      "3-13-exit-codes": "8b8071a0d83a96956ef41e15e1bd169a619919ff445a228a1192deee7b13cc3e",
+      "3-14-the-amended-specs": "8998d73243276b02db0b337754bd45b6320af945c15af9e19aebcd13444dcd9d",
+      "3-15-observable-negative-cases": "ba6d7021ed0d31df0692904ce48d676633a7dd3a4c2f6f1ed3f8319c9d8105b1",
+      "3-16-how-this-is-built": "f27fbd6cffe5256df2c4c70d4a9539d580313673a6c4d6f8576afa8525bc6517",
+      "3-2-configuration": "af968651722984361b022d91fb6bfc4aa8051221de5237314b52af7d4223266e",
+      "3-3-admission": "a74b11a9643b1c96e9e2037b863e0ce8c18b59cbe2c2b03faf170e2a2860cd93",
+      "3-4-the-pick": "66c2630af903b5b59363a8d78f07d915a1ecdabbc28c3359937c406c5707a422",
+      "3-5-the-step-table": "7f827f757b38f78f45a08e1792c1fc15cd1750648b86ecfa7394f992ea6446bc",
+      "3-6-the-land-stage": "ba33352ff60040aedf1952d140d2379d85df1c2a8c23d1e170f724eb9d578c41",
+      "3-7-the-base": "b02042d18feb91a74de63e73394287cf75b3ed12902a8ca12fe44fdbe9c14c81",
+      "3-8-stops": "2cdb8b75e4f21ef08ee1aa71b807aa1e30e272d88510bd234b5453653819ff0c",
+      "3-9-the-loop-record": "ae1bd01b5e2ad515fee0bc949f86d00cf6e58e9330566da831d32ab4ca43874b",
+      "3-behavior": "78bd15ddf1f230db2ffad4a784a7001f8b22aa2190a9ad1b14281f4a4eb2512d",
+      "4-out-of-scope": "ab942c38402646bcb77040053a3bfd2124f559d7dfc1390c8c5e750949435d09",
+      "5-resolved-decisions": "56d4bf57428440e433b32d84e34741cd22cd0394dfcdbebf3b1b9db16369dd83",
+      "verification": "cecc5e11c71f54dc1f25a8658c35567b01891810fb1ec46f394a368d59dfe28c"
+    },
+    "sectionHeadings": [
+      "083: The loop driver",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The verbs",
+      "3.2 Configuration",
+      "3.3 Admission",
+      "3.4 The pick",
+      "3.5 The step table",
+      "3.6 The land stage",
+      "3.7 The base",
+      "3.8 Stops",
+      "3.9 The loop record",
+      "3.10 Resuming",
+      "3.11 What the driver never does",
+      "3.12 A failed pull request",
+      "3.13 Exit codes",
+      "3.14 The amended specs",
+      "3.15 Observable negative cases",
+      "3.16 How this is built",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/083-loop-driver/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 003, 006, 050 and 082. Specs 080 and 082 give the verbs of an unattended build: a run under a work order, judges, a decision, a rework, a delivered pull request. Nothing strings them together or keeps going. This spec adds `loop run`: it reads `work list`, takes the first ready spec in the producer's order, starts a run under a work order the project committed, then follows `review show`'s `next` word one verb at a time until the pull request is merged and recorded, fast-forwards the base and takes the next spec. It decides nothing itself: every decision is one an existing verb already makes, and the driver only sequences them. It stops in a closed vocabulary, appends a record of every step with its exit code, and a later invocation continues from the record without repair.\n",
+    "title": "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
+  },
+  "shardHash": "64c442dda8bb1728cce137f4a21989ab46e319fe6211c127ca5d6e1d2c01b939",
+  "specVersion": "1.11.0"
+}

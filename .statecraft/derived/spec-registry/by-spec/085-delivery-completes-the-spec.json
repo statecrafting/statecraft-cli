@@ -1,0 +1,173 @@
+{
+  "record": {
+    "amends": [
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "056-review-guide",
+      "063-land-verbs",
+      "082-judges-and-decision"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "063-land-verbs",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-land/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "056-review-guide",
+        "unit": {
+          "kind": "file",
+          "path": "REVIEW.md"
+        }
+      }
+    ],
+    "id": "085-delivery-completes-the-spec",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-a-candidate-may-change-in-a-spec",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No candidate changes a spec's lifecycle and is accepted: spec 005 section 3.3 stands unchanged, and a candidate that edits a spec's status or implementation is an authority change under every completion policy."
+      },
+      {
+        "anchor": "3-1-what-a-candidate-may-change-in-a-spec",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The prompt of a run attempt tells the session not to edit the front matter or the verification commands of any spec; the sentence is advice and is evidence of nothing."
+      },
+      {
+        "anchor": "3-2-the-completion-policy",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The completion policy is one member of the committed project block, read at the run's base revision, with the values owner and delivery; absent it is owner, and no other layer supplies it."
+      },
+      {
+        "anchor": "3-3-when-delivery-completes-the-spec",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "land open completes the run's spec only when the policy at the base is delivery, the producer reports the spec approved and not yet complete at the base, and the acceptance in force ran every command of the spec's suite with none skipped and at least one run; in every other case it delivers without completing and records which condition was unmet."
+      },
+      {
+        "anchor": "3-4-the-completion-commit",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Completion is one more commit on the delivered branch, whose parent is the delivered commit and whose tree differs from it in exactly the implementation line of the run's spec and in paths under the derived directory the base declares; a result that differs anywhere else is discarded and the delivery is not completed."
+      },
+      {
+        "anchor": "3-4-the-completion-commit",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The producer that regenerates the derived shards is the one the base pins, and it runs inside the protected evidence boundary with the scratch tree and a temporary directory as its only writable roots."
+      },
+      {
+        "anchor": "3-5-what-the-record-and-the-pull-request-say",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The delivery record and the pull-request body say whether the delivery completed the spec, and when it did not, why, in a word from a closed set."
+      },
+      {
+        "anchor": "3-6-the-review-guide",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "The repository's review guide states that a completion made by land open under the committed policy is the owner's standing act, and that a move to complete in any other shape remains a finding."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-land/src/lib.rs",
+          "crates/statecraft-cli/src/attempt.rs"
+        ],
+        "kind": "verification",
+        "text": "With no completion member land open delivers one commit and the body says owner; with delivery it adds one commit that changes only the implementation line and the derived shards; a spec already complete, a suite with a skipped block, a failed producer run and a producer that writes outside the derived directory each deliver without completing and name the reason; a candidate that flips its own spec is an authority change under both values; the prompt carries the paragraph."
+      }
+    ],
+    "sectionDigests": {
+      "085-delivery-completes-the-spec": "2c71bc81409d499399acaa5cc41d89f08436a09cbc7a29b83c75eb9ff516a982",
+      "1-purpose": "e7b9d803f141e1172d45db7c8c7338d94539d3272ed7fe509c22b70d3f1e1034",
+      "2-territory": "94090c4ffbb898a4aa5ce89d5cc2ab42b8fd69a1a4e60044733bc32fd428b965",
+      "3-1-what-a-candidate-may-change-in-a-spec": "c4efdad5a5a9f2140e13bb0f9fafaa018967d9f86726e4ef4f4caf9cd5302c58",
+      "3-2-the-completion-policy": "7f133df860517566e8c9fc6f5f1b1dec9de8f805afca7a360ad2f7808be5d60d",
+      "3-3-when-delivery-completes-the-spec": "c037994598dd93c0ae05cb8fbc7e53a869c41e463243ee8b0c070094537b9644",
+      "3-4-the-completion-commit": "287b87d6b6ba54d2cd7f95e8cf3b5397875ea48ec73888d2b4d87ddd9b1151ad",
+      "3-5-what-the-record-and-the-pull-request-say": "e285c1b0e310ab97c9e38a7cb39c12e97eb6ecd5035e2e4106f0747da68aa2c3",
+      "3-6-the-review-guide": "d127f64de1e5b2535dd7b377316c827f59b64918127ab5ba04d80989c8249bb1",
+      "3-7-what-this-narrows": "c1a58fb415bff5969864f9465fd43eff27f4bbcd28bea7e8947921fefa9fb77c",
+      "3-8-the-amended-spec": "c9c5389eb42883890c92d3f56616f1cea72cbb911c3b4fdbb22faa0161d7c722",
+      "3-9-observable-negative-cases": "950a917e30a97fa8114d3d40cf3b6d2b1a57656490e92b1600f38f5b8fc394a8",
+      "3-behavior": "9c9eeeefb75b96fa61c7a684719fd20d42403ce4ca3c4e8c9de8a359394d125d",
+      "4-out-of-scope": "b107fe23294b8c8b2c117609873d91f39779c52a67d4ca2951bf3e6f8676c6d4",
+      "5-resolved-decisions": "ede0536a10614169fc8a31e87d7cb4d5943a96382580c31e488b3f5cc3fb0ed8",
+      "verification": "2c798cd123c60d5c875881c613906bd1699975c6ebf3678d7b69134216aeb4d6"
+    },
+    "sectionHeadings": [
+      "085: Delivery completes the spec",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What a candidate may change in a spec",
+      "3.2 The completion policy",
+      "3.3 When delivery completes the spec",
+      "3.4 The completion commit",
+      "3.5 What the record and the pull request say",
+      "3.6 The review guide",
+      "3.7 What this narrows",
+      "3.8 The amended spec",
+      "3.9 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/085-delivery-completes-the-spec/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 082. In this corpus the change that implements a spec also flips it to `implementation: complete`. A candidate that does so changes the lifecycle policy, which spec 005 section 3.3 reads as an authority change: it is never accepted on its own suite, and spec 082's policy never lands it. So nothing the unattended loop builds can be accepted while it marks its own spec done, and nothing else marks it. This spec moves the mark from the candidate to delivery. A session is told not to edit a spec's front matter. `land open` adds one more commit to the delivered branch, which sets the run's spec to `complete` and regenerates the derived shards, only when the acceptance is `accepted` on the spec's whole suite, the decision is `land`, and the project's committed declaration says deliveries complete their spec. Without that declaration nothing changes: the pull request is delivered with the flag untouched and says a person completes it.\n",
+    "title": "Delivery completes the spec: a candidate never changes a spec's lifecycle, and `land open` marks the spec complete only under a policy the owner committed"
+  },
+  "shardHash": "4713aad31c2976496d16bd8705b86e91c1a6a310efd54ac6c13d383de7127ecf",
+  "specVersion": "1.11.0"
+}

@@ -1,0 +1,167 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "081-base-ignored-paths-outside-the-candidate"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "081-base-ignored-paths-outside-the-candidate",
+      "082-judges-and-decision"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "084-the-run-commits-the-candidate",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-when-the-candidate-is-built",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "When a run attempt's outcome is completed, the supervisor builds the candidate after every supervised process of the attempt has ended and before the outcome is appended; no other outcome builds one, and the session is neither asked nor needed to commit."
+      },
+      {
+        "anchor": "3-2-what-the-tree-holds",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The candidate's tree holds every path of the workspace that the attempt's base commit tracks and every other path the base's committed ignore rules do not ignore, each read as data with its bytes unchanged; the workspace's index, its ignore files, its attributes and its Git files decide nothing."
+      },
+      {
+        "anchor": "3-3-the-commit",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The candidate is one unsigned commit whose only parent is the attempt's base commit, whose author, committer, dates and message are fixed by this product from the base, the run and the attempt, and which is made with no hook and no user, system or repository configuration."
+      },
+      {
+        "anchor": "3-3-the-commit",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The candidate commit's identity is a function of the base commit, the workspace's bytes, the run and the attempt number: two builds of the same four give the same commit."
+      },
+      {
+        "anchor": "3-4-the-candidate-reference",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The candidate is named by a reference outside every writable root of every confinement, created once per attempt and never moved; the attempt's private branch is not moved by the build."
+      },
+      {
+        "anchor": "3-5-the-candidate-state",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A build ends in exactly one of committed, empty, unreadable, base-differs or not-built; a workspace whose tree equals the base's is empty and gets no commit and no reference; none of the five changes the attempt's outcome."
+      },
+      {
+        "anchor": "3-6-what-the-record-says",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The attempt's outcome record names the candidate's state and, when committed, its commit, tree, parent and reference, with the counts of what was read and what was excluded."
+      },
+      {
+        "anchor": "3-7-what-accept-reads",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "For an attempt whose record names a candidate, accept judges the recorded commit, checked against the candidate reference, and reads no object from the attempt's own object directory; a state other than committed is not-attempted with reason no-candidate."
+      },
+      {
+        "anchor": "3-8-commits-a-session-makes-and-the-prompt",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "A commit a session makes is never the candidate and never part of it: nothing of this product reads it to build, judge or deliver."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/session.rs",
+          "crates/statecraft-run/src/trusted_git.rs",
+          "crates/statecraft-cli/src/accept.rs"
+        ],
+        "kind": "verification",
+        "text": "A completed attempt that left modified, deleted, new and base-ignored paths uncommitted gets one commit holding the first three and not the fourth, and accept accepts it; building twice gives the same commit; a session's own commit, a hook and a signing configuration change nothing; an unchanged workspace is empty and accept answers no-candidate; a socket in the workspace is unreadable; the candidate reference cannot be written from inside the confinement; a workspace changed after the build is dirty."
+      }
+    ],
+    "sectionDigests": {
+      "084-the-run-commits-the-candidate": "c13d7bcf779b931b08cbbd6c66311b50706c033e2a8c8927e04e5ccc0cf9f39b",
+      "1-purpose": "77156d9a633f1247159e7f6a514a8c3860868725b0bf7a448eefc3293a5577a9",
+      "2-territory": "3eb71f5fcb6c8799f3fa50e69d3f2d24bb6f75f85d6348d473c509446f35b9d0",
+      "3-1-when-the-candidate-is-built": "cc935d6543708720ac27a00e7e5dd2ec6e5e8567d57d80079347814e37aec923",
+      "3-10-observable-negative-cases": "7d056dcb786e9c445a0dc8fac0ef46ba8ab743899e5bd47fb544203ca71d7ee5",
+      "3-2-what-the-tree-holds": "28435e5158b9420b96e1bc0d2ebc8b0dceaf3c25d8c553e16ea521d0ca736444",
+      "3-3-the-commit": "23f5e44d89201f1a45193b7632e53f1aa923aba25b8c7df7b2356cef2166ef68",
+      "3-4-the-candidate-reference": "8585d3e4786c1b7dcd8df9180764af3609cda0ccbc14b6a44bc2ac8a5674c0cb",
+      "3-5-the-candidate-state": "bc77a417884adc2089022720b1d23c8ea7961aa96f4febc01149b44f1c6915b0",
+      "3-6-what-the-record-says": "05c282eb6d95c7eee310a2f3c1f1288516af09407fb8ac49270c779c866ec661",
+      "3-7-what-accept-reads": "7c228dec34a43086475d1db648f5cae01a4d0dd8fe9a6e7870473bc2cd2ba7ee",
+      "3-8-commits-a-session-makes-and-the-prompt": "840048247111828ea6aea6f350d32c042420ede5b4087dda9c4240523cf4e84f",
+      "3-9-the-amended-specs": "2bd58375217975df94641488f817ea61c310388ff36b0888036586d50dd278dd",
+      "3-behavior": "242a4657315b966abac3a3aa976858d79cec7500119c36b78579ecb97e5fba38",
+      "4-out-of-scope": "376f939234a13f28a8fca5c7c95051a0600db88a8bff48e3ec71af6bae7dccee",
+      "5-resolved-decisions": "2aa6085572cc926fecf10cd2566af24292e6493183767309007d01d120c82f7e",
+      "verification": "130505dfbb1bac69d4e72298f8f9d2a7e1ffe93b213a1d5a6d4bdeb1b481de30"
+    },
+    "sectionHeadings": [
+      "084: The run commits the candidate",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 When the candidate is built",
+      "3.2 What the tree holds",
+      "3.3 The commit",
+      "3.4 The candidate reference",
+      "3.5 The candidate state",
+      "3.6 What the record says",
+      "3.7 What accept reads",
+      "3.8 Commits a session makes, and the prompt",
+      "3.9 The amended specs",
+      "3.10 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/084-the-run-commits-the-candidate/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 003, 004, 005 and 081. Acceptance judges a commit, and nothing makes one: the session is not asked to commit, the supervisor does not, and on 2026-12-02 the first live managed run ended `completed` with seven modified files and one new directory uncommitted, so `accept` could only answer that the work tree was dirty. This spec has the supervisor build the candidate when an attempt ends `completed`: one commit whose tree is the workspace read as data (every path the base tracks, and every other path the base's committed ignore rules do not ignore), whose parent is the attempt's base, and whose author, dates and message are fixed, so its identity is a function of the base, the bytes, the run and the attempt. It is named by a reference no session can write. `accept` reads that commit and no object a session wrote. A completed attempt that changed nothing has an empty candidate, which is a named state and not a commit.\n",
+    "title": "The run commits the candidate: when an attempt completes, the supervisor builds one deterministic commit from the workspace, and acceptance reads that commit"
+  },
+  "shardHash": "07114ac760348de68c918ac11852bd55779067829ffaf742aa98cbe831167306",
+  "specVersion": "1.11.0"
+}

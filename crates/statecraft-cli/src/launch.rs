@@ -965,7 +965,7 @@ pub fn launch_attempt(
         &run_id,
         session.attempt,
     );
-    let supervision_began = std::time::Instant::now();
+    let supervision_began_unix = clock.now_unix();
     let supervised = match (watch.as_mut(), &sentinel) {
         // Spec 002 section 3.33 rule 34: the trial keeps a timeline beside
         // the attempt's own watch, which it forwards to unchanged.
@@ -1022,7 +1022,12 @@ pub fn launch_attempt(
             }),
         ),
     };
-    let supervision_took = supervision_began.elapsed();
+    // The record's time used is read from the clock the record's own
+    // timestamps come from, so the two agree; the deadline itself is kept
+    // by the supervisor on a monotonic clock. A clock that stepped back
+    // reads zero.
+    let supervision_used_seconds =
+        u64::try_from(clock.now_unix().saturating_sub(supervision_began_unix)).unwrap_or(0);
     let halted = poller.finish();
     let watched = watch.map(|w| w.watched()).unwrap_or_default();
     // ... and again once the process has ended, before anything is appended.
@@ -1286,7 +1291,7 @@ pub fn launch_attempt(
     if let Some(order) = &work_order {
         detail["budget"] = serde_json::json!({
             "seconds": order.budget_seconds,
-            "usedSeconds": supervision_took.as_secs(),
+            "usedSeconds": supervision_used_seconds,
             "waitingSeconds": 0,
         });
     }
