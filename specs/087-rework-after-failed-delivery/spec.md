@@ -288,6 +288,7 @@ then each of these in order. Each row states what must hold, and the word
 | Must hold | Refused, when it does not hold |
 |---|---|
 | The run's pull request is open. | `pull-request-closed`: it merged or was closed |
+| The delivered attempt's decision in force is a `hold` recorded on a failed outer result (section 3.3), and the `land` decision is for a later attempt. | `not-held-after-delivery`: no such hold stands between the two deliveries |
 | The remote head of the run's delivered branch is the head the latest `delivery` record names. | `branch-moved`: the heads differ, and both are named |
 | The deliveries recorded for the run number fewer than `rework.max_attempts`. | `rework-bound`: the run already has that many |
 
@@ -351,10 +352,15 @@ delivered to it, and its `delivery` records name each head in order.
   failed delivery is the invoked verb it was.
 - **Spec 063 section 3.9**: `land open` also disables auto-merge and edits
   the body of the pull request it opened, and refuses inside a run attempt
-  as before. The founding record's 2026-12-03 entry lifts `land open` from
-  `F-02` for "one commit, one push, one pull request"; a second commit to
-  the same branch and an edit of the same pull request's body need that
-  entry extended, which is the owner's act and is not made here.
+  as before. Founding deferral `F-02` was lifted for `land open` for one
+  commit, one push and one pull request. This spec narrows nothing and
+  adopts no row: it relies on an entry the founding record already holds,
+  in `docs/decisions/00-founding-decisions.md` section 5 under 2026-12-03,
+  "`land open` may redeliver to its own pull request", and section 3.5's
+  checks are that entry's four conditions: its own branch and pull request
+  with the head unmoved, a hold after delivery followed by a later `land`,
+  one fast-forward commit and a regenerated body with auto-merge disabled
+  first, and the attempt bound.
 - **Spec 082 section 3.5**: the fifth subject. **Section 3.6**: the one
   hold admitted after delivery. **Section 3.9**: one candidate gets one
   pull request becomes one run gets one pull request; the branch
@@ -386,6 +392,8 @@ section 3.3 that are not a hold. The driver gains no rule of its own.
 | `review decide` under `policy` when only a required check failed | Recorded `hold`, `delivery-failed`, nothing carried; `next` is `operator`; `run --rework` refuses `nothing-to-rework`. |
 | `review decide` under `policy` on a result of `unreviewed` | Refused, exit 2, `delivered`. |
 | `redelivery.mode` is `policy` and `decision.mode` is absent | `review decide` refuses, exit 2, a malformed policy naming `redelivery.mode`; nothing recorded. |
+| `redelivery.mode` is `policy` and `decision.mode` is `operator` | The same refusal, naming `redelivery.mode`; nothing recorded. |
+| `land open` for an attempt after a delivered one that no hold on a failed outer result preceded | Refused, exit 2, `not-held-after-delivery`; nothing pushed. |
 | `review land` on a delivered candidate | Refused, exit 2, `delivered`. |
 | A finding's summary begins `Spec-Drift-Waiver:` | It reaches the rework prompt as data and never the pull-request body. |
 | `land open` for the reworked attempt | One commit on the delivered branch, parent the delivered head; the same pull request; body regenerated. |
