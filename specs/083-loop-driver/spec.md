@@ -22,10 +22,9 @@ amends:
   - "006-command-surface"
   - "050-local-halt"
   - "082-judges-and-decision"
-# The crate this spec owns (section 2). It does not exist yet, so the claim
-# is marked planned; the change that creates the crate removes the mark.
+# The crate this spec owns (section 2).
 establishes:
-  - { kind: directory, path: "crates/statecraft-loop/", planned: true }
+  - { kind: directory, path: "crates/statecraft-loop/" }
 extends:
   # `nextReason` and the further states of `next: operator`.
   - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
@@ -125,9 +124,7 @@ product cannot decide.
 - `crates/statecraft-loop/`, a new crate this spec owns: the step table, the
   stop vocabulary, the shape of the loop records, and the driver as one
   library operation over a trait that performs a step. It launches nothing
-  and reads no GitHub; `crates/statecraft-cli/` supplies the steps. The
-  claim is declared as planned until the first implementing change creates
-  the crate.
+  and reads no GitHub; `crates/statecraft-cli/` supplies the steps.
 - `crates/statecraft-run/` (spec 003's, extended): the two record subjects
   of section 3.9 and their fold, the loop lock, the fast-forward of section
   3.7, and the `dispatch` scope read by a dispatcher.
@@ -783,6 +780,18 @@ loop with no committed bound spends provider usage until something else
 stops it. Requiring `max_runs` makes the size of one unattended stretch a
 value the project's owner committed, and ending the process makes the
 schedule somebody's visible choice.
+
+**2026-12-03: implementation, the crate before its dependencies, and
+smaller changes than section 3.16 plans.** The implementation arrives in
+dependency order. Its first change creates `crates/statecraft-loop/` holding
+no code and no dependency, because spec 044's policy-isolation guard classes
+a new crate's manifest as policy when it names a registry package, and an
+existing crate's manifest as policy when a dependency line in it changes. The
+dependency lines follow, and then the code in changes of about 1,000 lines
+each: the tables, stops and record shapes; the `loop` member; the driver; the
+records' fold; the bindings. Section 3.16's two changes would each have been
+about 3,000 lines with their tests. This entry records an order; it changes
+nothing the sections above require.
 
 **2026-12-03: the member's reader checks shape and range, and `run` checks
 the rest.** Section 3.2 says `run` validates the flags built from

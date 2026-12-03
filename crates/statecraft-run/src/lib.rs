@@ -62,6 +62,9 @@
 //!   recorded as a question, the operator's answer durable before the gate
 //!   learns of it, their fold, the answer queue and the budget clock that
 //!   leaves question time out. Added by spec 080's additive edge.
+//! - [`review`] is spec 082's run-record half of review: the acceptance,
+//!   verdict, decision and delivery records, and the fold that says which of
+//!   them is in force. Added by spec 082's additive edge.
 //!
 //! # What it does not do
 //!
@@ -89,6 +92,7 @@ pub mod recovery;
 pub mod refusal;
 pub mod report;
 pub mod repository;
+pub mod review;
 pub mod session;
 pub mod tamper;
 pub mod wire;

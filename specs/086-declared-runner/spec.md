@@ -2,7 +2,7 @@
 id: "086-declared-runner"
 title: "Setup profile revision 33: the managed jobs run on the runner the project declares"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends spec 002's setup profile. Every job of the two managed workflows is
@@ -224,9 +224,48 @@ repository is public and whether it runs fork pull requests are remote
 facts. The plan performs no remote read, so it states the condition and
 leaves the check to `doctor --remote`.
 
+**2026-12-03: choices made in the implementation, which the text left
+open.** A letter and a digit are ASCII. A list entry that is not a string
+refuses, named by its position, counted from one; a refusal prints the entry
+escaped, on one line. The name `-` alone refuses although it is in the
+alphabet, because `runs-on: -` is not a YAML scalar; `-` as a label of a
+list is accepted. The policy document records the value as
+`parameters.runner`, and the plan lists `ci.runner` among its parameters,
+default included. Besides the conditional obligation of section 3.3, every
+plan carries a `revision 33:` line among its obligations, as each revision
+before it does. The conditional obligation is the plan's, not the policy
+document's.
+
+In section 3.4, a `runs-on` at job level is a line that begins with four
+spaces and `runs-on:`, and its value is the rest of that line, read as the
+profile writes one: a bare name, or bare labels between `[` and `]` with any
+spacing around the commas. A quoted value, a trailing comment, labels in
+block form and a runner group do not read, so the file is customized. The
+bytes the recorded revision rendered are known two ways. Where the file with
+the recorded runner written back into every `runs-on` has the digest the
+manifest records, only `runs-on` values differ, whatever revision wrote the
+file; this is what recovers a project older than revision 32. Where comment
+lines differ as well, the recorded rendering is needed as text: it is
+rendered from the templates this build holds, under the recorded revision,
+identity and parameters, and used only when its digest is the recorded one,
+which holds from revision 32 on. An older project whose comment lines were
+also edited stays customized. Recovery needs every managed workflow to be
+the profile's and to name the same runner, an unedited one included, so one
+workflow moved to a runner while the other was left alone is customized. A
+`ci.runner` the plan is given, recorded or supplied, that agrees with the
+files recovers them; one that disagrees is a customization. A workflow that
+already has the bytes this plan renders with its runner counts as agreeing,
+so an apply of the recovery interrupted between the workflows and the
+manifest plans the same again. The recovered value is shown as `recorded` in
+the parameter lines, beside the one line that names it. A profile that is
+withheld recovers nothing.
+
+Revision 32 is rebuilt in the tests from the two workflow templates captured
+byte for byte from main at 82e0a34f, under `tests/support/profile-r32/`.
+
 ## Verification
 
-Pending implementation. Each line is one command.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --test setup_workflows the_runner_parameter

@@ -50,7 +50,7 @@ jobs:
 {{sc:ci.post_merge.skip}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-governance
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     # `pull-requests: read` is for the merge-queue steps, which read the
     # queued pull request's changed files, title and body. Nothing here
     # writes; the commit walk reads each commit's verification.
@@ -241,7 +241,7 @@ jobs:
 {{sc:ci.post_merge.skip}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-preflight
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     steps:
       # The whole history, so the base commit the gate is read at is present.
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -302,7 +302,7 @@ jobs:
 {{sc:ci.post_merge.after_preflight}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-code
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     # Revision 18: a fresh runner never reuses incremental state, and line
     # tables keep file:line in panics; both shrink the cache and the link.
     env:
@@ -396,7 +396,7 @@ jobs:
 {{sc:ci.post_merge.skip}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-supply-chain
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -453,7 +453,7 @@ jobs:
 {{sc:ci.post_merge.skip}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-workflow-lint
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -494,7 +494,7 @@ jobs:
 {{sc:ci.post_merge.skip}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-sg-scan
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -524,7 +524,7 @@ jobs:
 {{sc:ci.post_merge.skip}}    concurrency:
       group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-secret-scan
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -590,7 +590,7 @@ jobs:
     # and (revision 12) any pull request that ratifies a spec. Revision 26
     # (spec 068): findings that are all low and answered need none.
     if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     environment: statecraft-review-exception
     steps:
       - name: Record the owner exception
@@ -607,7 +607,7 @@ jobs:
     name: ci-gate
     if: always()
     needs: [governance, preflight, code, supply-chain, workflow-lint, sg-scan, secret-scan, ai-review, review-exception{{sc:ci.extra_needs}}]
-    runs-on: ubuntu-latest
+    runs-on: {{sc:ci.runner}}
     # Read-only: on merge_group the gate reads the recorded review (the
     # entry's pull request, its runs, their jobs and the evidence artifact).
     permissions:

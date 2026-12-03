@@ -772,6 +772,66 @@ until it is complete, which was not stated when the spec was ratified; the
 implementation does not rely on it, and changes no other dependency line
 beside code.
 
+**2026-12-03: implementation, what the review crate reads.** Choices the text
+left open, each taken the way that lands less.
+
+- A required check is met only by `no-findings` verdicts (section 3.7, as
+  written). A `findings` verdict fills no slot, so a required check whose
+  only verdict is `findings` is unmet as `verdict-missing`, beside `findings`
+  when one of them is at or above `blocking`. A finding below `blocking` on a
+  required check therefore still holds a policy decision; `not-blocking` is
+  reached by a check the policy does not require.
+- An unmet check reads one word, the first of these that applies:
+  `independence` when a slot's `no-findings` is below the policy's
+  independence; `no-verdict` when any slot's reading in force is
+  `no-verdict`, whatever the other slots read; otherwise `verdict-missing`.
+- Independence is derived from recorded facts only. When either session's
+  identity is not recorded the verdict has no independence and meets no
+  requirement.
+- A `summary` is cut to its first line and to 500 bytes rather than making
+  the verdict `malformed`. A `line` that is not a positive integer is null. A
+  block whose `verdict` is `no-findings` beside a non-empty list, or
+  `findings` beside an empty one, is `malformed`.
+- An unknown member of `project.review`, `decision` or `rework` makes the
+  policy malformed: a misspelled `requires` must not read as an absent one.
+- `next` is `operator` for an acceptance in force that is not `accepted`, and
+  for a hold that carries no finding, also while a slot is owed: a hold is a
+  decision, and only a finding gives a rework something to act on.
+- `next` is `record` only for a caller that has read the pull request and
+  found it no longer open while the record does not say how it ended. The
+  record alone cannot know that, so a fold of the record answers `land` for
+  an opened pull request until `land record` appends its end.
+- A finding's `path` and a declared check's `instructions` are
+  workspace-relative by one rule: no empty, `.` or `..` segment and no
+  control character. A finding whose path fails it makes the verdict
+  `malformed`.
+
+**2026-12-03: implementation, the records.** Choices the text left open.
+
+- An identity is numbered within its run and its subject, from 000001. A
+  record's digest is the SHA-256 of the detail it stores, so a verdict and a
+  decision name an acceptance by content and not only by position.
+- A delivery effect's intent and outcome are two `delivery` records of the
+  evidence kind, with a state of `intent`, `done` or `failed`, and the end of
+  the pull request is a fourth effect, `end`. They are not spec 003 intents:
+  its recovery reads an unanswered intent as an attempt's unfinished effect,
+  and a push is not an attempt's.
+- `tamper` is clean only when the accounting record's `tamperFindings` is
+  present and empty and both of its `tamperAnswers` read `none-observed`. A
+  kind of evidence nobody examined reads `tamper-unchecked`, as an absent
+  member does.
+- `review run` appends names to the review list with an intent of subject
+  `judge-session`; the run's list is every name any attempt's work order or
+  any such intent records, and its judge count the highest any of them asks,
+  never above 3.
+- An acceptance record carries the tree the candidate commit names, beside
+  the candidate identity, so delivery can compare what it wrote with what
+  was accepted (section 3.9).
+- The `review` member of the project block is kept as the JSON the project
+  wrote and read by the review crate. The manifest's own reader refuses
+  nothing in it, so a malformed policy refuses the verb that needed it and
+  no other verb.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each

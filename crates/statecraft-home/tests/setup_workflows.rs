@@ -5964,7 +5964,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 32, "the registered profile is revision 32");
+    assert_eq!(p.revision, 33, "the registered profile is revision 33");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10283,5 +10283,306 @@ fn the_pinned_fetch_is_the_only_download_of_every_job() {
         for run in steps.iter().filter_map(|s| s["run"].as_str()) {
             assert!(!run.contains("curl "), "{name}");
         }
+    }
+}
+
+// ------------------------------------------------- revision 33 (spec 086)
+
+const MANAGED_WORKFLOWS: [&str; 2] = ["statecraft-ci.yml", "statecraft-ai-review.yml"];
+
+/// The revision-32 profile: the two workflows revision 33 changed (spec
+/// 086), captured byte for byte from main at 82e0a34f.
+fn revision_thirty_two() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 33, "the registered profile is revision 33");
+    p.revision = 32;
+    for (path, old) in [
+        (
+            ".github/workflows/statecraft-ci.yml",
+            include_str!("support/profile-r32/statecraft-ci.yml"),
+        ),
+        (
+            ".github/workflows/statecraft-ai-review.yml",
+            include_str!("support/profile-r32/statecraft-ai-review.yml"),
+        ),
+    ] {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        assert_ne!(t.body, old, "{path}: revision 33 changed it");
+        t.body = old.into();
+    }
+    p
+}
+
+/// Every rendered file of `profile` under `extra`, by path.
+fn rendered_files(
+    profile: &Profile,
+    extra: &[(&str, serde_json::Value)],
+) -> BTreeMap<String, String> {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    let plan = plan_profile(tmp.path(), profile, extra).unwrap();
+    render_profile(tmp.path(), profile, extra);
+    plan.files
+        .iter()
+        .filter(|f| f.action.writes())
+        .map(|f| {
+            let text = std::fs::read_to_string(tmp.path().join(&f.path)).unwrap();
+            (f.path.clone(), text)
+        })
+        .collect()
+}
+
+/// The plan's obligations that name the declared runner.
+fn runner_obligations(extra: &[(&str, serde_json::Value)]) -> Vec<String> {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    plan_profile(tmp.path(), &Profile::registered(), extra)
+        .unwrap()
+        .remote
+        .into_iter()
+        .filter(|o| o.contains("(ci.runner)"))
+        .collect()
+}
+
+/// Spec 086 section 3.2, I-1 and V-1: with `ci.runner` absent the two
+/// workflows are revision 32's byte for byte, apart from the revision and the
+/// identity each names; the default written out renders the same bytes, the
+/// templates hold no runner name, and the plan carries no runner obligation.
+#[test]
+fn the_runner_parameter_absent_renders_revision_thirty_twos_workflows() {
+    let (old, new) = (revision_thirty_two(), Profile::registered());
+    assert_eq!(new.revision, setup::RUNNER_SINCE);
+    let was = rendered_files(&old, &[]);
+    let now = rendered_files(&new, &[]);
+    for name in MANAGED_WORKFLOWS {
+        let path = format!(".github/workflows/{name}");
+        assert_eq!(
+            now[&path]
+                .replace("revision 33", "revision 32")
+                .replace(&new.identity(), &old.identity()),
+            was[&path],
+            "{path}"
+        );
+        assert!(
+            now[&path].contains("    runs-on: ubuntu-latest\n"),
+            "{path}"
+        );
+    }
+    let named = rendered_files(&new, &[("ci.runner", serde_json::json!("ubuntu-latest"))]);
+    for name in MANAGED_WORKFLOWS {
+        let path = format!(".github/workflows/{name}");
+        assert_eq!(named[&path], now[&path], "{path}");
+    }
+    for t in &new.templates {
+        assert!(!t.body.contains("ubuntu"), "{} names a runner", t.path);
+        assert_eq!(
+            t.body.matches("runs-on:").count(),
+            t.body.matches("    runs-on: {{sc:ci.runner}}\n").count(),
+            "{}",
+            t.path
+        );
+    }
+    assert!(runner_obligations(&[]).is_empty());
+    assert!(runner_obligations(&[("ci.runner", serde_json::json!("ubuntu-latest"))]).is_empty());
+    assert!(
+        setup::remote_obligations()
+            .join("\n")
+            .contains("revision 33: the setup parameter ci.runner")
+    );
+}
+
+/// Spec 086 sections 3.1 to 3.3, R-2, R-3 and V-1: a name and a label list
+/// each appear in every `runs-on` of both managed workflows, the same value
+/// in every job and nowhere else; a list is rendered in flow form as given,
+/// neither sorted nor deduplicated; a runner other than the default adds one
+/// obligation that names it; and beside an external `ci.code` the parameter
+/// governs every managed job.
+#[test]
+fn the_runner_parameter_is_rendered_into_every_runs_on_and_nowhere_else() {
+    let default = rendered_files(&Profile::registered(), &[]);
+    for (value, rendered) in [
+        (serde_json::json!("ubuntu-24.04"), "ubuntu-24.04"),
+        (
+            serde_json::json!(["self-hosted", "Linux"]),
+            "[self-hosted, Linux]",
+        ),
+        (serde_json::json!(["b", "a", "b"]), "[b, a, b]"),
+        (serde_json::json!(["only"]), "[only]"),
+    ] {
+        let extra = [("ci.runner", value.clone())];
+        let files = rendered_files(&Profile::registered(), &extra);
+        let want = match &value {
+            serde_json::Value::String(name) => Yaml::String(name.clone()),
+            serde_json::Value::Array(labels) => Yaml::Sequence(
+                labels
+                    .iter()
+                    .map(|l| Yaml::String(l.as_str().unwrap().to_string()))
+                    .collect(),
+            ),
+            _ => unreachable!(),
+        };
+        for (name, jobs_on_a_runner) in MANAGED_WORKFLOWS.into_iter().zip([9, 1]) {
+            let path = format!(".github/workflows/{name}");
+            let text = &files[&path];
+            let line = format!("    runs-on: {rendered}\n");
+            assert_eq!(text.matches("runs-on:").count(), jobs_on_a_runner, "{path}");
+            assert_eq!(text.matches(&line).count(), jobs_on_a_runner, "{path}");
+            // Nowhere else: with the default written back the file is the
+            // default rendering.
+            assert_eq!(
+                text.replace(&line, "    runs-on: ubuntu-latest\n"),
+                default[&path],
+                "{path} {rendered}"
+            );
+            let wf = Yaml::from(&yaml::parse(text).unwrap());
+            let mut on_a_runner = 0;
+            for (job, def) in wf["jobs"].as_mapping().unwrap() {
+                if def["uses"].is_null() {
+                    assert_eq!(def["runs-on"], want, "{path} {job:?}");
+                    on_a_runner += 1;
+                } else {
+                    assert!(def["runs-on"].is_null(), "{path} {job:?}");
+                }
+            }
+            assert_eq!(on_a_runner, jobs_on_a_runner, "{path}");
+        }
+        // No other rendered file carries the value but the policy, which
+        // records the parameter.
+        for (path, text) in &files {
+            if path.starts_with(".github/workflows/") {
+                continue;
+            }
+            if path == POLICY {
+                let policy: serde_json::Value = serde_json::from_str(text).unwrap();
+                assert_eq!(policy["parameters"]["runner"], value);
+            } else {
+                assert_eq!(text, &default[path], "{path} {rendered}");
+            }
+        }
+        let obligations = runner_obligations(&extra);
+        assert_eq!(obligations.len(), 1, "{obligations:?}");
+        let said = &obligations[0];
+        assert!(said.contains(&format!("`runs-on: {rendered}`")), "{said}");
+        for need in [
+            "Linux on x86-64",
+            "bash, git, curl, tar, jq, sha256sum and gh",
+            "rustup",
+            "a clean checkout directory",
+            "pull requests from forks",
+        ] {
+            assert!(said.contains(need), "{need}: {said}");
+        }
+    }
+
+    // Beside an external code selection (section 3.3): allowed, and every
+    // managed job that runs on a runner runs on the declared one.
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    let (workflow_path, script) = (".github/workflows/project-code.yml", "scripts/code.sh");
+    write(tmp.path(), workflow_path, REUSABLE_POST_MERGE);
+    std::fs::create_dir_all(tmp.path().join("scripts")).unwrap();
+    statecraft_adapter::fixture::install_script(
+        &tmp.path().join(script),
+        "#!/bin/sh\nexit 0\n",
+        0o755,
+    )
+    .unwrap();
+    git(tmp.path(), &["init", "--quiet"]);
+    git(tmp.path(), &["add", workflow_path, script]);
+    let external =
+        serde_json::json!({"kind":"external", "workflow":workflow_path, "script":script});
+    render_with(
+        tmp.path(),
+        &[
+            ("ci.code", external),
+            ("ci.runner", serde_json::json!(["self-hosted", "Linux"])),
+        ],
+    );
+    let wf = workflow(tmp.path(), "statecraft-ci.yml");
+    assert!(wf["jobs"]["code"]["runs-on"].is_null());
+    assert!(!wf["jobs"]["code"]["uses"].is_null());
+    let text =
+        std::fs::read_to_string(tmp.path().join(".github/workflows/statecraft-ci.yml")).unwrap();
+    assert_eq!(
+        text.matches("    runs-on: [self-hosted, Linux]\n").count(),
+        8
+    );
+    assert_eq!(text.matches("runs-on:").count(), 8);
+    // The project-owned workflow names its own runner and is not touched.
+    assert_eq!(
+        std::fs::read_to_string(tmp.path().join(workflow_path)).unwrap(),
+        REUSABLE_POST_MERGE
+    );
+}
+
+/// Spec 086 section 3.1, R-1 and V-1: a value of another shape, an empty
+/// list, nine labels, and an entry that is empty, too long or outside the
+/// alphabet each refuse the plan, naming `ci.runner` and the entry; the
+/// bounds themselves are accepted.
+#[test]
+fn the_runner_parameter_refuses_a_value_outside_its_shape_and_alphabet() {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    let refusal = |value: serde_json::Value| {
+        plan_profile(
+            tmp.path(),
+            &Profile::registered(),
+            &[("ci.runner", value.clone())],
+        )
+        .err()
+        .unwrap_or_else(|| panic!("{value} is accepted"))
+    };
+    let nine: Vec<String> = (1..=9).map(|i| format!("l{i}")).collect();
+    for (value, says) in [
+        (serde_json::json!([]), "lists 0 labels"),
+        (serde_json::json!(nine), "lists 9 labels"),
+        (serde_json::json!(""), "name"),
+        (serde_json::json!(["self-hosted", ""]), "label 2"),
+        (serde_json::json!("ubuntu latest"), "name"),
+        (serde_json::json!(["a", "b", "c d"]), "label 3"),
+        (serde_json::json!("a\"b"), "name"),
+        (serde_json::json!(["a'b"]), "label 1"),
+        (serde_json::json!("a\nb"), "name"),
+        (serde_json::json!(["ok", "a\nruns-on: evil"]), "label 2"),
+        (serde_json::json!("$runner"), "name"),
+        (serde_json::json!(["${{ matrix.os }}"]), "label 1"),
+        (serde_json::json!("a,b"), "name"),
+        (serde_json::json!("[a]"), "name"),
+        (serde_json::json!("a#b"), "name"),
+        (serde_json::json!("caf\u{e9}"), "name"),
+        (serde_json::json!("x".repeat(65)), "name"),
+        (serde_json::json!(["x".repeat(65)]), "label 1"),
+        (serde_json::json!("-"), "lone hyphen"),
+        (serde_json::json!(["ok", 1]), "label 2 is not a string"),
+        (serde_json::json!([["nested"]]), "label 1 is not a string"),
+        (
+            serde_json::json!({"group": "big"}),
+            "must be one runner name or a list",
+        ),
+        (serde_json::json!(true), "must be one runner name or a list"),
+        (serde_json::json!(4), "must be one runner name or a list"),
+        (serde_json::Value::Null, "must be one runner name or a list"),
+    ] {
+        let err = refusal(value.clone());
+        assert!(err.contains("ci.runner"), "{value}: {err}");
+        assert!(err.contains(says), "{value}: {err}");
+        assert!(
+            !err.contains('\n'),
+            "{value}: the refusal is one line: {err}"
+        );
+    }
+    let eight: Vec<String> = (1..=8).map(|i| format!("l{i}")).collect();
+    for value in [
+        serde_json::json!("x".repeat(64)),
+        serde_json::json!(eight),
+        serde_json::json!("A.b_c-9"),
+        serde_json::json!(["-"]),
+    ] {
+        plan_profile(
+            tmp.path(),
+            &Profile::registered(),
+            &[("ci.runner", value.clone())],
+        )
+        .unwrap_or_else(|e| panic!("{value}: {e}"));
     }
 }
