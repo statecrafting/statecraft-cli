@@ -1,11 +1,13 @@
 {
   "mapping": {
     "amends": [
+      "002-environment-lifecycle",
       "003-work-and-run-semantics",
       "004-execution-adapter",
       "053-operator-input-record"
     ],
     "dependsOn": [
+      "002-environment-lifecycle",
       "003-work-and-run-semantics",
       "004-execution-adapter",
       "015-managed-session-evidence",
@@ -73,5 +75,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "5d3ccd4579633a54f9af435340e0aeb99636ea8f4fa1b6c8870482482a1fe498"
+  "shardHash": "87a3fed2c374337b1392a3c4947ee0e2ad402d8c816d0bb3fd10056cccc3aa6f"
 }

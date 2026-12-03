@@ -1,6 +1,7 @@
 {
   "record": {
     "amends": [
+      "002-environment-lifecycle",
       "003-work-and-run-semantics",
       "004-execution-adapter",
       "053-operator-input-record"
@@ -8,6 +9,7 @@
     "created": "2026-12-02",
     "declaresAcceptance": true,
     "dependsOn": [
+      "002-environment-lifecycle",
       "003-work-and-run-semantics",
       "004-execution-adapter",
       "015-managed-session-evidence",
@@ -98,7 +100,7 @@
       }
     ],
     "sectionDigests": {
-      "080-the-work-order-and-the-question-a-run-asks": "04b5434a269b3e10964b4ca84c4270809a65a642183c3f0fb8234065505d35eb",
+      "080-the-work-order-and-the-question-a-run-asks": "6d20c8d44e98cea665de04faf22f0b147d71c412be5992cbdd27d30518b50819",
       "1-purpose": "2ccdac7805bf0e65c3fc911d156456344ff41c157adf2d4695f91137148fa3b6",
       "2-territory": "20e63846a0a18c7d2a47938d0486c6857bc1021615ebeb491e68c48d1602c9e0",
       "3-1-the-work-order": "31d276811cc6459074e870e4f4d4c91bc5427ad2a36fbbe0e1b3a7ad4aba9f8b",
@@ -109,10 +111,10 @@
       "3-6-a-question-nobody-answers": "5cd127ed909c521cd1516e19a19ae48b9b65c297a43cbe00a0020c33762e5308",
       "3-7-the-budget": "22cfb46df5931d74414e801e276097169ce7701cdbc80a7ee5be9069b0720a32",
       "3-8-the-review-list": "bb5f1a7424cb06feb821cb6b139ca6bd3e5958bf8f87770279962467b4f7d4ac",
-      "3-9-the-amended-specs": "546913fcfd8daa858df30f4bdaf1e0143e0061302934fa0252532350b09b66c3",
-      "3-behavior": "12cba28b54a60dfb14e2387d1ac4d6961a892322b7fbbc000198d07675b60a28",
+      "3-9-the-amended-specs": "b0a7ff061b1a2fae60964e33df8d7c5d0c8db085906eb69a08fb4930f85ef67d",
+      "3-behavior": "ae68e8bab97b7ac3dca462e71d56d59661747c3741126dacf238d5813dc1c7bf",
       "4-out-of-scope": "ea6dde51ee4f8546b0651c8fc22613686f09a9fcc899bc9d6d55ee475cc526aa",
-      "5-resolved-decisions": "ffe9e47848f076ce7f0c019333fb489a35d3c50e3697ea1071f0fe6237444d23",
+      "5-resolved-decisions": "daad6c0f2bc2d6e536b9d052f8836963ec6b83793254a6dd7f203b0cac310cb5",
       "verification": "ce5683125357bca6c544bf2191b9ab0ff5670ccf4a38a47f6c334fbb84154762"
     },
     "sectionHeadings": [
@@ -135,9 +137,9 @@
     ],
     "specPath": "specs/080-work-order-and-questions/spec.md",
     "status": "draft",
-    "summary": "Amends specs 003, 004 and 053. Today `run` decides everything about an attempt except the spec: one adapter, one fixed deadline, no stated authority, and nothing that says what review will look at. And the only answers a session gets to a call beyond its authority are a refusal that fails the attempt or silence. This spec has `run` write a work order into the intent before any effect: the adapter, the authority mode, the budget and the review list. A governed call the work order does not cover is held by the admission gate as a question; an operator allows that one call or denies it, with a reason, and the answer is durable in the run record before the session learns of it. A question nobody answers ends the attempt interrupted. Nothing is ever answered on a human's behalf.\n",
+    "summary": "Amends specs 002, 003, 004 and 053. Today `run` decides everything about an attempt except the spec: one adapter, one fixed deadline, no stated authority, and nothing that says what review will look at. And the only answers a session gets to a call beyond its authority are a refusal that fails the attempt or silence. This spec has `run` write a work order into the intent before any effect: the adapter, the authority mode, the budget and the review list. A governed call the work order does not cover is held by the admission gate as a question; an operator allows that one call or denies it, with a reason, and the answer is durable in the run record before the session learns of it. A question nobody answers ends the attempt interrupted. Nothing is ever answered on a human's behalf.\n",
     "title": "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
   },
-  "shardHash": "5d3ccd4579633a54f9af435340e0aeb99636ea8f4fa1b6c8870482482a1fe498",
+  "shardHash": "87a3fed2c374337b1392a3c4947ee0e2ad402d8c816d0bb3fd10056cccc3aa6f",
   "specVersion": "1.11.0"
 }

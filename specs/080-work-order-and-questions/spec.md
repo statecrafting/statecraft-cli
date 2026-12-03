@@ -5,7 +5,7 @@ status: draft
 implementation: pending
 created: "2026-12-02"
 summary: >
-  Amends specs 003, 004 and 053. Today `run` decides everything about an
+  Amends specs 002, 003, 004 and 053. Today `run` decides everything about an
   attempt except the spec: one adapter, one fixed deadline, no stated
   authority, and nothing that says what review will look at. And the only
   answers a session gets to a call beyond its authority are a refusal that
@@ -17,6 +17,7 @@ summary: >
   before the session learns of it. A question nobody answers ends the
   attempt interrupted. Nothing is ever answered on a human's behalf.
 amends:
+  - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
   - "053-operator-input-record"
@@ -31,6 +32,7 @@ extends:
   # The `run` flags, the `run answer` verb and the request file it queues.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
   - "015-managed-session-evidence"
@@ -274,6 +276,10 @@ a name, and no record removes one.
 
 ### 3.9 The amended specs
 
+- **Spec 002 section 3.16**: the project block carries two members another
+  spec reads, not one: `commands` (spec 004 section 3.17) and `ask` (section
+  3.3 here). Who may supply `ask` is who may supply `commands`: the committed
+  project layer only.
 - **Spec 003 section 3.1.3**: the intent gains `detail.workOrder`. **Section
   3.5**: a call denied by an operator's answer is not a refusal.
 - **Spec 004 section 3.1**: the deadline the protocol carries is the work
@@ -334,20 +340,6 @@ or stop. Measured use decides whether that is enough.
 carry on and present a candidate built around a decision no human made.
 Interrupting leaves the worktree, the question and the absence of an answer
 in the record, and a retry starts clean.
-
-**Open for the owner before ratification.**
-
-1. Whether `ask` mode is wanted in the first build, or `worktree` with ask
-   paths alone. Recommendation: both; `ask` is the smaller half.
-2. Whether a command failing on a read-only ask path should instead raise a
-   question. Recommendation: no, for the reason above; revisit after the
-   first live runs.
-3. The defaults: budget 900 seconds (today's deadline), question expiry 1800
-   seconds. Recommendation: keep 900 until a live run shows what real work
-   needs, then change it by amendment with the measurement.
-4. Whether `review` belongs here or in the spec that defines the judge.
-   Recommendation: here, because it must be in the intent before any effect,
-   and adding a member to the intent later is a second amendment of 003.
 
 ## Verification
 
