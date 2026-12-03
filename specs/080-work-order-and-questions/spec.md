@@ -1,7 +1,7 @@
 ---
 id: "080-work-order-and-questions"
 title: "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-02"
 summary: >
@@ -340,6 +340,14 @@ or stop. Measured use decides whether that is enough.
 carry on and present a candidate built around a decision no human made.
 Interrupting leaves the worktree, the question and the absence of an answer
 in the record, and a retry starts clean.
+
+**2026-12-03: ratification.** Ratified by the owner's delegation of
+2026-12-03, under which the delegate's approval of the review-exception on
+the ratifying change stands as the owner's act. The four points left open
+in the drafting change are settled as drafted: `ask` is a mode of one run
+and not a project default; a command that needs an ask path fails instead
+of asking; the budget defaults to 900 seconds and the question expiry to
+1800; the review list is a member of the work order.
 
 ## Verification
 
