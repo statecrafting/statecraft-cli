@@ -907,6 +907,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "statecraft-loop"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "statecraft-observe"
 version = "0.0.0"
 dependencies = [
@@ -938,6 +946,7 @@ dependencies = [
  "serde_json",
  "statecraft-envelope",
  "statecraft-environment",
+ "statecraft-loop",
  "statecraft-review",
  "tempfile",
  "thiserror",

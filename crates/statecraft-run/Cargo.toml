@@ -37,6 +37,9 @@ statecraft-envelope = { path = "../statecraft-envelope" }
 # Spec 082's additive edge: the verdict, the decision and the policy's
 # standing types have one owner, the review crate, which launches nothing.
 statecraft-review = { path = "../statecraft-review" }
+# Spec 083's additive edge: the loop records' shapes have one owner, the loop
+# crate, which launches nothing and depends on nothing of this workspace.
+statecraft-loop = { path = "../statecraft-loop" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

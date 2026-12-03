@@ -1,0 +1,24 @@
+# Spec: specs/083-loop-driver/spec.md
+#
+# The step table, the stop vocabulary, the shape of the loop records and the
+# driver, as one library operation over a trait that performs a step. It
+# launches nothing and reads no GitHub: `statecraft-cli` supplies the steps.
+[package]
+name = "statecraft-loop"
+description = "The loop driver: the step table, the stop vocabulary and the loop records"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.151"
+
+[lints]
+workspace = true
