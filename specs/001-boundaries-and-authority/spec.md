@@ -478,6 +478,14 @@ on an operator's own pull requests: operator-invoked through the operator's
 never approving, merging directly, opening a pull request, releasing or
 deploying. Every other publishing product verb stays deferred.
 
+**2026-12-03: `F-02` is narrowed for spec `082`'s `land open`.** As the
+founding decision record's section 5 records, `land open` may commit a
+decided candidate, push its run-named branch and open one pull request
+against the base branch: only for a candidate holding a current `land`
+decision, refused whenever a run attempt's binding is in the environment,
+and never merging, approving, bypassing a required check, releasing or
+deploying. Every other publishing product verb stays deferred.
+
 ## Verification
 
 Each line below is one command. These assert the authored foundation, which
