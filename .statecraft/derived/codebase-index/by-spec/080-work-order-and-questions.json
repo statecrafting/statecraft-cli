@@ -1,0 +1,77 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "053-operator-input-record"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "015-managed-session-evidence",
+      "047-capability-seam",
+      "050-local-halt",
+      "053-operator-input-record",
+      "078-managed-session-write-grant"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
+    "specId": "080-work-order-and-questions",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "5d3ccd4579633a54f9af435340e0aeb99636ea8f4fa1b6c8870482482a1fe498"
+}

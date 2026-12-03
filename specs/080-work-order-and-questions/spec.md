@@ -1,0 +1,363 @@
+---
+id: "080-work-order-and-questions"
+title: "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
+status: draft
+implementation: pending
+created: "2026-12-02"
+summary: >
+  Amends specs 003, 004 and 053. Today `run` decides everything about an
+  attempt except the spec: one adapter, one fixed deadline, no stated
+  authority, and nothing that says what review will look at. And the only
+  answers a session gets to a call beyond its authority are a refusal that
+  fails the attempt or silence. This spec has `run` write a work order into
+  the intent before any effect: the adapter, the authority mode, the budget
+  and the review list. A governed call the work order does not cover is held
+  by the admission gate as a question; an operator allows that one call or
+  denies it, with a reason, and the answer is durable in the run record
+  before the session learns of it. A question nobody answers ends the
+  attempt interrupted. Nothing is ever answered on a human's behalf.
+amends:
+  - "003-work-and-run-semantics"
+  - "004-execution-adapter"
+  - "053-operator-input-record"
+extends:
+  # The work order in the intent, the question and answer records and their
+  # fold, the budget clock, and the refusal count leaving an answered denial
+  # out.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The admission gate holding a call, the question and answer files in the
+  # exchange directory, and the supervisor's desk reading and placing them.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The `run` flags, the `run answer` verb and the request file it queues.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+depends_on:
+  - "003-work-and-run-semantics"
+  - "004-execution-adapter"
+  - "015-managed-session-evidence"
+  - "047-capability-seam"
+  - "050-local-halt"
+  - "053-operator-input-record"
+  - "078-managed-session-write-grant"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "Before an attempt's first effect, the intent records a work order naming the adapter, the authority mode, the budget, the question expiry and the review list; no later record rewrites it, and the review list of a run is only ever added to."
+    anchor: "3-1-the-work-order"
+  - id: "R-2"
+    kind: requirement
+    text: "Under an admitted startup decision the gate admits a governed call the authority mode covers, holds a call it does not cover as a question, and refuses a call the confinement or the deny floor refuses; it never admits a held call without an answer."
+    anchor: "3-3-what-is-asked"
+  - id: "I-1"
+    kind: invariant
+    text: "No answer reaches the gate before its record, naming the question, the operator, the decision and the reason, is durable in the run record."
+    anchor: "3-5-the-answer"
+  - id: "R-3"
+    kind: requirement
+    text: "An allow admits exactly the held call, identified by its tool call identity and input digest; a later call with the same input is a new question."
+    anchor: "3-5-the-answer"
+  - id: "R-4"
+    kind: requirement
+    text: "A denied call does not run, the session continues, and the denial is recorded as the operator's decision and is not counted as a refusal."
+    anchor: "3-5-the-answer"
+  - id: "R-5"
+    kind: requirement
+    text: "A question unanswered at its expiry is recorded expired, the supervisor stops the attempt and its outcome is interrupted; no component answers a question on an operator's behalf."
+    anchor: "3-6-a-question-nobody-answers"
+  - id: "R-6"
+    kind: requirement
+    text: "The budget counts the attempt's wall-clock time less the time questions were open; when it is spent the attempt is stopped with its descendants and its outcome is interrupted."
+    anchor: "3-7-the-budget"
+  - id: "V-1"
+    kind: verification
+    text: "A run records its work order before any effect; a call beyond the mode is held, recorded as a question, admitted once after an allow and asked again when repeated; a denial lets the session continue and is not a refusal; an unanswered question ends the attempt interrupted; an answer is on disk before the gate reads it."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-run/src/record.rs"
+---
+
+# 080: The work order, and the question a run asks
+
+## 1. Purpose
+
+A run today is `run <path> <spec-id>`. The attempt's plan is built in the
+binary: the one ratified adapter, a prompt of one sentence, a deadline of 900
+seconds. The intent records the admission, the base, the contract (spec 003
+section 3.1.3), the judge and the posture, and says nothing about what the
+operator decided when starting it, because the operator decided nothing.
+
+Spec 078 gives a managed session the edits and commands its confinement
+bounds. That is one authority, held by every run. An operator who wants to
+watch a first run on a new project closely has no stricter one, and there is
+no way for a session to ask. A call the product does not want made without a
+human is either admitted with the rest or refused, and a refusal fails the
+attempt (spec 003 section 3.5) whatever the operator would have said. The one
+live run of this product so far ended `refused` on seven calls nobody was
+asked about.
+
+Spec 053 lets an operator steer, and its section 4 says an input never
+approves a tool call. That stays true. What is missing is the other
+direction: the session asks, the operator decides one call, and the decision
+is evidence.
+
+## 2. Territory
+
+- `crates/statecraft-run/` (spec 003's, extended): the work order in the
+  intent, the question and answer records, their fold, the budget clock.
+- `crates/statecraft-home/` (spec 002's, extended): the admission gate's
+  third answer, the question and answer files in the attempt's exchange
+  directory, the supervisor's desk.
+- `crates/statecraft-cli/` (spec 006's, extended): the flags of `run`, the
+  `run answer` verb.
+
+## 3. Behavior
+
+### 3.1 The work order
+
+`run <path> <spec-id>` accepts six choices and records them, with their
+defaults when not given, as `detail.workOrder` in the attempt's intent,
+beside `detail.contract` and under the same rule: written once, before any
+effect, and never rewritten.
+
+| Member | Flag | Default | Rule |
+|---|---|---|---|
+| `adapter` | `--adapter <name>` | the single ratified adapter | A name outside the ratified set (`adapters::declarations`) is refused. With one adapter ratified the flag changes nothing; it exists so the record names the choice. |
+| `mode` | `--mode <worktree\|ask>` | `worktree` | Section 3.2. |
+| `budgetSeconds` | `--budget <duration>` | 900 | Section 3.7. At most 86400. |
+| `questionExpirySeconds` | `--question-expiry <duration>` | 1800 | Section 3.6. At most 86400. |
+| `review` | `--check <name>`, repeatable | `["acceptance"]` | Section 3.8. |
+| `operator` | `--operator <name>` | `not-recorded` | Who dispatched. A name, as every operator act in this product carries one; absent, the record says so and asserts nobody. |
+
+The work order also records the host's name as the product home reports it,
+and one digest over the members above. A retry (spec 003 section 3.4, spec 048) is a new
+attempt under the run's work order: it copies the order into its own intent
+and may add to `review`; it changes no other member. A different adapter,
+mode or budget is a new run.
+
+### 3.2 The two modes
+
+Both modes carry spec 078's grant, because a managed session has nobody
+present to answer the provider's own prompt. What differs is what the
+admission gate of spec 015 section 3.32 does with a governed call once the
+startup decision is `admitted`.
+
+- **`worktree`**: a call is admitted unless section 3.3 names it.
+- **`ask`**: every call that can change something is a question: every call
+  of a tool the adapter declares as writing or executing (spec 047's
+  declaration gains that list; an adapter that does not declare it is refused
+  `capability-undeclared` for this mode). Calls of reading tools are
+  admitted.
+
+A plan-first mode, in which the session writes a plan and stops until it is
+approved, is not in this spec: section 4.
+
+### 3.3 What is asked
+
+In `worktree` mode a call is held as a question when it is a call of a
+file-writing tool whose target, resolved against the workspace, matches an
+**ask path**. Ask paths are declared by the repository in the project block
+of its committed `.statecraft/environment.json`, beside spec 004 section
+3.17's `commands` and under the same rules for who may supply them:
+
+```json
+"project": { "ask": ["Cargo.toml", "**/Cargo.toml", "Cargo.lock", ".github/**"] }
+```
+
+Each entry is a workspace-relative glob. An absent member declares nothing,
+and a `worktree` run then asks nothing. A malformed entry refuses the run and
+names it. The declaration is a member of the authority set (spec 005 section
+3.3 case 3), so a candidate that narrows it is an authority change.
+
+The gate judges file tools by their target path and nothing else. It does not
+read command text to guess what a command will write: spec 078 section 5
+records why matching command text bounds nothing. So that a command cannot
+write what a file tool would have had to ask for, the supervisor keeps every
+existing file an ask path matches read-only inside the confinement (spec 004
+section 3.18) for the attempt, and lifts that for one path for the duration
+of one allowed call. A platform on which the boundary cannot hold a path
+read-only refuses a run whose project declares ask paths, naming the reason.
+A command that fails on such a path fails as any command does; it is not a
+question, and section 5 records why.
+
+Three things are never questions. A call the startup decision has not
+admitted is refused as spec 015 rule 26 says. A call the confinement or the
+deny floor refuses is refused, counted and fails the attempt as today. A call
+under a halt (spec 050) is denied by the halt.
+
+### 3.4 The question record
+
+When the gate holds a call it writes a question file into the exchange
+directory, by a no-replace rename, holding the tool's name, the tool call
+identity the provider gave it, a digest of the call's input and the input
+itself up to a fixed bound, and then waits.
+
+The supervisor, at its poll, appends a record of kind `evidence`, subject
+`question`, identity `question-NNNNNN`, holding the file's content and the
+attempt it is for, before it does anything else with the question. The
+content is the gate's testimony from inside the confinement and is rendered
+as child-attested (spec 004 section 3.18 rule 5); that a question was raised
+and when is the supervisor's own observation.
+
+A question is `open`, then exactly one of `allowed`, `denied` or `expired`.
+`run show` and `run events` (spec 048 section 3.6) report an open question
+with its age. Only one question is open on an attempt at a time, since a
+session makes one governed call at a time; a second question file while one
+is open is recorded as a defect and denied.
+
+### 3.5 The answer
+
+`run answer <path> <run-id> <question-id> <allow|deny> <operator> <reason...>
+[--note <text>]`.
+
+The verb reaches the live supervisor through the request file of spec 050 and
+spec 053, published the same way. The supervisor records the answer, as
+`evidence` under `question-answer`, naming the question, the operator, the
+decision, the reason and the note, and only when that record is durable
+writes the answer file the gate is waiting for.
+
+- **Allow** admits the held call and no other. The answer file names the
+  question's tool call identity and input digest, and the gate admits only a
+  call that matches both. The same input again is a new question. This is
+  what "once" means; there is no allow for the rest of the attempt.
+- **Deny** refuses the held call. The gate returns the provider's blocking
+  answer with the note, if any, as the reason shown to the session, and the
+  session continues. The denial is the operator's decision about one call.
+  It is recorded as such, it is not a guard's refusal, and spec 003 section
+  3.5's count leaves it out: an attempt whose only blocked calls were denied
+  by its operator is not `refused` on their account.
+- An answer for a question that is not `open`, from a cockpit session without
+  a live control grant (spec 053 section 3.4), or naming an attempt that has
+  ended, is refused with exit 2 and appends nothing.
+
+The gate's log line for the answered call is what the record reads
+`answer-delivered` from, child-attested, as spec 053 reads `acknowledged`.
+
+### 3.6 A question nobody answers
+
+A question expires `questionExpirySeconds` after the supervisor recorded it.
+At expiry the supervisor records `expired`, stops the process group, and the
+attempt's outcome is `interrupted` under the guard `question-expired`:
+nothing about the work was judged. The worktree is kept as an interrupted
+attempt's is. Nothing in this product allows, denies or withdraws a question
+for an operator, and no default answer exists.
+
+The provider bounds how long a hook may run. Whether the pinned provider
+version holds a `PreToolUse` hook for the configured expiry is measured by
+the implementing change under spec 052's capture rules; a run whose question
+expiry exceeds what the measured provider holds is refused at dispatch,
+naming both numbers, and never started on the hope that it will not ask.
+
+### 3.7 The budget
+
+`budgetSeconds` replaces the plan's fixed deadline. The supervisor counts
+wall-clock time from the spawn and does not count time during which a
+question was open, so an operator's delay is not charged to the run. When the
+budget is spent the child is killed with its descendants and the outcome is
+`interrupted` (spec 004 section 3.13's deadline row, unchanged). The record
+states the budget, the time used and the time spent waiting.
+
+A budget that stops the run and asks whether to extend it is not in this
+spec: a stopped print-mode session cannot be resumed until an adapter
+declares `continue` (spec 048 section 3.1).
+
+### 3.8 The review list
+
+`review` is a list of check names fixed when the work order is written. This
+spec defines one name, `acceptance`: spec 005's `accept`, which every run
+already owes. A name no approved spec defines is refused at dispatch. The
+list is recorded so that the spec which defines a further check (an
+independent judge, requirement coverage, a second reader) can require that a
+run return it and that review compare what came back against what was asked;
+this spec gives the list no other effect.
+
+A run's review list is only added to: a retry or a later operation may append
+a name, and no record removes one.
+
+### 3.9 The amended specs
+
+- **Spec 003 section 3.1.3**: the intent gains `detail.workOrder`. **Section
+  3.5**: a call denied by an operator's answer is not a refusal.
+- **Spec 004 section 3.1**: the deadline the protocol carries is the work
+  order's budget, with question time excluded. **Section 3.13**: one row is
+  added, a question expired, outcome `interrupted`.
+- **Spec 053 section 4**: unchanged in what it says of inputs. An input still
+  never authorizes. An answer is a different record, raised by the session's
+  own call and bound to that call. Section 3.5's rule that nothing remote is
+  accepted applies to answers as written there.
+
+No acceptance command of the amended specs is replaced, so this spec declares
+no `amends_verification`.
+
+## 4. Out of scope
+
+- **Parallel runs, lanes and a choice of host.** Spec 003 section 3.7 stands:
+  one live attempt per repository. The work order records the host and
+  chooses nothing.
+- **A second adapter.** `--adapter` selects within the ratified set, which
+  has one member. Admitting the Codex adapter of spec 055 is the owner's act.
+- **Plan first.** It needs a session that stops and is later resumed, which
+  is `attempt.continue`, refused for every adapter today.
+- **Answers from a phone or a hub.** Local CLI and the loopback cockpit only,
+  as spec 053 section 3.5. A hosted answer is `F-01`.
+- **Signing an answer with a passkey.** The operator is named as every other
+  operator act in this product names one. A signature per human act is its
+  own spec.
+- **A question written by the agent in prose.** A question is a held tool
+  call. A session that wants to ask something else has no channel here.
+- **Memory in the context packet.** `F-08` stands.
+
+## 5. Resolved decisions
+
+**2026-12-02: a question is a held call, not a message.** The gate already
+stands in front of every governed call and already waits for a decision
+(spec 015 rule 26). Holding the call there means the thing asked about is
+exactly the thing that would have run, identified by the provider's own call
+identity, and an allow can be bound to it. A free-text question would need
+the operator's answer interpreted by the session, which is steering, and
+spec 053 already provides that.
+
+**2026-12-02: a denial is not a refusal.** Spec 003 section 3.5 fails an
+attempt on any refusal because a guard that fires is evidence the session
+tried something the product forbids. An operator saying no to one call is
+the product working. Counting it would make asking strictly worse than not
+asking, and no operator would choose `ask`.
+
+**2026-12-02: ask paths are declared, and commands are bounded by the
+boundary.** The alternative is a list of commands that ask (`cargo add`,
+`npm install`). It has the weakness spec 078 section 5 names: a session
+composes commands, and text matching neither catches the composition nor
+spares ordinary work. A path the boundary holds read-only is bounded
+whatever writes to it. The cost is stated in 3.3: a command that needs an
+ask path fails instead of asking, and the session must reach for a file tool
+or stop. Measured use decides whether that is enough.
+
+**2026-12-02: expiry interrupts.** Denying at expiry would let the session
+carry on and present a candidate built around a decision no human made.
+Interrupting leaves the worktree, the question and the absence of an answer
+in the record, and a retry starts clean.
+
+**Open for the owner before ratification.**
+
+1. Whether `ask` mode is wanted in the first build, or `worktree` with ask
+   paths alone. Recommendation: both; `ask` is the smaller half.
+2. Whether a command failing on a read-only ask path should instead raise a
+   question. Recommendation: no, for the reason above; revisit after the
+   first live runs.
+3. The defaults: budget 900 seconds (today's deadline), question expiry 1800
+   seconds. Recommendation: keep 900 until a live run shows what real work
+   needs, then change it by amendment with the measurement.
+4. Whether `review` belongs here or in the spec that defines the judge.
+   Recommendation: here, because it must be in the intent before any effect,
+   and adding a member to the intent later is a second amendment of 003.
+
+## Verification
+
+Pending ratification and implementation. Each line is one command, and each
+names a test the implementing change adds.
+
+```verify:cli
+cargo test -p statecraft-run --locked --test work_order
+cargo test -p statecraft-run --locked --test question
+cargo test -p statecraft-home --locked --test question_gate
+cargo test -p statecraft-cli --locked --test run_startup work_order_
+cargo test -p statecraft-cli --locked --test run_startup question_
+```
