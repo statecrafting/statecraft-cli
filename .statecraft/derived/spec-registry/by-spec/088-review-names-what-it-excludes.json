@@ -23,7 +23,7 @@
       }
     ],
     "id": "088-review-names-what-it-excludes",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-subject-says",
@@ -68,7 +68,7 @@
       }
     ],
     "sectionDigests": {
-      "088-setup-profile-revision-34-the-ai-review-is-told-which-changed-paths-it-is-not-shown": "f62c3087ee65bf218cd26efbb090723062f4ed55106b1b2db9972c98a3c88b72",
+      "088-setup-profile-revision-34-the-ai-review-is-told-which-changed-paths-it-is-not-shown": "06f46b5546249f4dd2e614500fe7b69ebac377b508b55f9a93e0abba7bc18d53",
       "1-purpose": "c47a6778295674d4d81fc6913d676d312db76c23de01b9771e80250b533d5d84",
       "2-territory": "cc4ae7b15ab0685ed3fa16b37077b6222fd6b68a5564c432a7b9c89336a85907",
       "3-1-what-subject-says": "d6062fb6fc9b850b2b4e1d7ade229b14397a653c602d427836faf62b98cf708f",
@@ -77,7 +77,7 @@
       "3-4-the-default-exclusion": "57912ed4172ef8d045ccd6e2fff3f6e76a353e54c62446d8c5b990763977e0ca",
       "3-behavior": "ba0537b8713e7fa5c49bf81d2290c2dd173e57abb9393a33d359aeedf099ee73",
       "4-out-of-scope": "e7211667fa12ee8e1d798fdfff3bb129c6b432609217fc479ad44909f36c0331",
-      "5-resolved-decisions": "d9b73dd115915e0ac9bf9ad572689ba633b0930f87007ac1e15b0df1ea12146c",
+      "5-resolved-decisions": "57370738bab504ee6369318eade699f89fa5001c38e1a9dc661cef65f9f4d368",
       "verification": "e7e79350491ed2b613f76ec7fc6dcb4ff2cf4b93fc2e2a0ce0bfd9e12aab79b6"
     },
     "sectionHeadings": [
@@ -98,6 +98,6 @@
     "summary": "Amends spec 002's setup profile and spec 041's review input. The managed AI review removes every path under the `review.exclude` prefixes from the diff and from the list of changed paths, and tells the model nothing about it. A change that adds a spec and its regenerated shards therefore reads as a spec with no shards, and the model reports them missing at a severity an answer in the pull request cannot clear. Revision 34 names the excluded changed paths in SUBJECT, tells the model they are part of the change, and makes the default exclusion the derived directory the target declares instead of one literal path.\n",
     "title": "Setup profile revision 34: the AI review is told which changed paths it is not shown"
   },
-  "shardHash": "7d93865bf405efab219b7d58196713c9a15c3c7c02485a5b4a6555ad9b6015d8",
+  "shardHash": "5c47280775df8bd9ca7647713f943bf6c26faaa3c90b58df51c54c4a67ae4356",
   "specVersion": "1.11.0"
 }

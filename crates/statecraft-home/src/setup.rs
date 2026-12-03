@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 33;
+pub const REVISION: u32 = 34;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -193,6 +193,13 @@ pub const RATIFIED_MOVE_SINCE: u32 = 32;
 /// The revision whose managed jobs run on the runner the project declares
 /// (spec 086).
 pub const RUNNER_SINCE: u32 = 33;
+/// The revision whose AI review names the changed paths it is not shown, and
+/// whose default `review.exclude` is the derived directory the target
+/// declares (spec 088).
+pub const DECLARED_EXCLUDE_SINCE: u32 = 34;
+/// spec-spine's own default derived directory: what a target declares when
+/// its `spec-spine.toml` names none (spec 088 section 3.4).
+const SPINE_DEFAULT_DERIVED: &str = ".derived";
 /// The runner an absent `ci.runner` renders (spec 086 section 3.1).
 pub const DEFAULT_RUNNER: &str = "ubuntu-latest";
 /// The most labels a `ci.runner` list carries, and the most characters one
@@ -566,6 +573,7 @@ pub fn remote_obligations() -> Vec<String> {
         "revision 31: the policy-isolation guard's generated class is every path under the derived directory, and .statecraft/environment.json; the derived directory is the derived_dir of the [layout] table of spec-spine.toml at the merge base, never at the head, so a change cannot declare its own paths generated, and .derived, spec-spine's default, when the merge base holds no spec-spine.toml, no [layout] table or no such line; a value that is empty, absolute, has a .. segment or a character outside ASCII letters, digits, '.', '_', '-' and '/' makes the guard exit 2 naming it; a target that declares .statecraft/derived gets revision 30's answer for every change, and this changes no required remote check or branch-protection authority (spec 077)".to_string(),
         "revision 32: the policy-isolation guard ignores, as territory, a path inside a unit of a ratified move: a spec.md that at the merge base, and never at the head, has status approved, has an implementation other than complete and names, quoted, in its front matter a policy path the change changes; the units are the directory and file paths of that front matter's extends and establishes entries, compared as a literal prefix or a literal equality, and a unit path that is empty, absolute, has a .. segment or is . admits nothing; a policy path is never territory and a path outside the units stays other; the report names each ratified move and the paths it admitted; with no ratified move the guard's answer for every change is revision 31's, and this changes no required remote check or branch-protection authority (spec 079)".to_string(),
         format!("revision 33: the setup parameter ci.runner, one runner name or a list of one to {MAX_RUNNER_LABELS} runner labels, each 1 to {MAX_RUNNER_ENTRY} characters of ASCII letters, digits, '.', '_' and '-', is rendered into every runs-on of the two managed workflows, the same value in every job, a list in flow form; absent, it is {DEFAULT_RUNNER} and both workflows are revision 32's; a recorded value is kept on upgrade, any other runner adds an obligation that names it, and a managed workflow that differs from what its recorded revision rendered only in runs-on values and comment lines, with one value in every job of both workflows, is upgraded with that value recorded as ci.runner instead of being reported as customized; a project-owned workflow names its own runner, and this changes no required remote check or branch-protection authority (spec 086)"),
+        "revision 34: the AI review lists in SUBJECT, after the changed paths, the changed paths under each review.exclude prefix, which it is not shown: the prefix, the exact count and the names, sorted, up to 50 in all, with a line saying how many more there are, read from git's name list for the same range and counted in the fixed input; the prompt states that each is part of the change, present at the head and verified by other required checks, and is never reported as missing, uncommitted, stale or unreviewed; a finding still cites only a path the diff shows, and with no excluded path changed the input is revision 33's; an absent review.exclude is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived, spec-spine's default, with no file, no [layout] table or no such line, so a target that declares .statecraft/derived renders revision 33's workflow; a recorded review.exclude is kept on upgrade, and this changes no required remote check or branch-protection authority (spec 088)".to_string(),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -1126,6 +1134,100 @@ fn safe_path_chars(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
 }
 
+/// The derived directory `text`, a `spec-spine.toml`, declares, read as the
+/// policy-isolation guard of revision 31 reads it at the merge base (spec
+/// 077; spec 088 section 3.4): the first line of the `[layout]` table of the
+/// form `derived_dir = "<value>"`, with optional spaces and an optional
+/// trailing comment. `None` when there is no `[layout]` table or no such
+/// line.
+fn declared_derived_dir(text: &str) -> Option<&str> {
+    let blank = |c: char| c == ' ' || c == '\t';
+    let mut table = String::new();
+    for line in text.split('\n') {
+        let body = line.trim_start_matches(blank);
+        if body.starts_with('[') {
+            table = line.chars().filter(|c| !blank(*c)).collect();
+            if let Some(comment) = table.find('#') {
+                table.truncate(comment);
+            }
+            continue;
+        }
+        if table != "[layout]" {
+            continue;
+        }
+        let value = body
+            .strip_prefix("derived_dir")
+            .and_then(|rest| rest.trim_start_matches(blank).strip_prefix('='))
+            .and_then(|rest| rest.trim_start_matches(blank).strip_prefix('"'))
+            .and_then(|rest| rest.split_once('"'))
+            .filter(|(_, tail)| {
+                let tail = tail.trim_start_matches(blank);
+                tail.is_empty() || tail.starts_with('#')
+            });
+        if let Some((value, _)) = value {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// The derived directory the target declares: its `spec-spine.toml`'s, and
+/// spec-spine's own default when that names none.
+fn target_derived_dir(spec_spine_toml: Option<&str>) -> &str {
+    spec_spine_toml
+        .and_then(declared_derived_dir)
+        .unwrap_or(SPINE_DEFAULT_DERIVED)
+}
+
+/// Whether `value` is one `review.exclude` entry: a repository-relative
+/// prefix of the closed alphabet.
+fn exclude_entry(value: &str) -> bool {
+    safe_path_chars(value) && !value.contains("..") && !value.starts_with('/')
+}
+
+/// The value of an absent `review.exclude` at `revision` (spec 088 section
+/// 3.4): from revision 34 the derived directory the target declares,
+/// validated as an entry is; before it, the one path every earlier revision
+/// rendered. A `block` that names `review.exclude` does not use the default,
+/// so a declaration that is no entry refuses only where it would be one.
+fn default_exclusion(
+    revision: u32,
+    spec_spine_toml: Option<&str>,
+    block: &BTreeMap<String, serde_json::Value>,
+) -> Result<String, String> {
+    if revision < DECLARED_EXCLUDE_SINCE {
+        return Ok(crate::project::DERIVED.to_string());
+    }
+    let dir = target_derived_dir(spec_spine_toml);
+    if !block.contains_key("review.exclude") && !exclude_entry(dir) {
+        return Err(format!(
+            "review.exclude: its default is the derived_dir spec-spine.toml declares, and `{dir}` is not a repository-relative prefix; correct spec-spine.toml or declare review.exclude"
+        ));
+    }
+    Ok(dir.to_string())
+}
+
+/// The declared derived directory, when `review.exclude` leaves it in the
+/// review: no entry is it or a directory above it (spec 088 section 3.4).
+/// The default always covers it, so this names only a value that was
+/// recorded or supplied.
+fn uncovered_derived(
+    revision: u32,
+    spec_spine_toml: Option<&str>,
+    params: &Parameters,
+) -> Option<String> {
+    let dir = target_derived_dir(spec_spine_toml);
+    if revision < DECLARED_EXCLUDE_SINCE || !exclude_entry(dir) {
+        return None;
+    }
+    let dir = dir.trim_end_matches('/');
+    let covered = params.exclude.iter().any(|prefix| {
+        dir.strip_prefix(prefix.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    });
+    (!covered).then(|| dir.to_string())
+}
+
 /// Validate a project's `setup` parameters, filling defaults. An unknown key,
 /// a value of the wrong type or out of bounds, or `jobs.<name>.enabled` for a
 /// job the profile does not mark optional, refuses the plan.
@@ -1252,7 +1354,7 @@ pub fn parameters(
                     let v = item
                         .as_str()
                         .ok_or("review.exclude entries must be strings")?;
-                    if !safe_path_chars(v) || v.contains("..") || v.starts_with('/') {
+                    if !exclude_entry(v) {
                         return Err(format!(
                             "review.exclude entry `{v}` is not a repository-relative prefix"
                         ));
@@ -1689,6 +1791,10 @@ pub struct Plan {
     /// as `ci.runner`, as a `runs-on` carries it (spec 086 section 3.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovered_runner: Option<String>,
+    /// The derived directory the target declares, when a `review.exclude`
+    /// that is recorded or supplied does not cover it (spec 088 section 3.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uncovered_derived: Option<String>,
     /// The ignore patterns the profile adds.
     pub ignore_fragment: String,
     /// The six results.
@@ -1779,6 +1885,12 @@ impl Plan {
         if let Some(runner) = &self.recovered_runner {
             out.push_str(&format!(
                 "setup      runner recovered from the managed workflows: ci.runner = {runner}, recorded and rendered (spec 086)\n"
+            ));
+        }
+        if let Some(dir) = &self.uncovered_derived {
+            out.push_str(&format!(
+                "setup      review.exclude = {} does not cover the derived directory spec-spine.toml declares, {dir}; the value is kept, and the AI review is shown the paths under {dir} (spec 088)\n",
+                serde_json::json!(self.parameters.exclude)
             ));
         }
         for f in &self.files {
@@ -1918,10 +2030,10 @@ pub struct Inputs<'a> {
     /// The manifest as the flow holds it.
     pub manifest: &'a Manifest,
     /// The bytes `spec-spine.toml` will have after the governance step: the
-    /// disk's when the file exists, else the producer's.
+    /// disk's when the file exists, else the producer's. The default of
+    /// `review.exclude` is the derived directory they declare (spec 088
+    /// section 3.4).
     pub spec_spine_toml: Option<&'a str>,
-    /// The project's derived directory.
-    pub derived_dir: &'a str,
     /// What spec 018 binds beyond the profile's own reads: the setup input,
     /// the parameters it named, and the linked producer.
     pub bound: &'a crate::setup_input::Bound,
@@ -2102,7 +2214,13 @@ fn recovered_runner(
     // What the recorded selection rendered, from the templates held here. It
     // is used only where it reproduces the recorded digest: revision 32's
     // workflows are these templates with the default runner (section 3.2).
-    let recorded = parameters(root, &selection.parameters, inputs.derived_dir).ok();
+    let recorded = default_exclusion(
+        selection.revision,
+        inputs.spec_spine_toml,
+        &selection.parameters,
+    )
+    .and_then(|dir| parameters(root, &selection.parameters, &dir))
+    .ok();
     let values = recorded
         .as_ref()
         .map(|p| template_values(profile, selection.revision, &selection.identity, p));
@@ -2166,7 +2284,9 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
     let root = inputs.root;
     let profile = inputs.profile;
     let mut block = effective_block(root, profile, inputs.manifest, inputs.block);
-    let mut params = parameters(root, &block, inputs.derived_dir)?;
+    let default_exclude = default_exclusion(profile.revision, inputs.spec_spine_toml, &block)?;
+    let mut params = parameters(root, &block, &default_exclude)?;
+    let uncovered_derived = uncovered_derived(profile.revision, inputs.spec_spine_toml, &params);
     if post_merge_push(profile, &params) {
         let called = params
             .extra_required_jobs
@@ -2579,6 +2699,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
             .chain(runner_obligation)
             .collect(),
         recovered_runner: recovered.as_ref().map(Runner::rendered),
+        uncovered_derived,
         ignore_fragment: IGNORE_FRAGMENT.to_string(),
         results,
         selection: Some(SetupSelection {
@@ -3210,7 +3331,6 @@ mod tests {
             block: &block,
             manifest: &manifest,
             spec_spine_toml: Some("[meta]\nrequired_version = \"=0.25.0\"\n"),
-            derived_dir: ".statecraft/derived",
             bound: &crate::setup_input::Bound::with_producer("0.25.0"),
         })
         .unwrap();
@@ -3241,7 +3361,6 @@ mod tests {
             block: &block,
             manifest: &manifest,
             spec_spine_toml: None,
-            derived_dir: ".statecraft/derived",
             bound: &crate::setup_input::Bound::with_producer("0.25.0"),
         })
         .unwrap();

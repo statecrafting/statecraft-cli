@@ -53,13 +53,24 @@ fn plan_and_apply_with(
     manifest: &mut Manifest,
     block: &BTreeMap<String, serde_json::Value>,
 ) -> setup::Plan {
+    plan_and_apply_toml(root, profile, manifest, block, TOML)
+}
+
+/// As [`plan_and_apply_with`], for a target whose `spec-spine.toml` is
+/// `toml`.
+fn plan_and_apply_toml(
+    root: &Path,
+    profile: &Profile,
+    manifest: &mut Manifest,
+    block: &BTreeMap<String, serde_json::Value>,
+    toml: &str,
+) -> setup::Plan {
     let plan = setup::plan(&Inputs {
         root,
         profile,
         block,
         manifest,
-        spec_spine_toml: Some(TOML),
-        derived_dir: ".statecraft/derived",
+        spec_spine_toml: Some(toml),
         bound: &setup_input::Bound::with_producer("0.26.0"),
     })
     .unwrap();
@@ -272,13 +283,33 @@ fn swap(body: &mut String, new: &str, old: &str) {
 const CI_WORKFLOW: &str = ".github/workflows/statecraft-ci.yml";
 const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
+const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
+
+/// Revision 33 of the registered profile: revision 34 (spec 088) changed one
+/// template, `ai-review.sh`, so revision 33 is the registered profile with it
+/// captured byte for byte from main at e3113932. A profile before revision 34
+/// also keeps the default `review.exclude` every earlier revision rendered.
+fn revision_thirty_three() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 34, "the registered profile is revision 34");
+    p.revision = 33;
+    let old = include_str!("support/profile-r33/ai-review.sh");
+    let now = body(&mut p, AI_REVIEW_SCRIPT);
+    assert_ne!(now, old, "{AI_REVIEW_SCRIPT}: revision 34 changed it");
+    *now = old.into();
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 088"), "{}", t.path);
+    }
+    p
+}
+
 /// Revision 32 of the registered profile: revision 33 (spec 086) changed only
 /// the two workflows, and in them only the runner each job names, so revision
 /// 32 is the registered profile with both captured byte for byte from main at
 /// 82e0a34f.
 fn revision_thirty_two() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 33, "the registered profile is revision 33");
+    let mut p = revision_thirty_three();
+    assert_eq!(p.revision, 33);
     p.revision = 32;
     for (path, old) in [
         (
@@ -805,7 +836,6 @@ fn review_context_profile_upgrade_is_explicit() {
         block: &block,
         manifest: &manifest,
         spec_spine_toml: Some(TOML),
-        derived_dir: ".statecraft/derived",
         bound: &setup_input::Bound::with_producer("0.26.0"),
     });
     assert!(refused.is_err());
@@ -1985,8 +2015,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 33 change no installer byte.
-    assert_eq!(next.revision, 33);
+    // Revisions 16 through 34 change no installer byte.
+    assert_eq!(next.revision, 34);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3108,9 +3138,8 @@ fn a_revision_thirty_two_project_upgrades_to_revision_thirty_three() {
         let dir = project();
         let root = dir.path();
         let old = revision_thirty_two();
-        let next = Profile::registered();
+        let next = revision_thirty_three();
         assert_eq!(next.revision, setup::RUNNER_SINCE);
-        assert_eq!(next.revision, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         assert!(plan_and_apply(root, &old, &mut manifest).whole());
@@ -3219,6 +3248,184 @@ fn a_revision_thirty_two_project_upgrades_to_revision_thirty_three() {
     );
 }
 
+/// Spec 088 sections 3.1, 3.2 and 3.4, R-3 and V-1: a revision-33 project
+/// upgrades to revision 34 in one ordinary plan. `ai-review.sh` is replaced
+/// by the script that names the excluded paths, and every other managed file
+/// moves in nothing but the revision and identity it names, except that an
+/// absent `review.exclude` now follows the derived directory the target
+/// declares. A target declaring `.statecraft/derived` keeps revision 33's
+/// workflow; one declaring `.derived` gets `.derived`; a recorded value
+/// survives this upgrade and the next, and the plan says in one line when it
+/// does not cover the declared directory. A second identical plan writes
+/// nothing.
+#[test]
+fn a_revision_thirty_three_project_upgrades_to_revision_thirty_four() {
+    let meta = "[meta]\nrequired_version = \"=0.26.0\"\n";
+    let layout = |dir: &str| format!("{meta}\n[layout]\nderived_dir = \"{dir}\"\n");
+    let before_34 = ".statecraft/derived";
+    for (what, toml, recorded, want, uncovered) in [
+        (
+            "this product's layout",
+            layout(".statecraft/derived"),
+            None,
+            ".statecraft/derived",
+            None,
+        ),
+        (
+            "spec-spine's layout",
+            layout(".derived"),
+            None,
+            ".derived",
+            None,
+        ),
+        ("no layout", meta.to_string(), None, ".derived", None),
+        (
+            "a recorded exclusion that covers",
+            layout(".derived"),
+            Some(serde_json::json!(["gen", ".derived"])),
+            "gen .derived",
+            None,
+        ),
+        (
+            "a recorded exclusion that does not",
+            layout(".derived"),
+            Some(serde_json::json!([".statecraft/derived"])),
+            ".statecraft/derived",
+            Some(".derived"),
+        ),
+    ] {
+        let dir = project();
+        let root = dir.path();
+        std::fs::write(root.join("spec-spine.toml"), &toml).unwrap();
+        let old = revision_thirty_three();
+        let next = Profile::registered();
+        assert_eq!(next.revision, setup::DECLARED_EXCLUDE_SINCE);
+        assert_eq!(next.revision, setup::REVISION);
+        assert_ne!(old.identity(), next.identity());
+        let mut manifest = fresh_manifest();
+        let mut block = BTreeMap::new();
+        if let Some(value) = &recorded {
+            block.insert("review.exclude".to_string(), value.clone());
+        }
+        let first = plan_and_apply_toml(root, &old, &mut manifest, &block, &toml);
+        assert!(first.whole(), "{what}: {:?}", first.shortfall());
+        // Before revision 34 the plan says nothing of the declaration.
+        assert_eq!(first.uncovered_derived, None, "{what}");
+        let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+        let exclude = |text: &str| format!("          EXCLUDE: '{text}'\n");
+        let was_excluded = recorded.as_ref().map_or(before_34, |_| want);
+        assert!(
+            read(AI_REVIEW_WORKFLOW).contains(&exclude(was_excluded)),
+            "{what}"
+        );
+        let before: BTreeMap<String, String> = old
+            .templates
+            .iter()
+            .filter(|t| root.join(&t.path).is_file())
+            .map(|t| (t.path.clone(), read(&t.path)))
+            .collect();
+        assert!(before.contains_key(AI_REVIEW_SCRIPT) && before.contains_key(AI_REVIEW_WORKFLOW));
+
+        let block = recorded_block(&manifest);
+        assert_eq!(block.get("review.exclude"), recorded.as_ref(), "{what}");
+        let upgraded = plan_and_apply_toml(root, &next, &mut manifest, &block, &toml);
+        assert!(upgraded.whole(), "{what}: {:?}", upgraded.shortfall());
+        assert_eq!(upgraded.recovered_runner, None, "{what}");
+        for (path, was) in &before {
+            let now = read(path);
+            assert!(!now.contains("{{sc:"), "{what} {path}");
+            let renamed = now
+                .replace("revision 34", "revision 33")
+                .replace(&next.identity(), &old.identity());
+            if path == AI_REVIEW_SCRIPT {
+                // The one template revision 34 changed.
+                assert_ne!(renamed, *was, "{what}");
+                assert!(now.contains("excluded from this review"), "{what}");
+                assert!(!was.contains("excluded from this review"), "{what}");
+            } else {
+                // Nothing else moves but what names the revision and, in
+                // the review workflow, a default that follows the target.
+                assert_eq!(
+                    renamed.replace(&exclude(want), &exclude(was_excluded)),
+                    *was,
+                    "{what} {path}"
+                );
+            }
+        }
+        let workflow = read(AI_REVIEW_WORKFLOW);
+        assert_eq!(workflow.matches("EXCLUDE: '").count(), 1, "{what}");
+        assert!(workflow.contains(&exclude(want)), "{what}: {workflow}");
+        let file = |rel: &str| upgraded.files.iter().find(|f| f.path == rel).unwrap();
+        assert_eq!(file(AI_REVIEW_SCRIPT).action, Action::Replace, "{what}");
+        let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+        assert_eq!(policy["revision"], 34, "{what}");
+
+        // A default is not recorded; a recorded value is kept as recorded.
+        assert_eq!(
+            recorded_block(&manifest).get("review.exclude"),
+            recorded.as_ref(),
+            "{what}"
+        );
+        let effective = upgraded
+            .effective
+            .iter()
+            .find(|e| e.name == "review.exclude")
+            .unwrap();
+        let listed: Vec<&str> = want.split(' ').collect();
+        assert_eq!(effective.value, serde_json::json!(listed), "{what}");
+        assert_eq!(
+            effective.provenance,
+            if recorded.is_some() {
+                setup_input::Provenance::Recorded
+            } else {
+                setup_input::Provenance::Default
+            },
+            "{what}"
+        );
+        // One line, only where the recorded exclusion leaves the declared
+        // derived directory in the review.
+        assert_eq!(upgraded.uncovered_derived.as_deref(), uncovered, "{what}");
+        let text = upgraded.render();
+        let said: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("does not cover the derived directory"))
+            .collect();
+        assert_eq!(said.len(), usize::from(uncovered.is_some()), "{what}");
+        if let Some(dir) = uncovered {
+            assert!(
+                said[0].contains("review.exclude = [\".statecraft/derived\"]")
+                    && said[0].contains(&format!("spec-spine.toml declares, {dir}")),
+                "{what}: {}",
+                said[0]
+            );
+        }
+
+        let again = plan_and_apply_toml(root, &next, &mut manifest, &block, &toml);
+        assert!(again.files.iter().all(|f| !f.action.writes()), "{what}");
+
+        // The next upgrade plans from what the declaration records, and
+        // keeps the exclusion.
+        let mut later = next.clone();
+        later.revision += 1;
+        body(&mut later, "scripts/statecraft/gate.sh").push_str("# a later revision\n");
+        let kept_block = recorded_block(&manifest);
+        let kept = plan_and_apply_toml(root, &later, &mut manifest, &kept_block, &toml);
+        assert!(kept.whole(), "{what}: {:?}", kept.shortfall());
+        assert!(read(AI_REVIEW_WORKFLOW).contains(&exclude(want)), "{what}");
+        assert_eq!(
+            recorded_block(&manifest).get("review.exclude"),
+            recorded.as_ref(),
+            "{what}"
+        );
+        assert_eq!(kept.uncovered_derived.as_deref(), uncovered, "{what}");
+    }
+    assert!(
+        setup::remote_obligations()
+            .join("\n")
+            .contains("revision 34: the AI review lists in SUBJECT")
+    );
+}
+
 /// A project at `old`, applied, whose two managed workflows are then edited
 /// by `edit`.
 fn hand_edited(
@@ -3263,7 +3470,6 @@ fn plan_only(
         block,
         manifest,
         spec_spine_toml: Some(TOML),
-        derived_dir: ".statecraft/derived",
         bound: &setup_input::Bound::with_producer("0.26.0"),
     })
     .unwrap()
@@ -3368,7 +3574,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 33"), "{what} {path}");
+            assert!(now.contains("revision 34"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root

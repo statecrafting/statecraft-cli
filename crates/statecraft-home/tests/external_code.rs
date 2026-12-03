@@ -65,7 +65,6 @@ fn plan(root: &Path, params: &BTreeMap<String, serde_json::Value>) -> Result<set
         block: params,
         manifest: &manifest(),
         spec_spine_toml: Some(TOML),
-        derived_dir: ".statecraft/derived",
         bound: &Bound::with_producer("0.28.0"),
     })
 }
