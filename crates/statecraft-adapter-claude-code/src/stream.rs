@@ -333,12 +333,57 @@ impl ResultEvent {
 
     /// Section 3.3 rule 1's refusal record, independent of initialization.
     /// The run supervisor counts these events, never an adapter-supplied count.
-    pub(crate) fn refusal_events(&self) -> impl Iterator<Item = Event> + '_ {
-        self.permission_denials.iter().map(|denial| Event::Refusal {
-            guard: format!("permission-deny-rule/{}", denial.tool_name),
-            detail: serde_json::to_string(denial).unwrap_or_else(|_| denial.tool_use_id.clone()),
-        })
+    ///
+    /// `reported_mode` is the permission mode the init event named, `None`
+    /// where the stream carried no init event or the event named none. It
+    /// decides the label and nothing else (spec 078 section 3.4): the entry is
+    /// reported verbatim and counted once under either label.
+    pub(crate) fn refusal_events<'a>(
+        &'a self,
+        reported_mode: Option<&'a str>,
+    ) -> impl Iterator<Item = Event> + 'a {
+        self.permission_denials
+            .iter()
+            .map(move |denial| Event::Refusal {
+                guard: refusal_guard(&denial.tool_name, reported_mode),
+                detail: serde_json::to_string(denial)
+                    .unwrap_or_else(|_| denial.tool_use_id.clone()),
+            })
     }
+}
+
+/// The label of a refusal that attributes it to a deny rule.
+pub const DENY_RULE_GUARD: &str = "permission-deny-rule";
+
+/// The label of a refusal that attributes no mechanism.
+pub const DENIAL_GUARD: &str = "permission-denial";
+
+/// The guard label of one `permission_denials` entry (spec 078 section 3.4).
+///
+/// `permission-deny-rule/<tool>` only when the init event reported the granted
+/// mode ([`crate::spawn::GRANTED_PERMISSION_MODE`]), where a deny rule is the
+/// one thing that refuses. Under any other mode, or with no mode reported, the
+/// provider's default permissions refuse too, and the entry does not say which
+/// did: the label is `permission-denial/<tool>`, which says a tool call was
+/// refused and attributes no mechanism.
+pub fn refusal_guard(tool: &str, reported_mode: Option<&str>) -> String {
+    let label = if reported_mode == Some(crate::spawn::GRANTED_PERMISSION_MODE) {
+        DENY_RULE_GUARD
+    } else {
+        DENIAL_GUARD
+    };
+    format!("{label}/{tool}")
+}
+
+/// The permission mode the stream's init event names, where it names one.
+pub fn reported_permission_mode(events: &[ProviderEvent]) -> Option<&str> {
+    events
+        .iter()
+        .find_map(|event| match event {
+            ProviderEvent::System(s) if s.is_init() => Some(s.permission_mode.as_deref()),
+            _ => None,
+        })
+        .flatten()
 }
 
 /// The one event spec 002 section 3.34 admits after a terminal event.
@@ -461,6 +506,9 @@ pub struct Mapped {
     pub provider_version: String,
     /// The tool set the init event reported as applied.
     pub applied_tools: Vec<String>,
+    /// The permission mode the init event reported as in force, where it
+    /// reported one (spec 078 section 3.3).
+    pub permission_mode: Option<String>,
     /// Mid-stream `permission_denied` events. Recorded because they were
     /// measured, and **not** counted: the refusal record is
     /// [`ResultEvent::permission_denials`] (section 3.3 rule 1).
@@ -496,6 +544,9 @@ pub fn map_stream_delivered(
     let mut applied_tools = Vec::new();
     let mut mid_stream_denials = Vec::new();
     let mut saw_hook = false;
+    // Read before the walk rather than during it: the label of a denial does
+    // not depend on whether the init event preceded the result.
+    let permission_mode = reported_permission_mode(events).map(str::to_string);
 
     for event in events {
         match event {
@@ -544,7 +595,7 @@ pub fn map_stream_delivered(
                 // event stream, so they are put on the stream here rather than
                 // handed over as a side channel, and they are put there exactly
                 // once.
-                out.extend(r.refusal_events());
+                out.extend(r.refusal_events(permission_mode.as_deref()));
                 out.push(Event::Result {
                     // The provider's claim about itself, as an input. Section
                     // 3.5's mapping is [`crate::outcome`] and the supervisor's
@@ -570,6 +621,7 @@ pub fn map_stream_delivered(
         result,
         provider_version,
         applied_tools,
+        permission_mode,
         mid_stream_denials,
     })
 }
@@ -710,6 +762,86 @@ mod tests {
         let d: PermissionDenial = serde_json::from_str(line).unwrap();
         assert_eq!(d.tool_input["command"], "echo hello");
         assert_eq!(d.tool_input["description"], "Run echo hello");
+    }
+
+    /// Spec 078 section 3.4: a refusal is attributed to a deny rule only when
+    /// the init event reported the granted mode. Under another mode, or none,
+    /// the same entry is reported verbatim and counted once, under a label
+    /// that attributes no mechanism.
+    #[test]
+    fn a_refusal_under_another_mode_attributes_no_mechanism() {
+        let refusals = |events: &[ProviderEvent]| -> Vec<(String, String)> {
+            map_stream(events, &[])
+                .unwrap()
+                .events
+                .into_iter()
+                .filter_map(|e| match e {
+                    Event::Refusal { guard, detail } => Some((guard, detail)),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        // The 2.1.318 capture was taken under the granted mode, where a deny
+        // rule is the one thing that refuses.
+        let granted = read_jsonl(include_str!(
+            "../testdata/stream/captures/2.1.318/denied.jsonl"
+        ))
+        .unwrap();
+        assert_eq!(
+            reported_permission_mode(&granted),
+            Some(crate::spawn::GRANTED_PERMISSION_MODE)
+        );
+        let under_grant = refusals(&granted);
+        assert_eq!(under_grant.len(), 1);
+        assert_eq!(under_grant[0].0, "permission-deny-rule/Bash");
+
+        // The earlier capture was taken under the provider's default mode,
+        // which refuses on its own account too: the entry does not say which.
+        let default = read_jsonl(include_str!("../testdata/stream/denied.jsonl")).unwrap();
+        assert_eq!(reported_permission_mode(&default), Some("default"));
+        let under_default = refusals(&default);
+        assert_eq!(under_default.len(), 1);
+        assert_eq!(under_default[0].0, "permission-denial/Bash");
+        assert!(under_default[0].1.contains("echo hello"));
+
+        // The measured run of 2026-12-02: an `Edit` no deny rule names,
+        // refused under the default mode. And the same entry with the mode
+        // absent from the init event, and under each other mode.
+        let denial = serde_json::json!({"tool_name": "Edit", "tool_use_id": "t1",
+            "tool_input": {"file_path": "Cargo.toml"}});
+        for mode in [
+            Some("default"),
+            Some("acceptEdits"),
+            Some("plan"),
+            Some(""),
+            None,
+        ] {
+            let mut init = serde_json::json!({"type": "system", "subtype": "init",
+                "claude_code_version": "2.1.334"});
+            if let Some(mode) = mode {
+                init["permissionMode"] = serde_json::json!(mode);
+            }
+            let result = serde_json::json!({"type": "result", "subtype": "success",
+                "num_turns": 1, "permission_denials": [denial]});
+            let events: Vec<ProviderEvent> = [init, result]
+                .into_iter()
+                .map(|v| serde_json::from_value(v).unwrap())
+                .collect();
+            let got = refusals(&events);
+            assert_eq!(got.len(), 1, "{mode:?}");
+            assert_eq!(got[0].0, "permission-denial/Edit", "{mode:?}");
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&got[0].1).unwrap(),
+                denial,
+                "the entry is reported verbatim under {mode:?}"
+            );
+        }
+        assert_eq!(
+            refusal_guard("Edit", Some(crate::spawn::GRANTED_PERMISSION_MODE)),
+            "permission-deny-rule/Edit"
+        );
+        assert_eq!(refusal_guard("Edit", None), "permission-denial/Edit");
     }
 
     /// Spec 002 section 3.34 rule 13: the measured shape reads, and every

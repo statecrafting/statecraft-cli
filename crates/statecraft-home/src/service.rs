@@ -366,8 +366,8 @@ pub struct HarnessUpgraded {
 #[serde(rename_all = "camelCase")]
 pub struct SessionPayload {
     /// The deny floor's exact bytes: what the settings argument receives in a
-    /// qualification control, and in a run whose project commits no
-    /// requirement.
+    /// qualification control and in an unmanaged session. A managed run is
+    /// given another document (spec 078 section 3.2).
     pub payload: String,
     /// Their identity, which an observation is bound to.
     pub digest: String,
@@ -893,11 +893,12 @@ pub fn execute(ports: &Ports<'_>, operation: Operation) -> Answer {
             payload: crate::session::payload_json(),
             digest: crate::startup::payload_identity(),
             argument: crate::session::SETTINGS_ARGUMENT.to_string(),
-            receives: "exactly these bytes: a qualification control session, and a run in a \
-                       project that commits no harness requirement. A run under a requirement \
-                       receives these bytes plus its own startup hook and admission gate \
-                       registrations, a different document recorded by digest in that \
-                       attempt's intent, which no qualification of these bytes covers"
+            receives: "exactly these bytes: a qualification control session and an unmanaged \
+                       session. A managed run receives these deny rules plus a permission \
+                       mode, bounded by its admitted confinement, and under a harness \
+                       requirement its own startup hook and admission gate registrations: a \
+                       different document recorded by digest in that attempt's intent, which \
+                       no qualification of these bytes covers"
                 .to_string(),
             delivered: false,
         })),

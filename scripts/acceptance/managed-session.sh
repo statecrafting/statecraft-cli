@@ -378,7 +378,17 @@ code=$?
 esc="$(printf '%s' "$out" | awk 'BEGIN { ORS = "" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); if (NR > 1) printf "\\n"; print }')"
 printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"%s"}\n' "$session"
 printf '{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","stdout":"%s","stderr":"","exit_code":%s,"outcome":"success","session_id":"%s"}\n' "$esc" "$code" "$session"
-sed -n '1,3p' "$here/session.jsonl"
+# The permission mode in force (spec 078 section 3.3): the one the settings
+# document grants, the way a provider honoring `--settings` reports it, and
+# the recorded stream's own where the document grants none.
+granted_mode="$(sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" | sed -n '1p')"
+# Letters only: nothing else is a mode, and nothing else reaches sed.
+case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
+if [ -n "$granted_mode" ]; then
+  sed -n '1,3p' "$here/session.jsonl" | sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$granted_mode\"/"
+else
+  sed -n '1,3p' "$here/session.jsonl"
+fi
 # One harmless tool call, through the gate the run registered.
 if printf '{"tool_name":"Bash"}' | sh -c "$gate_cmd" 2>/dev/null; then : >"$PWD/acc-sentinel"; fi
 sed -n '4,$p' "$here/session.jsonl"

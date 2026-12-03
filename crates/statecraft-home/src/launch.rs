@@ -893,10 +893,12 @@ pub fn prepare(p: &Preparation<'_>) -> Result<Prepared, NotPrepared> {
             timeout: Some(GATE_HOOK_TIMEOUT_SECONDS),
         });
     }
-    let document = match hooks_value(&registrations) {
-        Some(hooks) => crate::session::managed_payload_json(hooks),
-        None => crate::session::payload_json(),
-    };
+    // Spec 078 section 3.1: the document a managed run builds carries the
+    // grant beside the floor, whether or not a revision was selected and
+    // registered hooks. Section 3.2: it is built here and delivered only to a
+    // launch whose confinement was admitted; the adapter refuses to start a
+    // session with it and without the boundary.
+    let document = crate::session::managed_payload_json(hooks_value(&registrations));
     // The settings document is written there by the adapter at launch
     // (section 3.37 rule 2), gated or not.
     std::fs::create_dir_all(p.attempt.exchange_dir(p.places)).map_err(io)?;
@@ -3477,10 +3479,15 @@ mod tests {
                 .environment()
                 .contains(&(ENV_SELECTED.into(), NONE_SELECTED.into()))
         );
-        // Nothing is registered: the document is the floor alone, and no
-        // gate exists to hold anything.
+        // Nothing is registered: the document is the floor and the grant
+        // (spec 078 section 3.1), with no hook, and no gate exists to hold
+        // anything.
         assert!(p.intent.registrations.is_empty());
-        assert_eq!(p.settings_document(), crate::session::payload_json());
+        assert_eq!(
+            p.settings_document(),
+            crate::session::managed_payload_json(None)
+        );
+        assert_ne!(p.settings_document(), crate::session::payload_json());
         assert!(!p.intent.attempt.gate_path(&w.places).exists());
         let line = ack(&p.intent, &required_root(&w));
         let (record, _, watched, stop) =
@@ -4113,7 +4120,17 @@ mod tests {
         let mut keys: Vec<_> = doc.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         assert_eq!(keys, ["hooks", "permissions"]);
-        assert_eq!(doc["permissions"], crate::session::payload()["permissions"]);
+        // The floor, whole, and beside it the grant and nothing else (spec
+        // 078 section 3.1).
+        assert_eq!(
+            doc["permissions"]["deny"],
+            crate::session::payload()["permissions"]["deny"]
+        );
+        assert_eq!(
+            doc["permissions"]["defaultMode"],
+            crate::session::GRANTED_MODE
+        );
+        assert_eq!(doc["permissions"].as_object().unwrap().len(), 2);
         let hook = required_root(&w).join("hooks/statecraft-session-start.sh");
         assert_eq!(
             doc["hooks"]["SessionStart"][0]["hooks"][0]["command"],

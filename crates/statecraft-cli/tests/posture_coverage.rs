@@ -98,13 +98,26 @@ command_for() {
   /usr/bin/awk -v ev="\"$1\": [" 'index($0, ev) { inside = 1 } inside && /"command": / { sub(/^[^"]*"command": "/, ""); sub(/",?[ \t]*$/, ""); gsub(/\\\\/, "\001"); gsub(/\\"/, "\""); gsub(/\001/, "\\"); print; exit }' "$settings"
 }
 start_cmd="$(command_for SessionStart)"
+# The permission mode in force (spec 078 section 3.3): the one the settings
+# document grants, the way a provider honoring `--settings` reports it, and the
+# recorded stream's own where the document grants none.
+granted_mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
+# Letters only: nothing else is a mode, and nothing else reaches sed.
+case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
+report_mode() {
+  if [ -n "$granted_mode" ]; then
+    /usr/bin/sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$granted_mode\"/"
+  else
+    /bin/cat
+  fi
+}
 if [ -n "$start_cmd" ]; then
   out="$(CLAUDE_PROJECT_DIR="$PWD" /bin/sh -c "$start_cmd" 2>/dev/null)"
   rc=$?
   printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"%s"}\n' "$session"
   printf '{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","stdout":"%s","stderr":"","exit_code":%s,"outcome":"success","session_id":"%s"}\n' "$(printf '%s' "$out" | escape)" "$rc" "$session"
 fi
-/bin/cat "$here/native.jsonl"
+/bin/cat "$here/native.jsonl" | report_mode
 "#;
 
 /// A `verify --plan --json` envelope holding these commands.

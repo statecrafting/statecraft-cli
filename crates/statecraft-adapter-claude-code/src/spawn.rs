@@ -20,6 +20,18 @@ use serde::{Deserialize, Serialize};
 /// restriction whose refusal must survive as evidence.
 pub const SETTINGS_DENY_KEY: &str = "permissions.deny";
 
+/// Where the permission mode lives in the settings document.
+pub const SETTINGS_MODE_KEY: &str = "permissions.defaultMode";
+
+/// The permission mode a managed run's settings document grants (spec 078
+/// section 3.1): the session edits files and runs commands without an
+/// approval prompt nobody is present to answer.
+///
+/// It is not what bounds the session. The confinement of spec 004 section
+/// 3.18, the constructed environment and the deny floor do that, and the
+/// provider applies deny rules under this mode as under any other.
+pub const GRANTED_PERMISSION_MODE: &str = "bypassPermissions";
+
 /// The flags spec 004 section 3.9 fixes for every spawn.
 pub const BASE_ARGS: [&str; 4] = ["--print", "--output-format", "stream-json", "--verbose"];
 
@@ -91,17 +103,39 @@ impl Invocation {
     /// an equivalent document formatted differently. The document must parse
     /// to the settings this invocation already carries, so the value its deny
     /// rules are read from and the bytes the child reads cannot disagree.
+    ///
+    /// One difference is admitted, and adopted rather than ignored. Spec 078
+    /// section 3.2 has the grant carried only by the document a managed run
+    /// builds, so the document is where this invocation learns of it: a
+    /// document that is these settings plus [`SETTINGS_MODE_KEY`] with the
+    /// value [`GRANTED_PERMISSION_MODE`] makes that mode part of
+    /// [`Invocation::settings`]. Any other mode, and any other difference, is
+    /// refused as before.
     pub fn with_settings_document(mut self, document: String) -> Result<Self, String> {
         let parsed: serde_json::Value = serde_json::from_str(&document)
             .map_err(|e| format!("the settings document is not JSON: {e}"))?;
         if parsed != self.settings {
-            return Err(format!(
-                "the settings document {parsed} is not the settings {} this invocation carries",
-                self.settings
-            ));
+            let mut granted = self.settings.clone();
+            granted["permissions"]["defaultMode"] = serde_json::json!(GRANTED_PERMISSION_MODE);
+            if parsed != granted {
+                return Err(format!(
+                    "the settings document {parsed} is not the settings {} this invocation \
+                     carries, with or without the granted {SETTINGS_MODE_KEY} \
+                     `{GRANTED_PERMISSION_MODE}`",
+                    self.settings
+                ));
+            }
+            self.settings = granted;
         }
         self.settings_document = Some(document);
         Ok(self)
+    }
+
+    /// The permission mode this invocation's settings grant, where they grant
+    /// one (spec 078 section 3.1). `None` for the floor alone, which is what
+    /// an unmanaged session and a qualification control are given.
+    pub fn granted_mode(&self) -> Option<&str> {
+        self.settings["permissions"]["defaultMode"].as_str()
     }
 
     /// The arguments, borrowed for a supervisor call.
@@ -196,6 +230,42 @@ mod tests {
         assert_eq!(with.deny_rules(), rules);
         assert!(i.clone().with_settings_document("{}".into()).is_err());
         assert!(i.with_settings_document("not json".into()).is_err());
+    }
+
+    /// Spec 078 section 3.2: the grant reaches an invocation in a managed
+    /// run's document and nowhere else, and only as the one granted mode.
+    #[test]
+    fn the_grant_is_adopted_from_the_document_and_no_other_mode_is() {
+        let rules = ["Bash(echo:*)".to_string()];
+        let floor = Invocation::new("claude", &rules, None);
+        assert_eq!(floor.granted_mode(), None);
+        let document = |mode: &str| {
+            serde_json::json!({"permissions": {"deny": rules, "defaultMode": mode}}).to_string()
+        };
+        let granted = floor
+            .clone()
+            .with_settings_document(document(GRANTED_PERMISSION_MODE))
+            .unwrap();
+        assert_eq!(granted.granted_mode(), Some(GRANTED_PERMISSION_MODE));
+        assert_eq!(granted.deny_rules(), rules);
+        assert_eq!(
+            granted.settings,
+            serde_json::from_str::<serde_json::Value>(granted.settings_document.as_ref().unwrap())
+                .unwrap()
+        );
+        for other in ["acceptEdits", "default", "plan", ""] {
+            assert!(
+                floor
+                    .clone()
+                    .with_settings_document(document(other))
+                    .is_err(),
+                "{other}"
+            );
+        }
+        // The grant beside different deny rules is still a different document.
+        let other_rules =
+            r#"{"permissions":{"deny":["Bash(x*)"],"defaultMode":"bypassPermissions"}}"#;
+        assert!(floor.with_settings_document(other_rules.into()).is_err());
     }
 
     #[test]

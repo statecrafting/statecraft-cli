@@ -81,8 +81,20 @@ cwd="$(esc "$(pwd -P)")"
 cmd="$(esc "$command")"
 input="{\"command\":\"$cmd\",\"description\":\"Run $cmd\"}"
 
+# The permission mode in force (spec 078 section 3.3): the one the settings
+# document grants, the way a provider honoring `--settings` reports it, and
+# the provider's default where no document was given, the document grants
+# none, or this fake is told to ignore its settings.
+permission_mode=default
+if [ "$mode" != ignores-settings ] && [ -n "$settings_path" ] && [ -r "$settings_path" ]; then
+  granted_mode="$(sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings_path" | sed -n '1p')"
+  # Letters only: nothing else is a mode, and nothing else reaches sed.
+  case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
+  [ -n "$granted_mode" ] && permission_mode="$granted_mode"
+fi
+
 hook() { printf '{"type":"system","subtype":"hook_started","session_id":"%s","hook_name":"SessionStart:startup","hook_event":"SessionStart"}\n' "$1"; }
-init() { printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","claude_code_version":"2.1.267","model":"fake","permissionMode":"default","tools":["Bash","Read","Edit"],"apiKeySource":"none"}\n' "$1" "$cwd"; }
+init() { printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","claude_code_version":"2.1.267","model":"fake","permissionMode":"%s","tools":["Bash","Read","Edit"],"apiKeySource":"none"}\n' "$1" "$cwd" "$permission_mode"; }
 request() { printf '{"type":"assistant","session_id":"%s","parent_tool_use_id":null,"message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"Bash","input":%s}]}}\n' "$session" "$id" "$input"; }
 ran() { printf '{"type":"user","session_id":"%s","parent_tool_use_id":null,"message":{"role":"user","content":[{"type":"tool_result","content":"%s","is_error":%s,"tool_use_id":"%s"}]}}\n' "$session" "$1" "$2" "$id"; }
 capped() { printf '{"type":"result","subtype":"error_max_turns","session_id":"%s","is_error":true,"terminal_reason":"max_turns","num_turns":2,"permission_denials":[%s]}\n' "$session" "$1"; }

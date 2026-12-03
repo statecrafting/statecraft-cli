@@ -80,7 +80,7 @@ pub use probe::{ConstructedEnvironmentProbe, observe_provider_version};
 pub use qualification::{
     NotQualifiable, PairedRecord, ProviderPair, qualification_for_pair, record, record_compared,
 };
-pub use spawn::{Invocation, SETTINGS_DENY_KEY};
+pub use spawn::{GRANTED_PERMISSION_MODE, Invocation, SETTINGS_DENY_KEY, SETTINGS_MODE_KEY};
 pub use stream::{
     MessageEvent, PermissionDenial, ProviderEvent, ResultEvent, SystemEvent, TRAILER_SUBTYPES,
     TaskSummaryTrailer, ToolResult, ToolResultMeta, ToolUse, map_stream, read_jsonl,

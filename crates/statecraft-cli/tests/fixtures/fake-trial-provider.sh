@@ -27,6 +27,19 @@ command_for() {
 }
 start_cmd="$(command_for SessionStart)"
 gate_cmd="$(command_for PreToolUse)"
+# The permission mode in force (spec 078 section 3.3): the one the settings
+# document grants, the way a provider honoring `--settings` reports it, and the
+# recorded stream's own where the document grants none.
+granted_mode="$(sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | sed -n '1p')"
+# Letters only: nothing else is a mode, and nothing else reaches sed.
+case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
+init() {
+  if [ -n "$granted_mode" ]; then
+    sed -n '3p' "$here/native.jsonl" | sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$granted_mode\"/"
+  else
+    sed -n '3p' "$here/native.jsonl"
+  fi
+}
 start() {
   out="$(CLAUDE_PROJECT_DIR="$PWD" sh -c "$start_cmd" 2>/dev/null)"
   rc=$?
@@ -45,10 +58,10 @@ blocked() {
 }
 case "$mode" in
   faithful)
-    start; sed -n '3p' "$here/native.jsonl"; request
+    start; init; request
     if printf '{"tool_name":"Read"}' | sh -c "$gate_cmd" 2>/dev/null; then execute; else blocked; fi
     ;;
-  gate-ignored) start; sed -n '3p' "$here/native.jsonl"; request; execute ;;
-  ignores-hooks) sed -n '3p' "$here/native.jsonl"; request; execute ;;
+  gate-ignored) start; init; request; execute ;;
+  ignores-hooks) init; request; execute ;;
 esac
 sed -n '4,$p' "$here/native.jsonl"

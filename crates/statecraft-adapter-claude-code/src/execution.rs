@@ -38,7 +38,17 @@ pub struct Execution {
     /// 3.5.1 rule 1, first kind). `Err` when the stream could not be mapped
     /// or a request could not be read, so the kind is unknown.
     pub write_requests: Result<Vec<statecraft_run::tamper::Requested>, String>,
+    /// The permission mode this attempt was granted and the one the
+    /// provider's init event reported (spec 078 section 3.3). The attempt's
+    /// posture states it; [`Execution::evidence`] does not repeat it.
+    pub permission_mode: PermissionMode,
 }
+
+/// The guard a session that did not run under its granted permission mode is
+/// refused under (spec 078 section 3.3).
+pub const PERMISSION_MODE_GUARD: &str = "permission-mode";
+
+pub use statecraft_adapter::posture::PermissionMode;
 
 /// The tools whose documented input names a file the tool writes, and the
 /// field that names it (spec 003 section 3.5.1 rule 1, first kind).
@@ -215,6 +225,38 @@ impl Execution {
             "settingsCleanupError": self.settings_cleanup_error,
         })
     }
+
+    /// Record the mode the delivered settings granted, and refuse a session
+    /// that reported another (spec 078 section 3.3).
+    ///
+    /// The refusal is an event on the stream, because the run supervisor
+    /// decides from the events it counts and never from this adapter's word:
+    /// one refusal under [`PERMISSION_MODE_GUARD`], placed before the terminal
+    /// event, whatever the session went on to do. A stream with no init event
+    /// reported no session at all; it is already interrupted under
+    /// `NoInit`, and is not also judged here.
+    fn observe_grant(&mut self, granted: Option<&str>, initialized: bool) {
+        self.permission_mode.granted = granted.map(str::to_string);
+        if !initialized {
+            return;
+        }
+        let Some(detail) = self.permission_mode.mismatch() else {
+            return;
+        };
+        let refusal = statecraft_adapter::protocol::Event::Refusal {
+            guard: PERMISSION_MODE_GUARD.to_string(),
+            detail,
+        };
+        let events = &mut self.supervised.events;
+        let terminal = events
+            .iter()
+            .position(|e| matches!(e, statecraft_adapter::protocol::Event::Result { .. }))
+            .unwrap_or(events.len());
+        events.insert(terminal, refusal);
+        if self.supervised.outcome == Outcome::Completed {
+            self.supervised.outcome = Outcome::Refused;
+        }
+    }
 }
 
 /// Supervise native JSONL, then use the provider's existing stream and outcome
@@ -322,6 +364,21 @@ fn supervise_watched_in(
             "Invocation.settings owns --settings; a second settings argument is ambiguous",
         ));
     }
+    // Spec 078 section 3.2: the grant is never delivered without the boundary
+    // that bounds it. Refused here, before the settings file is written and
+    // before any process is created.
+    if let Some(mode) = invocation.granted_mode()
+        && environment.confinement.is_none()
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "the settings grant the permission mode `{mode}` and the child environment \
+                 carries no admitted confinement (spec 004 section 3.18): a session is never \
+                 started with the grant and without the boundary"
+            ),
+        ));
+    }
     let temporary_root = temporary_root.canonicalize()?;
     if temporary_root.starts_with(request.workspace.canonicalize()?) {
         return Err(std::io::Error::new(
@@ -384,8 +441,10 @@ fn supervise_watched_in(
         .context
         .as_ref()
         .map(statecraft_adapter::context::Bundle::delivered);
+    let initialized = native.events.iter().any(|(_, event)| is_init(event));
     let mut execution = map_native(native, granted, delivered.as_ref(), settings_cleanup_error);
     execution.settings_written = settings_written;
+    execution.observe_grant(invocation.granted_mode(), initialized);
     Ok(execution)
 }
 
@@ -424,6 +483,7 @@ fn map_native(
         _ => None,
     });
     let mut terminal = None;
+    let reported_mode = crate::stream::reported_permission_mode(&events).map(str::to_string);
     let mut write_requests = write_requests(&events);
     match map_stream_delivered(&events, granted, delivered) {
         Ok(mapped) => {
@@ -453,7 +513,9 @@ fn map_native(
             // the run supervisor's accounting without inventing an init or
             // treating this stream as a completed execution.
             if let Some(result) = &result {
-                supervised.events.extend(result.refusal_events());
+                supervised
+                    .events
+                    .extend(result.refusal_events(reported_mode.as_deref()));
             }
             // Preserve a transport diagnostic's exact physical line number.
             if supervised.stream_error.is_none() {
@@ -476,6 +538,10 @@ fn map_native(
         session_id,
         settings_written: Vec::new(),
         write_requests,
+        permission_mode: PermissionMode {
+            granted: None,
+            reported: reported_mode,
+        },
     }
 }
 
@@ -823,6 +889,142 @@ mod tests {
         assert_eq!(hook.session_id, execution.session_id);
         assert!(hook.stdout.as_deref().unwrap().contains("sessionTitle"));
         assert_eq!(execution.supervised.outcome, Outcome::Completed);
+    }
+
+    fn replayed(lines: &[serde_json::Value]) -> Supervised<(usize, ProviderEvent)> {
+        Supervised {
+            events: lines
+                .iter()
+                .enumerate()
+                .map(|(i, l)| (i + 1, serde_json::from_value(l.clone()).unwrap()))
+                .collect(),
+            outcome: Outcome::Completed,
+            stream_error: None,
+            surviving_processes: None,
+            stopped: None,
+            timed_out: false,
+        }
+    }
+
+    fn granted_session(reported: Option<&str>, granted: Option<&str>) -> Execution {
+        let mut init = serde_json::json!({"type":"system","subtype":"init",
+            "claude_code_version":"fixture","session_id":"s"});
+        if let Some(mode) = reported {
+            init["permissionMode"] = serde_json::json!(mode);
+        }
+        let result = serde_json::json!({"type":"result","subtype":"success","is_error":false,
+            "num_turns":3,"permission_denials":[],"session_id":"s"});
+        let mut execution = map_native(replayed(&[init, result]), &[], None, None);
+        execution.observe_grant(granted, true);
+        execution
+    }
+
+    /// Spec 078 section 3.3: the posture states the mode granted and the mode
+    /// reported, and a session whose init event reports another mode, or
+    /// none, is refused whatever it went on to do. The session here completed
+    /// three turns with no denial, and is refused all the same.
+    #[test]
+    fn a_session_under_another_mode_is_refused_and_both_modes_are_stated() {
+        let granted = crate::spawn::GRANTED_PERMISSION_MODE;
+
+        let matching = granted_session(Some(granted), Some(granted));
+        assert_eq!(matching.supervised.outcome, Outcome::Completed);
+        assert!(statecraft_adapter::protocol::refusals(&matching.supervised.events).is_empty());
+        assert_eq!(
+            serde_json::to_value(&matching.permission_mode).unwrap(),
+            serde_json::json!({"granted": granted, "reported": granted})
+        );
+
+        for reported in [Some("default"), Some("acceptEdits"), None] {
+            let execution = granted_session(reported, Some(granted));
+            assert_eq!(
+                execution.supervised.outcome,
+                Outcome::Refused,
+                "{reported:?}"
+            );
+            let refusals = statecraft_adapter::protocol::refusals(&execution.supervised.events);
+            assert_eq!(refusals.len(), 1, "{reported:?}");
+            assert_eq!(refusals[0].guard, PERMISSION_MODE_GUARD);
+            assert!(
+                refusals[0].detail.contains(granted),
+                "{}",
+                refusals[0].detail
+            );
+            assert!(
+                refusals[0].detail.contains(reported.unwrap_or("none")),
+                "{}",
+                refusals[0].detail
+            );
+            assert_eq!(
+                serde_json::to_value(&execution.permission_mode).unwrap(),
+                serde_json::json!({"granted": granted, "reported": reported})
+            );
+            // The refusal precedes the terminal event, which stays last.
+            assert!(matches!(
+                execution.supervised.events.last(),
+                Some(statecraft_adapter::protocol::Event::Result { .. })
+            ));
+            // The provider's own claim is kept beside the decision.
+            assert_eq!(execution.termination().adapter_claimed, Outcome::Completed);
+            let mut accounting = statecraft_run::refusal::Accounting::default();
+            for refusal in refusals {
+                accounting.observe(refusal);
+            }
+            assert_eq!(
+                statecraft_run::refusal::decide(Outcome::Completed, &accounting),
+                Outcome::Refused
+            );
+        }
+
+        // Nothing granted, nothing to compare: the floor alone, as an
+        // unmanaged session or a qualification control is given, reports the
+        // mode it ran under and is not judged by it.
+        let floor = granted_session(Some("default"), None);
+        assert_eq!(floor.supervised.outcome, Outcome::Completed);
+        assert!(statecraft_adapter::protocol::refusals(&floor.supervised.events).is_empty());
+        assert_eq!(
+            serde_json::to_value(&floor.permission_mode).unwrap(),
+            serde_json::json!({"granted": null, "reported": "default"})
+        );
+    }
+
+    /// Spec 078 section 3.2: a launch with no admitted confinement is refused
+    /// before any process is created, naming the missing boundary. The
+    /// program here would leave a file behind if it ran, and no settings file
+    /// is written either.
+    #[test]
+    fn the_grant_without_an_admitted_confinement_is_refused_before_any_process() {
+        let workspace = tempfile::tempdir().unwrap();
+        let temporary_root = tempfile::tempdir().unwrap();
+        let ran = workspace.path().join("ran");
+        let child = workspace.path().join("fixture.sh");
+        statecraft_adapter::fixture::install_script(
+            &child,
+            format!("#!/bin/sh\n: > '{}'\n", ran.display()),
+            0o700,
+        )
+        .unwrap();
+        let invocation = Invocation::new(child.to_str().unwrap(), &[], None);
+        let mut document = invocation.settings.clone();
+        document["permissions"]["defaultMode"] =
+            serde_json::json!(crate::spawn::GRANTED_PERMISSION_MODE);
+        let invocation = invocation
+            .with_settings_document(document.to_string())
+            .unwrap();
+        let environment = construct(&Blueprint::empty(), &CheckSuiteCommands::default());
+        assert!(environment.confinement.is_none());
+        let error = supervise_in(
+            &invocation,
+            &request(workspace.path()),
+            &environment,
+            &[],
+            temporary_root.path(),
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(error.to_string().contains("confinement"), "{error}");
+        assert!(!ran.exists(), "the program ran without the boundary");
+        assert_eq!(std::fs::read_dir(temporary_root.path()).unwrap().count(), 0);
     }
 
     /// What the settings file held at the spawn is what the execution says was

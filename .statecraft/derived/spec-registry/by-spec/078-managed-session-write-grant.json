@@ -29,10 +29,34 @@
           "kind": "directory",
           "path": "crates/statecraft-adapter-claude-code/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "file",
+          "path": "scripts/acceptance/managed-session.sh"
+        }
       }
     ],
     "id": "078-managed-session-write-grant",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-grant",
@@ -60,9 +84,9 @@
       }
     ],
     "sectionDigests": {
-      "078-a-managed-run-s-session-is-granted-the-edits-and-commands-its-confinement-already-bounds": "477598797a9b659ab00f7bc9f2572dee04a6ef634925d7df583ebb3363f87861",
+      "078-a-managed-run-s-session-is-granted-the-edits-and-commands-its-confinement-already-bounds": "2ad2e3019111644d8cbe189c7203afd9b1c8fc852b535d61cbde5aa7e1277e0b",
       "1-purpose": "b256ff770f22e6ace895222ec7b935ce0b192903b0ee83279a41fe42bef9acb4",
-      "2-territory": "798134dee28855420a9770b06449b2f407dfebfd61079f44dd7a22c0f1fc13a9",
+      "2-territory": "c5be33712a3b446b68e154d47ba44fa2128f97e83bed6b7b220561b05e3390ef",
       "3-1-the-grant": "a5cd012474597e794cb3890ceca8a615e9f4ca6a73ca15f4e206789f4588f6fe",
       "3-2-where-the-grant-is-carried": "fba3c1eaaa11033b499e67ea0f02f80f6100e7c6addd92c326ed73ecf7386db2",
       "3-3-the-grant-is-observed-not-assumed": "65b27d8f9299379b77ad71fe2cf123cf4c5f576a8a40a8111d6affc4960a79c3",
@@ -70,8 +94,8 @@
       "3-5-the-amended-specs-acceptance": "b1b418ec93ee1d453856946e987d775e95fbdcf18c23f0209676ed25bed11327",
       "3-behavior": "0fd7e04e57e6e0910b27b37365cad82f1b422f74efad5c8bd1c3c66b18222b80",
       "4-out-of-scope": "96949b5e640d6707cc704b8225d57b1f001bd6afeab8b2dbcdc2336eab4c6f6f",
-      "5-resolved-decisions": "6159f4198c6f85b3bada2087b41373bb7405288c333e1d06a42aec5808d9edc2",
-      "verification": "0de16fd05e4b6f9b208d3142250474060fe8762cb13b099bca4514b95887d56c"
+      "5-resolved-decisions": "62a8f335b37eda4201433536f1c8d301ad0c93134d643f8db870b33f240d3de4",
+      "verification": "1be9bcf3448dc98a4c0720992a61663fc40b64b83fc6d1b94f3ffc8de7fb2286"
     },
     "sectionHeadings": [
       "078: A managed run's session is granted the edits and commands its confinement already bounds",
@@ -92,6 +116,6 @@
     "summary": "Amends spec 008 section 3.27 and spec 042 section 3.1. A managed run's settings carry the deny floor and no grant, because a grant is the user's setting; a confined attempt loads none of the user's settings. The two rules together leave a session that may read and may not write: on 2026-12-02 a run of spec 075 had all seven of its edits and commands refused and changed nothing. This spec has the run's settings carry a permission mode, bounded by the confinement and the deny floor, reports it in the posture, and stops labelling a default refusal as a deny rule.\n",
     "title": "A managed run's session is granted the edits and commands its confinement already bounds"
   },
-  "shardHash": "f313e7732d7a03c10073f31bb0373f75b49888b41cd47a02c48c586aa08622ed",
+  "shardHash": "3a1837c4c808ab61dc3c498f56218e63fce972abffca1831dd35e0f884e931c0",
   "specVersion": "1.11.0"
 }
