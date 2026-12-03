@@ -552,6 +552,12 @@ impl AnswerError {
 ///
 /// [`AnswerError`], never [`AnswerError::Record`].
 pub fn check_answer(chain: &Chain, answer: &Answer, now: i64) -> Result<(), AnswerError> {
+    answerable(chain, answer, now).map(|_| ())
+}
+
+/// The attempt of the open question `answer` may be recorded against, or the
+/// reason it may not be.
+fn answerable(chain: &Chain, answer: &Answer, now: i64) -> Result<u32, AnswerError> {
     if let Origin::Cockpit { session } = &answer.origin
         && crate::input::live_grant(chain, session, now).is_none()
     {
@@ -591,7 +597,7 @@ pub fn check_answer(chain: &Chain, answer: &Answer, now: i64) -> Result<(), Answ
             attempt: question.attempt,
         });
     }
-    Ok(())
+    Ok(question.attempt)
 }
 
 /// Record an operator's answer, durable before this returns (I-1): only then
@@ -606,10 +612,7 @@ pub fn record_answer(
     now: i64,
     timestamp: &str,
 ) -> Result<(), AnswerError> {
-    check_answer(chain, answer, now)?;
-    let attempt = fold(chain)
-        .get(&answer.question_id)
-        .map_or(0, |q| q.attempt);
+    let attempt = answerable(chain, answer, now)?;
     let detail = serde_json::to_value(answer).map_err(|e| AnswerError::Invalid(e.to_string()))?;
     append(
         chain,
