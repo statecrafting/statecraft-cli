@@ -492,6 +492,14 @@ calls that spec `083`'s `loop run` makes are the acts of the named operator
 who invoked it, under every condition the two earlier narrowings state.
 `F-02` is not narrowed further.
 
+**2026-12-03: `land open` may redeliver to its own pull request.** As the
+founding decision record's section 5 records, the lift of `land open` is
+extended so that a reworked attempt of spec `087` is added as one
+fast-forward commit to the branch the run delivered, with that pull
+request's body regenerated: only the run's own delivery, only after a hold
+on a failed outer result and a later `land` decision, never a force push or
+a second pull request, and within spec `082`'s attempt bound.
+
 ## Verification
 
 Each line below is one command. These assert the authored foundation, which
