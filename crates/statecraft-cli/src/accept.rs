@@ -233,8 +233,15 @@ pub fn judge(
     head_stable: bool,
     context: &Context,
 ) -> (Acceptance, Option<SuiteResult>, Recorded<String>) {
-    let (acceptance, suite, freshness, _) =
-        judge_with_diagnostic(target, home, workspace, base_commit, head_stable, context);
+    let (acceptance, suite, freshness, _) = judge_with_diagnostic(
+        target,
+        home,
+        workspace,
+        base_commit,
+        head_stable,
+        context,
+        &mut None,
+    );
     (acceptance, suite, freshness)
 }
 
@@ -250,7 +257,42 @@ pub struct BoundaryDiagnostic {
     pub detail: String,
 }
 
+/// Spec 081 section 3.5: what candidate identification left unread, because
+/// the base's committed rules ignore it. Evidence that exclusion happened and
+/// how much; never part of the receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CandidateExclusions {
+    /// Excluded entries that are not directories.
+    pub entries: u64,
+    /// The sizes of the excluded regular files, read without opening them.
+    pub bytes: u64,
+    /// `false` when the measurement stopped early and the figures are lower
+    /// bounds.
+    pub complete: bool,
+}
+
+impl CandidateExclusions {
+    /// The one line the text output carries.
+    pub fn describe(&self) -> String {
+        format!(
+            "  excluded as ignored at the base: {} entr{}, {} byte(s), measurement {}\n",
+            self.entries,
+            if self.entries == 1 { "y" } else { "ies" },
+            self.bytes,
+            if self.complete {
+                "complete"
+            } else {
+                "incomplete (lower bounds)"
+            }
+        )
+    }
+}
+
 /// Judge with a structured platform and failed-step diagnostic on refusal.
+///
+/// `exclusions` is set when the workspace was read to its end (spec 081
+/// section 3.5) and left as it was otherwise.
 pub fn judge_with_diagnostic(
     target: &Path,
     home: &Path,
@@ -258,6 +300,7 @@ pub fn judge_with_diagnostic(
     base_commit: &str,
     head_stable: bool,
     context: &Context,
+    exclusions: &mut Option<CandidateExclusions>,
 ) -> (
     Acceptance,
     Option<SuiteResult>,
@@ -379,7 +422,10 @@ pub fn judge_with_diagnostic(
         verified_head,
         head_stable,
     ) {
-        Ok(candidate) => candidate,
+        Ok((candidate, excluded)) => {
+            *exclusions = Some(excluded);
+            candidate
+        }
         Err(reason) => return (Acceptance::None { reason }, None, absent(), None),
     };
     let declared = declared_authority_set();
@@ -558,7 +604,7 @@ fn identify_private_candidate(
     run: &str,
     verified_head: &str,
     head_stable: bool,
-) -> Result<Candidate, NoAcceptance> {
+) -> Result<(Candidate, CandidateExclusions), NoAcceptance> {
     let identify = |detail: String| NoAcceptance::CandidateUnidentified { detail };
     let branch = format!("refs/heads/statecraft/{run}/work");
     let reference = statecraft_run::trusted_git::private_reference(target, &branch)
@@ -570,52 +616,65 @@ fn identify_private_candidate(
         ));
     }
     let sha = verified_head.to_string();
+    // Spec 081 section 3.1: tracked is what the commit's tree holds. The
+    // export is that tree and nothing else, so it is read whole.
     let export = crate::coverage::export(target, &sha).map_err(identify)?;
     let expected = statecraft_adapter::boundary::DataRoot::open(&export.tree())
         .and_then(|root| root.snapshot())
         .map_err(|e| identify(e.to_string()))?;
-    let actual = workspace.snapshot().map_err(|e| identify(e.to_string()))?;
+    let holds_tracked: std::collections::BTreeSet<&Path> = expected
+        .keys()
+        .flat_map(|path| path.ancestors().skip(1))
+        .collect();
+    // Section 3.2: the rules are the base export's `.gitignore` files, read
+    // through a Git directory that carries nothing of the target's or the
+    // workspace's.
+    let scratch = tempfile::Builder::new()
+        .prefix("statecraft-base-ignore-")
+        .tempdir()
+        .map_err(|e| identify(e.to_string()))?;
+    let mut rules = statecraft_run::trusted_git::BaseIgnore::open(base_tree, scratch.path())
+        .map_err(|e| identify(e.to_string()))?;
+    // Tracked wins: a tracked path, and a directory that holds one, is never
+    // put to the rules. Everything else is, before anything of it is opened.
+    let (actual, excluded) = workspace
+        .snapshot_excluding(&mut |path, directory| {
+            if expected.contains_key(path) || (directory && holds_tracked.contains(path)) {
+                return Ok(false);
+            }
+            rules
+                .ignores(path, directory)
+                .map_err(|e| std::io::Error::other(format!("base ignore rules: {e}")))
+        })
+        .map_err(|e| identify(e.to_string()))?;
     let mut dirty = Vec::new();
     for (path, entry) in &expected {
         if actual.get(path) != Some(entry) {
             dirty.push(path.display().to_string());
         }
     }
-    for path in actual.keys().filter(|path| !expected.contains_key(*path)) {
-        // Ignore rules are interpreted only from the trusted base export. The
-        // later `--work-tree` replaces the target's, so `path` resolves against
-        // `base_tree`, and a path absent from it answers 1, not an error.
-        let mut command =
-            statecraft_run::trusted_git::command(target).map_err(|e| identify(e.to_string()))?;
-        let ignored = command
-            .arg("--work-tree")
-            .arg(base_tree)
-            .args([
-                "-c",
-                "core.excludesFile=/dev/null",
-                "check-ignore",
-                "--no-index",
-                "--quiet",
-                "--",
-            ])
-            .arg(path)
-            .current_dir(base_tree)
-            .status()
-            .map_err(|e| identify(e.to_string()))?;
-        if ignored.code() != Some(0) {
-            if ignored.code() != Some(1) {
-                return Err(identify("trusted ignore comparison refused".into()));
-            }
-            dirty.push(path.display().to_string());
-        }
-    }
+    // What was read and is not tracked is an untracked path the base does
+    // not ignore: it is in the candidate, and it is dirty.
+    dirty.extend(
+        actual
+            .keys()
+            .filter(|path| !expected.contains_key(*path))
+            .map(|path| path.display().to_string()),
+    );
     dirty.sort();
-    Ok(Candidate {
-        sha,
-        work_tree_clean: dirty.is_empty(),
-        head_stable,
-        dirty_paths: dirty,
-    })
+    Ok((
+        Candidate {
+            sha,
+            work_tree_clean: dirty.is_empty(),
+            head_stable,
+            dirty_paths: dirty,
+        },
+        CandidateExclusions {
+            entries: excluded.entries,
+            bytes: excluded.bytes,
+            complete: excluded.complete,
+        },
+    ))
 }
 
 fn absent() -> Recorded<String> {

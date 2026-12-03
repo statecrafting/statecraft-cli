@@ -2,7 +2,7 @@
 id: "081-base-ignored-paths-outside-the-candidate"
 title: "A path the base ignores is outside the candidate: it is not read, not bounded and not judged, and the answer counts it"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends spec 005 section 3.19 rule 2 and spec 004 section 3.18 rule 4. To
@@ -284,10 +284,30 @@ is a separate decision. The target's `info/exclude` is not a rule. Exclusion
 is evidenced by count, bytes and completeness in `accept`'s answer and not in
 the receipt.
 
+**2026-12-03: implementation complete, and the choices the text left
+open.** One `git check-ignore` process answers every question of an
+identification, against the base export and a Git directory written empty
+for it, so no `info/exclude`, index or local configuration is read. With no
+configuration a rule is matched by exact case on every platform, whatever
+the target's `core.ignoreCase`. A path the base export holds as the other
+kind, a directory where the workspace has a file or the reverse, is not put
+to the rules and stays in the candidate, because git would read its kind
+from the export. A question git refuses, such as a path beyond a link of the
+base, ends in `candidate-unidentified`. A directory is put to the rules as a
+directory only when it is one; a tracked path and a directory holding one
+are never asked about. The measurement counts an entry it cannot stat or a
+directory it cannot open as incomplete rather than as a refusal.
+`candidateExclusions` is absent from every answer that carries a boundary
+diagnostic, including a suite that could not be launched after the candidate
+was identified. A refusal on the file, total, depth or link bound also names
+the path. The tests are `candidate_read` (the read), `base_ignore` (the
+rules) and `contract_binding`'s `candidate_identity_` tests (through the
+binary); the first of those is the 2026-12-02 case, a base-ignored
+directory of 2 GiB beside the 1 GiB bound.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each
-names tests the implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-adapter --locked --test candidate_read
