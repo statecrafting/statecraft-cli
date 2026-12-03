@@ -375,8 +375,10 @@ are one state to the driver, entered the same way:
    waited on this pull request. When it is spent the driver stops `waiting`.
    Nothing is wrong: the pull request is in flight, and the next invocation
    re-enters at 1.
-6. `land status` is read at most once a minute, as spec 063 section 3.2 rule
-   3 bounds `land wait`.
+6. The driver reads `land status` at most once a minute for one pull
+   request. That bound is this spec's: spec 063 sets none for `land status`,
+   and its section 3.2 rule 3 bounds only `land wait`'s own reads, at the
+   same rate.
 7. Exit codes in this stage follow section 3.5's table, read per verb:
 
    | Verb | 0 | 1 | 2 | 3 or 4 |
