@@ -82,6 +82,7 @@ pub mod documentation;
 pub mod halt;
 pub mod input;
 pub mod lock;
+pub mod loop_record;
 pub mod operation;
 pub mod overrides;
 pub mod policy;
