@@ -1,0 +1,207 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "063-land-verbs",
+      "080-work-order-and-questions"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "015-managed-session-evidence",
+      "042-per-run-provider-configuration",
+      "048-run-operations",
+      "050-local-halt",
+      "062-review-verdict-status",
+      "063-land-verbs",
+      "068-finding-severity",
+      "078-managed-session-write-grant",
+      "080-work-order-and-questions"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "063-land-verbs",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-land/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "082-judges-and-decision",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-3-the-judge-session",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A judge session is started only for the candidate of an attempt whose acceptance in force is accepted and whose candidate identity, recomputed, is the one that acceptance names; every other state refuses and starts nothing."
+      },
+      {
+        "anchor": "3-3-the-judge-session",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A judge session is a new provider session that never resumes the session that produced the candidate, is offered reading tools only, carries no write grant, and runs in a confinement in which the candidate's workspace is readable and not writable; its adapter, model and session identity are recorded beside the builder's with the independence they establish."
+      },
+      {
+        "anchor": "3-4-the-verdict",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A verdict is exactly one of no-findings, findings or no-verdict; output that is missing, malformed, late, oversized or returned by a session that was refused a call is no-verdict, and no-verdict is never counted as no-findings."
+      },
+      {
+        "anchor": "3-5-what-a-verdict-is-bound-to",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A verdict counts toward a decision only while the candidate identity and the acceptance record it is bound to are the ones in force; a findings verdict bound to the candidate identity holds under any acceptance of that candidate."
+      },
+      {
+        "anchor": "3-6-the-decision",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A decision is land or hold and no third value, is recorded with the operator or the policy that made it and with every verdict it considered, and a land is recorded only for a candidate whose acceptance in force is accepted."
+      },
+      {
+        "anchor": "3-7-the-policy",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Without a committed policy that says otherwise no candidate is decided land except by a named operator; a policy lands only when the acceptance is accepted, the attempt's tamper findings were checked and are empty, the candidate touches no authority-set path, and every required check has the required count of counting no-findings verdicts and no blocking finding; in every other case the policy's decision is hold, naming each unmet condition."
+      },
+      {
+        "anchor": "3-8-rework",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "A rework is a new attempt of the same run, started from the held candidate, whose prompt carries the held decision's findings as delimited data; it is refused when the run has reached its attempt bound, and no flag raises the bound."
+      },
+      {
+        "anchor": "3-9-delivery",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "land open acts only on a land decision in force, delivers one commit whose tree is the accepted candidate's tree on the run's base revision, and never merges, arms, approves, force-pushes or opens a second pull request for one candidate; it refuses inside a run attempt."
+      },
+      {
+        "anchor": "3-10-what-links-the-run-to-the-merge",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "The pull-request body is built from the record under labels this product fixes and contains no text a session or an operator typed; the run record names the delivered commit, the branch, the pull request and, once read, the merge commit."
+      },
+      {
+        "anchor": "3-9-delivery",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "No session, builder or judge, is given a Git, signing or GitHub credential; delivery runs in the operator's own process, outside every confinement."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-land/src/lib.rs"
+        ],
+        "kind": "verification",
+        "text": "A judge is refused for a candidate that is not accepted or has moved; a judge session cannot write the workspace; a malformed, missing or refused verdict is no-verdict; a verdict stops counting when the acceptance is replaced and a finding survives it; with no policy only an operator lands; a policy lands only on the full condition and otherwise holds naming what failed; a rework carries the findings and is refused at the bound; delivery commits the accepted tree, opens one pull request, resumes after a failed push and is refused without a land decision."
+      }
+    ],
+    "sectionDigests": {
+      "082-judges-the-decision-and-delivery": "7494b02e21dbb2ba67abffdc97f1377b906ca2edac871c73d1c660c25b361425",
+      "1-purpose": "fe6eb40f3852025e6e0351de1c602a28c14356d7ed69db66e87ea2b531e6ee6b",
+      "2-territory": "2144b378144a9d016aee1601d00ab549828dec83aac03760c3046f1315c2c465",
+      "3-1-the-verbs": "f4fe8c89f6fef7933987a45846ade158fd5f478be278003809f00d17124e25db",
+      "3-10-what-links-the-run-to-the-merge": "42b5e952ee0cba07193d7bb3edf9b6582c07b49c5211861ce784011b8f8dba87",
+      "3-11-exit-codes-and-the-account": "0aab186e89696106fcc1af533ebfa67013eef042767252f177f4ab4e1fe5d503",
+      "3-12-the-amended-specs": "0db2c2bfe564f5261a3cb38857a1e7a50ca446192c34f7aa5e316fb5ef887075",
+      "3-13-observable-negative-cases": "7beba166e11a0cafc1a0b690a51d9e3a0f7d08b413a47f6640a27192a5593598",
+      "3-14-how-this-is-built": "9ea0937a75a0da05bcd1ae603192985f299f1470a129afec9001bce3d852e668",
+      "3-2-checks": "8c65b6086dfd9af53bead9d4c0213e7defa7506a31beb52138c5872cd9317fc8",
+      "3-3-the-judge-session": "8614cd749b55d1399725c65a7ec601d7bd2792be3ca443e42820c0fa1af90fad",
+      "3-4-the-verdict": "e2d351c5fd7db17a4e33f91950e0695afe28914e61202dd68e1119b18a9f0a5c",
+      "3-5-what-a-verdict-is-bound-to": "58b7c0f4adcb16bcb5351a4451f63ca14576b661b9bea622fcc8be117b4c0ab2",
+      "3-6-the-decision": "bcbe64ff0d5fd3cafa4db208039b9d17c10047da4f0d77bec36861b4a8a1392f",
+      "3-7-the-policy": "79c23366513a685f2c24be58a256c14553afafd0f11243b4c5d64aaf6e075c9a",
+      "3-8-rework": "75658e3dd37e3848a76bf76e64898680eca14b0b968074e22c4279b042e246c5",
+      "3-9-delivery": "0c038d7580c3ba098ce6d450513c9f8b7ab67f7d54a04370064fbadfe1a0ddfd",
+      "3-behavior": "11740034ece1ee6f72fc2bf14aa561685671e86a39ed40b276268fc3a3405ded",
+      "4-out-of-scope": "4e9e1c126a17a0622a9fcce7f3f6d5ea5cf3e0062fe179d51765db4181726f7e",
+      "5-resolved-decisions": "9f05e544925ed8248a37538c6ae22107df362a4e3122b317f6db6dabbf6f3a60",
+      "verification": "4bf401f46ecbe4956950c1b490cab16eff189b248cb59f24646e099fbd1e4550"
+    },
+    "sectionHeadings": [
+      "082: Judges, the decision, and delivery",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The verbs",
+      "3.2 Checks",
+      "3.3 The judge session",
+      "3.4 The verdict",
+      "3.5 What a verdict is bound to",
+      "3.6 The decision",
+      "3.7 The policy",
+      "3.8 Rework",
+      "3.9 Delivery",
+      "3.10 What links the run to the merge",
+      "3.11 Exit codes and the account",
+      "3.12 The amended specs",
+      "3.13 Observable negative cases",
+      "3.14 How this is built",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/082-judges-and-decision/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 003, 004, 005, 006, 063 and 080. The local loop stops at `accept`: nothing reads an accepted candidate a second time, nothing decides what happens to it, and no verb turns it into a pull request. This spec adds the three missing stages. `review run` starts judge sessions that can read the candidate and write nothing, each returning a structured verdict for one named check, bound to the candidate and to the acceptance it was read under. A decision of `land` or `hold` is recorded with who made it: an operator, or the project's committed policy, which lands only on an accepted candidate that every required judge passed. A held candidate is reworked as a new attempt that carries the findings, up to a bound. `land open` commits exactly the accepted candidate, pushes it and opens the pull request; CI, the AI review and the merge queue stay the outer gate, and nothing here merges.\n",
+    "title": "An accepted candidate is read by independent judges, decided land or hold on the record, and a landed one is delivered as a pull request"
+  },
+  "shardHash": "d2d7bc4699370662aeb655e154c0cf81bc4d11af15cfa984553700af3f30f4c3",
+  "specVersion": "1.11.0"
+}
