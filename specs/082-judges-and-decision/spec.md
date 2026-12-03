@@ -781,9 +781,10 @@ left open, each taken the way that lands less.
   when one of them is at or above `blocking`. A finding below `blocking` on a
   required check therefore still holds a policy decision; `not-blocking` is
   reached by a check the policy does not require.
-- A verdict whose independence is below the policy's reads `independence`; a
-  check with only `no-verdict` readings reads `no-verdict`; otherwise
-  `verdict-missing`. One word per unmet check.
+- An unmet check reads one word, the first of these that applies:
+  `independence` when a slot's `no-findings` is below the policy's
+  independence; `no-verdict` when any slot's reading in force is
+  `no-verdict`, whatever the other slots read; otherwise `verdict-missing`.
 - Independence is derived from recorded facts only. When either session's
   identity is not recorded the verdict has no independence and meets no
   requirement.

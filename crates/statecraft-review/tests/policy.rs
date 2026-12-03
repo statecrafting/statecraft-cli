@@ -188,6 +188,23 @@ fn a_no_verdict_is_never_counted_as_no_findings() {
         standing("v2", "spec-conformance", 1, Word::NoFindings),
     ];
     assert!(evaluate(&p, &facts(&rerun)).land);
+    // One slot read `findings` and the other gave no reading: the check
+    // reads `no-verdict`, the word for a slot that is run again, beside the
+    // finding that holds.
+    let two = policy(json!({"mode": "policy", "requires": ["spec-conformance"], "judges": 2}));
+    let mixed = [
+        found(
+            "v1",
+            "spec-conformance",
+            1,
+            vec![finding("a.rs", Severity::High)],
+        ),
+        standing("v2", "spec-conformance", 2, Word::NoVerdict),
+    ];
+    assert_eq!(
+        conditions(&two, &facts(&mixed)),
+        [Condition::NoVerdict, Condition::Findings]
+    );
 }
 
 #[test]
