@@ -134,7 +134,7 @@
       }
     ],
     "sectionDigests": {
-      "083-the-loop-driver": "ecbc3b4006be40088a5719c00c3bb21bc268e8f16d3be1443e7d4d3bfe4357de",
+      "083-the-loop-driver": "64be1e6db35e81120450cb26e10b17abe62839ca845d425ed7879b06cd62e6a8",
       "1-purpose": "0bf32170e41efd2bcffb5de89632628642385e9cb8c4f9065c8746a17c2e31ea",
       "2-territory": "1f9dd08251e99194c5d383f1c6d39dc3f746719a250647bc8e3e91d9285b0ee6",
       "3-1-the-verbs": "294c5538486cba5f93999caa95ad8887a7259eef19deb9183637ec71c8db7f20",
@@ -149,11 +149,11 @@
       "3-3-admission": "a74b11a9643b1c96e9e2037b863e0ce8c18b59cbe2c2b03faf170e2a2860cd93",
       "3-4-the-pick": "66c2630af903b5b59363a8d78f07d915a1ecdabbc28c3359937c406c5707a422",
       "3-5-the-step-table": "7f827f757b38f78f45a08e1792c1fc15cd1750648b86ecfa7394f992ea6446bc",
-      "3-6-the-land-stage": "d8d427c718486313f263bec738bbad32981705edb7536da3008654b6d99910d7",
+      "3-6-the-land-stage": "ba33352ff60040aedf1952d140d2379d85df1c2a8c23d1e170f724eb9d578c41",
       "3-7-the-base": "b02042d18feb91a74de63e73394287cf75b3ed12902a8ca12fe44fdbe9c14c81",
       "3-8-stops": "2cdb8b75e4f21ef08ee1aa71b807aa1e30e272d88510bd234b5453653819ff0c",
       "3-9-the-loop-record": "ae1bd01b5e2ad515fee0bc949f86d00cf6e58e9330566da831d32ab4ca43874b",
-      "3-behavior": "bada106b72ad54b0d9126d45e80add68ed0342eed534d72f454c6f46da61b1de",
+      "3-behavior": "78bd15ddf1f230db2ffad4a784a7001f8b22aa2190a9ad1b14281f4a4eb2512d",
       "4-out-of-scope": "ab942c38402646bcb77040053a3bfd2124f559d7dfc1390c8c5e750949435d09",
       "5-resolved-decisions": "56d4bf57428440e433b32d84e34741cd22cd0394dfcdbebf3b1b9db16369dd83",
       "verification": "cecc5e11c71f54dc1f25a8658c35567b01891810fb1ec46f394a368d59dfe28c"
@@ -188,6 +188,6 @@
     "summary": "Amends specs 002, 003, 006, 050 and 082. Specs 080 and 082 give the verbs of an unattended build: a run under a work order, judges, a decision, a rework, a delivered pull request. Nothing strings them together or keeps going. This spec adds `loop run`: it reads `work list`, takes the first ready spec in the producer's order, starts a run under a work order the project committed, then follows `review show`'s `next` word one verb at a time until the pull request is merged and recorded, fast-forwards the base and takes the next spec. It decides nothing itself: every decision is one an existing verb already makes, and the driver only sequences them. It stops in a closed vocabulary, appends a record of every step with its exit code, and a later invocation continues from the record without repair.\n",
     "title": "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
   },
-  "shardHash": "b796e5db7f95b46cf053fbdc6386ce7d8ad2a311a40c29fa4109b02d8bd3c64b",
+  "shardHash": "64c442dda8bb1728cce137f4a21989ab46e319fe6211c127ca5d6e1d2c01b939",
   "specVersion": "1.11.0"
 }

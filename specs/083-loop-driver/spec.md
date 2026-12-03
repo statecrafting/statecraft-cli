@@ -391,13 +391,17 @@ are one state to the driver, entered the same way:
    nothing, so section 3.5's progress rule does not apply to them; rule 5 is
    their bound.
 
-Founding deferral `F-02` lifts `land arm` and `land open` for acts an
-operator invokes. The founding record (section 5, 2026-12-03, "an operator's
-`loop run` is operator-invoked") reads the calls this driver makes as the
-acts of the named operator who invoked it, on the conditions written there:
-each call is recorded with that operator and the invocation (section 3.9),
-every condition of the two earlier narrowings holds for it, and the driver
-acts only under the committed `loop` member.
+Founding deferral `F-02` withholds publication from every product verb
+except those its narrowings name, and `land arm` and `land open` are named
+for acts an operator invokes. This spec narrows nothing and adopts no row.
+It relies on an entry the founding record already holds, in
+`docs/decisions/00-founding-decisions.md` section 5 under 2026-12-03, "an
+operator's `loop run` is operator-invoked", which reads the calls this
+driver makes as the acts of the named operator who invoked it. The
+conditions written there are met as follows: each call is recorded with
+that operator and the invocation (section 3.9), every condition of the two
+earlier narrowings holds for it unchanged, and the driver acts only under
+the committed `loop` member.
 
 Of spec 063's four writing verbs the driver invokes `land arm` and no other.
 It never calls `land push`, `land restack` or `land cancel-superseded`: each
