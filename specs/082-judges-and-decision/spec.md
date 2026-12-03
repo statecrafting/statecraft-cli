@@ -1,7 +1,7 @@
 ---
 id: "082-judges-and-decision"
 title: "An accepted candidate is read by independent judges, decided land or hold on the record, and a landed one is delivered as a pull request"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >
@@ -633,9 +633,8 @@ from that commit back to the run from its message.
 - **Spec 063 section 3.9**: `land open` is a fifth verb that acts on GitHub
   and refuses inside a run attempt. Founding deferral `F-02` withholds
   publication from every product verb but the four spec 063 names;
-  narrowing it for this one is the owner's decision, made by ratifying this
-  spec and recorded in the founding record by the change that does so. Until
-  then `land open` is not built.
+  the founding record (section 5, 2026-12-03) narrows it for this one, on
+  the conditions written there.
 - **Spec 080 section 3.1**: the work order gains `judges`. **Section 3.8**:
   two more names are defined and a project-declared name is admitted.
 
@@ -674,7 +673,7 @@ Three implementing pull requests of about 1,000 lines, each passing alone:
    is launched, and an operator can already decide on the record.
 2. The judge session: its confinement and launch, `run --judges`, `review
    run`, the verdict records.
-3. `run --rework`, `land open`, `land record`. This one waits for `F-02`.
+3. `run --rework`, `land open`, `land record`.
 
 ## 4. Out of scope
 
@@ -741,7 +740,7 @@ answer on standard output.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command, and each
+Pending implementation. Each line is one command, and each
 names a test the implementing change adds.
 
 ```verify:cli
