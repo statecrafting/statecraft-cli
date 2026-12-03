@@ -182,27 +182,70 @@ pub fn obtain_delta_report(
     candidate: &str,
     spec_spine_version: &str,
 ) -> Box<dyn DeltaReport> {
-    let Ok(program) = crate::judge::program(target) else {
-        return Box::new(NoDeltaReport {
-            spec_spine_version: spec_spine_version.to_string(),
-        });
-    };
-    let output = std::process::Command::new(program)
-        .args(["delta", "--base", base, "--head", candidate, "--json"])
-        .current_dir(target)
-        .output();
-
-    let Ok(output) = output else {
-        return Box::new(NoDeltaReport {
-            spec_spine_version: spec_spine_version.to_string(),
-        });
-    };
-    match SpecSpineDeltaReport::from_envelope_json(&output.stdout) {
-        Ok(report) => Box::new(report),
-        Err(_) => Box::new(NoDeltaReport {
+    match read_delta_report(target, base, candidate) {
+        Some(report) => Box::new(report),
+        None => Box::new(NoDeltaReport {
             spec_spine_version: spec_spine_version.to_string(),
         }),
     }
+}
+
+/// The report itself, when one was obtained and read.
+fn read_delta_report(target: &Path, base: &str, candidate: &str) -> Option<SpecSpineDeltaReport> {
+    let program = crate::judge::program(target).ok()?;
+    let output = std::process::Command::new(program)
+        .args(["delta", "--base", base, "--head", candidate, "--json"])
+        .current_dir(target)
+        .output()
+        .ok()?;
+    SpecSpineDeltaReport::from_envelope_json(&output.stdout).ok()
+}
+
+/// The authority-set paths a candidate touched (spec 082 section 3.5): each
+/// changed path a declared member covers, the environment manifest, and each
+/// path whose class in the delta report witnesses a corpus-side member. The
+/// membership answers are spec 005 section 3.3's; this lists the paths behind
+/// them and decides nothing.
+fn authority_paths(
+    changed: &[String],
+    declared: &Declared,
+    report: Option<&SpecSpineDeltaReport>,
+) -> Vec<String> {
+    use statecraft_acceptance::delta::{ClassReading, reading_of};
+    let mut paths: Vec<String> = changed
+        .iter()
+        .filter(|p| !declared.touched_by(p).is_empty() || *p == authority::ENVIRONMENT_MANIFEST)
+        .cloned()
+        .collect();
+    for change in report.iter().flat_map(|r| &r.report().changes) {
+        if change
+            .classes
+            .iter()
+            .any(|class| matches!(reading_of(class, &change.path), ClassReading::Member(_)))
+        {
+            paths.push(change.path.clone());
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+/// What `accept` identified on the way to its answer, for the acceptance
+/// record of spec 082 section 3.5. Each member is set when it is known and
+/// left as it was otherwise, so an acceptance that stopped early records
+/// what it had.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Formed {
+    /// The candidate identity: the commit of the attempt's branch.
+    pub candidate: Option<String>,
+    /// The policy digest at the base.
+    pub policy_digest: Option<String>,
+    /// The authority-set paths the candidate touched.
+    pub authority_paths: Vec<String>,
+    /// Spec 081 section 3.5: what identification left unread. Set when the
+    /// workspace was read to its end.
+    pub exclusions: Option<CandidateExclusions>,
 }
 
 /// Everything `accept` needs that is not read from the record.
@@ -240,7 +283,7 @@ pub fn judge(
         base_commit,
         head_stable,
         context,
-        &mut None,
+        &mut Formed::default(),
     );
     (acceptance, suite, freshness)
 }
@@ -289,30 +332,46 @@ impl CandidateExclusions {
     }
 }
 
-/// Judge with a structured platform and failed-step diagnostic on refusal.
-///
-/// `exclusions` is set when the workspace was read to its end (spec 081
-/// section 3.5) and left as it was otherwise.
-pub fn judge_with_diagnostic(
+/// Why a candidate could not be prepared for judging.
+enum Unprepared {
+    /// The boundary could not be established: the step and its detail.
+    Boundary(&'static str, String),
+    /// The boundary held and the candidate could not be identified.
+    Unidentified(NoAcceptance),
+}
+
+/// The admitted boundary and the candidate identified inside it.
+struct Prepared<'a> {
+    run_id: &'a str,
+    executable: std::path::PathBuf,
+    path: String,
+    admitted: statecraft_home::confinement::Admission,
+    variables: std::collections::BTreeMap<String, String>,
+    base_export: crate::coverage::Export,
+    candidate: Candidate,
+    /// Spec 081 section 3.5: what identification left unread.
+    excluded: CandidateExclusions,
+}
+
+/// Admit the suite boundary, import the attempt's objects and identify the
+/// candidate (spec 005 section 3.19 rules 1 and 2). `attempt` is
+/// `<run-id>/<number>`.
+fn prepare<'a>(
     target: &Path,
     home: &Path,
     workspace: &Path,
     base_commit: &str,
     head_stable: bool,
-    context: &Context,
-    exclusions: &mut Option<CandidateExclusions>,
-) -> (
-    Acceptance,
-    Option<SuiteResult>,
-    Recorded<String>,
-    Option<BoundaryDiagnostic>,
-) {
-    let (run_id, number) = match context.attempt.rsplit_once('/') {
+    attempt: &'a str,
+) -> Result<Prepared<'a>, Unprepared> {
+    let boundary =
+        |step: &'static str, detail: &dyn ToString| Unprepared::Boundary(step, detail.to_string());
+    let (run_id, number) = match attempt.rsplit_once('/') {
         Some((run, number)) => match number.parse::<u32>() {
             Ok(number) => (run, number),
-            Err(error) => return boundary_unavailable("attempt-identity", error.to_string()),
+            Err(error) => return Err(boundary("attempt-identity", &error)),
         },
-        None => return boundary_unavailable("attempt-identity", "preparation refused"),
+        None => return Err(boundary("attempt-identity", &"preparation refused")),
     };
     let places = statecraft_home::launch::Places::of(home, target);
     let identity = statecraft_home::launch::AttemptIdentity {
@@ -320,12 +379,10 @@ pub fn judge_with_diagnostic(
         attempt: number,
     };
     let exchange = identity.exchange_dir(&places);
-    let executable = match std::env::current_exe() {
-        Ok(path) => path,
-        Err(error) => return boundary_unavailable("current-executable", error.to_string()),
-    };
+    let executable =
+        std::env::current_exe().map_err(|error| boundary("current-executable", &error))?;
     let path = std::env::var("PATH").unwrap_or_default();
-    let admitted = match statecraft_home::confinement::admit(
+    let admitted = statecraft_home::confinement::admit(
         statecraft_home::confinement::Roots {
             home,
             target,
@@ -341,19 +398,16 @@ pub fn judge_with_diagnostic(
         },
         &executable,
         &path,
-    ) {
-        Ok(admitted) => admitted,
-        Err(error) => return boundary_unavailable("admission", error.to_string()),
-    };
+    )
+    .map_err(|error| boundary("admission", &error))?;
     let mut variables = std::collections::BTreeMap::from([("PATH".into(), path.clone())]);
     variables.extend(admitted.variables.clone());
     let Some(scratch) = variables.get("TMPDIR") else {
-        return boundary_unavailable("cache-root", "admission supplied no TMPDIR");
+        return Err(boundary("cache-root", &"admission supplied no TMPDIR"));
     };
     let cache = Path::new(scratch).join("suite-cache");
-    if let Err(error) = std::fs::create_dir(&cache) {
-        return boundary_unavailable("cache-root", format!("{}: {error}", cache.display()));
-    }
+    std::fs::create_dir(&cache)
+        .map_err(|error| boundary("cache-root", &format!("{}: {error}", cache.display())))?;
     for name in [
         "HOME",
         "CARGO_HOME",
@@ -367,12 +421,12 @@ pub fn judge_with_diagnostic(
         "NUGET_PACKAGES",
     ] {
         let directory = cache.join(name);
-        if let Err(error) = std::fs::create_dir(&directory) {
-            return boundary_unavailable(
+        std::fs::create_dir(&directory).map_err(|error| {
+            boundary(
                 "cache-directory",
-                format!("{}: {error}", directory.display()),
-            );
-        }
+                &format!("{}: {error}", directory.display()),
+            )
+        })?;
         variables.insert(name.into(), directory.display().to_string());
     }
     if let Some(operator_home) = std::env::var_os("HOME") {
@@ -388,52 +442,118 @@ pub fn judge_with_diagnostic(
         "GIT_OBJECT_DIRECTORY".into(),
         exchange.join("objects").display().to_string(),
     );
-    let common = match statecraft_run::trusted_git::common(target) {
-        Ok(path) => path,
-        Err(error) => return boundary_unavailable("trusted-git", error.to_string()),
-    };
+    let common = statecraft_run::trusted_git::common(target)
+        .map_err(|error| boundary("trusted-git", &error))?;
     variables.insert(
         "GIT_ALTERNATE_OBJECT_DIRECTORIES".into(),
         common.join("objects").display().to_string(),
     );
-    let imported = match statecraft_home::confinement::import_objects(
+    let imported = statecraft_home::confinement::import_objects(
         &admitted, target, workspace, run_id, &variables,
-    ) {
-        Ok(imported) => imported,
-        Err(error) => return boundary_unavailable("object-import", error.to_string()),
-    };
+    )
+    .map_err(|error| boundary("object-import", &error))?;
     let Some(verified_head) = imported["head"].as_str() else {
-        return boundary_unavailable("imported-head", "preparation refused");
+        return Err(boundary("imported-head", &"preparation refused"));
     };
     variables.remove("GIT_OBJECT_DIRECTORY");
     variables.remove("GIT_ALTERNATE_OBJECT_DIRECTORIES");
-    let held_workspace = match statecraft_adapter::boundary::DataRoot::open(workspace) {
-        Ok(root) => root,
-        Err(error) => return boundary_unavailable("workspace-handle", error.to_string()),
-    };
-    let base_export = match crate::coverage::export(target, base_commit) {
-        Ok(export) => export,
-        Err(error) => return boundary_unavailable("base-export", error.to_string()),
-    };
-    let candidate = match identify_private_candidate(
+    let held_workspace = statecraft_adapter::boundary::DataRoot::open(workspace)
+        .map_err(|error| boundary("workspace-handle", &error))?;
+    let base_export = crate::coverage::export(target, base_commit)
+        .map_err(|error| boundary("base-export", &error))?;
+    let (candidate, excluded) = identify_private_candidate(
         target,
         &held_workspace,
         &base_export.tree(),
         run_id,
         verified_head,
         head_stable,
+    )
+    .map_err(Unprepared::Unidentified)?;
+    Ok(Prepared {
+        run_id,
+        executable,
+        path,
+        admitted,
+        variables,
+        base_export,
+        candidate,
+        excluded,
+    })
+}
+
+/// The candidate identity, recomputed now by the rule acceptance used (spec
+/// 082 section 3.3 condition 3): the commit of the attempt's branch after a
+/// verified import, with the workspace compared to it as data. `attempt` is
+/// `<run-id>/<number>`.
+///
+/// # Errors
+///
+/// Why no candidate could be identified, in words.
+pub fn candidate_now(
+    target: &Path,
+    home: &Path,
+    workspace: &Path,
+    base_commit: &str,
+    attempt: &str,
+) -> Result<Candidate, String> {
+    match prepare(target, home, workspace, base_commit, true, attempt) {
+        Ok(prepared) => Ok(prepared.candidate),
+        Err(Unprepared::Boundary(step, detail)) => Err(format!("boundary {step}: {detail}")),
+        Err(Unprepared::Unidentified(reason)) => Err(format!("{reason:?}")),
+    }
+}
+
+/// Judge with a structured platform and failed-step diagnostic on refusal.
+///
+/// `formed` receives the exclusions when the workspace was read to its end
+/// (spec 081 section 3.5), and beside them what was
+/// identified on the way, for the acceptance record (spec 082 section 3.5).
+pub fn judge_with_diagnostic(
+    target: &Path,
+    home: &Path,
+    workspace: &Path,
+    base_commit: &str,
+    head_stable: bool,
+    context: &Context,
+    formed: &mut Formed,
+) -> (
+    Acceptance,
+    Option<SuiteResult>,
+    Recorded<String>,
+    Option<BoundaryDiagnostic>,
+) {
+    let Prepared {
+        run_id,
+        executable,
+        path,
+        admitted,
+        variables,
+        base_export,
+        candidate,
+        excluded,
+    } = match prepare(
+        target,
+        home,
+        workspace,
+        base_commit,
+        head_stable,
+        &context.attempt,
     ) {
-        Ok((candidate, excluded)) => {
-            *exclusions = Some(excluded);
-            candidate
+        Ok(prepared) => prepared,
+        Err(Unprepared::Boundary(step, detail)) => return boundary_unavailable(step, detail),
+        Err(Unprepared::Unidentified(reason)) => {
+            return (Acceptance::None { reason }, None, absent(), None);
         }
-        Err(reason) => return (Acceptance::None { reason }, None, absent(), None),
     };
+    formed.exclusions = Some(excluded);
+    formed.candidate = Some(candidate.sha.clone());
     let declared = declared_authority_set();
     let policy = match policy_digest(target, base_commit, &declared) {
         Ok(p) => p,
         Err(reason) => return (Acceptance::None { reason }, None, absent(), None),
     };
+    formed.policy_digest = Some(policy.digest.clone());
 
     let program = match crate::judge::program(target) {
         Ok(program) => program,
@@ -533,12 +653,14 @@ pub fn judge_with_diagnostic(
     }
 
     let paths = changed_paths(target, base_commit, &candidate.sha);
-    let report = obtain_delta_report(
-        target,
-        base_commit,
-        &candidate.sha,
-        &context.spec_spine_version,
-    );
+    let read = read_delta_report(target, base_commit, &candidate.sha);
+    formed.authority_paths = authority_paths(&paths, &declared, read.as_ref());
+    let report: Box<dyn DeltaReport> = match read {
+        Some(report) => Box::new(report),
+        None => Box::new(NoDeltaReport {
+            spec_spine_version: context.spec_spine_version.clone(),
+        }),
+    };
     let verdict = authority::evaluate(&paths, &declared, report.as_ref());
 
     let authority_change = if verdict.may_accept_on_own_suite {

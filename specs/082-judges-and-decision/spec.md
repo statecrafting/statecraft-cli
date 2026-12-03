@@ -832,6 +832,33 @@ left open, each taken the way that lands less.
   nothing in it, so a malformed policy refuses the verb that needed it and
   no other verb.
 
+**2026-12-03: implementation, the verbs that launch nothing.** Choices the
+text left open.
+
+- `review decide` on an acceptance that reads `failed` because the candidate
+  touched the authority set records the policy's `hold`, `authority-change`
+  (section 3.13). Every other acceptance that is not `accepted` is refused
+  `not-accepted`, and `review land` refuses that one too. Acceptance as built
+  does not accept a candidate that touches the authority set (spec 005
+  section 3.3), so section 3.7's last sentence has no route today: a person
+  decides such a change outside this product.
+- The refusals of `review decide` are tried in this order: a malformed
+  policy, `operator-required`, `delivered`, `operator-decided`,
+  `not-accepted`, `candidate-moved`.
+- `review show` reads no remote and recomputes nothing that needs the
+  confinement. It reads the acceptance as stale when the attempt's branch is
+  no longer at the recorded candidate, and then answers `accept` with no
+  decision in force; a workspace that changed without a commit is caught by
+  the deciding verbs, `candidate-moved`. A delivered pull request reads
+  `land` until `land record` appends its end, so `record` is not a word the
+  fold alone produces.
+- `accept` takes the repository lock to append its record, after judging. An
+  `accept` that cannot take it answers as any verb refused the lock does, and
+  appends nothing.
+- `review hold` exits 0 when it records. An empty operator or reason is
+  refused `operator-and-reason-required`, an unknown finding id
+  `unknown-finding`.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each

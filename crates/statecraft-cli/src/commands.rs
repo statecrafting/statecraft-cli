@@ -171,6 +171,14 @@ pub enum Verb {
     InputNote,
     /// `input command <path> <run-id> <controller> <lease> <key> <version> <author> <reason> <expires-in-seconds> <body...>`
     InputCommand,
+    /// `review show <path> <run-id>`
+    ReviewShow,
+    /// `review decide <path> <run-id>`
+    ReviewDecide,
+    /// `review land <path> <run-id> <operator> <reason...>`
+    ReviewLand,
+    /// `review hold <path> <run-id> <operator> <reason...> [--finding <id>]...`
+    ReviewHold,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -270,6 +278,10 @@ impl Verb {
             Verb::AdmissionDryRun => "admission dry-run",
             Verb::InputNote => "input note",
             Verb::InputCommand => "input command",
+            Verb::ReviewShow => "review show",
+            Verb::ReviewDecide => "review decide",
+            Verb::ReviewLand => "review land",
+            Verb::ReviewHold => "review hold",
             Verb::Help => "--help",
         }
     }
@@ -380,6 +392,11 @@ impl Verb {
             // Spec 053: operator input, recorded in the run crate and placed
             // by the home crate, reached through 053's edge on this crate.
             Verb::InputNote | Verb::InputCommand => "053-operator-input-record",
+            // Spec 082: the local review of an accepted candidate. The rule
+            // is the review crate's and the records are the run crate's.
+            Verb::ReviewShow | Verb::ReviewDecide | Verb::ReviewLand | Verb::ReviewHold => {
+                "082-judges-and-decision"
+            }
             Verb::Help => "006-command-surface",
         }
     }
@@ -467,6 +484,10 @@ impl Verb {
             Verb::AdmissionDryRun,
             Verb::InputNote,
             Verb::InputCommand,
+            Verb::ReviewShow,
+            Verb::ReviewDecide,
+            Verb::ReviewLand,
+            Verb::ReviewHold,
         ]
     }
 
@@ -512,6 +533,10 @@ impl Verb {
             ("land", Some("status")) => Some((Verb::LandStatus, 2)),
             ("land", Some("restack")) => Some((Verb::LandRestack, 2)),
             ("review", Some("status")) => Some((Verb::ReviewStatus, 2)),
+            ("review", Some("show")) => Some((Verb::ReviewShow, 2)),
+            ("review", Some("decide")) => Some((Verb::ReviewDecide, 2)),
+            ("review", Some("land")) => Some((Verb::ReviewLand, 2)),
+            ("review", Some("hold")) => Some((Verb::ReviewHold, 2)),
             ("admission", Some("dry-run")) => Some((Verb::AdmissionDryRun, 2)),
             ("input", Some("note")) => Some((Verb::InputNote, 2)),
             ("input", Some("command")) => Some((Verb::InputCommand, 2)),
