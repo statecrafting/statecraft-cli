@@ -152,12 +152,12 @@
       }
     ],
     "sectionDigests": {
-      "082-judges-the-decision-and-delivery": "fc129233c55c58af54bcc97fe6bbd14b5f8ba0e47ed7e8a84837c5992bb2197d",
+      "082-judges-the-decision-and-delivery": "5f694b5f2d5be39163299f2cd62986b99ca248ff2eaa6f1b45786970992455ac",
       "1-purpose": "fe6eb40f3852025e6e0351de1c602a28c14356d7ed69db66e87ea2b531e6ee6b",
       "2-territory": "2144b378144a9d016aee1601d00ab549828dec83aac03760c3046f1315c2c465",
       "3-1-the-verbs": "f4fe8c89f6fef7933987a45846ade158fd5f478be278003809f00d17124e25db",
       "3-10-what-links-the-run-to-the-merge": "42b5e952ee0cba07193d7bb3edf9b6582c07b49c5211861ce784011b8f8dba87",
-      "3-11-exit-codes-and-the-account": "5126f9d07fa12718a3873aaae895a7c642641213b4fef4a90433fe7860a9ccf3",
+      "3-11-exit-codes-and-the-account": "0aab186e89696106fcc1af533ebfa67013eef042767252f177f4ab4e1fe5d503",
       "3-12-the-amended-specs": "cf35be108090f762456b5b88ce8e7ffa65c75e58879f358c9a591ef9cf1df644",
       "3-13-observable-negative-cases": "7beba166e11a0cafc1a0b690a51d9e3a0f7d08b413a47f6640a27192a5593598",
       "3-14-how-this-is-built": "a75438395a041afa8efaaad9c650e08ec2b7c1e03514959b8d40d1a8d715a289",
@@ -169,7 +169,7 @@
       "3-7-the-policy": "79c23366513a685f2c24be58a256c14553afafd0f11243b4c5d64aaf6e075c9a",
       "3-8-rework": "75658e3dd37e3848a76bf76e64898680eca14b0b968074e22c4279b042e246c5",
       "3-9-delivery": "0c038d7580c3ba098ce6d450513c9f8b7ab67f7d54a04370064fbadfe1a0ddfd",
-      "3-behavior": "227cc09fd880ec09a36341499f3896437e8b26ab6843432dfe88e17df3c5dbd8",
+      "3-behavior": "09af532d9829def3169ed2cdf92a6cea5cd2feecdd135636cbc97ca6c1c4d833",
       "4-out-of-scope": "4e9e1c126a17a0622a9fcce7f3f6d5ea5cf3e0062fe179d51765db4181726f7e",
       "5-resolved-decisions": "9f05e544925ed8248a37538c6ae22107df362a4e3122b317f6db6dabbf6f3a60",
       "verification": "33c91f6b2551b11405bedb3f4696a17e236795cf9e4fd5f4c5e1db55bc9a35bc"
@@ -202,6 +202,6 @@
     "summary": "Amends specs 002, 003, 004, 005, 006, 063 and 080. The local loop stops at `accept`: nothing reads an accepted candidate a second time, nothing decides what happens to it, and no verb turns it into a pull request. This spec adds the three missing stages. `review run` starts judge sessions that can read the candidate and write nothing, each returning a structured verdict for one named check, bound to the candidate and to the acceptance it was read under. A decision of `land` or `hold` is recorded with who made it: an operator, or the project's committed policy, which lands only on an accepted candidate that every required judge passed. A held candidate is reworked as a new attempt that carries the findings, up to a bound. `land open` commits exactly the accepted candidate, pushes it and opens the pull request; CI, the AI review and the merge queue stay the outer gate, and nothing here merges.\n",
     "title": "An accepted candidate is read by independent judges, decided land or hold on the record, and a landed one is delivered as a pull request"
   },
-  "shardHash": "62122f65a3ca3c47eae65eabffc8b0193e576383192e6c51b7b44aadee993606",
+  "shardHash": "1d97a1ade4c0e2e59c530a029bbb8f5095bf0b06c16e56b0f31d8a19332ff2ec",
   "specVersion": "1.11.0"
 }

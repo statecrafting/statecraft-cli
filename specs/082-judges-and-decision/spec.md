@@ -585,7 +585,8 @@ from that commit back to the run from its message.
 | `review run` | every slot run or already held `no-findings` | any slot `findings` or `no-verdict` | section 3.3's refusals, `capability-undeclared`, `judge-attempts-exhausted` |
 | `review show` | the decision in force is `land` | any other state | the run is unknown |
 | `review decide` | recorded `land` | recorded `hold` | `operator-required`, `operator-decided`, `not-accepted`, `candidate-moved`, `delivered`, a malformed policy |
-| `review land`, `review hold` | recorded | | `not-accepted`, `candidate-moved`, `delivered`, an empty operator or reason, an unknown finding id |
+| `review land` | recorded | | `not-accepted`, `candidate-moved`, `delivered`, an empty operator or reason |
+| `review hold` | recorded | | `delivered`, an unknown attempt, an empty operator or reason, an unknown finding id |
 | `run --rework` | as `run` | as `run` | section 3.8's refusals |
 | `land open` | opened, or `already-delivered` | | section 3.9's refusals |
 | `land record` | `merged`, recorded now or before | `open` (nothing appended), `closed` | `not-delivered` |
