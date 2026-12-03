@@ -1,0 +1,18 @@
+# Spec: specs/082-judges-and-decision/spec.md
+#
+# Check definitions, the verdict reader, the policy evaluation and the
+# decision. A library that launches nothing: `statecraft-run` and
+# `statecraft-home` launch, and call it.
+[package]
+name = "statecraft-review"
+description = "Review checks, judge verdicts, the decision policy and the decision"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

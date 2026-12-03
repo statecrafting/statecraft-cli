@@ -1,0 +1,9 @@
+{
+  "package": {
+    "kind": "rust-lib",
+    "name": "statecraft-review",
+    "path": "crates/statecraft-review"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "e9d0a55868d63a97faaa8e922137270bd18402241cc3d2523d791ed55c1f783a"
+}
