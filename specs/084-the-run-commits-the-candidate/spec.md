@@ -34,9 +34,9 @@ extends:
   # The `no-candidate` reason beside the other reasons acceptance was not
   # attempted.
   - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-acceptance/" }, nature: additive }
-  # The build at an attempt's conclusion, candidate identification in
-  # `accept`, the prompt's fixed sentence, and `run show`.
-  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The build at an attempt's conclusion and `run show`; and, changing what
+  # exists, candidate identification in `accept` and the prompt.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: corrective }
 depends_on:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
