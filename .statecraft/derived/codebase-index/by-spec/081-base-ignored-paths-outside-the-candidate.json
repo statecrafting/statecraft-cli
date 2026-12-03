@@ -66,8 +66,8 @@
       }
     ],
     "specId": "081-base-ignored-paths-outside-the-candidate",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "4aedafe799cb0318fec317c4a81b30e01b44bc1584a282c15fcc2e17aa7ad57c"
+  "shardHash": "9a6c4fb4c70740911c5e9a73f12e94f46a10bb1ec5bf2a316e196394da24819f"
 }

@@ -1,7 +1,7 @@
 ---
 id: "081-base-ignored-paths-outside-the-candidate"
 title: "A path the base ignores is outside the candidate: it is not read, not bounded and not judged, and the answer counts it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >
@@ -277,6 +277,15 @@ Past its own limit the measurement says it is incomplete.
 is the compatibility surface of spec 005 section 3.14, shared with another
 product. The figures describe the workspace at one moment, not the commit
 the receipt binds.
+
+**2026-12-03: ratification.** Ratified by the owner's delegation of
+2026-12-03, under which the delegate's approval of the review-exception on
+the ratifying change stands as the owner's act. The points the drafting
+change raised are settled as drafted: ignored paths stay in place while the
+suite runs, and whether the suite should run without them is a separate
+decision; the target's `info/exclude` is not a rule; exclusion is evidenced
+by count, bytes and completeness in `accept`'s answer and not in the
+receipt.
 
 ## Verification
 
