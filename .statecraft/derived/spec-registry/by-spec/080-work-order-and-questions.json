@@ -45,7 +45,7 @@
       }
     ],
     "id": "080-work-order-and-questions",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-work-order",
@@ -100,7 +100,7 @@
       }
     ],
     "sectionDigests": {
-      "080-the-work-order-and-the-question-a-run-asks": "bf6555c1e39654ab4e7f349f139b088402576728560cd4578359297169c95a97",
+      "080-the-work-order-and-the-question-a-run-asks": "9336ae545c406efd40dbb670562740b76863b234800678135be5f95f9d9cdd2f",
       "1-purpose": "2ccdac7805bf0e65c3fc911d156456344ff41c157adf2d4695f91137148fa3b6",
       "2-territory": "20e63846a0a18c7d2a47938d0486c6857bc1021615ebeb491e68c48d1602c9e0",
       "3-1-the-work-order": "31d276811cc6459074e870e4f4d4c91bc5427ad2a36fbbe0e1b3a7ad4aba9f8b",
@@ -114,7 +114,7 @@
       "3-9-the-amended-specs": "b0a7ff061b1a2fae60964e33df8d7c5d0c8db085906eb69a08fb4930f85ef67d",
       "3-behavior": "ae68e8bab97b7ac3dca462e71d56d59661747c3741126dacf238d5813dc1c7bf",
       "4-out-of-scope": "ea6dde51ee4f8546b0651c8fc22613686f09a9fcc899bc9d6d55ee475cc526aa",
-      "5-resolved-decisions": "110b0461637e9da5dd5824d4854c0b42f9f992ac9a52b3f126374ff59bfe8f64",
+      "5-resolved-decisions": "54fe3982da52e39dcbf8eb57d34a774e4fdb27e69a6961b1458a009b3f6bb91a",
       "verification": "ce5683125357bca6c544bf2191b9ab0ff5670ccf4a38a47f6c334fbb84154762"
     },
     "sectionHeadings": [
@@ -140,6 +140,6 @@
     "summary": "Amends specs 002, 003, 004 and 053. Today `run` decides everything about an attempt except the spec: one adapter, one fixed deadline, no stated authority, and nothing that says what review will look at. And the only answers a session gets to a call beyond its authority are a refusal that fails the attempt or silence. This spec has `run` write a work order into the intent before any effect: the adapter, the authority mode, the budget and the review list. A governed call the work order does not cover is held by the admission gate as a question; an operator allows that one call or denies it, with a reason, and the answer is durable in the run record before the session learns of it. A question nobody answers ends the attempt interrupted. Nothing is ever answered on a human's behalf.\n",
     "title": "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
   },
-  "shardHash": "5b90b5ea20be482faa48a631f9ed7adbbf499f3a2df1344e9270d9036a6207e3",
+  "shardHash": "2ae11bbd11adab96702e9b4b246e673539442996b649e08eb3b294506e2cbda1",
   "specVersion": "1.11.0"
 }

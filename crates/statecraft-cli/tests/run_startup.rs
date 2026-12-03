@@ -2906,3 +2906,244 @@ fn operator_input_abort_command_is_recorded_then_cancels_the_attempt_with_the_in
     assert_eq!(input.submission.body, "abort");
     assert_eq!(input.submission.author, "bob");
 }
+
+// ---------------------------------------------------------------------------
+// Spec 080 section 3.1: the work order `run` records in the intent.
+// ---------------------------------------------------------------------------
+
+/// The run record, re-opened from disk.
+fn chain(f: &Fixture) -> statecraft_run::record::Chain {
+    statecraft_run::record::Chain::open(&f.home(), &f.project())
+        .unwrap()
+        .0
+}
+
+/// The intent of attempt `n` of the fixture's run, and its position.
+fn attempt_intent(f: &Fixture, n: u32) -> Option<(usize, statecraft_run::Entry)> {
+    chain(f).positioned_entries().into_iter().find(|(_, e)| {
+        e.kind == statecraft_run::Kind::Intent
+            && e.subject == statecraft_run::session::INTENT_SUBJECT
+            && e.run_id == RUN
+            && e.attempt == n
+    })
+}
+
+fn run_with(f: &Fixture, flags: &[&str]) -> Output {
+    let root = f.root();
+    let mut args = vec!["run", root.as_str(), RUN];
+    args.extend_from_slice(flags);
+    args.push("--json");
+    f.cli(&args)
+}
+
+/// What an answer carries beside its header, whichever exit it took.
+fn answered(out: &Output) -> serde_json::Value {
+    json_naming::payload(&json(out)).clone()
+}
+
+fn ratified_adapter() -> String {
+    statecraft_adapter_claude_code::environment::declaration().name
+}
+
+#[test]
+fn work_order_is_recorded_in_the_intent_with_its_defaults_before_any_effect() {
+    let f = Fixture::new();
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+
+    let (position, intent) = attempt_intent(&f, 1).expect("attempt 1 has an intent");
+    let order = &intent.detail["workOrder"];
+    assert_eq!(order["adapter"], ratified_adapter());
+    assert_eq!(order["mode"], "worktree");
+    assert_eq!(order["budgetSeconds"], 900);
+    assert_eq!(order["questionExpirySeconds"], 1800);
+    assert_eq!(order["review"], serde_json::json!(["acceptance"]));
+    assert_eq!(order["operator"], "not-recorded");
+    assert!(!order["host"].as_str().unwrap().is_empty(), "{order}");
+    let recorded: statecraft_run::work_order::WorkOrder =
+        serde_json::from_value(order.clone()).unwrap();
+    assert_eq!(
+        recorded.digest,
+        statecraft_run::work_order::digest_of(&recorded)
+    );
+    // Beside the contract, in the same record.
+    assert!(intent.detail.get("contract").is_some());
+    // Nothing of attempt 1 precedes the record that holds the order.
+    assert!(
+        chain(&f)
+            .positioned_entries()
+            .iter()
+            .all(|(p, e)| !(e.run_id == RUN && e.attempt == 1) || *p >= position)
+    );
+    // No later record carries an order.
+    for (p, entry) in chain(&f).positioned_entries() {
+        if p != position {
+            assert!(entry.detail.get("workOrder").is_none(), "{entry:?}");
+        }
+    }
+
+    // The outcome states the budget, the time used and the time waited.
+    let outcome = chain(&f)
+        .entries()
+        .into_iter()
+        .find(|e| {
+            e.kind == statecraft_run::Kind::Outcome
+                && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+                && e.attempt == 1
+        })
+        .unwrap();
+    assert_eq!(outcome.detail["budget"]["seconds"], 900);
+    assert_eq!(outcome.detail["budget"]["waitingSeconds"], 0);
+    assert!(outcome.detail["budget"]["usedSeconds"].is_u64());
+
+    // `run show` reads the order back from the record.
+    let shown = f.cli(&["run", "show", &f.root(), RUN, "--json"]);
+    assert_eq!(code(&shown), 0, "{}", text(&shown));
+    let orders = &answered(&shown)["workOrders"];
+    assert_eq!(orders[0]["attempt"], 1);
+    assert_eq!(&orders[0]["workOrder"], order);
+    let plain = f.cli(&["run", "show", &f.root(), RUN]);
+    assert!(
+        text(&plain).contains("attempt 1 work order adapter"),
+        "{}",
+        text(&plain)
+    );
+}
+
+#[test]
+fn work_order_flags_are_recorded_as_given() {
+    let f = Fixture::new();
+    let adapter = ratified_adapter();
+    let out = run_with(
+        &f,
+        &[
+            "--adapter",
+            &adapter,
+            "--mode",
+            "worktree",
+            "--budget",
+            "2m",
+            "--question-expiry",
+            "90",
+            "--check",
+            "acceptance",
+            "--operator",
+            "ada",
+        ],
+    );
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let (_, intent) = attempt_intent(&f, 1).unwrap();
+    let order = &intent.detail["workOrder"];
+    assert_eq!(order["adapter"], adapter);
+    assert_eq!(order["budgetSeconds"], 120);
+    assert_eq!(order["questionExpirySeconds"], 90);
+    assert_eq!(order["review"], serde_json::json!(["acceptance"]));
+    assert_eq!(order["operator"], "ada");
+}
+
+/// Section 3.7: the budget replaces the fixed deadline. A session that never
+/// ends is stopped when a budget of one second is spent, and is `interrupted`.
+#[test]
+fn work_order_budget_is_the_deadline_and_a_spent_budget_interrupts() {
+    let f = Fixture::new();
+    f.mode("block");
+    let began = std::time::Instant::now();
+    let out = run_with(&f, &["--budget", "1s"]);
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(120),
+        "the default deadline of 900 seconds was not what stopped the session"
+    );
+    assert_eq!(answered(&out)["outcome"], "interrupted", "{}", text(&out));
+    let outcome = chain(&f)
+        .entries()
+        .into_iter()
+        .find(|e| {
+            e.kind == statecraft_run::Kind::Outcome
+                && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+        })
+        .unwrap();
+    assert_eq!(outcome.detail["outcome"], "interrupted");
+    assert_eq!(outcome.detail["budget"]["seconds"], 1);
+}
+
+#[test]
+fn work_order_refuses_a_choice_outside_its_rules_and_records_nothing() {
+    let f = Fixture::new();
+    let before = chain_bytes(&f);
+    let cases: [(&[&str], &str); 6] = [
+        (&["--adapter", "codex"], "adapter"),
+        (&["--budget", "0"], "budgetSeconds"),
+        (&["--budget", "86401"], "budgetSeconds"),
+        (&["--question-expiry", "25h"], "questionExpirySeconds"),
+        (&["--check", "independent-judge"], "review"),
+        (&["--operator", " "], "operator"),
+    ];
+    for (flags, member) in cases {
+        let out = run_with(&f, flags);
+        assert_eq!(code(&out), 2, "{flags:?}: {}", text(&out));
+        let v = answered(&out);
+        assert_eq!(v["outcome"], "refused", "{flags:?}");
+        assert_eq!(v["reason"], "work-order-refused", "{flags:?}");
+        assert_eq!(v["member"], member, "{flags:?}");
+    }
+    // A value that is not a mode or a duration is usage, as an unknown flag is.
+    for flags in [
+        &["--mode", "plan"][..],
+        &["--budget", "soon"],
+        &["--question-expiry", "1d"],
+        &["--operator"],
+    ] {
+        assert_eq!(code(&run_with(&f, flags)), 3, "{flags:?}");
+    }
+    assert_eq!(chain_bytes(&f), before, "a refusal appended to the record");
+    assert!(attempt_intent(&f, 1).is_none());
+    assert_eq!(f.launches(), 0);
+}
+
+/// Section 3.2: `ask` needs the adapter's list of writing and executing
+/// tools, which no ratified adapter declares, so the mode is refused at
+/// dispatch under spec 047's reason and nothing is recorded or launched.
+#[test]
+fn work_order_mode_ask_is_refused_while_no_adapter_declares_its_tools() {
+    let f = Fixture::new();
+    let before = chain_bytes(&f);
+    let out = run_with(&f, &["--mode", "ask"]);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    let v = answered(&out);
+    assert_eq!(v["outcome"], "refused");
+    assert_eq!(v["reason"], "capability-undeclared");
+    assert_eq!(v["member"], "mode");
+    // The detail is one sentence, with no run of spaces a broken line
+    // continuation would leave in it.
+    let detail = v["detail"].as_str().unwrap();
+    assert!(detail.contains("so the mode `ask` cannot say"), "{detail}");
+    assert_eq!(chain_bytes(&f), before);
+    assert_eq!(f.launches(), 0);
+}
+
+/// Section 3.1: a retry is a new attempt under the run's order. It copies
+/// the order into its own intent, and a different budget is a new run.
+#[test]
+fn work_order_retry_copies_the_runs_order_and_refuses_another_budget() {
+    let f = Fixture::new();
+    let first = run_with(&f, &["--budget", "300", "--operator", "ada"]);
+    assert_eq!(code(&first), 0, "{}", text(&first));
+    let (_, one) = attempt_intent(&f, 1).unwrap();
+
+    let before = chain_bytes(&f);
+    let other = run_with(&f, &["--budget", "301"]);
+    assert_eq!(code(&other), 2, "{}", text(&other));
+    let v = answered(&other);
+    assert_eq!(v["reason"], "work-order-refused");
+    assert_eq!(v["member"], "budgetSeconds");
+    assert_eq!(chain_bytes(&f), before);
+    assert!(attempt_intent(&f, 2).is_none());
+
+    // No choice given: the second attempt's intent holds the run's order.
+    let retry = f.run();
+    assert!(code(&retry) <= 1, "{}", text(&retry));
+    let (_, two) = attempt_intent(&f, 2).expect("the retry is attempt 2");
+    assert_eq!(two.detail["workOrder"], one.detail["workOrder"]);
+    assert_eq!(two.detail["workOrder"]["budgetSeconds"], 300);
+    assert_eq!(two.detail["workOrder"]["operator"], "ada");
+}

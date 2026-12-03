@@ -777,6 +777,11 @@ fn slice_verb(
                         Ok(t) => t,
                         Err(e) => return fail(&e, format),
                     };
+                    // Spec 080 section 3.1: each attempt's work order.
+                    let work_orders = match slice::AttemptWorkOrderView::of_run(&chain, &run) {
+                        Ok(orders) => orders,
+                        Err(e) => return fail(&e, format),
+                    };
                     emit(
                         &slice::run_show_with_admissions(
                             statecraft_acceptance::suite::fold(run_id, &chain.entries()),
@@ -786,6 +791,7 @@ fn slice_verb(
                             slice::WireEvidenceView::of_run(&chain, run_id),
                             statecraft_cli::context::of_run(&chain, &run),
                             statecraft_cli::documentation::of_run(&chain, &run),
+                            work_orders,
                         ),
                         format,
                     )
@@ -1191,8 +1197,9 @@ fn controller_pid() -> Option<u32> {
     None
 }
 
-/// `run <path> <spec-id> [--witness | --require-witness]`, through spec
-/// 040's callable operation, which performs the admission and launches the
+/// `run <path> <spec-id> [--witness | --require-witness] [--context <file>]`
+/// and the six work-order flags of spec 080 section 3.1, through spec 040's
+/// callable operation, which performs the admission and launches the
 /// attempt. Spec 013 section 7, 2026-10-17: `--witness` requests capture and
 /// `--require-witness` also requires it.
 fn run_verb(
@@ -1203,44 +1210,64 @@ fn run_verb(
     format: Format,
 ) -> i32 {
     use statecraft_adapter::witness::posture::Requirement;
-    use statecraft_cli::application::{Context, run_witnessed};
+    use statecraft_cli::application::{Context, RUN_USAGE, WorkOrderChoices, run_ordered};
+    use statecraft_run::work_order::{Mode, parse_duration};
     let mut spec_id = None;
     let mut witness = Requirement::DEFAULT;
     let mut context = None;
+    let mut choices = WorkOrderChoices::default();
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
-        match arg.as_str() {
+        // A flag that takes a value, and the value it was given.
+        let mut value = |flag: &str| {
+            args.next()
+                .cloned()
+                .ok_or_else(|| format!("{RUN_USAGE}; {flag} needs a value"))
+        };
+        let parsed: Result<(), String> = match arg.as_str() {
             // Spec 019: the task file naming the context packets to bind.
-            "--context" => match args.next() {
-                Some(file) => context = Some(absolute(file)),
-                None => {
-                    return usage(
-                        format,
-                        "usage: run <path> <spec-id> [--witness | --require-witness] [--context <file>]"
-                            .to_string(),
-                    );
-                }
-            },
-            "--witness" => witness.requested = true,
+            "--context" => value("--context").map(|file| context = Some(absolute(&file))),
+            "--witness" => {
+                witness.requested = true;
+                Ok(())
+            }
             "--require-witness" => {
                 witness.requested = true;
                 witness.required = true;
+                Ok(())
             }
-            flag if flag.starts_with("--") => {
-                return usage(
-                    format,
-                    format!(
-                        "usage: run <path> <spec-id> [--witness | --require-witness]; unknown {flag}"
-                    ),
-                );
+            // Spec 080 section 3.1: the work order's six choices. A value
+            // that cannot be read is usage; one the order's rules refuse is
+            // refused by the operation, under the lock.
+            "--adapter" => value("--adapter").map(|name| choices.adapter = Some(name)),
+            "--mode" => value("--mode").and_then(|word| {
+                Mode::parse(&word)
+                    .map(|mode| choices.mode = Some(mode))
+                    .ok_or_else(|| {
+                        format!("{RUN_USAGE}; --mode is `worktree` or `ask`, not `{word}`")
+                    })
+            }),
+            "--budget" => value("--budget").and_then(|text| {
+                parse_duration(&text)
+                    .map(|seconds| choices.budget_seconds = Some(seconds))
+                    .map_err(|why| format!("{RUN_USAGE}; --budget: {why}"))
+            }),
+            "--question-expiry" => value("--question-expiry").and_then(|text| {
+                parse_duration(&text)
+                    .map(|seconds| choices.question_expiry_seconds = Some(seconds))
+                    .map_err(|why| format!("{RUN_USAGE}; --question-expiry: {why}"))
+            }),
+            "--check" => value("--check").map(|name| choices.checks.push(name)),
+            "--operator" => value("--operator").map(|name| choices.operator = Some(name)),
+            flag if flag.starts_with("--") => Err(format!("{RUN_USAGE}; unknown {flag}")),
+            operand if spec_id.is_none() => {
+                spec_id = Some(operand);
+                Ok(())
             }
-            operand if spec_id.is_none() => spec_id = Some(operand),
-            _ => {
-                return usage(
-                    format,
-                    "usage: run <path> <spec-id> [--witness | --require-witness]".to_string(),
-                );
-            }
+            _ => Err(RUN_USAGE.to_string()),
+        };
+        if let Err(detail) = parsed {
+            return usage(format, detail);
         }
     }
     let clock = statecraft_cli::application::process_clock();
@@ -1249,7 +1276,7 @@ fn run_verb(
         registry,
         clock: clock.as_ref(),
     };
-    match run_witnessed(&ctx, path, spec_id, witness, context.as_deref()) {
+    match run_ordered(&ctx, path, spec_id, witness, context.as_deref(), &choices) {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
     }

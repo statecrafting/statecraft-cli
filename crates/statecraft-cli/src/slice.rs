@@ -894,6 +894,43 @@ pub struct RunShowView {
     /// (spec 020 section 3.9), folded from the record alone; `not-recorded`
     /// for a historical attempt.
     pub documentation: Vec<crate::documentation::AttemptDocumentationView>,
+    /// Each attempt's work order (spec 080 section 3.1), as its intent
+    /// records it; `null` for an attempt whose intent predates that section
+    /// or is not a unit of work: not recorded.
+    pub work_orders: Vec<AttemptWorkOrderView>,
+}
+
+/// One attempt's work order, as `run show` renders it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttemptWorkOrderView {
+    /// The attempt.
+    pub attempt: u32,
+    /// The order its intent records, or `null`: not recorded.
+    pub work_order: Option<statecraft_run::work_order::WorkOrder>,
+}
+
+impl AttemptWorkOrderView {
+    /// Each attempt of `run` beside the order its intent records. An order
+    /// that does not read is an error, never an absent one.
+    ///
+    /// # Errors
+    ///
+    /// Which attempt's order does not read, and why.
+    pub fn of_run(chain: &statecraft_run::record::Chain, run: &Run) -> Result<Vec<Self>, String> {
+        let orders = statecraft_run::work_order::recorded(chain, &run.id)?;
+        Ok(run
+            .attempts
+            .iter()
+            .map(|a| AttemptWorkOrderView {
+                attempt: a.number,
+                work_order: orders
+                    .iter()
+                    .find(|(n, _)| *n == a.number)
+                    .map(|(_, order)| order.clone()),
+            })
+            .collect())
+    }
 }
 
 /// A run's wire evidence, as `run show` renders it (spec 014 section 3.7).
@@ -1249,6 +1286,7 @@ pub struct AttemptAdmissionView {
 
 /// `run show <path> <run>`, with admissions (spec 003 section 3.1.4 rule 5)
 /// and every reconciliation (spec 006 section 3.11.6).
+#[allow(clippy::too_many_arguments)]
 pub fn run_show_with_admissions(
     account: ReviewableOutcome,
     run: &Run,
@@ -1257,6 +1295,7 @@ pub fn run_show_with_admissions(
     wire_evidence: WireEvidenceView,
     context_manifest: Vec<crate::context::AttemptContextView>,
     documentation: Vec<crate::documentation::AttemptDocumentationView>,
+    work_orders: Vec<AttemptWorkOrderView>,
 ) -> Answer<RunShowView> {
     let mut summary = account.render();
     let admissions: Vec<AttemptAdmissionView> = run
@@ -1297,6 +1336,16 @@ pub fn run_show_with_admissions(
     summary.push_str(&wire_evidence.describe());
     summary.push_str(&crate::context::describe(&context_manifest));
     summary.push_str(&crate::documentation::describe(&documentation));
+    for w in &work_orders {
+        summary.push_str(&format!(
+            "attempt {} work order {}\n",
+            w.attempt,
+            w.work_order
+                .as_ref()
+                .map(statecraft_run::work_order::WorkOrder::describe)
+                .unwrap_or_else(|| "not recorded".to_string())
+        ));
+    }
     Answer::new(
         RunShowView {
             account,
@@ -1307,6 +1356,7 @@ pub fn run_show_with_admissions(
             wire_evidence,
             context_manifest,
             documentation,
+            work_orders,
         },
         Exit::Ok,
         summary,
@@ -1350,6 +1400,14 @@ pub struct AcceptView {
     /// Boundary preparation refusal, separate from the acceptance verdict.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boundary: Option<crate::accept::BoundaryDiagnostic>,
+    /// Spec 081 section 3.5: what candidate identification left unread as
+    /// ignored at the base. Present whenever the workspace was read to its
+    /// end, with zeros when nothing was excluded.
+    #[serde(
+        rename = "candidateExclusions",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub candidate_exclusions: Option<crate::accept::CandidateExclusions>,
     /// Spec 019 section 3.9: the attempt's context manifest, every check's
     /// result and eligibility under its recorded policy; `not-recorded` for
     /// an attempt that bound no context packet.
@@ -1489,6 +1547,7 @@ pub fn accept_answer_with_boundary(
             acceptance,
             contract,
             boundary,
+            candidate_exclusions: None,
             context_manifest: crate::context::Judgment::NotRecorded,
             documentation: statecraft_acceptance::documentation::Inputs::NotRecorded,
             documentation_acceptance: crate::documentation::AcceptanceView::NotRecorded,

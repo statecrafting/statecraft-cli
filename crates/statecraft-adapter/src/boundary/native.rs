@@ -626,109 +626,204 @@ fn no_inherited_descriptors() -> bool {
     }
 }
 
-pub(super) fn snapshot(root: &File) -> io::Result<BTreeMap<std::path::PathBuf, (u32, Vec<u8>)>> {
+/// Call `each` with every entry name of a held directory but `.` and `..`,
+/// until it answers `false`.
+fn entry_names(root: &File, each: &mut dyn FnMut(Vec<u8>) -> io::Result<bool>) -> io::Result<()> {
+    // SAFETY: openat creates a fresh directory description for fdopendir.
+    let fd = unsafe {
+        libc::openat(
+            root.as_raw_fd(),
+            c".".as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fd is owned; fdopendir assumes ownership on success.
+    let directory = unsafe { libc::fdopendir(fd) };
+    if directory.is_null() {
+        unsafe {
+            libc::close(fd);
+        }
+        return Err(io::Error::last_os_error());
+    }
+    struct Directory(*mut libc::DIR);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            unsafe {
+                libc::closedir(self.0);
+            }
+        }
+    }
+    let directory = Directory(directory);
+    loop {
+        // SAFETY: directory remains live. Copy the name before readdir again.
+        #[cfg(target_os = "macos")]
+        unsafe {
+            *libc::__error() = 0;
+        }
+        #[cfg(target_os = "linux")]
+        unsafe {
+            *libc::__errno_location() = 0;
+        }
+        let entry = unsafe { libc::readdir(directory.0) };
+        if entry.is_null() {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() != Some(0) {
+                return Err(error);
+            }
+            return Ok(());
+        }
+        let name = unsafe { std::ffi::CStr::from_ptr((*entry).d_name.as_ptr()) }
+            .to_bytes()
+            .to_vec();
+        if name == b"." || name == b".." {
+            continue;
+        }
+        if !each(name)? {
+            return Ok(());
+        }
+    }
+}
+
+/// `lstat` one entry of a held directory. Links are never followed.
+fn entry_stat(root: &File, name: &std::ffi::CStr) -> io::Result<libc::stat> {
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: root is live and stat is correctly sized.
+    if unsafe {
+        libc::fstatat(
+            root.as_raw_fd(),
+            name.as_ptr(),
+            &mut stat,
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    } < 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(stat)
+}
+
+/// Open a child directory of a held directory without following a link.
+fn entry_directory(root: &File, name: &std::ffi::CStr) -> io::Result<File> {
+    // SAFETY: root is live; the descriptor is owned on success.
+    let fd = unsafe {
+        libc::openat(
+            root.as_raw_fd(),
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+/// Spec 081 section 3.5: count one excluded entry, and what lies beneath it
+/// when it is a directory, without opening a file. Nothing here refuses:
+/// past a limit, or at an entry that cannot be measured, the figures are
+/// marked incomplete.
+fn measure(
+    root: &File,
+    name: &std::ffi::CStr,
+    stat: &libc::stat,
+    depth: usize,
+    tally: &mut super::Excluded,
+) {
+    let kind = stat.st_mode & libc::S_IFMT;
+    if kind != libc::S_IFDIR {
+        if tally.entries >= super::EXCLUDED_ENTRY_LIMIT {
+            tally.complete = false;
+            return;
+        }
+        tally.entries += 1;
+        if kind == libc::S_IFREG {
+            tally.bytes = tally.bytes.saturating_add(stat.st_size.max(0) as u64);
+        }
+        return;
+    }
+    if depth > super::DEPTH_BOUND {
+        tally.complete = false;
+        return;
+    }
+    let Ok(directory) = entry_directory(root, name) else {
+        tally.complete = false;
+        return;
+    };
+    let walked = entry_names(&directory, &mut |child| {
+        if tally.entries >= super::EXCLUDED_ENTRY_LIMIT {
+            tally.complete = false;
+            return Ok(false);
+        }
+        match CString::new(child)
+            .ok()
+            .and_then(|child| Some((entry_stat(&directory, &child).ok()?, child)))
+        {
+            Some((stat, child)) => measure(&directory, &child, &stat, depth + 1, tally),
+            None => tally.complete = false,
+        }
+        Ok(true)
+    });
+    if walked.is_err() {
+        tally.complete = false;
+    }
+}
+
+/// Read the entries of a held directory tree as inert bytes and link text.
+///
+/// Spec 081: `exclude` is asked about every entry, by its path relative to
+/// the root and whether it is a directory, before anything of it is opened.
+/// An excluded entry is measured and never read; it counts toward no bound
+/// and its kind refuses nothing. Every other entry is read under the bounds
+/// of section 3.6, and an error names the bound it met.
+pub(super) fn snapshot(
+    root: &File,
+    exclude: &mut dyn FnMut(&Path, bool) -> io::Result<bool>,
+) -> io::Result<(super::Snapshot, super::Excluded)> {
     use std::os::unix::ffi::OsStringExt;
     use std::os::unix::fs::MetadataExt;
-    fn walk(
-        root: &File,
-        prefix: &Path,
-        out: &mut BTreeMap<std::path::PathBuf, (u32, Vec<u8>)>,
-        total: &mut usize,
-        entries: &mut usize,
-    ) -> io::Result<()> {
-        // SAFETY: openat creates a fresh directory description for fdopendir.
-        let fd = unsafe {
-            libc::openat(
-                root.as_raw_fd(),
-                c".".as_ptr(),
-                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
-            )
-        };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: fd is owned; fdopendir assumes ownership on success.
-        let directory = unsafe { libc::fdopendir(fd) };
-        if directory.is_null() {
-            unsafe {
-                libc::close(fd);
-            }
-            return Err(io::Error::last_os_error());
-        }
-        struct Directory(*mut libc::DIR);
-        impl Drop for Directory {
-            fn drop(&mut self) {
-                unsafe {
-                    libc::closedir(self.0);
-                }
-            }
-        }
-        let directory = Directory(directory);
-        loop {
-            // SAFETY: directory remains live. Copy the name before readdir again.
-            #[cfg(target_os = "macos")]
-            unsafe {
-                *libc::__error() = 0;
-            }
-            #[cfg(target_os = "linux")]
-            unsafe {
-                *libc::__errno_location() = 0;
-            }
-            let entry = unsafe { libc::readdir(directory.0) };
-            if entry.is_null() {
-                let error = io::Error::last_os_error();
-                if error.raw_os_error() != Some(0) {
-                    return Err(error);
-                }
-                break;
-            }
-            let name = unsafe { std::ffi::CStr::from_ptr((*entry).d_name.as_ptr()) }
-                .to_bytes()
-                .to_vec();
-            if name == b"."
-                || name == b".."
-                || (prefix.as_os_str().is_empty() && name.eq_ignore_ascii_case(b".git"))
-            {
-                continue;
-            }
-            if prefix.components().count() >= 128 {
-                return Err(io::Error::other("workspace exceeds depth bound"));
+    struct Walk<'a> {
+        exclude: &'a mut dyn FnMut(&Path, bool) -> io::Result<bool>,
+        out: super::Snapshot,
+        total: usize,
+        entries: usize,
+        excluded: super::Excluded,
+    }
+    fn walk(root: &File, prefix: &Path, state: &mut Walk<'_>) -> io::Result<()> {
+        let depth = prefix.components().count();
+        entry_names(root, &mut |name| {
+            if prefix.as_os_str().is_empty() && name.eq_ignore_ascii_case(b".git") {
+                return Ok(true);
             }
             let path = prefix.join(std::ffi::OsString::from_vec(name.clone()));
             let c_name = CString::new(name).map_err(io::Error::other)?;
-            let mut stat: libc::stat = unsafe { std::mem::zeroed() };
-            // SAFETY: root is live and stat is correctly sized. Links are never followed.
-            if unsafe {
-                libc::fstatat(
-                    root.as_raw_fd(),
-                    c_name.as_ptr(),
-                    &mut stat,
-                    libc::AT_SYMLINK_NOFOLLOW,
-                )
-            } < 0
-            {
-                return Err(io::Error::last_os_error());
-            }
-            *entries += 1;
-            if *entries > 100_000 {
-                return Err(io::Error::other("workspace has too many entries"));
-            }
+            let stat = entry_stat(root, &c_name)?;
             let kind = stat.st_mode & libc::S_IFMT;
+            if (state.exclude)(&path, kind == libc::S_IFDIR)? {
+                measure(root, &c_name, &stat, depth + 1, &mut state.excluded);
+                return Ok(true);
+            }
+            if depth >= super::DEPTH_BOUND {
+                return Err(io::Error::other(format!(
+                    "workspace exceeds the depth bound of {} levels at {}",
+                    super::DEPTH_BOUND,
+                    path.display()
+                )));
+            }
+            state.entries += 1;
+            if state.entries > super::ENTRY_BOUND {
+                return Err(io::Error::other(format!(
+                    "workspace exceeds the entry bound of {} entries",
+                    super::ENTRY_BOUND
+                )));
+            }
             if kind == libc::S_IFDIR {
-                let fd = unsafe {
-                    libc::openat(
-                        root.as_raw_fd(),
-                        c_name.as_ptr(),
-                        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-                    )
-                };
-                if fd < 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                let child = unsafe { File::from_raw_fd(fd) };
-                walk(&child, &path, out, total, entries)?;
+                let child = entry_directory(root, &c_name)?;
+                walk(&child, &path, state)?;
             } else if kind == libc::S_IFLNK {
-                let mut text = vec![0; 4097];
+                let mut text = vec![0; super::LINK_TEXT_BOUND + 1];
                 let length = unsafe {
                     libc::readlinkat(
                         root.as_raw_fd(),
@@ -741,10 +836,14 @@ pub(super) fn snapshot(root: &File) -> io::Result<BTreeMap<std::path::PathBuf, (
                     return Err(io::Error::last_os_error());
                 }
                 if length as usize >= text.len() {
-                    return Err(io::Error::other("link text exceeds bound"));
+                    return Err(io::Error::other(format!(
+                        "link text exceeds the bound of {} bytes at {}",
+                        super::LINK_TEXT_BOUND,
+                        path.display()
+                    )));
                 }
                 text.truncate(length as usize);
-                out.insert(path, (0o120000, text));
+                state.out.insert(path, (0o120000, text));
             } else if kind == libc::S_IFREG {
                 let fd = unsafe {
                     libc::openat(
@@ -758,8 +857,17 @@ pub(super) fn snapshot(root: &File) -> io::Result<BTreeMap<std::path::PathBuf, (
                 }
                 let file = unsafe { File::from_raw_fd(fd) };
                 let metadata = file.metadata()?;
-                if !metadata.is_file() || metadata.len() > 64 * 1024 * 1024 {
-                    return Err(io::Error::other("not a bounded ordinary file"));
+                if !metadata.is_file() {
+                    return Err(io::Error::other("not an ordinary file"));
+                }
+                let over_file = || {
+                    io::Error::other(format!(
+                        "workspace exceeds the file byte bound of 64 MiB at {}",
+                        path.display()
+                    ))
+                };
+                if metadata.len() > super::FILE_BYTE_BOUND as u64 {
+                    return Err(over_file());
                 }
                 let mode = if metadata.mode() & 0o111 != 0 {
                     0o100755
@@ -767,21 +875,38 @@ pub(super) fn snapshot(root: &File) -> io::Result<BTreeMap<std::path::PathBuf, (
                     0o100644
                 };
                 let mut bytes = Vec::new();
-                file.take(64 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-                *total += bytes.len();
-                if bytes.len() > 64 * 1024 * 1024 || *total > 1024 * 1024 * 1024 {
-                    return Err(io::Error::other("workspace exceeds byte bound"));
+                file.take(super::FILE_BYTE_BOUND as u64 + 1)
+                    .read_to_end(&mut bytes)?;
+                if bytes.len() > super::FILE_BYTE_BOUND {
+                    return Err(over_file());
                 }
-                out.insert(path, (mode, bytes));
+                state.total += bytes.len();
+                if state.total > super::TOTAL_BYTE_BOUND {
+                    return Err(io::Error::other(format!(
+                        "workspace exceeds the total byte bound of 1 GiB at {}",
+                        path.display()
+                    )));
+                }
+                state.out.insert(path, (mode, bytes));
             } else {
                 return Err(io::Error::other("workspace contains a nonregular entry"));
             }
-        }
-        Ok(())
+            Ok(true)
+        })
     }
-    let mut entries = BTreeMap::new();
-    walk(root, Path::new(""), &mut entries, &mut 0, &mut 0)?;
-    Ok(entries)
+    let mut state = Walk {
+        exclude,
+        out: BTreeMap::new(),
+        total: 0,
+        entries: 0,
+        excluded: super::Excluded {
+            entries: 0,
+            bytes: 0,
+            complete: true,
+        },
+    };
+    walk(root, Path::new(""), &mut state)?;
+    Ok((state.out, state.excluded))
 }
 
 #[cfg(all(test, target_os = "macos"))]

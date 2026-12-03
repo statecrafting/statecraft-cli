@@ -269,6 +269,7 @@ fn run_show(f: &Fixture) -> (Value, String) {
         slice::WireEvidenceView::of_run(&chain, RUN),
         statecraft_cli::context::of_run(&chain, &run),
         statecraft_cli::documentation::of_run(&chain, &run),
+        slice::AttemptWorkOrderView::of_run(&chain, &run).unwrap(),
     );
     (serde_json::to_value(&answer.value).unwrap(), answer.summary)
 }

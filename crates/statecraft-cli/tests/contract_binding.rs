@@ -439,3 +439,188 @@ fn cleanliness_reads_ignore_rules_from_the_trusted_base_and_never_from_the_works
     assert!(!text.contains("ignored.log"), "{answer}");
     assert!(json_naming::payload(&answer).get("receipt").is_none());
 }
+
+/// A fixture for spec 081: a base that commits `rules` as its root
+/// `.gitignore`, with a suite that passes, and a run whose candidate is the
+/// base's commit. Returns the attempt's workspace.
+fn candidate_identity_fixture(f: &Fixture, rules: &str, tracked: &[(&str, &str)]) -> PathBuf {
+    let t = f.target.path();
+    std::fs::write(t.join("Makefile"), "all:\n\ttrue\n").unwrap();
+    std::fs::write(t.join(".gitignore"), rules).unwrap();
+    git(t, &["add", "Makefile", ".gitignore"]);
+    for (path, text) in tracked {
+        std::fs::create_dir_all(t.join(path).parent().unwrap()).unwrap();
+        std::fs::write(t.join(path), text).unwrap();
+        git(t, &["add", "--force", path]);
+    }
+    git(t, &["commit", "--quiet", "-m", "fixture policy"]);
+    assert_eq!(f.run().0, 0);
+    std::fs::write(
+        f.bin().join("suite-plan"),
+        serde_json::json!({
+            "exitCode":0, "ok":true, "report":{"commands":["true"], "skipped":[], "specId":"107-x"},
+            "schemaVersion":"0.6.0", "verb":"verify"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    t.join(".statecraft/state/workspaces/107-x")
+}
+
+/// Spec 081 sections 3.3 and 3.5, and the defect it removes: a directory the
+/// base ignores holds more than the whole byte bound, a pipe and a link, and
+/// the candidate is identified, accepted, and the answer counts what was
+/// left out. The receipt says nothing of it.
+#[test]
+fn candidate_identity_a_base_ignored_directory_over_the_byte_bound_is_accepted_and_counted() {
+    let f = Fixture::new(EXPANSION);
+    let workspace = candidate_identity_fixture(&f, "target/\n*.log\n", &[]);
+    std::fs::create_dir_all(workspace.join("target/debug")).unwrap();
+    let big = 2 * 1024 * 1024 * 1024_u64;
+    std::fs::File::create(workspace.join("target/debug/big"))
+        .unwrap()
+        .set_len(big)
+        .unwrap();
+    std::fs::write(workspace.join("target/small"), "12345").unwrap();
+    assert!(
+        Command::new("mkfifo")
+            .arg(workspace.join("target/pipe"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    // An ignored link: one entry, and what it points to is not measured.
+    std::os::unix::fs::symlink(f.home.path(), workspace.join("followed.log")).unwrap();
+
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(payload["acceptance"], "accepted", "{answer}");
+    assert_eq!(
+        payload["candidateExclusions"],
+        serde_json::json!({"entries": 4, "bytes": big + 5, "complete": true}),
+        "{answer}"
+    );
+    assert!(
+        !payload["receipt"].to_string().contains("xclusions"),
+        "{answer}"
+    );
+    let text = String::from_utf8(f.cli(&["accept", &f.root(), "107-x"]).stdout).unwrap();
+    assert!(
+        text.contains(&format!(
+            "excluded as ignored at the base: 4 entries, {} byte(s), measurement complete",
+            big + 5
+        )),
+        "{text}"
+    );
+}
+
+/// Spec 081 section 3.2 and I-1: only the base's committed rules exclude. A
+/// rule the candidate added, the target's `info/exclude` and the operator's
+/// own exclude file ignore nothing, so each path they name is read and dirty.
+#[test]
+fn candidate_identity_only_the_bases_committed_rules_exclude() {
+    let f = Fixture::new(EXPANSION);
+    std::fs::create_dir_all(f.operator_home.path().join(".config/git")).unwrap();
+    std::fs::write(
+        f.operator_home.path().join(".config/git/ignore"),
+        "user-only.txt\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(f.target.path().join(".git/info")).unwrap();
+    std::fs::write(f.target.path().join(".git/info/exclude"), "info-only.txt\n").unwrap();
+    let workspace = candidate_identity_fixture(&f, "ignored.log\n", &[]);
+    std::fs::write(workspace.join("ignored.log"), "base-ignored").unwrap();
+    std::fs::write(workspace.join("user-only.txt"), "x").unwrap();
+    std::fs::write(workspace.join("info-only.txt"), "x").unwrap();
+    // The candidate edits the base's ignore file and adds a nested one.
+    std::fs::write(workspace.join(".gitignore"), "ignored.log\nsneak.txt\n").unwrap();
+    std::fs::write(workspace.join("sneak.txt"), "x").unwrap();
+    std::fs::create_dir_all(workspace.join("added")).unwrap();
+    std::fs::write(workspace.join("added/.gitignore"), "*\n").unwrap();
+    std::fs::write(workspace.join("added/hidden.txt"), "x").unwrap();
+
+    let (code, answer) = f.accept();
+    assert_eq!(code, 1, "{answer}");
+    let payload = json_naming::payload(&answer);
+    let dirty: Vec<&str> = payload["reason"]["dirty_paths"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"))
+        .iter()
+        .map(|path| path.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        dirty,
+        [
+            ".gitignore",
+            "added/.gitignore",
+            "added/hidden.txt",
+            "info-only.txt",
+            "sneak.txt",
+            "user-only.txt"
+        ],
+        "{answer}"
+    );
+    assert_eq!(
+        payload["candidateExclusions"],
+        serde_json::json!({"entries": 1, "bytes": 12, "complete": true}),
+        "{answer}"
+    );
+    assert!(payload.get("receipt").is_none(), "{answer}");
+}
+
+/// Spec 081 sections 3.1 and 3.4: tracked wins, so a tracked file under a
+/// directory the base ignores is compared and its untracked neighbor is
+/// excluded; and a link is never a directory to a rule, so a link named for
+/// a directory-only rule is in the candidate.
+#[test]
+fn candidate_identity_a_tracked_path_under_an_ignored_directory_is_read() {
+    let f = Fixture::new(EXPANSION);
+    let workspace = candidate_identity_fixture(
+        &f,
+        "kept/\nout/\n",
+        &[("kept/tracked.txt", "base"), ("kept/same.txt", "same")],
+    );
+    std::fs::write(workspace.join("kept/tracked.txt"), "changed").unwrap();
+    std::fs::write(workspace.join("kept/neighbor.txt"), "1234567").unwrap();
+    std::os::unix::fs::symlink("kept", workspace.join("out")).unwrap();
+
+    let (code, answer) = f.accept();
+    assert_eq!(code, 1, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(
+        payload["reason"]["dirty_paths"],
+        serde_json::json!(["kept/tracked.txt", "out"]),
+        "{answer}"
+    );
+    assert_eq!(
+        payload["candidateExclusions"],
+        serde_json::json!({"entries": 1, "bytes": 7, "complete": true}),
+        "{answer}"
+    );
+}
+
+/// Spec 081 section 3.6: the bounds on what is read are unchanged. A file
+/// over its bound that the base does not ignore is still no acceptance, the
+/// detail names the bound, and no exclusion figure is reported.
+#[test]
+fn candidate_identity_an_oversized_path_the_base_does_not_ignore_refuses_naming_the_bound() {
+    let f = Fixture::new(EXPANSION);
+    let workspace = candidate_identity_fixture(&f, "target/\n", &[]);
+    std::fs::File::create(workspace.join("stray.bin"))
+        .unwrap()
+        .set_len(64 * 1024 * 1024 + 1)
+        .unwrap();
+    let (code, answer) = f.accept();
+    assert_eq!(code, 2, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(payload["acceptance"], "none", "{answer}");
+    assert_eq!(
+        payload["reason"]["reason"], "candidate-unidentified",
+        "{answer}"
+    );
+    let detail = payload["reason"]["detail"].as_str().unwrap();
+    assert!(detail.contains("file byte bound of 64 MiB"), "{answer}");
+    assert!(detail.contains("stray.bin"), "{answer}");
+    assert!(payload.get("candidateExclusions").is_none(), "{answer}");
+}

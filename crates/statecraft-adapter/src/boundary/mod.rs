@@ -737,7 +737,48 @@ impl DataRoot {
     }
     /// Snapshot inert file bytes and link text through the held directory.
     /// No workspace metadata is interpreted as configuration.
-    pub fn snapshot(&self) -> io::Result<BTreeMap<PathBuf, (u32, Vec<u8>)>> {
-        native::snapshot(&self.0)
+    pub fn snapshot(&self) -> io::Result<Snapshot> {
+        native::snapshot(&self.0, &mut |_, _| Ok(false)).map(|(read, _)| read)
     }
+    /// [`DataRoot::snapshot`], leaving out what `exclude` names (spec 081).
+    ///
+    /// `exclude` is asked about each entry before anything of it is opened,
+    /// by its path relative to this handle and whether it is a directory. An
+    /// excluded entry is never read and counts toward no bound; an excluded
+    /// directory is not entered except to measure it. An error from
+    /// `exclude` ends the read: nothing is left out on a guess.
+    pub fn snapshot_excluding(
+        &self,
+        exclude: &mut dyn FnMut(&Path, bool) -> io::Result<bool>,
+    ) -> io::Result<(Snapshot, Excluded)> {
+        native::snapshot(&self.0, exclude)
+    }
+}
+
+/// What a snapshot read: each path's mode and its bytes or link text.
+pub type Snapshot = BTreeMap<PathBuf, (u32, Vec<u8>)>;
+
+/// Spec 081 section 3.6: the most one file read may hold.
+pub const FILE_BYTE_BOUND: usize = 64 * 1024 * 1024;
+/// Spec 081 section 3.6: the most all files read may hold together.
+pub const TOTAL_BYTE_BOUND: usize = 1024 * 1024 * 1024;
+/// Spec 081 section 3.6: the most entries read.
+pub const ENTRY_BOUND: usize = 100_000;
+/// Spec 081 sections 3.5 and 3.6: the deepest level read or measured.
+pub const DEPTH_BOUND: usize = 128;
+/// Spec 081 section 3.6: the most link text read.
+pub const LINK_TEXT_BOUND: usize = 4096;
+/// Spec 081 section 3.5: where the measurement of what was left out stops.
+pub const EXCLUDED_ENTRY_LIMIT: u64 = 1_000_000;
+
+/// Spec 081 section 3.5: what a snapshot left unread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Excluded {
+    /// Excluded entries that are not directories.
+    pub entries: u64,
+    /// The sizes of the excluded regular files, as `lstat` reports them.
+    pub bytes: u64,
+    /// `false` when the measurement stopped early; the figures are then
+    /// lower bounds.
+    pub complete: bool,
 }

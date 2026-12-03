@@ -2,7 +2,7 @@
 id: "080-work-order-and-questions"
 title: "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-02"
 summary: >
   Amends specs 002, 003, 004 and 053. Today `run` decides everything about an
@@ -348,6 +348,29 @@ in the drafting change are settled as drafted: `ask` is a mode of one run
 and not a project default; a command that needs an ask path fails instead
 of asking; the budget defaults to 900 seconds and the question expiry to
 1800; the review list is a member of the work order.
+
+**2026-12-03: implementation, the work order.** The first of three changes
+builds section 3.1, the budget as the deadline (3.7) and the review list
+(3.8); the question, the answer and the ask paths follow, and until they do
+`--mode ask` is refused at dispatch as `capability-undeclared`, since no
+adapter yet declares its writing and executing tools (3.2). Choices the text
+left open: *The digest* covers the six members of 3.1's table as canonical
+JSON; the host is recorded beside it and is not digested, so the same order
+dispatched from another host has the same digest. *A duration* is a whole
+number of seconds, or one with `s`, `m` or `h`; zero is refused, as a value
+past the maximum is. *`--check`* adds to `["acceptance"]`, which every run
+owes, and never replaces it. *A retry* that states another adapter, mode,
+budget, question expiry or operator is refused naming the member; stating
+the recorded value again changes nothing. *The run's order* is the one its
+first recorded intent holds; a run begun before this spec has none and its
+next attempt writes a fresh one. *The host* is the name the operating
+system reports: the kernel's own record where it is a file, else `hostname`,
+else `uname -n`, at fixed system paths; `not-recorded` when none answers. *A refusal* of
+the order is exit 2 with the reason `work-order-refused` and the member
+named, decided under the repository lock before anything is appended; a
+value that is not a mode or a duration at all is usage. *The record* states
+the budget under `budget` in the attempt's outcome, with the seconds used
+and the seconds waited, the latter zero until a question exists.
 
 ## Verification
 

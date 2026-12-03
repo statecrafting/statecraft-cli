@@ -294,6 +294,7 @@ fn accept_registered(
         attempt: format!("{run_id}/{}", attempt.number),
         spec_id: run_id.to_string(),
     };
+    let mut exclusions = None;
     let (acceptance, _suite, _freshness, boundary) = crate::accept::judge_with_diagnostic(
         root,
         home,
@@ -303,8 +304,18 @@ fn accept_registered(
         // impossible when the base moved: a moved base is `interrupted`.
         true,
         &context,
+        &mut exclusions,
     );
+    // Spec 081 section 3.5: absent when the boundary could not be
+    // established, whatever was read before it failed.
+    if boundary.is_some() {
+        exclusions = None;
+    }
     let mut answer = slice::accept_answer_with_boundary(acceptance, Some(contract), boundary);
+    if let Some(excluded) = &exclusions {
+        answer.summary.push_str(&excluded.describe());
+    }
+    answer.value.candidate_exclusions = exclusions;
     answer.value.context_manifest = judgment;
     answer.value.documentation = documentation;
     answer.value.documentation_acceptance = documentation_acceptance;
@@ -624,7 +635,15 @@ fn observed_launch_state(
 /// as the verb orders it. An unregistered or unarmed target refuses before
 /// any workspace, appended attempt or provider.
 pub fn run(ctx: &Context<'_>, path: &Path, spec_id: Option<&str>) -> Result<Response, Usage> {
-    run_from(ctx, path, spec_id, None, Requirement::DEFAULT, None)
+    run_from(
+        ctx,
+        path,
+        spec_id,
+        None,
+        Requirement::DEFAULT,
+        None,
+        &WorkOrderChoices::default(),
+    )
 }
 
 /// [`run`], with witness capture requested or required (spec 013 section 7,
@@ -637,7 +656,38 @@ pub fn run_witnessed(
     witness: Requirement,
     context: Option<&Path>,
 ) -> Result<Response, Usage> {
-    run_from(ctx, path, spec_id, None, witness, context)
+    run_ordered(
+        ctx,
+        path,
+        spec_id,
+        witness,
+        context,
+        &WorkOrderChoices::default(),
+    )
+}
+
+/// `run`'s usage line.
+pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-witness] \
+     [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
+     [--question-expiry <duration>] [--check <name>]... [--operator <name>]";
+
+/// What `run` was told about its work order (spec 080 section 3.1).
+pub use statecraft_run::work_order::Choices as WorkOrderChoices;
+
+/// [`run_witnessed`], with the work-order choices `run` was given (spec 080
+/// section 3.1): `--adapter`, `--mode`, `--budget`, `--question-expiry`,
+/// `--check` and `--operator`. The order is resolved under the repository
+/// lock and written into the intent; a choice its rules refuse is refused
+/// before anything is appended.
+pub fn run_ordered(
+    ctx: &Context<'_>,
+    path: &Path,
+    spec_id: Option<&str>,
+    witness: Requirement,
+    context: Option<&Path>,
+    choices: &WorkOrderChoices,
+) -> Result<Response, Usage> {
+    run_from(ctx, path, spec_id, None, witness, context, choices)
 }
 
 /// Where an admitted spec 027 proposal enters the run path: the commit its
@@ -667,6 +717,7 @@ pub fn run_admitted_proposal(
         Some(origin),
         Requirement::DEFAULT,
         None,
+        &WorkOrderChoices::default(),
     ) {
         Ok(answer) => answer,
         Err(Usage(detail)) => failed(&detail),
@@ -680,6 +731,7 @@ fn run_from(
     origin: Option<&Origin<'_>>,
     witness: Requirement,
     context: Option<&Path>,
+    choices: &WorkOrderChoices,
 ) -> Result<Response, Usage> {
     let root = match registered(ctx.registry, path) {
         Ok(root) => root,
@@ -696,12 +748,13 @@ fn run_from(
         }
         Err(e) => return Ok(failed(&e.to_string())),
     };
-    run_held(ctx, &root, spec_id, held, origin, witness, context)
+    run_held(ctx, &root, spec_id, held, origin, witness, context, choices)
 }
 
 /// [`run_from`] once registration, arming and the repository lock are
 /// decided: the report, the policy and the journal read under that lock, and
 /// the attempt. Spec 048 section 3.5 enters here, holding the lock already.
+#[allow(clippy::too_many_arguments)]
 fn run_held(
     ctx: &Context<'_>,
     root: &Path,
@@ -710,6 +763,7 @@ fn run_held(
     origin: Option<&Origin<'_>>,
     witness: Requirement,
     context: Option<&Path>,
+    choices: &WorkOrderChoices,
 ) -> Result<Response, Usage> {
     let report = match crate::judge::report_source(root).and_then(|cli| {
         use statecraft_run::report::ReportSource;
@@ -728,12 +782,10 @@ fn run_held(
     };
     let work = statecraft_run::work::select(&report, &policy, &overrides, disagreement);
     let Some(spec_id) = spec_id else {
-        return Err(Usage(
-            "usage: run <path> <spec-id> [--witness | --require-witness]".to_string(),
-        ));
+        return Err(Usage(RUN_USAGE.to_string()));
     };
     Ok(run_admitted(
-        ctx, root, spec_id, work, &report, held, origin, witness, context,
+        ctx, root, spec_id, work, &report, held, origin, witness, context, choices,
     ))
 }
 
@@ -749,6 +801,7 @@ fn run_admitted(
     origin: Option<&Origin<'_>>,
     witness: Requirement,
     context: Option<&Path>,
+    choices: &WorkOrderChoices,
 ) -> Response {
     // A unit of work the policy did not admit is never run, and the reason is
     // the answer (spec 003 section 3.1.1).
@@ -778,6 +831,7 @@ fn run_admitted(
     let mut plan = crate::attempt::AttemptPlan::work_order(spec_id, admission, planned, held);
     plan.witness = witness;
     plan.context = context.map(Path::to_path_buf);
+    plan.choices = Some(choices.clone());
     if let Some(origin) = origin {
         plan.base = origin.commit.to_string();
         plan.proposal = Some(origin.proposal.to_string());
@@ -1078,6 +1132,9 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
                 None,
                 Requirement::DEFAULT,
                 None,
+                // Spec 080 section 3.1: a retry is a new attempt under the
+                // run's work order, which it copies.
+                &WorkOrderChoices::default(),
             ) {
                 Ok(answer) => answer,
                 Err(Usage(detail)) => failed(&detail),

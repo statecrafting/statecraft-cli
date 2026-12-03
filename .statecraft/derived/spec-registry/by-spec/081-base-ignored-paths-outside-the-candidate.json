@@ -39,7 +39,7 @@
       }
     ],
     "id": "081-base-ignored-paths-outside-the-candidate",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-is-in-the-candidate",
@@ -95,7 +95,7 @@
       }
     ],
     "sectionDigests": {
-      "081-a-path-the-base-ignores-is-outside-the-candidate": "e541550c9a3c8c9a61b818a4f6ab4878a3e0e45d498dea90b09e4e0c54eae889",
+      "081-a-path-the-base-ignores-is-outside-the-candidate": "cf870d92ed96ea9b8ce1d5f03ebf5e14f9cd66a45b31bc9a60191912c02afb65",
       "1-purpose": "ce55a0701a917b1a11268bd8677ff329f1c8e31d44b52001c080bba2d901521f",
       "2-territory": "56ee8260f1429cd07aa17274aebd1b3915303cf6f16b5bef0e26c8ddf5e1fb79",
       "3-1-what-is-in-the-candidate": "c8fda71036e100f4cf2cb994d882404c83fd95f0bbbb4c8562e3d988b39eee09",
@@ -106,8 +106,8 @@
       "3-6-the-bounds": "a7a0083e661799a54b501c4a1c933e807cb911321a4237a5bc812ef6130ae157",
       "3-behavior": "a380c9eb787b20b7495311e508367f02f7004d4e72db32729a097785cf274d63",
       "4-out-of-scope": "ef2cc4a4867ceb87f6a3e7a206d321b8492b111844b2c96f59504a0932a2c8da",
-      "5-resolved-decisions": "154df079353d5276016066b6993555d3fcc37dbf95188391e897bb5936cb7259",
-      "verification": "8abcc2542672eb245802726d30ca16f91ae1b953a7946af78af70211d0feeec1"
+      "5-resolved-decisions": "f98fed4d46762f6372a1ea915c33e2c7c484dd2bcd229e19f9c67250d2410245",
+      "verification": "68807848719181e88b1863f98cb714743d1d6c2a0669c24161640017295a2be5"
     },
     "sectionHeadings": [
       "081: A path the base ignores is outside the candidate",
@@ -129,6 +129,6 @@
     "summary": "Amends spec 005 section 3.19 rule 2 and spec 004 section 3.18 rule 4. To judge cleanliness, `accept` reads every file in the attempt's workspace under a byte bound, and only afterwards asks which of the extra paths the base ignores. A session that ran `cargo test` leaves gigabytes of build output there, so on 2026-12-02 the first live `accept` ended with no acceptance and the detail \"workspace exceeds byte bound\". This spec decides what is in the candidate before anything is read: a path the candidate's commit tracks, and an untracked path the base's committed ignore rules do not ignore. Everything else is excluded: never opened, outside every bound, and counted in the answer so that the exclusion is evidence. A candidate cannot widen the exclusion, because no rule is read from it.\n",
     "title": "A path the base ignores is outside the candidate: it is not read, not bounded and not judged, and the answer counts it"
   },
-  "shardHash": "69b2ed98abfbe1946bc0dc67cb70fd2e6b861155c523bfaad9c4cf2471c5fdf3",
+  "shardHash": "63b7b608752a34f69d9549c01d9d3ef23d552ba7c46bcee1982150419265daeb",
   "specVersion": "1.11.0"
 }

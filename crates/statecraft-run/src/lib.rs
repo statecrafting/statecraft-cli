@@ -54,6 +54,10 @@
 //!   to the run record before delivery, its states, the cockpit's control
 //!   grants, and the supervisor's desk that delivers and expires notes. Added
 //!   by spec 053's additive edge.
+//! - [`work_order`] is spec 080's work order: the adapter, the authority mode,
+//!   the budget, the question expiry and the review list a run is dispatched
+//!   under, written into the intent, and the rule that a retry copies it.
+//!   Added by spec 080's additive edge.
 //!
 //! # What it does not do
 //!
@@ -84,6 +88,7 @@ pub mod session;
 pub mod tamper;
 pub mod wire;
 pub mod work;
+pub mod work_order;
 pub mod workspace;
 
 pub use attempt::{Attempt, Outcome, Run};

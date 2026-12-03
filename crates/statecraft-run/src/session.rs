@@ -253,6 +253,7 @@ pub fn begin_admitted(
             context_manifest: None,
             context_policy: None,
             documentation_task: None,
+            work_order: None,
         },
     )
 }
@@ -285,6 +286,10 @@ pub struct IntentDetail<'a> {
     /// `documentationTask`, with the manifest it names, before any effect;
     /// an intent without it renders `not-recorded`.
     pub documentation_task: Option<&'a crate::documentation::DocumentationTask>,
+    /// The spec 080 work order the attempt is dispatched under. Written under
+    /// `workOrder`, beside the contract and under the same rule; an intent
+    /// without it predates spec 080 or is not a unit of work.
+    pub work_order: Option<&'a crate::work_order::WorkOrder>,
 }
 
 /// [`begin_admitted`], with every part of the intent's detail named.
@@ -323,6 +328,7 @@ pub fn begin_checked(
         context_manifest,
         context_policy,
         documentation_task,
+        work_order,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
     // opened under the lock, every time, before anything is appended. A halted
@@ -440,6 +446,12 @@ pub fn begin_checked(
                 });
                 if let Some(contract) = contract {
                     detail["contract"] = serde_json::to_value(contract)
+                        .unwrap_or_else(|e| serde_json::json!({ "unserializable": e.to_string() }));
+                }
+                // Spec 080 section 3.1: the work order, once, with the intent,
+                // before any effect.
+                if let Some(order) = work_order {
+                    detail[crate::work_order::INTENT_KEY] = serde_json::to_value(order)
                         .unwrap_or_else(|e| serde_json::json!({ "unserializable": e.to_string() }));
                 }
                 if let Some(admission) = admission {
