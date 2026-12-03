@@ -112,19 +112,19 @@
       }
     ],
     "sectionDigests": {
-      "087-rework-after-a-failed-delivered-pull-request": "42b8e98e7000b60cfadf7164e73d6d13294b6c762a39ad22d5f0ed31a38cc320",
+      "087-rework-after-a-failed-delivered-pull-request": "961651da6ba4c0e918be2fa5895e42e972497dfd02f23ae6c1a4548bb45f36f8",
       "1-purpose": "f24e9b3b081ff1506793e67d2358548a27a4b379bc7ef2027de50b33e9f267a4",
       "2-territory": "0e393b55bd1578d76cc002297d58ef60d76f851c9a45aa94043c2fba3790e036",
-      "3-1-the-policy": "8209ac6a163ebde775634e4ffbab572893d04f8ca23aafe81264ef2cac54f742",
+      "3-1-the-policy": "357a8e37226cb26d84f2a2916cfb564242192034624eb10a41ee713c3c1eaf5c",
       "3-2-the-outer-result": "e81bdf9d452a21973aa07edf5f5120b624099e424d53208d01888eb3384496ab",
       "3-3-the-hold": "82747dd7921714362b1a13b1b9b73f1a8accd3e0a7102249af1993a15d6b8a8d",
       "3-4-the-rework": "4741e4bbaeaa98e6aeb82bdf6ebe551b75dea1478bc1a58b64c6bf90cf7cea4a",
-      "3-5-redelivery": "15fd4015a211310194262ed555c57b9bb72f33dedcfeea68cc3e9059b9db2074",
+      "3-5-redelivery": "c14925a0d92e1b2532e7d59085a03d707bbb77b481f0b56353f5a415bc8fe856",
       "3-6-exit-codes": "b0ca41e5db86a0b03331fe3e08164f504843c5b19c16c707ef72846441fdde22",
       "3-7-the-amended-specs": "5e8e6e8801c64b9bb744b2eeb34d1d3f5959560d0b9b46daae878da4e58892aa",
       "3-8-the-loop-driver": "a0a1830f00fb54c2e531aa6522ed6fa3e1cfe07eec74d26312a8c670b45ae594",
-      "3-9-observable-negative-cases": "15938aa5817256f9baf9ffa44930941fbf41ac6f444371af2f01f86943dee318",
-      "3-behavior": "e681cb7f66c56cc59b70953d449c81cbe5fad7a55e37712724592f0cfc6c3767",
+      "3-9-observable-negative-cases": "b8878bbf96d97d95df57ae9be13f8a16bf80e1f0551076fdaf4cbfa4792636a1",
+      "3-behavior": "e35d8065114077022ab20e190c57e1b1f91c8ddc7ba677dc1056ecd42ec1db89",
       "4-out-of-scope": "ced81bec5e5706cd9a8f27dd985a7726463b0e75376653e8e13815ca3e8675e3",
       "5-resolved-decisions": "1e3eaba2ea53657c529638ea7c3f946def301a54ac6f05ed07d42cc4c91a6df5",
       "verification": "91d6315aca69d9d2e2e252ef366e1442992dfabb5239b3e2a728b91c863441c2"
@@ -152,6 +152,6 @@
     "summary": "Amends specs 002, 003, 006, 063 and 082. Spec 082 ends a candidate's local life at delivery: once `land open` has begun, every decision verb refuses, nothing local records what the hosted review or a required check said of the delivered head, and a rework could only be delivered as a second pull request. So a pull request the outer gate fails waits for a person. This spec adds the three missing parts. `land record` appends what the outer gate said of the delivered head. Under a committed policy, `review decide` holds a delivered candidate on that record and carries the hosted review's findings, and an operator may hold it under any policy. `land open` then delivers the reworked attempt as a new commit on the delivered branch, whose parent is the delivered head, so nothing is forced and the run keeps its one pull request. The attempt bound of spec 082 bounds all of it.\n",
     "title": "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
   },
-  "shardHash": "9663d67bc76bc345a63daff38ef047a70c4fa617e7cc120b5cd67bd16177afee",
+  "shardHash": "11c3a9f8af34e14b7df518b87916c87223a3150b6349195945e74e898910e780",
   "specVersion": "1.11.0"
 }

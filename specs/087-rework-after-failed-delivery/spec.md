@@ -134,8 +134,11 @@ one member:
 Any other value refuses the verb that read it, exit 2, naming the member.
 Only the committed project layer supplies it. It is read at the run's base
 revision and is a member of the authority set, as the rest of `review` is.
-`policy` here requires `decision.mode` of `policy` (spec 082 section 3.7); a
-declaration with one and not the other is malformed.
+`policy` here requires `decision.mode` of `policy` (spec 082 section 3.7). A
+declaration whose `redelivery.mode` is `policy` while `decision.mode` is
+`operator` or absent is a malformed policy: every verb that reads `review`
+refuses it, exit 2, with the reason spec 082 section 3.11 gives a malformed
+policy, naming `redelivery.mode`. Nothing is recorded.
 
 ### 3.2 The outer result
 
@@ -252,13 +255,14 @@ candidate's decision: the new head gets its own hosted review.
 `land open <path> <run-id>` on a run whose latest attempt is decided `land`
 and whose earlier attempt was delivered to a pull request that is still
 open is a **redelivery**. It checks what spec 082 section 3.9 checks, and
-then, in this order:
+then each of these in order. Each row states what must hold, and the word
+`land open` refuses with, exit 2, when it does not:
 
-| Condition | Refusal |
+| Must hold | Refused, when it does not hold |
 |---|---|
-| The run's pull request is open. | `pull-request-closed` |
-| The remote head of the run's delivered branch is the head the latest `delivery` record names. | `branch-moved`, naming both |
-| The deliveries recorded for the run number fewer than `rework.max_attempts`. | `rework-bound` |
+| The run's pull request is open. | `pull-request-closed`: it merged or was closed |
+| The remote head of the run's delivered branch is the head the latest `delivery` record names. | `branch-moved`: the heads differ, and both are named |
+| The deliveries recorded for the run number fewer than `rework.max_attempts`. | `rework-bound`: the run already has that many |
 
 Then, each effect bracketed in the record as spec 082's are:
 
@@ -353,6 +357,7 @@ section 3.3 that are not a hold. The driver gains no rule of its own.
 | `review decide` on a failed delivery with no `redelivery` member | Refused, exit 2, `operator-required`. |
 | `review decide` under `policy` when only a required check failed | Recorded `hold`, `delivery-failed`, nothing carried; `next` is `operator`; `run --rework` refuses `nothing-to-rework`. |
 | `review decide` under `policy` on a result of `unreviewed` | Refused, exit 2, `delivered`. |
+| `redelivery.mode` is `policy` and `decision.mode` is absent | `review decide` refuses, exit 2, a malformed policy naming `redelivery.mode`; nothing recorded. |
 | `review land` on a delivered candidate | Refused, exit 2, `delivered`. |
 | A finding's summary begins `Spec-Drift-Waiver:` | It reaches the rework prompt as data and never the pull-request body. |
 | `land open` for the reworked attempt | One commit on the delivered branch, parent the delivered head; the same pull request; body regenerated. |
