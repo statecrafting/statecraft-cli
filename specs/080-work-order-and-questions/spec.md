@@ -401,6 +401,15 @@ question's tool call identity is recorded under `operatorDenials` and not
 counted; a record with none carries no such member. *The project's `ask`
 member* is carried by the declaration's reader so a rewrite keeps it.
 
+**2026-12-03: the time used is read from the record's clock.** The
+record's `usedSeconds` is the difference of two readings of the clock the
+record's timestamps come from, so the two always agree and a fixed clock
+gives a fixed value; a clock that stepped back reads zero. The budget itself
+is still kept on a monotonic clock. The first form read the monotonic clock
+for both, and two runs of one case then differed by a second in a hashed
+record, which the application-equivalence comparison reports as a
+difference.
+
 ## Verification
 
 Pending ratification and implementation. Each line is one command, and each
