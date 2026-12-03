@@ -576,7 +576,7 @@ fn the_adapters_hold_no_admission_or_orchestration() {
         &rest[..rest.find("\n}\n").expect("the function ends") + 3]
     };
     for (adapter, operation) in [
-        ("run_verb", "run_witnessed(&ctx"),
+        ("run_verb", "run_ordered(&ctx"),
         ("trial_verb", "startup_trial(&ctx"),
         ("accept_verb", "accept(&ctx"),
         ("recover_verb", "override_recover("),
