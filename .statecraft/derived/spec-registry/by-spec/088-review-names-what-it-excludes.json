@@ -94,10 +94,10 @@
       "Verification"
     ],
     "specPath": "specs/088-review-names-what-it-excludes/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 002's setup profile and spec 041's review input. The managed AI review removes every path under the `review.exclude` prefixes from the diff and from the list of changed paths, and tells the model nothing about it. A change that adds a spec and its regenerated shards therefore reads as a spec with no shards, and the model reports them missing at a severity an answer in the pull request cannot clear. Revision 34 names the excluded changed paths in SUBJECT, tells the model they are part of the change, and makes the default exclusion the derived directory the target declares instead of one literal path.\n",
     "title": "Setup profile revision 34: the AI review is told which changed paths it is not shown"
   },
-  "shardHash": "3e08c7c2b239b28c2019b12d60d6e5604e24e09de43ab1a52b69200bec555f17",
+  "shardHash": "7d93865bf405efab219b7d58196713c9a15c3c7c02485a5b4a6555ad9b6015d8",
   "specVersion": "1.11.0"
 }

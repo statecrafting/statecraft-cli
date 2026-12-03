@@ -32,8 +32,8 @@
       }
     ],
     "specId": "088-review-names-what-it-excludes",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "3e08c7c2b239b28c2019b12d60d6e5604e24e09de43ab1a52b69200bec555f17"
+  "shardHash": "7d93865bf405efab219b7d58196713c9a15c3c7c02485a5b4a6555ad9b6015d8"
 }

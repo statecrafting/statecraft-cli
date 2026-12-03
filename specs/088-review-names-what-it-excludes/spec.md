@@ -1,7 +1,7 @@
 ---
 id: "088-review-names-what-it-excludes"
 title: "Setup profile revision 34: the AI review is told which changed paths it is not shown"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >
