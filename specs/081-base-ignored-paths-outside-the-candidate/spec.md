@@ -278,18 +278,15 @@ is the compatibility surface of spec 005 section 3.14, shared with another
 product. The figures describe the workspace at one moment, not the commit
 the receipt binds.
 
-**2026-12-03: ratification.** Ratified by the owner's delegation of
-2026-12-03, under which the delegate's approval of the review-exception on
-the ratifying change stands as the owner's act. The points the drafting
-change raised are settled as drafted: ignored paths stay in place while the
-suite runs, and whether the suite should run without them is a separate
-decision; the target's `info/exclude` is not a rule; exclusion is evidenced
-by count, bytes and completeness in `accept`'s answer and not in the
-receipt.
+**2026-12-03: the points the draft left to the owner.** Ignored paths stay
+in place while the suite runs, and whether the suite should run without them
+is a separate decision. The target's `info/exclude` is not a rule. Exclusion
+is evidenced by count, bytes and completeness in `accept`'s answer and not in
+the receipt.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command, and each
+Pending implementation. Each line is one command, and each
 names tests the implementing change adds.
 
 ```verify:cli
