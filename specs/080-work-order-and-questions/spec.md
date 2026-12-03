@@ -363,8 +363,9 @@ owes, and never replaces it. *A retry* that states another adapter, mode,
 budget, question expiry or operator is refused naming the member; stating
 the recorded value again changes nothing. *The run's order* is the one its
 first recorded intent holds; a run begun before this spec has none and its
-next attempt writes a fresh one. *The host* is what the operating system's
-`hostname` answers, `not-recorded` when it answers nothing. *A refusal* of
+next attempt writes a fresh one. *The host* is the name the operating
+system reports: the kernel's own record where it is a file, else `hostname`,
+else `uname -n`, at fixed system paths; `not-recorded` when none answers. *A refusal* of
 the order is exit 2 with the reason `work-order-refused` and the member
 named, decided under the repository lock before anything is appended; a
 value that is not a mode or a duration at all is usage. *The record* states

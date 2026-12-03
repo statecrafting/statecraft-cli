@@ -451,21 +451,42 @@ pub fn presence(layout: &Layout) -> Presence {
 }
 
 /// The host's name as the product home reports it (spec 080 section 3.1):
-/// what the operating system's `hostname` program answers, trimmed, or
-/// `not-recorded` when it answers nothing. The work order records it and
-/// chooses nothing by it.
+/// what the operating system says it is, trimmed, or [`HOST_NOT_RECORDED`]
+/// when nothing answers. The kernel's own record is read where the platform
+/// exposes one as a file; otherwise the first of `hostname` and `uname -n`
+/// that answers, each tried at the fixed system paths and never through the
+/// operator's `PATH`. The work order records it and chooses nothing by it.
 #[must_use]
 pub fn host_name() -> String {
-    ["/bin/hostname", "/usr/bin/hostname"]
-        .iter()
-        .find_map(|program| {
-            let out = std::process::Command::new(program)
-                .stdin(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .output()
-                .ok()?;
-            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            (out.status.success() && !name.is_empty()).then_some(name)
+    const KERNEL_RECORD: &str = "/proc/sys/kernel/hostname";
+    const PROGRAMS: [(&str, &[&str]); 6] = [
+        ("/bin/hostname", &[]),
+        ("/usr/bin/hostname", &[]),
+        ("/sbin/hostname", &[]),
+        ("/usr/sbin/hostname", &[]),
+        ("/usr/bin/uname", &["-n"]),
+        ("/bin/uname", &["-n"]),
+    ];
+    let named = |text: &str| {
+        let name = text.trim();
+        (!name.is_empty()).then(|| name.to_string())
+    };
+    std::fs::read_to_string(KERNEL_RECORD)
+        .ok()
+        .and_then(|text| named(&text))
+        .or_else(|| {
+            PROGRAMS.iter().find_map(|(program, args)| {
+                let out = std::process::Command::new(program)
+                    .args(*args)
+                    .stdin(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .output()
+                    .ok()?;
+                out.status
+                    .success()
+                    .then(|| named(&String::from_utf8_lossy(&out.stdout)))
+                    .flatten()
+            })
         })
         .unwrap_or_else(|| HOST_NOT_RECORDED.to_string())
 }
@@ -476,6 +497,16 @@ pub const HOST_NOT_RECORDED: &str = "not-recorded";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Spec 080 section 3.1: the host's name is one trimmed line, and the
+    // record says so when the host reports none.
+    #[test]
+    fn the_host_name_is_one_trimmed_line() {
+        let name = host_name();
+        assert!(!name.is_empty());
+        assert_eq!(name, name.trim());
+        assert!(!name.contains('\n'), "{name:?}");
+    }
 
     // Spec 064 section 3.1, amending spec 004 section 3.18 rule 2: every entry is
     // protected except the operator's worktrees and Finder's metadata, and an
