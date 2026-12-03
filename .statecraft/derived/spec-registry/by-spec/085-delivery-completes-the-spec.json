@@ -164,10 +164,10 @@
       "Verification"
     ],
     "specPath": "specs/085-delivery-completes-the-spec/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 082. In this corpus the change that implements a spec also flips it to `implementation: complete`. A candidate that does so changes the lifecycle policy, which spec 005 section 3.3 reads as an authority change: it is never accepted on its own suite, and spec 082's policy never lands it. So nothing the unattended loop builds can be accepted while it marks its own spec done, and nothing else marks it. This spec moves the mark from the candidate to delivery. A session is told not to edit a spec's front matter. `land open` adds one more commit to the delivered branch, which sets the run's spec to `complete` and regenerates the derived shards, only when the acceptance is `accepted` on the spec's whole suite, the decision is `land`, and the project's committed declaration says deliveries complete their spec. Without that declaration nothing changes: the pull request is delivered with the flag untouched and says a person completes it.\n",
     "title": "Delivery completes the spec: a candidate never changes a spec's lifecycle, and `land open` marks the spec complete only under a policy the owner committed"
   },
-  "shardHash": "96b1763cd7d798ca05632a196b552d0b283c492bce170f22fc0af2a53ff028d2",
+  "shardHash": "4713aad31c2976496d16bd8705b86e91c1a6a310efd54ac6c13d383de7127ecf",
   "specVersion": "1.11.0"
 }

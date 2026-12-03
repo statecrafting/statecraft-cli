@@ -1,7 +1,7 @@
 ---
 id: "085-delivery-completes-the-spec"
 title: "Delivery completes the spec: a candidate never changes a spec's lifecycle, and `land open` marks the spec complete only under a policy the owner committed"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >
