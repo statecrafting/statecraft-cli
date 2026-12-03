@@ -3113,6 +3113,10 @@ fn work_order_mode_ask_is_refused_while_no_adapter_declares_its_tools() {
     assert_eq!(v["outcome"], "refused");
     assert_eq!(v["reason"], "capability-undeclared");
     assert_eq!(v["member"], "mode");
+    // The detail is one sentence, with no run of spaces a broken line
+    // continuation would leave in it.
+    let detail = v["detail"].as_str().unwrap();
+    assert!(detail.contains("so the mode `ask` cannot say"), "{detail}");
     assert_eq!(chain_bytes(&f), before);
     assert_eq!(f.launches(), 0);
 }

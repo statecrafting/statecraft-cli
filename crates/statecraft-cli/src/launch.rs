@@ -63,7 +63,8 @@ pub fn work_order_refused(refusal: &statecraft_run::work_order::Refusal) -> Resp
 /// appended or launched.
 pub fn ask_mode_undeclared(adapter: &str) -> Response {
     let detail = format!(
-        "the adapter `{adapter}` does not declare which of its tools write or execute, so the          mode `ask` cannot say which calls are questions"
+        "the adapter `{adapter}` does not declare which of its tools write or execute, so the \
+         mode `ask` cannot say which calls are questions"
     );
     Answer::new(
         serde_json::json!({

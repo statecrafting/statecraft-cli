@@ -159,16 +159,23 @@ pub fn parse_duration(text: &str) -> Result<u64, String> {
 /// JSON with sorted keys. The host is not among them.
 #[must_use]
 pub fn digest_of(order: &WorkOrder) -> String {
-    // `serde_json` keeps an object's keys sorted, so this is canonical.
-    let members = serde_json::json!({
-        "adapter": order.adapter,
-        "budgetSeconds": order.budget_seconds,
-        "mode": order.mode,
-        "operator": order.operator,
-        "questionExpirySeconds": order.question_expiry_seconds,
-        "review": order.review,
-    });
-    digest_bytes(members.to_string().as_bytes())
+    // A sorted map of the six members, so the bytes digested do not depend
+    // on how `serde_json` happens to order an object's keys.
+    let members: std::collections::BTreeMap<&str, serde_json::Value> = [
+        ("adapter", serde_json::json!(order.adapter)),
+        ("budgetSeconds", serde_json::json!(order.budget_seconds)),
+        ("mode", serde_json::json!(order.mode)),
+        ("operator", serde_json::json!(order.operator)),
+        (
+            "questionExpirySeconds",
+            serde_json::json!(order.question_expiry_seconds),
+        ),
+        ("review", serde_json::json!(order.review)),
+    ]
+    .into_iter()
+    .collect();
+    let canonical = serde_json::to_vec(&members).unwrap_or_default();
+    digest_bytes(&canonical)
 }
 
 fn bounded(member: &'static str, seconds: u64, max: u64) -> Result<u64, Refusal> {
@@ -414,6 +421,15 @@ mod tests {
         for bad in ["", "m", "1.5h", "-3", "10 m", "1d", "99999999999999999999h"] {
             assert!(parse_duration(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_digest_is_over_the_six_members_in_sorted_key_order() {
+        let order = resolve(&Choices::default(), &["claude-code".to_string()], "h").unwrap();
+        let canonical = "{\"adapter\":\"claude-code\",\"budgetSeconds\":900,\"mode\":\"worktree\",\
+                         \"operator\":\"not-recorded\",\"questionExpirySeconds\":1800,\
+                         \"review\":[\"acceptance\"]}";
+        assert_eq!(order.digest, digest_bytes(canonical.as_bytes()));
     }
 
     #[test]
