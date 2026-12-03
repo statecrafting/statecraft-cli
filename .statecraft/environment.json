@@ -221,7 +221,9 @@
     }
   ],
   "project": {
-    "requirements": {},
+    "requirements": {
+      "harness": "0ce987c8c5606d208c83c91aedd5839fc18cf2318e02681974ebe32d2185e816"
+    },
     "overrides": {},
     "shared_approval_required": [],
     "enrollment": {
