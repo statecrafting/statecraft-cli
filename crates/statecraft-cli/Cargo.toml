@@ -32,6 +32,8 @@ path = "src/main.rs"
 statecraft-land = { path = "../statecraft-land" }
 # Spec 082: the policy evaluation and the decision behind the review verbs.
 statecraft-review = { path = "../statecraft-review" }
+# Spec 083: the driver behind `loop run`, and the loop records `loop show` reads.
+statecraft-loop = { path = "../statecraft-loop" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
 statecraft-acceptance = { path = "../statecraft-acceptance" }
