@@ -8,13 +8,14 @@
 //!   `land status`'s action) and the steps they select;
 //! - [`stop`]: the closed stop vocabulary and its exit codes;
 //! - [`record`]: the shape of the two loop records;
-//! - `driver`, which arrives with its tests in a later change: the sequencing,
-//!   over a world that performs a step.
+//! - [`driver`]: the sequencing, over a [`driver::World`] that performs a
+//!   step.
 //!
 //! The driver adds no judgement of its own (obligation R-1). Every decision
 //! is one an existing verb already makes; this crate only orders them.
 #![forbid(unsafe_code)]
 
+pub mod driver;
 pub mod record;
 pub mod stop;
 pub mod table;
