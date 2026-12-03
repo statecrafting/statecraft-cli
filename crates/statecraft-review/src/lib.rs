@@ -6,9 +6,19 @@
 //! appends no record: `statecraft-run` owns the records and their fold,
 //! `statecraft-home` owns the judge session, and both call what is here.
 //!
-//! The crate is established empty (spec 082 section 5, 2026-12-03). Its
-//! dependency lines and then its modules arrive in their own changes, because
-//! a dependency change is reviewed apart from the code that needs it (spec
-//! 044 section 3.3).
+//! - [`check`] names the checks a judge can be asked for and reads the ones a
+//!   project declares.
+//! - [`verdict`] reads a judge's final message into exactly one of three
+//!   verdicts, and derives what a judge's independence was.
+//! - [`policy`] reads the committed `project.review` block and evaluates the
+//!   fixed rule of section 3.7 over the records in force.
+//! - [`decision`] is the two-valued decision and who made it.
+//! - [`account`] is the one word `review show` answers as the next step.
 
 #![forbid(unsafe_code)]
+
+pub mod account;
+pub mod check;
+pub mod decision;
+pub mod policy;
+pub mod verdict;

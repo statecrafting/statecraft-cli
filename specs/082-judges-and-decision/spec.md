@@ -772,6 +772,31 @@ until it is complete, which was not stated when the spec was ratified; the
 implementation does not rely on it, and changes no other dependency line
 beside code.
 
+**2026-12-03: implementation, what the review crate reads.** Choices the text
+left open, each taken the way that lands less.
+
+- A required check is met only by `no-findings` verdicts (section 3.7, as
+  written). A `findings` verdict fills no slot, so a required check whose
+  only verdict is `findings` is unmet as `verdict-missing`, beside `findings`
+  when one of them is at or above `blocking`. A finding below `blocking` on a
+  required check therefore still holds a policy decision; `not-blocking` is
+  reached by a check the policy does not require.
+- A verdict whose independence is below the policy's reads `independence`; a
+  check with only `no-verdict` readings reads `no-verdict`; otherwise
+  `verdict-missing`. One word per unmet check.
+- Independence is derived from recorded facts only. When either session's
+  identity is not recorded the verdict has no independence and meets no
+  requirement.
+- A `summary` is cut to its first line and to 500 bytes rather than making
+  the verdict `malformed`. A `line` that is not a positive integer is null. A
+  block whose `verdict` is `no-findings` beside a non-empty list, or
+  `findings` beside an empty one, is `malformed`.
+- An unknown member of `project.review`, `decision` or `rework` makes the
+  policy malformed: a misspelled `requires` must not read as an absent one.
+- `next` is `operator` for an acceptance in force that is not `accepted`, and
+  for a hold that carries no finding, also while a slot is owed: a hold is a
+  decision, and only a finding gives a rework something to act on.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each
