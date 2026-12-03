@@ -762,12 +762,15 @@ already names, and on `statecraft-environment` for the one SHA-256 helper the
 workspace has. `statecraft-run` and `statecraft-cli` depend on the review
 crate; `statecraft-home` and `statecraft-land` do not, and what they need of
 it reaches them through the command line crate. No registry package joins or
-moves in the lockfile. The front matter names the four files because the
-guard and the coupling gate together admit a manifest change only beside a
-spec that names it. Naming them also makes this spec a ratified move in the
-sense of spec 079 until it is complete, which was not stated when the spec
-was ratified; the implementation does not rely on it, and changes no other
-dependency line beside code.
+moves in the lockfile. The four files are named, quoted, in a comment of the
+front matter. A comment is no entry of the front matter: the registry does
+not read it and it claims nothing. It is there because spec 044's guard reads
+the front matter as text (spec 072 section 3.2), and admits a manifest change
+beside the spec that quotes its path, which the coupling gate requires beside
+it. The same text makes this spec a ratified move in the sense of spec 079
+until it is complete, which was not stated when the spec was ratified; the
+implementation does not rely on it, and changes no other dependency line
+beside code.
 
 ## Verification
 
