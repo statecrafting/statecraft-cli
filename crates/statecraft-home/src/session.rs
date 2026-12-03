@@ -68,20 +68,38 @@ pub fn payload_json() -> String {
     )
 }
 
-/// A managed run's settings document: the floor, and the hooks the run
-/// registers for this one session (spec 002 section 3.32 rule 25).
+/// The permission mode a managed run's settings document grants (spec 078
+/// section 3.1), in the provider's own spelling, which its adapter owns.
+pub const GRANTED_MODE: &str = statecraft_adapter_claude_code::GRANTED_PERMISSION_MODE;
+
+/// A managed run's settings document: the floor, the grant, and the hooks the
+/// run registers for this one session where it registers any (spec 002
+/// section 3.32 rule 25).
+///
+/// The grant is spec 078 section 3.1: `permissions.defaultMode` with the value
+/// [`GRANTED_MODE`], under which the session edits files and runs commands
+/// without an approval prompt nobody is present to answer. It is carried
+/// here because a managed run is started by the supervisor inside a boundary
+/// the supervisor built, with the user's settings deliberately absent (spec
+/// 042 section 3.1 rule 4), so there is no user setting to defer to. It is not
+/// what bounds the session: the confinement and the floor beside it do that,
+/// and a launch whose confinement was not admitted is never given this
+/// document (section 3.2).
 ///
 /// Not [`payload`]: the floor alone is what `session payload` prints and what a
 /// qualification control is bound to, and this document is different bytes,
 /// so no qualification of the one is evidence for the other.
-pub fn managed_payload(hooks: serde_json::Value) -> serde_json::Value {
+pub fn managed_payload(hooks: Option<serde_json::Value>) -> serde_json::Value {
     let mut document = payload();
-    document["hooks"] = hooks;
+    document["permissions"]["defaultMode"] = serde_json::json!(GRANTED_MODE);
+    if let Some(hooks) = hooks {
+        document["hooks"] = hooks;
+    }
     document
 }
 
 /// [`managed_payload`] as the exact bytes the argument receives.
-pub fn managed_payload_json(hooks: serde_json::Value) -> String {
+pub fn managed_payload_json(hooks: Option<serde_json::Value>) -> String {
     format!(
         "{}\n",
         serde_json::to_string_pretty(&managed_payload(hooks)).expect("a Value serializes")
@@ -238,6 +256,96 @@ mod tests {
         }
         assert!(value.get("model").is_none());
         assert_eq!(value.as_object().unwrap().len(), 1);
+    }
+
+    /// Spec 078 section 3.2: the payload `session payload` prints, and that an
+    /// unmanaged session or a qualification control is bound to, is the floor
+    /// alone, and its bytes do not change.
+    #[test]
+    fn the_session_payload_carries_no_grant() {
+        let value = payload();
+        assert!(value.pointer("/permissions/defaultMode").is_none());
+        assert_eq!(
+            value,
+            serde_json::json!({"permissions": {"deny": crate::settings::DENY_FLOOR}})
+        );
+        let bytes = payload_json();
+        assert!(!bytes.contains("defaultMode"), "{bytes}");
+        assert!(!bytes.contains(GRANTED_MODE), "{bytes}");
+        // The exact bytes, spelled out rather than recomputed from `payload`:
+        // two-space pretty JSON of the one key, and a final newline.
+        let rules: Vec<String> = crate::settings::DENY_FLOOR
+            .iter()
+            .map(|rule| format!("      {}", serde_json::to_string(rule).unwrap()))
+            .collect();
+        assert_eq!(
+            bytes,
+            format!(
+                "{{\n  \"permissions\": {{\n    \"deny\": [\n{}\n    ]\n  }}\n}}\n",
+                rules.join(",\n")
+            )
+        );
+        // The identity an observation is bound to is these bytes', and a
+        // managed run's document is not them.
+        assert_eq!(
+            crate::startup::payload_identity(),
+            crate::launch::PayloadIdentity::of_document(&bytes).digest
+        );
+        assert_ne!(managed_payload_json(None), bytes);
+    }
+
+    /// Spec 078 section 3.1: a managed run's document carries the permission
+    /// mode beside the deny floor and the run's hooks, with or without hooks,
+    /// and nothing else.
+    #[test]
+    fn a_managed_run_document_carries_the_grant() {
+        let hooks = serde_json::json!({"SessionStart": [{"matcher": "startup",
+            "hooks": [{"type": "command", "command": "'/x/hook.sh'"}]}]});
+        for hooks in [None, Some(hooks)] {
+            let document = managed_payload(hooks.clone());
+            assert_eq!(
+                document.pointer("/permissions/defaultMode"),
+                Some(&serde_json::json!("bypassPermissions"))
+            );
+            // The floor is beside the grant, whole.
+            assert_eq!(
+                document.pointer("/permissions/deny"),
+                payload().pointer("/permissions/deny")
+            );
+            assert_eq!(document.get("hooks"), hooks.as_ref());
+            // The mode and nothing more: no allow list, no `ask`, no added
+            // directory, no model.
+            let mut permissions: Vec<_> = document["permissions"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            permissions.sort_unstable();
+            assert_eq!(permissions, ["defaultMode", "deny"]);
+            let top = document.as_object().unwrap().len();
+            assert_eq!(top, 1 + usize::from(hooks.is_some()));
+            // The bytes the argument receives are this document's.
+            let bytes = managed_payload_json(hooks.clone());
+            assert!(bytes.ends_with('\n'));
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&bytes).unwrap(),
+                document
+            );
+            // The adapter that delivers it reads the grant from it, and
+            // accepts no other mode in its place.
+            let floor: Vec<String> = crate::settings::DENY_FLOOR
+                .iter()
+                .map(|r| (*r).to_string())
+                .collect();
+            let mut invocation =
+                statecraft_adapter_claude_code::Invocation::new("claude", &floor, None);
+            if let Some(hooks) = hooks {
+                invocation = invocation.with_hooks(hooks);
+            }
+            let invocation = invocation.with_settings_document(bytes).unwrap();
+            assert_eq!(invocation.granted_mode(), Some(GRANTED_MODE));
+        }
     }
 
     #[test]

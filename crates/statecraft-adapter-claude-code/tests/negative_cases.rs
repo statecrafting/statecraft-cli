@@ -249,7 +249,9 @@ fn native_denied_success_without_init_keeps_refusals_and_the_stream_error() {
     );
     let refusals = statecraft_adapter::protocol::refusals(&execution.supervised.events);
     assert_eq!(refusals.len(), 1);
-    assert_eq!(refusals[0].guard, "permission-deny-rule/Bash");
+    // Spec 078 section 3.4: no init event reported a mode, so the label
+    // attributes no mechanism. The entry and the count are unchanged.
+    assert_eq!(refusals[0].guard, "permission-denial/Bash");
     let denial: serde_json::Value = serde_json::from_str(&refusals[0].detail).unwrap();
     assert_eq!(
         denial,
@@ -544,13 +546,23 @@ fn the_supervisors_refusal_count_is_derived_from_the_stream_and_counts_each_deni
         accounting.observe(refusal);
     }
     assert_eq!(accounting.count, 1);
-    assert!(
-        accounting.sample[0]
-            .guard
-            .starts_with("permission-deny-rule/")
-    );
+    // Spec 078 section 3.4: this stream's init event reports the provider's
+    // default mode, under which the entry does not say what refused, so the
+    // label attributes no mechanism. The count is the same under either label.
+    assert_eq!(accounting.sample[0].guard, "permission-denial/Bash");
     // The sample carries the entry verbatim, which is what makes it evidence.
     assert!(accounting.sample[0].detail.contains("echo hello"));
+
+    // The 2.1.318 capture of the same scenario was taken under the granted
+    // mode, where a deny rule is the one thing that refuses.
+    let granted = map_stream(
+        &recorded("captures/2.1.318/denied.jsonl"),
+        &granted_everything(),
+    )
+    .unwrap();
+    let refusals = statecraft_adapter::protocol::refusals(&granted.events);
+    assert_eq!(refusals.len(), 1);
+    assert_eq!(refusals[0].guard, "permission-deny-rule/Bash");
 }
 
 // The mid-stream denial notification, which is progress and not a refusal.
