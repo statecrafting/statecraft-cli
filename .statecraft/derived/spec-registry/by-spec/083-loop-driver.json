@@ -133,7 +133,7 @@
       }
     ],
     "sectionDigests": {
-      "083-the-loop-driver": "6eda300b071aa4886024f189990873d9a28a808c62a932f9d411701ee8dc8243",
+      "083-the-loop-driver": "7612b49914d9c9cdd13a5419a2c4535706302580a17db77a77cbdeeb308a8589",
       "1-purpose": "0bf32170e41efd2bcffb5de89632628642385e9cb8c4f9065c8746a17c2e31ea",
       "2-territory": "7b837678ac1787be48d2506d09b062bd63a6576bdce83be1a59847a283c34c75",
       "3-1-the-verbs": "294c5538486cba5f93999caa95ad8887a7259eef19deb9183637ec71c8db7f20",
@@ -154,7 +154,7 @@
       "3-9-the-loop-record": "ae1bd01b5e2ad515fee0bc949f86d00cf6e58e9330566da831d32ab4ca43874b",
       "3-behavior": "78bd15ddf1f230db2ffad4a784a7001f8b22aa2190a9ad1b14281f4a4eb2512d",
       "4-out-of-scope": "ab942c38402646bcb77040053a3bfd2124f559d7dfc1390c8c5e750949435d09",
-      "5-resolved-decisions": "feed617da21b5724d6d36eb7a7d93541957cbebb185b2fac5b16f4f4165aa978",
+      "5-resolved-decisions": "79463ef4abcd29053ca968cab2f0e9252c00008498e68b115b20d03a11587e13",
       "verification": "cecc5e11c71f54dc1f25a8658c35567b01891810fb1ec46f394a368d59dfe28c"
     },
     "sectionHeadings": [
@@ -187,6 +187,6 @@
     "summary": "Amends specs 002, 003, 006, 050 and 082. Specs 080 and 082 give the verbs of an unattended build: a run under a work order, judges, a decision, a rework, a delivered pull request. Nothing strings them together or keeps going. This spec adds `loop run`: it reads `work list`, takes the first ready spec in the producer's order, starts a run under a work order the project committed, then follows `review show`'s `next` word one verb at a time until the pull request is merged and recorded, fast-forwards the base and takes the next spec. It decides nothing itself: every decision is one an existing verb already makes, and the driver only sequences them. It stops in a closed vocabulary, appends a record of every step with its exit code, and a later invocation continues from the record without repair.\n",
     "title": "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
   },
-  "shardHash": "766809d24fa462afa4d93b479833b884522875dcead79da7ddb56223567cfa81",
+  "shardHash": "83581fd7b4270e90a7446d54f8538569876c16749c5a8bb9d37cca769b8f5ce4",
   "specVersion": "1.11.0"
 }
