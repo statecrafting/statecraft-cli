@@ -1,0 +1,103 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "041-review-authority-context"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "041-review-authority-context",
+      "068-finding-severity",
+      "077-guard-reads-derived-dir"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "088-review-names-what-it-excludes",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-subject-says",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "SUBJECT carries a section that lists, for each review.exclude prefix under which the change touches a path, the prefix, the count of changed paths under it and their names up to 50 in all, sorted, with a line saying how many more there are when the list is cut; with no such path the section is absent and the input is revision 33's byte for byte."
+      },
+      {
+        "anchor": "3-2-what-the-prompt-says",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The prompt states that a path listed as excluded is part of the change, is present at the head, is verified by other required checks and is not shown, and that it must not be reported as missing, uncommitted, stale or unreviewed."
+      },
+      {
+        "anchor": "3-3-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "An excluded path is never a path a finding may cite: a verdict that cites one is refused as a verdict citing a path the diff does not change, as in revision 33."
+      },
+      {
+        "anchor": "3-3-what-does-not-change",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "The excluded-path section is built from git's own name list for the same range, never from the candidate's files, and its bytes count against the fixed input of spec 041's budget."
+      },
+      {
+        "anchor": "3-4-the-default-exclusion",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "With review.exclude absent, its value is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived when the target has no spec-spine.toml, no [layout] table or no such line; a recorded review.exclude is preserved."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh",
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/src/flow.rs"
+        ],
+        "kind": "verification",
+        "text": "A change touching three paths under an excluded prefix and one outside lists the prefix, the count 3 and the three names in SUBJECT and shows none of them in PR DIFF or in changed paths; a change touching none renders revision 33's input; sixty excluded paths list fifty and a line naming ten more; a verdict citing an excluded path is refused; the prompt holds the sentence of section 3.2; a target declaring .derived defaults review.exclude to .derived, one declaring .statecraft/derived keeps revision 33's rendered workflow apart from the revision it names, and a recorded value survives an upgrade."
+      }
+    ],
+    "sectionDigests": {
+      "088-setup-profile-revision-34-the-ai-review-is-told-which-changed-paths-it-is-not-shown": "f62c3087ee65bf218cd26efbb090723062f4ed55106b1b2db9972c98a3c88b72",
+      "1-purpose": "c47a6778295674d4d81fc6913d676d312db76c23de01b9771e80250b533d5d84",
+      "2-territory": "cc4ae7b15ab0685ed3fa16b37077b6222fd6b68a5564c432a7b9c89336a85907",
+      "3-1-what-subject-says": "d6062fb6fc9b850b2b4e1d7ade229b14397a653c602d427836faf62b98cf708f",
+      "3-2-what-the-prompt-says": "47d2ac6dd9af509c5d25a861501fa8dc88f2ed3f298e43478ff253b8fae7fbad",
+      "3-3-what-does-not-change": "fa0e2e05b17a1ccd75e73d08c33b6bacf3932f82b92137a2c6313b5917ced1a8",
+      "3-4-the-default-exclusion": "57912ed4172ef8d045ccd6e2fff3f6e76a353e54c62446d8c5b990763977e0ca",
+      "3-behavior": "ba0537b8713e7fa5c49bf81d2290c2dd173e57abb9393a33d359aeedf099ee73",
+      "4-out-of-scope": "e7211667fa12ee8e1d798fdfff3bb129c6b432609217fc479ad44909f36c0331",
+      "5-resolved-decisions": "d9b73dd115915e0ac9bf9ad572689ba633b0930f87007ac1e15b0df1ea12146c",
+      "verification": "e7e79350491ed2b613f76ec7fc6dcb4ff2cf4b93fc2e2a0ce0bfd9e12aab79b6"
+    },
+    "sectionHeadings": [
+      "088: Setup profile revision 34: the AI review is told which changed paths it is not shown",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What SUBJECT says",
+      "3.2 What the prompt says",
+      "3.3 What does not change",
+      "3.4 The default exclusion",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/088-review-names-what-it-excludes/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 002's setup profile and spec 041's review input. The managed AI review removes every path under the `review.exclude` prefixes from the diff and from the list of changed paths, and tells the model nothing about it. A change that adds a spec and its regenerated shards therefore reads as a spec with no shards, and the model reports them missing at a severity an answer in the pull request cannot clear. Revision 34 names the excluded changed paths in SUBJECT, tells the model they are part of the change, and makes the default exclusion the derived directory the target declares instead of one literal path.\n",
+    "title": "Setup profile revision 34: the AI review is told which changed paths it is not shown"
+  },
+  "shardHash": "3e08c7c2b239b28c2019b12d60d6e5604e24e09de43ab1a52b69200bec555f17",
+  "specVersion": "1.11.0"
+}
