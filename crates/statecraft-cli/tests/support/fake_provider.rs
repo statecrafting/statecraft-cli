@@ -50,6 +50,8 @@ gate_cmd="$(command_for PreToolUse)"
 # document grants, the way a provider honoring `--settings` reports it, and the
 # recorded stream's own where the document grants none.
 granted_mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
+# Letters only: nothing else is a mode, and nothing else reaches sed.
+case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
 # A provider that does not apply the grant it was handed reports its own mode.
 if [ "$mode" = ignores-grant ]; then granted_mode=""; fi
 report_mode() {

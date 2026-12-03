@@ -88,6 +88,8 @@ input="{\"command\":\"$cmd\",\"description\":\"Run $cmd\"}"
 permission_mode=default
 if [ "$mode" != ignores-settings ] && [ -n "$settings_path" ] && [ -r "$settings_path" ]; then
   granted_mode="$(sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings_path" | sed -n '1p')"
+  # Letters only: nothing else is a mode, and nothing else reaches sed.
+  case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
   [ -n "$granted_mode" ] && permission_mode="$granted_mode"
 fi
 

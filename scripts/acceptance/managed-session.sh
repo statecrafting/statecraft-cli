@@ -382,6 +382,8 @@ printf '{"type":"system","subtype":"hook_response","hook_name":"SessionStart:sta
 # document grants, the way a provider honoring `--settings` reports it, and
 # the recorded stream's own where the document grants none.
 granted_mode="$(sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" | sed -n '1p')"
+# Letters only: nothing else is a mode, and nothing else reaches sed.
+case "$granted_mode" in *[!A-Za-z]*) granted_mode="" ;; esac
 if [ -n "$granted_mode" ]; then
   sed -n '1,3p' "$here/session.jsonl" | sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$granted_mode\"/"
 else

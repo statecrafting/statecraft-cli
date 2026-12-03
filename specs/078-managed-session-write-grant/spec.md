@@ -78,6 +78,20 @@ mechanism the entry does not show.
   settings document and its tests.
 - `crates/statecraft-adapter-claude-code/` (spec 004's, extended): the init
   event's mode in the posture, and the refusal label.
+- `crates/statecraft-adapter/` (spec 004's, extended): the posture record's
+  field for the mode granted and the mode reported, and its rendering.
+
+Those three carry the behavior. Two more units are extended for test
+fixtures only, and for the one call that hands the adapter's observation to
+the posture:
+
+- `crates/statecraft-cli/` (spec 006's, extended): the fake providers of its
+  tests, and that call in the launch.
+- `scripts/acceptance/managed-session.sh` (spec 002's, extended): the fake
+  provider its synthetic preflight writes.
+
+The last three were added with the implementation; section 5's entry of
+2026-12-02 on the choices made there says why.
 
 ## 3. Behavior
 
@@ -173,10 +187,11 @@ This entry records that mechanism; it is not itself evidence of the
 approval.
 
 **2026-12-02: choices made in the implementation, which the text left
-open.** *Three more units.* Section 2 names two crates and the
+open.** *Three more units.* Section 2 as ratified named two crates,
+`crates/statecraft-home/` and `crates/statecraft-adapter-claude-code/`. The
 implementation touches two more and one script, so this spec also extends
 `crates/statecraft-adapter/`, `crates/statecraft-cli/` and
-`scripts/acceptance/managed-session.sh`. The posture of section 3.3 is the
+`scripts/acceptance/managed-session.sh`, and section 2 now lists all five. The posture of section 3.3 is the
 `Posture` record of spec 004 section 3.7, which lives in the first: it gains
 the mode granted and the mode reported, and its rendering one line for them.
 The launch in the second hands the adapter's observation to that record. The
