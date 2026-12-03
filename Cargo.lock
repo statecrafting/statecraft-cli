@@ -907,6 +907,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "statecraft-loop"
+version = "0.0.0"
+
+[[package]]
 name = "statecraft-observe"
 version = "0.0.0"
 dependencies = [

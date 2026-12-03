@@ -26,8 +26,7 @@
     "establishes": [
       {
         "kind": "directory",
-        "path": "crates/statecraft-loop/",
-        "planned": true
+        "path": "crates/statecraft-loop/"
       }
     ],
     "extends": [
@@ -134,9 +133,9 @@
       }
     ],
     "sectionDigests": {
-      "083-the-loop-driver": "64be1e6db35e81120450cb26e10b17abe62839ca845d425ed7879b06cd62e6a8",
+      "083-the-loop-driver": "a04e850c8288b0ad9b17518433b82202ef544948ef823c8e0e2fd6c576d7db79",
       "1-purpose": "0bf32170e41efd2bcffb5de89632628642385e9cb8c4f9065c8746a17c2e31ea",
-      "2-territory": "1f9dd08251e99194c5d383f1c6d39dc3f746719a250647bc8e3e91d9285b0ee6",
+      "2-territory": "7b837678ac1787be48d2506d09b062bd63a6576bdce83be1a59847a283c34c75",
       "3-1-the-verbs": "294c5538486cba5f93999caa95ad8887a7259eef19deb9183637ec71c8db7f20",
       "3-10-resuming": "ea049775b81738967319ca3ad5734d12946189ec97b738b1db7fbefd95c84036",
       "3-11-what-the-driver-never-does": "33f3c7c2ed9af0ea7ea947a516209d9085797fff07e2d08a2f15ecb9566b4a6c",
@@ -155,7 +154,7 @@
       "3-9-the-loop-record": "ae1bd01b5e2ad515fee0bc949f86d00cf6e58e9330566da831d32ab4ca43874b",
       "3-behavior": "78bd15ddf1f230db2ffad4a784a7001f8b22aa2190a9ad1b14281f4a4eb2512d",
       "4-out-of-scope": "ab942c38402646bcb77040053a3bfd2124f559d7dfc1390c8c5e750949435d09",
-      "5-resolved-decisions": "56d4bf57428440e433b32d84e34741cd22cd0394dfcdbebf3b1b9db16369dd83",
+      "5-resolved-decisions": "2856ef954b71bcae640b65dabd6d786d7deb52c3540c23bf00cb1295772fce74",
       "verification": "cecc5e11c71f54dc1f25a8658c35567b01891810fb1ec46f394a368d59dfe28c"
     },
     "sectionHeadings": [
@@ -188,6 +187,6 @@
     "summary": "Amends specs 002, 003, 006, 050 and 082. Specs 080 and 082 give the verbs of an unattended build: a run under a work order, judges, a decision, a rework, a delivered pull request. Nothing strings them together or keeps going. This spec adds `loop run`: it reads `work list`, takes the first ready spec in the producer's order, starts a run under a work order the project committed, then follows `review show`'s `next` word one verb at a time until the pull request is merged and recorded, fast-forwards the base and takes the next spec. It decides nothing itself: every decision is one an existing verb already makes, and the driver only sequences them. It stops in a closed vocabulary, appends a record of every step with its exit code, and a later invocation continues from the record without repair.\n",
     "title": "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
   },
-  "shardHash": "64c442dda8bb1728cce137f4a21989ab46e319fe6211c127ca5d6e1d2c01b939",
+  "shardHash": "29378d8653e784738f7ef34cbf6e01453fc4b73bfaf69a9383803ea2e8563042",
   "specVersion": "1.11.0"
 }

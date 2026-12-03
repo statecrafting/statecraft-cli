@@ -31,6 +31,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/statecraft-loop/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-review/",
         "source": "spec-edge"
       },
@@ -41,7 +45,11 @@
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/statecraft-loop/"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -106,5 +114,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "64c442dda8bb1728cce137f4a21989ab46e319fe6211c127ca5d6e1d2c01b939"
+  "shardHash": "29378d8653e784738f7ef34cbf6e01453fc4b73bfaf69a9383803ea2e8563042"
 }
