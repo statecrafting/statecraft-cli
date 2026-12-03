@@ -279,6 +279,13 @@ pub struct Project {
         deserialize_with = "present_landing"
     )]
     pub landing: Option<serde_json::Value>,
+    /// Review checks and the decision policy of spec 082 sections 3.2 and
+    /// 3.7, preserved opaquely across environment rewrites. The review crate
+    /// reads and validates it at a run's base revision; this crate supplies
+    /// the value, not the rule (section 3.16), and only this committed layer
+    /// supplies it. Absent stays absent on write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<serde_json::Value>,
 }
 
 // Preserve explicit null as a supplied value for the policy validator.
@@ -1250,6 +1257,28 @@ mod tests {
         read.write(dir.path()).unwrap();
         let again = Manifest::read(dir.path()).unwrap().unwrap();
         assert_eq!(again.project.ask, m.project.ask);
+    }
+
+    #[test]
+    fn a_review_member_survives_a_rewrite_and_an_absent_one_stays_absent() {
+        // Spec 082 sections 3.2 and 3.7 read `project.review` at a run's
+        // base; a rewrite of the declaration must neither drop nor invent it.
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = Manifest::new(pins());
+        m.write(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(MANIFEST_PATH)).unwrap();
+        assert!(!text.contains("review"), "{text}");
+        m.project.review = Some(serde_json::json!({
+            "checks": {"security": {"instructions": "docs/review/security.md"}},
+            "decision": {"mode": "policy", "requires": ["spec-conformance"]},
+            "rework": {"max_attempts": 2}
+        }));
+        m.write(dir.path()).unwrap();
+        let read = Manifest::read(dir.path()).unwrap().unwrap();
+        assert_eq!(read.project.review, m.project.review);
+        read.write(dir.path()).unwrap();
+        let again = Manifest::read(dir.path()).unwrap().unwrap();
+        assert_eq!(again.project.review, m.project.review);
     }
 
     #[test]
