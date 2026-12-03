@@ -5,7 +5,7 @@ status: draft
 implementation: pending
 created: "2026-12-03"
 summary: >
-  Amends specs 002, 003, 006, 063 and 082. Spec 082 ends a candidate's local
+  Amends specs 002, 003, 006, 063, 082 and 083. Spec 082 ends a candidate's local
   life at delivery: once `land open` has begun, every decision verb refuses,
   nothing local records what the hosted review or a required check said of
   the delivered head, and a rework could only be delivered as a second pull
@@ -23,9 +23,7 @@ amends:
   - "006-command-surface"
   - "063-land-verbs"
   - "082-judges-and-decision"
-# Spec 083 (the loop driver) is amended too, in section 3.8. Its edge is
-# added once that spec is on the default branch: an edge to a spec the
-# default branch does not hold is refused (L-004, V-010).
+  - "083-loop-driver"
 extends:
   # The outer-result record and its fold, and the redelivery record.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
@@ -49,6 +47,8 @@ depends_on:
   - "068-finding-severity"
   - "080-work-order-and-questions"
   - "082-judges-and-decision"
+  - "083-loop-driver"
+  - "085-delivery-completes-the-spec"
 obligations:
   - id: "R-1"
     kind: requirement
@@ -319,8 +319,8 @@ merge, approve, re-run a job or comment. A redelivery appends a `delivery`
 record as the first did, naming the commit, its parent, the head, the
 branch and the same pull request, and the result it answers.
 
-Where the project's completion policy applies (a `review.completion` of
-`delivery`), completion is decided for the redelivered candidate as it was
+Where the project's completion policy applies (spec 085: a
+`review.completion` of `delivery`), completion is decided for the redelivered candidate as it was
 for the first, and its commit, when made, follows the redelivery commit:
 the reworked tree does not carry the earlier completion edit, so the two
 commits together leave the pull request's difference against the base what
@@ -361,6 +361,7 @@ delivered to it, and its `delivery` records name each head in order.
   `statecraft/<run-id>/<attempt>` is created by the first delivery and
   reused. **Section 3.10**: the `Statecraft-Redelivery` line. **Section
   3.11**: the placements of section 3.3.
+- **Spec 083 sections 3.6, 3.12 and 3.14**: section 3.8 here.
 
 ### 3.8 The loop driver
 

@@ -5,7 +5,8 @@
       "003-work-and-run-semantics",
       "006-command-surface",
       "063-land-verbs",
-      "082-judges-and-decision"
+      "082-judges-and-decision",
+      "083-loop-driver"
     ],
     "created": "2026-12-03",
     "declaresAcceptance": true,
@@ -20,7 +21,9 @@
       "063-land-verbs",
       "068-finding-severity",
       "080-work-order-and-questions",
-      "082-judges-and-decision"
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "085-delivery-completes-the-spec"
     ],
     "extends": [
       {
@@ -121,19 +124,19 @@
       }
     ],
     "sectionDigests": {
-      "087-rework-after-a-failed-delivered-pull-request": "0db78ff41c6bb493875df2d5181a89113f3ecc627acac05bf7e8e754508b6c52",
+      "087-rework-after-a-failed-delivered-pull-request": "df2545d323fce5d85bcf6c292807294bc7a274391cbd56e33bbb552acf01af1b",
       "1-purpose": "f24e9b3b081ff1506793e67d2358548a27a4b379bc7ef2027de50b33e9f267a4",
       "2-territory": "0e393b55bd1578d76cc002297d58ef60d76f851c9a45aa94043c2fba3790e036",
       "3-1-the-policy": "357a8e37226cb26d84f2a2916cfb564242192034624eb10a41ee713c3c1eaf5c",
       "3-2-the-outer-result": "e81bdf9d452a21973aa07edf5f5120b624099e424d53208d01888eb3384496ab",
       "3-3-the-hold": "82747dd7921714362b1a13b1b9b73f1a8accd3e0a7102249af1993a15d6b8a8d",
       "3-4-the-rework": "94bff118e83a52be9d2bb1c98f58338b5232ae053e91bd5f976b49cac95294cd",
-      "3-5-redelivery": "c14925a0d92e1b2532e7d59085a03d707bbb77b481f0b56353f5a415bc8fe856",
+      "3-5-redelivery": "1f96aa4a0bd0820deddc70b90656aa7b76307b130435bc2a9f2ed49db0c772a0",
       "3-6-exit-codes": "b0ca41e5db86a0b03331fe3e08164f504843c5b19c16c707ef72846441fdde22",
-      "3-7-the-amended-specs": "5e8e6e8801c64b9bb744b2eeb34d1d3f5959560d0b9b46daae878da4e58892aa",
+      "3-7-the-amended-specs": "07140526d28379d2cc4edf8c3e0368f24c814e7f848478271ccd9822500f6ddc",
       "3-8-the-loop-driver": "a0a1830f00fb54c2e531aa6522ed6fa3e1cfe07eec74d26312a8c670b45ae594",
       "3-9-observable-negative-cases": "b8878bbf96d97d95df57ae9be13f8a16bf80e1f0551076fdaf4cbfa4792636a1",
-      "3-behavior": "2465b4aadda58eee8528c7cf3aba2f6528ee77532a74962ba0afc71989c81acc",
+      "3-behavior": "075b304a0f29fb2fea4fe4decd6f0295d053b2d1d40b7a0611e2f644adb2120c",
       "4-out-of-scope": "ced81bec5e5706cd9a8f27dd985a7726463b0e75376653e8e13815ca3e8675e3",
       "5-resolved-decisions": "1e3eaba2ea53657c529638ea7c3f946def301a54ac6f05ed07d42cc4c91a6df5",
       "verification": "44f4c1578df98915e78a55665d8444ada4dae9fe0541d4a8bff279dc6b210554"
@@ -158,9 +161,9 @@
     ],
     "specPath": "specs/087-rework-after-failed-delivery/spec.md",
     "status": "draft",
-    "summary": "Amends specs 002, 003, 006, 063 and 082. Spec 082 ends a candidate's local life at delivery: once `land open` has begun, every decision verb refuses, nothing local records what the hosted review or a required check said of the delivered head, and a rework could only be delivered as a second pull request. So a pull request the outer gate fails waits for a person. This spec adds the three missing parts. `land record` appends what the outer gate said of the delivered head. Under a committed policy, `review decide` holds a delivered candidate on that record and carries the hosted review's findings, and an operator may hold it under any policy. `land open` then delivers the reworked attempt as a new commit on the delivered branch, whose parent is the delivered head, so nothing is forced and the run keeps its one pull request. The attempt bound of spec 082 bounds all of it.\n",
+    "summary": "Amends specs 002, 003, 006, 063, 082 and 083. Spec 082 ends a candidate's local life at delivery: once `land open` has begun, every decision verb refuses, nothing local records what the hosted review or a required check said of the delivered head, and a rework could only be delivered as a second pull request. So a pull request the outer gate fails waits for a person. This spec adds the three missing parts. `land record` appends what the outer gate said of the delivered head. Under a committed policy, `review decide` holds a delivered candidate on that record and carries the hosted review's findings, and an operator may hold it under any policy. `land open` then delivers the reworked attempt as a new commit on the delivered branch, whose parent is the delivered head, so nothing is forced and the run keeps its one pull request. The attempt bound of spec 082 bounds all of it.\n",
     "title": "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
   },
-  "shardHash": "77f1db3bbd883c619a0e1936e50b3f921a9f025421dfa93cf0448b2668ea7be3",
+  "shardHash": "f82424d7383b6e55fae2b65f63c449b1b1d8cea9dee35882a745603da24a4785",
   "specVersion": "1.11.0"
 }

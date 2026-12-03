@@ -5,7 +5,8 @@
       "003-work-and-run-semantics",
       "006-command-surface",
       "063-land-verbs",
-      "082-judges-and-decision"
+      "082-judges-and-decision",
+      "083-loop-driver"
     ],
     "dependsOn": [
       "002-environment-lifecycle",
@@ -18,7 +19,9 @@
       "063-land-verbs",
       "068-finding-severity",
       "080-work-order-and-questions",
-      "082-judges-and-decision"
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "085-delivery-completes-the-spec"
     ],
     "implementingPaths": [
       {
@@ -113,5 +116,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "77f1db3bbd883c619a0e1936e50b3f921a9f025421dfa93cf0448b2668ea7be3"
+  "shardHash": "f82424d7383b6e55fae2b65f63c449b1b1d8cea9dee35882a745603da24a4785"
 }
