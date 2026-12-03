@@ -486,6 +486,12 @@ decision, refused whenever a run attempt's binding is in the environment,
 and never merging, approving, bypassing a required check, releasing or
 deploying. Every other publishing product verb stays deferred.
 
+**2026-12-03: an operator's `loop run` is operator-invoked.** As the
+founding decision record's section 5 records, the `land open` and `land arm`
+calls that spec `083`'s `loop run` makes are the acts of the named operator
+who invoked it, under every condition the two earlier narrowings state.
+`F-02` is not narrowed further.
+
 ## Verification
 
 Each line below is one command. These assert the authored foundation, which
