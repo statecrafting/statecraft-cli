@@ -410,6 +410,25 @@ for both, and two runs of one case then differed by a second in a hashed
 record, which the application-equivalence comparison reports as a
 difference.
 
+**2026-12-03: implementation, the supervisor's desk.** The supervisor's
+half of the gate, ahead of the script that holds a call. *The gate is two
+halves.* The script inside the confinement is a shell program and cannot
+read a call's JSON faithfully, so it will only hold the call and publish its
+bytes named by their digest; the supervisor judges them outside the
+confinement, answers `admit` to a call the mode covers and records every
+other as a question before anything else. *A call with no tool call
+identity*, one that is not JSON, and one whose bytes do not digest to its
+name cannot be bound to an answer: each is recorded as a defect and denied.
+*In `ask` mode* the adapter's classes name reading tools too, and a tool
+they do not name is a question. *An ask path* is `/`-separated segments
+where `*` and `?` stay within a segment and a whole segment `**` spans any
+number; a target is matched as written and as its real location, without
+regard to ASCII case, so a link or a case-insensitive filesystem hides
+nothing. The judging of ask paths is built and tested and stays unreachable
+from `run` while a project that declares them is refused. *A file-writing
+call that names no target* is asked about. *The measured hook-hold table*
+is committed empty.
+
 ## Verification
 
 Pending ratification and implementation. Each line is one command, and each
