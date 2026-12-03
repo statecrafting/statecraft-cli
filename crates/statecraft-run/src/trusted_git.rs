@@ -716,3 +716,122 @@ mod tests {
         assert!(private_reference(target.path(), "refs/heads/statecraft/other/work").is_err());
     }
 }
+
+/// Spec 081 section 3.2: the base's committed ignore rules, and nothing else.
+///
+/// One `git check-ignore` process answers every question of one candidate
+/// identification. Its work tree is an export of the base commit, so the
+/// `.gitignore` files it reads are the base's at every depth. Its Git
+/// directory is an empty one written here, so no `info/exclude`, no local
+/// configuration and no index of the target or of the workspace is read; the
+/// user and system exclude files are switched off as every supervisor Git
+/// invocation's are. With no local configuration a rule is matched by exact
+/// case on every platform.
+#[derive(Debug)]
+pub struct BaseIgnore {
+    base: PathBuf,
+    child: std::process::Child,
+    input: std::process::ChildStdin,
+    output: std::io::BufReader<std::process::ChildStdout>,
+}
+
+impl BaseIgnore {
+    /// Start answering from `base_tree`, an export of the base commit.
+    /// `git_dir` is an empty directory the caller owns and removes.
+    pub fn open(base_tree: &Path, git_dir: &Path) -> Result<Self, WorkspaceError> {
+        use std::process::Stdio;
+        std::fs::write(git_dir.join("HEAD"), "ref: refs/heads/none\n")
+            .and_then(|()| std::fs::create_dir(git_dir.join("objects")))
+            .and_then(|()| std::fs::create_dir(git_dir.join("refs")))
+            .map_err(|e| error(git_dir, e))?;
+        let mut child = safe(&program()?)
+            .arg("--git-dir")
+            .arg(git_dir)
+            .arg("--work-tree")
+            .arg(base_tree)
+            .args([
+                "-c",
+                "core.excludesFile=/dev/null",
+                "check-ignore",
+                "--no-index",
+                "--stdin",
+                "-z",
+                "--verbose",
+                "--non-matching",
+            ])
+            .current_dir(base_tree)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| error(base_tree, e))?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(error(base_tree, "ignore query has no pipes"));
+        };
+        Ok(Self {
+            base: base_tree.to_path_buf(),
+            child,
+            input,
+            output: std::io::BufReader::new(output),
+        })
+    }
+
+    /// Whether the base's rules ignore `path`, a path relative to the root
+    /// and of the kind given: a rule that names only directories matches
+    /// only a directory. A question Git does not answer is an error and
+    /// never an answer.
+    pub fn ignores(&mut self, path: &Path, directory: bool) -> Result<bool, WorkspaceError> {
+        use std::io::{BufRead, Write};
+        use std::os::unix::ffi::OsStrExt;
+        if path.as_os_str().is_empty()
+            || path
+                .components()
+                .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err(error(path, "ignore query path is not relative and plain"));
+        }
+        // Git reads the kind of a path its work tree holds from the work
+        // tree. Where the base holds the path as the other kind, the rules
+        // are not asked and the path stays in the candidate.
+        if let Ok(metadata) = self.base.join(path).symlink_metadata()
+            && metadata.is_dir() != directory
+        {
+            return Ok(false);
+        }
+        // `./` keeps a name that begins with `:` from reading as pathspec
+        // magic, which this command refuses.
+        let mut question = b"./".to_vec();
+        question.extend_from_slice(path.as_os_str().as_bytes());
+        if directory {
+            question.push(b'/');
+        }
+        let asked = question.clone();
+        question.push(0);
+        self.input
+            .write_all(&question)
+            .and_then(|()| self.input.flush())
+            .map_err(|e| error(path, e))?;
+        let mut fields: [Vec<u8>; 4] = Default::default();
+        for field in &mut fields {
+            let read = self
+                .output
+                .read_until(0, field)
+                .map_err(|e| error(path, e))?;
+            if read == 0 || field.pop() != Some(0) {
+                return Err(error(path, "ignore query ended without an answer"));
+            }
+        }
+        let [source, _line, pattern, answered] = fields;
+        if answered != asked {
+            return Err(error(path, "ignore query answered another path"));
+        }
+        Ok(!source.is_empty() && !pattern.starts_with(b"!"))
+    }
+}
+
+impl Drop for BaseIgnore {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

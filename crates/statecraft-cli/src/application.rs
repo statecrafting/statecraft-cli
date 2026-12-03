@@ -294,6 +294,7 @@ fn accept_registered(
         attempt: format!("{run_id}/{}", attempt.number),
         spec_id: run_id.to_string(),
     };
+    let mut exclusions = None;
     let (acceptance, _suite, _freshness, boundary) = crate::accept::judge_with_diagnostic(
         root,
         home,
@@ -303,8 +304,18 @@ fn accept_registered(
         // impossible when the base moved: a moved base is `interrupted`.
         true,
         &context,
+        &mut exclusions,
     );
+    // Spec 081 section 3.5: absent when the boundary could not be
+    // established, whatever was read before it failed.
+    if boundary.is_some() {
+        exclusions = None;
+    }
     let mut answer = slice::accept_answer_with_boundary(acceptance, Some(contract), boundary);
+    if let Some(excluded) = &exclusions {
+        answer.summary.push_str(&excluded.describe());
+    }
+    answer.value.candidate_exclusions = exclusions;
     answer.value.context_manifest = judgment;
     answer.value.documentation = documentation;
     answer.value.documentation_acceptance = documentation_acceptance;

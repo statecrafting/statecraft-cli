@@ -1350,6 +1350,14 @@ pub struct AcceptView {
     /// Boundary preparation refusal, separate from the acceptance verdict.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub boundary: Option<crate::accept::BoundaryDiagnostic>,
+    /// Spec 081 section 3.5: what candidate identification left unread as
+    /// ignored at the base. Present whenever the workspace was read to its
+    /// end, with zeros when nothing was excluded.
+    #[serde(
+        rename = "candidateExclusions",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub candidate_exclusions: Option<crate::accept::CandidateExclusions>,
     /// Spec 019 section 3.9: the attempt's context manifest, every check's
     /// result and eligibility under its recorded policy; `not-recorded` for
     /// an attempt that bound no context packet.
@@ -1489,6 +1497,7 @@ pub fn accept_answer_with_boundary(
             acceptance,
             contract,
             boundary,
+            candidate_exclusions: None,
             context_manifest: crate::context::Judgment::NotRecorded,
             documentation: statecraft_acceptance::documentation::Inputs::NotRecorded,
             documentation_acceptance: crate::documentation::AcceptanceView::NotRecorded,
