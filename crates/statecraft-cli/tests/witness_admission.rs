@@ -58,6 +58,7 @@ fn roots(p: &Places, witness: bool) -> Roots<'_> {
         exchange: &p.exchange,
         records: &p.records,
         gate: None,
+        questions: None,
         git_writes: Vec::new(),
         provider: false,
         authenticated: false,

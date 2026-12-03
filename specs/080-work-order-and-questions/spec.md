@@ -429,6 +429,18 @@ from `run` while a project that declares them is refused. *A file-writing
 call that names no target* is asked about. *The measured hook-hold table*
 is committed empty.
 
+**2026-12-03: implementation, the gate script.** The script's half of the
+gate. It takes its file name exclusively and renames into it: a hard link,
+the shell's no-replace publication, would put a doubly linked file in the
+product home for a moment, which another launch's boundary scan refuses.
+*A denial* is returned as the gate's blocking exit with the reason on
+standard error. *The gate waits* 30 seconds past the expiry, so the
+supervisor's expiry and not the gate's wait ends an unanswered question.
+*An attempt that asks and has no gate* (a project requiring no harness
+revision) is refused before its intent is written. An attempt that cannot
+ask is given no questions directory, and its gate logs and answers what it
+did before this section.
+
 ## Verification
 
 Pending ratification and implementation. Each line is one command, and each

@@ -291,6 +291,7 @@ fn a_home_path_over_100_bytes_is_admitted_with_the_probe_socket_under_tmp() {
         exchange: &exchange,
         records: &records,
         gate: None,
+        questions: None,
         git_writes: Vec::new(),
         provider: false,
         authenticated: false,
