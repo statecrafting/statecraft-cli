@@ -1,7 +1,7 @@
 ---
 id: "083-loop-driver"
 title: "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >
@@ -22,13 +22,10 @@ amends:
   - "006-command-surface"
   - "050-local-halt"
   - "082-judges-and-decision"
-# This spec owns a new crate, `crates/statecraft-loop/` (section 2). The
-# `establishes` edge for it is added by the change that creates the crate:
-# the gate refuses a claim on a directory that does not exist yet
-# (`index check --fail-on-unresolved`).
-# Specs 084 and 085 are read by sections 3.5, 3.4 and 3.6 and are named in
-# prose only: an edge to a spec the default branch does not hold is refused
-# (L-004, V-010).
+# The crate this spec owns (section 2). It does not exist yet, so the claim
+# is marked planned; the change that creates the crate removes the mark.
+establishes:
+  - { kind: directory, path: "crates/statecraft-loop/", planned: true }
 extends:
   # `nextReason` and the further states of `next: operator`.
   - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
@@ -51,6 +48,8 @@ depends_on:
   - "063-land-verbs"
   - "080-work-order-and-questions"
   - "082-judges-and-decision"
+  - "084-the-run-commits-the-candidate"
+  - "085-delivery-completes-the-spec"
 obligations:
   - id: "R-1"
     kind: requirement
@@ -126,9 +125,9 @@ product cannot decide.
 - `crates/statecraft-loop/`, a new crate this spec owns: the step table, the
   stop vocabulary, the shape of the loop records, and the driver as one
   library operation over a trait that performs a step. It launches nothing
-  and reads no GitHub; `crates/statecraft-cli/` supplies the steps. The gate
-  refuses a claim on a directory that does not exist, so the first
-  implementing change adds this spec's `establishes` edge with the crate.
+  and reads no GitHub; `crates/statecraft-cli/` supplies the steps. The
+  claim is declared as planned until the first implementing change creates
+  the crate.
 - `crates/statecraft-run/` (spec 003's, extended): the two record subjects
   of section 3.9 and their fold, the loop lock, the fast-forward of section
   3.7, and the `dispatch` scope read by a dispatcher.
@@ -391,6 +390,14 @@ are one state to the driver, entered the same way:
    `land record` answering `open`, `land status` and `land wait` write
    nothing, so section 3.5's progress rule does not apply to them; rule 5 is
    their bound.
+
+Founding deferral `F-02` lifts `land arm` and `land open` for acts an
+operator invokes. The founding record (section 5, 2026-12-03, "an operator's
+`loop run` is operator-invoked") reads the calls this driver makes as the
+acts of the named operator who invoked it, on the conditions written there:
+each call is recorded with that operator and the invocation (section 3.9),
+every condition of the two earlier narrowings holds for it, and the driver
+acts only under the committed `loop` member.
 
 Of spec 063's four writing verbs the driver invokes `land arm` and no other.
 It never calls `land push`, `land restack` or `land cancel-superseded`: each
