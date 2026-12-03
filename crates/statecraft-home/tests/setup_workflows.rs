@@ -5964,7 +5964,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 31, "the registered profile is revision 31");
+    assert_eq!(p.revision, 32, "the registered profile is revision 32");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -8023,6 +8023,712 @@ fn the_policy_guard_answers_as_revision_thirty_where_dot_statecraft_derived_is_d
     let now = run_script(root, guard, &["main", "orphan"]);
     let was = run_retained_guard(root, "profile-r30", &["main", "orphan"]);
     assert_eq!(now, was);
+    assert_eq!(now.0, 2, "{}", now.1);
+}
+
+// ------------------------------------------------- revision 32 (spec 079)
+
+/// The lifecycle of a spec the owner ratified and nobody has built yet.
+const RATIFIED: &str = "status: approved\nimplementation: pending\n";
+/// The summary line of a change that is `deny.toml` and `other` other paths.
+fn deny_and(other: usize) -> String {
+    format!(
+        "policy-isolation: 1 policy, 0 generated (ignored), {other} other, 0 version-only (ignored), 0 owning spec (ignored), 0 new crate (ignored)\n"
+    )
+}
+
+/// A spec.md at `specs/075-x/spec.md` with `lifecycle` and `units` as its
+/// front matter. It names `deny.toml`, quoted, unless `units` says otherwise.
+fn move_spec(lifecycle: &str, units: &str) -> String {
+    format!("---\nid: \"075-x\"\n{lifecycle}{units}---\n\n# 075\n")
+}
+
+/// The units most cases use: `deny.toml` named as a file, and `crates/a/`.
+const MOVE_UNITS: &str = "extends:\n  - { spec: \"002-y\", unit: { kind: directory, path: \"crates/a/\" }, nature: additive }\nestablishes:\n  - { kind: file, path: \"deny.toml\" }\n";
+
+/// A guard repository whose `main` holds `spec` at `specs/075-x/spec.md`,
+/// with a branch `change` that changes `deny.toml` and writes `files`.
+fn moved(spec: Option<&str>, files: &[(&str, &str)]) -> tempfile::TempDir {
+    let repo = guard_repo();
+    let root = repo.path();
+    if let Some(spec) = spec {
+        commit_files(root, &[("specs/075-x/spec.md", spec)]);
+    }
+    git(root, &["checkout", "--quiet", "-b", "change", "main"]);
+    let mut all = vec![("deny.toml", "[bans]\n")];
+    all.extend_from_slice(files);
+    commit_files(root, &all);
+    repo
+}
+
+/// Spec 079 sections 3.1 and 3.4: a dependency move, the source its crate
+/// needs beside it, the ratified spec and the shards are one pull request,
+/// and the report names the spec and the paths it admitted.
+#[test]
+fn the_policy_guard_admits_the_territory_of_a_ratified_move() {
+    let guard = "guard-policy-files.sh";
+    let repo = guard_repo();
+    let root = repo.path();
+    let units = "extends:\n  - { spec: \"004-y\", unit: { kind: directory, path: \"crates/a/\" }, nature: corrective }\nestablishes:\n  - { kind: file, path: \"Cargo.toml\" }\n  - { kind: file, path: \"Cargo.lock\" }\n";
+    let commit = |root: &Path, all: &[(&str, String)]| {
+        let refs: Vec<(&str, &str)> = all.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        commit_files(root, &refs);
+    };
+    let mut base: Vec<(&str, String)> = workspace_files("0.5.0", "1.0.200").into_iter().collect();
+    base.push((
+        "crates/a/src/lib.rs",
+        "pub const PIN: &str = \"1.0.200\";\n".into(),
+    ));
+    base.push(("specs/075-x/spec.md", move_spec(RATIFIED, units)));
+    commit(root, &base);
+
+    // The shape section 1 reports: the pin moves in the manifest and the
+    // lockfile, the crate's source and test restate it, the spec is marked
+    // complete, and its shards are regenerated.
+    git(root, &["checkout", "--quiet", "-b", "move", "main"]);
+    let mut all: Vec<(&str, String)> = workspace_files("0.5.0", "1.0.210").into_iter().collect();
+    all.push((
+        "crates/a/src/lib.rs",
+        "pub const PIN: &str = \"1.0.210\";\n".into(),
+    ));
+    all.push(("crates/a/tests/closure.rs", "// asserts 1.0.210\n".into()));
+    all.push((
+        "specs/075-x/spec.md",
+        move_spec("status: approved\nimplementation: complete\n", units),
+    ));
+    all.push((".derived/spec-registry/by-spec/075-x.json", "{}\n".into()));
+    commit(root, &all);
+    let (code, out) = run_script(root, guard, &["main", "move"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        out,
+        "policy-isolation: 2 policy, 1 generated (ignored), 0 other, 0 version-only (ignored), 1 owning spec (ignored), 0 new crate (ignored)\n\
+         policy-isolation: 2 territory (ignored), inside a unit of a spec approved and not complete at the merge base that names a changed policy path (spec 079)\n\
+         ratified move specs/075-x/spec.md admitted:\n  crates/a/src/lib.rs\n  crates/a/tests/closure.rs\n"
+    );
+    // Revision 31 refuses the same history, which only a bypass answered.
+    let (code, was) = run_retained_guard(root, "profile-r31", &["main", "move"]);
+    assert_eq!(code, 1, "{was}");
+    assert!(
+        was.contains("other:\n  crates/a/src/lib.rs\n  crates/a/tests/closure.rs\n"),
+        "{was}"
+    );
+
+    // An unrelated change does not travel with the move: it is other, the
+    // guard refuses, and the report still names what the move admitted.
+    commit_files(root, &[("crates/b/src/lib.rs", "\n"), ("README.md", "x\n")]);
+    let (code, out) = run_script(root, guard, &["main", "move"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("2 policy, 1 generated (ignored), 2 other"),
+        "{out}"
+    );
+    assert!(
+        out.contains("ratified move specs/075-x/spec.md admitted:\n  crates/a/src/lib.rs\n  crates/a/tests/closure.rs\nthis pull request changes policy paths and other paths together"),
+        "{out}"
+    );
+    assert!(
+        out.ends_with(
+            "policy:\n  Cargo.lock\n  Cargo.toml\nother:\n  README.md\n  crates/b/src/lib.rs\n"
+        ),
+        "{out}"
+    );
+
+    // Territory with no policy path beside it is an ordinary change: the
+    // spec names no changed policy path, so there is no ratified move.
+    git(root, &["checkout", "--quiet", "-b", "source-only", "main"]);
+    commit_files(root, &[("crates/a/src/lib.rs", "\n")]);
+    let now = run_script(root, guard, &["main", "source-only"]);
+    assert_eq!(
+        now,
+        run_retained_guard(root, "profile-r31", &["main", "source-only"])
+    );
+    assert_eq!(now.0, 0, "{}", now.1);
+    assert!(!now.1.contains("territory"), "{}", now.1);
+}
+
+/// Spec 079 section 3.2: the status, the implementation and the named policy
+/// path are read at the merge base and never at the head.
+#[test]
+fn the_policy_guard_reads_a_ratified_move_at_the_merge_base() {
+    let guard = "guard-policy-files.sh";
+    let source = [("crates/a/src/lib.rs", "\n")];
+    let admitted = "ratified move specs/075-x/spec.md admitted:\n  crates/a/src/lib.rs\n";
+
+    // What the merge base may say, and whether it is a ratified move.
+    let elsewhere = MOVE_UNITS.replace("deny.toml", "supply-chain/config.toml");
+    let unquoted = MOVE_UNITS.replace("\"deny.toml\"", "deny.toml");
+    for (what, lifecycle, units, admits) in [
+        ("pending", RATIFIED, MOVE_UNITS, true),
+        (
+            "in progress",
+            "status: approved\nimplementation: in-progress\n",
+            MOVE_UNITS,
+            true,
+        ),
+        (
+            "quoted values",
+            "status: \"approved\"\nimplementation: 'pending' # soon\n",
+            MOVE_UNITS,
+            true,
+        ),
+        (
+            "complete",
+            "status: approved\nimplementation: complete\n",
+            MOVE_UNITS,
+            false,
+        ),
+        (
+            "complete, quoted",
+            "status: approved\nimplementation: \"complete\"\n",
+            MOVE_UNITS,
+            false,
+        ),
+        ("no implementation", "status: approved\n", MOVE_UNITS, false),
+        (
+            "an empty implementation",
+            "status: approved\nimplementation:\n",
+            MOVE_UNITS,
+            false,
+        ),
+        (
+            "draft",
+            "status: draft\nimplementation: pending\n",
+            MOVE_UNITS,
+            false,
+        ),
+        (
+            "superseded",
+            "status: superseded\nimplementation: pending\n",
+            MOVE_UNITS,
+            false,
+        ),
+        ("no status", "implementation: pending\n", MOVE_UNITS, false),
+        (
+            "two statuses",
+            "status: draft\nstatus: approved\nimplementation: pending\n",
+            MOVE_UNITS,
+            false,
+        ),
+        (
+            "two implementations",
+            "status: approved\nimplementation: pending\nimplementation: complete\n",
+            MOVE_UNITS,
+            false,
+        ),
+        (
+            "a nested status",
+            "lifecycle:\n  status: approved\nimplementation: pending\n",
+            MOVE_UNITS,
+            false,
+        ),
+        ("another policy path", RATIFIED, elsewhere.as_str(), false),
+        ("the path unquoted", RATIFIED, unquoted.as_str(), false),
+    ] {
+        let repo = moved(Some(&move_spec(lifecycle, units)), &source);
+        let (code, out) = run_script(repo.path(), guard, &["main", "change"]);
+        if admits {
+            assert_eq!(code, 0, "{what}: {out}");
+            assert_eq!(
+                out,
+                format!(
+                    "{}policy-isolation: 1 territory (ignored), inside a unit of a spec approved and not complete at the merge base that names a changed policy path (spec 079)\n{admitted}",
+                    deny_and(0)
+                ),
+                "{what}"
+            );
+        } else {
+            assert_eq!(code, 1, "{what}: {out}");
+            assert!(out.starts_with(&deny_and(1)), "{what}: {out}");
+            assert!(!out.contains("ratified move"), "{what}: {out}");
+        }
+        // With no ratified move the answer is revision 31's, byte for byte.
+        let was = run_retained_guard(repo.path(), "profile-r31", &["main", "change"]);
+        assert_eq!(was.0, 1, "{what}");
+        assert_eq!(!admits, (code, out) == was, "{what}");
+    }
+
+    // The front matter is the block between the first line and the next
+    // `---`: a body that says the same, or an unclosed block, is no move.
+    for (what, text) in [
+        (
+            "body",
+            format!("---\nid: \"075-x\"\n---\n\n{RATIFIED}{MOVE_UNITS}"),
+        ),
+        (
+            "unclosed",
+            format!("---\nid: \"075-x\"\n{RATIFIED}{MOVE_UNITS}"),
+        ),
+        ("no opening", format!("{RATIFIED}{MOVE_UNITS}---\n")),
+    ] {
+        let repo = moved(Some(&text), &source);
+        let (code, out) = run_script(repo.path(), guard, &["main", "change"]);
+        assert_eq!(code, 1, "{what}: {out}");
+        assert!(!out.contains("ratified move"), "{what}: {out}");
+    }
+
+    // Nothing at the head makes one. A change that drafts the spec, that
+    // approves a draft, that reopens a complete spec, or that widens the
+    // units of a ratified one admits nothing of its own.
+    let wide = MOVE_UNITS.replace("crates/a/", "crates/");
+    for (what, base, head, other) in [
+        (
+            "drafted in the change",
+            None,
+            move_spec(RATIFIED, MOVE_UNITS),
+            "crates/a/src/lib.rs",
+        ),
+        (
+            "approved in the change",
+            Some(move_spec(
+                "status: draft\nimplementation: pending\n",
+                MOVE_UNITS,
+            )),
+            move_spec(RATIFIED, MOVE_UNITS),
+            "crates/a/src/lib.rs",
+        ),
+        (
+            "reopened in the change",
+            Some(move_spec(
+                "status: approved\nimplementation: complete\n",
+                MOVE_UNITS,
+            )),
+            move_spec(RATIFIED, MOVE_UNITS),
+            "crates/a/src/lib.rs",
+        ),
+        (
+            "widened in the change",
+            Some(move_spec(RATIFIED, MOVE_UNITS)),
+            move_spec(RATIFIED, &wide),
+            "crates/b/src/lib.rs",
+        ),
+        (
+            "named in the change",
+            Some(move_spec(RATIFIED, &elsewhere)),
+            move_spec(RATIFIED, MOVE_UNITS),
+            "crates/a/src/lib.rs",
+        ),
+    ] {
+        let repo = moved(
+            base.as_deref(),
+            &[("specs/075-x/spec.md", &head), (other, "\n")],
+        );
+        let now = run_script(repo.path(), guard, &["main", "change"]);
+        assert_eq!(now.0, 1, "{what}: {}", now.1);
+        assert!(
+            now.1.ends_with(&format!("other:\n  {other}\n")),
+            "{what}: {}",
+            now.1
+        );
+        assert!(!now.1.contains("ratified move"), "{what}: {}", now.1);
+        assert_eq!(
+            now,
+            run_retained_guard(repo.path(), "profile-r31", &["main", "change"]),
+            "{what}"
+        );
+    }
+
+    // Nor does the head unmake one: the change that completes, withdraws or
+    // deletes the ratified spec is still judged by the merge base.
+    for (what, head) in [
+        (
+            "completed",
+            Some(move_spec(
+                "status: approved\nimplementation: complete\n",
+                MOVE_UNITS,
+            )),
+        ),
+        (
+            "narrowed",
+            Some(move_spec(
+                RATIFIED,
+                "establishes:\n  - { kind: file, path: \"deny.toml\" }\n",
+            )),
+        ),
+        ("deleted", None),
+    ] {
+        let repo = moved(Some(&move_spec(RATIFIED, MOVE_UNITS)), &source);
+        let root = repo.path();
+        match &head {
+            Some(text) => commit_files(root, &[("specs/075-x/spec.md", text)]),
+            None => {
+                git(root, &["rm", "--quiet", "specs/075-x/spec.md"]);
+                git(root, &["commit", "--quiet", "-m", "change"]);
+            }
+        }
+        let (code, out) = run_script(root, guard, &["main", "change"]);
+        // A deleted spec.md is itself a changed path outside the units.
+        assert_eq!(code, i32::from(head.is_none()), "{what}: {out}");
+        assert!(out.contains(admitted), "{what}: {out}");
+    }
+
+    // A spec.md in the work tree, uncommitted, is never read.
+    let repo = moved(None, &source);
+    write(
+        repo.path(),
+        "specs/075-x/spec.md",
+        &move_spec(RATIFIED, MOVE_UNITS),
+    );
+    let (code, out) = run_script(repo.path(), guard, &["main", "change"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("ratified move"), "{out}");
+
+    // The grant ends with the implementation: once the base says complete, a
+    // branch cut after it is refused, and one cut before keeps its answer,
+    // because the merge base is the fork point.
+    let repo = moved(Some(&move_spec(RATIFIED, MOVE_UNITS)), &source);
+    let root = repo.path();
+    git(root, &["checkout", "--quiet", "main"]);
+    commit_files(
+        root,
+        &[(
+            "specs/075-x/spec.md",
+            &move_spec("status: approved\nimplementation: complete\n", MOVE_UNITS),
+        )],
+    );
+    let (code, out) = run_script(root, guard, &["main", "change"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(admitted), "{out}");
+    git(root, &["checkout", "--quiet", "-b", "later", "main"]);
+    commit_files(
+        root,
+        &[("deny.toml", "[bans]\n"), ("crates/a/src/lib.rs", "\n")],
+    );
+    let (code, out) = run_script(root, guard, &["main", "later"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(!out.contains("ratified move"), "{out}");
+}
+
+/// Spec 079 section 3.3: the units are the directory and file paths of the
+/// `extends` and `establishes` entries, compared literally; a policy path is
+/// never territory, and a path outside the units stays other.
+#[test]
+fn the_policy_guard_takes_the_units_of_a_ratified_move_literally() {
+    let guard = "guard-policy-files.sh";
+    let names = "establishes:\n  - { kind: file, path: \"deny.toml\" }\n";
+    // The front matter's units, the paths changed beside deny.toml, and how
+    // many of them are territory; the rest are other.
+    let cases: &[(&str, &str, &[&str], usize)] = &[
+        (
+            "a directory is a prefix that ends in a slash",
+            "extends:\n  - { spec: \"002-y\", unit: { kind: directory, path: \"crates/a\" }, nature: additive }\n",
+            &[
+                "crates/a/src/lib.rs",
+                "crates/a/x",
+                "crates/ab/x.rs",
+                "crates/a.rs",
+                "docs/crates/a/x.rs",
+                "xcrates/a/x.rs",
+            ],
+            2,
+        ),
+        (
+            "a file is an equality",
+            "extends:\n  - { spec: \"002-y\", unit: { kind: file, path: 'docs/pin.md' }, nature: corrective }\n",
+            &[
+                "docs/pin.md",
+                "docs/pin.md.bak",
+                "docs/pin.mdx/a",
+                "x/docs/pin.md",
+            ],
+            1,
+        ),
+        (
+            "a dot in a unit is a dot",
+            "extends:\n  - { spec: \"002-y\", unit: { kind: file, path: \"a.rs\" } }\n  - { spec: \"002-y\", unit: { kind: directory, path: \"b.d/\" } }\n",
+            &["a.rs", "b.d/x", "axrs", "bxd/x"],
+            2,
+        ),
+        (
+            "entries written as blocks, and a sequence at the key's indent",
+            "extends:\n- spec: \"002-y\"\n  unit:\n    kind: directory\n    path: \"crates/a/\"\n  nature: additive\nestablishes:\n  - kind: file\n    path: \"docs/pin.md\"\n",
+            &["crates/a/x.rs", "docs/pin.md", "docs/other.md"],
+            2,
+        ),
+        (
+            "a unit path that admits nothing",
+            "extends:\n  - { spec: \"002-y\", unit: { kind: directory, path: \"\" } }\n  - { spec: \"002-y\", unit: { kind: directory, path: \".\" } }\n  - { spec: \"002-y\", unit: { kind: directory, path: \"/\" } }\n  - { spec: \"002-y\", unit: { kind: directory, path: \"crates/../\" } }\n  - { spec: \"002-y\", unit: { kind: directory, path: \"..\" } }\n  - { spec: \"002-y\", unit: { kind: file, path: \"/src/x.rs\" } }\n  - { spec: \"002-y\", unit: { kind: file, path: \"crates/../src/x.rs\" } }\n",
+            &["src/x.rs", "crates/a/x.rs", "x"],
+            0,
+        ),
+        (
+            "what is not a directory or file unit with one quoted path",
+            "extends:\n  - { spec: \"002-y\", unit: { kind: symbol, id: \"src/x.rs\" } }\n  - { spec: \"002-y\", unit: { kind: section, file: \"docs/pin.md\", anchor: \"a\" } }\n  - { spec: \"002-y\", unit: { kind: directory, path: crates/a/ } }\n  - { spec: \"002-y\", unit: { kind: glob, path: \"src/\" } }\n  - { kind: directory, path: \"crates/b/\", kind: file }\n  - { kind: file, path: \"x\", path: \"y\" }\nowns:\n  - { kind: directory, path: \"lib/\" }\n",
+            &[
+                "src/x.rs",
+                "docs/pin.md",
+                "crates/a/x.rs",
+                "crates/b/x.rs",
+                "x",
+                "y",
+                "lib/x.rs",
+            ],
+            0,
+        ),
+    ];
+    for (what, units, paths, territory) in cases {
+        let spec = move_spec(RATIFIED, &format!("{units}{names}"));
+        let files: Vec<(&str, &str)> = paths.iter().map(|p| (*p, "\n")).collect();
+        let repo = moved(Some(&spec), &files);
+        let (code, out) = run_script(repo.path(), guard, &["main", "change"]);
+        let other = paths.len() - territory;
+        assert_eq!(code, i32::from(other > 0), "{what}: {out}");
+        assert!(out.starts_with(&deny_and(other)), "{what}: {out}");
+        assert_eq!(
+            out.contains(&format!(
+                "policy-isolation: {territory} territory (ignored)"
+            )),
+            *territory > 0,
+            "{what}: {out}"
+        );
+        // The first `territory` paths, as listed, are the admitted ones.
+        let mut sorted: Vec<&str> = paths[..*territory].to_vec();
+        sorted.sort_unstable();
+        let listed: String = sorted.iter().map(|p| format!("  {p}\n")).collect();
+        if *territory > 0 {
+            assert!(
+                out.contains(&format!(
+                    "ratified move specs/075-x/spec.md admitted:\n{listed}"
+                )),
+                "{what}: {out}"
+            );
+        }
+        for p in &paths[*territory..] {
+            assert!(
+                out.contains("other:\n") && out.contains(&format!("  {p}\n")),
+                "{what}: {p}: {out}"
+            );
+        }
+    }
+
+    // A policy path is policy before the class is tried, in a unit or named
+    // as one: it is counted as policy and never listed as admitted.
+    let units = "extends:\n  - { spec: \"002-y\", unit: { kind: directory, path: \"crates/a/\" }, nature: additive }\n  - { spec: \"002-y\", unit: { kind: directory, path: \"supply-chain/\" }, nature: additive }\nestablishes:\n  - { kind: file, path: \"deny.toml\" }\n  - { kind: file, path: \"specs/075-x/spec.md\" }\n";
+    let repo = moved(
+        Some(&move_spec(RATIFIED, units)),
+        &[
+            (
+                "crates/a/Cargo.toml",
+                "[package]\nname = \"a\"\n\n[dependencies]\nserde = \"1\"\n",
+            ),
+            ("crates/a/Cargo.lock", "version = 4\n"),
+            ("supply-chain/config.toml", "\n"),
+            ("crates/a/src/lib.rs", "\n"),
+            // The spec's own file, as a unit, when the head no longer names
+            // the policy path and so is not the owning spec of revision 28.
+            ("specs/075-x/spec.md", "---\nid: \"075-x\"\n---\n"),
+        ],
+    );
+    let (code, out) = run_script(repo.path(), guard, &["main", "change"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.starts_with("policy-isolation: 4 policy, 0 generated (ignored), 0 other, 0 version-only (ignored), 0 owning spec (ignored), 0 new crate (ignored)\npolicy-isolation: 2 territory (ignored)"),
+        "{out}"
+    );
+    assert!(
+        out.ends_with("ratified move specs/075-x/spec.md admitted:\n  crates/a/src/lib.rs\n  specs/075-x/spec.md\n"),
+        "{out}"
+    );
+
+    // Two ratified moves each name what they admitted, a path in both under
+    // both and counted once; a spec that is no move is not named. A path git
+    // quotes is matched by its directory and listed as git printed it.
+    let repo = guard_repo();
+    let root = repo.path();
+    let one = move_spec(RATIFIED, MOVE_UNITS);
+    let two = move_spec(
+        RATIFIED,
+        "extends:\n  - { spec: \"002-y\", unit: { kind: directory, path: \"crates/\" } }\nestablishes:\n  - { kind: file, path: \"deny.toml\" }\n",
+    );
+    let done = move_spec(
+        "status: approved\nimplementation: complete\n",
+        "establishes:\n  - { kind: directory, path: \"src/\" }\n  - { kind: file, path: \"deny.toml\" }\n",
+    );
+    commit_files(
+        root,
+        &[
+            ("specs/075-x/spec.md", &one),
+            ("specs/076-z/spec.md", &two),
+            ("specs/070-done/spec.md", &done),
+        ],
+    );
+    git(root, &["checkout", "--quiet", "-b", "change", "main"]);
+    commit_files(
+        root,
+        &[
+            ("deny.toml", "[bans]\n"),
+            ("crates/a/caf\u{e9}.rs", "\n"),
+            ("crates/a/x.rs", "\n"),
+            ("crates/b/x.rs", "\n"),
+        ],
+    );
+    let (code, out) = run_script(root, guard, &["main", "change"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        out,
+        format!(
+            "{}policy-isolation: 3 territory (ignored), inside a unit of a spec approved and not complete at the merge base that names a changed policy path (spec 079)\n\
+             ratified move specs/075-x/spec.md admitted:\n  \"crates/a/caf\\303\\251.rs\"\n  crates/a/x.rs\n\
+             ratified move specs/076-z/spec.md admitted:\n  \"crates/a/caf\\303\\251.rs\"\n  crates/a/x.rs\n  crates/b/x.rs\n",
+            deny_and(0)
+        )
+    );
+    commit_files(root, &[("src/x.rs", "\n")]);
+    let (code, out) = run_script(root, guard, &["main", "change"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.ends_with("other:\n  src/x.rs\n"), "{out}");
+    assert!(!out.contains("070-done"), "{out}");
+}
+
+/// Spec 079 section 3.4: with no ratified move the guard's exit and its
+/// whole report are revision 31's, on every shape of change the earlier
+/// revisions distinguish, beside specs that are not ratified moves.
+#[test]
+fn the_policy_guard_answers_as_revision_thirty_one_with_no_ratified_move() {
+    let guard = "guard-policy-files.sh";
+    let repo = guard_repo();
+    let root = repo.path();
+    let mut base: Vec<(&str, String)> = workspace_files("0.5.0", "1.0.200").into_iter().collect();
+    base.push((
+        "spec-spine.toml",
+        layout_toml("derived_dir = \".statecraft/derived\""),
+    ));
+    // A complete spec that names deny.toml, a draft that names it, and a
+    // ratified spec that names no policy path: none is a ratified move.
+    let src = "extends:\n  - { spec: \"002-y\", unit: { kind: directory, path: \"src/\" } }\n";
+    base.push((
+        "specs/070-done/spec.md",
+        move_spec(
+            "status: approved\nimplementation: complete\n",
+            &format!("{src}establishes:\n  - {{ kind: file, path: \"deny.toml\" }}\n"),
+        ),
+    ));
+    base.push((
+        "specs/080-draft/spec.md",
+        move_spec(
+            "status: draft\nimplementation: pending\n",
+            &format!("{src}establishes:\n  - {{ kind: file, path: \"deny.toml\" }}\n"),
+        ),
+    ));
+    base.push(("specs/081-open/spec.md", move_spec(RATIFIED, src)));
+    let commit = |root: &Path, all: &[(&str, String)]| {
+        let refs: Vec<(&str, &str)> = all.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        commit_files(root, &refs);
+    };
+    commit(root, &base);
+    let shard = ".statecraft/derived/spec-registry/by-spec/x.json";
+    type Files = Vec<(&'static str, String)>;
+    let branches: Vec<(&str, Files, i32)> = vec![
+        (
+            "mixed",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("src/lib.rs", "\n".into()),
+            ],
+            1,
+        ),
+        (
+            "shards",
+            vec![("deny.toml", "[bans]\n".into()), (shard, "{}\n".into())],
+            0,
+        ),
+        (
+            "owning",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("specs/010-x/spec.md", DENY_SPEC.into()),
+                (shard, "{}\n".into()),
+            ],
+            0,
+        ),
+        (
+            "drafted",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                (
+                    "specs/010-x/spec.md",
+                    move_spec(
+                        RATIFIED,
+                        &format!("{src}establishes:\n  - {{ kind: file, path: \"deny.toml\" }}\n"),
+                    ),
+                ),
+                ("src/lib.rs", "\n".into()),
+            ],
+            1,
+        ),
+        (
+            "bump",
+            {
+                let mut all: Files = workspace_files("0.6.0", "1.0.200").into_iter().collect();
+                all.push(("src/lib.rs", "\n".into()));
+                all
+            },
+            0,
+        ),
+        (
+            "dependency",
+            {
+                let mut all: Files = workspace_files("0.5.0", "1.0.210").into_iter().collect();
+                all.push(("src/lib.rs", "\n".into()));
+                all
+            },
+            1,
+        ),
+        (
+            "crate",
+            vec![
+                ("crates/b/Cargo.toml", "[package]\nname = \"b\"\n".into()),
+                ("crates/b/src/lib.rs", "\n".into()),
+            ],
+            0,
+        ),
+        (
+            "quoted",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("src/caf\u{e9}.rs", "\n".into()),
+            ],
+            1,
+        ),
+        ("feature", vec![("src/main.rs", "fn main() {}\n".into())], 0),
+    ];
+    for (branch, files, exit) in &branches {
+        git(root, &["checkout", "--quiet", "-b", branch, "main"]);
+        commit(root, files);
+        let now = run_script(root, guard, &["main", branch]);
+        let was = run_retained_guard(root, "profile-r31", &["main", branch]);
+        assert_eq!(now, was, "{branch}");
+        assert_eq!(now.0, *exit, "{branch}: {}", now.1);
+        assert!(
+            now.1.starts_with("policy-isolation: "),
+            "{branch}: {}",
+            now.1
+        );
+        assert!(!now.1.contains("territory"), "{branch}: {}", now.1);
+    }
+    // The refusals are revision 31's too.
+    let unknown = "0123456789abcdef0123456789abcdef01234567";
+    for args in [
+        &["main"][..],
+        &[unknown, "feature"],
+        &["main", unknown],
+        &["-p", "main"],
+    ] {
+        let now = run_script(root, guard, args);
+        assert_eq!(
+            now,
+            run_retained_guard(root, "profile-r31", args),
+            "{args:?}"
+        );
+        assert_eq!(now.0, 2, "{args:?}: {}", now.1);
+    }
+    git(root, &["checkout", "--quiet", "--orphan", "orphan"]);
+    commit_files(root, &[("other.txt", "\n")]);
+    let now = run_script(root, guard, &["main", "orphan"]);
+    assert_eq!(
+        now,
+        run_retained_guard(root, "profile-r31", &["main", "orphan"])
+    );
     assert_eq!(now.0, 2, "{}", now.1);
 }
 

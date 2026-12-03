@@ -42,6 +42,15 @@
 #              and the dependency lists that name it. A new crate that adds
 #              no package is one pull request; any registry or git package
 #              change keeps the file policy;
+#   territory  (revision 32, spec 079) a path inside a unit of a ratified
+#              move: a spec.md that, at the merge base and never at the head,
+#              has status approved, has an implementation other than complete
+#              and names, quoted, in its front matter a policy path this
+#              change changes. Its units are the directory and file paths of
+#              that front matter's extends and establishes entries. The owner
+#              ratified the move before the code, so the guard ignores these
+#              paths and names the spec that admitted them. A policy path is
+#              never of this class;
 #   other      every remaining path.
 #
 # Exit 0 when policy and other paths did not both change; 1 when they did,
@@ -452,15 +461,112 @@ owning_specs=$(printf '%s\n' "$changed" | while IFS= read -r p; do
   fi
 done)
 
+# Revision 32 (spec 079): the ratified moves. Every spec.md the merge base
+# holds is read there, and nothing of it is read at the head, so a change
+# cannot ratify, reopen or widen the spec that admits its own paths. A spec.md
+# is a ratified move when its front matter has status approved, has an
+# implementation other than complete (an absent one is settled, and is none)
+# and names, quoted, a policy path this change changes: the owning-spec test
+# of revision 28. Its units are printed one a line, as the spec's path, the
+# unit's kind and the unit's path, tab-separated: each entry of extends and
+# establishes that holds exactly one kind, directory or file, and exactly one
+# quoted path. A path that is empty, absolute, is "." or has a ".." segment,
+# a backslash or a tab admits nothing.
+ratified_units=""
+if [ -n "$policy_paths" ]; then
+  specs_at_base=$(git -c core.quotePath=true ls-tree -r --name-only "$merge_base") \
+    || undecided "cannot list the paths the merge base $merge_base holds"
+  ratified_units=$(printf '%s\n' "$specs_at_base" | while IFS= read -r p; do
+    case "$p" in
+      (\"*) continue ;;
+      (spec.md | */spec.md) ;;
+      (*) continue ;;
+    esac
+    git show "$merge_base:$p" | SPEC="$p" POLICY="$policy_paths" awk '
+      function value(l) {
+        sub(/^[^:]*:/, "", l); sub(/[ \t]+#.*$/, "", l); gsub(/^[ \t]+|[ \t]+$/, "", l)
+        if (l ~ /^".*"$/ || l ~ /^\047.*\047$/) l = substr(l, 2, length(l) - 2)
+        return l
+      }
+      function count(l, word,  c) {
+        c = 0
+        while (match(l, "(^|[{, \t])" word "[ \t]*:")) { c++; l = substr(l, RSTART + RLENGTH) }
+        return c
+      }
+      function after(l, word) {
+        match(l, "(^|[{, \t])" word "[ \t]*:[ \t]*")
+        return substr(l, RSTART + RLENGTH)
+      }
+      function unit(  kind, path, q) {
+        if (entry == "") return
+        if (count(entry, "kind") == 1 && count(entry, "path") == 1) {
+          kind = after(entry, "kind")
+          if (kind ~ /^directory([ \t,}]|$)/) kind = "directory"
+          else if (kind ~ /^file([ \t,}]|$)/) kind = "file"
+          else kind = ""
+          path = after(entry, "path"); q = substr(path, 1, 1)
+          if (kind != "" && (q == "\"" || q == "\047") && index(substr(path, 2), q)) {
+            path = substr(path, 2, index(substr(path, 2), q) - 1)
+            if (path != "" && path != "." && path !~ /^\// && path !~ /[\\\t]/ && ("/" path "/") !~ /\/\.\.\//) {
+              if (kind == "directory" && path !~ /\/$/) path = path "/"
+              units = units ENVIRON["SPEC"] "\t" kind "\t" path "\n"
+            }
+          }
+        }
+        entry = ""
+      }
+      BEGIN { k = split(ENVIRON["POLICY"], q, "\n") }
+      NR == 1 { if ($0 != "---") exit; next }
+      $0 == "---" { closed = 1; exit }
+      { for (i = 1; i <= k; i++) if (q[i] != "" && (index($0, "\"" q[i] "\"") || index($0, "\047" q[i] "\047"))) found = 1 }
+      /^[^ \t#-]/ {
+        unit(); key = $0; sub(/[ \t]*:.*$/, "", key); dash = -1
+        if (key == "status") { if (value($0) == "approved") approved = 1; else unapproved = 1 }
+        if (key == "implementation") { if (value($0) == "complete" || value($0) == "") complete = 1; else unfinished = 1 }
+        if (key == "extends" || key == "establishes") { entry = $0; sub(/^[^:]*:/, "", entry) }
+        next
+      }
+      key == "extends" || key == "establishes" {
+        if (match($0, /^[ \t]*-([ \t]|$)/) && (dash < 0 || RLENGTH <= dash)) { unit(); dash = RLENGTH }
+        entry = entry " " $0
+      }
+      END {
+        unit()
+        if (closed && found && approved && !unapproved && unfinished && !complete) printf "%s", units
+      }
+    '
+  done)
+fi
+
 # One pass over the paths, so the guard is linear in their number. A path git had to quote is unquoted only enough to
 # classify it: the class depends on its directory prefix and its final name.
 rc=0
-printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" NEW_CRATE="$new_crate" DERIVED="$derived_dir/" awk '
+printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" NEW_CRATE="$new_crate" DERIVED="$derived_dir/" UNITS="$ratified_units" awk '
   BEGIN {
     derived = ENVIRON["DERIVED"]
     k = split(ENVIRON["NEW_CRATE"], c, "\n"); for (i = 1; i <= k; i++) if (c[i] != "") nc[c[i]] = 1
     k = split(ENVIRON["VERSION_ONLY"], v, "\n"); for (i = 1; i <= k; i++) if (v[i] != "") vo[v[i]] = 1
     k = split(ENVIRON["OWNING"], w, "\n"); for (i = 1; i <= k; i++) if (w[i] != "") os[w[i]] = 1
+    k = split(ENVIRON["UNITS"], u, "\n")
+    for (i = 1; i <= k; i++) {
+      if (split(u[i], f, "\t") != 3) continue
+      nu++; uspec[nu] = f[1]; ukind[nu] = f[2]; upath[nu] = f[3]
+      if (!(f[1] in seen)) { seen[f[1]] = 1; moves[++nm] = f[1] }
+    }
+  }
+  # Revision 32 (spec 079): whether a unit of a ratified move holds p, by a
+  # literal prefix for a directory and a literal equality for a file. Each
+  # spec that admits the path lists it, exactly as git printed it.
+  function territory(p, line,  i, hit, did) {
+    hit = 0
+    for (i = 1; i <= nu; i++) {
+      if (ukind[i] == "directory" ? (index(p, upath[i]) != 1) : (p != upath[i])) continue
+      hit = 1
+      if ((uspec[i], line) in did) continue
+      did[uspec[i], line] = 1
+      admitted[uspec[i]] = admitted[uspec[i]] "  " line "\n"
+    }
+    return hit
   }
   NF == 0 { next }
   {
@@ -480,6 +586,8 @@ printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" N
                name == "Cargo.toml" || name == "Cargo.lock" ||
                p == "spec-spine.toml" || p == "docs/adoption/spec-spine.md") {
       class = "policy"
+    } else if (territory(p, $0)) {
+      class = "territory"
     } else {
       class = "other"
     }
@@ -490,6 +598,10 @@ printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" N
   }
   END {
     printf "policy-isolation: %d policy, %d generated (ignored), %d other, %d version-only (ignored), %d owning spec (ignored), %d new crate (ignored)\n", count["policy"], count["generated"], count["other"], count["version"], count["spec"], count["crate"]
+    if (count["territory"] > 0) {
+      printf "policy-isolation: %d territory (ignored), inside a unit of a spec approved and not complete at the merge base that names a changed policy path (spec 079)\n", count["territory"]
+      for (i = 1; i <= nm; i++) if (moves[i] in admitted) printf "ratified move %s admitted:\n%s", moves[i], admitted[moves[i]]
+    }
     if (count["policy"] > 0 && count["other"] > 0) {
       printf "this pull request changes policy paths and other paths together; split it, so the dependency or policy change is its own pull request\n"
       printf "policy:\n%s", list["policy"]

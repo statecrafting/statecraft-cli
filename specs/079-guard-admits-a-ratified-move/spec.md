@@ -2,7 +2,7 @@
 id: "079-guard-admits-a-ratified-move"
 title: "Setup profile revision 32: the policy-isolation guard admits the territory of a ratified spec that names the policy file"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-02"
 summary: >
   Amends spec 044 section 3.3 and spec 002's setup profile. A dependency move
@@ -160,9 +160,29 @@ which the gate enforces and which is the ratification of record.
 This entry records that mechanism; it is not itself evidence of the
 approval.
 
+**2026-12-02: choices made in the implementation, which the text left
+open.** Every `spec.md` the merge base holds is read, whether or not the
+change touches it, and only when the change holds a policy path. `status`
+and `implementation` are top-level lines of the front matter, bare or
+quoted; a key written twice with values that disagree is no ratified move.
+An absent or empty `implementation` is none either: the contract reads it on
+a ratified spec as settled. `in-progress`, `n-a` and `deferred` are other
+than `complete`, as written. A unit is an entry of `extends` or
+`establishes`, written on one line or as a block, that holds exactly one
+`kind`, `directory` or `file`, and exactly one quoted `path`; any other
+entry, and a path with a backslash or a tab, admits nothing. A directory
+path is compared with one `/` at its end. A path git prints quoted is
+matched by its directory prefix as printed and never equals a file unit. The
+report keeps revision 31's summary line and adds, only when a path was
+admitted, a second line with the count and one list per ratified move; a
+path in the units of two moves is listed under each and counted once.
+Revision 31 is rebuilt in the tests from the guard captured byte for byte
+from main at ebbf2997, under `tests/support/profile-r31/`, and section 3.4
+is tested by comparing the two guards' exit and whole report on one history.
+
 ## Verification
 
-Pending implementation. Each line is one command.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --test setup_workflows the_policy_guard
