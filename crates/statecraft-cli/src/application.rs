@@ -131,7 +131,13 @@ pub fn accept_with_context(
         Some(Ok(f)) => f,
         Some(Err(e)) => return Err(Usage(format!("accept --context: {e}"))),
     };
-    Ok(accept_registered(&root, ctx.home, run_id, &supplied))
+    // Spec 082 section 3.5: what `accept` formed becomes a record, so a
+    // verdict and a decision can name the acceptance they rest on.
+    let mut formed = crate::accept::Formed::default();
+    let answer = accept_registered(&root, ctx.home, run_id, &supplied, &mut formed);
+    Ok(crate::decision::record_acceptance(
+        ctx, &root, run_id, answer, &formed,
+    ))
 }
 
 fn accept_registered(
@@ -139,6 +145,7 @@ fn accept_registered(
     home: &Path,
     run_id: &str,
     supplied: &crate::context::AcceptFile,
+    formed: &mut crate::accept::Formed,
 ) -> Response {
     let (chain, _) = match Chain::open(home, root) {
         Ok(c) => c,
@@ -294,7 +301,6 @@ fn accept_registered(
         attempt: format!("{run_id}/{}", attempt.number),
         spec_id: run_id.to_string(),
     };
-    let mut exclusions = None;
     let (acceptance, _suite, _freshness, boundary) = crate::accept::judge_with_diagnostic(
         root,
         home,
@@ -304,13 +310,11 @@ fn accept_registered(
         // impossible when the base moved: a moved base is `interrupted`.
         true,
         &context,
-        &mut exclusions,
+        formed,
     );
     // Spec 081 section 3.5: absent when the boundary could not be
     // established, whatever was read before it failed.
-    if boundary.is_some() {
-        exclusions = None;
-    }
+    let exclusions = formed.exclusions.filter(|_| boundary.is_none());
     let mut answer = slice::accept_answer_with_boundary(acceptance, Some(contract), boundary);
     if let Some(excluded) = &exclusions {
         answer.summary.push_str(&excluded.describe());

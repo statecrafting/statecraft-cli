@@ -1,0 +1,706 @@
+//! The local review verbs that launch nothing (spec 082): the acceptance
+//! record `accept` appends, `review show`, `review decide`, `review land` and
+//! `review hold`.
+//!
+//! Every rule here is an owning crate's. `statecraft_review` evaluates the
+//! policy and forms the decision, `statecraft_run::review` appends the
+//! records and says what is in force, and `crate::accept` recomputes the
+//! candidate identity by the rule acceptance used. What this module adds is
+//! the order of the refusals and the one object `review show` answers.
+//!
+//! None of these verbs reads GitHub. `review status <pr>` (spec 062) does,
+//! and takes a pull-request number; every verb here takes `<path> <run-id>`.
+
+use crate::application::{Context, Response, Usage, failed, registered};
+use crate::exit::Exit;
+use crate::render::Answer;
+use crate::slice;
+use serde_json::{Value, json};
+use statecraft_review::account;
+use statecraft_review::check::{self, Declared};
+use statecraft_review::decision::{self as verdicts, Decision};
+use statecraft_review::policy::{self, Facts, Mode, Policy};
+use statecraft_run::record::Chain;
+use statecraft_run::review::{
+    self, ACCEPTANCE_SUBJECT, Acceptance, Asked, DECISION_SUBJECT, Fold, Recorded,
+};
+use std::path::{Path, PathBuf};
+
+/// A refusal: a precondition was not met, and nothing was written.
+pub fn refused(reason: &str, detail: impl Into<String>) -> Response {
+    let detail = detail.into();
+    Answer::new(
+        json!({ "outcome": "refused", "reason": reason, "detail": detail }),
+        Exit::Refused,
+        format!("refused: {reason}: {detail}\n"),
+    )
+}
+
+fn now(ctx: &Context<'_>) -> String {
+    statecraft_environment::time::rfc3339_utc(ctx.clock.now_unix())
+}
+
+/// The `review` member of the declaration committed at a revision, with the
+/// checks it declares and the policy it supplies.
+#[derive(Debug, Clone)]
+pub struct Committed {
+    /// The checks the project declares.
+    pub declared: Vec<Declared>,
+    /// The decision policy.
+    pub policy: Policy,
+}
+
+/// Read `project.review` at the run's base revision, never from the
+/// candidate (constitution VII). A base without a declaration supplies
+/// nothing: mode `operator`, every value defaulted.
+///
+/// # Errors
+///
+/// A revision that does not resolve, a declaration that does not parse, or a
+/// malformed member, naming the entry.
+pub fn committed(root: &Path, base: &str) -> Result<Committed, String> {
+    const PATH: &str = statecraft_environment::manifest::MANIFEST_PATH;
+    let git = |args: &[&str]| {
+        statecraft_run::trusted_git::output(root, args)
+            .map(|out| out.stdout)
+            .map_err(|e| format!("{PATH} at {base}: {e}"))
+    };
+    let listed = git(&["ls-tree", "--name-only", base, "--", PATH])?;
+    let review = if listed.iter().all(u8::is_ascii_whitespace) {
+        None
+    } else {
+        let bytes = git(&["show", &format!("{base}:{PATH}")])?;
+        let declaration: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("{PATH} at {base} does not parse as JSON: {e}"))?;
+        declaration
+            .get("project")
+            .and_then(|p| p.get("review"))
+            .cloned()
+    };
+    let declared = check::declared(review.as_ref())?;
+    let policy = policy::parse(review.as_ref(), &declared)?;
+    Ok(Committed { declared, policy })
+}
+
+/// The judge checks a run owes: those of its review list, and those the
+/// policy requires. With neither, `spec-conformance`, defaulted.
+#[must_use]
+pub fn judge_checks(asked: &Asked, committed: Option<&Committed>) -> (Vec<String>, bool) {
+    let declared = committed.map(|c| c.declared.as_slice()).unwrap_or_default();
+    let mut checks: Vec<String> = asked
+        .review
+        .iter()
+        .filter(|name| check::is_judge_check(name, declared))
+        .cloned()
+        .collect();
+    for required in committed.iter().flat_map(|c| &c.policy.requires.value) {
+        if !checks.contains(required) {
+            checks.push(required.clone());
+        }
+    }
+    if checks.is_empty() {
+        (vec![check::SPEC_CONFORMANCE.to_string()], true)
+    } else {
+        (checks, false)
+    }
+}
+
+/// A run's latest attempt and everything the record says about its review.
+pub struct Loaded {
+    /// The registration's stored root.
+    pub root: PathBuf,
+    /// The run record.
+    pub chain: Chain,
+    /// The run id.
+    pub run_id: String,
+    /// The latest attempt.
+    pub attempt: statecraft_run::Attempt,
+    /// How many attempts the run has.
+    pub attempts: u32,
+    /// The review records.
+    pub fold: Fold,
+    /// The review list and judge count.
+    pub asked: Asked,
+    _lock: Option<statecraft_run::lock::Held>,
+}
+
+/// Resolve the target, take the repository lock when the verb writes (spec
+/// 003 section 3.1.4 rule 7), and fold the run.
+///
+/// # Errors
+///
+/// The answer to give instead: an unregistered path, a held lock, a record
+/// that does not open, or a run the record does not carry.
+pub fn load(ctx: &Context<'_>, path: &Path, run_id: &str, write: bool) -> Result<Loaded, Response> {
+    let root = registered(ctx.registry, path)?;
+    let lock = if write {
+        Some(
+            statecraft_run::lock::try_acquire(ctx.home, &root)
+                .map_err(|e| slice::lock_busy_answer(&e.to_string()).erase())?,
+        )
+    } else {
+        None
+    };
+    let (chain, _) = Chain::open(ctx.home, &root).map_err(|e| failed(&e.to_string()))?;
+    let run = statecraft_run::session::runs(&chain)
+        .into_iter()
+        .find(|r| r.id == run_id);
+    let Some((attempts, attempt)) =
+        run.and_then(|r| Some((r.attempts.len() as u32, r.attempts.last()?.clone())))
+    else {
+        return Err(slice::no_such_run_answer(run_id).erase());
+    };
+    Ok(Loaded {
+        fold: review::fold(&chain, run_id),
+        asked: review::asked(&chain, run_id),
+        root,
+        chain,
+        run_id: run_id.to_string(),
+        attempt,
+        attempts,
+        _lock: lock,
+    })
+}
+
+impl Loaded {
+    fn acceptance(&self) -> Option<&Recorded<Acceptance>> {
+        self.fold.acceptance(self.attempt.number)
+    }
+
+    /// Refuse unless the acceptance in force reads `accepted` (section 3.3
+    /// condition 2).
+    ///
+    /// # Errors
+    ///
+    /// `not-accepted`.
+    pub fn accepted(&self) -> Result<&Recorded<Acceptance>, Response> {
+        match self.acceptance() {
+            Some(a) if a.detail.accepted() => Ok(a),
+            Some(a) => Err(refused(
+                "not-accepted",
+                format!("the acceptance in force ({}) reads {}", a.id, a.detail.word),
+            )),
+            None => Err(refused(
+                "not-accepted",
+                "the attempt has no acceptance record (not-recorded); run `accept` to give it one",
+            )),
+        }
+    }
+
+    /// Refuse unless the candidate identity, recomputed now by the rule
+    /// acceptance used, is the one the acceptance record names (section 3.3
+    /// condition 3).
+    ///
+    /// # Errors
+    ///
+    /// `candidate-moved`.
+    pub fn unmoved(
+        &self,
+        ctx: &Context<'_>,
+        acceptance: &Recorded<Acceptance>,
+    ) -> Result<(), Response> {
+        let moved = |detail: String| refused("candidate-moved", detail);
+        let workspace = statecraft_run::workspace::workspace_path(&self.root, &self.run_id);
+        let now = crate::accept::candidate_now(
+            &self.root,
+            ctx.home,
+            &workspace,
+            &self.attempt.base_commit,
+            &format!("{}/{}", self.run_id, self.attempt.number),
+        )
+        .map_err(|e| moved(format!("the candidate cannot be identified now: {e}")))?;
+        let recorded = acceptance.detail.candidate.as_deref().unwrap_or_default();
+        if now.sha != recorded {
+            return Err(moved(format!(
+                "{} names candidate {recorded}; the attempt's branch is now at {}",
+                acceptance.id, now.sha
+            )));
+        }
+        if !now.work_tree_clean {
+            return Err(moved(format!(
+                "the workspace no longer matches candidate {recorded}: {}",
+                now.dirty_paths.join(", ")
+            )));
+        }
+        Ok(())
+    }
+
+    fn delivered(&self) -> Result<(), Response> {
+        if self.fold.delivery(self.attempt.number) == account::Delivery::None {
+            Ok(())
+        } else {
+            Err(refused(
+                "delivered",
+                "delivery has begun for this candidate; a pull request is withdrawn where it lives",
+            ))
+        }
+    }
+
+    fn record(&mut self, ctx: &Context<'_>, decision: &Decision) -> Response {
+        let recorded = match review::append(
+            &mut self.chain,
+            &self.run_id,
+            self.attempt.number,
+            DECISION_SUBJECT,
+            "decision",
+            decision,
+            &now(ctx),
+        ) {
+            Ok(recorded) => recorded,
+            Err(e) => return failed(&e.to_string()),
+        };
+        let land = decision.value == verdicts::Value::Land;
+        let mut summary = format!(
+            "decision: {} ({})\n  {}\n",
+            if land { "land" } else { "hold" },
+            recorded.id,
+            decision.reason
+        );
+        for unmet in &decision.unmet {
+            let word = serde_json::to_value(unmet.condition).unwrap_or_default();
+            summary.push_str(&format!(
+                "  unmet: {}{}\n",
+                word.as_str().unwrap_or_default(),
+                unmet
+                    .check
+                    .as_ref()
+                    .map(|c| format!(" ({c})"))
+                    .unwrap_or_default()
+            ));
+        }
+        let exit = if land { Exit::Ok } else { Exit::Finding };
+        Answer::new(json!({ "decision": recorded }), exit, summary)
+    }
+}
+
+/// Append the acceptance `accept` formed to the run record (spec 082 section
+/// 3.5), and name the record in the answer. A refused `accept` (exit 2), a
+/// failure and a usage error append nothing, as before.
+pub fn record_acceptance(
+    ctx: &Context<'_>,
+    root: &Path,
+    run_id: &str,
+    mut answer: Response,
+    formed: &crate::accept::Formed,
+) -> Response {
+    let Some(word) = answer.value.get("acceptance").and_then(Value::as_str) else {
+        return answer;
+    };
+    if !matches!(answer.exit, Exit::Ok | Exit::Finding) {
+        return answer;
+    }
+    let _lock = match statecraft_run::lock::try_acquire(ctx.home, root) {
+        Ok(held) => held,
+        Err(e) => return slice::lock_busy_answer(&e.to_string()).erase(),
+    };
+    let mut chain = match Chain::open(ctx.home, root) {
+        Ok((chain, _)) => chain,
+        Err(e) => return failed(&e.to_string()),
+    };
+    let Some(attempt) = statecraft_run::session::runs(&chain)
+        .into_iter()
+        .find(|r| r.id == run_id)
+        .and_then(|r| r.attempts.last().cloned())
+    else {
+        return answer;
+    };
+    let receipt = answer.value.get("receipt").filter(|r| r.is_object());
+    let candidate = formed.candidate.clone().or_else(|| {
+        receipt
+            .and_then(|r| r.get("candidate"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    let tree = candidate.as_ref().and_then(|sha| {
+        let out =
+            statecraft_run::trusted_git::output(root, &["rev-parse", &format!("{sha}^{{tree}}")])
+                .ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    });
+    let reason = &answer.value["reason"];
+    let acceptance = Acceptance {
+        word: word.to_string(),
+        reason: reason
+            .get("reason")
+            .or(Some(reason))
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        candidate,
+        tree,
+        base: attempt.base_commit.clone(),
+        policy_digest: formed.policy_digest.clone(),
+        receipt_digest: receipt.map(|r| {
+            statecraft_environment::digest::digest_bytes(&serde_json::to_vec(r).unwrap_or_default())
+        }),
+        authority_paths: formed.authority_paths.clone(),
+        contract: answer.value.get("contract").cloned().unwrap_or(Value::Null),
+    };
+    match review::append(
+        &mut chain,
+        run_id,
+        attempt.number,
+        ACCEPTANCE_SUBJECT,
+        "acceptance",
+        &acceptance,
+        &now(ctx),
+    ) {
+        Ok(recorded) => {
+            answer.summary.push_str(&format!(
+                "  recorded as {} ({})\n",
+                recorded.id, recorded.digest
+            ));
+            answer.value["acceptanceRecord"] =
+                json!({ "id": recorded.id, "digest": recorded.digest });
+            answer
+        }
+        Err(e) => failed(&e.to_string()),
+    }
+}
+
+/// `review show <path> <run-id>`: the account of section 3.11. Writes
+/// nothing.
+///
+/// # Errors
+///
+/// [`Usage`] when no run id was given.
+pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Response, Usage> {
+    let Some(run_id) = run_id else {
+        return Err(Usage("usage: review show <path> <run-id>".to_string()));
+    };
+    let l = match load(ctx, path, run_id, false) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let n = l.attempt.number;
+    let committed = committed(&l.root, &l.attempt.base_commit);
+    let (checks, defaulted) = judge_checks(&l.asked, committed.as_ref().ok());
+    let owed = l.fold.owed(n, &checks, l.asked.judges);
+    let acceptance = l.acceptance();
+    // Spec 005 section 3.4: a receipt for a head that is no longer the
+    // branch's is stale. Reported, and then there is no acceptance in force
+    // to act on.
+    let branch = format!("refs/heads/statecraft/{run_id}/work");
+    let head = statecraft_run::trusted_git::private_reference(&l.root, &branch).ok();
+    let stale =
+        acceptance.is_some_and(|a| a.detail.candidate.is_some() && a.detail.candidate != head);
+    // A new candidate leaves the run undecided (section 3.6): a decision
+    // bound to a candidate the branch has left is not in force.
+    let decision = l.fold.decision(n).filter(|_| !stale);
+    let delivery = l.fold.delivery(n);
+    let bound = committed
+        .as_ref()
+        .map_or(policy::ATTEMPT_BOUND, |c| c.policy.max_attempts.value);
+    let next = account::next(&account::Situation {
+        acceptance: match acceptance {
+            Some(_) if stale => account::Acceptance::Absent,
+            Some(a) if a.detail.accepted() => account::Acceptance::Accepted,
+            Some(_) => account::Acceptance::NotAccepted,
+            None => account::Acceptance::Absent,
+        },
+        slot_owed: owed.iter().any(|o| !o.exhausted()),
+        policy_decides: committed
+            .as_ref()
+            .is_ok_and(|c| c.policy.mode.value == Mode::Policy),
+        decided: match decision.map(|d| &d.detail) {
+            None => account::Decided::Undecided,
+            Some(d) if d.value == verdicts::Value::Land => account::Decided::Land,
+            Some(d) => account::Decided::Hold {
+                carries: d.carried().next().is_some(),
+            },
+        },
+        attempts: l.attempts,
+        max_attempts: u32::from(bound),
+        delivery,
+        // This verb reads no remote, so it never knows a pull request ended
+        // before `land record` says so.
+        ended_unrecorded: false,
+    });
+
+    let standings = l.fold.standings(n);
+    let verdicts: Vec<Value> = l
+        .fold
+        .verdicts
+        .iter()
+        .filter(|v| v.attempt == n)
+        .zip(&standings)
+        .map(|(record, standing)| {
+            let mut value = serde_json::to_value(record).unwrap_or_default();
+            value["standing"] = Value::from(if standing.counts {
+                "counted"
+            } else if standing.holds {
+                "holds"
+            } else {
+                "superseded"
+            });
+            value
+        })
+        .collect();
+    let mut review_list = vec![json!({
+        "name": check::ACCEPTANCE,
+        "state": if acceptance.is_some() && !stale { "returned" } else { "missing" },
+    })];
+    for name in &checks {
+        let missing = owed.iter().any(|o| &o.check == name);
+        review_list.push(json!({
+            "name": name,
+            "state": if missing { "missing" } else { "returned" },
+            "defaulted": defaulted,
+        }));
+    }
+    let next_word = serde_json::to_value(next).unwrap_or_default();
+    let value = json!({
+        "run": run_id,
+        "attempt": n,
+        "acceptance": match acceptance {
+            Some(a) => {
+                let mut value = serde_json::to_value(a).unwrap_or_default();
+                value["stale"] = Value::from(stale);
+                value
+            }
+            None => Value::from("not-recorded"),
+        },
+        "candidate": acceptance.and_then(|a| a.detail.candidate.as_ref()).map(|identity| json!({
+            "identity": identity,
+            "tree": acceptance.and_then(|a| a.detail.tree.clone()),
+            "branchHead": head,
+        })),
+        "reviewList": review_list,
+        "judges": l.asked.judges,
+        "owed": owed,
+        "verdicts": verdicts,
+        "decision": decision,
+        "policy": match &committed {
+            Ok(c) => serde_json::to_value(&c.policy).unwrap_or_default(),
+            Err(e) => json!({ "malformed": e }),
+        },
+        "attempts": { "count": l.attempts, "bound": bound },
+        "delivery": {
+            "state": match delivery {
+                account::Delivery::None => "none",
+                account::Delivery::Begun => "begun",
+                account::Delivery::Opened => "opened",
+                account::Delivery::Merged => "merged",
+                account::Delivery::Closed => "closed",
+            },
+            "records": l.fold.deliveries.iter().filter(|d| d.attempt == n).collect::<Vec<_>>(),
+        },
+        "next": next_word,
+    });
+    let mut summary = format!("run {run_id} attempt {n} of at most {bound}\n");
+    summary.push_str(&match acceptance {
+        Some(a) => format!(
+            "  acceptance  {} ({}){}\n",
+            a.detail.word,
+            a.id,
+            if stale { ", stale" } else { "" }
+        ),
+        None => "  acceptance  not-recorded\n".to_string(),
+    });
+    for entry in value["reviewList"].as_array().into_iter().flatten().skip(1) {
+        summary.push_str(&format!(
+            "  check       {} {}\n",
+            entry["name"].as_str().unwrap_or_default(),
+            entry["state"].as_str().unwrap_or_default()
+        ));
+    }
+    summary.push_str(&match decision {
+        Some(d) => format!(
+            "  decision    {} ({})\n",
+            if d.detail.value == verdicts::Value::Land {
+                "land"
+            } else {
+                "hold"
+            },
+            d.id
+        ),
+        None => "  decision    none in force\n".to_string(),
+    });
+    summary.push_str(&format!(
+        "  delivery    {}\n  next        {}\n",
+        value["delivery"]["state"].as_str().unwrap_or_default(),
+        next_word.as_str().unwrap_or_default()
+    ));
+    let exit = if decision.is_some_and(|d| d.detail.value == verdicts::Value::Land) {
+        Exit::Ok
+    } else {
+        Exit::Finding
+    };
+    Ok(Answer::new(value, exit, summary))
+}
+
+/// `review decide <path> <run-id>`: evaluate the committed policy and record
+/// its decision. Exit 0 for `land`, 1 for `hold`.
+///
+/// # Errors
+///
+/// [`Usage`] when no run id was given.
+pub fn decide(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Response, Usage> {
+    let Some(run_id) = run_id else {
+        return Err(Usage("usage: review decide <path> <run-id>".to_string()));
+    };
+    let mut l = match load(ctx, path, run_id, true) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let n = l.attempt.number;
+    let committed = match committed(&l.root, &l.attempt.base_commit) {
+        Ok(c) => c,
+        Err(e) => return Ok(refused("malformed-policy", e)),
+    };
+    if committed.policy.mode.value == Mode::Operator {
+        return Ok(refused(
+            "operator-required",
+            "the declaration committed at the run's base gives no policy the decision; \
+             `review land` or `review hold` records a named operator's",
+        ));
+    }
+    if let Err(answer) = l.delivered() {
+        return Ok(answer);
+    }
+    if let Some(d) = l.fold.decision(n).filter(|d| d.detail.by_operator()) {
+        return Ok(refused(
+            "operator-decided",
+            format!(
+                "{} is an operator's decision; the policy does not replace it",
+                d.id
+            ),
+        ));
+    }
+    // A candidate acceptance withheld for an authority change is the one
+    // acceptance that is not `accepted` and still gets a decision: the
+    // policy holds it, naming the condition (section 3.13).
+    let acceptance = match l.acceptance() {
+        Some(a) if a.detail.word == "failed" && a.detail.authority_change() => a.clone(),
+        _ => match l.accepted() {
+            Ok(a) => a.clone(),
+            Err(answer) => return Ok(answer),
+        },
+    };
+    if let Err(answer) = l.unmoved(ctx, &acceptance) {
+        return Ok(answer);
+    }
+    let standings = l.fold.standings(n);
+    let waived = l.fold.waived(n);
+    let evaluation = policy::evaluate(
+        &committed.policy,
+        &Facts {
+            tamper: review::tamper(&l.chain, run_id, n),
+            authority_change: acceptance.detail.authority_change(),
+            standings: &standings,
+            waived: &waived,
+        },
+    );
+    let decision =
+        verdicts::by_policy(&committed.policy, evaluation, l.fold.binding(n), &standings);
+    Ok(l.record(ctx, &decision))
+}
+
+/// What an operator's decision verb was given.
+pub struct Operands<'a> {
+    /// The target.
+    pub path: &'a Path,
+    /// The run.
+    pub run_id: Option<&'a str>,
+    /// Who decides.
+    pub operator: Option<&'a str>,
+    /// Why.
+    pub reason: &'a str,
+    /// `review hold --finding`: the findings a rework carries.
+    pub findings: &'a [String],
+}
+
+fn named<'a>(op: &Operands<'a>, usage: &str) -> Result<(&'a str, &'a str), Usage> {
+    match (op.run_id, op.operator) {
+        (Some(run), Some(operator)) => Ok((run, operator)),
+        _ => Err(Usage(usage.to_string())),
+    }
+}
+
+fn stated(operator: &str, reason: &str) -> Result<(), Response> {
+    if operator.trim().is_empty() || reason.trim().is_empty() {
+        return Err(refused(
+            "operator-and-reason-required",
+            "an operator's decision names who made it and why; neither may be empty",
+        ));
+    }
+    Ok(())
+}
+
+/// `review land <path> <run-id> <operator> <reason...>`: record an
+/// operator's `land`. An operator may land over findings, over a
+/// `no-verdict` and with no judge run at all; an operator cannot land what
+/// acceptance did not accept.
+///
+/// # Errors
+///
+/// [`Usage`] when the run id or the operator is missing.
+pub fn land(ctx: &Context<'_>, op: &Operands<'_>) -> Result<Response, Usage> {
+    let (run_id, operator) = named(
+        op,
+        "usage: review land <path> <run-id> <operator> <reason...>",
+    )?;
+    let mut l = match load(ctx, op.path, run_id, true) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let n = l.attempt.number;
+    let checked = stated(operator, op.reason)
+        .and_then(|()| l.delivered())
+        .and_then(|()| l.accepted().cloned())
+        .and_then(|acceptance| l.unmoved(ctx, &acceptance));
+    if let Err(answer) = checked {
+        return Ok(answer);
+    }
+    let committed = committed(&l.root, &l.attempt.base_commit).ok();
+    let (required, _) = judge_checks(&l.asked, committed.as_ref());
+    let decision = verdicts::operator_land(
+        operator,
+        op.reason,
+        l.fold.binding(n),
+        &l.fold.standings(n),
+        &required,
+    );
+    Ok(l.record(ctx, &decision))
+}
+
+/// `review hold <path> <run-id> <operator> <reason...> [--finding <id>]...`:
+/// record an operator's `hold`. It requires only that the attempt exists.
+///
+/// # Errors
+///
+/// [`Usage`] when the run id or the operator is missing.
+pub fn hold(ctx: &Context<'_>, op: &Operands<'_>) -> Result<Response, Usage> {
+    let (run_id, operator) = named(
+        op,
+        "usage: review hold <path> <run-id> <operator> <reason...> [--finding <id>]...",
+    )?;
+    let mut l = match load(ctx, op.path, run_id, true) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let n = l.attempt.number;
+    if let Err(answer) = stated(operator, op.reason).and_then(|()| l.delivered()) {
+        return Ok(answer);
+    }
+    let decision = match verdicts::operator_hold(
+        operator,
+        op.reason,
+        l.fold.binding(n),
+        &l.fold.standings(n),
+        op.findings,
+    ) {
+        Ok(decision) => decision,
+        Err(unknown) => {
+            return Ok(refused(
+                "unknown-finding",
+                format!(
+                    "no verdict that counts or holds for this candidate has a finding `{unknown}`"
+                ),
+            ));
+        }
+    };
+    let mut answer = l.record(ctx, &decision);
+    // An operator's hold is what was asked for: recorded, exit 0.
+    answer.exit = Exit::Ok;
+    Ok(answer)
+}

@@ -254,6 +254,11 @@ fn run(args: &[String]) -> i32 {
             }
             environment_verb(invocation.verb, &root, &home, &named, remote, format)
         }
+        // Spec 082: the local review verbs, each a callable operation that
+        // resolves its own registration.
+        Verb::ReviewShow | Verb::ReviewDecide | Verb::ReviewLand | Verb::ReviewHold => {
+            review_verb(invocation.verb, &home, &registry, &invocation.rest, format)
+        }
         // Spec 006's edges: the verbs 003, 004 and 005 name, bound here for the
         // first time. Same precondition as the environment verbs, for the same
         // reason: this product works in registered targets.
@@ -1317,6 +1322,75 @@ fn trial_verb(
         clock: clock.as_ref(),
     };
     match startup_trial(&ctx, path, operands) {
+        Ok(answer) => emit(&answer, format),
+        Err(u) => usage(format, u.0),
+    }
+}
+
+/// `review show|decide <path> <run-id>` and
+/// `review land|hold <path> <run-id> <operator> <reason...>` (spec 082).
+fn review_verb(
+    verb: Verb,
+    home: &std::path::Path,
+    registry: &Registry,
+    rest: &[String],
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::Context;
+    use statecraft_cli::decision;
+    let hint = match verb {
+        Verb::ReviewHold => " <operator> <reason...> [--finding <id>]...",
+        Verb::ReviewLand => " <operator> <reason...>",
+        _ => "",
+    };
+    let wrong = |what: &str| {
+        usage(
+            format,
+            format!("usage: {} <path> <run-id>{hint}{what}", verb.spelling()),
+        )
+    };
+    let mut findings = Vec::new();
+    let mut words: Vec<&str> = Vec::new();
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--finding" if verb == Verb::ReviewHold => match args.next() {
+                Some(id) => findings.push(id.clone()),
+                None => return wrong(""),
+            },
+            flag if flag.starts_with("--") => return wrong(&format!("; unknown {flag}")),
+            word => words.push(word),
+        }
+    }
+    let Some(path) = words.first() else {
+        return wrong("");
+    };
+    let decides = matches!(verb, Verb::ReviewLand | Verb::ReviewHold);
+    if !decides && words.len() > 2 {
+        return wrong("");
+    }
+    let path = absolute(path);
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    let run_id = words.get(1).copied();
+    let operands = decision::Operands {
+        path: &path,
+        run_id,
+        operator: words.get(2).copied(),
+        reason: &words.get(3..).unwrap_or_default().join(" "),
+        findings: &findings,
+    };
+    let answer = match verb {
+        Verb::ReviewShow => decision::show(&ctx, &path, run_id),
+        Verb::ReviewDecide => decision::decide(&ctx, &path, run_id),
+        Verb::ReviewLand => decision::land(&ctx, &operands),
+        _ => decision::hold(&ctx, &operands),
+    };
+    match answer {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
     }

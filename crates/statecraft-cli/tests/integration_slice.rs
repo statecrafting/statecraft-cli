@@ -438,6 +438,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // `admission dry-run`, which writes nothing; and one more with spec 052's
     // `provider capture`, which writes only the directory it is given; and two
     // more with spec 053's `input note` and `input command`, which write only
-    // the run record and the attempt's exchange directory.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 77);
+    // the run record and the attempt's exchange directory; and four more with
+    // spec 082's `review show`, `review decide`, `review land` and
+    // `review hold`, which read and write only the run record: `land` there
+    // is the word a decision carries, and delivers nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 81);
 }
