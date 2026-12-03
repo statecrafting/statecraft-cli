@@ -32,6 +32,13 @@ amends:
 # (`index check --fail-on-unresolved`).
 establishes:
   - { kind: directory, path: "crates/statecraft-review/" }
+# The dependency lines the implementation changes, each named here beside the
+# change that makes it (spec 044 section 3.3 as spec 072 reads it):
+# "crates/statecraft-review/Cargo.toml" takes serde and serde_json at the
+# versions the lockfile already holds, and the workspace's digest helper;
+# "crates/statecraft-run/Cargo.toml" and "crates/statecraft-cli/Cargo.toml"
+# take the review crate by path; "Cargo.lock" gains those edges and no
+# package. Section 5 says why they are one change and what it does not grant.
 extends:
   # The acceptance, verdict, decision and delivery records and their fold,
   # the rework attempt, and the slot a judge session holds.
@@ -748,6 +755,19 @@ a registry package, and an existing crate's manifest as policy when a
 dependency line in it changes, so the crate, then the dependency lines, then
 the code that needs them are separate changes. This entry records an order;
 it changes nothing the sections above require.
+
+**2026-12-03: implementation, the dependency lines.** The review crate
+depends on `serde` and `serde_json`, at the versions every other crate here
+already names, and on `statecraft-environment` for the one SHA-256 helper the
+workspace has. `statecraft-run` and `statecraft-cli` depend on the review
+crate; `statecraft-home` and `statecraft-land` do not, and what they need of
+it reaches them through the command line crate. No registry package joins or
+moves in the lockfile. The front matter names the four files because the
+guard and the coupling gate together admit a manifest change only beside a
+spec that names it. Naming them also makes this spec a ratified move in the
+sense of spec 079 until it is complete, which was not stated when the spec
+was ratified; the implementation does not rely on it, and changes no other
+dependency line beside code.
 
 ## Verification
 
