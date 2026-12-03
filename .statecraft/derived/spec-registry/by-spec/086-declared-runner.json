@@ -1,0 +1,99 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "086-declared-runner",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-parameter",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The setup parameter ci.runner is either one runner name or a list of one to eight runner labels, each of 1 to 64 characters from letters, digits, dot, underscore and hyphen; any other value refuses the plan, naming the parameter and the entry."
+      },
+      {
+        "anchor": "3-2-what-is-rendered",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every runs-on of the two managed workflows is rendered from ci.runner, the same value in every job; no job of a managed workflow names a runner any other way."
+      },
+      {
+        "anchor": "3-2-what-is-rendered",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "With ci.runner absent the rendered workflows are revision 32's byte for byte."
+      },
+      {
+        "anchor": "3-3-upgrade-and-what-the-plan-says",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A recorded ci.runner is preserved on upgrade as every recorded parameter is, and a plan whose ci.runner is not ubuntu-latest carries a remote obligation that names the runner and states what the managed jobs need of it."
+      },
+      {
+        "anchor": "3-4-a-hand-edited-runner-is-recovered",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A workflow that differs from revision 32's rendering only in its runs-on values and in comment lines, with one runs-on value in every job, is upgraded with that value recorded as ci.runner and is not reported as customized; any other difference is customized, as today."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ai-review.yml"
+        ],
+        "kind": "verification",
+        "text": "A plan with no ci.runner renders revision 32's workflows; a name and a label list each appear in every runs-on of both workflows and nowhere else; an empty list, nine labels, an empty label and a label with a space, a quote, a newline or a dollar sign each refuse; a recorded value survives an upgrade; a revision 32 project whose two workflows were edited only in runs-on upgrades with the value recorded, and one edited elsewhere as well is customized."
+      }
+    ],
+    "sectionDigests": {
+      "086-setup-profile-revision-33-the-managed-jobs-run-on-the-runner-the-project-declares": "2415ab0e43dbb7f058ebd5c5999b4dd6bb9e3545e0723e1fcafcb7559f9d4d6c",
+      "1-purpose": "74e1fc1fbbe8ab92e4467a887b39fa1c485c5c802643d052266bf0b6caef7077",
+      "2-territory": "9c20499fd0dffea1bf10783e06a6d2196ad94f28a8083cded757a12750bf1a5c",
+      "3-1-the-parameter": "5b4ffd2e293cbc48ce37610a2cd7da9be01f99ebf07cd36bd5447160db8ddea7",
+      "3-2-what-is-rendered": "8d905b8292153cd49a95e02c6845885e1c919380efa0f2cf288d470f9576be2d",
+      "3-3-upgrade-and-what-the-plan-says": "89a57027ccfbf558fa97088cb5ec956966c7ae72a8e1c75a4894b4e304109dcb",
+      "3-4-a-hand-edited-runner-is-recovered": "96141fdb53bccbb8290494391024793355ec248b48bafd7ddea516faf0107696",
+      "3-behavior": "c01fb02dd67085d7dcf865a88ef587e6c73735f2a19c3394480935a165e2e5f1",
+      "4-out-of-scope": "822a6230864d5ae23c1e284fa3e8ecb26dd0bb79e67361317d1f13bf0a91903d",
+      "5-resolved-decisions": "1f001b48dd5df7183a426e4ad2096e44ca27e532afdd1e4bf5a10ab4b730f981",
+      "verification": "4ecef29f049c7f8d89ef9ed29eaad96f85a4dafb503e232a80a307b31417812b"
+    },
+    "sectionHeadings": [
+      "086: Setup profile revision 33: the managed jobs run on the runner the project declares",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The parameter",
+      "3.2 What is rendered",
+      "3.3 Upgrade and what the plan says",
+      "3.4 A hand-edited runner is recovered",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/086-declared-runner/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 002's setup profile. Every job of the two managed workflows is rendered with `runs-on: ubuntu-latest`, and no parameter says otherwise. A repository that must run its checks on its own runner edits the rendered workflows by hand, and from then on every upgrade reports both files as customized and stops: the statecraft platform repository has stayed at revision 15 since it moved to a self-hosted runner. Revision 33 adds one setup parameter, `ci.runner`, a hosted runner name or a list of runner labels, rendered into every `runs-on` of both managed workflows. Absent, the workflows are revision 32's byte for byte.\n",
+    "title": "Setup profile revision 33: the managed jobs run on the runner the project declares"
+  },
+  "shardHash": "7393cb86c8b2dd571176c467e9d3dcc8023d76eeb49bc0ea3d0e600fcaec1d33",
+  "specVersion": "1.11.0"
+}
