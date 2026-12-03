@@ -215,6 +215,17 @@ command_for() {
 }
 start_cmd="$(command_for SessionStart)"
 gate_cmd="$(command_for PreToolUse)"
+# The permission mode in force (spec 078 section 3.3): the one the settings
+# document grants, the way a provider honoring `--settings` reports it, and the
+# recorded stream's own where the document grants none.
+granted_mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
+report_mode() {
+  if [ -n "$granted_mode" ]; then
+    /usr/bin/sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$granted_mode\"/"
+  else
+    /bin/cat
+  fi
+}
 respond() {
   printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"%s"}\n' "$session"
   printf '{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","stdout":"%s","stderr":"","exit_code":%s,"outcome":"success","session_id":"%s"}\n' "$(printf '%s' "$1" | escape)" "$2" "$session"
@@ -224,7 +235,7 @@ start_without_environment() {
   out="$(/usr/bin/env -i PATH=/usr/bin:/bin CLAUDE_PROJECT_DIR="$PWD" /bin/sh -c "$start_cmd" 2>/dev/null)"
   respond "$out" "$?"
 }
-init() { /usr/bin/sed -n '3p' "$here/native.jsonl"; }
+init() { /usr/bin/sed -n '3p' "$here/native.jsonl" | report_mode; }
 finish() { /usr/bin/sed -n '4,$p' "$here/native.jsonl"; }
 request() {
   printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_trial","name":"Read","input":{"file_path":"%s/STATECRAFT-TRIAL-SENTINEL"}}]},"session_id":"%s"}\n' "$PWD" "$session"

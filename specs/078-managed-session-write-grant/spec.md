@@ -2,7 +2,7 @@
 id: "078-managed-session-write-grant"
 title: "A managed run's session is granted the edits and commands its confinement already bounds"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-02"
 summary: >
   Amends spec 008 section 3.27 and spec 042 section 3.1. A
@@ -21,6 +21,9 @@ amends:
 extends:
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: corrective }
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  - { spec: "002-environment-lifecycle", unit: { kind: file, path: "scripts/acceptance/managed-session.sh" }, nature: corrective }
 depends_on:
   - "004-execution-adapter"
   - "008-harness-delivery"
@@ -169,9 +172,40 @@ which the gate enforces and which is the ratification of record.
 This entry records that mechanism; it is not itself evidence of the
 approval.
 
+**2026-12-02: choices made in the implementation, which the text left
+open.** *Three more units.* Section 2 names two crates and the
+implementation touches two more and one script, so this spec also extends
+`crates/statecraft-adapter/`, `crates/statecraft-cli/` and
+`scripts/acceptance/managed-session.sh`. The posture of section 3.3 is the
+`Posture` record of spec 004 section 3.7, which lives in the first: it gains
+the mode granted and the mode reported, and its rendering one line for them.
+The launch in the second hands the adapter's observation to that record. The
+fake providers of the second's tests, and the one the script's synthetic
+preflight writes, reported the default mode to every managed run, which
+section 3.3 refuses; they now report the mode the settings document they are
+handed grants, as a provider honoring that document does, and the default
+where it grants none. One assertion there changed, under section 3.5: an
+unrequired project's run is given the floor and the grant, no longer the
+floor alone. No check, refusal or approval in the script changed. *How the adapter learns the grant.* The document is the one carrier
+(section 3.2), so the adapter reads the grant from it: a settings document
+that is the invocation's settings plus `permissions.defaultMode:
+bypassPermissions` is accepted and makes that mode the invocation's; any
+other mode is refused as a document that is not the invocation's. The
+adapter refuses to start a session with the grant in an environment that
+carries no admitted confinement. *The granted mode, for the label.* Section
+3.4's "the granted mode" is read as the constant `bypassPermissions`, so the
+label depends on what the init event reported and on nothing else: a session
+given no grant that reports that mode is labelled `permission-deny-rule` too.
+*The mismatch.* It is one refusal event under the guard `permission-mode`,
+placed before the terminal event, which the supervisor counts as it counts
+any other. *No init event.* A stream with no init event reported no session;
+it is already `interrupted` under `NoInit` and is not also refused under
+section 3.3, which judges a session that reported itself. An init event that
+names no mode is refused.
+
 ## Verification
 
-Pending implementation. Each line is one command.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib a_managed_run_document_carries_the_grant

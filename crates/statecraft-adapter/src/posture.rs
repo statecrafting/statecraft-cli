@@ -13,6 +13,54 @@ use crate::environment::{ChildEnvironment, EnvironmentState, RESIDUALS, UNCONFIN
 use crate::manifest::{Manifest, Qualification};
 use serde::{Deserialize, Serialize};
 
+/// The permission mode an attempt was granted, beside the one observed.
+///
+/// Spec 078 section 3.3: the grant is observed, not assumed. `granted` is what
+/// the settings document the adapter delivered carries; `reported` is what
+/// the provider's init event names as in force. Neither is inferred from the
+/// other.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionMode {
+    /// The mode the delivered settings document grants. `None` for a document
+    /// that grants none.
+    pub granted: Option<String>,
+    /// The mode the init event reported. `None` when no init event was read
+    /// or the event named no mode.
+    pub reported: Option<String>,
+}
+
+impl PermissionMode {
+    /// Why a session that reported itself did not run under its grant, or
+    /// `None` when nothing was granted or the reported mode is the granted
+    /// one.
+    pub fn mismatch(&self) -> Option<String> {
+        let granted = self.granted.as_deref()?;
+        match self.reported.as_deref() {
+            Some(reported) if reported == granted => None,
+            Some(reported) => Some(format!(
+                "the settings document granted the permission mode `{granted}` and the \
+                 provider's init event reported `{reported}`: the session did not run under \
+                 the mode it was granted"
+            )),
+            None => Some(format!(
+                "the settings document granted the permission mode `{granted}` and the \
+                 provider's init event reported none: the session is not known to have run \
+                 under the mode it was granted"
+            )),
+        }
+    }
+
+    /// One line for a reader, naming an absent mode as `none`.
+    pub fn render(&self) -> String {
+        format!(
+            "permission mode granted {} reported {}\n",
+            self.granted.as_deref().unwrap_or("none"),
+            self.reported.as_deref().unwrap_or("none")
+        )
+    }
+}
+
 /// The posture of one attempt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Posture {
@@ -52,6 +100,16 @@ pub struct Posture {
     /// Exact admitted OS boundary; absence on older records means unconfined.
     #[serde(default)]
     pub confinement: Option<crate::boundary::Record>,
+    /// The permission mode granted and the mode the provider reported (spec
+    /// 078 section 3.3). Absent from a record written before that section and
+    /// from an adapter that states none. Named by spec 006's convention: this
+    /// record's older keys predate it and this one does not.
+    #[serde(
+        default,
+        rename = "permissionMode",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub permission_mode: Option<PermissionMode>,
 }
 
 impl Posture {
@@ -63,6 +121,14 @@ impl Posture {
         self.confinement = Some(record);
         self
     }
+    /// State the permission mode the attempt was granted and the one the
+    /// provider's init event reported (spec 078 section 3.3).
+    #[must_use]
+    pub fn with_permission_mode(mut self, mode: PermissionMode) -> Self {
+        self.permission_mode = Some(mode);
+        self
+    }
+
     /// Record the supervisor's observed applied set and process residuals.
     /// Missing initialization records no applied capabilities, never the
     /// manifest's declarations as observations.
@@ -104,6 +170,7 @@ impl Posture {
             coverage: CoverageRecord::default(),
             // Set below, with the residual it removes.
             confinement: None,
+            permission_mode: None,
         };
         match &environment.confinement {
             Some(boundary) => posture.with_confinement(boundary.record().clone()),
@@ -174,6 +241,9 @@ impl Posture {
             }
             None => out.push_str("confinement: unconfined (not recorded)\n"),
         }
+        if let Some(mode) = &self.permission_mode {
+            out.push_str(&mode.render());
+        }
         out.push_str(&self.coverage.render());
         for r in &self.residuals {
             out.push_str(&format!("residual: {r}\n"));
@@ -191,6 +261,53 @@ mod tests {
     use super::*;
     use crate::capability::{Requested, negotiate};
     use crate::environment::{Blueprint, CheckSuiteCommands, construct};
+
+    /// Spec 078 section 3.3: the posture states the mode granted and the mode
+    /// reported, in its record and in its rendering, and a posture that
+    /// states none serializes as it did before.
+    #[test]
+    fn a_posture_states_the_mode_granted_and_the_mode_reported() {
+        let (m, env) = parts();
+        let requested = Requested::none();
+        let n = negotiate(&requested, &m.supports);
+        let bare = Posture::new(&m, Qualification::Unqualified, &requested, &n, &[], &env);
+        assert!(bare.permission_mode.is_none());
+        assert!(!bare.render().contains("permission mode"));
+        let value = serde_json::to_value(&bare).unwrap();
+        assert!(value.get("permissionMode").is_none());
+        assert_eq!(serde_json::from_value::<Posture>(value).unwrap(), bare);
+
+        let mode = PermissionMode {
+            granted: Some("bypassPermissions".into()),
+            reported: Some("default".into()),
+        };
+        assert!(mode.mismatch().is_some());
+        let stated = bare.clone().with_permission_mode(mode.clone());
+        assert!(
+            stated
+                .render()
+                .contains("permission mode granted bypassPermissions reported default\n")
+        );
+        let value = serde_json::to_value(&stated).unwrap();
+        assert_eq!(
+            value["permissionMode"],
+            serde_json::json!({"granted": "bypassPermissions", "reported": "default"})
+        );
+        assert_eq!(serde_json::from_value::<Posture>(value).unwrap(), stated);
+
+        let absent = PermissionMode {
+            granted: Some("bypassPermissions".into()),
+            reported: None,
+        };
+        assert!(absent.mismatch().is_some());
+        assert!(absent.render().contains("reported none"));
+        let same = PermissionMode {
+            granted: Some("bypassPermissions".into()),
+            reported: Some("bypassPermissions".into()),
+        };
+        assert_eq!(same.mismatch(), None);
+        assert_eq!(PermissionMode::default().mismatch(), None);
+    }
 
     fn parts() -> (Manifest, ChildEnvironment) {
         (

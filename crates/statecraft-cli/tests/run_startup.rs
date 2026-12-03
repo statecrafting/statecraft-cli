@@ -878,6 +878,63 @@ fn a_provider_that_ignores_the_registration_is_refused_after_the_fact_and_says_s
     assert!(v["next"].as_str().unwrap().contains("for effects"));
 }
 
+/// Spec 078 section 3.3: the posture states the mode granted and the mode the
+/// provider's init event reported, and `run show` renders both. A session
+/// that reports the granted mode is not refused on that account.
+#[test]
+fn the_posture_states_the_mode_granted_and_the_mode_reported() {
+    let f = Fixture::new();
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let payload = json_naming::payload(&json(&out)).clone();
+    assert_eq!(
+        payload["posture"]["value"]["permissionMode"],
+        serde_json::json!({"granted": "bypassPermissions", "reported": "bypassPermissions"})
+    );
+    let shown = f.cli(&["run", "show", &f.root(), RUN]);
+    assert_eq!(code(&shown), 0, "{}", text(&shown));
+    assert!(
+        text(&shown)
+            .contains("permission mode granted bypassPermissions reported bypassPermissions"),
+        "{}",
+        text(&shown)
+    );
+    assert!(
+        !text(&shown).contains("permission-mode"),
+        "{}",
+        text(&shown)
+    );
+}
+
+/// Spec 078 section 3.3: a session whose init event reports another mode than
+/// the one its settings document granted is refused, whatever it went on to
+/// do. This one was admitted, ran its tool call and claimed completion.
+#[test]
+fn a_session_that_reports_another_mode_than_the_granted_one_is_refused() {
+    let f = Fixture::new();
+    f.mode("ignores-grant");
+    let out = f.run();
+    assert_eq!(code(&out), 1, "{}", text(&out));
+    let payload = json_naming::payload(&json(&out)).clone();
+    assert_eq!(payload["outcome"], "refused");
+    assert_eq!(
+        payload["posture"]["value"]["permissionMode"],
+        serde_json::json!({"granted": "bypassPermissions", "reported": "default"})
+    );
+    // The document it was given carried the grant; the session did not run
+    // under it, and did its work all the same.
+    let received: serde_json::Value =
+        serde_json::from_slice(&f.received("received-settings")).unwrap();
+    assert_eq!(received["permissions"]["defaultMode"], "bypassPermissions");
+    assert!(f.workspace().join("sentinel-after").exists());
+    let shown = text(&f.cli(&["run", "show", &f.root(), RUN]));
+    assert!(
+        shown.contains("permission mode granted bypassPermissions reported default"),
+        "{shown}"
+    );
+    assert!(shown.contains("permission-mode"), "{shown}");
+}
+
 /// No acknowledgment: nothing correlated which revision answered, the
 /// required one is not recorded as the resolved one, and work is withheld.
 #[test]
@@ -929,14 +986,17 @@ fn a_replayed_acknowledgment_does_not_become_a_later_attempts_observation() {
 }
 
 /// A project that commits no requirement selects nothing, registers nothing,
-/// is given the floor alone, and its work is not gated by a decision.
+/// is given the floor and the grant with no hook (spec 078 section 3.1), and
+/// its work is not gated by a decision.
 #[test]
-fn an_unrequired_project_is_given_the_floor_alone_and_is_not_gated() {
+fn an_unrequired_project_is_given_the_floor_and_the_grant_and_is_not_gated() {
     let f = Fixture::with(false);
     let out = f.run();
     assert_eq!(code(&out), 0, "{}", text(&out));
-    let floor = statecraft_home::session::payload_json();
-    assert_eq!(f.received("received-settings"), floor.as_bytes());
+    let document = statecraft_home::session::managed_payload_json(None);
+    assert_eq!(f.received("received-settings"), document.as_bytes());
+    // Not the bytes `session payload` prints: those carry no grant.
+    assert_ne!(document, statecraft_home::session::payload_json());
     let v = value(&f.show(None));
     assert_eq!(v["intent"]["selected"], serde_json::Value::Null);
     assert_eq!(v["admission"]["decision"], "not-gated");
@@ -945,7 +1005,7 @@ fn an_unrequired_project_is_given_the_floor_alone_and_is_not_gated() {
     assert!(!f.exchange_dir(1).join("admission-gate").exists());
     assert!(!f.exchange_dir(1).join("gate.log").exists());
     assert!(!f.exchange_dir(1).join("admission.json").exists());
-    // The floor alone was still handed over from the exchange directory.
+    // The document was still handed over from the exchange directory.
     let given = String::from_utf8(f.received("received-settings-path")).unwrap();
     assert!(Path::new(given.trim()).starts_with(f.exchange_dir(1).canonicalize().unwrap()));
     assert!(f.workspace().join("sentinel-after").exists());

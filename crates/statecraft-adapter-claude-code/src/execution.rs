@@ -39,7 +39,8 @@ pub struct Execution {
     /// or a request could not be read, so the kind is unknown.
     pub write_requests: Result<Vec<statecraft_run::tamper::Requested>, String>,
     /// The permission mode this attempt was granted and the one the
-    /// provider's init event reported (spec 078 section 3.3).
+    /// provider's init event reported (spec 078 section 3.3). The attempt's
+    /// posture states it; [`Execution::evidence`] does not repeat it.
     pub permission_mode: PermissionMode,
 }
 
@@ -47,44 +48,7 @@ pub struct Execution {
 /// refused under (spec 078 section 3.3).
 pub const PERMISSION_MODE_GUARD: &str = "permission-mode";
 
-/// The permission mode an attempt was granted, beside the one observed.
-///
-/// Spec 078 section 3.3: the grant is observed, not assumed. `granted` is what
-/// the settings document this adapter delivered carries; `reported` is what
-/// the provider's init event names as in force. Neither is inferred from the
-/// other.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PermissionMode {
-    /// The mode the delivered settings document grants. `None` for the floor
-    /// alone, which grants none.
-    pub granted: Option<String>,
-    /// The mode the init event reported. `None` when no init event was read
-    /// or the event named no mode.
-    pub reported: Option<String>,
-}
-
-impl PermissionMode {
-    /// Why a session that reported itself did not run under its grant, or
-    /// `None` when nothing was granted or the reported mode is the granted
-    /// one.
-    pub fn mismatch(&self) -> Option<String> {
-        let granted = self.granted.as_deref()?;
-        match self.reported.as_deref() {
-            Some(reported) if reported == granted => None,
-            Some(reported) => Some(format!(
-                "the settings document granted the permission mode `{granted}` and the \
-                 provider's init event reported `{reported}`: the session did not run under \
-                 the mode it was granted"
-            )),
-            None => Some(format!(
-                "the settings document granted the permission mode `{granted}` and the \
-                 provider's init event reported none: the session is not known to have run \
-                 under the mode it was granted"
-            )),
-        }
-    }
-}
+pub use statecraft_adapter::posture::PermissionMode;
 
 /// The tools whose documented input names a file the tool writes, and the
 /// field that names it (spec 003 section 3.5.1 rule 1, first kind).
@@ -259,7 +223,6 @@ impl Execution {
             "streamError": self.supervised.stream_error.as_ref().map(ToString::to_string),
             "survivingProcesses": self.supervised.surviving_processes,
             "settingsCleanupError": self.settings_cleanup_error,
-            "permissionMode": self.permission_mode,
         })
     }
 
@@ -968,7 +931,7 @@ mod tests {
         assert_eq!(matching.supervised.outcome, Outcome::Completed);
         assert!(statecraft_adapter::protocol::refusals(&matching.supervised.events).is_empty());
         assert_eq!(
-            matching.evidence()["permissionMode"],
+            serde_json::to_value(&matching.permission_mode).unwrap(),
             serde_json::json!({"granted": granted, "reported": granted})
         );
 
@@ -993,7 +956,7 @@ mod tests {
                 refusals[0].detail
             );
             assert_eq!(
-                execution.evidence()["permissionMode"],
+                serde_json::to_value(&execution.permission_mode).unwrap(),
                 serde_json::json!({"granted": granted, "reported": reported})
             );
             // The refusal precedes the terminal event, which stays last.
@@ -1020,7 +983,7 @@ mod tests {
         assert_eq!(floor.supervised.outcome, Outcome::Completed);
         assert!(statecraft_adapter::protocol::refusals(&floor.supervised.events).is_empty());
         assert_eq!(
-            floor.evidence()["permissionMode"],
+            serde_json::to_value(&floor.permission_mode).unwrap(),
             serde_json::json!({"granted": null, "reported": "default"})
         );
     }

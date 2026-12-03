@@ -46,6 +46,19 @@ command_for() {
 }
 start_cmd="$(command_for SessionStart)"
 gate_cmd="$(command_for PreToolUse)"
+# The permission mode in force (spec 078 section 3.3): the one the settings
+# document grants, the way a provider honoring `--settings` reports it, and the
+# recorded stream's own where the document grants none.
+granted_mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
+# A provider that does not apply the grant it was handed reports its own mode.
+if [ "$mode" = ignores-grant ]; then granted_mode=""; fi
+report_mode() {
+  if [ -n "$granted_mode" ]; then
+    /usr/bin/sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$granted_mode\"/"
+  else
+    /bin/cat
+  fi
+}
 # One tool call: through the registered gate, then its effect if released.
 tool() {
   rc=0
@@ -91,7 +104,7 @@ if [ "$mode" = early-tool ]; then
   /bin/sleep 0.5
   if kill -0 "$early" 2>/dev/null; then log "gate waiting before init"; fi
 fi
-/usr/bin/sed -n '1,3p' "$here/native.jsonl"
+/usr/bin/sed -n '1,3p' "$here/native.jsonl" | report_mode
 log "init emitted"
 # Spec 003 section 3.5.1: structured write requests the session reports.
 if [ -f "$here/write-request" ]; then /bin/cat "$here/write-request"; fi

@@ -1089,7 +1089,11 @@ pub fn launch_attempt(
     // endpoint the sidecar still holds.
     witness.close();
     let supervised = &execution.supervised;
-    let posture = posture.with_execution(supervised);
+    // Spec 078 section 3.3: the posture states the mode granted and the mode
+    // the provider's init event reported.
+    let posture = posture
+        .with_execution(supervised)
+        .with_permission_mode(execution.permission_mode.clone());
     let mut accounting = statecraft_run::refusal::Accounting::default();
     if let Err(why) = &transfer {
         accounting.observe(statecraft_run::refusal::RefusalEvent {
