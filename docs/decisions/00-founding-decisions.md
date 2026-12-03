@@ -433,7 +433,7 @@ oversight, and reopened by a concrete consumer need rather than by availability.
 | ID | Deferred | Reopened by |
 |---|---|---|
 | F-01 | Hosted platform selection, any hosted control plane, and hqgit integration. Lifted on 2026-10-12 for spec `038`'s three acts only (login, submit, decision) against one operator-named cell; see section 5. | A hosted decision by the owner (I-04). |
-| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
+| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
 | F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. | An external consumer that requires a signed record. |
 | F-04 | Any user-interface surface beyond command output, including a read-only web view. | A reviewable-outcome need that command output genuinely cannot serve. |
 | F-05 | Adaptive autonomy and outcome scoring (`trust-window`). | A measured need, never the library's availability. A score must never override authorization. |
@@ -764,3 +764,26 @@ holds the operator's `gh` and calls it directly, can still publish; spec
 `004`'s named residuals and `F-09` cover that case, and this lift does not
 widen it, because each act is one the operator's `gh` already performs.
 `F-02` still defers every other publishing product verb.
+
+### 2026-12-03: F-02 narrowed for spec 082's `land open`
+
+The repository owner delegated this decision on 2026-12-03, with the stated
+aim that the product build its own platform without a person opening each
+pull request. Under that delegation spec `082`'s `land open` is lifted from
+`F-02` on four conditions:
+
+1. **Only a decided candidate.** The run holds a `review-decision` of `land`
+   that is current for the candidate being delivered (spec `082`); nothing
+   else is committed or pushed.
+2. **Never inside a run attempt.** It checks the attempt binding as spec
+   `063`'s verbs do and refuses, `inside-run-attempt`. The session that built
+   the candidate holds no credential and is given no publishing verb.
+3. **One commit, one push to a branch named from the run, one pull request
+   against the base branch.** It never pushes to the base branch, never
+   merges, never approves an Environment, and never bypasses a required
+   check; the repository's own review, checks and queue remain the gate.
+4. **Recorded.** The commit, branch, repository and pull request are written
+   to the run's record before the verb reports success.
+
+The residual named on 2026-10-27 is unchanged. `F-02` still defers every
+other publishing product verb, and release and deploy in particular.

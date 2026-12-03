@@ -72,8 +72,8 @@
       }
     ],
     "specId": "080-work-order-and-questions",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "87a3fed2c374337b1392a3c4947ee0e2ad402d8c816d0bb3fd10056cccc3aa6f"
+  "shardHash": "5b90b5ea20be482faa48a631f9ed7adbbf499f3a2df1344e9270d9036a6207e3"
 }
