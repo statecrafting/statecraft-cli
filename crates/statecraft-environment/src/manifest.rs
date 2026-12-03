@@ -279,6 +279,16 @@ pub struct Project {
         deserialize_with = "present_landing"
     )]
     pub landing: Option<serde_json::Value>,
+    /// The loop driver's values (spec 083 section 3.2), preserved as written
+    /// so that a rewrite of this declaration keeps them. `loop_member` reads
+    /// and validates the member; an absent one stays absent on write.
+    #[serde(
+        default,
+        rename = "loop",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_landing"
+    )]
+    pub loop_member: Option<serde_json::Value>,
 }
 
 // Preserve explicit null as a supplied value for the policy validator.

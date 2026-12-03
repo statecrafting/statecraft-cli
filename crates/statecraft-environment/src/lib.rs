@@ -43,6 +43,7 @@ pub mod claimant;
 pub mod digest;
 pub mod doctor;
 pub mod judge;
+pub mod loop_member;
 pub mod manifest;
 pub mod ownership;
 pub mod plan;
