@@ -1,0 +1,157 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "063-land-verbs",
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-03",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "062-review-verdict-status",
+      "063-land-verbs",
+      "068-finding-severity",
+      "082-judges-and-decision"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "063-land-verbs",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-land/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "087-rework-after-failed-delivery",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-the-outer-result",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "land record appends an outer result for a delivered head at most once, only when the open pull request's head is the head the delivery record names and the hosted review of that head has ended; it records the review's outcome, its findings and each required check that ended other than in success, and it never writes a result for a head it did not deliver."
+      },
+      {
+        "anchor": "3-3-the-hold",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A delivered candidate is held only on a failed outer result for its delivered head: by review decide when the committed redelivery mode is policy, or by a named operator; a land decision is never recorded for a delivered candidate, and with no committed redelivery member no policy holds one."
+      },
+      {
+        "anchor": "3-3-the-hold",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A policy hold on a failed delivery carries exactly the hosted review's findings at or above the blocking severity; a failed delivery with no such finding is held with nothing carried and is not reworked."
+      },
+      {
+        "anchor": "3-5-redelivery",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A redelivery is one commit whose tree is the reworked attempt's accepted candidate and whose parent is the delivered head, pushed without force to the run's delivered branch only while the remote branch head is that delivered head; it opens no pull request, never merges, arms or approves, and a branch that moved refuses it."
+      },
+      {
+        "anchor": "3-5-redelivery",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A run has at most one pull request, and the number of deliveries to it never exceeds the run's attempt bound."
+      },
+      {
+        "anchor": "3-5-redelivery",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A pull request armed before a redelivery is disarmed before the push and is never re-armed by land open."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-land/src/lib.rs"
+        ],
+        "kind": "verification",
+        "text": "A hosted review with findings at the delivered head is recorded once and not for a moved head; with no redelivery member the run reads operator; under the policy mode review decide holds carrying the blocking findings and holds with nothing carried for a failed check alone; the rework is delivered as a fast-forward commit on the same branch with the same pull request, disarmed first when armed; a moved branch refuses; the attempt bound refuses a further rework."
+      }
+    ],
+    "sectionDigests": {
+      "087-rework-after-a-failed-delivered-pull-request": "42b8e98e7000b60cfadf7164e73d6d13294b6c762a39ad22d5f0ed31a38cc320",
+      "1-purpose": "f24e9b3b081ff1506793e67d2358548a27a4b379bc7ef2027de50b33e9f267a4",
+      "2-territory": "0e393b55bd1578d76cc002297d58ef60d76f851c9a45aa94043c2fba3790e036",
+      "3-1-the-policy": "8209ac6a163ebde775634e4ffbab572893d04f8ca23aafe81264ef2cac54f742",
+      "3-2-the-outer-result": "e81bdf9d452a21973aa07edf5f5120b624099e424d53208d01888eb3384496ab",
+      "3-3-the-hold": "82747dd7921714362b1a13b1b9b73f1a8accd3e0a7102249af1993a15d6b8a8d",
+      "3-4-the-rework": "4741e4bbaeaa98e6aeb82bdf6ebe551b75dea1478bc1a58b64c6bf90cf7cea4a",
+      "3-5-redelivery": "15fd4015a211310194262ed555c57b9bb72f33dedcfeea68cc3e9059b9db2074",
+      "3-6-exit-codes": "b0ca41e5db86a0b03331fe3e08164f504843c5b19c16c707ef72846441fdde22",
+      "3-7-the-amended-specs": "5e8e6e8801c64b9bb744b2eeb34d1d3f5959560d0b9b46daae878da4e58892aa",
+      "3-8-the-loop-driver": "a0a1830f00fb54c2e531aa6522ed6fa3e1cfe07eec74d26312a8c670b45ae594",
+      "3-9-observable-negative-cases": "15938aa5817256f9baf9ffa44930941fbf41ac6f444371af2f01f86943dee318",
+      "3-behavior": "e681cb7f66c56cc59b70953d449c81cbe5fad7a55e37712724592f0cfc6c3767",
+      "4-out-of-scope": "ced81bec5e5706cd9a8f27dd985a7726463b0e75376653e8e13815ca3e8675e3",
+      "5-resolved-decisions": "1e3eaba2ea53657c529638ea7c3f946def301a54ac6f05ed07d42cc4c91a6df5",
+      "verification": "91d6315aca69d9d2e2e252ef366e1442992dfabb5239b3e2a728b91c863441c2"
+    },
+    "sectionHeadings": [
+      "087: Rework after a failed delivered pull request",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The policy",
+      "3.2 The outer result",
+      "3.3 The hold",
+      "3.4 The rework",
+      "3.5 Redelivery",
+      "3.6 Exit codes",
+      "3.7 The amended specs",
+      "3.8 The loop driver",
+      "3.9 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/087-rework-after-failed-delivery/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 003, 006, 063 and 082. Spec 082 ends a candidate's local life at delivery: once `land open` has begun, every decision verb refuses, nothing local records what the hosted review or a required check said of the delivered head, and a rework could only be delivered as a second pull request. So a pull request the outer gate fails waits for a person. This spec adds the three missing parts. `land record` appends what the outer gate said of the delivered head. Under a committed policy, `review decide` holds a delivered candidate on that record and carries the hosted review's findings, and an operator may hold it under any policy. `land open` then delivers the reworked attempt as a new commit on the delivered branch, whose parent is the delivered head, so nothing is forced and the run keeps its one pull request. The attempt bound of spec 082 bounds all of it.\n",
+    "title": "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
+  },
+  "shardHash": "9663d67bc76bc345a63daff38ef047a70c4fa617e7cc120b5cd67bd16177afee",
+  "specVersion": "1.11.0"
+}
