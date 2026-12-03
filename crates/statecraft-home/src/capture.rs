@@ -325,6 +325,7 @@ pub fn launch(request: &Request) -> Result<Launched, Failed> {
             exchange: &exchange,
             records: &directory,
             gate: None,
+            questions: None,
             git_writes: vec![],
             provider: true,
             authenticated: true,

@@ -297,6 +297,9 @@ pub fn launch_attempt(
                             version: manifest_adapter.version.clone(),
                         },
                         program: &program.display().to_string(),
+                        // Spec 080: nothing asks until the cli wires the
+                        // question desk.
+                        question_expiry_seconds: None,
                     }) {
                         Ok(prepared) => Some(prepared),
                         Err(why) => {
@@ -347,6 +350,7 @@ pub fn launch_attempt(
                     exchange: &exchange,
                     records: &places.records,
                     gate: gated.then_some(gate.as_path()),
+                    questions: None,
                     git_writes: vec![objects, refs, logs, admin],
                     provider: per_run_config_dir,
                     authenticated: true,

@@ -34,6 +34,10 @@ pub struct Roots<'a> {
     pub records: &'a Path,
     /// Existing gate log, if this is a gated launch.
     pub gate: Option<&'a Path>,
+    /// Spec 080 section 3.4: the existing directory of the exchange area the
+    /// gate publishes held calls in, for an attempt that can ask. The one
+    /// directory of the exchange the child may create entries in.
+    pub questions: Option<&'a Path>,
     /// Exact private Git administrative/reference roots, for a provider only.
     pub git_writes: Vec<PathBuf>,
     /// A provider process: a per-run configuration directory (spec 042
@@ -201,6 +205,12 @@ pub fn admit(roots: Roots<'_>, executable: &Path, path: &str) -> Result<Admissio
             writable.push(Grant {
                 path: gate.clone(),
                 directory: false,
+            });
+        }
+        if let Some(questions) = roots.questions {
+            writable.push(Grant {
+                path: questions.into(),
+                directory: true,
             });
         }
         for root in roots.git_writes {

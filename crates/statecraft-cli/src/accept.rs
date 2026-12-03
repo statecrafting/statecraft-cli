@@ -333,6 +333,7 @@ pub fn judge_with_diagnostic(
             exchange: &exchange,
             records: &places.records,
             gate: None,
+            questions: None,
             git_writes: vec![],
             provider: false,
             authenticated: false,

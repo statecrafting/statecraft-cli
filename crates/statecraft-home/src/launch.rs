@@ -146,10 +146,44 @@ dir=$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) || {
 # The first argument is how long to wait for a decision, in tenths of a
 # second; the launcher registers the command with it.
 limit=${1:-300}
-cat > /dev/null 2>&1
+# Spec 080 section 3.4: where the supervisor made a questions directory, this
+# attempt can ask. The call is then kept, under a name taken exclusively, and
+# not discarded; the second argument is how long to wait for its answer, in
+# seconds. Without the directory nothing below differs from a gate that asks
+# nothing.
+hold=${2:-0}
+held=
+if [ -d "$dir/questions" ]; then
+  n=0
+  while :; do
+    taken=
+    for other in "$dir/questions/"*".$$.$n.call"; do
+      [ -e "$other" ] && taken=1
+    done
+    if [ -z "$taken" ] && ( set -C; : > "$dir/questions/$$.$n.partial" ) 2>/dev/null; then
+      break
+    fi
+    n=$((n + 1))
+    if [ "$n" -gt 99 ]; then
+      printf 'withheld: the call could not be held\n' >> "$dir/gate.log" 2>/dev/null
+      echo "statecraft: the admission gate could not hold this call; tool use withheld" >&2
+      exit 2
+    fi
+  done
+  held="$dir/questions/$$.$n.partial"
+  if ! cat > "$held" 2>/dev/null; then
+    rm -f "$held"
+    printf 'withheld: the call could not be held\n' >> "$dir/gate.log" 2>/dev/null
+    echo "statecraft: the admission gate could not hold this call; tool use withheld" >&2
+    exit 2
+  fi
+else
+  cat > /dev/null 2>&1
+fi
 waited=0
 while [ ! -f "$dir/admission.json" ]; do
   if [ "$waited" -ge "$limit" ]; then
+    [ -n "$held" ] && rm -f "$held"
     printf 'withheld: no decision within %s tenths of a second\n' "$limit" >> "$dir/gate.log" 2>/dev/null
     echo "statecraft: no startup decision within the gate's wait; tool use withheld" >&2
     exit 2
@@ -158,6 +192,77 @@ while [ ! -f "$dir/admission.json" ]; do
   waited=$((waited + 1))
 done
 if grep -q '"decision":"admitted"' "$dir/admission.json" 2>/dev/null; then
+  if [ -n "$held" ]; then
+    # The call is published under its own digest and waits for the
+    # supervisor's answer: `admit` for a call the work order covers, or an
+    # operator's `allow` or `deny` of the question it became. The answer's
+    # first line is `<word> <digest> <identity>`, and the call runs only when
+    # the digest is this call's and the identity occurs in it, so an answer
+    # admits the held call and no other.
+    if command -v sha256sum > /dev/null 2>&1; then
+      digest=$(sha256sum < "$held" 2>/dev/null | cut -d' ' -f1)
+    elif command -v shasum > /dev/null 2>&1; then
+      digest=$(shasum -a 256 < "$held" 2>/dev/null | cut -d' ' -f1)
+    elif command -v openssl > /dev/null 2>&1; then
+      digest=$(openssl dgst -sha256 -r < "$held" 2>/dev/null | cut -d' ' -f1)
+    else
+      digest=
+    fi
+    case "$digest" in
+      *[!0-9a-f]*) digest= ;;
+    esac
+    name="$digest.$$.$n"
+    if [ "${#digest}" -ne 64 ] || ! mv "$held" "$dir/questions/$name.call" 2>/dev/null; then
+      rm -f "$held"
+      printf 'withheld: the call could not be digested and published\n' >> "$dir/gate.log" 2>/dev/null
+      echo "statecraft: the admission gate could not publish this call; tool use withheld" >&2
+      exit 2
+    fi
+    answer="$dir/answers/$name.answer"
+    waited=0
+    while [ ! -f "$answer" ]; do
+      if [ "$waited" -ge "$((hold * 10))" ]; then
+        printf 'unanswered %s\n' "$name" >> "$dir/gate.log" 2>/dev/null
+        echo "statecraft: nothing answered this call within the gate's wait; tool use withheld" >&2
+        exit 2
+      fi
+      sleep 0.1
+      waited=$((waited + 1))
+    done
+    first=$(sed -n '1p' "$answer" 2>/dev/null)
+    set -f
+    # shellcheck disable=SC2086
+    set -- $first
+    set +f
+    word=${1:-}
+    said=${2:-}
+    identity=${3:--}
+    bound=1
+    [ "$said" = "$digest" ] || bound=
+    if [ "$identity" != - ] && ! grep -qF -- "$identity" "$dir/questions/$name.call" 2>/dev/null; then
+      bound=
+    fi
+    case "$bound$word" in
+      1admit | 1allow)
+        # The delivery is recorded before the call is released; an answer
+        # whose delivery cannot be recorded is withheld.
+        if ! printf 'answer %s %s\n' "$name" "$word" >> "$dir/gate.log" 2>/dev/null; then
+          echo "statecraft: the answer's delivery could not be recorded; tool use withheld" >&2
+          exit 2
+        fi
+        ;;
+      1deny)
+        printf 'answer %s deny\n' "$name" >> "$dir/gate.log" 2>/dev/null
+        sed '1d' "$answer" >&2 2>/dev/null
+        exit 2
+        ;;
+      *)
+        printf 'mismatched %s\n' "$name" >> "$dir/gate.log" 2>/dev/null
+        echo "statecraft: the answer does not name this call; tool use withheld" >&2
+        exit 2
+        ;;
+    esac
+  fi
   printf 'admitted\n' >> "$dir/gate.log" 2>/dev/null
   # Spec 053 section 3.3: at most one operator note the supervisor placed,
   # unexpired and not yet returned, is printed as this call's context. Its
@@ -182,6 +287,7 @@ if grep -q '"decision":"admitted"' "$dir/admission.json" 2>/dev/null; then
   done
   exit 0
 fi
+[ -n "$held" ] && rm -f "$held"
 printf 'refused\n' >> "$dir/gate.log" 2>/dev/null
 echo "statecraft: the startup decision refused this session's tool use; see $dir/admission.json" >&2
 exit 2
@@ -700,6 +806,13 @@ pub struct Preparation<'a> {
     pub adapter: AdapterIdentity,
     /// The resolved program.
     pub program: &'a str,
+    /// Spec 080 section 3.4: how long a question of this attempt waits for
+    /// its answer, in seconds, where the attempt can ask. A gated attempt
+    /// given one gets the exchange's questions and answers directories, and a
+    /// gate registered to wait that long. `None` for an attempt that asks
+    /// nothing: its exchange directory and its gate's registration are what
+    /// they were before that section.
+    pub question_expiry_seconds: Option<u64>,
 }
 
 /// An intent written to disk, with the digest of the bytes written.
@@ -754,6 +867,14 @@ pub enum NotPrepared {
         /// The file.
         path: String,
     },
+    /// The attempt can ask (spec 080) and no gate is registered for it, so
+    /// nothing would hold a call: a project that selects no harness revision
+    /// registers no admission gate.
+    #[error(
+        "this attempt asks questions and no admission gate is registered for it: the project \
+         requires no harness revision, so nothing would hold a call"
+    )]
+    Ungated,
     /// Anything else that stopped the write.
     #[error("the startup intent could not be recorded: {0}")]
     Io(String),
@@ -884,14 +1005,36 @@ pub fn prepare(p: &Preparation<'_>) -> Result<Prepared, NotPrepared> {
             script_digest: digest_bytes(&hook_bytes),
             timeout: None,
         });
+        // Spec 080 sections 3.4 and 3.6: an attempt that can ask is given
+        // the two directories its gate and its supervisor exchange a held
+        // call and its answer through, and a gate registered to wait past
+        // the question expiry, so the supervisor's expiry ends an unanswered
+        // question and the gate's own wait does not.
+        let (command, timeout) = match p.question_expiry_seconds {
+            None => (
+                format!("{} {GATE_WAIT_TENTHS}", shell_quote(&gate)),
+                GATE_HOOK_TIMEOUT_SECONDS,
+            ),
+            Some(expiry) => {
+                crate::question::Exchange::create(&p.attempt.exchange_dir(p.places)).map_err(io)?;
+                let hold = expiry.saturating_add(crate::question::HOLD_MARGIN_SECONDS);
+                (
+                    format!("{} {GATE_WAIT_TENTHS} {hold}", shell_quote(&gate)),
+                    u32::try_from(hold.saturating_add(u64::from(GATE_HOOK_TIMEOUT_SECONDS)))
+                        .unwrap_or(u32::MAX),
+                )
+            }
+        };
         registrations.push(Registration {
             event: "PreToolUse".into(),
             matcher: "*".into(),
-            command: format!("{} {GATE_WAIT_TENTHS}", shell_quote(&gate)),
+            command,
             script: gate,
             script_digest: digest_bytes(GATE_SCRIPT.as_bytes()),
-            timeout: Some(GATE_HOOK_TIMEOUT_SECONDS),
+            timeout: Some(timeout),
         });
+    } else if p.question_expiry_seconds.is_some() {
+        return Err(NotPrepared::Ungated);
     }
     // Spec 078 section 3.1: the document a managed run builds carries the
     // grant beside the floor, whether or not a revision was selected and
@@ -3115,6 +3258,7 @@ mod tests {
             manifest: &w.manifest,
             adapter: adapter(),
             program: "/bin/claude",
+            question_expiry_seconds: None,
         })
         .unwrap()
     }
@@ -3522,6 +3666,7 @@ mod tests {
             manifest: &w.manifest,
             adapter: adapter(),
             program: "p",
+            question_expiry_seconds: None,
         })
         .unwrap_err();
         assert!(matches!(err, NotPrepared::Standing(_)), "{err}");
@@ -3558,6 +3703,7 @@ mod tests {
             manifest: &w.manifest,
             adapter: adapter(),
             program: "p",
+            question_expiry_seconds: None,
         })
         .unwrap_err();
         assert!(matches!(again, NotPrepared::Exists { .. }));
@@ -4088,6 +4234,7 @@ mod tests {
                 manifest: &w.manifest,
                 adapter: adapter(),
                 program: "p",
+                question_expiry_seconds: None,
             })
             .unwrap_err();
             assert!(matches!(err, NotPrepared::Exists { .. }), "{file}: {err}");
@@ -4555,6 +4702,7 @@ mod tests {
             manifest: &w.manifest,
             adapter: adapter(),
             program: "p",
+            question_expiry_seconds: None,
         })
         .unwrap_err();
         assert!(matches!(err, NotPrepared::Exists { .. }), "{err}");

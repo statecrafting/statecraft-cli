@@ -195,6 +195,7 @@ pub fn probe_reporting_version(
             exchange: exchange.path(),
             records: &home.join("records"),
             gate: None,
+            questions: None,
             git_writes: Vec::new(),
             provider: true,
             authenticated: false,
