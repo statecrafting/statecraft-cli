@@ -115,7 +115,7 @@
       }
     ],
     "sectionDigests": {
-      "083-the-loop-driver": "5e3b16e47690a849084b05668789265bea50d38f89fc0d8a4fd249116845cb7c",
+      "083-the-loop-driver": "2d35886805d0470285cd75e98faa96e578bd54925fc0c2015c9ce639fc27739d",
       "1-purpose": "0bf32170e41efd2bcffb5de89632628642385e9cb8c4f9065c8746a17c2e31ea",
       "2-territory": "2b32411cfd024e5fa596cb4e309625f0292e8602715e9ab2ca6124e83e6421c9",
       "3-1-the-verbs": "294c5538486cba5f93999caa95ad8887a7259eef19deb9183637ec71c8db7f20",
@@ -124,17 +124,17 @@
       "3-12-a-failed-pull-request": "55879296bf8633f86165f65f896fc7cf9cecd77874216c7a0002ccb664923d32",
       "3-13-exit-codes": "8b8071a0d83a96956ef41e15e1bd169a619919ff445a228a1192deee7b13cc3e",
       "3-14-the-amended-specs": "6109a2b9733166036579cf966acb8970f437347b9d89f6ae43301ea9cc8b479b",
-      "3-15-observable-negative-cases": "3c2fca55ca393b60be606d1e0f6d7617512e6fc31f14cdd3f23c372ac6368c98",
+      "3-15-observable-negative-cases": "3be374959b92cdd5162b8cf498dbe2375eecbb776a8eb000f4cc94fc8784b11b",
       "3-16-how-this-is-built": "f27fbd6cffe5256df2c4c70d4a9539d580313673a6c4d6f8576afa8525bc6517",
       "3-2-configuration": "af968651722984361b022d91fb6bfc4aa8051221de5237314b52af7d4223266e",
       "3-3-admission": "a74b11a9643b1c96e9e2037b863e0ce8c18b59cbe2c2b03faf170e2a2860cd93",
       "3-4-the-pick": "54c09b02adc68b2befa06d184733a7a8f8185e3ae7dd763da2e517b47189a828",
       "3-5-the-step-table": "d18d8b5d53f3744d95add74d3a4f7718ce7274841fcb225209a77ddd2390c12e",
-      "3-6-the-land-stage": "1f05177747fa6e2477fb27cba1ff4833763fff690bce76cff9e4c0b849460772",
-      "3-7-the-base": "94f9eeffd8fbba496f72458e0df87a7ce9ab155354ebb7a82ace03f70c2dcb3a",
-      "3-8-stops": "dce860f91db261f4b75a9c109ea7af54db122d34cc467552ffe779c69bc529d3",
+      "3-6-the-land-stage": "f021344a8a3374bd130c183d474502d5acd3a696574c571dc17f040f915d7c95",
+      "3-7-the-base": "b02042d18feb91a74de63e73394287cf75b3ed12902a8ca12fe44fdbe9c14c81",
+      "3-8-stops": "2cdb8b75e4f21ef08ee1aa71b807aa1e30e272d88510bd234b5453653819ff0c",
       "3-9-the-loop-record": "ae1bd01b5e2ad515fee0bc949f86d00cf6e58e9330566da831d32ab4ca43874b",
-      "3-behavior": "d108b05dcdce88474372db54ad375f16cc5be04f9123686a8004585513b86d48",
+      "3-behavior": "7ec8c484b26c203c9d5c339f71713a00b437cd48358fb8ec8759cd7add65395f",
       "4-out-of-scope": "f01390eafec0adc5ba11d16839e26bcbdcf389e52ff375a741496108781b40ca",
       "5-resolved-decisions": "56d4bf57428440e433b32d84e34741cd22cd0394dfcdbebf3b1b9db16369dd83",
       "verification": "cecc5e11c71f54dc1f25a8658c35567b01891810fb1ec46f394a368d59dfe28c"
@@ -169,6 +169,6 @@
     "summary": "Amends specs 002, 003, 006, 050 and 082. Specs 080 and 082 give the verbs of an unattended build: a run under a work order, judges, a decision, a rework, a delivered pull request. Nothing strings them together or keeps going. This spec adds `loop run`: it reads `work list`, takes the first ready spec in the producer's order, starts a run under a work order the project committed, then follows `review show`'s `next` word one verb at a time until the pull request is merged and recorded, fast-forwards the base and takes the next spec. It decides nothing itself: every decision is one an existing verb already makes, and the driver only sequences them. It stops in a closed vocabulary, appends a record of every step with its exit code, and a later invocation continues from the record without repair.\n",
     "title": "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
   },
-  "shardHash": "ba5ead1f5d1020d1519557f47bab65f0deb8ab3a067cca823ced5845ee4b86a2",
+  "shardHash": "f1e3da2655ad8314381997f53bd3a844714b094ddc7326426bdb22dcc43b2f5f",
   "specVersion": "1.11.0"
 }

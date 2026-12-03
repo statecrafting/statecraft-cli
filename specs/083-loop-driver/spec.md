@@ -320,8 +320,12 @@ driver never answers. A question nobody answers ends the attempt
 Spec 082's `review show` reads the local record only, so `land` and `record`
 are one state to the driver, entered the same way:
 
-1. `land record <path> <run-id>`. `merged`: read `next` (it is `done`).
-   `closed`: read `next` (it is `closed`). `open`: continue.
+1. `land record <path> <run-id>`, then `next` is read as after any step.
+   The verb's exit 1 covers both `open` and `closed` (spec 082 section
+   3.11), and the driver does not read its output to tell them apart: a
+   pull request that merged was recorded and `next` is `done`; one that was
+   closed was recorded and `next` is `closed`; one still open appended
+   nothing, `next` is unchanged, and the driver continues at 2.
 2. `land status --json`, and from it the one row whose pull request is the
    delivered one. No such row means the pull request is no longer open: go
    to 1.
@@ -347,6 +351,18 @@ are one state to the driver, entered the same way:
    re-enters at 1.
 6. `land status` is read at most once a minute, as spec 063 section 3.2 rule
    3 bounds `land wait`.
+7. Exit codes in this stage follow section 3.5's table, read per verb:
+
+   | Verb | 0 | 1 | 2 | 3 or 4 |
+   |---|---|---|---|---|
+   | `land record` | read `next` | read `next` | stop `refused` | stop `failed` |
+   | `land status` | read the row | read the row: 1 says some pull request needs a fix, not necessarily this one | stop `refused` | stop `failed` |
+   | `land arm` | go to 1 | not an exit this verb has; stop `failed` | rule 4 | stop `failed` |
+   | `land wait` | go to 1 | go to 1; rule 5 stops the loop when the wait is spent | stop `refused` | stop `failed` |
+
+   `land record` answering `open`, `land status` and `land wait` write
+   nothing, so section 3.5's progress rule does not apply to them; rule 5 is
+   their bound.
 
 Of spec 063's four writing verbs the driver invokes `land arm` and no other.
 It never calls `land push`, `land restack` or `land cancel-superseded`: each
@@ -362,7 +378,10 @@ landed. So an iteration begins with the **base step**, the one effect the
 driver performs that is not another verb's:
 
 1. `git fetch origin <landing.default_branch>`, with the operator's own Git
-   and credentials, outside every confinement.
+   and credentials, outside every confinement. A fetch that fails, for any
+   reason Git gives, stops the loop `failed`, `fetch-failed`, exit 4, with
+   Git's exit code in the detail. It is not retried, and no run is started
+   on a base the driver could not compare with the remote.
 2. If the local default branch already is the fetched head: nothing.
 3. Otherwise the checkout is fast-forwarded to the fetched head, when all of
    these hold, and otherwise the loop stops `refused` with the reason and
@@ -399,7 +418,7 @@ closed set, and the detail the verb that caused it returned.
 | `not-armed` | The project is not armed. | none | 2 |
 | `not-configured` | Section 3.2. | the member | 2 |
 | `refused` | Section 3.3, section 3.7, or a verb the driver invoked exited 2. | that verb's reason word, or the reason the section names | 2 before any step, else 1 |
-| `failed` | A verb exited 3 or 4, the driver could not write its record, or `no-progress`. | the verb and its code, `record-unwritable`, `no-progress` | 4 |
+| `failed` | A verb exited 3 or 4, the driver could not write its record, or `no-progress`. | the verb and its code, `record-unwritable`, `no-progress`, `fetch-failed` | 4 |
 
 The exit codes are spec 006 section 3.3's: 2 says nothing was done, so a
 stop reached after at least one step is a finding, 1, and the caller reads
@@ -629,6 +648,8 @@ declares no `amends_verification`.
 | The pull request is still queued when `wait_seconds` is spent | Stop `waiting`, exit 1; the next invocation resumes at `land record`. |
 | The pull request was closed unmerged | `land record` records `closed`; stop `operator-required`, `closed`; no new run. |
 | The pull request merged and the spec is still offered after the fast-forward | Stop `operator-required`, `still-ready`; no second run. |
+| `git fetch` cannot reach `origin` | Stop `failed`, `fetch-failed`, exit 4; no run started. |
+| `land record` exits 2, `not-delivered`, in the land stage | Stop `refused`, carrying the reason. |
 | The checkout is on a feature branch | Stop `refused`, `checkout-not-on-default-branch`; the checkout is untouched. |
 | The driver is killed during `land open`'s push | The next invocation closes the step `abandoned`, invokes `land open`, which resumes; one pull request. |
 | The driver is killed while an attempt is live | The next invocation is refused `live-attempt` until an operator reconciles it. |
