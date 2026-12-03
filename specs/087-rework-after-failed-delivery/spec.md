@@ -1,7 +1,7 @@
 ---
 id: "087-rework-after-failed-delivery"
 title: "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >

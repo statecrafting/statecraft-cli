@@ -160,10 +160,10 @@
       "Verification"
     ],
     "specPath": "specs/087-rework-after-failed-delivery/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 003, 006, 063, 082 and 083. Spec 082 ends a candidate's local life at delivery: once `land open` has begun, every decision verb refuses, nothing local records what the hosted review or a required check said of the delivered head, and a rework could only be delivered as a second pull request. So a pull request the outer gate fails waits for a person. This spec adds the three missing parts. `land record` appends what the outer gate said of the delivered head. Under a committed policy, `review decide` holds a delivered candidate on that record and carries the hosted review's findings, and an operator may hold it under any policy. `land open` then delivers the reworked attempt as a new commit on the delivered branch, whose parent is the delivered head, so nothing is forced and the run keeps its one pull request. The attempt bound of spec 082 bounds all of it.\n",
     "title": "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
   },
-  "shardHash": "56bd749a1fdb001f29cb598f75c4b92100ac195cdc7a0ddc855a490da92b5d97",
+  "shardHash": "98b3478fcd1792527b2e5451ac96686e8b4b71cfa7122d091a56ed9b4321965d",
   "specVersion": "1.11.0"
 }
