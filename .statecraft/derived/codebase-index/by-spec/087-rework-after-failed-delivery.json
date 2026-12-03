@@ -10,11 +10,14 @@
     "dependsOn": [
       "002-environment-lifecycle",
       "003-work-and-run-semantics",
+      "004-execution-adapter",
       "005-acceptance-and-evidence",
       "006-command-surface",
+      "025-injection-qualification",
       "062-review-verdict-status",
       "063-land-verbs",
       "068-finding-severity",
+      "080-work-order-and-questions",
       "082-judges-and-decision"
     ],
     "implementingPaths": [
@@ -110,5 +113,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "11c3a9f8af34e14b7df518b87916c87223a3150b6349195945e74e898910e780"
+  "shardHash": "77f1db3bbd883c619a0e1936e50b3f921a9f025421dfa93cf0448b2668ea7be3"
 }

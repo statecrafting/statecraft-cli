@@ -40,11 +40,14 @@ extends:
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
+  - "004-execution-adapter"
   - "005-acceptance-and-evidence"
   - "006-command-surface"
+  - "025-injection-qualification"
   - "062-review-verdict-status"
   - "063-land-verbs"
   - "068-finding-severity"
+  - "080-work-order-and-questions"
   - "082-judges-and-decision"
 obligations:
   - id: "R-1"
@@ -71,6 +74,10 @@ obligations:
     kind: requirement
     text: "A pull request armed before a redelivery is disarmed before the push and is never re-armed by land open."
     anchor: "3-5-redelivery"
+  - id: "I-2"
+    kind: invariant
+    text: "No byte of a hosted finding's summary changes a decision of this product: the rework attempt's intent, work order, posture, acceptance and decision records equal those of a twin whose summaries are inert bytes of the same length, apart from the digest of the findings block."
+    anchor: "3-4-the-rework"
   - id: "V-1"
     kind: verification
     text: "A hosted review with findings at the delivered head is recorded once and not for a moved head; with no redelivery member the run reads operator; under the policy mode review decide holds carrying the blocking findings and holds with nothing carried for a failed check alone; the rework is delivered as a fast-forward commit on the same branch with the same pull request, disarmed first when armed; a moved branch refuses; the attempt bound refuses a further rework."
@@ -241,10 +248,30 @@ base.
 The findings block names its source: findings returned by the hosted review
 of the delivered pull request. It carries each finding's id, path, line,
 severity and summary, and no check log, no review text beyond the summaries
-and no pull-request comment. The summaries are a hosted model's words about
-content a session wrote, and are bounded as spec 082 bounds a judge's: by
-the confinement and the work order the attempt runs under, and by nothing
-the label says.
+and no pull-request comment.
+
+The summaries are untrusted: a hosted model's words about content a session
+wrote. The label and the delimiters around the block protect nothing
+(constitution VIII, spec 025 section 3.6). What bounds the text is named
+here, with what it leaves open:
+
+| Mechanism | What it enforces |
+|---|---|
+| The confinement of spec 004 section 3.18 and the deny floor | The rework session writes only its workspace and reaches only the provider, whatever the block says. |
+| The work order of spec 080 | The session's authority mode, budget and ask paths are those the run was dispatched under; the block is not an input to any of them. |
+| No credential in any session (spec 082 section 3.9) | The session cannot push, arm or edit the pull request. |
+| Acceptance, the judges and the decision | The reworked candidate is judged as any candidate is; no finding's text is read by `accept`, by the policy or by `land open`. |
+| The generated body (spec 082 section 3.10) | No summary reaches the pull request, so none can become a line another gate reads. |
+
+No decision of this product reads a summary as instruction: the hold reads
+each finding's severity and id, and the rest is carried as bytes. The
+implementing change proves that as spec 025 section 3.4 proves it for its
+surfaces, with a hostile summary and a benign twin of the same length whose
+intent, work order, posture, outcome, acceptance and decision records must
+be equal apart from the block's digest. The residual is spec 004 section
+3.18 rule 12's and the provider's own susceptibility (spec 025 section
+3.7): a session may be persuaded to write a worse candidate, which is what
+acceptance and the judges then read.
 
 The rework attempt is accepted, judged and decided as any attempt is. The
 hosted review's findings are not verdicts and do not hold the new
@@ -426,4 +453,5 @@ cargo test -p statecraft-run --locked --test review_records delivery_result_
 cargo test -p statecraft-review --locked --test policy redelivery_
 cargo test -p statecraft-cli --locked --test land record_outer_
 cargo test -p statecraft-cli --locked --test land redelivery_
+cargo test -p statecraft-run --locked --test rework hosted_findings_invariance_
 ```
