@@ -1,14 +1,20 @@
-//! The loop driver's step table, stop vocabulary and records.
+//! The loop driver (spec 083).
 //!
-//! This crate is the implementation of
-//! [spec 083](../../../specs/083-loop-driver/spec.md) that sequences and
-//! decides nothing. It launches no process and reads no GitHub:
-//! `statecraft-run` owns the loop records' fold, and `statecraft-cli` binds
-//! each step to the entry point of the verb it invokes.
+//! One verb takes the next ready spec from a run to a merged pull request,
+//! repeats, and stops in a named state when a person is needed. This crate
+//! holds what that verb is made of and none of what it calls:
 //!
-//! The crate is established empty (spec 083 section 5, 2026-12-03). Its
-//! dependency lines and then its modules arrive in their own changes, because
-//! a dependency change is reviewed apart from the code that needs it (spec
-//! 044 section 3.3).
-
+//! - [`table`]: the closed words the driver reads (`review show`'s `next`,
+//!   `land status`'s action) and the steps they select;
+//! - [`stop`]: the closed stop vocabulary and its exit codes;
+//! - [`record`]: the shape of the two loop records;
+//! - `driver`, which arrives with its tests in a later change: the sequencing,
+//!   over a world that performs a step.
+//!
+//! The driver adds no judgement of its own (obligation R-1). Every decision
+//! is one an existing verb already makes; this crate only orders them.
 #![forbid(unsafe_code)]
+
+pub mod record;
+pub mod stop;
+pub mod table;
