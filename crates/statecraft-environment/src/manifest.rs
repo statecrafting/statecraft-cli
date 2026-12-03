@@ -256,6 +256,14 @@ pub struct Project {
     /// is not the same as empty, so an absent member stays absent on write.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commands: Option<Vec<String>>,
+    /// The ask paths of spec 080 section 3.3: workspace-relative globs a
+    /// file-writing call is held for as a question. Carried here, beside
+    /// `commands` and under the same rule, so that a rewrite of this
+    /// declaration keeps it; spec 080 reads and validates it, and this crate
+    /// supplies the value, not the rule (section 3.16). Absent declares
+    /// nothing and stays absent on write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Vec<String>>,
     /// The selected repository setup profile and the parameters this project
     /// set for it (spec 002 section 5, 2026-09-24, the setup-profile entry).
     /// Absent for a project that selected none, and omitted on write, so a
@@ -1224,6 +1232,24 @@ mod tests {
         read.write(dir.path()).unwrap();
         let again = Manifest::read(dir.path()).unwrap().unwrap();
         assert_eq!(again.project.commands, m.project.commands);
+    }
+
+    #[test]
+    fn declared_ask_paths_survive_a_rewrite_and_an_absent_member_stays_absent() {
+        // Spec 080 section 3.3 reads `project.ask`; a rewrite that dropped it
+        // would leave a run asking nothing.
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = Manifest::new(pins());
+        m.write(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(MANIFEST_PATH)).unwrap();
+        assert!(!text.contains("\"ask\""), "{text}");
+        m.project.ask = Some(vec!["Cargo.toml".into(), ".github/**".into()]);
+        m.write(dir.path()).unwrap();
+        let read = Manifest::read(dir.path()).unwrap().unwrap();
+        assert_eq!(read.project.ask, m.project.ask);
+        read.write(dir.path()).unwrap();
+        let again = Manifest::read(dir.path()).unwrap().unwrap();
+        assert_eq!(again.project.ask, m.project.ask);
     }
 
     #[test]

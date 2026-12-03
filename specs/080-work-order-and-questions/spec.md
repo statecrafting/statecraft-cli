@@ -31,6 +31,9 @@ extends:
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   # The `run` flags, the `run answer` verb and the request file it queues.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The project block's `ask` member, carried beside `commands` so that a
+  # rewrite of the declaration keeps it (section 3.9, spec 002 section 3.16).
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -341,13 +344,10 @@ carry on and present a candidate built around a decision no human made.
 Interrupting leaves the worktree, the question and the absence of an answer
 in the record, and a retry starts clean.
 
-**2026-12-03: ratification.** Ratified by the owner's delegation of
-2026-12-03, under which the delegate's approval of the review-exception on
-the ratifying change stands as the owner's act. The four points left open
-in the drafting change are settled as drafted: `ask` is a mode of one run
-and not a project default; a command that needs an ask path fails instead
-of asking; the budget defaults to 900 seconds and the question expiry to
-1800; the review list is a member of the work order.
+**2026-12-03: four points settled.** `ask` is a mode of one run and not a
+project default; a command that needs an ask path fails instead of asking;
+the budget defaults to 900 seconds and the question expiry to 1800; the
+review list is a member of the work order.
 
 **2026-12-03: implementation, the work order.** The first of three changes
 builds section 3.1, the budget as the deadline (3.7) and the review list
@@ -371,6 +371,35 @@ named, decided under the repository lock before anything is appended; a
 value that is not a mode or a duration at all is usage. *The record* states
 the budget under `budget` in the attempt's outcome, with the seconds used
 and the seconds waited, the latter zero until a question exists.
+
+**2026-12-03: implementation, the question library.** The second change
+builds the question library and lands in two parts for size: the records
+here, the gate's third answer and the supervisor's desk next; the `run
+answer` verb and the launch that uses them follow. `implementation` stays
+`in-progress`. *A project that declares ask paths is refused* at dispatch
+on every platform today: the confinement's policy is fixed when the child
+is spawned, so nothing can hold a path read-only and lift it for one
+allowed call, and 3.3's own sentence then refuses the run, as
+`boundary-unavailable`. That stands until a boundary primitive that can
+hold a path read-only and lift it for one call exists. *The hook hold is
+unmeasured*: no measured hold is committed for any harness version, so a
+run that can ask is refused naming its expiry and a measured hold of 0
+seconds.
+A run that cannot ask (`worktree`, no ask path) is not refused on that
+account. *An answer binds* by the digest of the whole call as the gate
+received it and by the tool call identity; the record also states the
+digest of the input alone, and the input itself up to 64 KiB. *A second
+call held* while a question of the same attempt is open is recorded as a
+defect, since 3.4 lets one question be open at a time. *An answer's
+refusals* are `question-not-open`, `control-not-granted`, `attempt-ended`
+and `invalid-answer`, and a refused answer appends nothing. *An answer is
+queued* as a request file beside the run's records, published and drained
+as spec 050's and spec 053's requests are, and the supervisor alone writes
+the chain. *A question open when its attempt ends* for another reason is
+recorded `expired` with `attempt-ended`. *A stream refusal* naming a denied
+question's tool call identity is recorded under `operatorDenials` and not
+counted; a record with none carries no such member. *The project's `ask`
+member* is carried by the declaration's reader so a rewrite keeps it.
 
 ## Verification
 

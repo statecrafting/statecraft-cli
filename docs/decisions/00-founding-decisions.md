@@ -433,7 +433,7 @@ oversight, and reopened by a concrete consumer need rather than by availability.
 | ID | Deferred | Reopened by |
 |---|---|---|
 | F-01 | Hosted platform selection, any hosted control plane, and hqgit integration. Lifted on 2026-10-12 for spec `038`'s three acts only (login, submit, decision) against one operator-named cell; see section 5. | A hosted decision by the owner (I-04). |
-| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
+| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. Read on 2026-12-03 as covering the same verbs when spec `083`'s `loop run`, itself invoked by a named operator outside a run attempt, calls them; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
 | F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. | An external consumer that requires a signed record. |
 | F-04 | Any user-interface surface beyond command output, including a read-only web view. | A reviewable-outcome need that command output genuinely cannot serve. |
 | F-05 | Adaptive autonomy and outcome scoring (`trust-window`). | A measured need, never the library's availability. A score must never override authorization. |
@@ -787,3 +787,27 @@ pull request. Under that delegation spec `082`'s `land open` is lifted from
 
 The residual named on 2026-10-27 is unchanged. `F-02` still defers every
 other publishing product verb, and release and deploy in particular.
+
+### 2026-12-03: an operator's `loop run` is operator-invoked
+
+The narrowings of 2026-10-27 and 2026-12-03 lift `land arm` and `land open`
+from `F-02` for acts an operator invokes. Spec `083`'s `loop run` is one verb
+that calls those verbs in sequence. Under the owner's delegation of
+2026-12-03 it is read as follows, and `F-02` is not narrowed further:
+
+1. **The invocation is the operator's act.** `loop run` is started by a
+   named operator, outside a run attempt, on a project that operator armed.
+   Each `land open` and `land arm` it calls is recorded with that operator
+   and with the loop invocation that called it.
+2. **The same conditions hold for each call.** Every condition of the two
+   earlier entries applies to the call the driver makes exactly as to one
+   typed by hand, the refusal inside a run attempt included. The driver adds
+   no credential, no bypass and no decision.
+3. **Bounded by committed values.** The driver acts only under a committed
+   `project.loop` declaration read at the base, and stops at the bound it
+   states.
+4. **Nothing else.** The driver approves no Environment, merges nothing
+   directly, answers no question and arms no project.
+
+`F-02` still defers every other publishing product verb, and release and
+deploy in particular.
