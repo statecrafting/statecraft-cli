@@ -1,7 +1,7 @@
 ---
 id: "084-the-run-commits-the-candidate"
 title: "The run commits the candidate: when an attempt completes, the supervisor builds one deterministic commit from the workspace, and acceptance reads that commit"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-03"
 summary: >

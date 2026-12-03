@@ -87,8 +87,8 @@
       }
     ],
     "specId": "084-the-run-commits-the-candidate",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "62e35a3f11e9865d701011f86f2d539e96b5417d6ade19269df881cf29a5e046"
+  "shardHash": "07114ac760348de68c918ac11852bd55779067829ffaf742aa98cbe831167306"
 }
