@@ -21,16 +21,17 @@ amends:
   - "003-work-and-run-semantics"
   - "006-command-surface"
   - "050-local-halt"
-# Spec 082 is amended too (section 3.14). Its `amends` and `depends_on` edges
-# are added by the change that follows its merge: an edge to a spec the
-# default branch does not hold is refused (L-004, V-010).
+  - "082-judges-and-decision"
 # This spec owns a new crate, `crates/statecraft-loop/` (section 2). The
 # `establishes` edge for it is added by the change that creates the crate:
 # the gate refuses a claim on a directory that does not exist yet
-# (`index check --fail-on-unresolved`). The same holds for the `extends` edge
-# on spec 082's `crates/statecraft-review/`, which section 3.14 needs and
-# which does not exist until spec 082's first implementing change.
+# (`index check --fail-on-unresolved`).
+# Specs 084 and 085 are read by sections 3.5, 3.4 and 3.6 and are named in
+# prose only: an edge to a spec the default branch does not hold is refused
+# (L-004, V-010).
 extends:
+  # `nextReason` and the three further states of `next: operator`.
+  - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
   # The loop records and their fold, the loop lock, the base fast-forward and
   # the `dispatch` halt scope consulted by a dispatcher.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
@@ -49,6 +50,7 @@ depends_on:
   - "062-review-verdict-status"
   - "063-land-verbs"
   - "080-work-order-and-questions"
+  - "082-judges-and-decision"
 obligations:
   - id: "R-1"
     kind: requirement
@@ -56,7 +58,7 @@ obligations:
     anchor: "3-5-the-step-table"
   - id: "R-2"
     kind: requirement
-    text: "loop run refuses, performing no step, when the project is not armed, a halt denies run admission or dispatch, the base holds no loop member, an attempt is live, another invocation holds the loop lock, or it is invoked inside a run attempt; no flag and no default supplies a missing configuration member."
+    text: "loop run refuses, performing no step, when the project is not armed, a halt denies run admission or dispatch, the base holds no loop member, an attempt is live or unresolved, another invocation holds the loop lock, or it is invoked inside a run attempt; no flag and no default supplies a missing configuration member."
     anchor: "3-3-admission"
   - id: "R-3"
     kind: requirement
@@ -254,8 +256,16 @@ An iteration begins with the base step of section 3.7. Then:
    |---|---|
    | None | Starts one: the `run` of section 3.2. |
    | `next` is neither `done` nor `closed` | Continues it from `next`, whoever started it and whatever step a person performed on it meanwhile. It runs under the work order it was dispatched with. |
-   | `next` is `done` | Stops `operator-required`, `still-ready`: the pull request merged, the base holds the merge, and the producer still offers the spec. What makes a spec leave the ready set is the corpus's own lifecycle, and the driver does not build a spec twice to find out. |
+   | `next` is `done` | Stops `operator-required`, `still-ready`: the pull request merged, the base holds the merge, and the producer still offers the spec. The driver does not build a spec twice to find out why. |
    | `next` is `closed` | Stops `operator-required`, `closed`: somebody closed the pull request unmerged. A new run for that spec is a person's `run`, which the next invocation then continues. |
+
+What takes a merged spec out of the ready set is spec 085: under a committed
+`review.completion` of `delivery`, `land open` delivers the mark with the
+candidate, so the merge the base step fast-forwards to holds it and `work
+list` no longer offers the spec. `still-ready` is then reached only where
+spec 085 says delivery does not complete: the policy is `owner` or absent,
+the spec is built by several pull requests, or its section 3.3 named another
+unmet condition. A person completes that spec, and the driver marks nothing.
 
 The driver has no other ordering rule. It does not skip a spec that needs an
 operator to try the one after it: two ready specs may claim overlapping
@@ -309,6 +319,12 @@ Three rules bound the table:
    `attempt.continue`: an attempt that did not complete is `next:
    operator`.
 
+Between `run` and `accept` there is no step. The candidate `accept` reads is
+the commit the supervisor built when the attempt completed (spec 084), so
+the driver commits nothing and stages nothing. A completed attempt that
+changed nothing has an empty candidate; `accept` answers `not-attempted`
+for it, which is `next: operator`, `not-accepted`.
+
 A question raised during a `run` or a rework (spec 080 section 3.4) is not a
 stop: the driver is inside that verb, the question is open in the run
 record, and an operator answers it with `run answer` from elsewhere. The
@@ -332,14 +348,16 @@ are one state to the driver, entered the same way:
 
    | Action for that pull request | The driver |
    |---|---|
-   | `arm` | `land arm <pr> --head <delivered commit>`, then 1. |
+   | `arm` | `land arm <pr> --head <delivered head>`, then 1. |
    | `running` | `land wait <pr> --until changed --timeout <remaining>`, then 1. |
    | `merging` | `land wait <pr> --until landed --timeout <remaining>`, then 1. |
    | `approve` | Stop `operator-required`, `review-exception`: the hosted review reported findings and the run waits on the owner's Environment. |
    | `fix`, `hazard` | Stop `delivery-failed`, carrying the action and the detail `land status` gave (section 3.12). |
    | `update`, `retarget`, `stacked`, `draft` | Stop `operator-required`, `land-<action>`. `land open` produces none of these states; a person or the default branch moving did. |
 
-3. `--head` is the commit the `delivery` record names. A pull request whose
+3. `--head` is the `head` the `delivery` record names (spec 085 section
+   3.5): the completion commit when delivery made one, otherwise the
+   delivered commit. A pull request whose
    head is anything else was pushed to by someone, and `land arm` refuses it
    `stale`; the driver stops `refused` on that as on any refusal.
 4. A `land arm` that exits 2 is followed by one more read of `land status`.
@@ -637,6 +655,8 @@ declares no `amends_verification`.
 | `halt` of `dispatch` during an attempt | The attempt runs to its outcome; the loop stops `halted` before `accept`. |
 | A run's attempt ends `refused` | Stop `operator-required`, `attempt-not-completed`; no retry. |
 | A question expires unanswered | The attempt ends `interrupted`; stop `operator-required`, `attempt-not-completed`, the detail naming `question-expired`. |
+| A completed attempt changed nothing | `accept` exits 1, `not-attempted`; stop `operator-required`, `not-accepted`. |
+| The pull request merged under `completion: delivery` | The fast-forwarded base holds the spec `complete`; `work list` no longer offers it; the next row is taken. |
 | `accept` reports a failed suite | Exit 1 from the step; stop `operator-required`, `not-accepted`; `accept` is not run again by a later invocation. |
 | `review decide` under mode `operator` | Never invoked: `next` is `operator`; stop `operator-required`, `mode-operator`. |
 | A policy hold for `authority-change` | Stop `operator-required`, `hold-not-reworkable`, the detail naming the condition. |
@@ -647,7 +667,7 @@ declares no `amends_verification`.
 | A required check fails after the pull request was armed | Stop `delivery-failed`, with the action `land status` reports for it. |
 | The pull request is still queued when `wait_seconds` is spent | Stop `waiting`, exit 1; the next invocation resumes at `land record`. |
 | The pull request was closed unmerged | `land record` records `closed`; stop `operator-required`, `closed`; no new run. |
-| The pull request merged and the spec is still offered after the fast-forward | Stop `operator-required`, `still-ready`; no second run. |
+| The pull request merged without a completion commit and the spec is still offered after the fast-forward | Stop `operator-required`, `still-ready`; no second run. |
 | `git fetch` cannot reach `origin` | Stop `failed`, `fetch-failed`, exit 4; no run started. |
 | `land record` exits 2, `not-delivered`, in the land stage | Stop `refused`, carrying the reason. |
 | The checkout is on a feature branch | Stop `refused`, `checkout-not-on-default-branch`; the checkout is untouched. |
@@ -687,8 +707,12 @@ after specs 080 and 082 are implemented:
   here.
 - **Choosing which specs to write, and ratifying them.** The driver builds
   what the corpus offers and the lifecycle policy admits.
-- **Marking a spec complete.** Whether a candidate may flip its own spec's
-  `implementation`, or an owner does, is the target repository's rule.
+- **Marking a spec complete.** Spec 085's: `land open` does it under a
+  committed policy, and otherwise a person does. The driver has no step for
+  it.
+- **Committing the candidate.** Spec 084's: the supervisor builds the
+  candidate when an attempt completes, inside `run`. The step table has no
+  commit step and needs none.
 - **Reworking a failed pull request** (section 3.12).
 - **A cost budget.** The bounds here are counts and seconds. A verdict
   records a cost only when the provider reports one, and a bound on

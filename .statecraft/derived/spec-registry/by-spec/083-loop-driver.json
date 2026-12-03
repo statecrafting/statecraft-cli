@@ -4,7 +4,8 @@
       "002-environment-lifecycle",
       "003-work-and-run-semantics",
       "006-command-surface",
-      "050-local-halt"
+      "050-local-halt",
+      "082-judges-and-decision"
     ],
     "created": "2026-12-03",
     "declaresAcceptance": true,
@@ -17,9 +18,18 @@
       "050-local-halt",
       "062-review-verdict-status",
       "063-land-verbs",
-      "080-work-order-and-questions"
+      "080-work-order-and-questions",
+      "082-judges-and-decision"
     ],
     "extends": [
+      {
+        "nature": "additive",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      },
       {
         "nature": "additive",
         "spec": "003-work-and-run-semantics",
@@ -58,7 +68,7 @@
         "anchor": "3-3-admission",
         "id": "R-2",
         "kind": "requirement",
-        "text": "loop run refuses, performing no step, when the project is not armed, a halt denies run admission or dispatch, the base holds no loop member, an attempt is live, another invocation holds the loop lock, or it is invoked inside a run attempt; no flag and no default supplies a missing configuration member."
+        "text": "loop run refuses, performing no step, when the project is not armed, a halt denies run admission or dispatch, the base holds no loop member, an attempt is live or unresolved, another invocation holds the loop lock, or it is invoked inside a run attempt; no flag and no default supplies a missing configuration member."
       },
       {
         "anchor": "3-4-the-pick",
@@ -115,7 +125,7 @@
       }
     ],
     "sectionDigests": {
-      "083-the-loop-driver": "2d35886805d0470285cd75e98faa96e578bd54925fc0c2015c9ce639fc27739d",
+      "083-the-loop-driver": "9deb281d85fba5d8b724bf9d50a05a69b3fa9e9952b8e18c615e65808a2c3a63",
       "1-purpose": "0bf32170e41efd2bcffb5de89632628642385e9cb8c4f9065c8746a17c2e31ea",
       "2-territory": "2b32411cfd024e5fa596cb4e309625f0292e8602715e9ab2ca6124e83e6421c9",
       "3-1-the-verbs": "294c5538486cba5f93999caa95ad8887a7259eef19deb9183637ec71c8db7f20",
@@ -124,18 +134,18 @@
       "3-12-a-failed-pull-request": "55879296bf8633f86165f65f896fc7cf9cecd77874216c7a0002ccb664923d32",
       "3-13-exit-codes": "8b8071a0d83a96956ef41e15e1bd169a619919ff445a228a1192deee7b13cc3e",
       "3-14-the-amended-specs": "6109a2b9733166036579cf966acb8970f437347b9d89f6ae43301ea9cc8b479b",
-      "3-15-observable-negative-cases": "3be374959b92cdd5162b8cf498dbe2375eecbb776a8eb000f4cc94fc8784b11b",
+      "3-15-observable-negative-cases": "ee8d8996dc22511b52ef8f5773e73639fb3843c6f245fb380abe5c8866622373",
       "3-16-how-this-is-built": "f27fbd6cffe5256df2c4c70d4a9539d580313673a6c4d6f8576afa8525bc6517",
       "3-2-configuration": "af968651722984361b022d91fb6bfc4aa8051221de5237314b52af7d4223266e",
       "3-3-admission": "a74b11a9643b1c96e9e2037b863e0ce8c18b59cbe2c2b03faf170e2a2860cd93",
-      "3-4-the-pick": "54c09b02adc68b2befa06d184733a7a8f8185e3ae7dd763da2e517b47189a828",
-      "3-5-the-step-table": "d18d8b5d53f3744d95add74d3a4f7718ce7274841fcb225209a77ddd2390c12e",
-      "3-6-the-land-stage": "f021344a8a3374bd130c183d474502d5acd3a696574c571dc17f040f915d7c95",
+      "3-4-the-pick": "66c2630af903b5b59363a8d78f07d915a1ecdabbc28c3359937c406c5707a422",
+      "3-5-the-step-table": "7c737f6f85819eead5d60b4de8e083761071ccaeb5b055fd02498fd3039c95c7",
+      "3-6-the-land-stage": "c4ad4be2991ac421da9704ec71cb7a581044a07107a35663ac6bfc5ed0663198",
       "3-7-the-base": "b02042d18feb91a74de63e73394287cf75b3ed12902a8ca12fe44fdbe9c14c81",
       "3-8-stops": "2cdb8b75e4f21ef08ee1aa71b807aa1e30e272d88510bd234b5453653819ff0c",
       "3-9-the-loop-record": "ae1bd01b5e2ad515fee0bc949f86d00cf6e58e9330566da831d32ab4ca43874b",
-      "3-behavior": "7ec8c484b26c203c9d5c339f71713a00b437cd48358fb8ec8759cd7add65395f",
-      "4-out-of-scope": "f01390eafec0adc5ba11d16839e26bcbdcf389e52ff375a741496108781b40ca",
+      "3-behavior": "e8aac19f6997455f4b8f03610cd11e9a05898076fdb63435837b71e3cf1444cd",
+      "4-out-of-scope": "ab942c38402646bcb77040053a3bfd2124f559d7dfc1390c8c5e750949435d09",
       "5-resolved-decisions": "56d4bf57428440e433b32d84e34741cd22cd0394dfcdbebf3b1b9db16369dd83",
       "verification": "cecc5e11c71f54dc1f25a8658c35567b01891810fb1ec46f394a368d59dfe28c"
     },
@@ -169,6 +179,6 @@
     "summary": "Amends specs 002, 003, 006, 050 and 082. Specs 080 and 082 give the verbs of an unattended build: a run under a work order, judges, a decision, a rework, a delivered pull request. Nothing strings them together or keeps going. This spec adds `loop run`: it reads `work list`, takes the first ready spec in the producer's order, starts a run under a work order the project committed, then follows `review show`'s `next` word one verb at a time until the pull request is merged and recorded, fast-forwards the base and takes the next spec. It decides nothing itself: every decision is one an existing verb already makes, and the driver only sequences them. It stops in a closed vocabulary, appends a record of every step with its exit code, and a later invocation continues from the record without repair.\n",
     "title": "One verb takes the next ready spec from run to merged pull request, repeats, and stops in a named state when a person is needed"
   },
-  "shardHash": "f1e3da2655ad8314381997f53bd3a844714b094ddc7326426bdb22dcc43b2f5f",
+  "shardHash": "66408c5c6e1fb3079216b1cde3ce4be2239121c10bcc54eb43ad66176f03149f",
   "specVersion": "1.11.0"
 }
