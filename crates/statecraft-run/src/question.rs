@@ -531,15 +531,17 @@ pub enum AnswerError {
 }
 
 impl AnswerError {
-    /// The closed refusal word, for an answer's `reason`.
+    /// The closed refusal word, for an answer's `reason`. A record that
+    /// could not be written is a failure and not a refusal (spec 006 section
+    /// 3.10), so it has no word.
     #[must_use]
-    pub fn reason(&self) -> &'static str {
+    pub fn reason(&self) -> Option<&'static str> {
         match self {
-            AnswerError::NotOpen { .. } => "question-not-open",
-            AnswerError::ControlNotGranted { .. } => "control-not-granted",
-            AnswerError::AttemptEnded { .. } => "attempt-ended",
-            AnswerError::Invalid(_) => "invalid-answer",
-            AnswerError::Record(_) => "record-unwritable",
+            AnswerError::NotOpen { .. } => Some("question-not-open"),
+            AnswerError::ControlNotGranted { .. } => Some("control-not-granted"),
+            AnswerError::AttemptEnded { .. } => Some("attempt-ended"),
+            AnswerError::Invalid(_) => Some("invalid-answer"),
+            AnswerError::Record(_) => None,
         }
     }
 }

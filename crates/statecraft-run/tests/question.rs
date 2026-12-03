@@ -254,7 +254,7 @@ fn an_answer_is_refused_and_appends_nothing_when_it_may_not_be_given() {
     let refused = |a: &Answer| {
         let e = question::record_answer(&mut f.open(), a, NOW, "t2").unwrap_err();
         assert_eq!(f.bytes(), before, "{e} appended something");
-        e.reason()
+        e.reason().expect("a refusal has a word")
     };
     // A question that is not recorded, and one of another run.
     assert_eq!(
@@ -305,7 +305,14 @@ fn an_answer_naming_an_attempt_that_has_ended_is_refused_and_appends_nothing() {
     let before = f.bytes();
     let e = question::record_answer(&mut f.open(), &answer(&id, Decision::Allow), NOW, "t2")
         .unwrap_err();
-    assert_eq!(e.reason(), "attempt-ended");
+    assert_eq!(e.reason(), Some("attempt-ended"));
+    // A record that cannot be written is a failure, and carries no refusal
+    // word.
+    let unwritable = question::AnswerError::Record(statecraft_run::record::RecordError::Io {
+        path: "chain".into(),
+        source: std::io::Error::other("disk"),
+    });
+    assert_eq!(unwritable.reason(), None);
     assert_eq!(f.bytes(), before);
 }
 
