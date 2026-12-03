@@ -55,7 +55,12 @@ impl std::error::Error for LoopMemberError {}
 
 /// The work order members a run the driver starts is dispatched with. Each is
 /// optional; an absent one is the default specs 080 and 082 fix.
+///
+/// Serialized for a verb's answer, so its keys follow spec 006's convention;
+/// the committed spelling (`budget_seconds`) is what [`LoopMember::parse`]
+/// reads.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkOrderMembers {
     /// `--adapter`.
     pub adapter: Option<String>,
@@ -124,6 +129,7 @@ impl WorkOrderMembers {
 
 /// The member, read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LoopMember {
     /// The iterations one invocation may begin.
     pub max_runs: u64,
