@@ -58,6 +58,10 @@
 //!   the budget, the question expiry and the review list a run is dispatched
 //!   under, written into the intent, and the rule that a retry copies it.
 //!   Added by spec 080's additive edge.
+//! - [`question`] is spec 080's question and answer record: a held call
+//!   recorded as a question, the operator's answer durable before the gate
+//!   learns of it, their fold, the answer queue and the budget clock that
+//!   leaves question time out. Added by spec 080's additive edge.
 //!
 //! # What it does not do
 //!
@@ -78,6 +82,7 @@ pub mod lock;
 pub mod operation;
 pub mod overrides;
 pub mod policy;
+pub mod question;
 pub mod reconcile;
 pub mod record;
 pub mod recovery;
