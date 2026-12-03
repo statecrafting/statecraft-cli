@@ -275,7 +275,14 @@ fn a_retry_that_names_another_member_is_refused_naming_it() {
     f.attempt(&first, 0);
     let chain = f.open();
     let before = chain.entries().len();
-    let cases: [(&str, Choices); 4] = [
+    let cases: [(&str, Choices); 5] = [
+        (
+            "adapter",
+            Choices {
+                adapter: Some("codex".to_string()),
+                ..Choices::default()
+            },
+        ),
         (
             "mode",
             Choices {
