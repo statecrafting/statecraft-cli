@@ -14,5 +14,11 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+# The one SHA-256 helper this workspace has (spec 002's crate).
+statecraft-environment = { path = "../statecraft-environment" }
+
 [lints]
 workspace = true
