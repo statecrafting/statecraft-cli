@@ -175,11 +175,22 @@ pub fn is_init(event: &ProviderEvent) -> bool {
     matches!(event, ProviderEvent::System(s) if s.is_init())
 }
 
-/// Whether the event is a `SessionStart` hook's start or response: the events
-/// that precede a session's first turn in the recorded streams.
+/// Whether the event is a `SessionStart` hook's start, progress or response:
+/// the hook events that precede a session's first turn in the recorded
+/// streams. A progress event is never a response (spec 092 section 3.2).
 pub fn is_session_start_hook(event: &ProviderEvent) -> bool {
     matches!(event, ProviderEvent::System(s)
-        if s.is_hook() && s.hook_event.as_deref() == Some("SessionStart"))
+        if (s.is_hook() || s.is_hook_progress())
+            && s.hook_event.as_deref() == Some("SessionStart"))
+}
+
+/// Whether the event precedes the startup decision rather than being its
+/// point: a `SessionStart` hook event, or the `session_title_changed` a
+/// `SessionStart` hook's title causes. Every other event is the decision
+/// point, an unknown subtype included (spec 092 sections 3.1 and 3.3).
+pub fn precedes_startup_decision(event: &ProviderEvent) -> bool {
+    is_session_start_hook(event)
+        || matches!(event, ProviderEvent::System(s) if s.is_session_title_changed())
 }
 
 impl Execution {
@@ -1110,6 +1121,56 @@ mod tests {
             assert!(e.to_string().contains("spec 089"), "{e}");
         }
         assert_eq!(std::fs::read_dir(temporary_root.path()).unwrap().count(), 0);
+    }
+
+    /// The startup order measured on 2.1.336 (spec 092 section 5), with the
+    /// fields the reader looks at verbatim: every event before `init`
+    /// precedes the decision, `init` is its point, and the progress event is
+    /// a `SessionStart` hook event but not a response.
+    #[test]
+    fn startup_event_the_measured_order_precedes_the_decision_until_init() {
+        let lines = [
+            r#"{"type":"system","subtype":"hook_started","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"hook_progress","hook_name":"SessionStart:startup","hook_event":"SessionStart","stdout":"DIAG-ACK\tv1\n","stderr":"","output":"DIAG-ACK\tv1\n","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","stdout":"DIAG-ACK\tv1\ndone-slow\n","exit_code":0,"outcome":"success","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"session_title_changed","title":"t","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"init","claude_code_version":"2.1.336","session_id":"s"}"#,
+        ];
+        let events: Vec<ProviderEvent> = lines
+            .iter()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let precedes: Vec<bool> = events.iter().map(precedes_startup_decision).collect();
+        assert_eq!(precedes, [true, true, true, true, false]);
+        let hooks: Vec<bool> = events.iter().map(is_session_start_hook).collect();
+        assert_eq!(hooks, [true, true, true, false, false]);
+        // Only the response is a response, and hook-enforcement's reading
+        // of hook events is unchanged.
+        assert!(HookResponse::of(&events[1]).is_none());
+        assert!(HookResponse::of(&events[2]).is_some());
+        let is_hook: Vec<bool> = events
+            .iter()
+            .map(|e| matches!(e, ProviderEvent::System(s) if s.is_hook()))
+            .collect();
+        assert_eq!(is_hook, [true, false, true, false, false]);
+    }
+
+    /// Nothing is skipped that spec 092 section 3.1 does not name: a
+    /// progress event of another hook event, an unknown hook subtype and any
+    /// other system event, assistant turn or result is the decision point.
+    #[test]
+    fn startup_event_anything_unnamed_is_the_decision_point() {
+        for line in [
+            r#"{"type":"system","subtype":"hook_progress","hook_name":"PreToolUse:Bash","hook_event":"PreToolUse","stdout":"x","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"hook_progress","stdout":"x","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"hook_cancelled","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"s"}"#,
+            r#"{"type":"system","subtype":"thinking_tokens","session_id":"s"}"#,
+            r#"{"type":"assistant","message":{"content":[]},"session_id":"s"}"#,
+            r#"{"type":"result","subtype":"success","is_error":false,"num_turns":1,"permission_denials":[],"session_id":"s"}"#,
+        ] {
+            let event: ProviderEvent = serde_json::from_str(line).unwrap();
+            assert!(!precedes_startup_decision(&event), "{line}");
+        }
     }
 
     /// A watch sees native events in order, can stop at the init event, and
