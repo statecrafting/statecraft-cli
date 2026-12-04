@@ -16,7 +16,7 @@ extends:
   # The startup-event reader the launch watch skips on.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   # The launch watch's decision point.
-  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: corrective }
 depends_on:
   - "002-environment-lifecycle"
   - "004-execution-adapter"

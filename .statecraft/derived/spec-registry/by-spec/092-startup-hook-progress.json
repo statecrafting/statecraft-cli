@@ -20,7 +20,7 @@
         }
       },
       {
-        "nature": "additive",
+        "nature": "corrective",
         "spec": "002-environment-lifecycle",
         "unit": {
           "kind": "directory",
@@ -98,6 +98,6 @@
     "summary": "Amends spec 015. A SessionStart hook that keeps running after it prints is reported by hook_progress before its hook_response, and a hook that sets a title is followed by session_title_changed before init; the launcher decided at either and refused acknowledged starts. Both now precede the decision, the acknowledgment stays on hook_response, and any other event decides.\n",
     "title": "A SessionStart hook_progress event does not decide startup admission"
   },
-  "shardHash": "95f23cf53540aedbac678fcea8d946ba686e819acef5200ecf75cd3c92df4467",
+  "shardHash": "fb477031aef296024f283337f53c313af362db83ce820f912d44849824567b34",
   "specVersion": "1.11.0"
 }
