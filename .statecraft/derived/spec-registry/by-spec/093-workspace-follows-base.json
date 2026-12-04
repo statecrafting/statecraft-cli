@@ -1,0 +1,132 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "084-the-run-commits-the-candidate",
+      "090-candidate-references-with-the-workspace"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "093-workspace-follows-base",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-when-the-workspace-follows-the-base",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Before a non-rework attempt of a run with no candidate in force, whose workspace exists and whose private branch head or prepared base is not the attempt's base, the supervisor re-prepares the workspace at the attempt's base: the worktree and its tree are removed and the private branch is set to that base; when the branch head already is that base only the preparation is recorded and nothing is touched."
+      },
+      {
+        "anchor": "3-2-when-the-workspace-follows-the-base",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A workspace that is absent while the run has a recorded attempt is prepared afresh at the attempt's base, whatever its private branch holds, and the preparation is recorded."
+      },
+      {
+        "anchor": "3-3-the-preparation-record",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Each such preparation is an intent appended before the workspace is touched and an outcome after it, naming the run, the planned attempt, the action, the new base, the previous prepared base and branch head, and the attempts whose work tree it discarded; a preparation that fails appends no attempt."
+      },
+      {
+        "anchor": "3-4-what-reads-the-prepared-base",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A run's prepared base is the new base of its latest successful preparation record, and otherwise its first attempt's base; the candidate build's base-differs test and a rework's base read it."
+      },
+      {
+        "anchor": "3-5-a-run-with-a-candidate-in-force",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A non-rework attempt of a run with a candidate in force whose base is not the run's prepared base is refused, exit 2, before any record is appended and any process is created, naming both bases."
+      },
+      {
+        "anchor": "3-5-a-run-with-a-candidate-in-force",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A rework attempt, and an attempt of a run with a candidate in force, never removes, re-prepares or records a preparation of its workspace, and no preparation of this spec deletes a reference."
+      },
+      {
+        "anchor": "3-6-what-is-unchanged",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "A base revision that moves during an attempt still makes its outcome interrupted."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/session.rs",
+          "crates/statecraft-run/src/workspace.rs",
+          "crates/statecraft-cli/src/attempt.rs",
+          "crates/statecraft-cli/src/application.rs"
+        ],
+        "kind": "verification",
+        "text": "An attempt after an advanced base with no candidate re-prepares, its session sees the new base, it is not interrupted, its candidate is committed on the new base and accept accepts it; an absent workspace is prepared and recorded; a run with a committed candidate is refused before its session naming both bases; a rework is unchanged; a base that moves during an attempt is interrupted."
+      }
+    ],
+    "sectionDigests": {
+      "093-a-run-s-workspace-follows-the-base-while-the-run-has-no-candidate": "9c042414f9c486490600bffb812dd31f0723ad32103b8e06aac63078d6717ac5",
+      "1-purpose": "a34baf5930eadba481404f30268fa77253536d9f178c00e38b249edafdf5c477",
+      "2-territory": "a7bf645f4db81aba757331f8ed34cb36842cb426800182779393554bdf48f489",
+      "3-1-a-candidate-in-force": "5c6f1f631c743e12053eaac830000028db95007b5042b5e39324955cd63f41d4",
+      "3-2-when-the-workspace-follows-the-base": "0e48ff04e46ff79de2bfba3e099686511df2eb378b7c1236128faeaf8e61ef81",
+      "3-3-the-preparation-record": "cbabf3901e2ee8d2f8e641c5b42f0b8043828a66de4142a0ad76c266414adb54",
+      "3-4-what-reads-the-prepared-base": "05961afb3f7acb467b75ebbc8b6029c2a9cf93be36a52fe3baea7d1cdfa63bc6",
+      "3-5-a-run-with-a-candidate-in-force": "21b0de16c8155f62cdd0fed166f95cc390702706f2c4378fa530a2551e10c091",
+      "3-6-what-is-unchanged": "1a831be31c18c514b8c98d2d100fd44408ef763c609e40a3559de21427065b98",
+      "3-behavior": "2d29e5cb4477e8ce44bf921d605fbf6b6bf3debe524958e60d239a57a5691d6a",
+      "4-out-of-scope": "e88d88a20fd8d21d2e3fc9174fcc81ac101c230b43aa8fbe87bc36f3bad73ede",
+      "5-resolved-decisions": "2d90496adf3439cc557d4bd30860f5ebcccf955b67a146b3ad3ba1ba90daa5e9",
+      "verification": "5e6f5c1e92acb219e36a54d00517d60ba21c1a0f4e6fb72ccd8cc6cea4dc8b77"
+    },
+    "sectionHeadings": [
+      "093: A run's workspace follows the base while the run has no candidate",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A candidate in force",
+      "3.2 When the workspace follows the base",
+      "3.3 The preparation record",
+      "3.4 What reads the prepared base",
+      "3.5 A run with a candidate in force",
+      "3.6 What is unchanged",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/093-workspace-follows-base/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 003, 082 and 084. A run's workspace is prepared once, and a later attempt reuses it whatever the base has become, so once the base advances every later attempt ends `interrupted` or `base-differs` and no verb releases it. While a run has no candidate in force, a new attempt that is not a rework now re-prepares the workspace at its own base, discarding the dead attempts' tree, and records the preparation, which is what `base-differs` and a rework then read. A run with a candidate in force is never re-based: its mismatch is refused before any session, naming both bases.\n",
+    "title": "A run's workspace follows the base while the run has no candidate"
+  },
+  "shardHash": "c2af30ce4a6234215a6469b259ad32c47175a963cc0309e1597ef88497f3a0ca",
+  "specVersion": "1.11.0"
+}
