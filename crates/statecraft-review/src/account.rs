@@ -51,6 +51,11 @@ pub enum Reason {
     /// The acceptance in force reads anything but `accepted`, for any other
     /// cause.
     NotAccepted,
+    /// The outer gate failed the delivered head and only an operator holds
+    /// it (spec 087 section 3.8).
+    DeliveryFailed,
+    /// The hosted review of the delivered head did not run or was skipped.
+    DeliveryUnreviewed,
 }
 
 /// The acceptance in force, as far as the next step depends on it.
@@ -93,6 +98,24 @@ pub enum Delivery {
     Closed,
 }
 
+/// What the outer gate said of the delivered head (spec 087 section 3.2),
+/// as far as the next step depends on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outer {
+    /// No result is recorded for the delivered head.
+    None,
+    /// `passed`.
+    Passed,
+    /// `unreviewed`.
+    Unreviewed,
+    /// `failed`, and the hold recorded on it, if any: whether it carries a
+    /// finding.
+    Failed {
+        /// `None` while no decision has been recorded since the result.
+        held: Option<bool>,
+    },
+}
+
 /// Everything the word is computed from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Situation {
@@ -118,6 +141,10 @@ pub struct Situation {
     pub ended_unrecorded: bool,
     /// The acceptance in force records an authority change.
     pub authority_change: bool,
+    /// The outer result for the delivered head, for an opened pull request.
+    pub outer: Outer,
+    /// Whether the committed `redelivery.mode` is `policy`.
+    pub redelivery_decides: bool,
 }
 
 /// The one word.
@@ -135,7 +162,19 @@ pub fn answer(s: &Situation) -> (Next, Option<Reason>) {
         Delivery::Merged => return (Next::Done, None),
         Delivery::Closed => return (Next::Closed, None),
         Delivery::Opened if s.ended_unrecorded => return (Next::Record, None),
-        Delivery::Opened => return (Next::Land, None),
+        Delivery::Opened => {
+            return match s.outer {
+                Outer::Failed { held: Some(true) } if s.attempts >= s.max_attempts => {
+                    operator(Reason::ReworkBound)
+                }
+                Outer::Failed { held: Some(true) } => (Next::Rework, None),
+                Outer::Failed { held: Some(false) } => operator(Reason::HoldNotReworkable),
+                Outer::Failed { held: None } if s.redelivery_decides => (Next::Decide, None),
+                Outer::Failed { held: None } => operator(Reason::DeliveryFailed),
+                Outer::Unreviewed => operator(Reason::DeliveryUnreviewed),
+                Outer::None | Outer::Passed => (Next::Land, None),
+            };
+        }
         Delivery::Begun => return (Next::Deliver, None),
         Delivery::None => {}
     }
@@ -173,7 +212,36 @@ mod tests {
             delivery: Delivery::None,
             ended_unrecorded: false,
             authority_change: false,
+            outer: Outer::None,
+            redelivery_decides: false,
         }
+    }
+
+    #[test]
+    fn a_failed_delivery_is_placed_by_section_3_3() {
+        let at = |outer, decides, attempts| {
+            let mut s = base();
+            s.delivery = Delivery::Opened;
+            s.outer = outer;
+            s.redelivery_decides = decides;
+            s.attempts = attempts;
+            answer(&s)
+        };
+        let operator = |r| (Next::Operator, Some(r));
+        assert_eq!(at(Outer::None, true, 1), (Next::Land, None));
+        assert_eq!(at(Outer::Passed, true, 1), (Next::Land, None));
+        let failed = Outer::Failed { held: None };
+        assert_eq!(at(failed, true, 1), (Next::Decide, None));
+        assert_eq!(at(failed, false, 1), operator(Reason::DeliveryFailed));
+        assert_eq!(
+            at(Outer::Unreviewed, true, 1),
+            operator(Reason::DeliveryUnreviewed)
+        );
+        let carried = Outer::Failed { held: Some(true) };
+        assert_eq!(at(carried, false, 1), (Next::Rework, None));
+        assert_eq!(at(carried, true, 3), operator(Reason::ReworkBound));
+        let bare = Outer::Failed { held: Some(false) };
+        assert_eq!(at(bare, true, 1), operator(Reason::HoldNotReworkable));
     }
 
     #[test]

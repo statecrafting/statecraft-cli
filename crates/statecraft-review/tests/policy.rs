@@ -417,7 +417,8 @@ fn an_operator_hold_carries_the_named_findings_and_waives_the_rest() {
     );
 }
 
-// Spec 087 section 3.1: the `redelivery` member.
+// Spec 087 sections 3.1 and 3.3: the `redelivery` member, and the hold on a
+// failed delivery.
 
 #[test]
 fn redelivery_mode_is_read_from_the_committed_member_and_absent_is_operator() {
@@ -454,4 +455,107 @@ fn redelivery_policy_without_a_deciding_policy_and_any_other_value_are_malformed
     assert!(why.contains("project.review.redelivery.after"), "{why}");
     // `operator` stated needs nothing.
     assert!(parse(Some(&json!({"redelivery": {"mode": "operator"}})), &[]).is_ok());
+}
+
+fn failed<'a>(
+    findings: &'a [Finding],
+    checks: &'a [decision::FailedCheck],
+) -> decision::Failed<'a> {
+    decision::Failed {
+        result: "delivery-result-000001",
+        findings,
+        failed_checks: checks,
+    }
+}
+
+#[test]
+fn redelivery_hold_by_policy_carries_the_blocking_findings_and_names_the_result() {
+    let policy = parse(
+        Some(&json!({
+            "decision": {"mode": "policy", "requires": ["spec-conformance"], "blocking": "medium"},
+            "redelivery": {"mode": "policy"}
+        })),
+        &[],
+    )
+    .unwrap();
+    let findings = [
+        finding("a.rs", Severity::High),
+        finding("b.rs", Severity::Low),
+    ];
+    let checks = [decision::FailedCheck {
+        name: "ci-gate".into(),
+        conclusion: "FAILURE".into(),
+    }];
+    let held = decision::delivery_hold(&policy, Binding::default(), &failed(&findings, &checks));
+    assert_eq!(held.value, Value::Hold);
+    assert!(matches!(&held.by, Decider::Policy { digest, layer }
+        if *digest == policy.digest && layer == PROJECT_LAYER));
+    assert_eq!(held.unmet.len(), 1);
+    assert_eq!(held.unmet[0].condition, Condition::DeliveryFailed);
+    let dispositions: Vec<_> = held
+        .findings
+        .iter()
+        .map(|d| (d.check.as_str(), d.verdict.as_str(), d.disposition))
+        .collect();
+    assert_eq!(
+        dispositions,
+        [
+            (
+                "hosted-review",
+                "delivery-result-000001",
+                Disposition::Carried
+            ),
+            (
+                "hosted-review",
+                "delivery-result-000001",
+                Disposition::NotBlocking
+            ),
+        ]
+    );
+    let outer = held.delivery.as_ref().unwrap();
+    assert_eq!(outer.result, "delivery-result-000001");
+    assert_eq!(outer.failed_checks, checks);
+    assert!(held.considered.is_empty());
+
+    // A failed check alone carries nothing.
+    let bare = decision::delivery_hold(&policy, Binding::default(), &failed(&[], &checks));
+    assert_eq!(bare.value, Value::Hold);
+    assert_eq!(bare.carried().count(), 0);
+}
+
+#[test]
+fn redelivery_hold_by_an_operator_selects_among_the_results_findings() {
+    let findings = [
+        finding("a.rs", Severity::High),
+        finding("b.rs", Severity::Low),
+    ];
+    let all = decision::operator_delivery_hold(
+        "bart",
+        "fix",
+        Binding::default(),
+        &failed(&findings, &[]),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(all.carried().count(), 2);
+    assert!(all.unmet.is_empty() && all.by_operator());
+    let one = decision::operator_delivery_hold(
+        "bart",
+        "fix a",
+        Binding::default(),
+        &failed(&findings, &[]),
+        &[findings[0].id.clone()],
+    )
+    .unwrap();
+    let dispositions: Vec<_> = one.findings.iter().map(|d| d.disposition).collect();
+    assert_eq!(dispositions, [Disposition::Carried, Disposition::Waived]);
+    let unknown = decision::operator_delivery_hold(
+        "bart",
+        "fix",
+        Binding::default(),
+        &failed(&findings, &[]),
+        &["nope".into()],
+    )
+    .unwrap_err();
+    assert_eq!(unknown, "nope");
 }

@@ -561,6 +561,76 @@ fn iteration_reworks_a_held_run_and_delivers_the_reworked_attempt() {
     assert!(f.calls().contains("statecraft/107-x/2"), "{}", f.calls());
 }
 
+/// Spec 087 section 3.8: `land record` appends the failed outer result of
+/// the delivered head, `next` leaves the land stage for `decide` and then
+/// `rework`, and the reworked attempt is redelivered to the same pull
+/// request, which merges. Under `redelivery.mode` `operator` the same
+/// result is a person's.
+#[test]
+fn iteration_reworks_a_failed_delivery_onto_the_same_pull_request() {
+    let mut review = policy();
+    review["redelivery"] = json!({"mode": "policy"});
+    let f = Fixture::with_project(json!({
+        "commands": ["true", "false"],
+        "landing": {"default_branch": "main"},
+        "review": review,
+        "loop": loop_member(),
+    }));
+    let failing = |f: &Fixture| {
+        let bin = f.bin.path();
+        delivery_gh::open(bin, false);
+        delivery_gh::review(
+            bin,
+            "findings",
+            json!([{"path": "session-work.txt", "line": 1, "severity": "high",
+                    "summary": "the file is not what R-1 asks"}]),
+        );
+    };
+    failing(&f);
+    delivery_gh::after_body_edit(f.bin.path(), &delivery_gh::merged());
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(
+        f.steps(),
+        [
+            "base",
+            "run",
+            "accept",
+            "judge",
+            "decide",
+            "deliver",
+            "land-record",
+            "decide",
+            "rework",
+            "accept",
+            "judge",
+            "decide",
+            "deliver",
+            "land-record",
+            "base"
+        ]
+    );
+    assert_eq!(answer["iterations"][0]["ended"]["word"], "done", "{answer}");
+    assert_eq!(answer["iterations"][0]["pullRequest"], 7);
+    let calls = f.calls();
+    assert_eq!(calls.matches("-X POST").count(), 1, "{calls}");
+    assert_eq!(calls.matches("-X PATCH").count(), 1, "{calls}");
+    assert!(!calls.contains("statecraft/107-x/2"), "{calls}");
+    assert_eq!(f.next(), "done");
+
+    // No `redelivery` member: the driver stops for a person, with the reason.
+    let g = Fixture::new();
+    failing(&g);
+    let (code, answer) = g.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("delivery-failed"))),
+        "{answer}"
+    );
+    assert_eq!(g.steps().last().map(String::as_str), Some("land-record"));
+    assert!(!g.calls().contains("-X PATCH"));
+}
+
 // ------------------------------------------------------------------ stops
 
 /// Section 3.15: a ready set holding only a `draft` the policy excludes is

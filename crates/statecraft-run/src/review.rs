@@ -131,6 +131,9 @@ pub enum Effect {
     PullRequest,
     /// How the pull request ended, as `land record` read it.
     End,
+    /// Auto-merge disabled before a redelivery's push (spec 087 section
+    /// 3.5).
+    Disarm,
 }
 
 /// One delivery record (sections 3.9 and 3.10).
@@ -546,6 +549,58 @@ impl Fold {
         self.results
             .iter()
             .rfind(|r| r.detail.delivery == delivered.id && r.detail.head == delivered.head)
+    }
+
+    /// A `failed` outer result for `attempt`'s delivery that no decision has
+    /// answered yet: the one state that admits a hold after delivery (spec
+    /// 087 section 3.3).
+    #[must_use]
+    pub fn unanswered_failure(&self, attempt: u32) -> Option<&Recorded<DeliveryResult>> {
+        self.outer_result(attempt)
+            .filter(|r| r.detail.result == "failed" && self.held_on(attempt).is_none())
+    }
+
+    /// The decision in force for `attempt` when it is a hold recorded on its
+    /// delivery's outer result.
+    #[must_use]
+    pub fn held_on(&self, attempt: u32) -> Option<&Recorded<Decision>> {
+        let result = self.outer_result(attempt)?;
+        self.decision(attempt).filter(|d| {
+            d.detail
+                .delivery
+                .as_ref()
+                .is_some_and(|o| o.result == result.id)
+        })
+    }
+
+    /// The outer result for the account (spec 087 section 3.3).
+    #[must_use]
+    pub fn outer(&self, attempt: u32) -> account::Outer {
+        match self.outer_result(attempt).map(|r| r.detail.result.as_str()) {
+            None => account::Outer::None,
+            Some("failed") => account::Outer::Failed {
+                held: self
+                    .held_on(attempt)
+                    .map(|d| d.detail.carried().next().is_some()),
+            },
+            Some("passed") => account::Outer::Passed,
+            Some(_) => account::Outer::Unreviewed,
+        }
+    }
+
+    /// The attempts that delivered to the run's pull request, oldest first.
+    #[must_use]
+    pub fn delivered_attempts(&self) -> Vec<u32> {
+        let mut out: Vec<u32> = Vec::new();
+        for d in &self.deliveries {
+            if d.detail.effect == Effect::PullRequest
+                && d.detail.state == "done"
+                && !out.contains(&d.attempt)
+            {
+                out.push(d.attempt);
+            }
+        }
+        out
     }
 }
 
