@@ -43,6 +43,11 @@ pub const TOOLS_FLAG: &str = "--tools";
 /// names; a restricted launch names none (spec 089 section 3.4).
 pub const STRICT_MCP_CONFIG_FLAG: &str = "--strict-mcp-config";
 
+/// The flag that adds a directory the provider's permission check treats as
+/// it treats the working directory. A judge session is given its own session
+/// directory this way and no launch is given any other (spec 103 section 3.1).
+pub const ADD_DIR_FLAG: &str = "--add-dir";
+
 /// One spawn, as a value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -163,6 +168,27 @@ impl Invocation {
         self.args.push(classes.reading.join(","));
         self.args.push(STRICT_MCP_CONFIG_FLAG.to_string());
         self
+    }
+
+    /// Add `directory` to the directories the provider's permission check
+    /// treats as it treats the working directory: [`ADD_DIR_FLAG`] and the
+    /// path, as given. An argument, never a settings key, so the settings
+    /// document and its permission mode are untouched (spec 103 section 3.1).
+    /// Only a judge session's launch calls this (section 3.4 there).
+    #[must_use]
+    pub fn with_additional_directory(mut self, directory: &std::path::Path) -> Self {
+        self.args.push(ADD_DIR_FLAG.to_string());
+        self.args.push(directory.display().to_string());
+        self
+    }
+
+    /// The directories this invocation adds, in order.
+    pub fn additional_directories(&self) -> Vec<&str> {
+        self.args
+            .windows(2)
+            .filter(|pair| pair[0] == ADD_DIR_FLAG)
+            .map(|pair| pair[1].as_str())
+            .collect()
     }
 
     /// Whether this invocation sets the built-in tool set, as a restricted
@@ -339,6 +365,35 @@ mod tests {
         assert!(ours.missing_required.is_empty());
         let without = negotiate(&requested, &[Capability::TurnLimit]);
         assert_eq!(without.missing_required, [Capability::ToolAllowlist]);
+    }
+
+    /// Spec 103 sections 3.1 and 3.4: a plain invocation and one restricted
+    /// to reading add no directory; the builder adds exactly the one it is
+    /// given, as an argument after the restriction, and leaves the settings
+    /// and their permission mode as they were.
+    #[test]
+    fn judge_grant_names_one_directory_and_no_other_launch_carries_one() {
+        let classes = crate::capabilities::tool_classes();
+        let plain = Invocation::new("claude", &["Bash(x*)".to_string()], None);
+        let restricted = plain.clone().restricted_to_reading(&classes);
+        for i in [&plain, &restricted] {
+            assert!(i.additional_directories().is_empty(), "{:?}", i.args);
+            assert!(!i.args.iter().any(|a| a.starts_with(ADD_DIR_FLAG)));
+        }
+        let directory = std::path::Path::new("/h/exchange/judges/spec-conformance.1.7");
+        let granted = restricted.clone().with_additional_directory(directory);
+        assert_eq!(
+            granted.additional_directories(),
+            ["/h/exchange/judges/spec-conformance.1.7"]
+        );
+        assert_eq!(granted.args[..restricted.args.len()], restricted.args[..]);
+        assert_eq!(
+            granted.args[restricted.args.len()..],
+            ["--add-dir", "/h/exchange/judges/spec-conformance.1.7"]
+        );
+        assert!(granted.is_restricted());
+        assert_eq!(granted.settings, restricted.settings);
+        assert_eq!(granted.granted_mode(), None);
     }
 
     #[test]

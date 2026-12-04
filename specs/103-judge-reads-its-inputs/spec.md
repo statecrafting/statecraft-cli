@@ -2,7 +2,7 @@
 id: "103-judge-reads-its-inputs"
 title: "A judge session is granted read access to its own inputs"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 082 and 089. The provider denied every live judge the
@@ -164,10 +164,16 @@ section 3.2.
 `permissions.additionalDirectories`, but the judge's document is fixed by
 spec 082 section 3.3 and the payload never carries that key.
 
+**2026-12-04: implementation.** `Invocation::with_additional_directory` adds
+`--add-dir` and the path; `statecraft_home::judge::launch` calls it with the
+session directory after the restriction, and `Ended::granted_directory`
+becomes the outcome's `grantedDirectory`. The tests' provider stands in for
+the permission check; the live proof is the next judge session of run
+`091-provider-qualify`.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-adapter-claude-code --locked --lib spawn::tests::judge_grant_

@@ -670,6 +670,8 @@ impl Launch {
                 "applied": ended.applied,
                 "outcome": ended.outcome,
                 "failure": ended.failure,
+                // Spec 103 section 3.3: the directory the launch granted.
+                "grantedDirectory": ended.granted_directory.as_ref().map(|d| d.display().to_string()),
             });
             append_entry(l, Kind::Outcome, detail, &decision::now(ctx))?;
         }

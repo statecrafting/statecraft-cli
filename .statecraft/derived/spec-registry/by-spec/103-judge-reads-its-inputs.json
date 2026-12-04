@@ -41,7 +41,7 @@
       }
     ],
     "id": "103-judge-reads-its-inputs",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-grant",
@@ -87,7 +87,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "e968eae8fb56fad4806b8a275d1ea5ba6b262d67087145bf5c875ae98bca83fd",
-      "103-a-judge-session-is-granted-read-access-to-its-own-inputs": "8cb172194e930864dbae9939d0589454a95c8f29b12b79578dd528e0aa27b8b1",
+      "103-a-judge-session-is-granted-read-access-to-its-own-inputs": "18e18951e50c6f6c41b823abb96906f824ae870d3e232677df26914a57598554",
       "2-territory": "4297faaa396e593c2da21efdd94c32d3a66ace43bac079a4ef710220813a2d61",
       "3-1-the-grant": "49e44d7e5f5cda66752c587a7ec802a9b1da99dfd346c47589e245a969205db9",
       "3-2-what-the-grant-widens": "a48ff0359fcc96dcfedeb24ba4f1f37d6f4317720dc454369de1c712985cb9c0",
@@ -96,8 +96,8 @@
       "3-5-the-amended-specs": "d7b49f7d25b1d7e39c96b0e6160d54a548cb00bdd8f4e5100357df600474abcc",
       "3-behavior": "24d98d597be9e898088ef52aa54cc9c2888f0d99daa106b2ee3662c8eba5377a",
       "4-out-of-scope": "bd8ddcb1e5834b61db28bb1a28571617b87cfc4fb29f3f48ca3e59d2d2fea5a8",
-      "5-resolved-decisions": "88613e46f39fa366a05fb2e36d323378846eb308c8df4b8e50784c291db128a9",
-      "verification": "21818026aebf9e789923532655c713de2286ad13dc7ba1008d732e1c8a08b70e"
+      "5-resolved-decisions": "dc25308f4eb3142cc05dca54b4ca33b041a83fe76427885a6faddb9c53eade25",
+      "verification": "af1c35e18b7ffe7591b2eb3ce802641800b65039696b4d50f281b70950817e68"
     },
     "sectionHeadings": [
       "103: A judge session is granted read access to its own inputs",
@@ -118,6 +118,6 @@
     "summary": "Amends specs 002, 082 and 089. The provider denied every live judge the read of its inputs, which sit outside its working directory. The launch now names the session directory, and only it, by the provider's additional-directory argument, and the record names the directory granted.\n",
     "title": "A judge session is granted read access to its own inputs"
   },
-  "shardHash": "5e02de592d55bbe5ed68627dd8943fd140e8c1a7d1cb3630284fbf4308347898",
+  "shardHash": "0f41e416f1e69c4a0f37479b9a2cb9242dd328fbb742b42e03541dc6dea93e11",
   "specVersion": "1.11.0"
 }
