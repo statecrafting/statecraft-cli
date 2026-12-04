@@ -523,11 +523,14 @@ fn the_reading_confinement_reads_the_workspace_and_cannot_write_it() {
         "{policy:?}"
     );
     let scratch = &admitted.variables["TMPDIR"];
+    // Each write is tried in a subshell: a redirection that fails on the
+    // special builtin `:` ends a POSIX shell (dash, Linux's /bin/sh), so a
+    // refused write would otherwise end the script before the next probe.
     let script = format!(
         "IFS= read -r line < candidate.txt && echo \"read: $line\"; \
-         if : > candidate.txt; then echo changed; fi; \
-         if : > planted.txt; then echo planted; fi; \
-         if : > '{scratch}/own.txt'; then echo scratch; fi"
+         if (: > candidate.txt); then echo changed; fi; \
+         if (: > planted.txt); then echo planted; fi; \
+         if (: > '{scratch}/own.txt'); then echo scratch; fi"
     );
     let out = statecraft_adapter::supervisor::capture_confined(
         Path::new("/bin/sh"),
@@ -540,12 +543,19 @@ fn the_reading_confinement_reads_the_workspace_and_cannot_write_it() {
     )
     .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("read: the candidate"), "{stdout}");
+    let observed = format!(
+        "stdout: {stdout:?}; stderr: {:?}; code: {:?}; signal: {:?}; timed out: {}",
+        String::from_utf8_lossy(&out.stderr),
+        out.code,
+        out.signal,
+        out.timed_out
+    );
+    assert!(stdout.contains("read: the candidate"), "{observed}");
     assert!(
         !stdout.contains("changed") && !stdout.contains("planted"),
-        "{stdout}"
+        "{observed}"
     );
-    assert!(stdout.contains("scratch"), "{stdout}");
+    assert!(stdout.contains("scratch"), "{observed}");
     assert_eq!(
         std::fs::read_to_string(workspace.join("candidate.txt")).unwrap(),
         "the candidate\n"
