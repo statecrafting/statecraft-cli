@@ -32,7 +32,9 @@ echo "$settings" > "$output/received-settings-path"
 /usr/bin/env > "$output/received-env"
 /bin/cat > "$output/received-prompt"
 echo launched >> "$output/launches"
-echo $$ > "$output/pid"
+# Fixed width: a base that ignores this directory counts its bytes into the
+# candidate record (spec 081 section 3.5), and a pid's digits vary by run.
+printf '%010d\n' "$$" > "$output/pid"
 log() { echo "$1" >> "$output/order"; }
 session=11111111-1111-1111-1111-111111111111
 escape() { /usr/bin/awk 'BEGIN { ORS = "" } { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); if (NR > 1) printf "\\n"; print }'; }

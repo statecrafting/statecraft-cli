@@ -185,3 +185,69 @@ fn a_question_that_cannot_be_answered_ends_the_read() {
         .to_string();
     assert_eq!(error, "no answer");
 }
+
+/// Spec 084 section 3.2: the read reports what a tree entry needs. A regular
+/// file is `100644`, or `100755` when its owner may execute it and whatever
+/// the group and other bits say; a link is `120000` and its link text.
+#[test]
+fn entry_kind_a_file_carries_its_tree_mode_and_a_link_its_text() {
+    let root = tempfile::tempdir().unwrap();
+    for (name, mode) in [
+        ("plain", 0o644),
+        ("owner", 0o744),
+        ("others", 0o655),
+        ("all", 0o755),
+    ] {
+        std::fs::write(root.path().join(name), name).unwrap();
+        std::fs::set_permissions(
+            root.path().join(name),
+            std::fs::Permissions::from_mode(mode),
+        )
+        .unwrap();
+    }
+    std::os::unix::fs::symlink("../elsewhere", root.path().join("link")).unwrap();
+    std::fs::create_dir(root.path().join("empty")).unwrap();
+    let read = DataRoot::open(root.path()).unwrap().snapshot().unwrap();
+    let modes: Vec<(&str, u32)> = read
+        .iter()
+        .map(|(path, (mode, _))| (path.to_str().unwrap(), *mode))
+        .collect();
+    assert_eq!(
+        modes,
+        [
+            ("all", 0o100755),
+            ("link", 0o120000),
+            ("others", 0o100644),
+            ("owner", 0o100755),
+            ("plain", 0o100644),
+        ],
+        "an empty directory adds nothing"
+    );
+    assert_eq!(read[Path::new("link")].1, b"../elsewhere");
+}
+
+/// Spec 084 section 3.2: an entry of a kind no tree holds ends the read, and
+/// the refusal names the kind and the path.
+#[test]
+fn entry_kind_a_socket_or_a_pipe_refuses_naming_its_path() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("sub")).unwrap();
+    fifo(&root.path().join("sub/queue"));
+    let refused = DataRoot::open(root.path())
+        .unwrap()
+        .snapshot()
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("nonregular entry (pipe)"), "{refused}");
+    assert!(refused.contains("sub/queue"), "{refused}");
+
+    std::fs::remove_file(root.path().join("sub/queue")).unwrap();
+    let _socket = std::os::unix::net::UnixListener::bind(root.path().join("sub/s")).unwrap();
+    let refused = DataRoot::open(root.path())
+        .unwrap()
+        .snapshot()
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("nonregular entry (socket)"), "{refused}");
+    assert!(refused.contains("sub/s"), "{refused}");
+}

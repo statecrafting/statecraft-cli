@@ -92,6 +92,11 @@ pub struct Attempt {
         skip_serializing_if = "Option::is_none"
     )]
     pub witness_posture: Option<String>,
+    /// The candidate its outcome records (spec 084 section 3.6), or `None`
+    /// for an outcome that predates that spec, an attempt that did not
+    /// complete, or one with no outcome yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<crate::candidate::Record>,
 }
 
 impl Attempt {
@@ -107,6 +112,7 @@ impl Attempt {
             admission: None,
             reconciliation: None,
             witness_posture: None,
+            candidate: None,
         }
     }
 

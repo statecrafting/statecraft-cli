@@ -2,7 +2,7 @@
 id: "084-the-run-commits-the-candidate"
 title: "The run commits the candidate: when an attempt completes, the supervisor builds one deterministic commit from the workspace, and acceptance reads that commit"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-03"
 summary: >
   Amends specs 003, 004, 005 and 081. Acceptance judges a commit, and nothing
@@ -465,10 +465,99 @@ passes and delivered as a pull request that changes nothing. A sixth attempt
 outcome would amend spec 003 section 3.4 for something that is not about how
 the attempt ended.
 
+**2026-12-03: implementation, and the choices the text left
+open.** The objects are written by one `git fast-import` stream that carries
+the bytes, the identity, the dates and the message; Git still reads the
+target's own configuration, and no value of it reaches the commit. The
+stream needs a reference to commit to, so it commits to
+`refs/statecraft/building/<run-id>/<attempt>`, which the next build
+overwrites and every build removes; the candidate reference is created
+afterwards, only when the tree differs from the base's. The workspace handle
+is opened at conclusion: the workspace's parent directory is not writable by
+the session, so the directory opened is the one that was launched in. A
+supervised process the supervisor reports as surviving is `not-built`. The
+attempt the workspace was prepared for is the run's first attempt. A `.git`
+entry below the root is found among the paths read, so an empty one adds
+nothing and refuses nothing. The directory of a base submodule entry is left
+out through the exclusion and is counted in `exclusions`. The read's
+executable bit is now the owner's alone, which `accept`'s comparison shares.
+`accept`'s answer carries the recorded `candidate`, and `run show` lists
+`candidates` for every attempt that has an outcome; one with no member,
+whatever its outcome, reads `not-recorded`. The reading of a workspace is
+one function, `candidate::read`, called by the build with the base's paths
+and by `accept` with the candidate commit's. The test providers now leave a
+file, since an attempt that changes nothing is no longer judged. The tests
+are `candidate_build` (the commit and its reference), `candidate_read`'s
+`entry_kind_` tests (the read), `contract_binding`'s `candidate_commit_`
+tests (through the binary) and `protected_boundary`'s `candidate_reference_`
+test (the confinement).
+
+**2026-12-03: the decision's staleness check reads the recorded candidate.**
+Spec 082's `review decide`, `review land` and `review hold` refuse
+`candidate-moved` when the candidate identity, recomputed now, is not the
+one the acceptance record names. That recomputation and `accept` share one
+preparation, and both now take the attempt's recorded candidate: a recorded
+candidate is checked against its reference under
+`refs/statecraft/candidates/`, and only an attempt that recorded none is
+identified from its branch after an import. Acceptance and the later check
+therefore cannot name different commits for one attempt.
+`review show` reports an acceptance as stale by the same reference: the
+recorded candidate's, and the branch only for an attempt that recorded none.
+Its `branchHead` member keeps its name and holds what that reference names.
+A workspace changed after the build no longer makes an acceptance stale,
+because it is not the candidate; a deciding verb still refuses
+`candidate-moved` while the workspace differs from the candidate. Spec 082's
+tests of these verbs made the candidate by committing in the workspace after
+the run; they now have the session make the change, and move the candidate
+reference directly where a stale acceptance is what is tested.
+
+**2026-12-03: the build refuses what the export refuses, and what stays
+open.** Two parts of section 3 are not yet established, so this spec is not
+fully implemented; the rest of this entry records the choices made and what
+remains.
+
+A build that committed an entry the export `accept` judges from refuses (a
+symbolic link whose text leaves the tree, a name that is not UTF-8, a `.git`
+component written in another case such as `.GIT`) would record `committed`
+for a candidate `accept` could only answer `candidate-unidentified` for. The
+build therefore puts every entry it read to the
+export's own rule, `trusted_git::export_refusal`, which the export also
+applies, and ends `unreadable` naming the path (section 3.5); a link that
+stays inside the tree is committed as before. The `fast-import` stream is
+buffered. The exclusion counts of the build and of `accept` are one type,
+`candidate::Exclusions`, with the serialized members unchanged. The comment
+on `run show`'s `candidates` says what the code does. The tests are
+`trusted_git`'s `export_refuses_an_entry_by_its_name_and_its_link_text`,
+the CLI's `the_build_refuses_what_the_export_refuses_and_names_the_path`,
+and four more `candidate_commit_` tests in `contract_binding`; the one for a
+name that is not UTF-8 skips where the filesystem will not create such a
+name.
+
+Open, each a later change:
+
+1. **Section 3.1 rule 1 is not established for a normal exit.** The
+   supervisor (`crates/statecraft-adapter/src/supervisor.rs`,
+   `read_supervised`) writes `survivingProcesses: null` when the provider
+   exits normally, without probing the process group, and the build reads
+   that member as "none survived". So a process a completed session left
+   running never withholds a build, and the workspace may still be written
+   while it is read. What is needed is a probe of the attempt's process
+   group after a normal exit, with its result in the same member, so the
+   build ends `not-built` when anything survives or the probe cannot answer.
+   The adapter crate is spec 004's, and the change belongs to it.
+2. **Candidate references outlive the record that numbers them.** The
+   references of section 3.4 live in the target's Git directory, and a
+   run's attempt history lives in the product home. With a home that was
+   reset and a repository that kept its references, attempt numbers start
+   again at 1, each build finds `refs/statecraft/candidates/<run-id>/<n>`
+   already holding another commit, and every build ends `not-built`. Section
+   3.4 forbids moving a reference and section 4 leaves pruning out, so
+   which gives way (the name, the rule, or the reference) is a decision
+   this spec does not make.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test candidate_build

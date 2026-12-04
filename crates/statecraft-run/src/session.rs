@@ -119,6 +119,8 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
                             .get("witnessPosture")
                             .and_then(|v| v.as_str())
                             .map(str::to_string);
+                        // Spec 084 section 3.6: written with the outcome too.
+                        a.candidate = crate::candidate::Record::from_detail(&entry.detail);
                     }
                 }
             }
@@ -591,6 +593,36 @@ pub fn conclude_observed(
     detail: serde_json::Value,
     clock: &dyn Clock,
 ) -> Result<Concluded, SessionError> {
+    conclude_with_candidate(
+        chain,
+        target,
+        session,
+        termination,
+        accounting,
+        detail,
+        clock,
+        &mut || None,
+    )
+}
+
+/// [`conclude_observed`], building the candidate of a completed attempt.
+///
+/// Spec 084 section 3.1: `candidate` is called once, only when the outcome
+/// decided here is `completed`, and before that outcome is appended, so the
+/// outcome record carries what the build came to as its `candidate` member.
+/// No other outcome calls it, and an attempt it returns `None` for records
+/// no member.
+#[allow(clippy::too_many_arguments)]
+pub fn conclude_with_candidate(
+    chain: &mut Chain,
+    target: &Path,
+    session: &Session,
+    termination: Termination,
+    accounting: &Accounting,
+    detail: serde_json::Value,
+    clock: &dyn Clock,
+    candidate: &mut dyn FnMut() -> Option<crate::candidate::Record>,
+) -> Result<Concluded, SessionError> {
     let timestamp = rfc3339_utc(clock.now_unix());
 
     // The supervisor's own accounting, recorded as its own entry: spec 003
@@ -620,6 +652,28 @@ pub fn conclude_observed(
     } else {
         decide(termination.observed, accounting)
     };
+    // The candidate goes on the outcome record itself, not into `detail`:
+    // a caller's `detail` that is not an object would otherwise drop it,
+    // and section 3.1 requires a completed outcome to carry it.
+    let built = if decided == Outcome::Completed {
+        candidate().map(|record| serde_json::to_value(record).unwrap_or(serde_json::Value::Null))
+    } else {
+        None
+    };
+    let mut record = merge(
+        serde_json::json!({
+            "outcome": decided.word(),
+            "adapterClaimed": termination.adapter_claimed.word(),
+            "refusals": accounting.count,
+            "baseMoved": moved,
+            "baseCommit": session.workspace.base_commit,
+            "workspaceRetained": session.workspace.path.display().to_string(),
+        }),
+        detail,
+    );
+    if let (Some(value), Some(members)) = (built, record.as_object_mut()) {
+        members.insert("candidate".into(), value);
+    }
 
     chain.append(
         &format!("{}/{}/outcome", session.run_id, session.attempt),
@@ -631,17 +685,7 @@ pub fn conclude_observed(
             subject: OUTCOME_SUBJECT.to_string(),
             effect_id: Identity::Absent,
             idempotency_key: None,
-            detail: merge(
-                serde_json::json!({
-                    "outcome": decided.word(),
-                    "adapterClaimed": termination.adapter_claimed.word(),
-                    "refusals": accounting.count,
-                    "baseMoved": moved,
-                    "baseCommit": session.workspace.base_commit,
-                    "workspaceRetained": session.workspace.path.display().to_string(),
-                }),
-                detail,
-            ),
+            detail: record,
         },
     )?;
 
@@ -782,6 +826,49 @@ mod tests {
         assert_eq!(folded.len(), 1);
         assert_eq!(folded[0].attempts.len(), 1);
         assert_eq!(folded[0].attempts[0].outcome, Some(Outcome::Completed));
+    }
+
+    #[test]
+    fn a_completed_outcome_carries_its_candidate_whatever_the_detail() {
+        let home = tempfile::tempdir().unwrap();
+        let target = repo();
+        let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+        let session = begin(&mut chain, target.path(), "r1", "HEAD", &FixedClock(0)).unwrap();
+
+        let record = crate::candidate::Record {
+            state: crate::candidate::State::Empty,
+            commit: None,
+            tree: None,
+            parent: session.workspace.base_commit.clone(),
+            reference: None,
+            entries: None,
+            bytes: None,
+            exclusions: None,
+            detail: None,
+        };
+        let built = record.clone();
+        conclude_with_candidate(
+            &mut chain,
+            target.path(),
+            &session,
+            Outcome::Completed.into(),
+            &Accounting::default(),
+            serde_json::Value::Null,
+            &FixedClock(1),
+            &mut || Some(built.clone()),
+        )
+        .unwrap();
+
+        let outcome = chain
+            .entries()
+            .into_iter()
+            .rev()
+            .find(|e| e.kind == Kind::Outcome)
+            .unwrap();
+        assert_eq!(
+            outcome.detail.get("candidate"),
+            Some(&serde_json::to_value(&record).unwrap())
+        );
     }
 
     #[test]

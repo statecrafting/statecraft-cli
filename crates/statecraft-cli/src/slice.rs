@@ -898,6 +898,21 @@ pub struct RunShowView {
     /// records it; `null` for an attempt whose intent predates that section
     /// or is not a unit of work: not recorded.
     pub work_orders: Vec<AttemptWorkOrderView>,
+    /// Each concluded attempt's candidate (spec 084 section 3.6), as its
+    /// outcome records it. An attempt with no outcome is not listed; one
+    /// whose outcome carries no member (concluded before that spec, or not
+    /// `completed`) has `null` here and reads `not-recorded` in the text.
+    pub candidates: Vec<AttemptCandidateView>,
+}
+
+/// One attempt's candidate, as `run show` renders it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttemptCandidateView {
+    /// The attempt.
+    pub attempt: u32,
+    /// The recorded member, or `null`: none was recorded.
+    pub candidate: Option<statecraft_run::candidate::Record>,
 }
 
 /// One attempt's work order, as `run show` renders it.
@@ -1346,6 +1361,27 @@ pub fn run_show_with_admissions(
                 .unwrap_or_else(|| "not recorded".to_string())
         ));
     }
+    // Spec 084 section 3.6: an attempt that has an outcome and no member
+    // reads `not-recorded`, never `empty`.
+    let candidates: Vec<AttemptCandidateView> = run
+        .attempts
+        .iter()
+        .filter(|a| a.outcome.is_some())
+        .map(|a| AttemptCandidateView {
+            attempt: a.number,
+            candidate: a.candidate.clone(),
+        })
+        .collect();
+    for c in &candidates {
+        summary.push_str(&format!(
+            "attempt {} candidate {}\n",
+            c.attempt,
+            c.candidate
+                .as_ref()
+                .map(statecraft_run::candidate::Record::describe)
+                .unwrap_or_else(|| "not-recorded".to_string())
+        ));
+    }
     Answer::new(
         RunShowView {
             account,
@@ -1357,6 +1393,7 @@ pub fn run_show_with_admissions(
             context_manifest,
             documentation,
             work_orders,
+            candidates,
         },
         Exit::Ok,
         summary,
@@ -1407,7 +1444,12 @@ pub struct AcceptView {
         rename = "candidateExclusions",
         skip_serializing_if = "Option::is_none"
     )]
-    pub candidate_exclusions: Option<crate::accept::CandidateExclusions>,
+    pub candidate_exclusions: Option<statecraft_run::candidate::Exclusions>,
+    /// Spec 084 section 3.7: the candidate the attempt's outcome records,
+    /// which is what was judged or why nothing was. Absent for an attempt
+    /// concluded before that spec.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<statecraft_run::candidate::Record>,
     /// Spec 019 section 3.9: the attempt's context manifest, every check's
     /// result and eligibility under its recorded policy; `not-recorded` for
     /// an attempt that bound no context packet.
@@ -1548,6 +1590,7 @@ pub fn accept_answer_with_boundary(
             contract,
             boundary,
             candidate_exclusions: None,
+            candidate: None,
             context_manifest: crate::context::Judgment::NotRecorded,
             documentation: statecraft_acceptance::documentation::Inputs::NotRecorded,
             documentation_acceptance: crate::documentation::AcceptanceView::NotRecorded,

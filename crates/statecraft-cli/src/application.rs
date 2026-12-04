@@ -291,6 +291,29 @@ fn accept_registered(
         return answer.erase();
     }
 
+    // Spec 084 section 3.7: a completed attempt whose candidate is not a
+    // commit has nothing to judge. No suite runs and no receipt is written.
+    if let Some(candidate) = attempt.candidate.as_ref()
+        && candidate.state != statecraft_run::candidate::State::Committed
+    {
+        let mut answer = slice::accept_answer_with(
+            statecraft_acceptance::outcome::Acceptance::NotAttempted {
+                reason: statecraft_acceptance::judged::NotAttemptedReason::NoCandidate,
+                refusal_count: None,
+            },
+            Some(contract),
+        );
+        answer
+            .summary
+            .push_str(&format!("  candidate {}\n", candidate.describe()));
+        answer.value.candidate = Some(candidate.clone());
+        answer.value.context_manifest = judgment;
+        answer.value.documentation = documentation;
+        answer.value.documentation_acceptance = documentation_acceptance;
+        answer.value.fixed_export_acceptance = fixed_export_acceptance;
+        return answer.erase();
+    }
+
     let workspace = statecraft_run::workspace::workspace_path(root, run_id);
     let context = crate::accept::Context {
         repository: root.display().to_string(),
@@ -310,6 +333,7 @@ fn accept_registered(
         // impossible when the base moved: a moved base is `interrupted`.
         true,
         &context,
+        attempt.candidate.as_ref(),
         formed,
     );
     // Spec 081 section 3.5: absent when the boundary could not be
@@ -320,6 +344,7 @@ fn accept_registered(
         answer.summary.push_str(&excluded.describe());
     }
     answer.value.candidate_exclusions = exclusions;
+    answer.value.candidate = attempt.candidate.clone();
     answer.value.context_manifest = judgment;
     answer.value.documentation = documentation;
     answer.value.documentation_acceptance = documentation_acceptance;

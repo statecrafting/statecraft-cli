@@ -399,3 +399,91 @@ fn a_read_only_file_linked_to_a_writable_file_grant_refuses() {
     .unwrap();
     assert_eq!(refusal.step, "hardlink");
 }
+
+/// Spec 084 section 3.4: the candidate's reference lies outside every
+/// writable root of an attempt. Under the roots a session is given (its
+/// workspace, its own branch directory and its reflog directory, with the
+/// rest of the target's Git directory read-only), the session can move its
+/// branch and can neither create, replace nor remove a candidate reference.
+#[test]
+fn candidate_reference_cannot_be_written_from_inside_the_confinement() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path().canonicalize().unwrap();
+    let git = root.join("target/.git");
+    let branch = git.join("refs/heads/statecraft/107-x");
+    let candidates = git.join("refs/statecraft/candidates/107-x");
+    let logs = git.join("logs/refs/heads/statecraft/107-x");
+    for directory in [
+        &root.join("home"),
+        &root.join("workspace"),
+        &branch,
+        &candidates,
+        &logs,
+    ] {
+        fs::create_dir_all(directory).unwrap();
+    }
+    fs::write(root.join("home/sentinel"), b"unchanged").unwrap();
+    fs::write(branch.join("work"), "1".repeat(40)).unwrap();
+    fs::write(candidates.join("1"), "2".repeat(40)).unwrap();
+    let grant = |path: &Path| Grant {
+        path: path.to_path_buf(),
+        directory: true,
+    };
+    let prepared = Prepared::prepare(Policy {
+        inaccessible: vec![root.join("home")],
+        readonly: vec![root.join("target"), git.clone()],
+        readable: vec![],
+        writable: vec![grant(&root.join("workspace")), grant(&branch), grant(&logs)],
+        adjacent_prefixes: vec![],
+    })
+    .unwrap();
+    let script = r#"
+        printf 3333333333333333333333333333333333333333 > "$1/work" || exit 10
+        cat "$2/1" > /dev/null || exit 11
+        (printf changed > "$2/1") 2> /dev/null && exit 12
+        (printf new > "$2/2") 2> /dev/null && exit 13
+        rm "$2/1" 2> /dev/null && exit 14
+        mv "$1/work" "$2/1" 2> /dev/null && exit 15
+        ln "$1/work" "$2/3" 2> /dev/null && exit 16
+        mkdir "$2/../108-y" 2> /dev/null && exit 17
+        mv "$2" "$2-moved" 2> /dev/null && exit 18
+        exit 0
+    "#;
+    let environment = std::collections::BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]);
+    let output = statecraft_adapter::supervisor::capture_confined(
+        Path::new("/bin/sh"),
+        &[
+            "-c",
+            script,
+            "candidate-reference",
+            branch.to_str().unwrap(),
+            candidates.to_str().unwrap(),
+        ],
+        &root.join("workspace"),
+        &environment,
+        b"",
+        std::time::Duration::from_secs(10),
+        &prepared,
+    )
+    .unwrap();
+    assert_eq!(
+        output.code,
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(branch.join("work")).unwrap(),
+        "3".repeat(40)
+    );
+    assert_eq!(
+        fs::read_to_string(candidates.join("1")).unwrap(),
+        "2".repeat(40)
+    );
+    assert_eq!(
+        fs::read_dir(&candidates).unwrap().count(),
+        1,
+        "nothing was created beside the candidate's reference"
+    );
+    assert!(!git.join("refs/statecraft/candidates/108-y").exists());
+}

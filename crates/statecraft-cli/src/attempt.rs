@@ -63,7 +63,8 @@ impl AttemptPlan {
         held: std::sync::Arc<statecraft_run::lock::Held>,
     ) -> Self {
         Self {
-            prompt: format!("Implement {spec_id} in this workspace.").into_bytes(),
+            // Spec 084 section 3.8: the fixed paragraph follows the sentence.
+            prompt: crate::candidate::prompt(spec_id).into_bytes(),
             max_turns: None,
             deadline_seconds: statecraft_run::work_order::DEFAULT_BUDGET_SECONDS,
             admission: Some(admission),
@@ -355,7 +356,37 @@ pub fn conclude(
             serde_json::json!({ "refused": error })
         }
     };
-    match statecraft_run::session::conclude_observed(
+    // Spec 084 section 3.1: a `run` attempt that completes has its candidate
+    // built here, after the import and the reference cleanup above and before
+    // the outcome is appended. The trial is not a unit of work and has none.
+    let prepared_base = statecraft_run::session::runs(chain)
+        .into_iter()
+        .find(|run| run.id == session.run_id)
+        .and_then(|run| run.attempts.first().map(|a| a.base_commit.clone()))
+        .unwrap_or_else(|| session.base_commit.clone());
+    // The adapter's posture carries this member as text or as null
+    // (`surviving_processes: Option<String>`), never as a list. Null is the
+    // only value that says every process ended; any other value, of whatever
+    // shape, withholds the build.
+    let survivors = detail
+        .pointer("/execution/survivingProcesses")
+        .filter(|v| !v.is_null())
+        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string));
+    let builds = trial.is_none();
+    let mut candidate = || {
+        builds.then(|| {
+            crate::candidate::build(&crate::candidate::Attempt {
+                target: &places.target,
+                workspace: &session.workspace.path,
+                run_id: &session.run_id,
+                number: session.attempt,
+                base: &session.base_commit,
+                prepared_base: &prepared_base,
+                survivors: survivors.clone(),
+            })
+        })
+    };
+    match statecraft_run::session::conclude_with_candidate(
         chain,
         &places.target,
         session,
@@ -363,6 +394,7 @@ pub fn conclude(
         &accounting,
         detail,
         clock,
+        &mut candidate,
     ) {
         Ok(concluded) => {
             if let Some(t) = trial {

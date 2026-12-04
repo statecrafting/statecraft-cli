@@ -361,7 +361,10 @@ pub fn private_reference(target: &Path, branch: &str) -> Result<String, Workspac
     use std::io::Read;
     let relative = Path::new(branch);
     let components: Vec<_> = relative.components().collect();
-    if !branch.starts_with("refs/heads/statecraft/")
+    // An attempt's branch, or the candidate reference of spec 084 section
+    // 3.4.
+    if !(branch.starts_with("refs/heads/statecraft/")
+        || branch.starts_with("refs/statecraft/candidates/"))
         || components
             .iter()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
@@ -440,6 +443,7 @@ fn packed_reference(target: &Path, common: &Path, branch: &str) -> Result<String
 /// Export trusted commit bytes without applying attributes or filter drivers.
 /// The destination must be an empty supervisor-owned directory.
 pub fn export(target: &Path, revision: &str, destination: &Path) -> Result<(), WorkspaceError> {
+    use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::PermissionsExt;
     if revision.is_empty() || revision.starts_with('-') {
         return Err(error(target, "export revision is not a revision"));
@@ -457,20 +461,11 @@ pub fn export(target: &Path, revision: &str, destination: &Path) -> Result<(), W
             .ok_or_else(|| error(target, "malformed tree entry"))?;
         let header = std::str::from_utf8(&entry[..tab]).map_err(|e| error(target, e))?;
         let fields: Vec<_> = header.split_whitespace().collect();
-        let name = std::str::from_utf8(&entry[tab + 1..]).map_err(|e| error(target, e))?;
-        let relative = Path::new(name);
-        if relative
-            .components()
-            .any(|component| !matches!(component, std::path::Component::Normal(_)))
-            || relative.components().any(|component| {
-                component
-                    .as_os_str()
-                    .to_string_lossy()
-                    .eq_ignore_ascii_case(".git")
-            })
-        {
-            return Err(error(target, "unsafe export path"));
+        let name = &entry[tab + 1..];
+        if let Some(refusal) = export_refusal(name, None) {
+            return Err(error(target, refusal));
         }
+        let relative = Path::new(std::ffi::OsStr::from_bytes(name));
         if fields.len() != 3 || fields[1] != "blob" {
             return Err(error(target, "unsupported export tree entry"));
         }
@@ -516,9 +511,8 @@ pub fn export(target: &Path, revision: &str, destination: &Path) -> Result<(), W
         }
         match fields[0] {
             "120000" => {
-                use std::os::unix::ffi::OsStrExt;
-                if !contained_link(relative, &bytes) {
-                    return Err(error(target, "export symlink leaves the tree"));
+                if let Some(refusal) = export_refusal(name, Some(&bytes)) {
+                    return Err(error(target, refusal));
                 }
                 std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(&bytes), &path)
                     .map_err(|e| error(target, e))?;
@@ -539,6 +533,35 @@ pub fn export(target: &Path, revision: &str, destination: &Path) -> Result<(), W
         }
     }
     Ok(())
+}
+
+/// Why [`export`] refuses a tree entry, from its name and, for a symbolic
+/// link, its link text; `None` when neither refuses it.
+///
+/// This is the one rule for both: [`export`] applies it to every entry it
+/// writes, and the candidate build (spec 084 section 3.5) applies it to
+/// every entry it would commit, so no candidate is committed that acceptance
+/// cannot export. A name must be UTF-8, made of plain names only, with no
+/// component that reads `.git` in any case; a link must resolve inside the
+/// tree ([`contained_link`]).
+pub fn export_refusal(name: &[u8], link: Option<&[u8]>) -> Option<&'static str> {
+    let Ok(name) = std::str::from_utf8(name) else {
+        return Some("export path is not UTF-8");
+    };
+    let relative = Path::new(name);
+    if relative.components().any(|component| {
+        !matches!(component, std::path::Component::Normal(_))
+            || component
+                .as_os_str()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(".git")
+    }) {
+        return Some("export path has a `.git` component or one that is not a name");
+    }
+    match link {
+        Some(target) if !contained_link(relative, target) => Some("export symlink leaves the tree"),
+        _ => None,
+    }
 }
 
 /// Whether a symlink at `link`, relative to the export root, resolves inside
@@ -675,6 +698,31 @@ mod tests {
             assert!(!contained_link(link, outside.as_bytes()), "{outside}");
         }
         assert!(!contained_link(Path::new("link"), b".."));
+    }
+
+    #[test]
+    fn export_refuses_an_entry_by_its_name_and_its_link_text() {
+        assert_eq!(export_refusal(b"a/b.txt", None), None);
+        assert_eq!(export_refusal(b"a/link", Some(b"../c")), None);
+        assert_eq!(export_refusal(b".gitignore", None), None);
+        assert_eq!(
+            export_refusal(b"a/\xff.txt", None),
+            Some("export path is not UTF-8")
+        );
+        for name in [".git/config", "a/.GIT/x", "a/.Git", "../a", "/a"] {
+            assert_eq!(
+                export_refusal(name.as_bytes(), None),
+                Some("export path has a `.git` component or one that is not a name"),
+                "{name}"
+            );
+        }
+        for target in ["/usr/bin/python3", "../../x", ""] {
+            assert_eq!(
+                export_refusal(b"docs/shared", Some(target.as_bytes())),
+                Some("export symlink leaves the tree"),
+                "{target}"
+            );
+        }
     }
 
     #[test]

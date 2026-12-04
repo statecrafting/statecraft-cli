@@ -245,7 +245,7 @@ pub struct Formed {
     pub authority_paths: Vec<String>,
     /// Spec 081 section 3.5: what identification left unread. Set when the
     /// workspace was read to its end.
-    pub exclusions: Option<CandidateExclusions>,
+    pub exclusions: Option<statecraft_run::candidate::Exclusions>,
 }
 
 /// Everything `accept` needs that is not read from the record.
@@ -283,6 +283,7 @@ pub fn judge(
         base_commit,
         head_stable,
         context,
+        None,
         &mut Formed::default(),
     );
     (acceptance, suite, freshness)
@@ -300,38 +301,6 @@ pub struct BoundaryDiagnostic {
     pub detail: String,
 }
 
-/// Spec 081 section 3.5: what candidate identification left unread, because
-/// the base's committed rules ignore it. Evidence that exclusion happened and
-/// how much; never part of the receipt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CandidateExclusions {
-    /// Excluded entries that are not directories.
-    pub entries: u64,
-    /// The sizes of the excluded regular files, read without opening them.
-    pub bytes: u64,
-    /// `false` when the measurement stopped early and the figures are lower
-    /// bounds.
-    pub complete: bool,
-}
-
-impl CandidateExclusions {
-    /// The one line the text output carries.
-    pub fn describe(&self) -> String {
-        format!(
-            "  excluded as ignored at the base: {} entr{}, {} byte(s), measurement {}\n",
-            self.entries,
-            if self.entries == 1 { "y" } else { "ies" },
-            self.bytes,
-            if self.complete {
-                "complete"
-            } else {
-                "incomplete (lower bounds)"
-            }
-        )
-    }
-}
-
 /// Why a candidate could not be prepared for judging.
 enum Unprepared {
     /// The boundary could not be established: the step and its detail.
@@ -341,29 +310,32 @@ enum Unprepared {
 }
 
 /// The admitted boundary and the candidate identified inside it.
-struct Prepared<'a> {
-    run_id: &'a str,
+struct Prepared {
     executable: std::path::PathBuf,
     path: String,
     admitted: statecraft_home::confinement::Admission,
     variables: std::collections::BTreeMap<String, String>,
     base_export: crate::coverage::Export,
     candidate: Candidate,
+    /// The reference that names the candidate: the one the attempt recorded
+    /// (spec 084 section 3.7), or its branch.
+    reference: String,
     /// Spec 081 section 3.5: what identification left unread.
-    excluded: CandidateExclusions,
+    excluded: statecraft_run::candidate::Exclusions,
 }
 
 /// Admit the suite boundary, import the attempt's objects and identify the
 /// candidate (spec 005 section 3.19 rules 1 and 2). `attempt` is
 /// `<run-id>/<number>`.
-fn prepare<'a>(
+fn prepare(
     target: &Path,
     home: &Path,
     workspace: &Path,
     base_commit: &str,
     head_stable: bool,
-    attempt: &'a str,
-) -> Result<Prepared<'a>, Unprepared> {
+    attempt: &str,
+    recorded: Option<&statecraft_run::candidate::Record>,
+) -> Result<Prepared, Unprepared> {
     let boundary =
         |step: &'static str, detail: &dyn ToString| Unprepared::Boundary(step, detail.to_string());
     let (run_id, number) = match attempt.rsplit_once('/') {
@@ -448,12 +420,34 @@ fn prepare<'a>(
         "GIT_ALTERNATE_OBJECT_DIRECTORIES".into(),
         common.join("objects").display().to_string(),
     );
-    let imported = statecraft_home::confinement::import_objects(
-        &admitted, target, workspace, run_id, &variables,
-    )
-    .map_err(|error| boundary("object-import", &error))?;
-    let Some(verified_head) = imported["head"].as_str() else {
-        return Err(boundary("imported-head", &"preparation refused"));
+    // Spec 084 section 3.7: a recorded candidate is the commit the
+    // supervisor built, named by a reference no session can write, and
+    // nothing is imported or read from the attempt's own object directory.
+    // An attempt that records none is identified from its branch, as before.
+    let (reference, verified_head) = match recorded {
+        Some(record) => match (&record.reference, &record.commit) {
+            (Some(reference), Some(commit)) => (reference.clone(), commit.clone()),
+            _ => {
+                return Err(Unprepared::Unidentified(
+                    NoAcceptance::CandidateUnidentified {
+                        detail: "the recorded candidate names no commit".into(),
+                    },
+                ));
+            }
+        },
+        None => {
+            let imported = statecraft_home::confinement::import_objects(
+                &admitted, target, workspace, run_id, &variables,
+            )
+            .map_err(|error| boundary("object-import", &error))?;
+            let Some(head) = imported["head"].as_str() else {
+                return Err(boundary("imported-head", &"preparation refused"));
+            };
+            (
+                format!("refs/heads/statecraft/{run_id}/work"),
+                head.to_string(),
+            )
+        }
     };
     variables.remove("GIT_OBJECT_DIRECTORY");
     variables.remove("GIT_ALTERNATE_OBJECT_DIRECTORIES");
@@ -465,27 +459,28 @@ fn prepare<'a>(
         target,
         &held_workspace,
         &base_export.tree(),
-        run_id,
-        verified_head,
+        &reference,
+        &verified_head,
         head_stable,
     )
     .map_err(Unprepared::Unidentified)?;
     Ok(Prepared {
-        run_id,
         executable,
         path,
         admitted,
         variables,
         base_export,
         candidate,
+        reference,
         excluded,
     })
 }
 
 /// The candidate identity, recomputed now by the rule acceptance used (spec
-/// 082 section 3.3 condition 3): the commit of the attempt's branch after a
-/// verified import, with the workspace compared to it as data. `attempt` is
-/// `<run-id>/<number>`.
+/// 082 section 3.3 condition 3): the commit the attempt recorded as its
+/// candidate (spec 084 section 3.7), or for an attempt that recorded none the
+/// commit of its branch after a verified import, with the workspace compared
+/// to it as data. `attempt` is `<run-id>/<number>`.
 ///
 /// # Errors
 ///
@@ -496,8 +491,17 @@ pub fn candidate_now(
     workspace: &Path,
     base_commit: &str,
     attempt: &str,
+    recorded: Option<&statecraft_run::candidate::Record>,
 ) -> Result<Candidate, String> {
-    match prepare(target, home, workspace, base_commit, true, attempt) {
+    match prepare(
+        target,
+        home,
+        workspace,
+        base_commit,
+        true,
+        attempt,
+        recorded,
+    ) {
         Ok(prepared) => Ok(prepared.candidate),
         Err(Unprepared::Boundary(step, detail)) => Err(format!("boundary {step}: {detail}")),
         Err(Unprepared::Unidentified(reason)) => Err(format!("{reason:?}")),
@@ -509,6 +513,7 @@ pub fn candidate_now(
 /// `formed` receives the exclusions when the workspace was read to its end
 /// (spec 081 section 3.5), and beside them what was
 /// identified on the way, for the acceptance record (spec 082 section 3.5).
+#[allow(clippy::too_many_arguments)]
 pub fn judge_with_diagnostic(
     target: &Path,
     home: &Path,
@@ -516,6 +521,7 @@ pub fn judge_with_diagnostic(
     base_commit: &str,
     head_stable: bool,
     context: &Context,
+    recorded: Option<&statecraft_run::candidate::Record>,
     formed: &mut Formed,
 ) -> (
     Acceptance,
@@ -524,13 +530,13 @@ pub fn judge_with_diagnostic(
     Option<BoundaryDiagnostic>,
 ) {
     let Prepared {
-        run_id,
         executable,
         path,
         admitted,
         variables,
         base_export,
         candidate,
+        reference,
         excluded,
     } = match prepare(
         target,
@@ -539,6 +545,7 @@ pub fn judge_with_diagnostic(
         base_commit,
         head_stable,
         &context.attempt,
+        recorded,
     ) {
         Ok(prepared) => prepared,
         Err(Unprepared::Boundary(step, detail)) => return boundary_unavailable(step, detail),
@@ -627,9 +634,8 @@ pub fn judge_with_diagnostic(
     let mut suite = SuiteResult::new(checks, None);
     suite.confinement = Some(admitted.boundary.record().clone());
     // Generated suite files are not part of the candidate. Re-read only the
-    // private reference from the trusted common directory after execution.
-    let branch = format!("refs/heads/statecraft/{run_id}/work");
-    let after_head = statecraft_run::trusted_git::private_reference(target, &branch).ok();
+    // candidate's reference from the trusted common directory after execution.
+    let after_head = statecraft_run::trusted_git::private_reference(target, &reference).ok();
     let mut after = candidate.clone();
     after.head_stable &= after_head.as_deref() == Some(candidate.sha.as_str());
     let judged = Judged {
@@ -724,19 +730,18 @@ fn identify_private_candidate(
     target: &Path,
     workspace: &statecraft_adapter::boundary::DataRoot,
     base_tree: &Path,
-    run: &str,
+    reference: &str,
     verified_head: &str,
     head_stable: bool,
-) -> Result<(Candidate, CandidateExclusions), NoAcceptance> {
+) -> Result<(Candidate, statecraft_run::candidate::Exclusions), NoAcceptance> {
     let identify = |detail: String| NoAcceptance::CandidateUnidentified { detail };
-    let branch = format!("refs/heads/statecraft/{run}/work");
-    let reference = statecraft_run::trusted_git::private_reference(target, &branch)
+    let held = statecraft_run::trusted_git::private_reference(target, reference)
         .ok()
-        .ok_or_else(|| identify("private branch has no object identity".into()))?;
-    if reference != verified_head {
-        return Err(identify(
-            "private branch changed after verified import".into(),
-        ));
+        .ok_or_else(|| identify(format!("{reference} has no object identity")))?;
+    if held != verified_head {
+        return Err(identify(format!(
+            "{reference} holds {held}, not the candidate {verified_head}"
+        )));
     }
     let sha = verified_head.to_string();
     // Spec 081 section 3.1: tracked is what the commit's tree holds. The
@@ -745,31 +750,11 @@ fn identify_private_candidate(
     let expected = statecraft_adapter::boundary::DataRoot::open(&export.tree())
         .and_then(|root| root.snapshot())
         .map_err(|e| identify(e.to_string()))?;
-    let holds_tracked: std::collections::BTreeSet<&Path> = expected
-        .keys()
-        .flat_map(|path| path.ancestors().skip(1))
-        .collect();
-    // Section 3.2: the rules are the base export's `.gitignore` files, read
-    // through a Git directory that carries nothing of the target's or the
-    // workspace's.
-    let scratch = tempfile::Builder::new()
-        .prefix("statecraft-base-ignore-")
-        .tempdir()
-        .map_err(|e| identify(e.to_string()))?;
-    let mut rules = statecraft_run::trusted_git::BaseIgnore::open(base_tree, scratch.path())
-        .map_err(|e| identify(e.to_string()))?;
-    // Tracked wins: a tracked path, and a directory that holds one, is never
-    // put to the rules. Everything else is, before anything of it is opened.
-    let (actual, excluded) = workspace
-        .snapshot_excluding(&mut |path, directory| {
-            if expected.contains_key(path) || (directory && holds_tracked.contains(path)) {
-                return Ok(false);
-            }
-            rules
-                .ignores(path, directory)
-                .map_err(|e| std::io::Error::other(format!("base ignore rules: {e}")))
-        })
-        .map_err(|e| identify(e.to_string()))?;
+    let tracked = expected.keys().cloned().collect();
+    // The one reading the build made too (spec 084 section 3.2).
+    let (actual, excluded) =
+        crate::candidate::read(workspace, &tracked, &Default::default(), base_tree)
+            .map_err(identify)?;
     let mut dirty = Vec::new();
     for (path, entry) in &expected {
         if actual.get(path) != Some(entry) {
@@ -792,11 +777,7 @@ fn identify_private_candidate(
             head_stable,
             dirty_paths: dirty,
         },
-        CandidateExclusions {
-            entries: excluded.entries,
-            bytes: excluded.bytes,
-            complete: excluded.complete,
-        },
+        crate::candidate::exclusions(&excluded),
     ))
 }
 
