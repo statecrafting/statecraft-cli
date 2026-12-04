@@ -20,17 +20,6 @@ amends:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
   - "006-command-surface"
-extends:
-  # The retained stream's place among the launch records.
-  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
-  # The provider-stream evidence record.
-  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # The provider-neutral step type and the ATIF writer.
-  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
-  # The Claude Code stream mapping.
-  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
-  # run export --trajectory, and the retention in the launch path.
-  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -106,6 +95,10 @@ the stream, and it exports from it.
   change; until then its attempts refuse export `mapping-unavailable`.
 - `crates/statecraft-cli/` (spec 006): the verb, and writing the stream in
   the launch path.
+
+The implementation pull request declares the `extends` edges for these
+units: a draft that carries them would make the gate refuse every change to
+those crates until ratification.
 
 ## 3. Behavior
 
