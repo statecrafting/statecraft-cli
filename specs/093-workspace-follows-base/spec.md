@@ -2,7 +2,7 @@
 id: "093-workspace-follows-base"
 title: "A run's workspace follows the base while the run has no candidate"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 003, 082 and 084. A run's workspace is prepared once, and a
@@ -209,10 +209,20 @@ buys nothing, and the record alone was wrong.
 **2026-12-04: refuse rather than spend a session.** The mismatch is known
 before the session starts, and the old rule spent one to report it.
 
+**2026-12-04: implementation.** `session::begin_checked` decides after the
+live-attempt check, through `follow_base`, and `record_preparation` appends
+the pair around `workspace::reprepare`, which removes a present worktree,
+drops the registration of a missing one, and adds it with `-B` at the
+base; it deletes no reference. `session::prepared_base` folds section 3.4
+and is what the candidate build and `run --rework` read. The refusal is
+`SessionError::BaseDiffers`, exit 2. Spec 004 section 3.17's test of a
+second attempt on a new base now ignores its fake's launch log, so its first
+attempt leaves no candidate and the second runs re-prepared; with one in
+force it would be refused, as section 3.5 says.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test
-the implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test workspace_follows_base

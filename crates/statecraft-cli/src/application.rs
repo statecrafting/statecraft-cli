@@ -855,12 +855,9 @@ pub fn run_rework(
     if let Err(answer) = l.unmoved(ctx, &acceptance) {
         return Ok(answer);
     }
-    // Spec 084 section 3.5: the workspace was prepared for the run's first
-    // attempt, so its base is the one every attempt builds on.
-    let base = statecraft_run::session::runs(&l.chain)
-        .into_iter()
-        .find(|r| r.id == run_id)
-        .and_then(|r| r.attempts.first().map(|a| a.base_commit.clone()))
+    // Spec 084 section 3.5 as spec 093 section 3.4 reads it: the base the
+    // workspace was last prepared from is the one every attempt builds on.
+    let base = statecraft_run::session::prepared_base(&l.chain, run_id)
         .unwrap_or_else(|| l.attempt.base_commit.clone());
     let reworked = Reworked {
         prompt: rework.prompt(&crate::attempt::run_prompt(spec_id)),

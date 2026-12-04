@@ -35,7 +35,7 @@
       }
     ],
     "id": "093-workspace-follows-base",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-when-the-workspace-follows-the-base",
@@ -93,7 +93,7 @@
       }
     ],
     "sectionDigests": {
-      "093-a-run-s-workspace-follows-the-base-while-the-run-has-no-candidate": "9c042414f9c486490600bffb812dd31f0723ad32103b8e06aac63078d6717ac5",
+      "093-a-run-s-workspace-follows-the-base-while-the-run-has-no-candidate": "8f63801e04bce5636ecc6f64d2c2ac8459e5665004f9e212e0491e2e9230836a",
       "1-purpose": "a34baf5930eadba481404f30268fa77253536d9f178c00e38b249edafdf5c477",
       "2-territory": "a7bf645f4db81aba757331f8ed34cb36842cb426800182779393554bdf48f489",
       "3-1-a-candidate-in-force": "5c6f1f631c743e12053eaac830000028db95007b5042b5e39324955cd63f41d4",
@@ -104,8 +104,8 @@
       "3-6-what-is-unchanged": "1a831be31c18c514b8c98d2d100fd44408ef763c609e40a3559de21427065b98",
       "3-behavior": "2d29e5cb4477e8ce44bf921d605fbf6b6bf3debe524958e60d239a57a5691d6a",
       "4-out-of-scope": "e88d88a20fd8d21d2e3fc9174fcc81ac101c230b43aa8fbe87bc36f3bad73ede",
-      "5-resolved-decisions": "2d90496adf3439cc557d4bd30860f5ebcccf955b67a146b3ad3ba1ba90daa5e9",
-      "verification": "5e6f5c1e92acb219e36a54d00517d60ba21c1a0f4e6fb72ccd8cc6cea4dc8b77"
+      "5-resolved-decisions": "509cc825db5d07c9346487a33381ac56a10d4aa3deb405b62d2180392fd69824",
+      "verification": "fc747c3167326df85210c5c25045aff0694b05c287ec45f4192d02bee17e2462"
     },
     "sectionHeadings": [
       "093: A run's workspace follows the base while the run has no candidate",
@@ -127,6 +127,6 @@
     "summary": "Amends specs 003, 082 and 084. A run's workspace is prepared once, and a later attempt reuses it whatever the base has become, so once the base advances every later attempt ends `interrupted` or `base-differs` and no verb releases it. While a run has no candidate in force, a new attempt that is not a rework now re-prepares the workspace at its own base, discarding the dead attempts' tree, and records the preparation, which is what `base-differs` and a rework then read. A run with a candidate in force is never re-based: its mismatch is refused before any session, naming both bases.\n",
     "title": "A run's workspace follows the base while the run has no candidate"
   },
-  "shardHash": "c2af30ce4a6234215a6469b259ad32c47175a963cc0309e1597ef88497f3a0ca",
+  "shardHash": "cc1a3332b4ce1d1c8c082e93487d3db51b6d1211efcf91bcdf6788d83b6733f1",
   "specVersion": "1.11.0"
 }

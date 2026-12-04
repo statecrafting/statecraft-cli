@@ -673,10 +673,24 @@ fn assert_launched_past_coverage(f: &Fixture, out: &Output, launches: usize) -> 
 
 /// A second attempt after a committed change to the suite and to the
 /// declaration reads the new base, not the first attempt's workspace, and
-/// is launched: the base is the one the intent records.
+/// is launched: the base is the one the intent records. The base ignores
+/// the fake's `launches` file, so the first attempt leaves an empty
+/// candidate and none in force, and spec 093 re-prepares the workspace at
+/// the new base (a run with a candidate in force is refused there instead):
+/// the second launch is the only one its fresh workspace has seen.
 #[test]
 fn a_second_attempt_after_a_committed_change_reads_the_new_base_and_runs() {
     let f = Fixture::new(&["git status"], None);
+    let ignore = f.project().join(".gitignore");
+    let rules = std::fs::read_to_string(&ignore).unwrap_or_default();
+    std::fs::write(&ignore, format!("{rules}launches\n")).unwrap();
+    f.git(&["add", ".gitignore"]);
+    f.git(&[
+        "commit",
+        "--quiet",
+        "-m",
+        "the fake's launch log is ignored",
+    ]);
     let first = f.run();
     assert_eq!(code(&first), 0, "{}", text(&first));
     let first_base = f.head();
@@ -686,7 +700,7 @@ fn a_second_attempt_after_a_committed_change_reads_the_new_base_and_runs() {
     f.git(&["add", "-A"]);
     f.git(&["commit", "--quiet", "-m", "the suite needs cargo, declared"]);
     let second = f.run();
-    let coverage = assert_launched_past_coverage(&f, &second, 2);
+    let coverage = assert_launched_past_coverage(&f, &second, 1);
     assert_eq!(coverage["verdict"], "direct", "{coverage}");
     assert_eq!(coverage["baseCommit"], f.head());
     assert_ne!(coverage["baseCommit"], first_base.as_str());

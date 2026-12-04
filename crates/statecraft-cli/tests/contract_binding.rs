@@ -1110,6 +1110,122 @@ fn candidate_commit_a_process_the_session_left_running_is_ended_before_the_build
     assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
 }
 
+// ------------------------------------------------------------- spec 093
+
+/// The base advances, as a fast-forward of the checkout does, and the next
+/// attempt's session runs `session`. Returns the new base and the run's
+/// answer, with the suite plan back in place for `accept`.
+fn workspace_follows_base_next(f: &Fixture, session: &str) -> (String, i32, serde_json::Value) {
+    let t = f.target.path();
+    std::fs::write(t.join("next.txt"), "next").unwrap();
+    git(t, &["add", "next.txt"]);
+    git(t, &["commit", "--quiet", "-m", "the base advances"]);
+    let base = git_out(t, &["rev-parse", "HEAD"]);
+    std::fs::write(f.bin().join("session.sh"), session).unwrap();
+    let plan = std::fs::read(f.bin().join("suite-plan")).unwrap();
+    std::fs::remove_file(f.bin().join("suite-plan")).unwrap();
+    let (code, run) = f.run();
+    std::fs::write(f.bin().join("suite-plan"), plan).unwrap();
+    (base, code, run)
+}
+
+/// The defect of 2026-12-04, with an empty first attempt standing for one
+/// that left no candidate: after the base advanced, the next attempt runs in
+/// a workspace re-prepared at the new base, which its session sees, its
+/// candidate is committed on that base with the earlier attempt's leftovers
+/// gone, and `accept` accepts it.
+#[test]
+fn workspace_follows_base_an_advanced_base_with_no_candidate_is_re_prepared_and_accepted() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(&f, "printf junk > left.txt; rm left.txt; true");
+    assert_eq!(code, 0, "{run}");
+    assert_eq!(recorded_candidate(&f)["state"], "empty");
+    let workspace = f.target.path().join(".statecraft/state/workspaces/107-x");
+    std::fs::create_dir_all(workspace.join("target")).unwrap();
+    std::fs::write(workspace.join("target/stale"), "stale").unwrap();
+
+    let (base, code, run) = workspace_follows_base_next(
+        &f,
+        "printf changed > kept.txt; /bin/cat next.txt > seen.txt",
+    );
+    assert_eq!(code, 0, "{run}");
+    assert_eq!(run["report"]["outcome"], "completed", "{run}");
+    assert_eq!(run["report"]["baseMoved"], false, "{run}");
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "committed", "{candidate}");
+    assert_eq!(candidate["parent"], base.as_str());
+    let commit = candidate["commit"].as_str().unwrap();
+    let t = f.target.path();
+    assert_eq!(
+        git_out(t, &["diff", "--name-status", &base, commit]),
+        "M\tkept.txt\nA\tseen.txt"
+    );
+    assert_eq!(git_out(t, &["show", &format!("{commit}:seen.txt")]), "next");
+    assert!(!workspace.join("target/stale").exists());
+
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
+}
+
+/// Run 091's second state: the workspace and its branch were removed by
+/// hand. The next attempt prepares it afresh at the advanced base and
+/// records that, so its candidate is not `base-differs` and is accepted.
+#[test]
+fn workspace_follows_base_a_hand_removed_workspace_is_prepared_afresh_and_accepted() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(&f, "true");
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    git(
+        t,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            ".statecraft/state/workspaces/107-x",
+        ],
+    );
+    git(t, &["branch", "-D", "statecraft/107-x/work"]);
+
+    let (base, code, run) = workspace_follows_base_next(&f, "printf changed > kept.txt");
+    assert_eq!(code, 0, "{run}");
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "committed", "{candidate}");
+    assert_eq!(candidate["parent"], base.as_str());
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
+}
+
+/// Section 3.5: a run whose first attempt committed a candidate is never
+/// re-based. After the base advances, `run` is refused, exit 2, naming both
+/// bases, before any session: no attempt is appended and the workspace
+/// keeps the candidate's tree.
+#[test]
+fn workspace_follows_base_a_run_with_a_candidate_is_refused_before_the_session_naming_both_bases() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(&f, "printf changed > kept.txt");
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    let prepared = git_out(t, &["rev-parse", "HEAD"]);
+    let chain = statecraft_run::record::chain_path(f.home.path(), t);
+    let before = std::fs::read(&chain).unwrap();
+
+    let (base, code, run) = workspace_follows_base_next(&f, "printf more > more.txt");
+    assert_eq!(code, 2, "{run}");
+    let text = run.to_string();
+    assert!(text.contains("base-differs"), "{text}");
+    assert!(text.contains(&prepared) && text.contains(&base), "{text}");
+    assert_eq!(std::fs::read(&chain).unwrap(), before);
+    let workspace = t.join(".statecraft/state/workspaces/107-x");
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("kept.txt")).unwrap(),
+        "changed"
+    );
+    assert!(!workspace.join("more.txt").exists());
+}
+
 // ------------------------------------------------------------- spec 085
 
 /// A base that tracks the spec and declares `completion`, a suite that

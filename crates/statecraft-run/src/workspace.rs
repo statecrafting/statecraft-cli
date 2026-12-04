@@ -173,6 +173,73 @@ pub fn prepare(
     })
 }
 
+/// The head of a run's private branch, when it reads.
+pub fn branch_head(target: &Path, run_id: &str) -> Option<String> {
+    crate::trusted_git::private_reference(target, &format!("refs/heads/statecraft/{run_id}/work"))
+        .ok()
+}
+
+/// Prepare a run's workspace afresh at `base_commit` (spec 093 section 3.2).
+///
+/// An existing worktree at the run's path is removed with its tree, and the
+/// private branch is set to `base_commit` whatever it held. A path that is
+/// not a worktree is refused, naming it, and left. Deletes no reference.
+pub fn reprepare(
+    target: &Path,
+    run_id: &str,
+    base_commit: &str,
+) -> Result<Workspace, WorkspaceError> {
+    let path = workspace_path(target, run_id);
+    let branch = format!("statecraft/{run_id}/work");
+    if path.symlink_metadata().is_ok() {
+        if !path.join(".git").exists() {
+            return Err(WorkspaceError::Occupied {
+                path: path.display().to_string(),
+            });
+        }
+        git(
+            target,
+            &["worktree", "remove", "--force", &path.to_string_lossy()],
+        )?;
+    } else {
+        // A directory removed by hand may still be registered, which keeps
+        // its branch from being set. Removing the registration of a missing
+        // worktree touches no file; a path Git does not know is an error
+        // that changes nothing, and the add below reports what remains.
+        let _ = git(
+            target,
+            &["worktree", "remove", "--force", &path.to_string_lossy()],
+        );
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| WorkspaceError::Io {
+            path: parent.display().to_string(),
+            source,
+        })?;
+    }
+    // `-B` sets a branch that survived its worktree.
+    git(
+        target,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--force",
+            "-B",
+            &branch,
+            &path.to_string_lossy(),
+            base_commit,
+        ],
+    )?;
+    Ok(Workspace {
+        run_id: run_id.to_string(),
+        path,
+        base_commit: base_commit.to_string(),
+        branch,
+        migrated_from: None,
+    })
+}
+
 /// Whether the target's base revision still points where the workspace expects.
 ///
 /// Section 3.8: a base revision that moves during an attempt makes the outcome

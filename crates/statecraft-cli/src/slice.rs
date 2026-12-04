@@ -325,6 +325,8 @@ pub fn session_error_answer(e: &SessionError) -> Answer<String> {
         SessionError::Record(_) => Exit::Failed,
         // Spec 050 section 3.3: halted, or a halt record that does not read.
         SessionError::Halted(_) => Exit::Refused,
+        // Spec 093 section 3.5: refused before any session, naming both bases.
+        SessionError::BaseDiffers { .. } => Exit::Refused,
     };
     Answer::new(e.to_string(), exit, e.to_string())
 }
