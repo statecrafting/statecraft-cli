@@ -92,58 +92,58 @@
   },
   "files": [
     {
-      "digest": "a5e915b6e9db0d22d1e66e5695e381f0d4580f5b15fc4af1047f8a20e18edfc5",
+      "digest": "d5bc65976fb33aad348238e8b2f24a3816b7efefc7c2a0425494e019e686264b",
       "path": ".github/workflows/statecraft-ci.yml",
       "role": "workflow"
     },
     {
-      "digest": "b7bb30b2f08be62d2b7a120d6e79e2e67d8a09836363f9dc6b19e597fda05f7c",
+      "digest": "e041bb27a076db8508eff6fe794ff505df79d3b4a278c678ee9e46fa44780c62",
       "path": ".github/workflows/statecraft-ai-review.yml",
       "role": "workflow"
     },
     {
-      "digest": "affae74a92103ae8ae732059024cbbde184f945baf1327fb175c9d077a989b5d",
+      "digest": "a6475434a134710ac04f9940658b9e670328f2283906f2c359ec8b2ac0dbde25",
       "path": "scripts/statecraft/install-spec-spine.sh",
       "role": "script"
     },
     {
-      "digest": "0db8db96f67bc7da4ac7a1c07f2472de9c102d0b55e57838df27ef88b63106d8",
+      "digest": "ab73c581f17b2455f676a31fc24084f15c7c3758629efc355267868434557d46",
       "path": "scripts/statecraft/gate.sh",
       "role": "script"
     },
     {
-      "digest": "13e5d44ea7c790508768c9bcd2a17d9ed060f960d6d20d45d81e992d35d72d97",
+      "digest": "f27d4d520cf1e9fb9c9236cdbf1a90993e6ce3f95267c2ffb5ea05a6bfe67a83",
       "path": "scripts/statecraft/ci-gate.sh",
       "role": "script"
     },
     {
-      "digest": "564cd17041fe17ac58b5330e63db487c1be24da12fad81bfa2a48e14f259f0fd",
+      "digest": "3775dd05e0f1326612d47b13ab23f96989e0b8786e416302a8f05972c319a73d",
       "path": "scripts/statecraft/ai-review.sh",
       "role": "script"
     },
     {
-      "digest": "454dbaae474329b243afc9fd967a0fefe45a14d547d97e2b9f4a1cb4cd49c71a",
+      "digest": "660fdcd12c7df1837f9375e42dffed83e6155f0babddd440090de265aaeeb2b4",
       "path": "scripts/statecraft/guard-policy-files.sh",
       "role": "script"
     },
     {
-      "digest": "633ed45e6e5eb4f6c2c5d0d705eca1c890c61a1e401f0da65e3f6891599732f6",
+      "digest": "05bac229f2d95753aa2d4df2e7f967fd607dcdd20bf056aba7a81f8fe2e602e5",
       "path": "scripts/statecraft/verify-action-pins.sh",
       "role": "script"
     },
     {
-      "digest": "f0cc69c3966f8b6732cbff23c248ebdd4b487d36e2b70eeb84093432a8d45a87",
+      "digest": "cd8fc6558dc369e4971c81ca75bfc53d62ee3c2b336b6b3790caf913246a05e3",
       "path": ".statecraft/REVIEW.md",
       "role": "guide"
     },
     {
-      "digest": "63cb500381a32fb9d8c5749e922bf971028d1fb8f60d7052993407a789488505",
+      "digest": "5fbbacc5203b519df1006b4efbb00eafefcd9a6033c99b803784d994bce51fd1",
       "path": ".statecraft/setup/github-actions-rust.remote.json",
       "role": "remote-state"
     }
   ],
   "id": "github-actions-rust",
-  "identity": "b07025ce4c9535164a43c4f3abd3311aff4daf8a28dcb5c6fbb0cef31c413de3",
+  "identity": "ba91f1a67bff9760d8c32b63128a6d8f3761136e78b53323275f2a51608b7b20",
   "jobs": {
     "ai-review": {
       "merge_group": "recorded-review",
@@ -246,7 +246,8 @@
     },
     "require_default_base": true,
     "require_ratified": true,
-    "require_signed_commits": true
+    "require_signed_commits": true,
+    "runner": "ubuntu-latest"
   },
   "post_merge_rule": {
     "applies": "a push to the default branch while remote.merge_queue.required is true",
@@ -297,6 +298,8 @@
     "revision 30: every pinned tool download of the supply-chain, workflow-lint, sg-scan and secret-scan jobs goes through one rendered function that makes at most five attempts, pausing 5, 10, 20 and 40 seconds, retries a transport failure and an HTTP 408, 429, 5xx or 6xx answer, fails at once on any other answer such as 403 or 404, and verifies the pinned SHA-256 once after the attempt that succeeded, never retrying a mismatch; the tools, versions, digests and URLs are unchanged, and this changes no required remote check or branch-protection authority (spec 076)",
     "revision 31: the policy-isolation guard's generated class is every path under the derived directory, and .statecraft/environment.json; the derived directory is the derived_dir of the [layout] table of spec-spine.toml at the merge base, never at the head, so a change cannot declare its own paths generated, and .derived, spec-spine's default, when the merge base holds no spec-spine.toml, no [layout] table or no such line; a value that is empty, absolute, has a .. segment or a character outside ASCII letters, digits, '.', '_', '-' and '/' makes the guard exit 2 naming it; a target that declares .statecraft/derived gets revision 30's answer for every change, and this changes no required remote check or branch-protection authority (spec 077)",
     "revision 32: the policy-isolation guard ignores, as territory, a path inside a unit of a ratified move: a spec.md that at the merge base, and never at the head, has status approved, has an implementation other than complete and names, quoted, in its front matter a policy path the change changes; the units are the directory and file paths of that front matter's extends and establishes entries, compared as a literal prefix or a literal equality, and a unit path that is empty, absolute, has a .. segment or is . admits nothing; a policy path is never territory and a path outside the units stays other; the report names each ratified move and the paths it admitted; with no ratified move the guard's answer for every change is revision 31's, and this changes no required remote check or branch-protection authority (spec 079)",
+    "revision 33: the setup parameter ci.runner, one runner name or a list of one to 8 runner labels, each 1 to 64 characters of ASCII letters, digits, '.', '_' and '-', is rendered into every runs-on of the two managed workflows, the same value in every job, a list in flow form; absent, it is ubuntu-latest and both workflows are revision 32's; a recorded value is kept on upgrade, any other runner adds an obligation that names it, and a managed workflow that differs from what its recorded revision rendered only in runs-on values and comment lines, with one value in every job of both workflows, is upgraded with that value recorded as ci.runner instead of being reported as customized; a project-owned workflow names its own runner, and this changes no required remote check or branch-protection authority (spec 086)",
+    "revision 34: the AI review lists in SUBJECT, after the changed paths, the changed paths under each review.exclude prefix, which it is not shown: the prefix, the exact count and the names, sorted, up to 50 in all, with a line saying how many more there are, read from git's name list for the same range and counted in the fixed input; the prompt states that each is part of the change, present at the head and verified by other required checks, and is never reported as missing, uncommitted, stale or unreviewed; a finding still cites only a path the diff shows, and with no excluded path changed the input is revision 33's; an absent review.exclude is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived, spec-spine's default, with no file, no [layout] table or no such line, so a target that declares .statecraft/derived renders revision 33's workflow; a recorded review.exclude is kept on upgrade, and this changes no required remote check or branch-protection authority (spec 088)",
     "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)"
   ],
   "review": {
@@ -333,5 +336,5 @@
     "tool": "claude-code",
     "tool_version": "2.1.116"
   },
-  "revision": 32
+  "revision": 34
 }
