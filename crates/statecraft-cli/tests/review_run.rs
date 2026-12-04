@@ -72,7 +72,10 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 /bin/cat > /dev/null
-echo launched >> launches.txt
+case " $* " in
+  *" --add-dir "*) echo launched-with-a-granted-directory ;;
+  *) echo launched ;;
+esac >> launches.txt
 printf work > session-work.txt
 mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
 case "$mode" in *[!A-Za-z]*) mode="" ;; esac
@@ -103,6 +106,20 @@ fn judge_stream(tools: &[&str], text: &str) -> String {
     .iter()
     .map(|e| format!("{e}\n"))
     .collect()
+}
+
+/// A judge session the provider denied a read: `judge_stream`'s events, its
+/// result carrying one `permission_denials` entry, as 2.1.337 reported a
+/// `Read` of an input outside the session's directories (spec 103 section 5).
+fn denied_stream(text: &str) -> String {
+    judge_stream(&READING, text).replace(
+        "\"permission_denials\":[]",
+        &format!(
+            "\"permission_denials\":[{}]",
+            json!({"tool_name": "Read", "tool_use_id": "toolu_1",
+                   "tool_input": {"file_path": "/elsewhere/frame.md"}})
+        ),
+    )
 }
 
 /// A judge's final message ending in the fenced block of section 3.4.
@@ -816,4 +833,77 @@ fn the_reading_confinement_reads_the_workspace_and_cannot_write_it() {
         "the candidate\n"
     );
     assert!(!workspace.join("planted.txt").exists());
+}
+
+/// Spec 103 sections 3.1, 3.3 and 3.4: the provider stands in for 2.1.337's
+/// permission check. It answers only when the launch adds exactly one
+/// directory, the one the prompt names, holding the inputs, and otherwise
+/// reports a denied read. The verdict is the judge's, the outcome names the
+/// directory granted, and the builder's launch in the same run carried none.
+#[test]
+fn judge_grant_reads_the_inputs_and_is_recorded() {
+    let f = Fixture::accepted(None, &[]);
+    let block = json!({"verdict": "no-findings", "findings": []});
+    std::fs::write(
+        f.bin.path().join("denied.jsonl"),
+        denied_stream(&answer(&block)),
+    )
+    .unwrap();
+    f.judge(
+        &judge_stream(&READING, &answer(&block)),
+        "dir=\"${prompt#Read }\"; dir=\"${dir%%/frame.md*}\"\n\
+         n=0; granted=\"\"; previous=\"\"\n\
+         for arg in \"$@\"; do\n\
+           if [ \"$previous\" = --add-dir ]; then n=$((n + 1)); granted=\"$arg\"; fi\n\
+           previous=\"$arg\"\n\
+         done\n\
+         if [ \"$n\" = 1 ] && [ \"$granted\" = \"$dir\" ] && [ -f \"$granted/frame.md\" ]; then\n\
+           /bin/cat \"$here/judge.jsonl\"\n\
+         else /bin/cat \"$here/denied.jsonl\"; fi\n",
+    );
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 0, "{out} {:?}", f.judge_entries());
+    let v = &f.verdicts()[0].detail.verdict;
+    assert_eq!((v.verdict, v.reason), (Word::NoFindings, None), "{v:?}");
+    let outcome = &f.judge_entries()[1].1;
+    let granted = PathBuf::from(outcome["grantedDirectory"].as_str().unwrap());
+    assert!(granted.join("frame.md").is_file(), "{outcome}");
+    assert_eq!(
+        granted.parent().and_then(Path::file_name),
+        Some(std::ffi::OsStr::new("judges")),
+        "{outcome}"
+    );
+    assert!(
+        granted
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("spec-conformance.1."),
+        "{outcome}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(f.workspace().join("launches.txt")).unwrap(),
+        "launched\n",
+        "the builder's launch carried no additional directory"
+    );
+}
+
+/// Spec 103 I-2, spec 082 section 3.4: a judge session the provider still
+/// denies a read is `no-verdict`, `judge-refused`, whatever its message
+/// says; the outcome names the directory the launch granted all the same.
+#[test]
+fn judge_grant_denied_read_is_still_judge_refused() {
+    let f = Fixture::accepted(None, &[]);
+    let block = json!({"verdict": "no-findings", "findings": []});
+    f.judge_replays(&denied_stream(&answer(&block)));
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 1, "{out}");
+    let v = &f.verdicts()[0].detail.verdict;
+    assert_eq!(
+        (v.verdict, v.reason),
+        (Word::NoVerdict, Some(Reason::JudgeRefused)),
+        "{v:?}"
+    );
+    let outcome = &f.judge_entries()[1].1;
+    assert!(outcome["grantedDirectory"].is_string(), "{outcome}");
 }

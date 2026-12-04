@@ -17,6 +17,8 @@
 //!   hooks, with no permission mode ([`settings_document`]).
 //! - It is not the builder: nothing resumes a session, and the per-run
 //!   provider configuration directory is created empty by the admission.
+//! - It reads its inputs: the launch adds its own session directory, and no
+//!   other, by the provider's additional-directory argument (spec 103).
 //!
 //! The inputs are written into the session's exchange directory before the
 //! admission, inside the attempt's exchange directory, which the session reads
@@ -143,6 +145,9 @@ pub struct Ended {
     /// Why the launch failed or the session was stopped, where it was: a
     /// failure to launch, or `tool-set-exceeded` with the offending names.
     pub failure: Option<String>,
+    /// The directory the launch granted the session read access to: its own
+    /// session directory, and nothing else (spec 103 section 3.1).
+    pub granted_directory: Option<PathBuf>,
 }
 
 /// The session's init facts and its last message, read as they pass.
@@ -265,8 +270,12 @@ pub fn launch(judge: Judge<'_>) -> Result<Ended, NotLaunched> {
         .iter()
         .map(|r| (*r).to_string())
         .collect();
+    // Spec 103 section 3.1: the inputs are outside the working directory,
+    // and a session with no permission mode is denied a read there unless
+    // the launch adds the directory. Exactly its own, as the prompt names it.
     let mut invocation = Invocation::new(&judge.program.display().to_string(), &floor, None)
-        .restricted_to_reading(judge.classes);
+        .restricted_to_reading(judge.classes)
+        .with_additional_directory(&directory);
     if let Some(hooks) = judge.hooks.clone() {
         invocation = invocation.with_hooks(hooks);
     }
@@ -289,6 +298,7 @@ pub fn launch(judge: Judge<'_>) -> Result<Ended, NotLaunched> {
         session: reading.session,
         model: reading.model,
         final_message: reading.message,
+        granted_directory: Some(directory.clone()),
         ..Ended::default()
     };
     match supervised {
