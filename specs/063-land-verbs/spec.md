@@ -598,6 +598,20 @@ reported `.statecraft/derived/**` as reviewed in this repository although
 the review skips it. A setup block the validator refuses fails the read
 (exit 4), naming the refusal.
 
+**2026-12-03: `land status` reads the default exclusion as the recorded
+revision renders it.** `generatedReviewed` names the generated prefixes the
+rendered review does not exclude, and an unset `review.exclude` is the
+profile's default. Spec 088 made that default, from setup profile revision
+34, the derived directory the target's `spec-spine.toml` declares; status
+kept the one path earlier revisions rendered, so for a target at revision 34
+that declares another directory it reported the review's own exclusion as
+reviewed and left the directory it does review unreported. Status now asks
+the setup module for the parameters of the recorded revision, reading
+`spec-spine.toml` from the directory as the plan does. A file that is absent
+gives spec-spine's own default; one that is there and cannot be read ends
+status `failed`, exit 4, naming it. A project recorded at an earlier
+revision reads as before.
+
 ## Verification
 
 Each line is one command. The acceptance grew with each increment of

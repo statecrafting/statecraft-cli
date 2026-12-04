@@ -1228,6 +1228,27 @@ fn uncovered_derived(
     (!covered).then(|| dir.to_string())
 }
 
+/// A recorded selection's parameters as its revision renders them: the
+/// default of `review.exclude` is the one that revision gives the target
+/// (spec 088 section 3.4), then [`parameters`]. For a reader of a project
+/// that is already set up, which has the recorded revision and block and not
+/// a plan.
+///
+/// # Errors
+///
+/// Everything [`parameters`] refuses. Also, from revision 34, a block that
+/// leaves `review.exclude` unset while `spec-spine.toml` declares a derived
+/// directory that is not a valid `review.exclude` entry.
+pub fn effective_parameters(
+    root: &Path,
+    revision: u32,
+    spec_spine_toml: Option<&str>,
+    block: &BTreeMap<String, serde_json::Value>,
+) -> Result<Parameters, String> {
+    let default_exclude = default_exclusion(revision, spec_spine_toml, block)?;
+    parameters(root, block, &default_exclude)
+}
+
 /// Validate a project's `setup` parameters, filling defaults. An unknown key,
 /// a value of the wrong type or out of bounds, or `jobs.<name>.enabled` for a
 /// job the profile does not mark optional, refuses the plan.

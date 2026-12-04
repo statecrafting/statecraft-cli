@@ -9,7 +9,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use statecraft_home::{
-    project, review_status,
+    review_status,
     setup::{self, Host, HostError},
 };
 use std::{
@@ -691,10 +691,23 @@ pub fn run(directory: &Path, args: &[String], now: SystemTime) -> Answer {
     }
     // The prefixes the rendered review actually excludes: the setup
     // validator's effective value, so an unset `review.exclude` is the
-    // profile default (the derived directory), not an empty list.
+    // profile default, not an empty list. From revision 34 that default is
+    // the derived directory the target's `spec-spine.toml` declares (spec
+    // 088 section 3.4), so it is read as the plan reads it.
     let excludes = match manifest.project.setup.as_ref() {
         Some(s) if used.generated.is_some() => {
-            match setup::parameters(directory, &s.parameters, project::DERIVED) {
+            // Absent is an answer (spec-spine's own default applies); a file
+            // that is there and cannot be read is not, and guessing its
+            // content would report the wrong prefixes.
+            let toml = match std::fs::read_to_string(directory.join("spec-spine.toml")) {
+                Ok(text) => Some(text),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => {
+                    return answer.end("failed", 4, Some(format!("spec-spine.toml: {e}")));
+                }
+            };
+            match setup::effective_parameters(directory, s.revision, toml.as_deref(), &s.parameters)
+            {
                 Ok(p) => p.exclude,
                 Err(e) => {
                     return answer.end("failed", 4, Some(format!("setup parameters: {e}")));
