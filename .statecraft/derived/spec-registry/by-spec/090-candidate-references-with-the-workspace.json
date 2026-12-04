@@ -1,0 +1,85 @@
+{
+  "record": {
+    "amends": [
+      "084-the-run-commits-the-candidate"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "084-the-run-commits-the-candidate"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
+    "id": "090-candidate-references-with-the-workspace",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-references-go-with-the-workspace",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Releasing a run's workspace deletes every reference under refs/statecraft/candidates/<run-id>/ and refs/statecraft/building/<run-id>/ through the trusted Git, after the worktree is removed, and deletes no reference of any other run, one whose id has this run's id as a prefix included."
+      },
+      {
+        "anchor": "3-2-a-deletion-that-fails",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A reference is deleted only if it still names the commit it named when the release listed it; a reference that cannot be deleted fails the release, naming every such reference, after every deletion was tried."
+      },
+      {
+        "anchor": "3-1-the-references-go-with-the-workspace",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "While a run's workspace exists no component moves, replaces or deletes one of its candidate references."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/workspace.rs",
+          "crates/statecraft-run/tests/candidate_build.rs"
+        ],
+        "kind": "verification",
+        "text": "With two runs whose ids share a prefix, releasing one workspace removes that run's candidate and building references and leaves the other's; before the release a build of attempt 1 for the same run id ends not-built naming the reference, and after it the build ends committed; a reference whose deletion is blocked fails the release naming it, and the other references of the run are gone."
+      }
+    ],
+    "sectionDigests": {
+      "090-a-run-s-candidate-references-are-deleted-when-its-workspace-is-released": "9e24ec299a32c987a0f19de08631bf590478e82f700a2bdacc8ef47af56e232a",
+      "1-purpose": "622f2b0d4ac27d09f0952e996dfb64128b0225ecdb802c3a0b7c56527a932737",
+      "2-territory": "b44be395b4abfdb55dcb87c22e4f98da51eb44c9853a7aee8658fc40d6db3084",
+      "3-1-the-references-go-with-the-workspace": "a2d02cd57459ec33318b8fc6a5ef875149c536054deb796ea5d9dd0a2866da63",
+      "3-2-a-deletion-that-fails": "5712f8ce5bfcb9575e1dbe2c7fb920cc20b70fa0fc13859bd14c6f291c089285",
+      "3-3-what-this-does-not-repair": "4a8c68ca89c1c0c25c79eef1acb08e6b0161cd51162fc7aa864d3cbc14f3ed44",
+      "3-behavior": "18fe02c018d9b34b17f8e36394adbb5a3108dd7f603f31db51054c496c34251c",
+      "4-out-of-scope": "0fbd2db42753f5ab02590ce788298d6e282e6545fc1366bb0d739f4cf1aeeeb6",
+      "5-resolved-decisions": "a63b929990e395a37d9210c2fd4c73f3c46f0242a84949667c22936a152e30a6",
+      "verification": "ee36c66971e440703f8e88d0e9d5c78cf14e8dee9b520e7ee1d60c1b72c02b2c"
+    },
+    "sectionHeadings": [
+      "090: A run's candidate references are deleted when its workspace is released",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The references go with the workspace",
+      "3.2 A deletion that fails",
+      "3.3 What this does not repair",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/090-candidate-references-with-the-workspace/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 084. A candidate reference is created once and, by spec 084 section 3.4, never moved or deleted; section 4 there leaves pruning to a later change, and section 5 records what that costs: a run's attempt numbers live in the product home and its references in the target's Git directory, so after a reset home each build finds its reference already holding another commit and ends `not-built`. This spec keeps create-once and gives the references the life of the run's workspace: releasing the workspace deletes that run's candidate and building references, and nothing else ever deletes one.\n",
+    "title": "A run's candidate references are deleted when its workspace is released, and at no other time"
+  },
+  "shardHash": "480198e67c625e910c480f6ae4822d808e78760bfa630c39121b4d730af0ee36",
+  "specVersion": "1.11.0"
+}
