@@ -1,0 +1,100 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "013-supervised-wire-witness",
+      "051-host-held-provider-credentials",
+      "080-work-order-and-questions"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "013-supervised-wire-witness",
+      "051-host-held-provider-credentials",
+      "080-work-order-and-questions"
+    ],
+    "id": "095-gateway-usage-and-spend-limits",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-the-gateway-reads",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "For an attempt delivered through the gateway, the attempt's outcome records, per model, the requests seen and the input, output, cache-creation and cache-read tokens the provider's responses reported, attested by the supervisor, and states how many requests were incomplete or unreadable."
+      },
+      {
+        "anchor": "3-2-a-stream-that-is-cut",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The gateway writes no request or response body to any file or record and holds at most one bounded event or body prefix of a response in memory at a time; a usage field it did not see is absent, never zero."
+      },
+      {
+        "anchor": "3-3-the-price-catalog",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Cost is derived from recorded tokens and the price catalog the binary was built with, named by version and digest; a model the catalog does not name is unpriced, and no cost is ever recorded as authoritative over tokens."
+      },
+      {
+        "anchor": "3-4-the-limits",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A work order may carry a token limit and a cost limit; when either is spent the gateway forwards no further request, the supervisor stops the attempt with its descendants, and the outcome is interrupted under a guard naming the limit."
+      },
+      {
+        "anchor": "3-5-where-there-is-no-gateway",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A run that sets a token or cost limit is refused at dispatch when its attempt would not be delivered through the gateway, and a cost limit with unpriced usage stops the attempt interrupted rather than continuing without a ceiling."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/provider_token/gateway.rs",
+          "crates/statecraft-run/src/work_order.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a recording stand-in provider, streamed and unstreamed responses fold into per-model totals; a cut stream records what it carried and marks the request incomplete; a spent token or cost limit refuses the next forward and ends the attempt interrupted; a witnessed or route-less run with a limit is refused at dispatch."
+      }
+    ],
+    "sectionDigests": {
+      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "44ff248b2bd089d90739ab0c50d628f7477fec1d4ef17bfccec18cafe6c6120c",
+      "1-purpose": "2db830cbd6240552eafde8d505c2b9542d3b8965826bf2a63b3aa7ed0e89e152",
+      "2-territory": "b49feb63b6b1b3132b19936854575fecfe241a3985e7206ba779213ee0437e7a",
+      "3-1-what-the-gateway-reads": "6f97b8ed0908f7aa41f44ced407d50f645c1d7898eae33be88ef0cc6d42a010b",
+      "3-2-a-stream-that-is-cut": "6976cbfe526c6392f13c2dbd56932caa5418851d3e23f885b88339471ed490e4",
+      "3-3-the-price-catalog": "5082e5339db1a19c468163b7ce20da146e5e1e375aab89257a8d8087d33cb259",
+      "3-4-the-limits": "fc96d409b4e78fdc91c56a7039c3233f3854ad7d2cb87f5cee406341c626896c",
+      "3-5-where-there-is-no-gateway": "80e202c2d82866b4f7b4871638f8f06454b98c6455ac9503019fc9e74a493263",
+      "3-6-the-amended-specs": "195f374fda775284dc3ee68ee11d183411b25b59ae49893a6bb230687e5e142b",
+      "3-behavior": "3339d030a8ae1c121ba9c35bc9a2d5ba2b45da8791deb3f21f348cc492c55f90",
+      "4-out-of-scope": "c1f88691310cda89f4332d43b92047b5f3c348557319cd7c10f10a22ae192ce1",
+      "5-resolved-decisions": "372143494c8e83a96d7162bc9e0c95cc661dbdff7ad969edcf840be12c37f1b4",
+      "verification": "b732747c413359338cfdb7cee209ed926dc71dc923134c8b6217582349b56f84"
+    },
+    "sectionHeadings": [
+      "095: The gateway accounts tokens and cost; a work order may limit them",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What the gateway reads",
+      "3.2 A stream that is cut",
+      "3.3 The price catalog",
+      "3.4 The limits",
+      "3.5 Where there is no gateway",
+      "3.6 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/095-gateway-usage-and-spend-limits/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every provider response an unwitnessed authenticated attempt receives and reads nothing in it, and spec 080's budget is wall-clock seconds only. The one cost this product records is the provider's own `total_cost_usd` claim on the child's event stream, which is child-attested. This spec has the gateway read the usage fields of each provider response as it relays it, keeping no body, and fold them per model into the attempt's outcome as the supervisor's own observation. A pinned, versioned price catalog compiled into the binary derives a cost from those tokens; a model the catalog does not name is `unpriced`, never guessed. The work order gains an optional token limit and an optional cost limit, and a spent limit ends the attempt `interrupted` exactly as a spent time budget does.\n",
+    "title": "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
+  },
+  "shardHash": "1b1ffc8a74da70447f0faeadcc4d8c6ce0ae64cf17b1da8347c27b647b18b63e",
+  "specVersion": "1.11.0"
+}
