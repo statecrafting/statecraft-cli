@@ -1171,6 +1171,14 @@ fn declared_derived_dir(text: &str) -> Option<&str> {
     None
 }
 
+/// The derived directory a `spec-spine.toml` declares, read as
+/// [`target_derived_dir`] reads it: spec 085 section 3.4 bounds the
+/// completion commit by the base's.
+#[must_use]
+pub fn derived_dir_of(spec_spine_toml: Option<&str>) -> &str {
+    target_derived_dir(spec_spine_toml)
+}
+
 /// The derived directory the target declares: its `spec-spine.toml`'s, and
 /// spec-spine's own default when that names none.
 fn target_derived_dir(spec_spine_toml: Option<&str>) -> &str {

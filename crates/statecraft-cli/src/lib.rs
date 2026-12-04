@@ -61,6 +61,7 @@ pub mod bind;
 pub mod candidate;
 pub mod capture;
 pub mod commands;
+pub mod completion;
 pub mod context;
 pub mod coverage;
 pub mod decision;

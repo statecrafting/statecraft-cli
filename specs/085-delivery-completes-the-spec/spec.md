@@ -2,7 +2,7 @@
 id: "085-delivery-completes-the-spec"
 title: "Delivery completes the spec: a candidate never changes a spec's lifecycle, and `land open` marks the spec complete only under a policy the owner committed"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends spec 082. In this corpus the change that implements a spec also
@@ -34,6 +34,9 @@ extends:
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
   # The one sentence of section 3.6.
   - { spec: "056-review-guide", unit: { kind: file, path: "REVIEW.md" }, nature: additive }
+  # The review policy reader admits `completion` beside `checks`, `decision`
+  # and `rework` (section 3.8), and acts on none of it.
+  - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -424,10 +427,45 @@ the corpus.
 value read at the base. A repository that never sets it sees no change in
 any verb.
 
+**2026-12-04: only `land open` reads the value.** The review policy reader
+admits `completion` beside its other members and does not judge it, so
+`run`, `accept` and `review` behave as before whatever it holds. `land open`
+refuses a word it does not read with the existing `malformed-policy`, naming
+the member, before its first effect.
+
+**2026-12-04: the delivered commit's message has no completion line.** It is
+written before section 3.4 can know the answer. The pull request's body and
+the record carry it.
+
+**2026-12-04: the base is asked through an export.** Condition 2 runs
+`registry list --json` over an export of the base, which spec 004 section
+3.18 rule 4 lets the unconfined product do. A producer that gives no answer
+leaves the condition unmet, as `spec-not-pending`.
+
+**2026-12-04: what condition 3 reads.** An acceptance that reads `accepted`
+already ran at least one command and every command of the plan (spec 005's
+receipt). What it cannot show is a skipped block, so the plan is read again
+at the base, as acceptance read it; a plan that cannot be read is
+`suite-incomplete`.
+
+**2026-12-04: the tree is read as a candidate is.** Before and after the
+refresh, the scratch tree is read as spec 081 reads a workspace: every path
+of the delivered commit, and any other path only where the base's committed
+ignore rules do not ignore it. A file the producer writes and the base
+ignores, such as a build record, is not committed, and a gitlink is not
+read. The scratch tree lies in the attempt's exchange directory. A
+completion commit that cannot be written or signed is `refresh-failed`.
+
+**2026-12-04: where `head` and `completion` are recorded.** Both are facts
+of the commit effect's `done` record, which is where a resumed delivery
+reads them; the push and pull-request records repeat `head`. `loop run`
+reads the push record's `head`, and its `commit` for a delivery recorded
+before this spec.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command, and each names a test the implementing change
+added.
 
 ```verify:cli
 cargo test -p statecraft-environment --locked --test review_completion

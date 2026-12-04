@@ -2,6 +2,8 @@
 mod action;
 pub mod arm;
 pub mod cancel;
+/// `land open`'s completion commit and its bound (spec 085).
+pub mod completion;
 /// `land open` and `land record` effects (spec 082).
 pub mod deliver;
 pub mod push;

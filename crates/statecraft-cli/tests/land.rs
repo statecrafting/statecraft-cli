@@ -1828,8 +1828,15 @@ esac
 /// A run of the review fixture whose base is on `origin`'s `main`, accepted
 /// and decided `land` by an operator over two findings.
 fn landed() -> review_fixture::Fixture {
+    landed_with(json!({"landing": {"default_branch": "main"}}), |_| {})
+}
+
+/// [`landed`], with the base's whole project block given and `prepare` run
+/// over the target before the base is pushed and the run starts.
+fn landed_with(project: Value, prepare: impl Fn(&std::path::Path)) -> review_fixture::Fixture {
     use review_fixture::*;
-    let f = Fixture::with_project(Some(json!({"landing": {"default_branch": "main"}})));
+    let f = Fixture::with_project(Some(project));
+    prepare(f.target.path());
     let origin = f.bin.path().join("origin.git");
     git(f.bin.path(), &["init", "--quiet", "--bare", "origin.git"]);
     git(
@@ -1940,10 +1947,16 @@ fn open_delivers_one_commit_of_the_accepted_tree_and_opens_one_pull_request() {
             "Statecraft-Review",
             "Statecraft-Findings",
             "Statecraft-Decision",
+            "Statecraft-Completion",
         ],
         "{body}"
     );
     assert!(body.contains("Statecraft-Run: 107-x attempt 1\n"), "{body}");
+    // Spec 085 section 3.5: no completion member at the base.
+    assert!(
+        body.ends_with("Statecraft-Completion: owner not-configured\n"),
+        "{body}"
+    );
     assert!(body.contains("Statecraft-Findings: 0 blocking, 2 waived, 0 not blocking"));
     assert!(body.contains("Statecraft-Review: spec-conformance 0/1 no-findings none"));
     assert!(body.contains("Statecraft-Decision: land by operator "));
@@ -2156,4 +2169,370 @@ fn record_reads_how_the_pull_request_ended_and_appends_it_once() {
         "{closed}"
     );
     assert_eq!(g.show().1["next"], "closed");
+}
+
+// Spec 085: `land open` completes the run's spec in a commit of its own,
+// under the policy the base commits. The producer stub answers `registry
+// list` from the spec file of the tree it runs in, and `compile` and `index`
+// write two files under the derived directory the base declares; a file
+// beside the stub makes either step fail or write outside it.
+const COMPLETION_PRODUCER: &str = r#"case "$*" in
+  'registry list --json')
+    impl="$(/usr/bin/sed -n 's/^implementation: *//p' specs/107-x/spec.md 2>/dev/null | /usr/bin/head -n 1)"
+    printf '{"items":[{"id":"107-x","status":"approved","implementation":"%s","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}' "${impl:-pending}"
+    exit 0 ;;
+  'verify '*' --plan --json')
+    if [ -f "$here/skipped" ]; then
+      printf '{"exitCode":0,"ok":true,"report":{"commands":["true"],"skipped":[{"tag":"verify:browser","count":1}],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2
+      exit 0
+    fi ;;
+  compile)
+    [ -f "$here/compile-fails" ] && exit 1
+    /bin/mkdir -p .statecraft/derived && /bin/cp specs/107-x/spec.md .statecraft/derived/registry.txt
+    [ -f "$here/compile-strays" ] && printf stray > stray.txt
+    exit 0 ;;
+  index) printf indexed > .statecraft/derived/index.txt; exit 0 ;;
+esac
+"#;
+
+const COMPLETION_SPEC: &str = "---\nid: \"107-x\"\nstatus: approved\nimplementation: pending\n---\n\n# 107-x\n\nPending implementation.\n";
+
+/// A landed run whose base holds the spec, a producer configuration naming
+/// `.statecraft/derived`, and `review` as the project's review member.
+fn completing(review: Option<Value>, implementation: &str) -> review_fixture::Fixture {
+    use review_fixture::git;
+    let mut project = json!({"landing": {"default_branch": "main"}});
+    if let Some(review) = review {
+        project["review"] = review;
+    }
+    let spec = COMPLETION_SPEC.replace("implementation: pending", implementation);
+    let f = landed_with(project, |t| {
+        std::fs::create_dir_all(t.join("specs/107-x")).unwrap();
+        std::fs::write(t.join("specs/107-x/spec.md"), &spec).unwrap();
+        std::fs::write(
+            t.join("spec-spine.toml"),
+            "[layout]\nderived_dir = \".statecraft/derived\"\n",
+        )
+        .unwrap();
+        git(t, &["add", "."]);
+        git(t, &["commit", "--quiet", "-m", "the spec"]);
+    });
+    std::fs::write(f.bin.path().join("producer.sh"), COMPLETION_PRODUCER).unwrap();
+    f
+}
+
+fn delivery_body(f: &review_fixture::Fixture) -> String {
+    std::fs::read_to_string(f.bin.path().join("body")).unwrap()
+}
+
+/// The `completion` fact the commit effect recorded, and every commit
+/// effect record's state.
+fn recorded_completion(f: &review_fixture::Fixture) -> (Value, Vec<String>) {
+    use statecraft_run::review::Effect;
+    let fold = statecraft_run::review::fold(&f.chain(), review_fixture::RUN);
+    let commits: Vec<_> = fold
+        .deliveries
+        .iter()
+        .filter(|d| d.detail.effect == Effect::Commit)
+        .collect();
+    let done = commits
+        .iter()
+        .rfind(|d| d.detail.state == "done")
+        .expect("a commit effect is done");
+    (
+        done.detail.facts["completion"].clone(),
+        commits.iter().map(|d| d.detail.state.clone()).collect(),
+    )
+}
+
+/// Delivered without completing: one commit, the flag untouched, the reason
+/// on the body's last line and in the record.
+fn assert_not_completed(f: &review_fixture::Fixture, reason: &str) -> Value {
+    let (code, opened) = land(f, "open");
+    assert_eq!(code, 0, "{opened}");
+    let commit = opened["commit"].as_str().unwrap();
+    assert_eq!(opened["head"], commit, "{opened}");
+    assert_eq!(
+        remote(f, &["rev-parse", "refs/heads/statecraft/107-x/1"]),
+        commit
+    );
+    let base = statecraft_run::review::fold(&f.chain(), review_fixture::RUN)
+        .acceptance(1)
+        .unwrap()
+        .detail
+        .base
+        .clone();
+    assert_eq!(remote(f, &["rev-parse", &format!("{commit}^")]), base);
+    let body = delivery_body(f);
+    assert_eq!(
+        body.lines().last(),
+        Some(format!("Statecraft-Completion: owner {reason}").as_str()),
+        "{body}"
+    );
+    let (completion, _) = recorded_completion(f);
+    assert_eq!(completion["state"], "not-completed", "{completion}");
+    assert_eq!(completion["reason"], reason, "{completion}");
+    assert_eq!(opened["completion"], completion);
+    completion
+}
+
+#[test]
+fn open_completion_owner_or_absent_at_the_base_delivers_one_commit_and_says_owner() {
+    // Absent at the base, and set in the working tree: the base is read.
+    let f = completing(None, "implementation: pending");
+    std::fs::write(
+        f.target.path().join(".statecraft/environment.json"),
+        review_fixture::declared_project(&json!({
+            "landing": {"default_branch": "main"}, "review": {"completion": "delivery"}
+        })),
+    )
+    .unwrap();
+    let completion = assert_not_completed(&f, "not-configured");
+    assert!(
+        completion["detail"].as_str().unwrap().contains("owner"),
+        "{completion}"
+    );
+    assert!(
+        remote(&f, &["show", "statecraft/107-x/1:specs/107-x/spec.md"])
+            .contains("implementation: pending")
+    );
+    // Stated `owner`: the same.
+    let g = completing(
+        Some(json!({"completion": "owner"})),
+        "implementation: pending",
+    );
+    assert_not_completed(&g, "not-configured");
+}
+
+#[test]
+fn open_completion_under_delivery_adds_one_commit_of_the_line_and_the_shards() {
+    let review = json!({"completion": "delivery"});
+    let f = completing(Some(review.clone()), "implementation: pending");
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    let delivered = opened["commit"].as_str().unwrap();
+    let head = opened["head"].as_str().unwrap();
+    assert_ne!(delivered, head);
+
+    // The delivered commit is spec 082's, and the completion commit is its
+    // child; the one push carried both.
+    let fold = statecraft_run::review::fold(&f.chain(), review_fixture::RUN);
+    let accepted = &fold.acceptance(1).unwrap().detail;
+    assert_eq!(
+        remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]),
+        head
+    );
+    assert_eq!(
+        remote(&f, &["rev-list", "--parents", "-1", head]),
+        format!("{head} {delivered}")
+    );
+    assert_eq!(
+        remote(&f, &["rev-parse", &format!("{delivered}^{{tree}}")]),
+        accepted.tree.clone().unwrap()
+    );
+    assert_eq!(
+        remote(&f, &["rev-parse", &format!("{delivered}^")]),
+        accepted.base
+    );
+    assert_eq!(calls(&f).matches("git push").count(), 1);
+
+    // It changes the implementation line and the derived directory only.
+    assert_eq!(
+        remote(&f, &["diff", "--name-only", delivered, head]),
+        ".statecraft/derived/index.txt\n.statecraft/derived/registry.txt\nspecs/107-x/spec.md"
+    );
+    let diff = remote(
+        &f,
+        &["diff", "-U0", delivered, head, "--", "specs/107-x/spec.md"],
+    );
+    let changed: Vec<&str> = diff
+        .lines()
+        .filter(|l| {
+            (l.starts_with('-') || l.starts_with('+'))
+                && !l.starts_with("--- ")
+                && !l.starts_with("+++ ")
+        })
+        .collect();
+    assert_eq!(
+        changed,
+        ["-implementation: pending", "+implementation: complete"]
+    );
+    assert_eq!(
+        remote(
+            &f,
+            &["show", &format!("{head}:.statecraft/derived/registry.txt")]
+        ),
+        COMPLETION_SPEC
+            .replace("implementation: pending", "implementation: complete")
+            .trim_end()
+    );
+    assert_eq!(
+        remote(&f, &["log", "-1", "--format=%B", head]),
+        "statecraft: 107-x implementation complete"
+    );
+    assert_eq!(
+        remote(&f, &["log", "-1", "--format=%an <%ae>", head]),
+        "fixture <fixture@example.com>"
+    );
+
+    // The record and the pull request say so.
+    let digest =
+        statecraft_environment::digest::digest_bytes(&serde_json::to_vec(&review).unwrap());
+    let (completion, states) = recorded_completion(&f);
+    assert_eq!(states, ["intent", "done"]);
+    assert_eq!(
+        completion,
+        json!({
+            "state": "completed", "commit": head, "policyDigest": digest,
+            "paths": [".statecraft/derived/index.txt", ".statecraft/derived/registry.txt",
+                      "specs/107-x/spec.md"]
+        })
+    );
+    let fold = statecraft_run::review::fold(&f.chain(), review_fixture::RUN);
+    let push = fold
+        .deliveries
+        .iter()
+        .rfind(|d| d.detail.effect == statecraft_run::review::Effect::Push)
+        .unwrap();
+    assert_eq!(push.detail.facts["head"], head);
+    let body = delivery_body(&f);
+    let labels: Vec<&str> = body.lines().map(|l| l.split(':').next().unwrap()).collect();
+    assert_eq!(
+        &labels[labels.len() - 2..],
+        ["Statecraft-Decision", "Statecraft-Completion"]
+    );
+    assert!(
+        body.ends_with(&format!(
+            "Statecraft-Completion: delivery {digest} commit {head}\n"
+        )),
+        "{body}"
+    );
+    // The delivered commit's message is written before completion is
+    // decided, and carries no such line.
+    assert!(
+        !remote(&f, &["log", "-1", "--format=%B", delivered]).contains("Statecraft-Completion")
+    );
+
+    // Run again: already delivered, no further commit or push.
+    let (code, again) = land(&f, "open");
+    assert_eq!(
+        (code, again["outcome"].as_str()),
+        (0, Some("already-delivered"))
+    );
+    assert_eq!(calls(&f).matches("git push").count(), 1);
+}
+
+#[test]
+fn open_completion_refuses_a_policy_word_it_does_not_read_and_pushes_nothing() {
+    let f = completing(
+        Some(json!({"completion": "always"})),
+        "implementation: pending",
+    );
+    let before = f.records();
+    let (code, refused) = land(&f, "open");
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("malformed-policy")),
+        "{refused}"
+    );
+    assert!(
+        refused["detail"]
+            .as_str()
+            .unwrap()
+            .contains("project.review.completion"),
+        "{refused}"
+    );
+    assert_eq!(f.records(), before);
+    assert!(!calls(&f).contains("git push"), "{}", calls(&f));
+    assert!(remote(&f, &["branch", "--list", "statecraft/*"]).is_empty());
+}
+
+#[test]
+fn open_completion_a_spec_already_complete_or_a_skipped_block_delivers_without_completing() {
+    let delivery = || Some(json!({"completion": "delivery"}));
+    let f = completing(delivery(), "implementation: complete");
+    let completion = assert_not_completed(&f, "spec-not-pending");
+    assert!(
+        completion["detail"].as_str().unwrap().contains("complete"),
+        "{completion}"
+    );
+
+    let g = completing(delivery(), "implementation: pending");
+    std::fs::write(g.bin.path().join("skipped"), "").unwrap();
+    let completion = assert_not_completed(&g, "suite-incomplete");
+    assert!(
+        completion["detail"]
+            .as_str()
+            .unwrap()
+            .contains("verify:browser"),
+        "{completion}"
+    );
+}
+
+#[test]
+fn open_completion_a_failed_or_straying_refresh_delivers_without_completing() {
+    let delivery = || Some(json!({"completion": "delivery"}));
+    let f = completing(delivery(), "implementation: pending");
+    std::fs::write(f.bin.path().join("compile-fails"), "").unwrap();
+    let completion = assert_not_completed(&f, "refresh-failed");
+    assert!(
+        completion["detail"].as_str().unwrap().contains("compile"),
+        "{completion}"
+    );
+
+    let g = completing(delivery(), "implementation: pending");
+    std::fs::write(g.bin.path().join("compile-strays"), "").unwrap();
+    let completion = assert_not_completed(&g, "out-of-bounds");
+    assert!(
+        completion["detail"].as_str().unwrap().contains("stray.txt"),
+        "{completion}"
+    );
+    // The scratch tree is discarded.
+    let mut left = Vec::new();
+    let mut pending = vec![g.home.path().to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("completion-")
+            {
+                left.push(entry.path());
+            } else if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                pending.push(entry.path());
+            }
+        }
+    }
+    assert!(left.is_empty(), "{left:?}");
+}
+
+#[test]
+fn open_completion_resumed_after_a_failed_push_pushes_the_same_two_commits_once_decided() {
+    let f = completing(
+        Some(json!({"completion": "delivery"})),
+        "implementation: pending",
+    );
+    std::fs::write(f.bin.path().join("push-failure"), "").unwrap();
+    let root = f.root();
+    let failed = f.cli(&["land", "open", &root, review_fixture::RUN, "--json"]);
+    assert_eq!(failed.status.code(), Some(4), "{failed:?}");
+    let (first, _) = recorded_completion(&f);
+    assert_eq!(first["state"], "completed", "{first}");
+
+    // Were completion decided again, this refresh would fail.
+    std::fs::remove_file(f.bin.path().join("push-failure")).unwrap();
+    std::fs::write(f.bin.path().join("compile-fails"), "").unwrap();
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    let (again, states) = recorded_completion(&f);
+    assert_eq!(states, ["intent", "done"], "one commit effect");
+    assert_eq!(again, first);
+    assert_eq!(opened["head"], first["commit"]);
+    assert_eq!(
+        remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]),
+        first["commit"].as_str().unwrap()
+    );
+    assert!(
+        delivery_body(&f).ends_with(&format!("commit {}\n", first["commit"].as_str().unwrap()))
+    );
 }

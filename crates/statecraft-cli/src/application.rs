@@ -863,7 +863,7 @@ pub fn run_rework(
         .and_then(|r| r.attempts.first().map(|a| a.base_commit.clone()))
         .unwrap_or_else(|| l.attempt.base_commit.clone());
     let reworked = Reworked {
-        prompt: rework.prompt(&crate::candidate::prompt(spec_id)),
+        prompt: rework.prompt(&crate::attempt::run_prompt(spec_id)),
         base,
         detail: rework.detail(),
     };

@@ -472,10 +472,11 @@ impl World for CliWorld<'_, '_> {
         let pull_request = fact(Effect::PullRequest, "number")
             .and_then(|n| n.as_u64())
             .ok_or_else(|| format!("run {run} records no delivered pull request"))?;
-        // Spec 085 section 3.5 names a completion commit as the head when
-        // delivery made one; this build's delivery makes none, so the head is
-        // the delivered commit.
-        let head = fact(Effect::Push, "commit")
+        // Spec 085 section 3.5: the head the delivery record names, the
+        // completion commit when delivery made one. A delivery recorded
+        // before that member names its one commit.
+        let head = fact(Effect::Push, "head")
+            .or_else(|| fact(Effect::Push, "commit"))
             .and_then(|c| c.as_str().map(str::to_string))
             .ok_or_else(|| format!("run {run} records no pushed commit"))?;
         Ok(Delivered { pull_request, head })
