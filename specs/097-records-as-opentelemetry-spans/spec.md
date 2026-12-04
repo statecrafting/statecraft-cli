@@ -24,17 +24,6 @@ amends:
   - "006-command-surface"
   - "080-work-order-and-questions"
   - "083-loop-driver"
-extends:
-  # The telemetry member of home.json.
-  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
-  # traceContext beside the work order, and sessionMetadata in it.
-  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # TRACEPARENT and TRACESTATE in the constructed child environment.
-  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
-  # --session-metadata on run and loop run, and the export after a verb.
-  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
-  # The loop's trace context handed to the run it starts.
-  - { spec: "083-loop-driver", unit: { kind: directory, path: "crates/statecraft-loop/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -110,6 +99,10 @@ checked against the chain, and nothing a backend says can change the chain.
 - `crates/statecraft-cli/` (spec 006): the flag, and the export after a verb.
 - `crates/statecraft-loop/` (spec 083): the loop's context handed to the run
   it starts.
+
+The implementation pull request declares the `extends` edges for these
+units: a draft that carries them would make the gate refuse every change to
+those crates until ratification.
 
 ## 3. Behavior
 
