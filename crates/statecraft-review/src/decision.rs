@@ -5,7 +5,7 @@
 //! names who made it, every verdict it considered and what becomes of each
 //! finding, and it merges nothing.
 
-use crate::policy::{Evaluation, Policy, Standing, Unmet, slots};
+use crate::policy::{Condition, Evaluation, Policy, Standing, Unmet, slots};
 use crate::verdict::{Finding, Word};
 use serde::{Deserialize, Serialize};
 
@@ -47,16 +47,6 @@ pub enum Disposition {
     Waived,
     /// Below the policy's `blocking`: it holds nothing and is counted.
     NotBlocking,
-}
-
-/// A required check that ended other than in success: its name and its
-/// conclusion, and nothing else (spec 087 section 3.2).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FailedCheck {
-    /// The check's name.
-    pub name: String,
-    /// Its conclusion, from spec 063's closed list.
-    pub conclusion: String,
 }
 
 /// A finding with the verdict that reported it and what becomes of it.
@@ -109,6 +99,147 @@ pub struct Decision {
     /// The policy's values with the layer of each, for a policy's decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<Policy>,
+    /// A hold on a failed delivery (spec 087 section 3.3): the outer result
+    /// it was recorded on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<Outer>,
+}
+
+/// The check name a hosted review's finding carries (spec 087 section 3.2).
+pub const HOSTED_REVIEW: &str = "hosted-review";
+
+/// A required check that ended other than in success: its name and its
+/// conclusion, and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailedCheck {
+    /// The check's name.
+    pub name: String,
+    /// Its conclusion, from spec 063's closed list.
+    pub conclusion: String,
+}
+
+/// The outer result a hold after delivery answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outer {
+    /// The `delivery-result` record's identity.
+    pub result: String,
+    /// The required checks it names as failed; they carry nothing.
+    #[serde(default)]
+    pub failed_checks: Vec<FailedCheck>,
+}
+
+/// What a hold on a failed delivery is formed from: the result's identity,
+/// its findings and its failed checks.
+#[derive(Debug, Clone, Copy)]
+pub struct Failed<'a> {
+    /// The `delivery-result` record's identity.
+    pub result: &'a str,
+    /// The hosted review's findings.
+    pub findings: &'a [Finding],
+    /// The failed required checks.
+    pub failed_checks: &'a [FailedCheck],
+}
+
+impl Failed<'_> {
+    fn disposed(&self, disposition: impl Fn(&Finding) -> Disposition) -> Vec<Disposed> {
+        self.findings
+            .iter()
+            .map(|finding| Disposed {
+                check: HOSTED_REVIEW.to_string(),
+                verdict: self.result.to_string(),
+                finding: finding.clone(),
+                disposition: disposition(finding),
+            })
+            .collect()
+    }
+
+    fn outer(&self) -> Option<Outer> {
+        Some(Outer {
+            result: self.result.to_string(),
+            failed_checks: self.failed_checks.to_vec(),
+        })
+    }
+}
+
+/// The policy's hold on a failed delivery (spec 087 section 3.3): each of
+/// the result's findings at or above `blocking` is carried, one below it is
+/// `not-blocking`, and the condition is `delivery-failed`.
+#[must_use]
+pub fn delivery_hold(policy: &Policy, binding: Binding, failed: &Failed<'_>) -> Decision {
+    let findings = failed.disposed(|f| {
+        if f.severity >= policy.blocking.value {
+            Disposition::Carried
+        } else {
+            Disposition::NotBlocking
+        }
+    });
+    Decision {
+        value: Value::Hold,
+        by: Decider::Policy {
+            digest: policy.digest.clone(),
+            layer: policy.redelivery.layer.clone(),
+        },
+        reason: format!(
+            "the outer gate failed the delivered head ({})",
+            failed.result
+        ),
+        candidate: binding.candidate,
+        acceptance: binding.acceptance,
+        considered: Vec::new(),
+        findings,
+        unmet: vec![Unmet {
+            condition: Condition::DeliveryFailed,
+            check: None,
+        }],
+        not_returned: Vec::new(),
+        policy: Some(policy.clone()),
+        delivery: failed.outer(),
+    }
+}
+
+/// An operator's hold on a failed delivery. `selected` names the result's
+/// findings a rework carries; all of them when it is empty. The rest are
+/// `waived`.
+///
+/// # Errors
+///
+/// A selected id the result has no finding for, named.
+pub fn operator_delivery_hold(
+    name: &str,
+    reason: &str,
+    binding: Binding,
+    failed: &Failed<'_>,
+    selected: &[String],
+) -> Result<Decision, String> {
+    if let Some(unknown) = selected
+        .iter()
+        .find(|id| !failed.findings.iter().any(|f| &f.id == *id))
+    {
+        return Err(unknown.clone());
+    }
+    let findings = failed.disposed(|f| {
+        if selected.is_empty() || selected.contains(&f.id) {
+            Disposition::Carried
+        } else {
+            Disposition::Waived
+        }
+    });
+    Ok(Decision {
+        value: Value::Hold,
+        by: Decider::Operator {
+            name: name.to_string(),
+        },
+        reason: reason.to_string(),
+        candidate: binding.candidate,
+        acceptance: binding.acceptance,
+        considered: Vec::new(),
+        findings,
+        unmet: Vec::new(),
+        not_returned: Vec::new(),
+        policy: None,
+        delivery: failed.outer(),
+    })
 }
 
 impl Decision {
@@ -200,6 +331,7 @@ pub fn operator_land(
         unmet: Vec::new(),
         not_returned,
         policy: None,
+        delivery: None,
     }
 }
 
@@ -243,6 +375,7 @@ pub fn operator_hold(
         unmet: Vec::new(),
         not_returned: Vec::new(),
         policy: None,
+        delivery: None,
     })
 }
 
@@ -280,5 +413,6 @@ pub fn by_policy(
         unmet: evaluation.unmet,
         not_returned: Vec::new(),
         policy: Some(policy.clone()),
+        delivery: None,
     }
 }

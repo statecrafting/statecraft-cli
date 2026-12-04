@@ -2524,11 +2524,24 @@ fn open_completion_resumed_after_a_failed_push_pushes_the_same_two_commits_once_
     );
 }
 
-// Spec 087 sections 3.1 and 3.2: the `redelivery` member, and the outer
-// result `land record` appends for an open pull request. The scripted `gh`
-// answers the outer gate for the delivered head (`support/delivery_gh.rs`).
+// Spec 087: the outer result `land record` appends for an open pull
+// request, the hold on a failed delivery, and the redelivery of the reworked
+// attempt to the same pull request. The scripted `gh` answers the outer gate
+// for the delivered head (`support/delivery_gh.rs`).
 
-/// A landed run under `review` at the base, delivered as pull request 7.
+/// A decision policy whose `blocking` is `medium`, holding a failed
+/// delivery when `redelivery` is `policy`.
+fn deciding(redelivery: bool) -> Value {
+    let mut review = json!({"decision": {"mode": "policy", "requires": ["spec-conformance"],
+                                         "blocking": "medium"}});
+    if redelivery {
+        review["redelivery"] = json!({"mode": "policy"});
+    }
+    review
+}
+
+/// A landed run under `review` at the base, delivered as pull request 7. A
+/// later attempt of the builder leaves one more mark than the one before.
 fn delivered(review: Value) -> review_fixture::Fixture {
     let f = landed_with(
         json!({"landing": {"default_branch": "main"}, "review": review}),
@@ -2536,6 +2549,11 @@ fn delivered(review: Value) -> review_fixture::Fixture {
     );
     let (code, opened) = land(&f, "open");
     assert_eq!(code, 0, "{opened}");
+    std::fs::write(
+        f.bin.path().join("session.sh"),
+        "printf x >> rework-marks.txt\n",
+    )
+    .unwrap();
     f
 }
 
@@ -2547,6 +2565,40 @@ fn hosted() -> Value {
         {"path": "source.txt", "line": null, "severity": "low", "category": "other",
          "summary": "wording"}
     ])
+}
+
+/// The open pull request's hosted review returns findings; `land record`
+/// appends the failed result.
+fn fail(f: &review_fixture::Fixture, armed: bool) -> Value {
+    let bin = f.bin.path();
+    delivery_gh::open(bin, armed);
+    delivery_gh::review_ended(bin);
+    delivery_gh::review(bin, "findings", hosted());
+    let (code, recorded) = land(f, "record");
+    assert_eq!(code, 1, "{recorded}");
+    assert_eq!(recorded["outerResult"], "failed", "{recorded}");
+    recorded
+}
+
+/// `run --rework`, then accept the new attempt and let the policy land it.
+fn rework(f: &review_fixture::Fixture) -> (i32, Value) {
+    let root = f.root();
+    let _ = std::fs::remove_file(f.bin.path().join("suite"));
+    let (code, answer) = f.json(&[
+        "run",
+        &root,
+        review_fixture::RUN,
+        "--rework",
+        review_fixture::RUN,
+    ]);
+    if code != 0 {
+        return (code, answer);
+    }
+    assert_eq!(f.accept("true").0, 0);
+    f.verdict("spec-conformance", review_fixture::no_findings());
+    let (code, decided) = f.verb(&["review", "decide"], &[]);
+    assert_eq!(code, 0, "{decided}");
+    (code, answer)
 }
 
 fn delivery_results(
@@ -2634,17 +2686,41 @@ fn record_outer_result_is_appended_once_for_the_delivered_head_and_never_for_a_m
     assert_eq!((code, again["outerResult"].as_str()), (1, Some("failed")));
     assert_eq!(f.records(), after);
 
-    // Spec 082 still decides a delivered candidate no more: the result is
-    // folded into the account, and `next` stays `land`.
+    // No `redelivery` member: a person holds it, and the policy does not.
     let (_, shown) = f.show();
-    assert_eq!(shown["next"], "land", "{shown}");
+    assert_eq!(shown["next"], "operator", "{shown}");
+    assert_eq!(shown["nextReason"], "delivery-failed");
     assert_eq!(shown["delivery"]["result"]["id"], "delivery-result-000001");
-    assert_eq!(shown["delivery"]["result"]["result"], "failed");
+    let (code, refused) = f.verb(&["review", "decide"], &[]);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("operator-required")),
+        "{refused}"
+    );
+    assert_eq!(f.records(), after);
+    // A named operator may, selecting among the result's findings.
+    let id = r.findings[0].id.clone();
+    let (code, held) = f.verb(&["review", "hold"], &["bart", "fix", "--finding", &id]);
+    assert_eq!(code, 0, "{held}");
+    let dispositions: Vec<_> = held["decision"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["disposition"].as_str().unwrap())
+        .collect();
+    assert_eq!(dispositions, ["carried", "waived"]);
+    assert_eq!(f.show().1["next"], "rework");
+    // Answered once: no second hold, and still no land.
+    let (code, refused) = f.verb(&["review", "hold"], &["bart", "again"]);
+    assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
+    let (code, refused) = f.verb(&["review", "land"], &["bart", "ship"]);
+    assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
 }
 
 #[test]
-fn record_outer_unreviewed_when_no_review_ran_and_failed_on_a_failed_check_alone() {
-    let f = delivered(review_fixture::policy());
+fn record_outer_unreviewed_is_a_persons_and_a_failed_check_alone_holds_with_nothing_carried() {
+    // No review ran and no check failed: unreviewed, no hold.
+    let f = delivered(deciding(true));
     delivery_gh::open(f.bin.path(), false);
     let (code, recorded) = land(&f, "record");
     assert_eq!(
@@ -2653,8 +2729,22 @@ fn record_outer_unreviewed_when_no_review_ran_and_failed_on_a_failed_check_alone
         "{recorded}"
     );
     assert_eq!(delivery_results(&f)[0].detail.review, "absent");
+    let (_, shown) = f.show();
+    assert_eq!(
+        (shown["next"].as_str(), shown["nextReason"].as_str()),
+        (Some("operator"), Some("delivery-unreviewed"))
+    );
+    let before = f.records();
+    let (code, refused) = f.verb(&["review", "decide"], &[]);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("delivered")),
+        "{refused}"
+    );
+    assert_eq!(f.records(), before);
 
-    let g = delivered(review_fixture::policy());
+    // The review passed and a required check failed: held, nothing carried.
+    let g = delivered(deciding(true));
     delivery_gh::open(g.bin.path(), false);
     delivery_gh::review(g.bin.path(), "no-findings", json!([]));
     delivery_gh::checks(g.bin.path(), &[("ci-gate", "TIMED_OUT")]);
@@ -2664,9 +2754,29 @@ fn record_outer_unreviewed_when_no_review_ran_and_failed_on_a_failed_check_alone
         (1, Some("failed")),
         "{recorded}"
     );
-    let r = &delivery_results(&g)[0].detail;
-    assert_eq!((r.review.as_str(), r.findings.len()), ("no-findings", 0));
-    assert_eq!(r.failed_checks[0].conclusion, "TIMED_OUT");
+    assert_eq!(g.show().1["next"], "decide");
+    let (code, held) = g.verb(&["review", "decide"], &[]);
+    assert_eq!(code, 1, "{held}");
+    let d = &held["decision"];
+    assert_eq!(d["value"], "hold");
+    assert_eq!(d["unmet"][0]["condition"], "delivery-failed");
+    assert_eq!(d["delivery"]["result"], "delivery-result-000001");
+    assert_eq!(
+        d["delivery"]["failedChecks"][0],
+        json!({"name": "ci-gate", "conclusion": "TIMED_OUT"})
+    );
+    assert_eq!(d["findings"], json!([]));
+    let (_, shown) = g.show();
+    assert_eq!(
+        (shown["next"].as_str(), shown["nextReason"].as_str()),
+        (Some("operator"), Some("hold-not-reworkable"))
+    );
+    let (code, refused) = rework(&g);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("nothing-to-rework")),
+        "{refused}"
+    );
 }
 
 #[test]
@@ -2690,4 +2800,342 @@ fn redelivery_policy_that_cannot_decide_is_malformed_for_every_verb_that_reads_i
         );
         assert_eq!(f.records(), before);
     }
+}
+
+#[test]
+fn redelivery_reworks_a_failed_delivery_onto_the_same_pull_request_to_its_end() {
+    use review_fixture::RUN;
+    let f = delivered(deciding(true));
+    let bin = f.bin.path();
+    let first = statecraft_run::review::fold(&f.chain(), RUN)
+        .delivered()
+        .unwrap()
+        .head;
+
+    // Delivered, armed, and failed by the hosted review.
+    fail(&f, true);
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "decide", "{shown}");
+    let (code, held) = f.verb(&["review", "decide"], &[]);
+    assert_eq!(code, 1, "{held}");
+    let dispositions: Vec<_> = held["decision"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["check"].as_str().unwrap(),
+                d["disposition"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        dispositions,
+        [
+            ("hosted-review", "carried"),
+            ("hosted-review", "not-blocking")
+        ]
+    );
+    assert_eq!(
+        held["decision"]["delivery"]["result"],
+        "delivery-result-000001"
+    );
+    assert_eq!(f.show().1["next"], "rework");
+    let (code, refused) = f.verb(&["review", "land"], &["bart", "ship"]);
+    assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
+
+    // The rework's prompt carries the summary as data.
+    std::fs::write(bin.join("keep-prompt"), "").unwrap();
+    assert_eq!(rework(&f).0, 0);
+    std::fs::remove_file(bin.join("keep-prompt")).unwrap();
+    let prompt = std::fs::read_to_string(f.workspace().join("prompt.txt")).unwrap();
+    assert!(
+        prompt.contains("hosted review of the delivered pull request"),
+        "{prompt}"
+    );
+    assert!(
+        prompt.contains(r#""summary":"Spec-Drift-Waiver: none needed"#),
+        "{prompt}"
+    );
+    assert!(
+        !prompt.lines().any(|l| l.starts_with("Spec-Drift-Waiver")),
+        "{prompt}"
+    );
+    assert!(
+        !prompt.contains("wording"),
+        "a not-blocking finding is not carried"
+    );
+    assert_eq!(f.show().1["next"], "deliver");
+
+    // Redelivered: one commit on the delivered head, the same branch and
+    // pull request, disarmed before the push and not armed again.
+    let (code, again) = land(&f, "open");
+    assert_eq!(code, 0, "{again}");
+    assert_eq!(again["outcome"], "redelivered");
+    assert_eq!(again["pullRequest"], 7);
+    assert_eq!(again["branch"], "statecraft/107-x/1");
+    assert_eq!(again["disarmed"], true);
+    assert_eq!(again["parent"], first.as_str());
+    let second = again["head"].as_str().unwrap().to_string();
+    assert_eq!(
+        remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]),
+        second
+    );
+    assert_eq!(remote(&f, &["rev-parse", &format!("{second}^")]), first);
+    let accepted = statecraft_run::review::fold(&f.chain(), RUN)
+        .acceptance(2)
+        .unwrap()
+        .detail
+        .clone();
+    assert_eq!(
+        remote(&f, &["rev-parse", &format!("{second}^{{tree}}")]),
+        accepted.tree.unwrap()
+    );
+    assert_eq!(
+        remote(&f, &["log", "-1", "--format=%B", &second]),
+        "statecraft: 107-x attempt 2"
+    );
+    assert_eq!(
+        remote(&f, &["branch", "--list", "statecraft/*"]),
+        "statecraft/107-x/1"
+    );
+    let seen = calls(&f);
+    assert_eq!(seen.matches("-X POST").count(), 1, "{seen}");
+    let disarm = seen
+        .find("pr merge 7 --repo o/r --disable-auto")
+        .expect("disarmed");
+    assert!(disarm < seen.rfind("git push").unwrap(), "{seen}");
+    assert_eq!(seen.matches("pr merge").count(), 1, "{seen}");
+    assert!(!seen.contains("--force"), "{seen}");
+    assert!(
+        std::fs::read_to_string(bin.join("pr-7.json"))
+            .unwrap()
+            .contains(r#""auto_merge":null"#)
+    );
+    let body = delivery_body(&f);
+    let lines: Vec<&str> = body.lines().collect();
+    assert_eq!(lines[0], "Statecraft-Run: 107-x attempt 2");
+    assert_eq!(
+        lines[1],
+        "Statecraft-Redelivery: 1 after delivery-result-000001"
+    );
+    assert!(
+        !body.contains("Spec-Drift-Waiver") && !body.contains("wording"),
+        "{body}"
+    );
+    // Run again: already delivered, nothing pushed.
+    let pushes = seen.matches("git push").count();
+    let (code, again) = land(&f, "open");
+    assert_eq!(
+        (code, again["outcome"].as_str()),
+        (0, Some("already-delivered")),
+        "{again}"
+    );
+    assert_eq!(calls(&f).matches("git push").count(), pushes);
+    assert_eq!(f.show().1["next"], "land");
+
+    // The new head gets its own review; it fails again, and the third
+    // attempt is the bound's last.
+    fail(&f, false);
+    assert_eq!(delivery_results(&f)[1].detail.head, second);
+    assert_eq!(f.verb(&["review", "decide"], &[]).0, 1);
+    assert_eq!(rework(&f).0, 0);
+    let (code, third) = land(&f, "open");
+    assert_eq!(code, 0, "{third}");
+    assert_eq!(
+        (third["parent"].as_str(), third["disarmed"].as_bool()),
+        (Some(second.as_str()), Some(false))
+    );
+    assert!(delivery_body(&f).contains("Statecraft-Redelivery: 2 after delivery-result-000002\n"));
+    fail(&f, false);
+    assert_eq!(f.verb(&["review", "decide"], &[]).0, 1);
+    let (_, shown) = f.show();
+    assert_eq!(
+        (shown["next"].as_str(), shown["nextReason"].as_str()),
+        (Some("operator"), Some("rework-bound"))
+    );
+    let (code, refused) = rework(&f);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("rework-bound")),
+        "{refused}"
+    );
+    assert_eq!(f.attempt(), 3);
+    assert_eq!(
+        f.show().1["nextReason"],
+        "rework-bound",
+        "the run stays held"
+    );
+
+    // Recorded to its end: one pull request, merged.
+    delivery_gh::pull_request(bin, &delivery_gh::merged());
+    let (code, merged) = land(&f, "record");
+    assert_eq!(
+        (code, merged["outcome"].as_str()),
+        (0, Some("merged")),
+        "{merged}"
+    );
+    assert_eq!(calls(&f).matches("-X POST").count(), 1);
+    assert_eq!(calls(&f).matches("-X PATCH").count(), 2);
+}
+
+#[test]
+fn redelivery_refuses_a_moved_branch_a_closed_pull_request_and_no_hold_after_delivery() {
+    use review_fixture::{RUN, git};
+    let f = delivered(deciding(true));
+    let bin = f.bin.path();
+    fail(&f, false);
+    assert_eq!(f.verb(&["review", "decide"], &[]).0, 1);
+    assert_eq!(rework(&f).0, 0);
+    let refuses = |reason: &str| {
+        let before = f.records();
+        let pushes = calls(&f).matches("git push").count();
+        let (code, refused) = land(&f, "open");
+        assert_eq!(
+            (code, refused["reason"].as_str()),
+            (2, Some(reason)),
+            "{refused}"
+        );
+        assert_eq!(f.records(), before);
+        assert_eq!(calls(&f).matches("git push").count(), pushes);
+        refused
+    };
+    // Somebody pushed to the delivered branch.
+    let origin = bin.join("origin.git");
+    let tip = remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]);
+    let tree = remote(&f, &["rev-parse", &format!("{tip}^{{tree}}")]);
+    let theirs = remote(&f, &["commit-tree", &tree, "-p", &tip, "-m", "theirs"]);
+    git(
+        &origin,
+        &["update-ref", "refs/heads/statecraft/107-x/1", &theirs],
+    );
+    let refused = refuses("branch-moved");
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(
+        detail.contains(&theirs) && detail.contains(&tip),
+        "{detail}"
+    );
+    git(
+        &origin,
+        &["update-ref", "refs/heads/statecraft/107-x/1", &tip],
+    );
+    // The pull request was closed.
+    delivery_gh::pull_request(bin, &json!({"state": "closed", "merged": false}));
+    refuses("pull-request-closed");
+
+    // The owner approved the exception while the rework ran: merged.
+    let g = delivered_and_reworked();
+    delivery_gh::pull_request(g.bin.path(), &delivery_gh::merged());
+    let (code, merged) = land(&g, "record");
+    assert_eq!(
+        (code, merged["outcome"].as_str()),
+        (0, Some("merged")),
+        "{merged}"
+    );
+    let (code, refused) = land(&g, "open");
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("pull-request-closed")),
+        "{refused}"
+    );
+
+    // An attempt after the delivered one that no hold on a failed outer
+    // result preceded.
+    let h = delivered(deciding(true));
+    delivery_gh::open(h.bin.path(), false);
+    let _ = std::fs::remove_file(h.bin.path().join("suite"));
+    let (code, ran) = h.json(&["run", &h.root(), RUN]);
+    assert_eq!(code, 0, "{ran}");
+    assert_eq!(h.attempt(), 2);
+    assert_eq!(h.accept("true").0, 0);
+    h.verdict("spec-conformance", review_fixture::no_findings());
+    assert_eq!(h.verb(&["review", "decide"], &[]).0, 0);
+    let before = h.records();
+    let (code, refused) = land(&h, "open");
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("not-held-after-delivery")),
+        "{refused}"
+    );
+    assert_eq!(h.records(), before);
+    assert_eq!(calls(&h).matches("git push").count(), 1);
+}
+
+fn delivered_and_reworked() -> review_fixture::Fixture {
+    let f = delivered(deciding(true));
+    fail(&f, false);
+    assert_eq!(f.verb(&["review", "decide"], &[]).0, 1);
+    assert_eq!(rework(&f).0, 0);
+    f
+}
+
+#[test]
+fn redelivery_under_completion_policy_delivery_completes_after_the_redelivery_commit() {
+    use review_fixture::RUN;
+    let mut review = deciding(true);
+    review["completion"] = json!("delivery");
+    let f = completing(Some(review), "implementation: pending");
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    let first = opened["head"].as_str().unwrap().to_string();
+    assert_ne!(
+        opened["commit"], opened["head"],
+        "the first delivery completed"
+    );
+    std::fs::write(
+        f.bin.path().join("session.sh"),
+        "printf x >> rework-marks.txt\n",
+    )
+    .unwrap();
+    fail(&f, false);
+    assert_eq!(f.verb(&["review", "decide"], &[]).0, 1);
+    assert_eq!(rework(&f).0, 0);
+
+    let (code, again) = land(&f, "open");
+    assert_eq!(code, 0, "{again}");
+    let commit = again["commit"].as_str().unwrap();
+    let head = again["head"].as_str().unwrap();
+    assert_eq!(again["completion"]["state"], "completed", "{again}");
+    assert_eq!(again["completion"]["commit"], head);
+    // The redelivery commit holds the reworked tree, whose spec is still
+    // pending, on the delivered head; the completion commit follows it.
+    assert_eq!(remote(&f, &["rev-parse", &format!("{commit}^")]), first);
+    assert_eq!(remote(&f, &["rev-parse", &format!("{head}^")]), commit);
+    let accepted = statecraft_run::review::fold(&f.chain(), RUN)
+        .acceptance(2)
+        .unwrap()
+        .detail
+        .clone();
+    assert_eq!(
+        remote(&f, &["rev-parse", &format!("{commit}^{{tree}}")]),
+        accepted.tree.clone().unwrap()
+    );
+    assert!(
+        remote(&f, &["show", &format!("{commit}:specs/107-x/spec.md")])
+            .contains("implementation: pending")
+    );
+    assert!(
+        remote(&f, &["show", &format!("{head}:specs/107-x/spec.md")])
+            .contains("implementation: complete")
+    );
+    assert_eq!(
+        remote(&f, &["diff", "--name-only", commit, head]),
+        ".statecraft/derived/index.txt\n.statecraft/derived/registry.txt\nspecs/107-x/spec.md"
+    );
+    // Against the base, the two commits show what a first delivery of this
+    // candidate would: its change, and the completion's.
+    let changed = remote(&f, &["diff", "--name-only", &accepted.base, head]);
+    assert_eq!(
+        changed,
+        ".statecraft/derived/index.txt\n.statecraft/derived/registry.txt\nrework-marks.txt\nsession-work.txt\nspecs/107-x/spec.md"
+    );
+    assert_eq!(
+        remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]),
+        head
+    );
+    assert!(
+        delivery_body(&f).ends_with(&format!("commit {head}\n")),
+        "{}",
+        delivery_body(&f)
+    );
 }

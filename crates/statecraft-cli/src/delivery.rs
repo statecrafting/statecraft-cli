@@ -270,6 +270,58 @@ fn opened(outcome: &str, facts: &BTreeMap<String, Value>, summary: &str) -> Resp
     Answer::new(value, Exit::Ok, summary.to_string())
 }
 
+/// Effect 1 of a delivery or a redelivery: one commit of `tree` on
+/// `parent`, and, under the completion policy, the completion commit after
+/// it (spec 085). Completion is decided once, before the effect, and
+/// recorded with it; a resumed delivery reads the answer and decides nothing
+/// again. Answers the commit, the head and the completion.
+fn commit_effect(
+    ctx: &Context<'_>,
+    l: &mut Loaded,
+    candidate: &str,
+    tree: &str,
+    parent: &str,
+    message: &str,
+    signed: bool,
+) -> Result<(String, String, Option<review::Completion>), Response> {
+    if let Some(facts) = done(l, Effect::Commit) {
+        let commit = text(facts, "commit");
+        let head = facts
+            .get("head")
+            .and_then(Value::as_str)
+            .map_or_else(|| commit.clone(), str::to_owned);
+        let completion = facts
+            .get("completion")
+            .and_then(|v| serde_json::from_value::<review::Completion>(v.clone()).ok());
+        return Ok((commit, head, completion));
+    }
+    let decision = crate::completion::decide(l)?;
+    note(ctx, l, Effect::Commit, "intent", candidate, json!({}))?;
+    match make_commit(&l.root, candidate, tree, parent, message, signed) {
+        Ok(made) => {
+            let completion = crate::completion::complete(ctx, l, decision, &made, signed);
+            let head = completion.commit.clone().unwrap_or_else(|| made.clone());
+            let facts = json!({
+                "commit": made, "tree": tree, "parent": parent, "signed": signed,
+                "head": head, "completion": completion,
+            });
+            note(ctx, l, Effect::Commit, "done", candidate, facts)?;
+            Ok((made, head, Some(completion)))
+        }
+        Err((why, answer)) => {
+            note(
+                ctx,
+                l,
+                Effect::Commit,
+                "failed",
+                candidate,
+                json!({ "failure": why }),
+            )?;
+            Err(answer)
+        }
+    }
+}
+
 /// `land open <path> <run-id>`: deliver a landed candidate as one pull
 /// request (section 3.9). Exit 0 opened or `already-delivered`, 2 a refusal,
 /// 4 a failed effect, which running the verb again resumes.
@@ -342,6 +394,11 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
             "the remote `origin` does not name a GitHub repository",
         )
     })?;
+    // Spec 087 section 3.5: an earlier attempt delivered to the run's pull
+    // request, so this one is a redelivery to it.
+    if let Some(prior) = l.fold.delivered().filter(|d| d.attempt != n) {
+        return redeliver(ctx, l, &prior, &acceptance, &decided, signed);
+    }
     let candidate = acceptance.detail.candidate.clone().unwrap_or_default();
     let tree = acceptance.detail.tree.clone().unwrap_or_default();
     let branch = format!("statecraft/{}/{n}", l.run_id);
@@ -349,50 +406,10 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
 
     // 1. The commit. Its tree is the one spec 084's build wrote from the
     // workspace read as data and acceptance recorded; nothing is read from
-    // the attempt's own object directory. Spec 085: completion is decided
-    // once, before this first effect, and recorded with it; a resumed
-    // delivery reads the answer and decides nothing again.
-    let (commit, head, completion) = match done(l, Effect::Commit) {
-        Some(facts) => {
-            let commit = text(facts, "commit");
-            let head = facts
-                .get("head")
-                .and_then(Value::as_str)
-                .map_or_else(|| commit.clone(), str::to_owned);
-            let completion = facts
-                .get("completion")
-                .and_then(|v| serde_json::from_value::<review::Completion>(v.clone()).ok());
-            (commit, head, completion)
-        }
-        None => {
-            let decision = crate::completion::decide(l)?;
-            let message = format!("{title}\n\n{}", body(l, &acceptance, &decided, None));
-            note(ctx, l, Effect::Commit, "intent", &candidate, json!({}))?;
-            match make_commit(&l.root, &candidate, &tree, &base, &message, signed) {
-                Ok(made) => {
-                    let completion = crate::completion::complete(ctx, l, decision, &made, signed);
-                    let head = completion.commit.clone().unwrap_or_else(|| made.clone());
-                    let facts = json!({
-                        "commit": made, "tree": tree, "parent": base, "signed": signed,
-                        "head": head, "completion": completion,
-                    });
-                    note(ctx, l, Effect::Commit, "done", &candidate, facts)?;
-                    (made, head, Some(completion))
-                }
-                Err((why, answer)) => {
-                    note(
-                        ctx,
-                        l,
-                        Effect::Commit,
-                        "failed",
-                        &candidate,
-                        json!({ "failure": why }),
-                    )?;
-                    return Err(answer);
-                }
-            }
-        }
-    };
+    // the attempt's own object directory.
+    let message = format!("{title}\n\n{}", body(l, &acceptance, &decided, None));
+    let (commit, head, completion) =
+        commit_effect(ctx, l, &candidate, &tree, &base, &message, signed)?;
 
     let body = body(l, &acceptance, &decided, completion.as_ref());
 
@@ -489,6 +506,210 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     answer.value["head"] = Value::from(head);
     answer.value["completion"] = serde_json::to_value(&completion).unwrap_or(Value::Null);
     answer.value["title"] = Value::from(title);
+    answer.value["body"] = Value::from(body);
+    Ok(answer)
+}
+
+/// A redelivery (spec 087 section 3.5): the latest attempt, decided `land`
+/// after a hold on the failed outer result of the delivered attempt, as one
+/// commit on the delivered head, pushed without force to the run's branch,
+/// with the pull request disarmed first and its body regenerated. Each row
+/// of section 3.5's table is checked in order, after spec 082's checks.
+fn redeliver(
+    ctx: &Context<'_>,
+    l: &mut Loaded,
+    prior: &review::Delivered,
+    acceptance: &Recorded<review::Acceptance>,
+    decided: &Recorded<statecraft_review::decision::Decision>,
+    signed: bool,
+) -> Result<Response, Response> {
+    let n = l.attempt.number;
+    let number = prior
+        .facts
+        .get("number")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    let repository = text(&prior.facts, "repository");
+    let branch = text(&prior.facts, "branch");
+    // 1. The pull request is open.
+    let closed = |why: String| refused("pull-request-closed", why);
+    if let Some(end) = l
+        .fold
+        .deliveries
+        .iter()
+        .rfind(|d| d.attempt == prior.attempt && d.detail.effect == Effect::End)
+    {
+        return Err(closed(format!(
+            "pull request {number} is recorded {}",
+            end.detail.state
+        )));
+    }
+    let armed = match deliver::read(&repository, number) {
+        Ok(Standing::Open { armed, .. }) => armed,
+        Ok(Standing::Merged(_)) => return Err(closed(format!("pull request {number} merged"))),
+        Ok(Standing::Closed) => return Err(closed(format!("pull request {number} was closed"))),
+        Err(e) => return Err(failed(&e.reason())),
+    };
+    // 2. A hold on a failed outer result stands between the two deliveries.
+    let answered = l
+        .fold
+        .held_on(prior.attempt)
+        .filter(|_| {
+            l.fold
+                .outer_result(prior.attempt)
+                .is_some_and(|r| r.detail.result == "failed")
+        })
+        .and_then(|d| d.detail.delivery.as_ref())
+        .map(|o| o.result.clone())
+        .ok_or_else(|| {
+            refused(
+                "not-held-after-delivery",
+                format!(
+                    "attempt {} was delivered and no hold on a failed outer result of it is in \
+                     force before attempt {n}",
+                    prior.attempt
+                ),
+            )
+        })?;
+    // 3. The branch head is the delivered head, or, resumed, this
+    // redelivery's own.
+    let own = done(l, Effect::Commit).map(|facts| text(facts, "head"));
+    match deliver::remote_head(&l.root, &branch) {
+        Err(e) => return Err(failed(&e)),
+        Ok(found) if found.as_deref() == Some(&prior.head) || found.is_some() && found == own => {}
+        Ok(found) => {
+            return Err(refused(
+                "branch-moved",
+                format!(
+                    "origin's {branch} is at {}, and the delivered head is {}",
+                    found.as_deref().unwrap_or("nothing"),
+                    prior.head
+                ),
+            ));
+        }
+    }
+    // 4. The attempt bound counts every delivery.
+    let bound = decision::committed(&l.root, &l.attempt.base_commit)
+        .map_err(|e| refused("malformed-policy", e))?
+        .policy
+        .max_attempts
+        .value;
+    let earlier = l.fold.delivered_attempts().len();
+    if earlier >= usize::from(bound) {
+        return Err(refused(
+            "rework-bound",
+            format!("the run has {earlier} deliveries and the bound is {bound}"),
+        ));
+    }
+
+    let candidate = acceptance.detail.candidate.clone().unwrap_or_default();
+    let tree = acceptance.detail.tree.clone().unwrap_or_default();
+    let message = format!("statecraft: {} attempt {n}\n", l.run_id);
+    let (commit, head, completion) =
+        commit_effect(ctx, l, &candidate, &tree, &prior.head, &message, signed)?;
+
+    // 2. Disarm: an arming made for the failed head must not carry over.
+    let mut disarmed = false;
+    if armed {
+        let facts = json!({ "number": number, "repository": repository });
+        note(ctx, l, Effect::Disarm, "intent", &candidate, facts.clone())?;
+        if let Err(e) = deliver::disarm(&repository, number) {
+            let mut failure = facts;
+            failure["failure"] = Value::from(e.clone());
+            note(ctx, l, Effect::Disarm, "failed", &candidate, failure)?;
+            return Err(failed(&e));
+        }
+        note(ctx, l, Effect::Disarm, "done", &candidate, facts)?;
+        disarmed = true;
+    }
+
+    // 3. The push: a fast-forward of the delivered branch, or refused.
+    if done(l, Effect::Push).is_none() {
+        let facts = json!({ "branch": branch, "commit": commit, "head": head,
+                            "parent": prior.head, "repository": repository, "remote": "origin" });
+        note(ctx, l, Effect::Push, "intent", &candidate, facts.clone())?;
+        let pushed = match deliver::remote_head(&l.root, &branch) {
+            Ok(Some(found)) if found == head => Ok(()),
+            Ok(_) => deliver::push(&l.root, &head, &branch),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = pushed {
+            let mut failure = facts;
+            failure["failure"] = Value::from(e.clone());
+            note(ctx, l, Effect::Push, "failed", &candidate, failure)?;
+            return Err(failed(&e));
+        }
+        note(ctx, l, Effect::Push, "done", &candidate, facts)?;
+    }
+
+    // 4. The body, regenerated for this attempt, with the redelivery line
+    // after `Statecraft-Run`.
+    let generated = body(l, acceptance, decided, completion.as_ref());
+    let mut lines: Vec<&str> = generated.lines().collect();
+    let line = format!("Statecraft-Redelivery: {earlier} after {answered}");
+    lines.insert(1.min(lines.len()), &line);
+    let body = lines.join("\n") + "\n";
+    note(
+        ctx,
+        l,
+        Effect::PullRequest,
+        "intent",
+        &candidate,
+        json!({ "branch": branch, "number": number }),
+    )?;
+    if let Err(e) = deliver::edit_body(&repository, number, &body) {
+        note(
+            ctx,
+            l,
+            Effect::PullRequest,
+            "failed",
+            &candidate,
+            json!({ "branch": branch, "number": number, "failure": e }),
+        )?;
+        return Err(failed(&e));
+    }
+    let facts = json!({
+        "number": number,
+        "url": prior.facts.get("url"),
+        "branch": branch,
+        "base": prior.facts.get("base"),
+        "repository": repository,
+        "commit": commit,
+        "parent": prior.head,
+        "head": head,
+        "redelivery": earlier,
+        "answers": answered,
+    });
+    note(
+        ctx,
+        l,
+        Effect::PullRequest,
+        "done",
+        &candidate,
+        facts.clone(),
+    )?;
+    let facts: BTreeMap<String, Value> = match facts {
+        Value::Object(map) => map.into_iter().collect(),
+        _ => BTreeMap::new(),
+    };
+    let summary = format!(
+        "redelivered attempt {n} to pull request {number} on {branch} at {head} \
+         (parent {}){}\n",
+        prior.head,
+        if disarmed {
+            ", auto-merge disabled first"
+        } else {
+            ""
+        }
+    );
+    let mut answer = opened("redelivered", &facts, &summary);
+    answer.value["commit"] = Value::from(commit);
+    answer.value["parent"] = Value::from(prior.head.clone());
+    answer.value["head"] = Value::from(head);
+    answer.value["completion"] = serde_json::to_value(&completion).unwrap_or(Value::Null);
+    answer.value["disarmed"] = Value::from(disarmed);
+    answer.value["redelivery"] = Value::from(earlier);
+    answer.value["answers"] = Value::from(answered);
     answer.value["body"] = Value::from(body);
     Ok(answer)
 }

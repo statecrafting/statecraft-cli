@@ -1,5 +1,6 @@
 //! The Git and GitHub effects of `land open` and the read of `land record`
-//! (spec 082 sections 3.9 and 3.10), and spec 087's read of the outer gate.
+//! (spec 082 sections 3.9 and 3.10), and spec 087's read of the outer gate
+//! and the two writes a redelivery adds: disarming and the body.
 //!
 //! Each runs in the operator's own process with the operator's own `git` and
 //! `gh`, outside every confinement, and stores no credential. What is decided
@@ -352,6 +353,41 @@ pub fn outer_gate(
         failed,
         exception_waiting,
     })
+}
+
+/// Disable auto-merge on pull request `number` (spec 087 section 3.5), as
+/// `land push` does.
+///
+/// # Errors
+///
+/// `gh` failed.
+pub fn disarm(repo: &str, number: u64) -> Result<(), String> {
+    crate::action::Remote::new()
+        .merge(repo, number, &["--disable-auto"])
+        .map_err(|e| e.reason())
+}
+
+/// Replace the body of pull request `number`; its title is not sent.
+///
+/// # Errors
+///
+/// `gh` failed.
+pub fn edit_body(repo: &str, number: u64, body: &str) -> Result<(), String> {
+    let output = Command::new(GhHost::default().program)
+        .args([
+            "api",
+            "-X",
+            "PATCH",
+            &format!("repos/{repo}/pulls/{number}"),
+        ])
+        .args(["-f", &format!("body={body}")])
+        .output()
+        .map_err(|_| "could not execute gh".to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(classify_gh_failure(&String::from_utf8_lossy(&output.stderr)).reason())
+    }
 }
 
 /// A failed check as `land arm` reads it is `<name>: <conclusion>`. The

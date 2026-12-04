@@ -22,7 +22,7 @@ use statecraft_review::decision::{self as verdicts, Decision};
 use statecraft_review::policy::{self, Facts, Mode, Policy};
 use statecraft_run::record::Chain;
 use statecraft_run::review::{
-    self, ACCEPTANCE_SUBJECT, Acceptance, Asked, DECISION_SUBJECT, Fold, Recorded,
+    self, ACCEPTANCE_SUBJECT, Acceptance, Asked, DECISION_SUBJECT, DeliveryResult, Fold, Recorded,
 };
 use std::path::{Path, PathBuf};
 
@@ -239,6 +239,8 @@ impl Loaded {
     }
 
     fn delivered(&self) -> Result<(), Response> {
+        // Spec 087: what is refused here is a decision on a delivered
+        // candidate that no failed outer result admits.
         if self.fold.delivery(self.attempt.number) == account::Delivery::None {
             Ok(())
         } else {
@@ -246,6 +248,24 @@ impl Loaded {
                 "delivered",
                 "delivery has begun for this candidate; a pull request is withdrawn where it lives",
             ))
+        }
+    }
+
+    /// Spec 087 section 3.3: once delivery has begun, the one state a hold
+    /// is admitted in is a `failed` outer result for the delivered head that
+    /// no decision has answered. `None` before delivery.
+    ///
+    /// # Errors
+    ///
+    /// `delivered`, in every other state after delivery.
+    fn after_delivery(&self) -> Result<Option<Recorded<DeliveryResult>>, Response> {
+        let n = self.attempt.number;
+        if self.fold.delivery(n) == account::Delivery::None {
+            return Ok(None);
+        }
+        match self.fold.unanswered_failure(n) {
+            Some(result) => Ok(Some(result.clone())),
+            None => self.delivered().map(|()| None),
         }
     }
 
@@ -436,6 +456,10 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         // before `land record` says so.
         ended_unrecorded: false,
         authority_change: acceptance.is_some_and(|a| a.detail.authority_change()),
+        outer: l.fold.outer(n),
+        redelivery_decides: committed
+            .as_ref()
+            .is_ok_and(|c| c.policy.redelivery.value == Mode::Policy),
     });
 
     let standings = l.fold.standings(n);
@@ -514,7 +538,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
             "pullRequest": fact(review::Effect::PullRequest, "number"),
             "url": fact(review::Effect::PullRequest, "url"),
             "mergeCommit": fact(review::Effect::End, "mergeCommit"),
-            // Spec 087 section 3.2: the outer result for the delivered head.
+            // Spec 087 section 3.3: the outer result for the delivered head.
             "result": l.fold.outer_result(n),
             "records": l.fold.deliveries.iter().filter(|d| d.attempt == n).collect::<Vec<_>>(),
         },
@@ -596,8 +620,22 @@ pub fn decide(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Re
              `review land` or `review hold` records a named operator's",
         ));
     }
-    if let Err(answer) = l.delivered() {
-        return Ok(answer);
+    match l.after_delivery() {
+        Err(answer) => return Ok(answer),
+        Ok(None) => {}
+        Ok(Some(_)) if committed.policy.redelivery.value == Mode::Operator => {
+            return Ok(refused(
+                "operator-required",
+                "the outer gate failed the delivered head, and the declaration committed at the \
+                 run's base gives no policy the hold (project.review.redelivery); `review hold` \
+                 records a named operator's",
+            ));
+        }
+        Ok(Some(result)) => {
+            let decision =
+                verdicts::delivery_hold(&committed.policy, l.fold.binding(n), &failed_of(&result));
+            return Ok(l.record(ctx, &decision));
+        }
     }
     if let Some(d) = l.fold.decision(n).filter(|d| d.detail.by_operator()) {
         return Ok(refused(
@@ -635,6 +673,15 @@ pub fn decide(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Re
     let decision =
         verdicts::by_policy(&committed.policy, evaluation, l.fold.binding(n), &standings);
     Ok(l.record(ctx, &decision))
+}
+
+/// The hold's view of an outer result (spec 087 section 3.3).
+fn failed_of(result: &Recorded<DeliveryResult>) -> verdicts::Failed<'_> {
+    verdicts::Failed {
+        result: &result.id,
+        findings: &result.detail.findings,
+        failed_checks: &result.detail.failed_checks,
+    }
 }
 
 /// What an operator's decision verb was given.
@@ -721,16 +768,29 @@ pub fn hold(ctx: &Context<'_>, op: &Operands<'_>) -> Result<Response, Usage> {
         Err(answer) => return Ok(answer),
     };
     let n = l.attempt.number;
-    if let Err(answer) = stated(operator, op.reason).and_then(|()| l.delivered()) {
-        return Ok(answer);
-    }
-    let decision = match verdicts::operator_hold(
-        operator,
-        op.reason,
-        l.fold.binding(n),
-        &l.fold.standings(n),
-        op.findings,
-    ) {
+    let failure = match stated(operator, op.reason).and_then(|()| l.after_delivery()) {
+        Ok(failure) => failure,
+        Err(answer) => return Ok(answer),
+    };
+    let held = match &failure {
+        // Spec 087 section 3.3: on a failed delivery, `--finding` selects
+        // among the outer result's findings.
+        Some(result) => verdicts::operator_delivery_hold(
+            operator,
+            op.reason,
+            l.fold.binding(n),
+            &failed_of(result),
+            op.findings,
+        ),
+        None => verdicts::operator_hold(
+            operator,
+            op.reason,
+            l.fold.binding(n),
+            &l.fold.standings(n),
+            op.findings,
+        ),
+    };
+    let decision = match held {
         Ok(decision) => decision,
         Err(unknown) => {
             return Ok(refused(

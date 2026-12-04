@@ -294,6 +294,8 @@ pub enum Condition {
     /// A verdict that counts or holds carries a finding at or above
     /// `blocking`.
     Findings,
+    /// The outer gate failed the delivered head (spec 087 section 3.3).
+    DeliveryFailed,
 }
 
 /// One unmet condition, with the check it is about where it is about one.

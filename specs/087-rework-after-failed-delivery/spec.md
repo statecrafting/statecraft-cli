@@ -2,7 +2,7 @@
 id: "087-rework-after-failed-delivery"
 title: "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends specs 002, 003, 006, 063, 082 and 083. Spec 082 ends a candidate's local
@@ -453,19 +453,36 @@ merges, and the record then says `merged`.
 **2026-12-04: the run's latest delivery is the one read.** `land record`
 reads the pull request the latest `pull-request` record of the run names,
 whichever attempt wrote it, and appends its end and its outer result under
-that attempt, so it still answers while a rework attempt is undelivered. A
-result already recorded for the head is answered without reading the gate
-again.
+that attempt. So it still answers while a rework attempt is undelivered.
+
+**2026-12-04: a hold names the result it answers.** "No decision since the
+result" is read as: the decision in force for the delivered attempt does not
+carry that result's identity in its `delivery` member. No record positions
+are compared. A recorded result is answered by `land record` without reading
+the gate again.
 
 **2026-12-04: a hosted finding is kept only if it reads.** One without a
 workspace-relative path or a summary is dropped by spec 068's rule; the
 result's word is the review's own outcome, so a `findings` review whose
-findings all drop is `failed` with nothing to carry.
+findings all drop is `failed` with nothing to carry, which is a person's.
+
+**2026-12-04: what a redelivery records.** The disarm is its own bracketed
+effect, `disarm`. The body edit is the `pull-request` effect, whose `done`
+record names the same number, the head, `redelivery` (the count of earlier
+delivering attempts, the `<k>` of the body line) and `answers`, the result.
+A pull request `land open` reads as merged or closed is refused and not
+recorded; recording an end is `land record`'s.
+
+**2026-12-04: what the invariance test masks.** Spec 068 derives a
+finding's id from its summary, so the twins differ in that id as in the
+summary. The suite masks the summary, those ids and the block's digest, and
+requires every other byte of the outer result, the hold, the rework's
+admission, its block and the attempt's intent to be equal.
 
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds. The tests use a local bare repository as `origin`
+Each line is one command, and each names a test the implementing change
+added. The tests use a local bare repository as `origin`
 and the scripted `gh` spec 063's tests use; that a real hosted review's
 record reads as section 3.2 expects is shown by one live run.
 

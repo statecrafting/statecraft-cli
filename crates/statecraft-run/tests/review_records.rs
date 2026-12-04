@@ -462,28 +462,70 @@ fn delivery_result_word_is_failed_on_findings_or_a_failed_check_and_unreviewed_o
 }
 
 #[test]
-fn delivery_result_is_folded_for_the_latest_delivery_and_its_head() {
+fn delivery_result_is_folded_for_the_latest_delivery_and_answered_once_by_a_hold() {
     let f = Fixture::new();
-    f.accept("accepted", "c1");
-    assert!(f.fold().outer_result(1).is_none());
+    let accepted = f.accept("accepted", "c1");
+    assert_eq!(f.fold().outer(1), account::Outer::None);
     let first = delivered(&f, 1, "h1");
     // A result for another head, or another delivery, is not this one's.
     result(&f, &first, "h0", "failed");
-    assert!(f.fold().outer_result(1).is_none());
+    assert_eq!(f.fold().outer(1), account::Outer::None);
     let id = result(&f, &first, "h1", "failed");
     assert_eq!(id, "delivery-result-000002");
     let fold = f.fold();
     let recorded = fold.outer_result(1).unwrap();
     assert_eq!(recorded.detail.failed_checks[0].name, "ci-gate");
     assert!(recorded.detail.exception_waiting);
-    assert_eq!(recorded.id, id);
+    assert_eq!(fold.outer(1), account::Outer::Failed { held: None });
+    assert_eq!(fold.unanswered_failure(1).unwrap().id, id);
     assert_eq!(fold.delivered().unwrap().head, "h1");
 
-    // A later delivery by attempt 2 is the run's delivery now; attempt 1's
+    // A hold recorded on it answers it: none is admitted again.
+    let r = &fold.outer_result(1).unwrap().detail;
+    let hold = decision::operator_delivery_hold(
+        "bart",
+        "fix it",
+        Binding {
+            candidate: Some("c1".into()),
+            acceptance: Some(accepted.digest.clone()),
+        },
+        &decision::Failed {
+            result: &id,
+            findings: &r.findings,
+            failed_checks: &r.failed_checks,
+        },
+        &[],
+    )
+    .unwrap();
+    review::append(
+        &mut f.open(),
+        RUN,
+        1,
+        DECISION_SUBJECT,
+        "decision",
+        &hold,
+        "t",
+    )
+    .unwrap();
+    let fold = f.fold();
+    assert_eq!(fold.outer(1), account::Outer::Failed { held: Some(true) });
+    assert!(fold.unanswered_failure(1).is_none());
+    assert_eq!(
+        fold.held_on(1)
+            .unwrap()
+            .detail
+            .delivery
+            .as_ref()
+            .unwrap()
+            .result,
+        id
+    );
+
+    // A redelivery by attempt 2 is the run's delivery now; attempt 1's
     // result no longer describes it.
     delivered(&f, 2, "h2");
     let fold = f.fold();
-    assert_eq!(fold.delivered().unwrap().attempt, 2);
+    assert_eq!(fold.delivered_attempts(), [1, 2]);
     assert!(fold.outer_result(1).is_none());
-    assert!(fold.outer_result(2).is_none());
+    assert_eq!(fold.outer(2), account::Outer::None);
 }
