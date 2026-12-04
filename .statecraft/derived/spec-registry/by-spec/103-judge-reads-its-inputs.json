@@ -1,0 +1,123 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "082-judges-and-decision",
+      "089-adapter-tool-classes"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "089-adapter-tool-classes"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "103-judge-reads-its-inputs",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-grant",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A judge session is launched with the provider's additional-directory argument exactly once, naming its own session directory as the prompt names it, and with no other additional directory; its working directory stays the workspace."
+      },
+      {
+        "anchor": "3-1-the-grant",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The grant is an argument of the launch and never a settings key or a permission mode: the judge's settings document stays the deny floor and the run's hooks with no permission mode and no additional directory, and its tool set stays the reading class of spec 089."
+      },
+      {
+        "anchor": "3-3-the-record",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The judge-session outcome record names the directory granted, beside the verdict it brackets."
+      },
+      {
+        "anchor": "3-4-every-other-launch",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A builder's launch, and a launch restricted to the reading class for any purpose other than a judge session, carries no additional-directory argument unless an approved spec names one for it."
+      },
+      {
+        "anchor": "3-2-what-the-grant-widens",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "A judge session whose provider still denies a call reads no-verdict, judge-refused, as spec 082 section 3.4 says; the grant changes what is denied and never how a denial is read."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter-claude-code/src/spawn.rs",
+          "crates/statecraft-home/src/judge.rs",
+          "crates/statecraft-cli/src/judging.rs"
+        ],
+        "kind": "verification",
+        "text": "A judge session whose provider answers only when the launch names exactly its session directory once returns its verdict, and the outcome record names that directory; the builder's launch in the same run carried no grant; a plain invocation and one restricted to reading carry none and the builder adds exactly one; a judge session whose provider reports a denied read is no-verdict, judge-refused."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "e968eae8fb56fad4806b8a275d1ea5ba6b262d67087145bf5c875ae98bca83fd",
+      "103-a-judge-session-is-granted-read-access-to-its-own-inputs": "8cb172194e930864dbae9939d0589454a95c8f29b12b79578dd528e0aa27b8b1",
+      "2-territory": "4297faaa396e593c2da21efdd94c32d3a66ace43bac079a4ef710220813a2d61",
+      "3-1-the-grant": "49e44d7e5f5cda66752c587a7ec802a9b1da99dfd346c47589e245a969205db9",
+      "3-2-what-the-grant-widens": "a48ff0359fcc96dcfedeb24ba4f1f37d6f4317720dc454369de1c712985cb9c0",
+      "3-3-the-record": "726bccf79364776448a04af2b97579f55bbb0618073bc569eb1048fad3380c5f",
+      "3-4-every-other-launch": "667f699ff82395359d7e5252ca2f36b4603d21afd66563e8e79265e37d18c02c",
+      "3-5-the-amended-specs": "d7b49f7d25b1d7e39c96b0e6160d54a548cb00bdd8f4e5100357df600474abcc",
+      "3-behavior": "24d98d597be9e898088ef52aa54cc9c2888f0d99daa106b2ee3662c8eba5377a",
+      "4-out-of-scope": "bd8ddcb1e5834b61db28bb1a28571617b87cfc4fb29f3f48ca3e59d2d2fea5a8",
+      "5-resolved-decisions": "88613e46f39fa366a05fb2e36d323378846eb308c8df4b8e50784c291db128a9",
+      "verification": "21818026aebf9e789923532655c713de2286ad13dc7ba1008d732e1c8a08b70e"
+    },
+    "sectionHeadings": [
+      "103: A judge session is granted read access to its own inputs",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The grant",
+      "3.2 What the grant widens",
+      "3.3 The record",
+      "3.4 Every other launch",
+      "3.5 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/103-judge-reads-its-inputs/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 082 and 089. The provider denied every live judge the read of its inputs, which sit outside its working directory. The launch now names the session directory, and only it, by the provider's additional-directory argument, and the record names the directory granted.\n",
+    "title": "A judge session is granted read access to its own inputs"
+  },
+  "shardHash": "5e02de592d55bbe5ed68627dd8943fd140e8c1a7d1cb3630284fbf4308347898",
+  "specVersion": "1.11.0"
+}
