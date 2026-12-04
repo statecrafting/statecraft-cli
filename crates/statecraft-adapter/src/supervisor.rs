@@ -519,7 +519,11 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         // on a pipe. try_wait already reaped the child.
         let _ = reader.join();
         let _ = writer.join();
-        None
+        // The leader ended by itself, which says nothing of what it started.
+        // A descendant that closed its pipes holds nothing open and is seen
+        // only by asking the group, so the group is ended before the caller
+        // reads anything the attempt wrote (spec 084 section 3.1 rule 1).
+        end_group(&mut child)
     };
 
     // Diagnostic precedence, where more than one is observed: a malformed line
@@ -784,6 +788,90 @@ fn exit_signal(status: &std::process::ExitStatus) -> Option<i32> {
 
 #[cfg(not(unix))]
 fn exit_signal(_: &std::process::ExitStatus) -> Option<i32> {
+    None
+}
+
+/// After a supervised child ended by itself, end whatever it left in its
+/// process group, and report only what could not be ended.
+///
+/// A descendant that was killed here has ended, so the supervision is still a
+/// completion: `None`. One that still answers after the kill is the residual
+/// of section 3.8, and what the workspace holds can no longer be taken as
+/// final.
+///
+/// The group is asked for a bounded time before anything is killed, for the
+/// reason [`kill_tree`] gives: a descendant that already exited is a zombie
+/// until its new parent reaps it, and signal 0 succeeds on a zombie.
+#[cfg(unix)]
+fn end_group(child: &mut std::process::Child) -> Option<String> {
+    let pid = child.id();
+    let settle = Instant::now() + Duration::from_millis(200);
+    let mut state = group_state(pid);
+    while state == Group::Answers && Instant::now() < settle {
+        std::thread::sleep(Duration::from_millis(20));
+        state = group_state(pid);
+    }
+    if state == Group::Gone {
+        return None;
+    }
+    if let Some(residual) = kill_tree(child) {
+        return Some(residual);
+    }
+    // `kill_tree` reads a refused signal as an empty group. Here that is not
+    // enough: a member that changed its user refuses the signal and is still
+    // running, so only "no such process" is taken as gone.
+    match group_state(pid) {
+        Group::Gone => None,
+        Group::Answers => Some(format!(
+            "process group {pid} still had members after the kill"
+        )),
+        Group::Unknown(why) => Some(format!(
+            "could not establish that process group {pid} has ended: {why}"
+        )),
+    }
+}
+
+/// What asking a process group with signal 0 established.
+#[cfg(unix)]
+#[derive(Debug, PartialEq, Eq)]
+enum Group {
+    /// The platform said there is no such process.
+    Gone,
+    /// Something received the signal.
+    Answers,
+    /// Neither: the signal was refused (a member the supervisor may not
+    /// signal is still a member) or `kill` could not be run. Never read as
+    /// gone.
+    Unknown(String),
+}
+
+#[cfg(unix)]
+fn group_state(pid: u32) -> Group {
+    // `LC_ALL=C` so the one message read below is the one compared.
+    match Command::new("kill")
+        .env("LC_ALL", "C")
+        .args(["-s", "0", "--", &format!("-{pid}")])
+        .output()
+    {
+        Ok(o) => read_probe(o.status.success(), &String::from_utf8_lossy(&o.stderr)),
+        Err(e) => Group::Unknown(format!("kill could not be run: {e}")),
+    }
+}
+
+/// Read a signal 0 probe's exit and message.
+#[cfg(unix)]
+fn read_probe(success: bool, stderr: &str) -> Group {
+    if success {
+        Group::Answers
+    } else if stderr.contains("No such process") {
+        Group::Gone
+    } else {
+        Group::Unknown(stderr.trim().to_string())
+    }
+}
+
+#[cfg(not(unix))]
+fn end_group(_: &mut std::process::Child) -> Option<String> {
     None
 }
 
@@ -1388,6 +1476,9 @@ mod tests {
     }
 
     const HANGS: &str = "sleep 300 & echo $! > descendant; : > ready; exec sleep 300";
+    /// Exits at once and leaves a descendant that holds none of its pipes.
+    const LEAVES: &str =
+        "sleep 300 </dev/null >/dev/null 2>&1 & echo $! > descendant; : > ready; exit 0";
     const EXITS: &str = ": > ready; exit 0";
 
     #[test]
@@ -1467,6 +1558,40 @@ mod tests {
         assert_eq!(s.run.events.len(), 3);
         let claimed = read_stream(&s.run.events, &[]).unwrap();
         assert_eq!(claimed.classification, Classification::Completed);
+    }
+
+    /// Spec 084 section 3.1 rule 1: the leader's own exit is not the end of
+    /// what it started. A descendant that closed its pipes is ended before
+    /// supervision returns, and a descendant that was ended is not a residual.
+    #[test]
+    fn a_descendant_left_running_after_a_completion_is_ended_before_the_return() {
+        let s = seam(&[INIT, RESULT], false, LEAVES, false, None);
+        assert_eq!(s.run.outcome, Outcome::Completed);
+        assert_eq!(s.run.surviving_processes, None);
+        let pid = std::fs::read_to_string(s.dir.path().join("descendant")).unwrap();
+        assert!(
+            dead(&pid),
+            "descendant {pid} outlived a completed supervision"
+        );
+        assert!(dead(&s.child_pid.to_string()));
+    }
+
+    /// Only "no such process" says a group is gone. A refused signal means a
+    /// member is there and may not be signalled, and is never read as gone.
+    #[test]
+    fn a_refused_probe_is_not_an_empty_group() {
+        assert_eq!(read_probe(true, ""), Group::Answers);
+        assert_eq!(
+            read_probe(false, "kill: (-4242): No such process\n"),
+            Group::Gone
+        );
+        assert_eq!(
+            read_probe(false, "kill: -4242: Operation not permitted\n"),
+            Group::Unknown("kill: -4242: Operation not permitted".to_string())
+        );
+        assert!(matches!(read_probe(false, ""), Group::Unknown(_)));
+        // A group that never existed is gone, asked for real.
+        assert_eq!(group_state(0x3fff_fff0), Group::Gone);
     }
 
     #[test]
