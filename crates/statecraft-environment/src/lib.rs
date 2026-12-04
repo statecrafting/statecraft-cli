@@ -40,6 +40,7 @@
 pub mod adapter;
 pub mod apply;
 pub mod claimant;
+pub mod completion;
 pub mod digest;
 pub mod doctor;
 pub mod judge;

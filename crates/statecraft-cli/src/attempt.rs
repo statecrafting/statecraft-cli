@@ -57,6 +57,24 @@ pub struct AttemptPlan {
     pub rework: Option<serde_json::Value>,
 }
 
+/// The paragraph a `run` attempt's prompt carries after spec 084's (spec 085
+/// section 3.1). It saves an attempt acceptance would refuse; it bounds
+/// nothing, because spec 005 section 3.3 reads the candidate's diff whatever
+/// the session was told.
+pub const FRONT_MATTER: &str =
+    "Do not edit the front matter of any spec (the block between its first two
+`---` lines) or the commands in a `verify:cli` block. You may edit a spec's
+body, for example to record a decision the spec left open. Whether the spec
+is marked complete is decided after your work is accepted. If the work
+cannot be done without such an edit, say so in your final message.";
+
+/// The prompt of a `run` attempt: spec 084's sentence and paragraph, then
+/// [`FRONT_MATTER`].
+#[must_use]
+pub fn run_prompt(spec_id: &str) -> String {
+    format!("{}\n{FRONT_MATTER}\n", crate::candidate::prompt(spec_id))
+}
+
 impl AttemptPlan {
     /// What `run` asks: its unit of work.
     pub fn work_order(
@@ -66,8 +84,9 @@ impl AttemptPlan {
         held: std::sync::Arc<statecraft_run::lock::Held>,
     ) -> Self {
         Self {
-            // Spec 084 section 3.8: the fixed paragraph follows the sentence.
-            prompt: crate::candidate::prompt(spec_id).into_bytes(),
+            // Spec 084 section 3.8: the fixed paragraph follows the sentence;
+            // spec 085 section 3.1's follows it.
+            prompt: run_prompt(spec_id).into_bytes(),
             max_turns: None,
             deadline_seconds: statecraft_run::work_order::DEFAULT_BUDGET_SECONDS,
             admission: Some(admission),
@@ -439,5 +458,29 @@ pub fn conclude(
             answer.erase()
         }
         Err(e) => slice::session_error_answer(&e).erase(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Spec 085 section 3.1: the run's prompt carries the fixed paragraph,
+    /// after spec 084's.
+    #[test]
+    fn the_run_prompt_carries_the_front_matter_paragraph_after_the_work() {
+        let prompt = super::run_prompt("107-x");
+        assert!(
+            prompt.starts_with(&crate::candidate::prompt("107-x")),
+            "{prompt}"
+        );
+        assert!(
+            prompt.ends_with(&format!("{}\n", super::FRONT_MATTER)),
+            "{prompt}"
+        );
+        assert!(prompt.contains(
+            "Do not edit the front matter of any spec (the block between its first two\n`---` lines)"
+        ));
+        assert!(prompt.contains(
+            "If the work\ncannot be done without such an edit, say so in your final message."
+        ));
     }
 }

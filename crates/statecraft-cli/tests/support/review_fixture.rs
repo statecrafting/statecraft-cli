@@ -30,6 +30,8 @@ pub fn git(at: &Path, args: &[&str]) {
 
 const PRODUCER: &str = r#"#!/bin/sh
 here="$(dirname "$0")"
+# A suite that answers some questions itself leaves this beside the stub.
+if [ -f "$here/producer.sh" ]; then . "$here/producer.sh"; fi
 case "$*" in
   --version) echo 'spec-spine 0.22.0' ;;
   check|'check --help') exit 0 ;;

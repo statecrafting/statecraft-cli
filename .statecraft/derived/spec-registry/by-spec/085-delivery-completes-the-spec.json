@@ -63,10 +63,18 @@
           "kind": "file",
           "path": "REVIEW.md"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
       }
     ],
     "id": "085-delivery-completes-the-spec",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-a-candidate-may-change-in-a-spec",
@@ -128,7 +136,7 @@
       }
     ],
     "sectionDigests": {
-      "085-delivery-completes-the-spec": "2c71bc81409d499399acaa5cc41d89f08436a09cbc7a29b83c75eb9ff516a982",
+      "085-delivery-completes-the-spec": "60adc8671d8d6ff9c4476b2c7fe920f4989dc6b1242b7462fd4c6a939148d3f9",
       "1-purpose": "e7b9d803f141e1172d45db7c8c7338d94539d3272ed7fe509c22b70d3f1e1034",
       "2-territory": "94090c4ffbb898a4aa5ce89d5cc2ab42b8fd69a1a4e60044733bc32fd428b965",
       "3-1-what-a-candidate-may-change-in-a-spec": "c4efdad5a5a9f2140e13bb0f9fafaa018967d9f86726e4ef4f4caf9cd5302c58",
@@ -142,8 +150,8 @@
       "3-9-observable-negative-cases": "950a917e30a97fa8114d3d40cf3b6d2b1a57656490e92b1600f38f5b8fc394a8",
       "3-behavior": "9c9eeeefb75b96fa61c7a684719fd20d42403ce4ca3c4e8c9de8a359394d125d",
       "4-out-of-scope": "b107fe23294b8c8b2c117609873d91f39779c52a67d4ca2951bf3e6f8676c6d4",
-      "5-resolved-decisions": "ede0536a10614169fc8a31e87d7cb4d5943a96382580c31e488b3f5cc3fb0ed8",
-      "verification": "2c798cd123c60d5c875881c613906bd1699975c6ebf3678d7b69134216aeb4d6"
+      "5-resolved-decisions": "6361e3767e6b2d9c146fc1af9c2f461ec97d23d57607cec54d08b336e1ef49d4",
+      "verification": "5fad5d7c37ae4ee58a35a1932dc4430e6bfde91acaf0ecb4e1b5c42d1639ceb6"
     },
     "sectionHeadings": [
       "085: Delivery completes the spec",
@@ -168,6 +176,6 @@
     "summary": "Amends spec 082. In this corpus the change that implements a spec also flips it to `implementation: complete`. A candidate that does so changes the lifecycle policy, which spec 005 section 3.3 reads as an authority change: it is never accepted on its own suite, and spec 082's policy never lands it. So nothing the unattended loop builds can be accepted while it marks its own spec done, and nothing else marks it. This spec moves the mark from the candidate to delivery. A session is told not to edit a spec's front matter. `land open` adds one more commit to the delivered branch, which sets the run's spec to `complete` and regenerates the derived shards, only when the acceptance is `accepted` on the spec's whole suite, the decision is `land`, and the project's committed declaration says deliveries complete their spec. Without that declaration nothing changes: the pull request is delivered with the flag untouched and says a person completes it.\n",
     "title": "Delivery completes the spec: a candidate never changes a spec's lifecycle, and `land open` marks the spec complete only under a policy the owner committed"
   },
-  "shardHash": "4713aad31c2976496d16bd8705b86e91c1a6a310efd54ac6c13d383de7127ecf",
+  "shardHash": "9b736a702d92ccd7adccacba082d2ee59a9e08385d0083278c7da71e99d0103d",
   "specVersion": "1.11.0"
 }

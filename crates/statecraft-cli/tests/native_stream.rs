@@ -185,8 +185,8 @@ esac
     );
     assert_eq!(
         std::fs::read_to_string(workspace.join("child-prompt")).unwrap(),
-        statecraft_cli::candidate::prompt("replay"),
-        "the sentence, then spec 084 section 3.8's paragraph"
+        statecraft_cli::attempt::run_prompt("replay"),
+        "the sentence, then the paragraphs of spec 084 section 3.8 and spec 085 section 3.1"
     );
     assert!(!target.path().join("child-cwd").exists());
     assert_eq!(

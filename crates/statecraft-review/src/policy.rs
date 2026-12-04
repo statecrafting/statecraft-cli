@@ -123,7 +123,13 @@ fn word<T>(
 ///
 /// The entry and what is wrong with it.
 pub fn parse(review: Option<&Value>, declared: &[Declared]) -> Result<Policy, String> {
-    let root = members(review, "project.review", &["checks", "decision", "rework"])?;
+    let root = members(
+        review,
+        "project.review",
+        &["checks", "decision", "rework", "completion"],
+    )?;
+    // Spec 085 section 3.2: `completion` is `land open`'s to read and to
+    // refuse; no verb here acts on it.
     let decision = members(
         root.and_then(|r| r.get("decision")),
         "project.review.decision",

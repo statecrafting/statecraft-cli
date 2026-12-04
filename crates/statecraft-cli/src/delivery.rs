@@ -1,8 +1,9 @@
 //! `land open` and `land record` (spec 082 sections 3.9 and 3.10).
 //!
 //! `land open` is the one verb that publishes a candidate: one commit whose
-//! tree is the accepted candidate's on the run's base, one push of a branch
-//! named from the run, one pull request. Each effect is bracketed in the run
+//! tree is the accepted candidate's on the run's base, under the committed
+//! completion policy one more that marks the spec complete (spec 085), one
+//! push of a branch named from the run, one pull request. Each effect is bracketed in the run
 //! record by a `delivery` record of state `intent` and one of `done` or
 //! `failed`; run again, the verb repeats no effect recorded `done` and
 //! reconciles one left open by reading whether it happened. `land record`
@@ -139,6 +140,7 @@ fn body(
     l: &Loaded,
     acceptance: &Recorded<review::Acceptance>,
     decided: &Recorded<statecraft_review::decision::Decision>,
+    completion: Option<&review::Completion>,
 ) -> String {
     let n = l.attempt.number;
     let a = &acceptance.detail;
@@ -203,6 +205,15 @@ fn body(
         },
         decided.digest
     ));
+    // Spec 085 section 3.5: whether delivery completed the spec, after the
+    // decision. The delivered commit's message is written before that is
+    // known, so it carries no such line.
+    if let Some(completion) = completion {
+        lines.push(format!(
+            "Statecraft-Completion: {}",
+            completion.body_value()
+        ));
+    }
     lines.join("\n") + "\n"
 }
 
@@ -321,22 +332,38 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     let tree = acceptance.detail.tree.clone().unwrap_or_default();
     let branch = format!("statecraft/{}/{n}", l.run_id);
     let title = title(&l.root, &l.run_id);
-    let body = body(l, &acceptance, &decided);
 
     // 1. The commit. Its tree is the one spec 084's build wrote from the
     // workspace read as data and acceptance recorded; nothing is read from
-    // the attempt's own object directory.
-    let commit = match done(l, Effect::Commit) {
-        Some(facts) => text(facts, "commit"),
+    // the attempt's own object directory. Spec 085: completion is decided
+    // once, before this first effect, and recorded with it; a resumed
+    // delivery reads the answer and decides nothing again.
+    let (commit, head, completion) = match done(l, Effect::Commit) {
+        Some(facts) => {
+            let commit = text(facts, "commit");
+            let head = facts
+                .get("head")
+                .and_then(Value::as_str)
+                .map_or_else(|| commit.clone(), str::to_owned);
+            let completion = facts
+                .get("completion")
+                .and_then(|v| serde_json::from_value::<review::Completion>(v.clone()).ok());
+            (commit, head, completion)
+        }
         None => {
-            let message = format!("{title}\n\n{body}");
+            let decision = crate::completion::decide(l)?;
+            let message = format!("{title}\n\n{}", body(l, &acceptance, &decided, None));
             note(ctx, l, Effect::Commit, "intent", &candidate, json!({}))?;
             match make_commit(&l.root, &candidate, &tree, &base, &message, signed) {
                 Ok(made) => {
-                    let facts =
-                        json!({ "commit": made, "tree": tree, "parent": base, "signed": signed });
+                    let completion = crate::completion::complete(ctx, l, decision, &made, signed);
+                    let head = completion.commit.clone().unwrap_or_else(|| made.clone());
+                    let facts = json!({
+                        "commit": made, "tree": tree, "parent": base, "signed": signed,
+                        "head": head, "completion": completion,
+                    });
                     note(ctx, l, Effect::Commit, "done", &candidate, facts)?;
-                    made
+                    (made, head, Some(completion))
                 }
                 Err((why, answer)) => {
                     note(
@@ -353,15 +380,19 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
         }
     };
 
-    // 2. The push: the run's branch and nothing else, without force.
+    let body = body(l, &acceptance, &decided, completion.as_ref());
+
+    // 2. The push: the run's branch and nothing else, without force. Its
+    // head is the completion commit when there is one, so the one push
+    // carries both commits.
     if done(l, Effect::Push).is_none() {
-        let facts = json!({ "branch": branch, "commit": commit, "repository": repository, "remote": "origin" });
+        let facts = json!({ "branch": branch, "commit": commit, "head": head, "repository": repository, "remote": "origin" });
         match deliver::remote_head(&l.root, &branch) {
             Err(e) => return Err(failed(&e)),
-            Ok(Some(head)) if head != commit => {
+            Ok(Some(found)) if found != head => {
                 return Err(refused(
                     "branch-exists",
-                    format!("origin already has {branch} at {head}"),
+                    format!("origin already has {branch} at {found}"),
                 ));
             }
             Ok(Some(_)) => {
@@ -370,7 +401,7 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
             }
             Ok(None) => {
                 note(ctx, l, Effect::Push, "intent", &candidate, facts.clone())?;
-                if let Err(e) = deliver::push(&l.root, &commit, &branch) {
+                if let Err(e) = deliver::push(&l.root, &head, &branch) {
                     let mut failure = facts;
                     failure["failure"] = Value::from(e.clone());
                     note(ctx, l, Effect::Push, "failed", &candidate, failure)?;
@@ -416,6 +447,7 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
         "base": default_branch,
         "repository": repository,
         "commit": commit,
+        "head": head,
     });
     note(
         ctx,
@@ -430,11 +462,18 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
         _ => BTreeMap::new(),
     };
     let summary = format!(
-        "opened pull request {} ({}) from {branch} at {commit}\n",
-        pr.number, pr.url
+        "opened pull request {} ({}) from {branch} at {head}\n  completion: {}\n",
+        pr.number,
+        pr.url,
+        completion.as_ref().map_or_else(
+            || "not recorded".to_string(),
+            review::Completion::body_value
+        )
     );
     let mut answer = opened("opened", &facts, &summary);
     answer.value["commit"] = Value::from(commit);
+    answer.value["head"] = Value::from(head);
+    answer.value["completion"] = serde_json::to_value(&completion).unwrap_or(Value::Null);
     answer.value["title"] = Value::from(title);
     answer.value["body"] = Value::from(body);
     Ok(answer)

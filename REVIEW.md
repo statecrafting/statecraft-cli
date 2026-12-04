@@ -34,6 +34,15 @@ A change to behaviour is a change to a spec first. Check that:
   and nothing else lands there;
 - a spec that moves to `approved` or `complete` does so by the owner's act, and
   the pull request does not describe the candidate's own claim as that act.
+  One standing act is committed rather than made per change: where the
+  base's `.statecraft/environment.json` sets `project.review.completion` to
+  `delivery`, a pull request opened by `land open` moves the one spec its
+  `Statecraft-Spec` line names to `complete`, in a commit of its own that
+  changes that spec's `implementation` line and `.statecraft/derived/` and
+  nothing else, and says so on a `Statecraft-Completion: delivery` line
+  (spec 085). That is the owner's act and is not a finding. A move to
+  `complete` in any other shape still is, and no committed value moves a
+  spec to `approved`.
 
 The evidence is the frontmatter diff beside the code diff, and the
 regenerated `.statecraft/derived/` shards committed in the same change.

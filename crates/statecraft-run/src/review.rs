@@ -147,6 +147,41 @@ pub struct Delivery {
     pub facts: BTreeMap<String, Value>,
 }
 
+/// The `completion` fact of a commit effect's `done` record (spec 085
+/// section 3.5): whether delivery completed the run's spec.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Completion {
+    /// `completed` or `not-completed`.
+    pub state: String,
+    /// The completion commit, when completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The digest of the policy that allowed it, when completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy_digest: Option<String>,
+    /// The paths the completion commit changes, when completed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    /// The first unmet condition's word, when not completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// What was unmet, in words, when not completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl Completion {
+    /// The `Statecraft-Completion` value of the pull request's body.
+    #[must_use]
+    pub fn body_value(&self) -> String {
+        match (&self.commit, &self.policy_digest, &self.reason) {
+            (Some(commit), Some(digest), _) => format!("delivery {digest} commit {commit}"),
+            (_, _, reason) => format!("owner {}", reason.as_deref().unwrap_or("not-configured")),
+        }
+    }
+}
+
 /// A record as the fold read it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Recorded<T> {

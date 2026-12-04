@@ -59,6 +59,19 @@ pub struct Committed {
 /// A revision that does not resolve, a declaration that does not parse, or a
 /// malformed member, naming the entry.
 pub fn committed(root: &Path, base: &str) -> Result<Committed, String> {
+    let review = review_at(root, base)?;
+    let declared = check::declared(review.as_ref())?;
+    let policy = policy::parse(review.as_ref(), &declared)?;
+    Ok(Committed { declared, policy })
+}
+
+/// The `project.review` member committed at `base`, as JSON; `None` when the
+/// base holds no declaration or the declaration no such member.
+///
+/// # Errors
+///
+/// A revision that does not resolve or a declaration that does not parse.
+pub fn review_at(root: &Path, base: &str) -> Result<Option<Value>, String> {
     const PATH: &str = statecraft_environment::manifest::MANIFEST_PATH;
     let git = |args: &[&str]| {
         statecraft_run::trusted_git::output(root, args)
@@ -77,9 +90,7 @@ pub fn committed(root: &Path, base: &str) -> Result<Committed, String> {
             .and_then(|p| p.get("review"))
             .cloned()
     };
-    let declared = check::declared(review.as_ref())?;
-    let policy = policy::parse(review.as_ref(), &declared)?;
-    Ok(Committed { declared, policy })
+    Ok(review)
 }
 
 /// The judge checks a run owes: those of its review list, and those the

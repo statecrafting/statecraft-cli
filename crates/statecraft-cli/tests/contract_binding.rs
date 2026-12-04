@@ -50,7 +50,17 @@ case "$*" in
   'registry list --json') echo '{"items":[{"id":"107-x","status":"approved","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"},{"id":"R-2","kind":"requirement","text":"u","anchor":"a","withdrawn":true}]}]}' ;;
   'verify '*' --plan --json') if [ -f "$here/suite-plan" ]; then /bin/cat "$here/suite-plan"; exit 0; fi; printf '{"exitCode":0,"ok":true,"report":{"commands":[],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2 ;;
   'delta --base '*' --head '*' --json')
-    changes="$(git diff --name-only "$3" "$5" | /usr/bin/sed 's/.*/{"path":"&","change":"modified","classes":["implementation"]}/' | /usr/bin/paste -sd, -)"
+    # A spec file is classed as `spec-class` beside the stub says (spec 085
+    # section 3.1's table), the derived directory `derived`, the rest
+    # `implementation`.
+    changes="$(git diff --name-only "$3" "$5" | while read -r p; do
+      c=implementation
+      case "$p" in
+        (specs/*/spec.md) c="$(/bin/cat "$here/spec-class" 2>/dev/null || echo implementation)" ;;
+        (.statecraft/derived/*) c=derived ;;
+      esac
+      printf '{"path":"%s","change":"modified","classes":["%s"]}\n' "$p" "$c"
+    done | /usr/bin/paste -sd, -)"
     printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[%s],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" "$changes" ;;
   'registry closure --help') exit 0 ;;
   'registry closure --request - --json')
@@ -1098,4 +1108,102 @@ fn candidate_commit_a_process_the_session_left_running_is_ended_before_the_build
     let (code, answer) = f.accept();
     assert_eq!(code, 0, "{answer}");
     assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
+}
+
+// ------------------------------------------------------------- spec 085
+
+/// A base that tracks the spec and declares `completion`, a suite that
+/// passes, a delta that classes the spec file `class`, and a session that
+/// runs `session`. Returns `accept`'s payload.
+fn lifecycle_edit(completion: &str, class: &str, session: &str) -> serde_json::Value {
+    let f = Fixture::new(EXPANSION);
+    let t = f.target.path();
+    std::fs::create_dir_all(t.join("specs/107-x")).unwrap();
+    std::fs::write(
+        t.join("specs/107-x/spec.md"),
+        "---\nid: \"107-x\"\nstatus: approved\nimplementation: pending\n---\n\n## 5. Resolved decisions\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(t.join(".statecraft")).unwrap();
+    std::fs::write(
+        t.join(".statecraft/environment.json"),
+        serde_json::json!({"version": 2, "pins": {"product": "0.0.0", "spec_spine": "unpinned",
+            "adapters": {}}, "project": {"review": {"completion": completion}}})
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(f.bin().join("spec-class"), class).unwrap();
+    // A declaration makes the session's settings managed, and the provider
+    // reports the permission mode they grant, as one honoring `--settings`
+    // does.
+    executable(&f.bin().join("claude"), MANAGED_PROVIDER);
+    let (code, ran) = candidate_commit_fixture(&f, session);
+    assert_eq!(code, 0, "{ran}");
+    let (_, answer) = f.accept();
+    json_naming::payload(&answer).clone()
+}
+
+const MANAGED_PROVIDER: &str = r#"#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.267'; exit 0; fi
+settings=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in --settings) settings="$2"; shift ;; esac
+  shift
+done
+/bin/cat > /dev/null
+here="$(dirname "$0")"
+. "$here/session.sh" > /dev/null 2>&1
+mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
+case "$mode" in *[!A-Za-z]*) mode="" ;; esac
+if [ -n "$mode" ]; then
+  /usr/bin/sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$mode\"/" "$here/native.jsonl"
+else
+  /bin/cat "$here/native.jsonl"
+fi
+"#;
+
+const FLIP: &str = "/usr/bin/sed 's/^implementation: pending$/implementation: complete/' \
+    specs/107-x/spec.md > flipped && /bin/mv flipped specs/107-x/spec.md";
+
+/// Spec 085 section 3.1: a candidate that marks its own spec complete
+/// changes the lifecycle, the policy member, and is not accepted on its own
+/// suite whichever completion policy the base commits.
+#[test]
+fn lifecycle_edit_a_candidate_that_marks_its_spec_complete_is_an_authority_change() {
+    for completion in ["owner", "delivery"] {
+        let payload = lifecycle_edit(completion, "lifecycle", FLIP);
+        assert_ne!(payload["acceptance"], "accepted", "{completion}: {payload}");
+        assert_eq!(
+            payload["reason"]["reason"], "authority-change",
+            "{completion}: {payload}"
+        );
+        assert_eq!(payload["receipt"], serde_json::Value::Null, "{payload}");
+    }
+}
+
+/// A dated section 5 entry and regenerated shards, with no front-matter
+/// edit, touch no member, and the candidate is accepted.
+#[test]
+fn lifecycle_edit_a_section_5_entry_and_regenerated_shards_are_accepted() {
+    let payload = lifecycle_edit(
+        "delivery",
+        "requirement",
+        "printf '\\n**2026-12-04: a choice.** Recorded.\\n' >> specs/107-x/spec.md; \
+         mkdir -p .statecraft/derived; printf '{}' > .statecraft/derived/registry.json",
+    );
+    assert_eq!(payload["acceptance"], "accepted", "{payload}");
+}
+
+/// Section 3.2: the declaration is a member of the authority set, so a
+/// candidate that sets its own completion policy is not accepted.
+#[test]
+fn lifecycle_edit_a_candidate_that_sets_the_completion_member_is_an_authority_change() {
+    let payload = lifecycle_edit(
+        "owner",
+        "requirement",
+        "/usr/bin/sed 's/\"owner\"/\"delivery\"/' .statecraft/environment.json > declared && \
+         /bin/mv declared .statecraft/environment.json",
+    );
+    assert_ne!(payload["acceptance"], "accepted", "{payload}");
+    assert_eq!(payload["reason"]["reason"], "authority-change", "{payload}");
 }
