@@ -259,6 +259,19 @@ fn run(args: &[String]) -> i32 {
         Verb::ReviewShow | Verb::ReviewDecide | Verb::ReviewLand | Verb::ReviewHold => {
             review_verb(invocation.verb, &home, &registry, &invocation.rest, format)
         }
+        // Spec 083 section 3.1: the fold of the loop records. Writes nothing.
+        Verb::LoopShow => {
+            let [path] = invocation.rest.as_slice() else {
+                return usage(format, "usage: loop show <path>".to_string());
+            };
+            let clock = statecraft_cli::application::process_clock();
+            let ctx = statecraft_cli::application::Context {
+                home: &home,
+                registry: &registry,
+                clock: clock.as_ref(),
+            };
+            emit(&statecraft_cli::loops::show(&ctx, &absolute(path)), format)
+        }
         // Spec 006's edges: the verbs 003, 004 and 005 name, bound here for the
         // first time. Same precondition as the environment verbs, for the same
         // reason: this product works in registered targets.

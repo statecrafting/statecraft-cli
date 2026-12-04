@@ -856,6 +856,19 @@ its record names the policy as the decider (`by.kind` of spec 082's
 as a person's and never passed over; a record about the run that lies inside
 no step's bracket is reported as made outside the loop.
 
+**2026-12-03: implementation, loop show.** `loop show` groups the run
+crate's fold by invocation, in the order of each invocation's first step,
+then by iteration number, then steps in chain order. It reports only what the
+records hold. An iteration a `loop` record names is `closed`, with that
+record's ending; one no record names is `open`, which is what a killed
+invocation leaves and also what one still running shows, and the verb does
+not tell the two apart. A step is `closed` with its exit code, `abandoned`, or
+`open`. No stop word is reported for an invocation as a whole: a `bound` or
+`idle` reached after a `done` iteration appends nothing (section 3.9), so the
+record cannot say it. The operator is the one the invocation's closing
+records name, and none when it closed no iteration, because a step intent
+does not carry the name.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the
