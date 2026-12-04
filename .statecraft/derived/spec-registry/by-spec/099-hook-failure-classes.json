@@ -1,0 +1,98 @@
+{
+  "record": {
+    "amends": [
+      "008-harness-delivery",
+      "015-managed-session-evidence",
+      "047-capability-seam"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "008-harness-delivery",
+      "015-managed-session-evidence",
+      "047-capability-seam",
+      "052-provider-golden-captures",
+      "080-work-order-and-questions",
+      "089-adapter-tool-classes",
+      "092-startup-hook-progress"
+    ],
+    "id": "099-hook-failure-classes",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-three-classes",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Every hook event the product delivers to a session or reads from one is classed gate, observation or advisory in one closed table; an event the table does not name is a gate."
+      },
+      {
+        "anchor": "3-2-the-failure-rule-of-each-class",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A gate refuses its operation on every failure: a non-zero exit it did not intend as an answer, a timeout, an unreadable or malformed input or decision, and a missing program; an observation lets its operation proceed and the supervisor records the lost observation as evidence; an advisory event reports and never blocks."
+      },
+      {
+        "anchor": "3-3-what-the-provider-does-with-a-failed-hook",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "An adapter's declaration states, for its pinned provider version and from a capture under spec 052, what the provider does with a gate hook that exits non-zero other than with its blocking code, that it kills at its timeout, and whose command cannot be started; an adapter without that statement is refused for any run that relies on a gate."
+      },
+      {
+        "anchor": "3-4-a-call-that-ran-without-a-verdict",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "At the attempt's end the supervisor matches each governed tool call in the provider stream, by its tool call identity, to a verdict in the gate log; a governed call with no verdict is recorded as gate-bypassed and the attempt's outcome is refused."
+      },
+      {
+        "anchor": "3-2-the-failure-rule-of-each-class",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No failure of a gate is ever counted as an admission, and no observation failure is ever recorded as an observation that was made."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/tests/hook_failure_classes.rs"
+        ],
+        "kind": "verification",
+        "text": "A table test names every hook event the adapters deliver and its class; a gate hook made to fail by each of the four failures refuses its call; an observation hook made to fail lets the call run and appends an observation-lost record; a recorded stream holding a governed call with no gate log line ends the attempt refused with gate-bypassed."
+      }
+    ],
+    "sectionDigests": {
+      "099-hook-failure-classes": "e8d7d87f27dde523f813f81307f156fdebe746e435c125caa0da28a5a11be407",
+      "1-purpose": "f2c24cba2641533f83f2f5bee3285cd25aac5645e9b7741bf95b5fe7b6165803",
+      "2-territory": "90f76b808f6ebb93777d3a6a0b405b849269839bb0ec3ff26618103055edab0f",
+      "3-1-three-classes": "4901fc9cfbaefdbb007139faa6b47692c716fc0f60c9feac4fabc8cf1da122ce",
+      "3-2-the-failure-rule-of-each-class": "80b2a3472dc78d751adce9ce5196a6aa4d4a8e118b96c25e4b62ebecbe74924d",
+      "3-3-what-the-provider-does-with-a-failed-hook": "0bd6feed00f40345052d209b10b292e996537cc3308eda2b45a800d5fcfd7b9f",
+      "3-4-a-call-that-ran-without-a-verdict": "9bd0796920d4fa0bce144b4bfc265a74c52bc4c792fb74c867948ef8d54c7e8e",
+      "3-behavior": "0c507a7715afae781b198c938216c9431f2adafe4c0012a7906b7c91e94f780e",
+      "4-out-of-scope": "8eeb2be03f3a7d7d00e2d5cb4f22e3b71dfa59acd164c31b783e900e510ab999",
+      "5-resolved-decisions": "ca8d261722b582f9acd8fda1074acd8eaf876156879f03fa982517693e3f7b56",
+      "verification": "d06f59e8b231ae5b27036784ef069c3eb66adf04aa6d0ea28ee39d737637f327"
+    },
+    "sectionHeadings": [
+      "099: Hook failure classes",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Three classes",
+      "3.2 The failure rule of each class",
+      "3.3 What the provider does with a failed hook",
+      "3.4 A call that ran without a verdict",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/099-hook-failure-classes/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 008, 015 and 047. Which hook failures refuse and which pass is decided today event by event: spec 008 section 3.23 makes Stop advisory and every operation gate refuse a check that did not run, spec 015 and spec 092 make the startup decision fail closed, and the admission gate script exits 2 on each failure it can see. Nothing states the rule for an event nobody has classed, and nothing covers the failures the gate cannot see: the provider killing a hook at its own timeout, or a hook command that never starts, which a provider may treat as a non-blocking error and let the call run. This spec gives every hook event one of three classes, gate, observation or advisory, with a closed failure rule for each and gate as the default; requires each adapter to declare, from measurement, how its provider treats a hook that fails without answering; and has the supervisor compare the calls the session made with the calls the gate answered, so a call that ran without a gate verdict fails the attempt instead of passing unseen.\n",
+    "title": "Every hook event the product delivers or reads declares whether its failure closes, opens or only advises, and a gate the provider skipped is detected"
+  },
+  "shardHash": "2ba5a5189e80cabcc74e76c4e0499eb473341a1db8ea1879729c31cef26d09bf",
+  "specVersion": "1.11.0"
+}

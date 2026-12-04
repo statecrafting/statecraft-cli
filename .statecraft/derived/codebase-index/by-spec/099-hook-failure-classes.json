@@ -1,0 +1,26 @@
+{
+  "mapping": {
+    "amends": [
+      "008-harness-delivery",
+      "015-managed-session-evidence",
+      "047-capability-seam"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "008-harness-delivery",
+      "015-managed-session-evidence",
+      "047-capability-seam",
+      "052-provider-golden-captures",
+      "080-work-order-and-questions",
+      "089-adapter-tool-classes",
+      "092-startup-hook-progress"
+    ],
+    "implementingPaths": [],
+    "specId": "099-hook-failure-classes",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "2ba5a5189e80cabcc74e76c4e0499eb473341a1db8ea1879729c31cef26d09bf"
+}
