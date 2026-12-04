@@ -1,0 +1,510 @@
+//! `land open` and `land record` (spec 082 sections 3.9 and 3.10).
+//!
+//! `land open` is the one verb that publishes a candidate: one commit whose
+//! tree is the accepted candidate's on the run's base, one push of a branch
+//! named from the run, one pull request. Each effect is bracketed in the run
+//! record by a `delivery` record of state `intent` and one of `done` or
+//! `failed`; run again, the verb repeats no effect recorded `done` and
+//! reconciles one left open by reading whether it happened. `land record`
+//! reads that pull request and appends, once, how it ended.
+//!
+//! The Git and GitHub effects are `statecraft_land::deliver`'s, run with the
+//! operator's own `git` and `gh`; the record and the order are this module's.
+
+use crate::application::{Context, Response, Usage, failed};
+use crate::decision::{self, Loaded, judge_checks, now, refused};
+use crate::exit::Exit;
+use crate::render::Answer;
+use serde_json::{Value, json};
+use statecraft_land::deliver::{self, CommitError, Standing};
+use statecraft_review::decision::{Decider, Disposition, Value as Decided};
+use statecraft_review::policy::slots;
+use statecraft_review::verdict::Word;
+use statecraft_run::review::{self, DELIVERY_SUBJECT, Delivery, Effect, Recorded};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// `inside-run-attempt` when this process runs inside a run attempt (spec
+/// 063 section 3.9): the attempt binding is present, even empty. Checked
+/// before anything else is read.
+#[must_use]
+pub fn inside_run_attempt() -> Option<Response> {
+    ["STATECRAFT_RUN_ID", "STATECRAFT_ATTEMPT"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some())
+        .then(|| {
+            refused(
+                "inside-run-attempt",
+                "land open publishes, and is refused inside a run attempt",
+            )
+        })
+}
+
+/// The latest record of one effect of the attempt that is not an intent.
+fn settled(l: &Loaded, effect: Effect) -> Option<&Recorded<Delivery>> {
+    let n = l.attempt.number;
+    l.fold
+        .deliveries
+        .iter()
+        .rfind(|d| d.attempt == n && d.detail.effect == effect && d.detail.state != "intent")
+}
+
+fn done(l: &Loaded, effect: Effect) -> Option<&BTreeMap<String, Value>> {
+    settled(l, effect)
+        .filter(|d| d.detail.state == "done")
+        .map(|d| &d.detail.facts)
+}
+
+fn text(facts: &BTreeMap<String, Value>, key: &str) -> String {
+    facts
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Append one delivery record, or answer the failure that kept it out.
+fn note(
+    ctx: &Context<'_>,
+    l: &mut Loaded,
+    effect: Effect,
+    state: &str,
+    candidate: &str,
+    facts: Value,
+) -> Result<(), Response> {
+    let facts: BTreeMap<String, Value> = match facts {
+        Value::Object(map) => map.into_iter().collect(),
+        _ => BTreeMap::new(),
+    };
+    let record = Delivery {
+        effect,
+        state: state.to_string(),
+        candidate: candidate.to_string(),
+        facts,
+    };
+    let n = l.attempt.number;
+    let recorded = review::append(
+        &mut l.chain,
+        &l.run_id,
+        n,
+        DELIVERY_SUBJECT,
+        "delivery",
+        &record,
+        &now(ctx),
+    )
+    .map_err(|e| failed(&e.to_string()))?;
+    l.fold.deliveries.push(recorded);
+    Ok(())
+}
+
+/// The intent's contract digest, as the attempt recorded it.
+fn contract_digest(l: &Loaded) -> Option<String> {
+    let n = l.attempt.number;
+    l.chain
+        .entries()
+        .iter()
+        .rfind(|e| {
+            e.kind == statecraft_run::Kind::Intent
+                && e.run_id == l.run_id
+                && e.attempt == n
+                && e.subject == statecraft_run::session::INTENT_SUBJECT
+        })
+        .and_then(|e| e.detail["contract"]["digest"].as_str().map(str::to_owned))
+}
+
+/// The spec's title as the producer reports it, or none.
+fn title(root: &Path, spec_id: &str) -> String {
+    use statecraft_run::report::ReportSource;
+    let title = crate::judge::report_source(root)
+        .and_then(|producer| producer.corpus_report(root))
+        .ok()
+        .and_then(|report| {
+            report
+                .ready
+                .into_iter()
+                .find(|r| r.id == spec_id)
+                .map(|r| r.title)
+        })
+        .filter(|t| !t.trim().is_empty() && !t.contains(['\n', '\r']));
+    match title {
+        Some(t) => format!("{spec_id}: {t}"),
+        None => spec_id.to_string(),
+    }
+}
+
+/// The body of section 3.10: one line per fact under a label this product
+/// fixes. Every value is an identifier, a digest, a count or a word from a
+/// closed set; no summary, reason or name is written.
+fn body(
+    l: &Loaded,
+    acceptance: &Recorded<review::Acceptance>,
+    decided: &Recorded<statecraft_review::decision::Decision>,
+) -> String {
+    let n = l.attempt.number;
+    let a = &acceptance.detail;
+    let none = || "none".to_string();
+    let mut lines = vec![
+        format!("Statecraft-Run: {} attempt {n}", l.run_id),
+        format!(
+            "Statecraft-Spec: {} contract {}",
+            l.run_id,
+            contract_digest(l).unwrap_or_else(none)
+        ),
+        format!("Statecraft-Base: {}", l.attempt.base_commit),
+        format!(
+            "Statecraft-Candidate: {} tree {}",
+            a.candidate.clone().unwrap_or_else(none),
+            a.tree.clone().unwrap_or_else(none)
+        ),
+        format!(
+            "Statecraft-Acceptance: accepted {} receipt {}",
+            acceptance.digest,
+            a.receipt_digest.clone().unwrap_or_else(none)
+        ),
+    ];
+    let committed = decision::committed(&l.root, &l.attempt.base_commit).ok();
+    let (checks, _) = judge_checks(&l.asked, committed.as_ref());
+    let standings = l.fold.standings(n);
+    for check in &checks {
+        let passed: Vec<_> = slots(&standings, check)
+            .into_iter()
+            .filter(|s| s.verdict == Word::NoFindings)
+            .collect();
+        let least = passed.iter().map(|s| s.independence).min().flatten();
+        lines.push(format!(
+            "Statecraft-Review: {check} {}/{} no-findings {}",
+            passed.len(),
+            l.asked.judges,
+            least
+                .and_then(|i| serde_json::to_value(i).ok())
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(none)
+        ));
+    }
+    let count = |d: Disposition| {
+        decided
+            .detail
+            .findings
+            .iter()
+            .filter(|f| f.disposition == d)
+            .count()
+    };
+    lines.push(format!(
+        "Statecraft-Findings: {} blocking, {} waived, {} not blocking",
+        count(Disposition::Carried),
+        count(Disposition::Waived),
+        count(Disposition::NotBlocking)
+    ));
+    lines.push(format!(
+        "Statecraft-Decision: land by {} {}",
+        match &decided.detail.by {
+            Decider::Policy { digest, .. } => format!("policy {digest}"),
+            Decider::Operator { .. } => "operator".to_string(),
+        },
+        decided.digest
+    ));
+    lines.join("\n") + "\n"
+}
+
+/// The commit of section 3.9 effect 1, compared with the accepted tree
+/// before and after it is made; or why not, with the answer to give.
+fn make_commit(
+    root: &Path,
+    candidate: &str,
+    tree: &str,
+    base: &str,
+    message: &str,
+    signed: bool,
+) -> Result<String, (String, Response)> {
+    let failure = |why: String| (why.clone(), failed(&why));
+    if deliver::tree_of(root, candidate).as_deref() != Ok(tree) {
+        return Err(failure(format!(
+            "candidate {candidate} does not name the accepted tree {tree}"
+        )));
+    }
+    let made = deliver::commit(root, tree, base, message, signed).map_err(|e| match e {
+        CommitError::Unsigned(why) => (why.clone(), refused("unsigned", why)),
+        CommitError::Failed(why) => failure(why),
+    })?;
+    if deliver::tree_of(root, &made).as_deref() != Ok(tree) {
+        return Err(failure(format!(
+            "commit {made} does not hold the accepted tree {tree}"
+        )));
+    }
+    Ok(made)
+}
+
+fn opened(outcome: &str, facts: &BTreeMap<String, Value>, summary: &str) -> Response {
+    let value = json!({
+        "outcome": outcome,
+        "pullRequest": facts.get("number"),
+        "url": facts.get("url"),
+        "branch": facts.get("branch"),
+        "repository": facts.get("repository"),
+    });
+    Answer::new(value, Exit::Ok, summary.to_string())
+}
+
+/// `land open <path> <run-id>`: deliver a landed candidate as one pull
+/// request (section 3.9). Exit 0 opened or `already-delivered`, 2 a refusal,
+/// 4 a failed effect, which running the verb again resumes.
+///
+/// # Errors
+///
+/// [`Usage`] when no run id was given.
+pub fn open(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Response, Usage> {
+    let Some(run_id) = run_id else {
+        return Err(Usage("usage: land open <path> <run-id>".to_string()));
+    };
+    let mut l = match decision::load(ctx, path, run_id, true) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    Ok(match deliver(ctx, &mut l) {
+        Ok(answer) | Err(answer) => answer,
+    })
+}
+
+fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
+    let n = l.attempt.number;
+    if let Some(facts) = done(l, Effect::PullRequest) {
+        let summary = format!(
+            "already-delivered: pull request {} ({})\n",
+            facts.get("number").cloned().unwrap_or_default(),
+            text(facts, "url")
+        );
+        return Ok(opened("already-delivered", &facts.clone(), &summary));
+    }
+    let base = l.attempt.base_commit.clone();
+    let (policy, signed) =
+        deliver::policy_at(&l.root, &base).map_err(|e| refused("landing-unsupplied", e))?;
+    let default_branch = policy
+        .require(&["default_branch"])
+        .map_err(|e| refused("landing-unsupplied", e))?
+        .remove("default_branch")
+        .and_then(|s| s.value.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    let decided = match l.fold.decision(n) {
+        Some(d) if d.detail.value == Decided::Land => d.clone(),
+        Some(d) => {
+            return Err(refused(
+                "not-landed",
+                format!("the decision in force ({}) is hold", d.id),
+            ));
+        }
+        None => {
+            return Err(refused(
+                "not-landed",
+                "no decision is in force for the candidate and acceptance in force",
+            ));
+        }
+    };
+    let acceptance = l.accepted()?.clone();
+    l.unmoved(ctx, &acceptance)?;
+    match deliver::base_on(&l.root, &base, &default_branch) {
+        Ok(true) => {}
+        Ok(false) => {
+            return Err(refused(
+                "base-not-on-default-branch",
+                format!("the run's base {base} is not an ancestor of origin's {default_branch}"),
+            ));
+        }
+        Err(e) => return Err(failed(&e)),
+    }
+    let repository = statecraft_home::setup::repository_slug(&l.root).ok_or_else(|| {
+        refused(
+            "origin-not-github",
+            "the remote `origin` does not name a GitHub repository",
+        )
+    })?;
+    let candidate = acceptance.detail.candidate.clone().unwrap_or_default();
+    let tree = acceptance.detail.tree.clone().unwrap_or_default();
+    let branch = format!("statecraft/{}/{n}", l.run_id);
+    let title = title(&l.root, &l.run_id);
+    let body = body(l, &acceptance, &decided);
+
+    // 1. The commit. Its tree is the one spec 084's build wrote from the
+    // workspace read as data and acceptance recorded; nothing is read from
+    // the attempt's own object directory.
+    let commit = match done(l, Effect::Commit) {
+        Some(facts) => text(facts, "commit"),
+        None => {
+            let message = format!("{title}\n\n{body}");
+            note(ctx, l, Effect::Commit, "intent", &candidate, json!({}))?;
+            match make_commit(&l.root, &candidate, &tree, &base, &message, signed) {
+                Ok(made) => {
+                    let facts =
+                        json!({ "commit": made, "tree": tree, "parent": base, "signed": signed });
+                    note(ctx, l, Effect::Commit, "done", &candidate, facts)?;
+                    made
+                }
+                Err((why, answer)) => {
+                    note(
+                        ctx,
+                        l,
+                        Effect::Commit,
+                        "failed",
+                        &candidate,
+                        json!({ "failure": why }),
+                    )?;
+                    return Err(answer);
+                }
+            }
+        }
+    };
+
+    // 2. The push: the run's branch and nothing else, without force.
+    if done(l, Effect::Push).is_none() {
+        let facts = json!({ "branch": branch, "commit": commit, "repository": repository, "remote": "origin" });
+        match deliver::remote_head(&l.root, &branch) {
+            Err(e) => return Err(failed(&e)),
+            Ok(Some(head)) if head != commit => {
+                return Err(refused(
+                    "branch-exists",
+                    format!("origin already has {branch} at {head}"),
+                ));
+            }
+            Ok(Some(_)) => {
+                note(ctx, l, Effect::Push, "intent", &candidate, facts.clone())?;
+                note(ctx, l, Effect::Push, "done", &candidate, facts)?;
+            }
+            Ok(None) => {
+                note(ctx, l, Effect::Push, "intent", &candidate, facts.clone())?;
+                if let Err(e) = deliver::push(&l.root, &commit, &branch) {
+                    let mut failure = facts;
+                    failure["failure"] = Value::from(e.clone());
+                    note(ctx, l, Effect::Push, "failed", &candidate, failure)?;
+                    return Err(failed(&e));
+                }
+                note(ctx, l, Effect::Push, "done", &candidate, facts)?;
+            }
+        }
+    }
+
+    // 3. The pull request: one per candidate, so an open one for the branch
+    // is the one this verb opened before it could record it.
+    note(
+        ctx,
+        l,
+        Effect::PullRequest,
+        "intent",
+        &candidate,
+        json!({ "branch": branch }),
+    )?;
+    let made = deliver::open_for(&repository, &branch).and_then(|found| match found {
+        Some(pr) => Ok(pr),
+        None => deliver::create(&repository, &branch, &default_branch, &title, &body),
+    });
+    let pr = match made {
+        Ok(pr) => pr,
+        Err(e) => {
+            note(
+                ctx,
+                l,
+                Effect::PullRequest,
+                "failed",
+                &candidate,
+                json!({ "branch": branch, "failure": e }),
+            )?;
+            return Err(failed(&e));
+        }
+    };
+    let facts = json!({
+        "number": pr.number,
+        "url": pr.url,
+        "branch": branch,
+        "base": default_branch,
+        "repository": repository,
+        "commit": commit,
+    });
+    note(
+        ctx,
+        l,
+        Effect::PullRequest,
+        "done",
+        &candidate,
+        facts.clone(),
+    )?;
+    let facts: BTreeMap<String, Value> = match facts {
+        Value::Object(map) => map.into_iter().collect(),
+        _ => BTreeMap::new(),
+    };
+    let summary = format!(
+        "opened pull request {} ({}) from {branch} at {commit}\n",
+        pr.number, pr.url
+    );
+    let mut answer = opened("opened", &facts, &summary);
+    answer.value["commit"] = Value::from(commit);
+    answer.value["title"] = Value::from(title);
+    answer.value["body"] = Value::from(body);
+    Ok(answer)
+}
+
+/// `land record <path> <run-id>`: read the delivered pull request and append,
+/// once, how it ended (section 3.10). Exit 0 merged, now or before; 1 still
+/// open (nothing appended) or closed; 2 `not-delivered`; 4 a failed read.
+///
+/// # Errors
+///
+/// [`Usage`] when no run id was given.
+pub fn record(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Response, Usage> {
+    let Some(run_id) = run_id else {
+        return Err(Usage("usage: land record <path> <run-id>".to_string()));
+    };
+    let mut l = match decision::load(ctx, path, run_id, true) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let answer = |state: &str, merge: Option<&Value>, number: &Value| {
+        let exit = if state == "merged" {
+            Exit::Ok
+        } else {
+            Exit::Finding
+        };
+        let summary = format!("pull request {number} is {state}\n");
+        Answer::new(
+            json!({ "outcome": state, "pullRequest": number, "mergeCommit": merge }),
+            exit,
+            summary,
+        )
+    };
+    if let Some(end) = settled(&l, Effect::End) {
+        let facts = &end.detail.facts;
+        return Ok(answer(
+            &end.detail.state,
+            facts.get("mergeCommit"),
+            facts.get("number").unwrap_or(&Value::Null),
+        ));
+    }
+    let Some(opened) = done(&l, Effect::PullRequest).cloned() else {
+        return Ok(refused(
+            "not-delivered",
+            "the run's latest attempt has no opened pull request",
+        ));
+    };
+    let number = opened.get("number").cloned().unwrap_or_default();
+    let candidate = l
+        .fold
+        .deliveries
+        .iter()
+        .rfind(|d| d.attempt == l.attempt.number)
+        .map(|d| d.detail.candidate.clone())
+        .unwrap_or_default();
+    let standing = match deliver::read(
+        &text(&opened, "repository"),
+        number.as_u64().unwrap_or_default(),
+    ) {
+        Ok(standing) => standing,
+        Err(e) => return Ok(failed(&e.reason())),
+    };
+    let (state, merge) = match standing {
+        Standing::Open => return Ok(answer("open", None, &number)),
+        Standing::Merged(merge) => ("merged", merge.map(Value::from)),
+        Standing::Closed => ("closed", None),
+    };
+    let facts = json!({ "number": number, "mergeCommit": merge });
+    if let Err(answer) = note(ctx, &mut l, Effect::End, state, &candidate, facts) {
+        return Ok(answer);
+    }
+    Ok(answer(state, merge.as_ref(), &number))
+}

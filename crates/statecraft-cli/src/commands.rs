@@ -183,6 +183,10 @@ pub enum Verb {
     LoopShow,
     /// `review run <path> <run-id> [--check <name>]... [--judges <n>] [--adapter <name>] [--budget <duration>]`
     ReviewRun,
+    /// `land open <path> <run-id>`
+    LandOpen,
+    /// `land record <path> <run-id>`
+    LandRecord,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -288,6 +292,8 @@ impl Verb {
             Verb::ReviewHold => "review hold",
             Verb::LoopShow => "loop show",
             Verb::ReviewRun => "review run",
+            Verb::LandOpen => "land open",
+            Verb::LandRecord => "land record",
             Verb::Help => "--help",
         }
     }
@@ -404,7 +410,9 @@ impl Verb {
             | Verb::ReviewDecide
             | Verb::ReviewLand
             | Verb::ReviewHold
-            | Verb::ReviewRun => "082-judges-and-decision",
+            | Verb::ReviewRun
+            | Verb::LandOpen
+            | Verb::LandRecord => "082-judges-and-decision",
             // Spec 083: the fold of the loop records, which are the run
             // crate's.
             Verb::LoopShow => "083-loop-driver",
@@ -501,6 +509,8 @@ impl Verb {
             Verb::ReviewHold,
             Verb::LoopShow,
             Verb::ReviewRun,
+            Verb::LandOpen,
+            Verb::LandRecord,
         ]
     }
 
@@ -546,6 +556,8 @@ impl Verb {
             ("land", Some("cancel-superseded")) => Some((Verb::LandCancelSuperseded, 2)),
             ("land", Some("status")) => Some((Verb::LandStatus, 2)),
             ("land", Some("restack")) => Some((Verb::LandRestack, 2)),
+            ("land", Some("open")) => Some((Verb::LandOpen, 2)),
+            ("land", Some("record")) => Some((Verb::LandRecord, 2)),
             ("review", Some("status")) => Some((Verb::ReviewStatus, 2)),
             ("review", Some("show")) => Some((Verb::ReviewShow, 2)),
             ("review", Some("decide")) => Some((Verb::ReviewDecide, 2)),

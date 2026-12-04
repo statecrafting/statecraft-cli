@@ -859,39 +859,44 @@ text left open.
   refused `operator-and-reason-required`, an unknown finding id
   `unknown-finding`.
 
-**2026-12-03: implementation, the judge session.** Choices the text left
-open.
+**2026-12-03: implementation, the judge session.** `judges` is the work
+order's seventh member, inside its digest; an order recorded before it reads
+1, a retry or `review run` may raise it and never lowers it, and a count
+outside 1 to 3 is refused naming the member. `run --check` admits a name the
+declaration at the attempt's base declares; its instructions are read when a
+slot is owed, and a declaration or file that does not read is
+`malformed-policy`. `review run` refuses under the repository lock in the
+order: unarmed, halt, declaration, operands (`unknown-check`, `out-of-bounds`,
+`adapter-not-ratified`), `not-accepted`, `candidate-moved`, `attempt-live`,
+`judge-attempts-exhausted`, `capability-undeclared`. With no `--adapter` it
+names the single ratified adapter, and with no slot owed it answers from the
+record: 0 when every slot holds `no-findings`, 1 on any `findings`. A judge's
+confinement admits the workspace only beneath the checkout's read-only root
+and no Git root; its self-test probes in the launch's temporary directory. A
+session's end decides before its message is read: `judge-refused`, `deadline`,
+`session-failed`, `not-independent`, then `missing`, `malformed` or a reading.
+No ratified adapter declares its writing and executing tools, so an owed slot
+is refused `capability-undeclared`.
 
-- `judges` is the work order's seventh member and is inside its digest; an
-  order recorded before it reads 1. A retry, like `review run`, may raise the
-  count and never lowers it. A count outside 1 to 3 is refused naming the
-  member, and one that is not a number is usage.
-- `run --check` admits a project-declared name when the declaration
-  committed at the revision the attempt is prepared at declares it; a
-  declaration that does not read refuses the run, naming the entry. A
-  declared check's instructions are read when a slot of that check is owed,
-  and a file the base does not hold refuses `review run` as a malformed
-  declaration does, `malformed-policy`, naming the entry.
-- `review run` refuses in this order, under the repository lock: an unarmed
-  target, a halt that denies run admission, a declaration that does not
-  read, its operands (`unknown-check`; `out-of-bounds` naming `judges` or
-  `budgetSeconds`; `adapter-not-ratified`), `not-accepted`,
-  `candidate-moved`, a live attempt (`attempt-live`),
-  `judge-attempts-exhausted`, `capability-undeclared`. With no `--adapter`
-  it names the single ratified adapter.
-- The judge's confinement admits the workspace only beneath the operator
-  checkout's read-only root, and refuses a workspace outside it and any Git
-  root offered for writing. Its self-test writes its probe file in the
-  launch's own temporary directory.
-- A judge session's end decides its verdict before its message is read, in
-  this order: `judge-refused`, `deadline`, `session-failed`,
-  `not-independent`; only a completed, independent session that was refused
-  nothing is read, as `missing`, `malformed` or a reading.
-- No ratified adapter declares which of its tools write or execute (spec
-  080 section 3.2), so an owed slot is refused `capability-undeclared` and no
-  judge session is launched while that holds. When no slot is owed, `review
-  run` starts nothing and answers from the record: exit 0 when every slot
-  holds `no-findings`, 1 when any holds `findings`.
+**2026-12-03: delivery.** `land open` writes no tree: it commits the tree spec
+084's build wrote and the acceptance names, by the operator's `git
+commit-tree` (`-S` when signing is required; no signature header is
+`unsigned`), with the title, a blank line and the body as its message.
+`landing.default_branch` and `governance.require_signed_commits` are read at
+the run's base; a missing or malformed landing value is `landing-unsupplied`,
+and an `origin` that is no GitHub repository `origin-not-github`. The title is
+the spec id and the plan's title. A delivered candidate answers
+`already-delivered` before any condition. An unrecorded commit is made again,
+a push is reconciled from the remote branch and a pull request from the open
+ones with that head; a failed effect records `failed` and exits 4, and the
+lock is held throughout. In the body an unbound contract reads `none`, each
+check has one `Statecraft-Review` line (slots at `no-findings`, the judge
+count, the least independence or `none`), and `blocking` counts the decision's
+findings. `land record` reads repository and number from the delivery record
+and answers a recorded end without GitHub. `review show` gives `nextReason`
+for `mode-operator` (also when the policy does not read),
+`hold-not-reworkable`, `rework-bound`, `authority-change` and `not-accepted`;
+the two attempt states are spec 083's.
 
 ## Verification
 

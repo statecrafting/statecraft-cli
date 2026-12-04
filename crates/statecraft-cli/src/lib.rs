@@ -64,6 +64,7 @@ pub mod commands;
 pub mod context;
 pub mod coverage;
 pub mod decision;
+pub mod delivery;
 pub mod documentation;
 pub mod exit;
 pub mod fixed_export;
