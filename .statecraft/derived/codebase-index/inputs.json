@@ -16,7 +16,7 @@
       "contentHash": "eafa127b7b1ceef24840bccaabf37089251f7a38ceb97bf66a97577df2144bdb"
     },
     ".github/workflows/statecraft-ai-review.yml": {
-      "contentHash": "d30c0c4b592b3572cf1e3180bd2cd3c626264b5d34ef3de5ae0eaa45721a54a5"
+      "contentHash": "c0a4692a0db178d2948c3c62e42c3a4270e41fd11f92bf6d2db3ce64868f63e2"
     },
     ".github/workflows/statecraft-ci.yml": {
       "contentHash": "d44b738f09fe2b276514a3fb6c38f1fdb40b736b040c4c9b7683c360cefbd5cd"
@@ -100,22 +100,22 @@
       "contentHash": "50138ae38377c0ff14f4f37ecdeed3cfd6500b50f91e5f7019232a11883ffdc3"
     },
     "scripts/statecraft/ai-review.sh": {
-      "contentHash": "d8aa45b9f2785cf5354fb4a3224ea095fc1c3693fb0620d209007d52e12f6b73"
+      "contentHash": "10c20f37831a6e184ede3d4747c8a8d4498037f517e998ff965bd13fc6c1df35"
     },
     "scripts/statecraft/ci-gate.sh": {
-      "contentHash": "cc9d36c8587d7aff5ea8fc4a7449d75e106b28d4d016c34452d221695e17bd9f"
+      "contentHash": "40ac2cb243358f15341d7bc3be1ac74620849fa802788190cffe60a4a4a7e432"
     },
     "scripts/statecraft/gate.sh": {
-      "contentHash": "098f1d4940085631563f760ec366d24edf8625a528a8a7d2ef46ac835275889d"
+      "contentHash": "ae5566f36863f3c3b3cce8f5e6b4d63907f11447f44a816679b28bc2e3ef329f"
     },
     "scripts/statecraft/guard-policy-files.sh": {
-      "contentHash": "f73ce7de6c2e22111bb760625419ed873955bbd65c70d3cf124cc3d02a2341c7"
+      "contentHash": "d31cb063635c74bd8cdf454f3486a6e6946d39e944a0165ff08b6fdeae489f16"
     },
     "scripts/statecraft/install-spec-spine.sh": {
-      "contentHash": "51be7c8bd431534ddbe508d400e51eaf63b8f56c171f8c0361be05b66b664d7c"
+      "contentHash": "d73254acb835b040914142c3b139c74580878b3f791661bff6c807ad5208be95"
     },
     "scripts/statecraft/verify-action-pins.sh": {
-      "contentHash": "c42d18457c0df4f46f8627394719e02aaff3c64084575833bec4da6f17e92f07"
+      "contentHash": "69924e2b7874bf2bd5b71527f796a32fb5260f6916baa4b09d472c8cbaedf702"
     },
     "spec-spine.toml": {
       "contentHash": "af59e17ab20a93f015369890a862b58e96577009d2b5a98d5d256c55ef067c42"
