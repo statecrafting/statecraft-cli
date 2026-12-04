@@ -149,10 +149,47 @@ pub(crate) fn probe_socket_directory() -> std::io::Result<tempfile::TempDir> {
 
 /// Admit a launch. No provider process or attempt record is created here.
 pub fn admit(roots: Roots<'_>, executable: &Path, path: &str) -> Result<Admission, String> {
+    admit_as(roots, executable, path, Workspace::Writable)
+}
+
+/// Admit a judge session's launch (spec 082 section 3.3, amending spec 004
+/// section 3.18 rule 3): the workspace is readable, under the operator
+/// checkout's read-only root, and is not a writable root. The writable roots
+/// are the launch's own temporary directory, which holds the provider's
+/// per-run configuration directory, and the gate log; a Git root is refused,
+/// because a judge has no branch and no object directory to write.
+pub fn admit_reading(roots: Roots<'_>, executable: &Path, path: &str) -> Result<Admission, String> {
+    if !roots.git_writes.is_empty() {
+        return Err("a reading launch is given no Git root (spec 082 section 3.3)".to_string());
+    }
+    if !roots.workspace.starts_with(roots.target) {
+        return Err(format!(
+            "a reading launch's workspace {} lies outside the read-only checkout {}",
+            roots.workspace.display(),
+            roots.target.display()
+        ));
+    }
+    admit_as(roots, executable, path, Workspace::Readable)
+}
+
+/// Whether the launch may write its workspace.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Workspace {
+    Writable,
+    Readable,
+}
+
+fn admit_as(
+    roots: Roots<'_>,
+    executable: &Path,
+    path: &str,
+    workspace: Workspace,
+) -> Result<Admission, String> {
     fn prepare(
         roots: Roots<'_>,
         executable: &Path,
         path: &str,
+        workspace: Workspace,
     ) -> Result<Admission, Box<dyn std::error::Error>> {
         for directory in [roots.home, roots.records, roots.exchange] {
             std::fs::create_dir_all(directory)?;
@@ -191,16 +228,17 @@ pub fn admit(roots: Roots<'_>, executable: &Path, path: &str) -> Result<Admissio
         if roots.gate.is_none() {
             std::fs::write(&gate, b"")?;
         }
-        let mut writable = vec![
-            Grant {
+        let mut writable = Vec::new();
+        if workspace == Workspace::Writable {
+            writable.push(Grant {
                 path: roots.workspace.into(),
                 directory: true,
-            },
-            Grant {
-                path: scratch.path().into(),
-                directory: true,
-            },
-        ];
+            });
+        }
+        writable.push(Grant {
+            path: scratch.path().into(),
+            directory: true,
+        });
         if roots.gate.is_some() {
             writable.push(Grant {
                 path: gate.clone(),
@@ -338,7 +376,12 @@ pub fn admit(roots: Roots<'_>, executable: &Path, path: &str) -> Result<Admissio
             home: home_sentinel.path().into(),
             records: records_sentinel.path().into(),
             target: target_sentinel.path().into(),
-            workspace: roots.workspace.join(".statecraft-boundary-probe"),
+            // A reading launch writes only its own temporary directory, so
+            // the probe's writable file is there.
+            workspace: match workspace {
+                Workspace::Writable => roots.workspace.join(".statecraft-boundary-probe"),
+                Workspace::Readable => scratch.path().join(".statecraft-boundary-probe"),
+            },
             gate,
             unix_socket: socket_path,
             loopback_port: listener.local_addr()?.port(),
@@ -381,7 +424,7 @@ pub fn admit(roots: Roots<'_>, executable: &Path, path: &str) -> Result<Admissio
             gateway,
         })
     }
-    prepare(roots, executable, path).map_err(|e| e.to_string())
+    prepare(roots, executable, path, workspace).map_err(|e| e.to_string())
 }
 
 /// Receive and verify the child's object stream before reading any commit.

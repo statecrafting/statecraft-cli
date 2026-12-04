@@ -244,6 +244,44 @@ pub fn read(final_message: Option<&str>) -> Verdict {
     }
 }
 
+/// How a judge session ended, as its supervisor observed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionEnd<'a> {
+    /// The supervisor counted a refusal, or recorded a tamper finding, for
+    /// the session.
+    pub refused: bool,
+    /// The session's deadline ended it.
+    pub timed_out: bool,
+    /// It ended with a completed turn.
+    pub completed: bool,
+    /// The text of its final message, where it sent one.
+    pub final_message: Option<&'a str>,
+    /// What its independence from the builder was established to be.
+    pub independence: Option<Independence>,
+}
+
+/// The verdict a judge session's end gives (section 3.4).
+///
+/// The supervisor's observations come first, and each makes the verdict
+/// `no-verdict` whatever the session returned: a refusal (`judge-refused`),
+/// the deadline, any end but a completed turn (`session-failed`), and a
+/// session not shown to differ from the builder's (`not-independent`). Only
+/// then is the final message read.
+#[must_use]
+pub fn of_session(end: &SessionEnd<'_>) -> Verdict {
+    if end.refused {
+        Verdict::none(Reason::JudgeRefused)
+    } else if end.timed_out {
+        Verdict::none(Reason::Deadline)
+    } else if !end.completed {
+        Verdict::none(Reason::SessionFailed)
+    } else if end.independence.is_none() {
+        Verdict::none(Reason::NotIndependent)
+    } else {
+        read(end.final_message)
+    }
+}
+
 /// What is recorded about a session, for the judge and for the builder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Party {

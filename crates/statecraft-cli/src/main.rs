@@ -272,6 +272,18 @@ fn run(args: &[String]) -> i32 {
             };
             emit(&statecraft_cli::loops::show(&ctx, &absolute(path)), format)
         }
+        Verb::ReviewRun => match statecraft_cli::judging::parse(&invocation.rest, absolute) {
+            Ok(operands) => {
+                let clock = statecraft_cli::application::process_clock();
+                let ctx = statecraft_cli::application::Context {
+                    home: &home,
+                    registry: &registry,
+                    clock: clock.as_ref(),
+                };
+                emit(&statecraft_cli::judging::run(&ctx, &operands), format)
+            }
+            Err(detail) => usage(format, detail),
+        },
         // Spec 006's edges: the verbs 003, 004 and 005 name, bound here for the
         // first time. Same precondition as the environment verbs, for the same
         // reason: this product works in registered targets.
@@ -1277,6 +1289,13 @@ fn run_verb(
             }),
             "--check" => value("--check").map(|name| choices.checks.push(name)),
             "--operator" => value("--operator").map(|name| choices.operator = Some(name)),
+            // Spec 082 section 3.2: a count that is not a number is usage;
+            // one outside 1 to 3 is the work order's refusal.
+            "--judges" => value("--judges").and_then(|n| {
+                n.parse::<u8>()
+                    .map(|n| choices.judges = Some(n))
+                    .map_err(|_| format!("{RUN_USAGE}; --judges is a count, not `{n}`"))
+            }),
             flag if flag.starts_with("--") => Err(format!("{RUN_USAGE}; unknown {flag}")),
             operand if spec_id.is_none() => {
                 spec_id = Some(operand);

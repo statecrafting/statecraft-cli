@@ -70,6 +70,7 @@ pub mod fixed_export;
 pub mod golden;
 pub mod hosted;
 pub mod judge;
+pub mod judging;
 pub mod launch;
 pub mod loops;
 pub mod manage;

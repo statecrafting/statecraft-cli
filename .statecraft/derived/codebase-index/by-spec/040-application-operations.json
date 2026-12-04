@@ -45,7 +45,7 @@
           {
             "file": "crates/statecraft-home/src/confinement.rs",
             "span": {
-              "endLine": 385,
+              "endLine": 153,
               "startLine": 151
             }
           }
@@ -113,5 +113,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "03f08dec65481a81691537fc83e43a7699dcd00f8e42e0f9778a4f10a7f41e77"
+  "shardHash": "c2dbd9f68f3613ca1669fd3b2963179327473930e9c39c421ae4265503fddfb0"
 }

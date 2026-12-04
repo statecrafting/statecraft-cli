@@ -268,6 +268,39 @@ fn a_retry_copies_the_order_and_only_adds_to_review() {
     assert_eq!(work_order::review_of(&orders), first.review);
 }
 
+// Spec 082 section 3.2: `judges` is covered by the digest, and a retry may
+// raise it and never lowers it; a project-declared check is admitted only
+// when the caller read it from the declaration.
+#[test]
+fn a_retry_raises_the_judge_count_and_never_lowers_it() {
+    let f = Fixture::new();
+    let given = |judges: Option<u8>, checks: &[&str], declared: &[&str]| Choices {
+        judges,
+        checks: checks.iter().map(|c| (*c).to_string()).collect(),
+        declared: declared.iter().map(|c| (*c).to_string()).collect(),
+        ..Choices::default()
+    };
+    let first = work_order::resolve(&given(Some(2), &[], &[]), &ratified(), HOST).unwrap();
+    let one = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    assert_eq!((first.judges, one.judges), (2, 1));
+    assert_ne!(first.digest, one.digest);
+    f.attempt(&first, 0);
+    let chain = f.open();
+    let retry = |choices| work_order::for_attempt(&chain, RUN, &choices, &ratified(), HOST);
+    assert_eq!(retry(given(Some(1), &[], &[])).unwrap().judges, 2);
+    assert_eq!(retry(given(Some(3), &[], &[])).unwrap().judges, 3);
+    assert_eq!(
+        retry(given(Some(4), &[], &[])).unwrap_err().member,
+        "judges"
+    );
+    assert_eq!(
+        retry(given(None, &["security"], &[])).unwrap_err().member,
+        "review"
+    );
+    let declared = retry(given(None, &["security", "coverage"], &["security"])).unwrap();
+    assert_eq!(declared.review, ["acceptance", "security", "coverage"]);
+}
+
 #[test]
 fn a_retry_that_names_another_member_is_refused_naming_it() {
     let f = Fixture::new();
