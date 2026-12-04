@@ -244,6 +244,31 @@ mod tests {
         }
     }
 
+    /// Spec 084 section 3.1 rule 1: whatever the supervisor reports of a
+    /// process it could not end, or of a group it could not establish had
+    /// ended, withholds the build before anything is read or written.
+    #[test]
+    fn a_reported_survivor_or_an_unanswered_probe_ends_the_build_not_built() {
+        let target = tempfile::tempdir().unwrap();
+        for survivors in [
+            "process group 42 still had members after the kill",
+            "could not establish that process group 42 has ended: Operation not permitted",
+        ] {
+            let record = super::build(&super::Attempt {
+                target: target.path(),
+                workspace: &target.path().join("workspace"),
+                run_id: "107-x",
+                number: 1,
+                base: "abc",
+                prepared_base: "abc",
+                survivors: Some(survivors.to_string()),
+            });
+            assert_eq!(record.state, super::State::NotBuilt, "{record:?}");
+            assert!(record.detail.unwrap().contains(survivors));
+            assert_eq!(record.commit, None);
+        }
+    }
+
     #[test]
     fn the_prompt_is_the_sentence_and_then_the_fixed_paragraph() {
         assert_eq!(
