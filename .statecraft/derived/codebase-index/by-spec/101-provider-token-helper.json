@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "042-per-run-provider-configuration",
+      "051-host-held-provider-credentials"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "042-per-run-provider-configuration",
+      "046-secret-type",
+      "051-host-held-provider-credentials"
+    ],
+    "implementingPaths": [],
+    "specId": "101-provider-token-helper",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "97e498cdf2aeab37d3ef6b465670dc71d16f611c5224b63888d6c0087508be73"
+}
