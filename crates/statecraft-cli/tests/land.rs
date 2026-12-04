@@ -3004,7 +3004,24 @@ fn redelivery_refuses_a_moved_branch_a_closed_pull_request_and_no_hold_after_del
     let origin = bin.join("origin.git");
     let tip = remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]);
     let tree = remote(&f, &["rev-parse", &format!("{tip}^{{tree}}")]);
-    let theirs = remote(&f, &["commit-tree", &tree, "-p", &tip, "-m", "theirs"]);
+    // The identity is given here: a runner with no configured committer
+    // makes `commit-tree` fail, and it prints nothing when it does.
+    let theirs = remote(
+        &f,
+        &[
+            "-c",
+            "user.name=theirs",
+            "-c",
+            "user.email=theirs@example.invalid",
+            "commit-tree",
+            &tree,
+            "-p",
+            &tip,
+            "-m",
+            "theirs",
+        ],
+    );
+    assert_eq!(theirs.len(), 40, "commit-tree answered `{theirs}`");
     git(
         &origin,
         &["update-ref", "refs/heads/statecraft/107-x/1", &theirs],
