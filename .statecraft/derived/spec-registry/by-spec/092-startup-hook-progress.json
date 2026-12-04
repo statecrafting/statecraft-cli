@@ -29,7 +29,7 @@
       }
     ],
     "id": "092-startup-hook-progress",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-decision-point",
@@ -68,7 +68,7 @@
       }
     ],
     "sectionDigests": {
-      "092-a-sessionstart-hook-progress-event-does-not-decide-startup-admission": "737dd0d107cd694726ffa9076e386e7421e88b504504569dd3e0cf150426503e",
+      "092-a-sessionstart-hook-progress-event-does-not-decide-startup-admission": "70536edd9d60e13cfa4fa3c2795b9355e9e6ae7a5e8b4a5caeccd9def97bbcdb",
       "1-purpose": "05d4ccc39ee9984cad544be2048903f2fef54ada4c0f1b3d408555456e1b8878",
       "2-territory": "c6f889a7aa81e31109316fb3f52f675d13f201a9561a2ad941098f076b0be3d4",
       "3-1-the-decision-point": "442902af2dc2858758eb5f27a16aab6c134be6d39088d0d26feae56c71a585d2",
@@ -77,8 +77,8 @@
       "3-4-what-bounds-the-wait": "96bbd273846e657299b591a5fa7529fa1c7acc3353138033f04f7862758f881c",
       "3-behavior": "5b057305877c37a35dfd3cf37296890b558ea6f890455da3a92befc556706612",
       "4-out-of-scope": "1164ecb4eeb44e0914fc07c455a74da7d42f7ac380ffe6ad4b9d82543d9bd60b",
-      "5-resolved-decisions": "3f2ff887273b7a6d140d374db399a245b4c0187a3ae8f07cb6430214a0aa9980",
-      "verification": "2adc1867d1dab6626e4dd8912dd1ea1c5369b7e5b9689e378c60e9429305d3a2"
+      "5-resolved-decisions": "e1ba7a8bff96e92a0a0d9ac62f0544a4cf2a293c99fedbd7bd5f46af505f83be",
+      "verification": "63ba50f87a848a36369515027761a96f0b580b3dffe780c811c65d5342445efc"
     },
     "sectionHeadings": [
       "092: A SessionStart hook_progress event does not decide startup admission",
@@ -98,6 +98,6 @@
     "summary": "Amends spec 015. A SessionStart hook that keeps running after it prints is reported by hook_progress before its hook_response, and a hook that sets a title is followed by session_title_changed before init; the launcher decided at either and refused acknowledged starts. Both now precede the decision, the acknowledgment stays on hook_response, and any other event decides.\n",
     "title": "A SessionStart hook_progress event does not decide startup admission"
   },
-  "shardHash": "5a56b5f5f6d696d1ddaab6b3a9ed222447b21910db38d767d87a4939d33e5e5c",
+  "shardHash": "95f23cf53540aedbac678fcea8d946ba686e819acef5200ecf75cd3c92df4467",
   "specVersion": "1.11.0"
 }

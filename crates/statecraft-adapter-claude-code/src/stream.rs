@@ -142,6 +142,21 @@ impl SystemEvent {
         self.subtype == "hook_response"
     }
 
+    /// Whether this reports a hook still running, with its output so far.
+    /// Measured from 2.1.328 before the `hook_response` of a hook that prints
+    /// and keeps running; it carries no exit code and no outcome, so it is
+    /// never a response (spec 092 section 3.2). Not one of [`Self::is_hook`]'s
+    /// subtypes: it only follows a `hook_started`.
+    pub fn is_hook_progress(&self) -> bool {
+        self.subtype == "hook_progress"
+    }
+
+    /// Whether this is the title change a `SessionStart` hook's title causes,
+    /// measured before `init` on 2.1.328 to 2.1.336 (spec 092 section 3.1).
+    pub fn is_session_title_changed(&self) -> bool {
+        self.subtype == "session_title_changed"
+    }
+
     /// Whether this is the mid-stream denial notification section 3.1 lists as
     /// a progress event rather than as a refusal.
     pub fn is_permission_denied(&self) -> bool {

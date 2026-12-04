@@ -1659,7 +1659,8 @@ pub struct Admission {
 /// responses, and makes the startup decision at the first event after them.
 ///
 /// Spec 002 section 3.32 rules 22 and 26, through the supervisor's watch of
-/// spec 004 section 5, 2026-09-22.
+/// spec 004 section 5, 2026-09-22; the events that precede the decision are
+/// spec 092 section 3.1's.
 pub struct LaunchWatch<'a> {
     places: &'a Places,
     layout: &'a Layout,
@@ -1884,7 +1885,10 @@ impl Watch<(usize, ProviderEvent)> for LaunchWatch<'_> {
         if self.admission.is_some() || self.admission_error.is_some() {
             return Control::Continue;
         }
-        if statecraft_adapter_claude_code::execution::is_session_start_hook(event) {
+        // Spec 092 section 3.1: the startup hooks' events, a progress event
+        // among them, and the title change a startup hook causes precede the
+        // decision. Only a response is collected (section 3.2).
+        if statecraft_adapter_claude_code::execution::precedes_startup_decision(event) {
             self.responses.extend(HookResponse::of(event));
             return Control::Continue;
         }
@@ -4177,6 +4181,195 @@ mod tests {
         let later = hook_event(&response("statecraft-startup\tv1\tjunk"));
         assert_eq!(watch.event(&(4, later)), Control::Continue);
         assert_eq!(watch.admission.as_ref().unwrap(), &written);
+    }
+
+    // ---- Spec 092: the events that precede the startup decision ----
+
+    fn system(value: serde_json::Value) -> ProviderEvent {
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn session_start(subtype: &str, stdout: Option<&str>) -> ProviderEvent {
+        system(serde_json::json!({
+            "type": "system", "subtype": subtype, "hook_event": "SessionStart",
+            "hook_name": "SessionStart:startup", "stdout": stdout, "session_id": "s-1",
+        }))
+    }
+
+    fn title_changed() -> ProviderEvent {
+        system(serde_json::json!({
+            "type": "system", "subtype": "session_title_changed", "title": "t",
+            "session_id": "s-1",
+        }))
+    }
+
+    /// Show a watch `events` from line 1, stopping where it stops. Returns
+    /// what it established, why it stopped, and the line at which the
+    /// admission file first existed.
+    fn watch_through(
+        w: &World,
+        p: &Prepared,
+        events: Vec<ProviderEvent>,
+    ) -> (Watched, Option<String>, Option<usize>) {
+        let now = now;
+        let mut watch = LaunchWatch::new(&w.places, &w.layout, &w.manifest, p, &now);
+        watch.spawned(1).unwrap();
+        let admission = p.intent.attempt.admission_path(&w.places);
+        let (mut stop, mut first) = (None, None);
+        for (i, event) in events.into_iter().enumerate() {
+            let control = watch.event(&(i + 1, event));
+            if first.is_none() && admission.exists() {
+                first = Some(i + 1);
+            }
+            if let Control::Stop(why) = control {
+                stop = Some(why);
+                break;
+            }
+        }
+        (watch.watched(), stop, first)
+    }
+
+    /// The measured 2.1.336 order: a progress event between the hook's start
+    /// and its response does not decide, and the response it precedes
+    /// admits at `init`.
+    #[test]
+    fn startup_progress_before_the_response_does_not_decide() {
+        let w = world(true);
+        let p = prepared(&w, 1);
+        let line = ack(&p.intent, &required_root(&w));
+        let (watched, stop, first) = watch_through(
+            &w,
+            &p,
+            vec![
+                session_start("hook_started", None),
+                session_start("hook_progress", Some(&format!("{line}\n"))),
+                hook_event(&response(&line)),
+                init_event("s-1"),
+            ],
+        );
+        assert_eq!(stop, None);
+        let admission = watched.admission.unwrap();
+        assert_eq!(
+            admission.decision,
+            Decision::Admitted,
+            "{}",
+            admission.reason
+        );
+        assert_eq!(admission.at_line, Some(4), "decided at init");
+        assert_eq!(first, Some(4), "decided before init");
+    }
+
+    /// A progress event carrying the acknowledgment line is not a response:
+    /// followed by a turn with no response, the decision is made at the turn
+    /// with no response read.
+    #[test]
+    fn startup_progress_with_no_response_is_not_an_acknowledgment() {
+        let w = world(true);
+        let p = prepared(&w, 1);
+        let line = ack(&p.intent, &required_root(&w));
+        let (watched, stop, _) = watch_through(
+            &w,
+            &p,
+            vec![
+                session_start("hook_started", None),
+                session_start("hook_progress", Some(&format!("{line}\n"))),
+                init_event("s-1"),
+            ],
+        );
+        let admission = watched.admission.unwrap();
+        assert_eq!(admission.decision, Decision::NotEstablished);
+        assert_eq!(admission.at_line, Some(3));
+        assert!(
+            admission.reason.contains("(0 hook response(s) read)"),
+            "{}",
+            admission.reason
+        );
+        assert!(stop.unwrap().contains("not-established"));
+
+        // And an assistant turn straight after the progress event decides the
+        // same way, at the turn.
+        let p = prepared(&w, 2);
+        let line = ack(&p.intent, &required_root(&w));
+        let turn = serde_json::from_value(serde_json::json!({
+            "type": "assistant", "message": {"content": []}, "session_id": "s-1",
+        }))
+        .unwrap();
+        let (watched, stop, _) = watch_through(
+            &w,
+            &p,
+            vec![
+                session_start("hook_started", None),
+                session_start("hook_progress", Some(&format!("{line}\n"))),
+                turn,
+            ],
+        );
+        let admission = watched.admission.unwrap();
+        assert_eq!(admission.decision, Decision::NotEstablished);
+        assert_eq!(admission.at_line, Some(3));
+        assert!(admission.reason.contains("(0 hook response(s) read)"));
+        assert!(stop.is_some());
+    }
+
+    /// The title change a startup hook causes comes before `init`; it does
+    /// not decide, so the acknowledgment is judged against init's session.
+    #[test]
+    fn startup_progress_title_change_before_init_does_not_decide() {
+        let w = world(true);
+        let p = prepared(&w, 1);
+        let line = ack(&p.intent, &required_root(&w));
+        let (watched, stop, first) = watch_through(
+            &w,
+            &p,
+            vec![
+                session_start("hook_started", None),
+                hook_event(&response(&line)),
+                title_changed(),
+                init_event("s-1"),
+            ],
+        );
+        assert_eq!(stop, None);
+        let admission = watched.admission.unwrap();
+        assert_eq!(
+            admission.decision,
+            Decision::Admitted,
+            "{}",
+            admission.reason
+        );
+        assert_eq!((admission.at_line, first), (Some(4), Some(4)));
+    }
+
+    /// A progress event of another hook event is not a startup event, and
+    /// neither is a hook subtype no amendment names: each is the decision
+    /// point, refused with no init session read.
+    #[test]
+    fn startup_progress_from_another_hook_event_or_an_unknown_subtype_decides() {
+        let w = world(true);
+        let pre_tool_use = system(serde_json::json!({
+            "type": "system", "subtype": "hook_progress", "hook_event": "PreToolUse",
+            "hook_name": "PreToolUse:Bash", "stdout": "x\n", "session_id": "s-1",
+        }));
+        for (attempt, unnamed) in [
+            (1, pre_tool_use),
+            (2, session_start("hook_cancelled", None)),
+        ] {
+            let p = prepared(&w, attempt);
+            let line = ack(&p.intent, &required_root(&w));
+            let (watched, stop, first) = watch_through(
+                &w,
+                &p,
+                vec![
+                    session_start("hook_started", None),
+                    hook_event(&response(&line)),
+                    unnamed,
+                    init_event("s-1"),
+                ],
+            );
+            let admission = watched.admission.unwrap();
+            assert_eq!(admission.decision, Decision::NotEstablished);
+            assert_eq!((admission.at_line, first), (Some(3), Some(3)));
+            assert!(admission.reason.contains("session"), "{}", admission.reason);
+            assert!(stop.is_some());
+        }
     }
 
     /// A stream that ends before its decision point is decided at its end.

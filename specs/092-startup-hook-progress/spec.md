@@ -2,7 +2,7 @@
 id: "092-startup-hook-progress"
 title: "A SessionStart hook_progress event does not decide startup admission"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends spec 015. A SessionStart hook that keeps running after it prints
@@ -159,10 +159,18 @@ subtype in the stream. The gated run `091-provider-qualify` on 2.1.336 was decid
 event.** Skipping all of them would let any future subtype sit before the
 decision unexamined. Naming the measured one keeps P5 a checked premise.
 
+**2026-12-04: implementation.** The adapter's `SystemEvent` gains
+`is_hook_progress` and `is_session_title_changed`; `is_hook` is unchanged.
+`execution::is_session_start_hook` also matches a `SessionStart`
+`hook_progress`, and `execution::precedes_startup_decision` adds
+`session_title_changed`; the launch watch skips on the second and collects
+only what `HookResponse::of` reads, a `hook_response`. The tests drive the
+watch with the measured order written inline, so no recorded fixture is
+added.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-adapter-claude-code --locked --lib execution::tests::startup_event_
