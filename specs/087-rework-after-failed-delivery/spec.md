@@ -450,6 +450,18 @@ the exception first would make every failed delivery a person's, which is
 the state this spec exists to leave. The owner loses nothing: approving
 merges, and the record then says `merged`.
 
+**2026-12-04: the run's latest delivery is the one read.** `land record`
+reads the pull request the latest `pull-request` record of the run names,
+whichever attempt wrote it, and appends its end and its outer result under
+that attempt, so it still answers while a rework attempt is undelivered. A
+result already recorded for the head is answered without reading the gate
+again.
+
+**2026-12-04: a hosted finding is kept only if it reads.** One without a
+workspace-relative path or a summary is dropped by spec 068's rule; the
+result's word is the review's own outcome, so a `findings` review whose
+findings all drop is `failed` with nothing to carry.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the

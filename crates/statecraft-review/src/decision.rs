@@ -49,6 +49,16 @@ pub enum Disposition {
     NotBlocking,
 }
 
+/// A required check that ended other than in success: its name and its
+/// conclusion, and nothing else (spec 087 section 3.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FailedCheck {
+    /// The check's name.
+    pub name: String,
+    /// Its conclusion, from spec 063's closed list.
+    pub conclusion: String,
+}
+
 /// A finding with the verdict that reported it and what becomes of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Disposed {

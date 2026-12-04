@@ -1,7 +1,7 @@
 //! The review records and their fold (spec 082 section 3.5).
 //!
-//! Four evidence subjects join the run record: `acceptance`, `review-verdict`,
-//! `review-decision` and `delivery`. Each is appended, names the run and the
+//! Five evidence subjects join the run record: `acceptance`, `review-verdict`,
+//! `review-decision`, `delivery` and, from spec 087, `delivery-result`. Each is appended, names the run and the
 //! attempt, and carries its own identity. Nothing here decides anything: the
 //! rule is `statecraft_review`'s, and this module answers what the record
 //! holds and which of it is **in force**.
@@ -19,9 +19,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use statecraft_review::account;
-use statecraft_review::decision::{Binding, Decision, Disposition};
+use statecraft_review::decision::{Binding, Decision, Disposition, FailedCheck};
 use statecraft_review::policy::{Standing, Tamper};
-use statecraft_review::verdict::{Independence, Party, Verdict, Word};
+use statecraft_review::verdict::{Finding, Independence, Party, Verdict, Word};
 use std::collections::BTreeMap;
 
 /// The subject of an acceptance record, written by `accept`.
@@ -32,6 +32,9 @@ pub const VERDICT_SUBJECT: &str = "review-verdict";
 pub const DECISION_SUBJECT: &str = "review-decision";
 /// The subject of a delivery record, written by `land open` and `land record`.
 pub const DELIVERY_SUBJECT: &str = "delivery";
+/// The subject of an outer-result record, written by `land record` (spec
+/// 087 section 3.2).
+pub const DELIVERY_RESULT_SUBJECT: &str = "delivery-result";
 /// The subject of the intent `review run` appends before it launches a judge
 /// session. Its detail carries `review`, the names the verb appends to the
 /// run's review list (section 3.2), and `judges`, the count it asks for.
@@ -145,6 +148,64 @@ pub struct Delivery {
     /// the repository, the pull request, the merge commit, a failure's words.
     #[serde(default)]
     pub facts: BTreeMap<String, Value>,
+}
+
+/// What the outer gate said of one delivered head, as `land record` read it
+/// once (spec 087 section 3.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryResult {
+    /// The identity of the delivery record that names the head.
+    pub delivery: String,
+    /// The delivered head.
+    pub head: String,
+    /// The pull request's number.
+    pub pull_request: u64,
+    /// The hosted review's outcome word (spec 062).
+    pub review: String,
+    /// The identity of the review's check run, where one counted.
+    pub check_run: Option<u64>,
+    /// The review's findings, kept as a judge's.
+    #[serde(default)]
+    pub findings: Vec<Finding>,
+    /// Whether a longer list was cut to the limit.
+    #[serde(default)]
+    pub truncated: bool,
+    /// Each required check that ended other than in success.
+    #[serde(default)]
+    pub failed_checks: Vec<FailedCheck>,
+    /// Whether a run waits on the `statecraft-review-exception` Environment.
+    pub exception_waiting: bool,
+    /// `passed`, `failed` or `unreviewed`.
+    pub result: String,
+}
+
+impl DeliveryResult {
+    /// Section 3.2's word for a review outcome and the failed checks.
+    #[must_use]
+    pub fn word(review: &str, checks_failed: bool) -> &'static str {
+        if review == "findings" || checks_failed {
+            "failed"
+        } else if review == "no-findings" {
+            "passed"
+        } else {
+            "unreviewed"
+        }
+    }
+}
+
+/// The run's latest delivery: the attempt delivered and the pull request
+/// and head its record names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivered {
+    /// The delivered attempt.
+    pub attempt: u32,
+    /// The identity of the delivery record naming the head.
+    pub id: String,
+    /// The record's facts: the number, the branch, the repository, the head.
+    pub facts: BTreeMap<String, Value>,
+    /// The delivered head.
+    pub head: String,
 }
 
 /// The `completion` fact of a commit effect's `done` record (spec 085
@@ -269,6 +330,8 @@ pub struct Fold {
     pub decisions: Vec<Recorded<Decision>>,
     /// Delivery records.
     pub deliveries: Vec<Recorded<Delivery>>,
+    /// Outer-result records.
+    pub results: Vec<Recorded<DeliveryResult>>,
 }
 
 fn read<T: DeserializeOwned>(
@@ -302,6 +365,7 @@ pub fn fold(chain: &Chain, run_id: &str) -> Fold {
             VERDICT_SUBJECT => out.verdicts.extend(read(record, &entry)),
             DECISION_SUBJECT => out.decisions.extend(read(record, &entry)),
             DELIVERY_SUBJECT => out.deliveries.extend(read(record, &entry)),
+            DELIVERY_RESULT_SUBJECT => out.results.extend(read(record, &entry)),
             _ => {}
         }
     }
@@ -448,6 +512,40 @@ impl Fold {
         } else {
             account::Delivery::None
         }
+    }
+}
+
+impl Fold {
+    /// The run's latest delivery, across its attempts: the latest record of
+    /// an opened (or, for a redelivery, updated) pull request.
+    #[must_use]
+    pub fn delivered(&self) -> Option<Delivered> {
+        let record = self
+            .deliveries
+            .iter()
+            .rfind(|d| d.detail.effect == Effect::PullRequest && d.detail.state == "done")?;
+        let facts = record.detail.facts.clone();
+        let head = facts
+            .get("head")
+            .or_else(|| facts.get("commit"))
+            .and_then(Value::as_str)?
+            .to_string();
+        Some(Delivered {
+            attempt: record.attempt,
+            id: record.id.clone(),
+            facts,
+            head,
+        })
+    }
+
+    /// The outer result recorded for the run's latest delivery, when that
+    /// delivery is of `attempt`.
+    #[must_use]
+    pub fn outer_result(&self, attempt: u32) -> Option<&Recorded<DeliveryResult>> {
+        let delivered = self.delivered().filter(|d| d.attempt == attempt)?;
+        self.results
+            .iter()
+            .rfind(|r| r.detail.delivery == delivered.id && r.detail.head == delivered.head)
     }
 }
 

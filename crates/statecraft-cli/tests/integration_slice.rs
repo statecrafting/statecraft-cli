@@ -450,7 +450,7 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // 082's `review run`, which writes only the run record and publishes
     // nothing; and two more with its `land open`, which publishes one pull
     // request under F-02's narrowing of 2026-12-03, and `land record`, which
-    // reads it; and one more with spec 083's `loop run`, which publishes
+    // reads it and, from spec 087, its outer gate; and one more with spec 083's `loop run`, which publishes
     // nothing itself: it writes to the remote only through the `land open`
     // and `land arm` it invokes, under F-02's narrowings and the reading of
     // 2026-12-03 that an operator's `loop run` is operator-invoked, and

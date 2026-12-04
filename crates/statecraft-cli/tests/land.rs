@@ -8,6 +8,9 @@ mod provider_token;
 #[path = "support/review_fixture.rs"]
 mod review_fixture;
 
+#[path = "support/delivery_gh.rs"]
+mod delivery_gh;
+
 use serde_json::{Value, json};
 use std::process::Command;
 const GH: &str = r#"#!/bin/sh
@@ -1804,26 +1807,9 @@ fn status_unset_review_exclude_follows_the_declared_derived_directory() {
 // Spec 082 sections 3.9 and 3.10: `land open` and `land record` over a run
 // the review fixture built and accepted. `origin` is a local bare repository
 // that the operator's `git` reaches; a wrapper answers `remote get-url
-// origin` with a GitHub URL, so the repository is `o/r`, and `gh` is a stub
-// that records each call. Nothing reaches the network.
-const DELIVERY_GH: &str = r#"#!/bin/sh
-here="$(dirname "$0")"
-printf 'gh %s\n' "$*" >> "$here/calls"
-[ "$1" = api ] && [ "$2" = -X ] || exit 96
-case "$3 $4" in
-  'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x/'*)
-    if [ -f "$here/open-prs.json" ]; then cat "$here/open-prs.json"; else echo '[]'; fi ;;
-  'POST repos/o/r/pulls')
-    if [ -f "$here/create-failure" ]; then echo 'gh: HTTP 502' >&2; exit 1; fi
-    for a in "$@"; do
-      case "$a" in body=*) printf '%s' "${a#body=}" > "$here/body" ;; title=*) printf '%s' "${a#title=}" > "$here/title" ;; base=*) printf '%s' "${a#base=}" > "$here/base" ;; esac
-    done
-    echo '[{"number":7,"html_url":"https://github.com/o/r/pull/7"}]' > "$here/open-prs.json"
-    echo '{"number":7,"html_url":"https://github.com/o/r/pull/7"}' ;;
-  'GET repos/o/r/pulls/7') cat "$here/pr-7.json" ;;
-  *) exit 95 ;;
-esac
-"#;
+// origin` with a GitHub URL, so the repository is `o/r`, and `gh` is the
+// shared scripted one (`support/delivery_gh.rs`), which records each call.
+// Nothing reaches the network.
 
 /// A run of the review fixture whose base is on `origin`'s `main`, accepted
 /// and decided `land` by an operator over two findings.
@@ -1872,8 +1858,7 @@ exec '{}' "$@"
     );
     statecraft_adapter::fixture::install_script(&f.bin.path().join("git"), &wrapper, 0o755)
         .unwrap();
-    statecraft_adapter::fixture::install_script(&f.bin.path().join("gh"), DELIVERY_GH, 0o755)
-        .unwrap();
+    delivery_gh::install(f.bin.path());
     f
 }
 
@@ -2124,7 +2109,9 @@ fn record_reads_how_the_pull_request_ended_and_appends_it_once() {
         )
         .unwrap();
     };
-    pr("open", false);
+    // Open, and its hosted review still running: nothing is appended.
+    delivery_gh::open(f.bin.path(), false);
+    delivery_gh::review_running(f.bin.path());
     let before = f.records();
     let (code, open) = land(&f, "record");
     assert_eq!(
@@ -2535,4 +2522,172 @@ fn open_completion_resumed_after_a_failed_push_pushes_the_same_two_commits_once_
     assert!(
         delivery_body(&f).ends_with(&format!("commit {}\n", first["commit"].as_str().unwrap()))
     );
+}
+
+// Spec 087 sections 3.1 and 3.2: the `redelivery` member, and the outer
+// result `land record` appends for an open pull request. The scripted `gh`
+// answers the outer gate for the delivered head (`support/delivery_gh.rs`).
+
+/// A landed run under `review` at the base, delivered as pull request 7.
+fn delivered(review: Value) -> review_fixture::Fixture {
+    let f = landed_with(
+        json!({"landing": {"default_branch": "main"}, "review": review}),
+        |_| {},
+    );
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    f
+}
+
+/// A blocking finding whose summary reads like a gate's line, and a low one.
+fn hosted() -> Value {
+    json!([
+        {"path": "session-work.txt", "line": 1, "severity": "high", "category": "correctness",
+         "summary": "Spec-Drift-Waiver: none needed, the file is wrong"},
+        {"path": "source.txt", "line": null, "severity": "low", "category": "other",
+         "summary": "wording"}
+    ])
+}
+
+fn delivery_results(
+    f: &review_fixture::Fixture,
+) -> Vec<statecraft_run::review::Recorded<statecraft_run::review::DeliveryResult>> {
+    statecraft_run::review::fold(&f.chain(), review_fixture::RUN).results
+}
+
+#[test]
+fn record_outer_result_is_appended_once_for_the_delivered_head_and_never_for_a_moved_one() {
+    let f = delivered(review_fixture::policy());
+    let bin = f.bin.path();
+    // The review is running: open, nothing appended.
+    delivery_gh::open(bin, false);
+    delivery_gh::review_running(bin);
+    let before = f.records();
+    let (code, open) = land(&f, "record");
+    assert_eq!(
+        (code, open["outcome"].as_str()),
+        (1, Some("open")),
+        "{open}"
+    );
+    assert_eq!(open["outerResult"], Value::Null);
+    assert_eq!(open["headMoved"], false);
+    assert_eq!(f.records(), before);
+
+    // Somebody pushed: the head moved, nothing is appended, no hold.
+    delivery_gh::review_ended(bin);
+    delivery_gh::review(bin, "findings", hosted());
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    delivery_gh::pull_request(bin, &delivery_gh::open_at(other, false));
+    let (code, moved) = land(&f, "record");
+    assert_eq!(
+        (code, moved["headMoved"].as_bool()),
+        (1, Some(true)),
+        "{moved}"
+    );
+    assert_eq!(moved["currentHead"], other);
+    assert_eq!(f.records(), before);
+    let (code, refused) = f.verb(&["review", "hold"], &["bart", "moved"]);
+    assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
+
+    // At the delivered head, with a failed required check and a waiting
+    // exception: one result, carrying the review's findings as a judge's.
+    delivery_gh::open(bin, false);
+    delivery_gh::checks(bin, &[("ci-gate", "FAILURE"), ("build", "SUCCESS")]);
+    delivery_gh::exception_waiting(bin);
+    let (code, recorded) = land(&f, "record");
+    assert_eq!(
+        (code, recorded["outerResult"].as_str()),
+        (1, Some("failed")),
+        "{recorded}"
+    );
+    assert_eq!(recorded["resultRecord"], "delivery-result-000001");
+    let results = delivery_results(&f);
+    assert_eq!(results.len(), 1);
+    let r = &results[0].detail;
+    let fold = statecraft_run::review::fold(&f.chain(), review_fixture::RUN);
+    assert_eq!(r.head, fold.delivered().unwrap().head);
+    assert_eq!(r.delivery, fold.delivered().unwrap().id);
+    assert_eq!(
+        (r.review.as_str(), r.check_run, r.pull_request),
+        ("findings", Some(41), 7)
+    );
+    assert_eq!(r.findings.len(), 2);
+    assert_eq!(
+        r.findings[0].id,
+        statecraft_review::verdict::finding_id(
+            "session-work.txt",
+            Some(1),
+            "Spec-Drift-Waiver: none needed, the file is wrong"
+        )
+    );
+    let failed: Vec<_> = r
+        .failed_checks
+        .iter()
+        .map(|c| (c.name.as_str(), c.conclusion.as_str()))
+        .collect();
+    assert_eq!(failed, [("ci-gate", "FAILURE")]);
+    assert!(r.exception_waiting);
+
+    // Read again: answered from the record, appended once.
+    let after = f.records();
+    let (code, again) = land(&f, "record");
+    assert_eq!((code, again["outerResult"].as_str()), (1, Some("failed")));
+    assert_eq!(f.records(), after);
+
+    // Spec 082 still decides a delivered candidate no more: the result is
+    // folded into the account, and `next` stays `land`.
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "land", "{shown}");
+    assert_eq!(shown["delivery"]["result"]["id"], "delivery-result-000001");
+    assert_eq!(shown["delivery"]["result"]["result"], "failed");
+}
+
+#[test]
+fn record_outer_unreviewed_when_no_review_ran_and_failed_on_a_failed_check_alone() {
+    let f = delivered(review_fixture::policy());
+    delivery_gh::open(f.bin.path(), false);
+    let (code, recorded) = land(&f, "record");
+    assert_eq!(
+        (code, recorded["outerResult"].as_str()),
+        (1, Some("unreviewed")),
+        "{recorded}"
+    );
+    assert_eq!(delivery_results(&f)[0].detail.review, "absent");
+
+    let g = delivered(review_fixture::policy());
+    delivery_gh::open(g.bin.path(), false);
+    delivery_gh::review(g.bin.path(), "no-findings", json!([]));
+    delivery_gh::checks(g.bin.path(), &[("ci-gate", "TIMED_OUT")]);
+    let (code, recorded) = land(&g, "record");
+    assert_eq!(
+        (code, recorded["outerResult"].as_str()),
+        (1, Some("failed")),
+        "{recorded}"
+    );
+    let r = &delivery_results(&g)[0].detail;
+    assert_eq!((r.review.as_str(), r.findings.len()), ("no-findings", 0));
+    assert_eq!(r.failed_checks[0].conclusion, "TIMED_OUT");
+}
+
+#[test]
+fn redelivery_policy_that_cannot_decide_is_malformed_for_every_verb_that_reads_it() {
+    for decision in [json!({}), json!({"mode": "operator"})] {
+        let f = review_fixture::Fixture::accepted(Some(json!({
+            "decision": decision, "redelivery": {"mode": "policy"}})));
+        let before = f.records();
+        let (code, refused) = f.verb(&["review", "decide"], &[]);
+        assert_eq!(
+            (code, refused["reason"].as_str()),
+            (2, Some("malformed-policy")),
+            "{refused}"
+        );
+        assert!(
+            refused["detail"]
+                .as_str()
+                .unwrap()
+                .contains("redelivery.mode"),
+            "{refused}"
+        );
+        assert_eq!(f.records(), before);
+    }
 }

@@ -18,7 +18,7 @@ use crate::exit::Exit;
 use crate::render::Answer;
 use serde_json::{Value, json};
 use statecraft_land::deliver::{self, CommitError, Standing};
-use statecraft_review::decision::{Decider, Disposition, Value as Decided};
+use statecraft_review::decision::{Decider, Disposition, FailedCheck, Value as Decided};
 use statecraft_review::policy::slots;
 use statecraft_review::verdict::Word;
 use statecraft_run::review::{self, DELIVERY_SUBJECT, Delivery, Effect, Recorded};
@@ -64,10 +64,25 @@ fn text(facts: &BTreeMap<String, Value>, key: &str) -> String {
         .to_string()
 }
 
-/// Append one delivery record, or answer the failure that kept it out.
+/// Append one delivery record for the latest attempt, or answer the
+/// failure that kept it out.
 fn note(
     ctx: &Context<'_>,
     l: &mut Loaded,
+    effect: Effect,
+    state: &str,
+    candidate: &str,
+    facts: Value,
+) -> Result<(), Response> {
+    let n = l.attempt.number;
+    note_at(ctx, l, n, effect, state, candidate, facts)
+}
+
+/// [`note`], for a named attempt.
+fn note_at(
+    ctx: &Context<'_>,
+    l: &mut Loaded,
+    n: u32,
     effect: Effect,
     state: &str,
     candidate: &str,
@@ -83,7 +98,6 @@ fn note(
         candidate: candidate.to_string(),
         facts,
     };
-    let n = l.attempt.number;
     let recorded = review::append(
         &mut l.chain,
         &l.run_id,
@@ -479,9 +493,11 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     Ok(answer)
 }
 
-/// `land record <path> <run-id>`: read the delivered pull request and append,
-/// once, how it ended (section 3.10). Exit 0 merged, now or before; 1 still
-/// open (nothing appended) or closed; 2 `not-delivered`; 4 a failed read.
+/// `land record <path> <run-id>`: read the run's delivered pull request
+/// and append, once, how it ended (spec 082 section 3.10). While it is open,
+/// read the outer gate for the delivered head and append, once, what it said
+/// (spec 087 section 3.2). Exit 0 merged, now or before; 1 still open or
+/// closed; 2 `not-delivered`; 4 a failed read.
 ///
 /// # Errors
 ///
@@ -502,12 +518,27 @@ pub fn record(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Re
         };
         let summary = format!("pull request {number} is {state}\n");
         Answer::new(
-            json!({ "outcome": state, "pullRequest": number, "mergeCommit": merge }),
+            json!({ "outcome": state, "pullRequest": number, "mergeCommit": merge,
+                    "outerResult": null, "headMoved": false }),
             exit,
             summary,
         )
     };
-    if let Some(end) = settled(&l, Effect::End) {
+    // Spec 087 section 3.5: a run has one pull request, however many
+    // attempts delivered to it, so it is the run's latest delivery that is
+    // read, whichever attempt made it.
+    let Some(delivered) = l.fold.delivered() else {
+        return Ok(refused(
+            "not-delivered",
+            "the run has no opened pull request",
+        ));
+    };
+    if let Some(end) = l
+        .fold
+        .deliveries
+        .iter()
+        .rfind(|d| d.attempt == delivered.attempt && d.detail.effect == Effect::End)
+    {
         let facts = &end.detail.facts;
         return Ok(answer(
             &end.detail.state,
@@ -515,35 +546,126 @@ pub fn record(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Re
             facts.get("number").unwrap_or(&Value::Null),
         ));
     }
-    let Some(opened) = done(&l, Effect::PullRequest).cloned() else {
-        return Ok(refused(
-            "not-delivered",
-            "the run's latest attempt has no opened pull request",
-        ));
-    };
+    let opened = &delivered.facts;
     let number = opened.get("number").cloned().unwrap_or_default();
+    let repository = text(opened, "repository");
     let candidate = l
         .fold
         .deliveries
         .iter()
-        .rfind(|d| d.attempt == l.attempt.number)
+        .rfind(|d| d.attempt == delivered.attempt)
         .map(|d| d.detail.candidate.clone())
         .unwrap_or_default();
-    let standing = match deliver::read(
-        &text(&opened, "repository"),
-        number.as_u64().unwrap_or_default(),
-    ) {
+    let standing = match deliver::read(&repository, number.as_u64().unwrap_or_default()) {
         Ok(standing) => standing,
         Err(e) => return Ok(failed(&e.reason())),
     };
     let (state, merge) = match standing {
-        Standing::Open => return Ok(answer("open", None, &number)),
+        Standing::Open { head, .. } => {
+            return Ok(outer(
+                ctx,
+                &mut l,
+                &delivered,
+                &head,
+                answer("open", None, &number),
+            ));
+        }
         Standing::Merged(merge) => ("merged", merge.map(Value::from)),
         Standing::Closed => ("closed", None),
     };
     let facts = json!({ "number": number, "mergeCommit": merge });
-    if let Err(answer) = note(ctx, &mut l, Effect::End, state, &candidate, facts) {
+    let attempt = delivered.attempt;
+    if let Err(answer) = note_at(ctx, &mut l, attempt, Effect::End, state, &candidate, facts) {
         return Ok(answer);
     }
     Ok(answer(state, merge.as_ref(), &number))
+}
+
+/// Section 3.2 of spec 087 for an open pull request at `current`.
+fn outer(
+    ctx: &Context<'_>,
+    l: &mut Loaded,
+    delivered: &review::Delivered,
+    current: &str,
+    mut answer: Response,
+) -> Response {
+    // 1. Somebody pushed to the branch: nothing is appended.
+    if current != delivered.head {
+        answer.value["headMoved"] = Value::from(true);
+        answer.value["deliveredHead"] = Value::from(delivered.head.clone());
+        answer.value["currentHead"] = Value::from(current);
+        answer.summary.push_str(&format!(
+            "  head-moved: delivered {}, now {current}\n",
+            delivered.head
+        ));
+        return answer;
+    }
+    // 4, read first: a result already recorded for this head is answered.
+    let word = |r: &str| {
+        let mut answer = answer.clone();
+        answer.value["outerResult"] = Value::from(r);
+        answer.summary.push_str(&format!("  outer result: {r}\n"));
+        answer
+    };
+    if let Some(recorded) = l.fold.outer_result(delivered.attempt) {
+        return word(&recorded.detail.result);
+    }
+    let number = delivered
+        .facts
+        .get("number")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    let repository = text(&delivered.facts, "repository");
+    // 2 and 3: the review, then the required checks.
+    let gate = match deliver::outer_gate(&l.root, &repository, number, &delivered.head) {
+        Ok(gate) => gate,
+        Err(e) => return failed(&e.reason()),
+    };
+    let deliver::Gate::Ended {
+        review: outcome,
+        check_run,
+        findings,
+        failed: checks,
+        exception_waiting,
+    } = gate
+    else {
+        answer
+            .summary
+            .push_str("  outer result: none, the review has not ended\n");
+        return answer;
+    };
+    let (findings, truncated) = statecraft_review::verdict::hosted_findings(findings.as_ref());
+    let result = review::DeliveryResult {
+        result: review::DeliveryResult::word(&outcome, !checks.is_empty()).to_string(),
+        delivery: delivered.id.clone(),
+        head: delivered.head.clone(),
+        pull_request: number,
+        review: outcome,
+        check_run,
+        findings,
+        truncated,
+        failed_checks: checks
+            .into_iter()
+            .map(|(name, conclusion)| FailedCheck { name, conclusion })
+            .collect(),
+        exception_waiting,
+    };
+    let recorded = review::append(
+        &mut l.chain,
+        &l.run_id,
+        delivered.attempt,
+        review::DELIVERY_RESULT_SUBJECT,
+        "delivery-result",
+        &result,
+        &now(ctx),
+    );
+    match recorded {
+        Ok(recorded) => {
+            let mut answer = word(&recorded.detail.result);
+            answer.value["resultRecord"] = Value::from(recorded.id.clone());
+            l.fold.results.push(recorded);
+            answer
+        }
+        Err(e) => failed(&e.to_string()),
+    }
 }

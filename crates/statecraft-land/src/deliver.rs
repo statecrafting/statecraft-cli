@@ -1,5 +1,5 @@
 //! The Git and GitHub effects of `land open` and the read of `land record`
-//! (spec 082 sections 3.9 and 3.10).
+//! (spec 082 sections 3.9 and 3.10), and spec 087's read of the outer gate.
 //!
 //! Each runs in the operator's own process with the operator's own `git` and
 //! `gh`, outside every confinement, and stores no credential. What is decided
@@ -239,8 +239,13 @@ pub fn create(
 /// How a pull request stands, as GitHub answers a read of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
-    /// Still open.
-    Open,
+    /// Still open, at this head, and whether auto-merge is requested.
+    Open {
+        /// The pull request's current head.
+        head: String,
+        /// Auto-merge is requested.
+        armed: bool,
+    },
     /// Merged, with the merge commit GitHub reports.
     Merged(Option<String>),
     /// Closed unmerged.
@@ -256,11 +261,98 @@ pub fn read(repo: &str, number: u64) -> Result<Standing, HostError> {
     let value = GhHost::default().get(&format!("repos/{repo}/pulls/{number}"))?;
     let invalid = || HostError::Unreachable(malformed());
     match (value["state"].as_str(), value["merged"].as_bool()) {
-        (Some("open"), _) => Ok(Standing::Open),
+        (Some("open"), _) => Ok(Standing::Open {
+            head: value["head"]["sha"]
+                .as_str()
+                .filter(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(invalid)?
+                .to_string(),
+            armed: value.get("auto_merge").is_some_and(|a| !a.is_null()),
+        }),
         (Some("closed"), Some(true)) => Ok(Standing::Merged(
             value["merge_commit_sha"].as_str().map(str::to_owned),
         )),
         (Some("closed"), Some(false)) => Ok(Standing::Closed),
         _ => Err(invalid()),
     }
+}
+
+/// What the outer gate said of a delivered head (spec 087 section 3.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gate {
+    /// The review has not ended: nothing is recorded.
+    Pending,
+    /// The review ended.
+    Ended {
+        /// Its outcome word, as spec 062 reads it.
+        review: String,
+        /// The counting check run's identity, where one counted.
+        check_run: Option<u64>,
+        /// The record's findings, as listed.
+        findings: Option<Value>,
+        /// Each required check that ended other than in success: its name and
+        /// its conclusion.
+        failed: Vec<(String, String)>,
+        /// A run waits on the review-exception Environment for this head.
+        exception_waiting: bool,
+    },
+}
+
+/// Read the outer gate for `head` of pull request `number`: the review as
+/// `review status` reads it, then the head's required checks as `land arm`
+/// reads them, then whether a run for the head waits on the exception. No
+/// log is read and nothing is written.
+///
+/// # Errors
+///
+/// A read failed or answered something else.
+pub fn outer_gate(
+    directory: &Path,
+    repo: &str,
+    number: u64,
+    head: &str,
+) -> Result<Gate, HostError> {
+    use statecraft_home::review_status::{self, Error, Outcome, Request};
+    let status = review_status::status(
+        &GhHost::default(),
+        Request {
+            pull_request: number,
+            head: Some(head),
+            repository: Some(repo),
+            directory,
+        },
+    )
+    .map_err(|e| match e {
+        Error::Read(e) => e,
+        Error::Usage(why) => HostError::Unreachable(why.into()),
+    })?;
+    match status.outcome {
+        Outcome::Pending => return Ok(Gate::Pending),
+        Outcome::Stale => {
+            return Err(HostError::Unreachable(
+                "the pull request's head moved during the read".into(),
+            ));
+        }
+        _ => {}
+    }
+    let remote = crate::action::Remote::new();
+    let failed = crate::arm::read_checks(&remote, repo, number, head, false)?
+        .failed
+        .into_iter()
+        .map(|f| match f.split_once(": ") {
+            Some((name, conclusion)) => (name.to_string(), conclusion.to_string()),
+            None => (f, String::new()),
+        })
+        .collect();
+    let heads = std::collections::BTreeSet::from([head]);
+    let exception_waiting = crate::runs::waiting(&remote, repo, &heads)?
+        .iter()
+        .any(|r| r.head_sha == head);
+    Ok(Gate::Ended {
+        review: status.outcome.word(),
+        check_run: status.check_run.map(|c| c.id),
+        findings: status.record.and_then(|r| r.get("findings").cloned()),
+        failed,
+        exception_waiting,
+    })
 }

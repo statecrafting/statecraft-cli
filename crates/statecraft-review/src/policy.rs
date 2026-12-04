@@ -54,8 +54,17 @@ pub struct Policy {
     pub blocking: Supplied<Severity>,
     /// How many attempts a run may have.
     pub max_attempts: Supplied<u8>,
+    /// Who holds a delivered candidate the outer gate failed (spec 087
+    /// section 3.1). A record written before the member existed reads as
+    /// `operator`, defaulted.
+    #[serde(default = "operator_defaulted")]
+    pub redelivery: Supplied<Mode>,
     /// A digest of the `review` member as committed.
     pub digest: String,
+}
+
+fn operator_defaulted() -> Supplied<Mode> {
+    supplied(None, Mode::Operator)
 }
 
 fn supplied<T>(value: Option<T>, default: T) -> Supplied<T> {
@@ -126,7 +135,7 @@ pub fn parse(review: Option<&Value>, declared: &[Declared]) -> Result<Policy, St
     let root = members(
         review,
         "project.review",
-        &["checks", "decision", "rework", "completion"],
+        &["checks", "decision", "rework", "completion", "redelivery"],
     )?;
     // Spec 085 section 3.2: `completion` is `land open`'s to read and to
     // refuse; no verb here acts on it.
@@ -140,12 +149,30 @@ pub fn parse(review: Option<&Value>, declared: &[Declared]) -> Result<Policy, St
         "project.review.rework",
         &["max_attempts"],
     )?;
+    let redelivery = members(
+        root.and_then(|r| r.get("redelivery")),
+        "project.review.redelivery",
+        &["mode"],
+    )?;
     let get = |key: &str| decision.and_then(|d| d.get(key));
-    let mode = word(get("mode"), "project.review.decision.mode", |w| match w {
+    let mode_word = |w: &str| match w {
         "operator" => Some(Mode::Operator),
         "policy" => Some(Mode::Policy),
         _ => None,
-    })?;
+    };
+    let mode = word(get("mode"), "project.review.decision.mode", mode_word)?;
+    let redelivery = word(
+        redelivery.and_then(|r| r.get("mode")),
+        "project.review.redelivery.mode",
+        mode_word,
+    )?;
+    // Spec 087 section 3.1: a policy that holds a delivered candidate needs
+    // a policy that decides.
+    if redelivery == Some(Mode::Policy) && mode != Some(Mode::Policy) {
+        return Err("project.review.redelivery.mode is `policy`, and it needs \
+             project.review.decision.mode `policy`"
+            .into());
+    }
     let requires = get("requires")
         .map(|value| {
             let at = "project.review.decision.requires";
@@ -197,6 +224,7 @@ pub fn parse(review: Option<&Value>, declared: &[Declared]) -> Result<Policy, St
             )?,
             ATTEMPT_BOUND,
         ),
+        redelivery: supplied(redelivery, Mode::Operator),
         digest: statecraft_environment::digest::digest_bytes(
             &serde_json::to_vec(&review.cloned().unwrap_or(Value::Null)).unwrap_or_default(),
         ),
