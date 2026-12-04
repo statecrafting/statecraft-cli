@@ -8,6 +8,7 @@ mod provider_token;
 #[path = "support/review_fixture.rs"]
 mod review_fixture;
 
+#[macro_use]
 #[path = "support/delivery_gh.rs"]
 mod delivery_gh;
 
@@ -214,26 +215,26 @@ fn changed_uses_the_production_minute_interval() {
 
 // Write-verb fixtures use real scratch Git repositories and a gh stub. The
 // repository being developed, its HEAD and every real remote stay untouched.
-const ACTION_GH: &str = r#"#!/bin/sh
+// The GraphQL reads are the shared dispatch (`support/delivery_gh.rs`); each
+// answers its file, and a paged read's second page its `-next` file.
+const ACTION_GH: &str = concat!(
+    r#"#!/bin/sh
 here="$(dirname "$0")"
 printf 'gh %s\n' "$*" >> "$here/calls"
 if [ -f "$here/failure" ]; then cat "$here/failure" >&2; echo 'PRIVATE BODY'; exit 1; fi
+answer() {
+  case "$2 $query" in
+    'paged '*'after:"next"'*) cat "$here/$1-next.json" ;;
+    *) cat "$here/$1.json" ;;
+  esac
+}
 case "$1 $2" in
  'pr merge')
    if [ -f "$here/merge-failure" ]; then cat "$here/merge-failure" >&2; echo 'PRIVATE BODY'; exit 1; fi ;;
  'api graphql')
-   case "$4" in
-     *'search(query:'*) cat "$here/merged.json" ;;
-     *'pullRequests(states:OPEN'*)
-       case "$4" in *'after:"next"'*) cat "$here/open-next.json" ;; *) cat "$here/open.json" ;; esac ;;
-     *timelineItems*) cat "$here/timeline.json" ;;
-     *statusCheckRollup*)
-       case "$4" in *'after:"next"'*) cat "$here/checks-next.json" ;; *) cat "$here/checks.json" ;; esac ;;
-     *'signature { isValid }'*) cat "$here/signature.json" ;;
-     *viewerDefaultMergeMethod*) cat "$here/method.json" ;;
-     *pullRequest*) cat "$here/pr.json" ;;
-     *) exit 93 ;;
-   esac ;;
+"#,
+    land_graphql!(),
+    r#"   ;;
  'api -X')
    if [ "$3" = POST ]; then
      case "$4" in
@@ -262,7 +263,8 @@ case "$1 $2" in
    esac ;;
  *) exit 96 ;;
 esac
-"#;
+"#
+);
 struct ActionFixture {
     dir: tempfile::TempDir,
     head: String,

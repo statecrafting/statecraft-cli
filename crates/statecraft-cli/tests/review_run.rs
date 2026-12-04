@@ -464,6 +464,17 @@ fn a_judge_session_returns_a_verdict_bound_to_the_candidate() {
             "spec.md"
         ]
     );
+    // `review show` names the verdict's inputs within spec 006's naming rule
+    // (`json` holds every answer to it): a file name is a value, not a key.
+    let root = f.root();
+    let (_, shown) = f.json(&["review", "show", &root, RUN]);
+    let listed = &shown["verdicts"][0]["inputs"];
+    assert_eq!(listed.as_array().map(Vec::len), Some(6), "{shown}");
+    assert_eq!(listed[5]["name"], "spec.md");
+    assert_eq!(
+        listed[5]["digest"].as_str(),
+        v.detail.inputs.get("spec.md").map(String::as_str)
+    );
     let entries = f.judge_entries();
     assert_eq!(entries.len(), 2, "{entries:?}");
     assert_eq!(entries[0].0, statecraft_run::Kind::Intent);

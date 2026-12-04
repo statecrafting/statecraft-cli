@@ -241,7 +241,8 @@ impl World for Fake {
         Performed {
             exit: turn.exit,
             reason: turn.reason.map(str::to_string),
-            detail: None,
+            // `land status` gives a detail beside each action.
+            detail: turn.action.map(|a| format!("{a}, as land status gave it")),
             action: turn.action.map(str::to_string),
             base: None,
         }

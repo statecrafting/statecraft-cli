@@ -12,7 +12,9 @@
 //! records each call; reading a merged pull request from it also moves
 //! `origin`'s `main` to the delivered commit, as a merge queue that
 //! fast-forwards would, and tells the producer stub that the spec is no
-//! longer ready, as spec 085's completion mark would.
+//! longer ready, as spec 085's completion mark would. The same script
+//! answers what `land status`, `land arm` and `land wait` read, from one
+//! state of the pull request, so the land stage runs end to end.
 
 #![cfg(unix)]
 
@@ -40,8 +42,8 @@ case "$*" in
   --version) echo 'spec-spine 0.22.0' ;;
   check|'check --help') exit 0 ;;
   'registry plan --json')
-    if [ -f "$here/merged" ] && [ ! -f "$here/keep-ready" ]; then echo '{"ready":[]}'
-    else printf '{"ready":[{"id":"107-x","status":"%s","title":"with obligations"}]}\n' "$status"; fi ;;
+    if [ -f "$here/merged" ] && [ ! -f "$here/keep-ready" ]; then echo '{"ready":[],"blocked":[]}'
+    else printf '{"ready":[{"id":"107-x","status":"%s","title":"with obligations"}],"blocked":[]}\n' "$status"; fi ;;
   'registry list --json') printf '{"items":[{"id":"107-x","status":"%s","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}\n' "$status" ;;
   'verify '*' --plan --json') printf '{"exitCode":0,"ok":true,"report":{"commands":["%s"],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' "$(/bin/cat "$here/suite")" $2 ;;
   'delta --base '*' --head '*' --json')
@@ -231,6 +233,18 @@ impl Fixture {
         }))
     }
 
+    /// [`Fixture::new`], with the landing policy `land status` reads, so the
+    /// land stage reads the delivered pull request's action.
+    fn landing() -> Self {
+        Self::with_project(json!({
+            "commands": ["true", "false"],
+            "landing": {"default_branch": "main",
+                        "stack": {"depth": 1, "depth_by_spec": {}, "max_stacked": 1}},
+            "review": policy(),
+            "loop": loop_member(),
+        }))
+    }
+
     fn declare(&self, project: &Value) {
         let t = self.target.path();
         std::fs::create_dir_all(t.join(".statecraft")).unwrap();
@@ -312,17 +326,33 @@ impl Fixture {
             .collect()
     }
 
+    /// The argument vector of the last step named `step`.
+    fn argv(&self, step: &str) -> Vec<String> {
+        loop_record::fold(&self.chain())
+            .steps
+            .iter()
+            .rev()
+            .find(|s| s.intent.step == step)
+            .map(|s| s.intent.argv.clone())
+            .unwrap_or_default()
+    }
+
+    /// The commit the run's delivery pushed.
+    fn delivered_head(&self) -> String {
+        git(
+            &self.bin.path().join("origin.git"),
+            &["rev-parse", "refs/heads/statecraft/107-x/1"],
+        )
+    }
+
     fn calls(&self) -> String {
         std::fs::read_to_string(self.bin.path().join("calls")).unwrap_or_default()
     }
 
-    /// `review show`'s `next`. Read from the envelope without the naming
-    /// check: a judge's verdict lists its inputs by file name.
+    /// `review show`'s `next`, its answer held to the naming rule.
     fn next(&self) -> Value {
         let root = self.root();
-        let out = self.cli(&["review", "show", &root, RUN, "--json"]);
-        let envelope: Value = serde_json::from_slice(&out.stdout).unwrap();
-        envelope["report"]["next"].clone()
+        self.json(&["review", "show", &root, RUN]).1["next"].clone()
     }
 }
 
@@ -750,6 +780,281 @@ fn stop_failed_when_the_fetch_fails_and_no_run_starts() {
             .iter()
             .all(|r| r.attempts.is_empty())
     );
+}
+
+// ------------------------------------------------------------- land stage
+
+/// The steps every land-stage test takes before the stage.
+const DELIVERED: [&str; 6] = ["base", "run", "accept", "judge", "decide", "deliver"];
+
+/// The last `land wait` waited for `event`, for what was left of
+/// `wait_seconds` (60 here) when it began.
+fn assert_wait(f: &Fixture, event: &str) {
+    let wait = f.argv("land-wait");
+    assert_eq!(
+        wait[..6],
+        ["land", "wait", "7", "--until", event, "--timeout"]
+    );
+    let seconds: u64 = wait[6].trim_end_matches('s').parse().unwrap();
+    assert!((1..=60).contains(&seconds), "{wait:?}");
+}
+
+fn after_delivery(f: &Fixture) -> Vec<String> {
+    f.steps().split_off(DELIVERED.len())
+}
+
+/// Section 3.6: a pull request whose hosted review is `no-findings` and
+/// which nothing armed is `arm`; the driver arms it at the delivered head,
+/// reads `land record` again, and records the merge.
+#[test]
+fn iteration_arms_the_delivered_head_and_records_the_merge() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    delivery_gh::after_arming(bin, &delivery_gh::merged());
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(&f.steps()[..DELIVERED.len()], DELIVERED);
+    assert_eq!(
+        after_delivery(&f),
+        [
+            "land-record",
+            "land-status",
+            "land-arm",
+            "land-record",
+            "base"
+        ]
+    );
+    let head = f.delivered_head();
+    assert_eq!(f.argv("land-arm"), ["land", "arm", "7", "--head", &head]);
+    let calls = f.calls();
+    assert!(
+        calls.contains(&format!(
+            "gh pr merge 7 --repo o/r --auto --match-head-commit {head} --squash"
+        )),
+        "{calls}"
+    );
+    assert_eq!(calls.matches("pr merge").count(), 1, "{calls}");
+    let it = &answer["iterations"][0];
+    assert_eq!(it["ended"]["word"], "done");
+    assert_eq!(it["mergeCommit"], "abc123");
+    assert_eq!(it["humanActs"], json!([]), "{it}");
+    assert_eq!(f.next(), "done");
+}
+
+/// Section 3.6: an armed pull request is `merging`; the driver waits until
+/// it lands, then `land record` records the merge. Nothing is armed again.
+#[test]
+fn iteration_waits_on_a_merging_pull_request_until_it_lands() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, true);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    // It merges while `land status` reads it, so `land wait` sees it landed.
+    delivery_gh::after_listing(bin, &delivery_gh::merged());
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(
+        after_delivery(&f),
+        [
+            "land-record",
+            "land-status",
+            "land-wait",
+            "land-record",
+            "base"
+        ]
+    );
+    assert_wait(&f, "landed");
+    assert!(!f.calls().contains("pr merge"), "{}", f.calls());
+    assert_eq!(answer["iterations"][0]["ended"]["word"], "done");
+}
+
+/// Sections 3.6 rule 5 and 3.15: a pull request still in flight when
+/// `wait_seconds` is spent stops `waiting`, exit 1, with the last action
+/// read; the next invocation re-enters at `land record`. This test waits
+/// one real minute, `land wait`'s own interval.
+#[test]
+fn stop_waiting_when_the_wait_is_spent_and_the_next_invocation_resumes_at_land_record() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review_running(bin);
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("waiting", Some("running"))),
+        "{answer}"
+    );
+    assert_eq!(
+        after_delivery(&f),
+        [
+            "land-record",
+            "land-status",
+            "land-wait",
+            "land-record",
+            "land-status"
+        ]
+    );
+    assert_wait(&f, "changed");
+    assert_eq!(f.next(), "land");
+    // The stop closes the iteration it happened in.
+    assert_eq!(answer["iterations"][0]["ended"]["word"], "waiting");
+
+    delivery_gh::pull_request(bin, &delivery_gh::merged());
+    let before = f.steps().len();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(f.steps()[before..], ["base", "land-record", "base"]);
+    let it = &answer["iterations"][0];
+    assert_eq!(
+        (&it["origin"], &it["ended"]["word"]),
+        (&json!("continued"), &json!("done"))
+    );
+    assert_eq!(f.steps().iter().filter(|s| *s == "run").count(), 1);
+}
+
+/// Section 3.6 and spec 087 section 3.8: a run waiting on the owner's
+/// review-exception is `approve`, a stop for the owner; nothing is approved.
+#[test]
+fn stop_operator_required_review_exception_when_the_owner_approval_waits() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    delivery_gh::exception_waiting(bin);
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("review-exception"))),
+        "{answer}"
+    );
+    assert_eq!(after_delivery(&f), ["land-record", "land-status"]);
+    let calls = f.calls();
+    assert!(!calls.contains("pr merge"), "{calls}");
+    assert_eq!(calls.matches("-X POST").count(), 1, "{calls}");
+    assert_eq!(f.next(), "land");
+}
+
+/// Sections 3.6 and 3.12, as spec 087 section 3.8 leaves them: a required
+/// check that failed before the hosted review ended is `fix`, and an armed
+/// pull request stacked on another is `hazard`; each stops
+/// `delivery-failed` with the detail `land status` gave, and nothing is
+/// reworked, pushed or armed.
+#[test]
+fn stop_delivery_failed_on_a_failed_check_and_on_a_hazard() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review_running(bin);
+    delivery_gh::checks(bin, &[("ci-gate", "FAILURE")]);
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("delivery-failed", Some("fix"))),
+        "{answer}"
+    );
+    let detail = answer["stop"]["detail"].as_str().unwrap_or_default();
+    assert!(detail.contains("ci-gate"), "{answer}");
+    assert_eq!(after_delivery(&f), ["land-record", "land-status"]);
+    assert_eq!(f.next(), "land");
+
+    let g = Fixture::landing();
+    let bin = g.bin.path();
+    delivery_gh::open(bin, true);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    delivery_gh::listed(
+        bin,
+        &[
+            delivery_gh::node_value(&json!({"baseRefName": "p8"})),
+            delivery_gh::node_value(&json!({"number": 8, "title": "108-y: below",
+                "headRefName": "p8", "autoMergeRequest": null})),
+        ],
+    );
+    let (code, answer) = g.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("delivery-failed", Some("hazard"))),
+        "{answer}"
+    );
+    assert_eq!(after_delivery(&g), ["land-record", "land-status"]);
+    for f in [&f, &g] {
+        let calls = f.calls();
+        assert!(!calls.contains("pr merge"), "{calls}");
+        assert_eq!(calls.matches("-X POST").count(), 1, "{calls}");
+        assert!(!calls.contains("-X PATCH"), "{calls}");
+        assert!(!f.steps().contains(&"rework".to_string()));
+    }
+}
+
+/// Section 3.6: `update`, `retarget`, `stacked` and `draft` are states a
+/// person or the default branch made; each stops `land-<action>`.
+#[test]
+fn stop_operator_required_land_action_for_each_state_a_person_moves() {
+    for (fields, reason) in [
+        (json!({"mergeStateStatus": "BEHIND"}), "land-update"),
+        (json!({"baseRefName": "gone"}), "land-retarget"),
+        (json!({"isDraft": true}), "land-draft"),
+        (json!({"baseRefName": "p8"}), "land-stacked"),
+    ] {
+        let f = Fixture::landing();
+        let bin = f.bin.path();
+        delivery_gh::open(bin, false);
+        delivery_gh::review(bin, "no-findings", json!([]));
+        let mut nodes = vec![delivery_gh::node_value(&fields)];
+        if reason == "land-stacked" {
+            nodes.push(delivery_gh::node_value(&json!({"number": 8,
+                "title": "108-y: below", "headRefName": "p8"})));
+        }
+        delivery_gh::listed(bin, &nodes);
+        let (code, answer) = f.loop_run(&[]);
+        assert_eq!(
+            (code, stop(&answer)),
+            (1, ("operator-required", Some(reason))),
+            "{answer}"
+        );
+        assert_eq!(after_delivery(&f), ["land-record", "land-status"]);
+        assert!(!f.calls().contains("pr merge"));
+    }
+}
+
+/// Sections 3.3 and 3.15: a halt of `dispatch` raised while the loop runs,
+/// here while `land status` reads, stops it `halted` before the next step,
+/// exit 1 after steps; the pull request is not armed.
+#[test]
+fn stop_halted_when_a_halt_is_raised_mid_loop() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    delivery_gh::on_read(
+        bin,
+        "open",
+        &format!(
+            "exec '{}' halt '{}' --scope dispatch ops 'pause the loop'\n",
+            env!("CARGO_BIN_EXE_statecraft-cli"),
+            f.root()
+        ),
+    );
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("halted", Some("dispatch"))),
+        "{answer}"
+    );
+    let detail = answer["stop"]["detail"].as_str().unwrap_or_default();
+    assert!(
+        detail.contains("ops") && detail.contains("pause the loop"),
+        "{answer}"
+    );
+    assert_eq!(after_delivery(&f), ["land-record", "land-status"]);
+    assert!(!f.calls().contains("pr merge"));
+    assert_eq!(f.next(), "land");
+    // The halt holds for the next invocation, which appends nothing.
+    let before = f.records();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (2, ("halted", Some("dispatch"))));
+    assert_eq!(f.records(), before);
 }
 
 // ------------------------------------------------------------------- base

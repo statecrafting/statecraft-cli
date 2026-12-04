@@ -725,8 +725,8 @@ apart, the decision stands and `land open` is run again.
 **2026-12-03: what a policy decides, against spec 054.** Spec 054 forbids an
 AI as the decider of an admission. Here the decider is a committed rule over
 records, a `no-findings` verdict is one of five conditions and never
-sufficient, and what is decided is that a pull request is opened. The
-approvals that pull request needs are exactly those it needed before.
+sufficient, and what is decided is that a pull request is opened. It needs
+the approvals it needed before.
 
 **2026-12-03: a finding outlives the acceptance, a pass does not.** Binding
 verdicts to the acceptance record is what makes a changed candidate
@@ -756,13 +756,12 @@ and a changed dependency line. The review crate depends on `serde` and
 its SHA-256 helper; `statecraft-run` and `statecraft-cli` depend on the review
 crate, `statecraft-home` and `statecraft-land` do not and are reached through
 the command line crate; no registry package joins or moves in the lockfile.
-The four files are quoted in a front matter comment, which is no entry (the
-registry does not read it and it claims nothing): spec 044's guard reads the
-front matter as text (spec 072 section 3.2) and admits a manifest change
-beside the spec quoting its path. That text also makes this spec a ratified
-move under spec 079 until complete, unstated at ratification; the
-implementation does not rely on it and changes no other dependency line beside
-code. This records an order and changes no requirement.
+The four files are quoted in a front matter comment, which the registry does
+not read and which claims nothing: spec 044's guard reads it as text (spec
+072 section 3.2) and admits a manifest change beside the spec quoting its
+path. That text also makes this spec a ratified move under spec 079 until
+complete, unstated at ratification; the implementation does not rely on it
+and changes no other dependency line beside code.
 
 **2026-12-03: implementation, what the review crate reads.** Choices the text
 left open, each taken the way that lands less.
@@ -798,7 +797,7 @@ left open, each taken the way that lands less.
   control character. A finding whose path fails it makes the verdict
   `malformed`.
 
-**2026-12-03: implementation, the records.** Choices the text left open.
+**2026-12-03: implementation, the records.**
 
 - An identity is numbered within its run and its subject, from 000001. A
   record's digest is the SHA-256 of the detail it stores, so a verdict and a
@@ -824,8 +823,7 @@ left open, each taken the way that lands less.
   nothing in it, so a malformed policy refuses the verb that needed it and
   no other verb.
 
-**2026-12-03: implementation, the verbs that launch nothing.** Choices the
-text left open.
+**2026-12-03: implementation, the verbs that launch nothing.**
 
 - `review decide` on an acceptance that reads `failed` because the candidate
   touched the authority set records the policy's `hold`, `authority-change`
@@ -848,7 +846,6 @@ text left open.
 - `review hold` exits 0 when it records. An empty operator or reason is
   refused `operator-and-reason-required`, an unknown finding id
   `unknown-finding`.
-
 
 **2026-12-03, amended 2026-12-04: implementation, the judge session.**
 `judges` is the work order's seventh member, in its digest; an older order
@@ -898,14 +895,17 @@ for `mode-operator` (also when the policy does not read),
 `hold-not-reworkable`, `rework-bound`, `authority-change` and `not-accepted`;
 the two attempt states are spec 083's.
 
-**2026-12-03: rework.** `run --rework` takes no other flag, since it copies
-the run's work order. Its refusals are tried as `not-held` (also a rework
-naming another spec), `nothing-to-rework`, `rework-bound`, `candidate-moved`;
-a `review` member that does not read is `malformed-policy`. Its base is the
-first attempt's base commit. Its block is a fixed line saying what follows is
-data, a marker, one JSON object per line (each finding, then `operatorReason`)
-and a closing marker; the intent records `decision`, `findings` and
-`blockDigest`.
+**2026-12-03: rework.** `run --rework` takes no other flag, as it copies the
+run's work order. Its refusals are tried as `not-held` (also a rework naming
+another spec), `nothing-to-rework`, `rework-bound`, `candidate-moved`; a
+`review` member that does not read is `malformed-policy`. Its base is the
+first attempt's. Its block is a fixed line saying what follows is data, a
+marker, one JSON object per line (each finding, then `operatorReason`) and a
+closing marker; the intent records `decision`, `findings` and `blockDigest`.
+
+**2026-12-04: a verdict lists its inputs** as `{name, digest}`: a file name
+is a value, not a key (spec 006's naming rule), and section 3.5 fixes no
+shape. A record written with the earlier map reads the same.
 
 ## Verification
 

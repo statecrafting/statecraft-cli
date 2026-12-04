@@ -110,13 +110,51 @@ pub struct VerdictRecord {
     /// The cost the session reported, if it reported one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<Value>,
-    /// A digest of each input the judge was given, by name.
-    #[serde(default)]
+    /// A digest of each input the judge was given, by name. Written as a
+    /// list of `{name, digest}`, since a file name is data and not a key
+    /// (spec 006's naming rule); the map an earlier record wrote reads too.
+    #[serde(
+        default,
+        serialize_with = "inputs_as_list",
+        deserialize_with = "inputs_from_either"
+    )]
     pub inputs: BTreeMap<String, String>,
     /// The candidate identity it read.
     pub candidate: String,
     /// The record digest of the acceptance it was read under.
     pub acceptance: String,
+}
+
+/// One input a verdict names: its file name and the digest of its bytes.
+#[derive(Serialize, Deserialize)]
+struct InputDigest {
+    name: String,
+    digest: String,
+}
+
+fn inputs_as_list<S: serde::Serializer>(
+    inputs: &BTreeMap<String, String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(inputs.iter().map(|(name, digest)| InputDigest {
+        name: name.clone(),
+        digest: digest.clone(),
+    }))
+}
+
+fn inputs_from_either<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Written {
+        List(Vec<InputDigest>),
+        Map(BTreeMap<String, String>),
+    }
+    Ok(match Written::deserialize(deserializer)? {
+        Written::List(list) => list.into_iter().map(|i| (i.name, i.digest)).collect(),
+        Written::Map(map) => map,
+    })
 }
 
 /// Which effect a delivery record is about.

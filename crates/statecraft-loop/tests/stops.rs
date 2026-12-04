@@ -145,6 +145,11 @@ fn stop_in_the_land_stage_names_the_action_and_arms_approves_and_pushes_nothing(
         let outcome = drive(&mut world, &options(5));
         assert_eq!(outcome.stop.word, word, "{action}");
         assert_eq!(outcome.stop.reason.as_deref(), Some(reason));
+        // Section 3.8: the detail is the one the verb that caused it gave.
+        assert_eq!(
+            outcome.stop.detail,
+            Some(format!("{action}, as land status gave it"))
+        );
         assert_eq!(outcome.exit(), 1);
         // No rework, no arm, no wait: the two reads and nothing else.
         assert_eq!(world.steps(), [Step::LandRecord, Step::LandStatus]);
