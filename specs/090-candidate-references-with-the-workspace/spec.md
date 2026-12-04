@@ -2,7 +2,7 @@
 id: "090-candidate-references-with-the-workspace"
 title: "A run's candidate references are deleted when its workspace is released, and at no other time"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends spec 084. A candidate reference is created once and, by spec 084
@@ -133,6 +133,14 @@ with the workspace changes neither.
 **2026-12-04: a failed deletion fails the release.** A release that reported
 success while a reference stayed would leave the next run of that id ending
 `not-built` with nothing to say why.
+
+**2026-12-04: implementation.** `workspace::release` removes the worktree and
+then calls `prune_references`, which is public so a failed deletion can be run
+again by itself. A run's references are found by listing the two prefixes with
+a trailing slash through `trusted_git`, so a run whose id only begins with
+this one's is never listed. Each deletion names the commit the listing read,
+and Git refuses it when the reference has moved. Nothing in the binary
+releases a workspace yet, so this is exercised by the library's tests alone.
 
 ## Verification
 

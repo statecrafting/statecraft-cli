@@ -186,6 +186,13 @@ pub fn base_moved(target: &Path, workspace: &Workspace, base_revision: &str) -> 
 }
 
 /// Remove a run's worktree. Used when a run ends; never during one.
+///
+/// Spec 084 section 3.4: the run's candidate references, and any building
+/// reference a build left, share the workspace's life, so they are deleted
+/// once the worktree is gone. A worktree that could not be removed keeps
+/// them. A reference that could not be deleted fails the release, as any
+/// other step of it does, naming the reference; the worktree is then already
+/// gone, and [`prune_references`] can be called again on its own.
 pub fn release(target: &Path, workspace: &Workspace) -> Result<(), WorkspaceError> {
     git(
         target,
@@ -196,5 +203,50 @@ pub fn release(target: &Path, workspace: &Workspace) -> Result<(), WorkspaceErro
             &workspace.path.to_string_lossy(),
         ],
     )?;
-    Ok(())
+    prune_references(target, &workspace.run_id)
+}
+
+/// Delete `refs/statecraft/candidates/<run-id>/*` and
+/// `refs/statecraft/building/<run-id>/*` with the trusted Git, and no other
+/// run's. Each is deleted only if it still holds what was listed. Every
+/// reference is attempted; those that could not be deleted are named in the
+/// error.
+pub fn prune_references(target: &Path, run_id: &str) -> Result<(), WorkspaceError> {
+    let prefixes = [
+        format!("refs/statecraft/candidates/{run_id}/"),
+        format!("refs/statecraft/building/{run_id}/"),
+    ];
+    let mut args = vec!["for-each-ref", "--format=%(objectname) %(refname)"];
+    let patterns: Vec<String> = prefixes
+        .iter()
+        .map(|p| p.trim_end_matches('/').to_string())
+        .collect();
+    args.extend(patterns.iter().map(String::as_str));
+    let listed = git(target, &args)?;
+    let mut failed = Vec::new();
+    for line in listed.lines() {
+        let Some((object, name)) = line.split_once(' ') else {
+            continue;
+        };
+        // The pattern matches by prefix up to a slash; a run id with a glob
+        // character must still never reach another run's references.
+        if !prefixes.iter().any(|p| name.starts_with(p.as_str())) {
+            continue;
+        }
+        if let Err(e) = crate::trusted_git::output(target, &["update-ref", "-d", name, object]) {
+            failed.push(format!("{name} ({e})"));
+        }
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(WorkspaceError::Git {
+            args: "update-ref -d".into(),
+            dir: target.display().to_string(),
+            detail: format!(
+                "run {run_id}'s references could not all be deleted: {}",
+                failed.join("; ")
+            ),
+        })
+    }
 }
