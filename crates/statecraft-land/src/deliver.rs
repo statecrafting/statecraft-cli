@@ -339,10 +339,7 @@ pub fn outer_gate(
     let failed = crate::arm::read_checks(&remote, repo, number, head, false)?
         .failed
         .into_iter()
-        .map(|f| match f.split_once(": ") {
-            Some((name, conclusion)) => (name.to_string(), conclusion.to_string()),
-            None => (f, String::new()),
-        })
+        .map(|f| name_and_conclusion(&f))
         .collect();
     let heads = std::collections::BTreeSet::from([head]);
     let exception_waiting = crate::runs::waiting(&remote, repo, &heads)?
@@ -355,4 +352,35 @@ pub fn outer_gate(
         failed,
         exception_waiting,
     })
+}
+
+/// A failed check as `land arm` reads it is `<name>: <conclusion>`. The
+/// conclusion is one word of GitHub's and holds no separator, while a check's
+/// name may, so the pair is split at the last separator.
+fn name_and_conclusion(failed: &str) -> (String, String) {
+    match failed.rsplit_once(": ") {
+        Some((name, conclusion)) => (name.to_string(), conclusion.to_string()),
+        None => (failed.to_string(), String::new()),
+    }
+}
+
+#[cfg(test)]
+mod name_and_conclusion_tests {
+    use super::name_and_conclusion;
+
+    #[test]
+    fn a_check_name_holding_the_separator_keeps_its_whole_name() {
+        assert_eq!(
+            name_and_conclusion("build: linux: FAILURE"),
+            ("build: linux".to_string(), "FAILURE".to_string())
+        );
+        assert_eq!(
+            name_and_conclusion("code: TIMED_OUT"),
+            ("code".to_string(), "TIMED_OUT".to_string())
+        );
+        assert_eq!(
+            name_and_conclusion("unnamed"),
+            ("unnamed".to_string(), String::new())
+        );
+    }
 }

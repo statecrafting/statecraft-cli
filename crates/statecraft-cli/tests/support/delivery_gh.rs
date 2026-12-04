@@ -6,8 +6,8 @@
 //!
 //! Every call is appended to `calls` beside the script. Each answer is a
 //! file beside it, or a default that reads as nothing; a file may name the
-//! head of the run's delivered branch on the local bare `origin.git` as
-//! `@HEAD@`, so a pull request follows a redelivery without the test knowing
+//! head of the run's delivered branch on the local bare `origin.git` (the
+//! most recently committed, then the last by name) as `@HEAD@`, so a pull request follows a redelivery without the test knowing
 //! the commit. A pull request read as merged moves `origin`'s `main` to that
 //! head and leaves `merged` beside the script, as a merge queue that
 //! fast-forwards would. Nothing reaches the network.
@@ -24,7 +24,7 @@ use std::path::Path;
 pub const GH: &str = r#"#!/bin/sh
 here="$(dirname "$0")"
 printf 'gh %s\n' "$*" >> "$here/calls"
-head="$(git --git-dir="$here/origin.git" for-each-ref --count=1 --format='%(objectname)' refs/heads/statecraft/ 2>/dev/null)"
+head="$(git --git-dir="$here/origin.git" for-each-ref --count=1 --sort=-committerdate --sort=-refname --format='%(objectname)' refs/heads/statecraft/ 2>/dev/null)"
 serve() {
   if [ -f "$here/$1" ]; then /usr/bin/sed "s/@HEAD@/$head/g" "$here/$1"; else printf '%s\n' "$2"; fi
 }
