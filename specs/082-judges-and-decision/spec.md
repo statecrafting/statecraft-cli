@@ -859,6 +859,40 @@ text left open.
   refused `operator-and-reason-required`, an unknown finding id
   `unknown-finding`.
 
+**2026-12-03: implementation, the judge session.** Choices the text left
+open.
+
+- `judges` is the work order's seventh member and is inside its digest; an
+  order recorded before it reads 1. A retry, like `review run`, may raise the
+  count and never lowers it. A count outside 1 to 3 is refused naming the
+  member, and one that is not a number is usage.
+- `run --check` admits a project-declared name when the declaration
+  committed at the revision the attempt is prepared at declares it; a
+  declaration that does not read refuses the run, naming the entry. A
+  declared check's instructions are read when a slot of that check is owed,
+  and a file the base does not hold refuses `review run` as a malformed
+  declaration does, `malformed-policy`, naming the entry.
+- `review run` refuses in this order, under the repository lock: an unarmed
+  target, a halt that denies run admission, a declaration that does not
+  read, its operands (`unknown-check`; `out-of-bounds` naming `judges` or
+  `budgetSeconds`; `adapter-not-ratified`), `not-accepted`,
+  `candidate-moved`, a live attempt (`attempt-live`),
+  `judge-attempts-exhausted`, `capability-undeclared`. With no `--adapter`
+  it names the single ratified adapter.
+- The judge's confinement admits the workspace only beneath the operator
+  checkout's read-only root, and refuses a workspace outside it and any Git
+  root offered for writing. Its self-test writes its probe file in the
+  launch's own temporary directory.
+- A judge session's end decides its verdict before its message is read, in
+  this order: `judge-refused`, `deadline`, `session-failed`,
+  `not-independent`; only a completed, independent session that was refused
+  nothing is read, as `missing`, `malformed` or a reading.
+- No ratified adapter declares which of its tools write or execute (spec
+  080 section 3.2), so an owed slot is refused `capability-undeclared` and no
+  judge session is launched while that holds. When no slot is owed, `review
+  run` starts nothing and answers from the record: exit 0 when every slot
+  holds `no-findings`, 1 when any holds `findings`.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each

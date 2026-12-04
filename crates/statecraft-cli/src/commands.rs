@@ -181,6 +181,8 @@ pub enum Verb {
     ReviewHold,
     /// `loop show <path>`
     LoopShow,
+    /// `review run <path> <run-id> [--check <name>]... [--judges <n>] [--adapter <name>] [--budget <duration>]`
+    ReviewRun,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -285,6 +287,7 @@ impl Verb {
             Verb::ReviewLand => "review land",
             Verb::ReviewHold => "review hold",
             Verb::LoopShow => "loop show",
+            Verb::ReviewRun => "review run",
             Verb::Help => "--help",
         }
     }
@@ -397,9 +400,11 @@ impl Verb {
             Verb::InputNote | Verb::InputCommand => "053-operator-input-record",
             // Spec 082: the local review of an accepted candidate. The rule
             // is the review crate's and the records are the run crate's.
-            Verb::ReviewShow | Verb::ReviewDecide | Verb::ReviewLand | Verb::ReviewHold => {
-                "082-judges-and-decision"
-            }
+            Verb::ReviewShow
+            | Verb::ReviewDecide
+            | Verb::ReviewLand
+            | Verb::ReviewHold
+            | Verb::ReviewRun => "082-judges-and-decision",
             // Spec 083: the fold of the loop records, which are the run
             // crate's.
             Verb::LoopShow => "083-loop-driver",
@@ -495,6 +500,7 @@ impl Verb {
             Verb::ReviewLand,
             Verb::ReviewHold,
             Verb::LoopShow,
+            Verb::ReviewRun,
         ]
     }
 
@@ -546,6 +552,7 @@ impl Verb {
             ("review", Some("land")) => Some((Verb::ReviewLand, 2)),
             ("review", Some("hold")) => Some((Verb::ReviewHold, 2)),
             ("loop", Some("show")) => Some((Verb::LoopShow, 2)),
+            ("review", Some("run")) => Some((Verb::ReviewRun, 2)),
             ("admission", Some("dry-run")) => Some((Verb::AdmissionDryRun, 2)),
             ("input", Some("note")) => Some((Verb::InputNote, 2)),
             ("input", Some("command")) => Some((Verb::InputCommand, 2)),

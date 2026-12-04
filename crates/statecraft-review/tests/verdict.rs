@@ -3,8 +3,8 @@
 //! `no-verdict`, named.
 
 use statecraft_review::verdict::{
-    FINDINGS_LIMIT, Independence, Party, Reason, SUMMARY_LIMIT, Severity, Verdict, Word,
-    finding_id, independence, read,
+    FINDINGS_LIMIT, Independence, Party, Reason, SUMMARY_LIMIT, SessionEnd, Severity, Verdict,
+    Word, finding_id, independence, of_session, read,
 };
 
 fn fenced(json: &str) -> String {
@@ -194,4 +194,76 @@ fn independence_is_derived_from_recorded_identities_and_never_assumed() {
         Some(Independence::SeparateSession)
     );
     assert!(Independence::SeparateSession < Independence::SeparateAdapter);
+}
+
+// Section 3.4 and section 3.13: what the supervisor observed decides before
+// the message is read. A refused judge has no verdict whatever it returned.
+#[test]
+fn the_session_end_decides_before_the_final_message_is_read() {
+    let passing = fenced(r#"{"verdict":"no-findings"}"#);
+    let clean = SessionEnd {
+        refused: false,
+        timed_out: false,
+        completed: true,
+        final_message: Some(&passing),
+        independence: Some(Independence::SeparateSession),
+    };
+    assert_eq!(of_session(&clean).verdict, Word::NoFindings);
+    let cases = [
+        (
+            SessionEnd {
+                refused: true,
+                ..clean
+            },
+            Reason::JudgeRefused,
+        ),
+        (
+            SessionEnd {
+                refused: true,
+                timed_out: true,
+                completed: false,
+                ..clean
+            },
+            Reason::JudgeRefused,
+        ),
+        (
+            SessionEnd {
+                timed_out: true,
+                completed: false,
+                ..clean
+            },
+            Reason::Deadline,
+        ),
+        (
+            SessionEnd {
+                completed: false,
+                ..clean
+            },
+            Reason::SessionFailed,
+        ),
+        (
+            SessionEnd {
+                independence: None,
+                ..clean
+            },
+            Reason::NotIndependent,
+        ),
+        (
+            SessionEnd {
+                final_message: None,
+                ..clean
+            },
+            Reason::Missing,
+        ),
+        (
+            SessionEnd {
+                final_message: Some("no findings"),
+                ..clean
+            },
+            Reason::Malformed,
+        ),
+    ];
+    for (end, reason) in cases {
+        no_verdict(&of_session(&end), reason);
+    }
 }

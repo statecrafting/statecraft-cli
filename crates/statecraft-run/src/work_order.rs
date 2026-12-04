@@ -7,8 +7,9 @@
 //! carries one digest over the six members.
 //!
 //! A retry is a new attempt under the run's order: [`for_attempt`] copies the
-//! order the run's first intent recorded, adds to its review list, and
-//! refuses a choice that would change any other member. Nothing here reads
+//! order the run's first intent recorded, adds to its review list, may raise
+//! its judge count (spec 082 section 3.2), and refuses a choice that would
+//! change any other member. Nothing here reads
 //! anything but the chain it is handed.
 
 use crate::record::{Chain, Kind};
@@ -28,8 +29,17 @@ pub const DEFAULT_QUESTION_EXPIRY_SECONDS: u64 = 1800;
 pub const MAX_QUESTION_EXPIRY_SECONDS: u64 = 86_400;
 /// The one check name this spec defines: spec 005's `accept` (section 3.8).
 pub const ACCEPTANCE: &str = "acceptance";
-/// Every check name an approved spec defines.
-pub const DEFINED_CHECKS: [&str; 1] = [ACCEPTANCE];
+/// Every check name an approved spec defines: this spec's, and the two judge
+/// checks spec 082 section 3.2 builds in.
+pub const DEFINED_CHECKS: [&str; 3] = [
+    ACCEPTANCE,
+    statecraft_review::check::SPEC_CONFORMANCE,
+    statecraft_review::check::COVERAGE,
+];
+/// The judge count when `--judges` is not given (spec 082 section 3.2).
+pub const DEFAULT_JUDGES: u8 = 1;
+/// The most judge sessions one check gets.
+pub const MAX_JUDGES: u8 = 3;
 /// The operator when `--operator` is not given: the record asserts nobody.
 pub const NOT_RECORDED: &str = "not-recorded";
 /// The closed reason of every refusal this module decides.
@@ -81,10 +91,18 @@ pub struct WorkOrder {
     pub review: Vec<String>,
     /// Who dispatched, or [`NOT_RECORDED`].
     pub operator: String,
+    /// How many judge sessions each judge check gets (spec 082 section 3.2).
+    /// An order recorded before that spec has none, and asked for one.
+    #[serde(default = "default_judges")]
+    pub judges: u8,
     /// The host's name as the product home reports it.
     pub host: String,
-    /// One digest over the six members above `host`.
+    /// One digest over the seven members above `host`.
     pub digest: String,
+}
+
+fn default_judges() -> u8 {
+    DEFAULT_JUDGES
 }
 
 /// What `run` was told; each absent choice takes its default, or on a retry
@@ -103,6 +121,12 @@ pub struct Choices {
     pub checks: Vec<String>,
     /// `--operator <name>`.
     pub operator: Option<String>,
+    /// `--judges <n>`.
+    pub judges: Option<u8>,
+    /// The check names the project declares at the base (spec 082 section
+    /// 3.2), which `--check` may name beside the defined ones. Filled by the
+    /// caller from the committed declaration, never from what `run` was told.
+    pub declared: Vec<String>,
 }
 
 /// Why no work order was written. Nothing was recorded.
@@ -155,8 +179,8 @@ pub fn parse_duration(text: &str) -> Result<u64, String> {
         .ok_or_else(bad)
 }
 
-/// The digest over the six members of section 3.1's table, as canonical
-/// JSON with sorted keys. The host is not among them.
+/// The digest over the six members of section 3.1's table and spec 082's
+/// `judges`, as canonical JSON with sorted keys. The host is not among them.
 #[must_use]
 pub fn digest_of(order: &WorkOrder) -> String {
     // A sorted map of the six members, so the bytes digested do not depend
@@ -164,6 +188,7 @@ pub fn digest_of(order: &WorkOrder) -> String {
     let members: std::collections::BTreeMap<&str, serde_json::Value> = [
         ("adapter", serde_json::json!(order.adapter)),
         ("budgetSeconds", serde_json::json!(order.budget_seconds)),
+        ("judges", serde_json::json!(order.judges)),
         ("mode", serde_json::json!(order.mode)),
         ("operator", serde_json::json!(order.operator)),
         (
@@ -188,13 +213,31 @@ fn bounded(member: &'static str, seconds: u64, max: u64) -> Result<u64, Refusal>
     Ok(seconds)
 }
 
-fn add_checks(review: &mut Vec<String>, checks: &[String]) -> Result<(), Refusal> {
+/// The judge count: what `--judges` gave, never below what the run already
+/// asks for (spec 082 section 3.2: raised, never lowered).
+fn judges(given: Option<u8>, recorded: u8) -> Result<u8, Refusal> {
+    match given {
+        Some(n) if n == 0 || n > MAX_JUDGES => Err(refuse(
+            "judges",
+            format!("{n} judges is outside 1 to {MAX_JUDGES}"),
+        )),
+        Some(n) => Ok(n.max(recorded)),
+        None => Ok(recorded),
+    }
+}
+
+fn add_checks(
+    review: &mut Vec<String>,
+    checks: &[String],
+    declared: &[String],
+) -> Result<(), Refusal> {
     for check in checks {
-        if !DEFINED_CHECKS.contains(&check.as_str()) {
+        if !DEFINED_CHECKS.contains(&check.as_str()) && !declared.contains(check) {
             return Err(refuse(
                 "review",
                 format!(
-                    "no approved spec defines the check `{check}`; the defined checks are: {}",
+                    "no approved spec defines the check `{check}` and the project declares no \
+                     check of that name; the defined checks are: {}",
                     DEFINED_CHECKS.join(", ")
                 ),
             ));
@@ -215,7 +258,7 @@ fn add_checks(review: &mut Vec<String>, checks: &[String]) -> Result<(), Refusal
 ///
 /// [`Refusal`], naming the member: an adapter outside the ratified set, a
 /// budget or expiry of zero or past its maximum, a check no approved spec
-/// defines, or an empty operator.
+/// defines, a judge count outside 1 to [`MAX_JUDGES`], or an empty operator.
 pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<WorkOrder, Refusal> {
     let adapter = match &choices.adapter {
         Some(name) if ratified.contains(name) => name.clone(),
@@ -250,7 +293,7 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
     }
     // Section 3.8: every run owes `acceptance`, so `--check` adds to it.
     let mut review = vec![ACCEPTANCE.to_string()];
-    add_checks(&mut review, &choices.checks)?;
+    add_checks(&mut review, &choices.checks, &choices.declared)?;
     let mut order = WorkOrder {
         adapter,
         mode: choices.mode.unwrap_or(Mode::Worktree),
@@ -268,6 +311,7 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
         )?,
         review,
         operator,
+        judges: judges(choices.judges, DEFAULT_JUDGES)?,
         host: host.to_string(),
         digest: String::new(),
     };
@@ -351,8 +395,9 @@ fn unchanged<T: PartialEq + std::fmt::Debug>(
 /// A run with no recorded order (its first attempt, or a run begun before
 /// spec 080) gets [`resolve`]. A retry copies the order the run's first
 /// recorded one states, with the run's review list and any check given
-/// added to it; a choice that names another adapter, mode, budget, expiry
-/// or operator is refused, naming the member.
+/// added to it, and the highest judge count any of its orders or
+/// `--judges` asks for; a choice that names another adapter, mode, budget,
+/// expiry or operator is refused, naming the member.
 ///
 /// # Errors
 ///
@@ -384,7 +429,9 @@ pub fn for_attempt(
     unchanged("operator", choices.operator.as_ref(), &first.operator)?;
     let mut order = first.clone();
     order.review = review_of(&orders);
-    add_checks(&mut order.review, &choices.checks)?;
+    add_checks(&mut order.review, &choices.checks, &choices.declared)?;
+    let recorded = orders.iter().map(|(_, o)| o.judges).max();
+    order.judges = judges(choices.judges, recorded.unwrap_or(DEFAULT_JUDGES))?;
     order.digest = digest_of(&order);
     Ok(order)
 }
@@ -394,13 +441,14 @@ impl WorkOrder {
     #[must_use]
     pub fn describe(&self) -> String {
         format!(
-            "adapter {}, mode {}, budget {}s, question expiry {}s, review [{}], operator {}, \
-             host {}, digest {}",
+            "adapter {}, mode {}, budget {}s, question expiry {}s, review [{}], judges {}, \
+             operator {}, host {}, digest {}",
             self.adapter,
             self.mode.word(),
             self.budget_seconds,
             self.question_expiry_seconds,
             self.review.join(", "),
+            self.judges,
             self.operator,
             self.host,
             self.digest
@@ -424,10 +472,10 @@ mod tests {
     }
 
     #[test]
-    fn the_digest_is_over_the_six_members_in_sorted_key_order() {
+    fn the_digest_is_over_the_seven_members_in_sorted_key_order() {
         let order = resolve(&Choices::default(), &["claude-code".to_string()], "h").unwrap();
-        let canonical = "{\"adapter\":\"claude-code\",\"budgetSeconds\":900,\"mode\":\"worktree\",\
-                         \"operator\":\"not-recorded\",\"questionExpirySeconds\":1800,\
+        let canonical = "{\"adapter\":\"claude-code\",\"budgetSeconds\":900,\"judges\":1,\
+                         \"mode\":\"worktree\",\"operator\":\"not-recorded\",\"questionExpirySeconds\":1800,\
                          \"review\":[\"acceptance\"]}";
         assert_eq!(order.digest, digest_bytes(canonical.as_bytes()));
     }

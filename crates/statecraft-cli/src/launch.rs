@@ -171,10 +171,30 @@ pub fn launch_attempt(
                 .into_iter()
                 .map(|d| d.name)
                 .collect();
+            // Spec 082 section 3.2: a name no spec defines may be one the
+            // project declares, read at the base and never from the
+            // candidate; a declaration that does not read refuses the run.
+            let mut choices = choices.clone();
+            let defined = statecraft_run::work_order::DEFINED_CHECKS;
+            if choices
+                .checks
+                .iter()
+                .any(|c| !defined.contains(&c.as_str()))
+            {
+                match crate::decision::committed(root, &plan.base) {
+                    Ok(c) => choices.declared = c.declared.into_iter().map(|d| d.name).collect(),
+                    Err(detail) => {
+                        return work_order_refused(&statecraft_run::work_order::Refusal {
+                            member: "review",
+                            detail,
+                        });
+                    }
+                }
+            }
             match statecraft_run::work_order::for_attempt(
                 &chain,
                 run_id,
-                choices,
+                &choices,
                 &ratified,
                 &statecraft_home::home::host_name(),
             ) {
