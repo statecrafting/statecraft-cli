@@ -897,6 +897,19 @@ read again there; absent, malformed or with another digest, the loop stops
 new one. `idle` after the base step leaves that step's bracket in the record;
 section 3.9's "appends nothing" is read as no `loop` record.
 
+**2026-12-04: implementation, the land stage end to end.** The scripted
+`gh` spec 063's and spec 082's tests share answers `land status`, `land
+arm` and `land wait` from the one state of the delivered pull request, and
+`land.rs`'s own script reads the same dispatch. `loop run` is then tested
+arming the delivered head, waiting on a merging pull request until it
+lands, stopping `waiting` when `wait_seconds` is spent and resuming at
+`land record`, `review-exception`, `delivery-failed` on `fix` and `hazard`,
+each `land-<action>`, and a halt of `dispatch` raised while `land status`
+reads. A land-stage stop now carries the detail `land status` gave for the
+pull request, as section 3.8 has every stop carry its verb's; the driver
+had dropped it. `implementation` stays `pending`: the Verification section
+has the implementing change record a live run, and none is recorded yet.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the

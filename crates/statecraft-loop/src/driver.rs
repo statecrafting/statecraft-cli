@@ -294,9 +294,9 @@ impl<W: World> Driver<'_, W> {
             if !account.next.delivered() {
                 return Ok(());
             }
-            let mut action =
+            let mut read =
                 self.status(it, account.next.word(), account.version, &mut last_status)?;
-            let Some(first) = action else {
+            let Some((first, _)) = read.clone() else {
                 // No row: the pull request is no longer open. `land record`
                 // reads it again; twice with nothing recorded is no progress.
                 absent += 1;
@@ -328,9 +328,9 @@ impl<W: World> Driver<'_, W> {
                         // Rule 4: one more read. If the action moved, the
                         // table decides; if it did not, the arm's refusal is
                         // the stop.
-                        action =
+                        read =
                             self.status(it, "land-arm-refused", account.version, &mut last_status)?;
-                        if action.is_none_or(|a| a == Action::Arm) {
+                        if read.as_ref().is_none_or(|(a, _)| *a == Action::Arm) {
                             return Err(after("land arm", &performed)
                                 .unwrap_or_else(|| Stop::new(Word::Refused)));
                         }
@@ -340,14 +340,20 @@ impl<W: World> Driver<'_, W> {
                     }
                 }
             }
-            let Some(now) = action else { continue };
+            let Some((now, detail)) = read else { continue };
+            // Section 3.8: a stop carries the detail the verb that caused it
+            // returned, here `land status`'s for the delivered pull request.
+            let detailed = |stop: Stop| match &detail {
+                Some(d) => stop.detail(d.clone()),
+                None => stop,
+            };
             match landing(now) {
                 Landing::Arm => continue,
                 Landing::Wait(event) => {
                     let spent = self.world.now().saturating_sub(started);
                     let remaining = self.options.wait_seconds.saturating_sub(spent);
                     if remaining == 0 {
-                        return Err(Stop::new(Word::Waiting).reason(now.word()));
+                        return Err(detailed(Stop::new(Word::Waiting).reason(now.word())));
                     }
                     let delivered = self
                         .world
@@ -374,15 +380,17 @@ impl<W: World> Driver<'_, W> {
                     selected_by = now.word().to_string();
                 }
                 Landing::ReviewException => {
-                    return Err(Stop::new(Word::OperatorRequired).reason(stop::REVIEW_EXCEPTION));
+                    return Err(detailed(
+                        Stop::new(Word::OperatorRequired).reason(stop::REVIEW_EXCEPTION),
+                    ));
                 }
                 Landing::DeliveryFailed => {
-                    return Err(Stop::new(Word::DeliveryFailed).reason(now.word()));
+                    return Err(detailed(Stop::new(Word::DeliveryFailed).reason(now.word())));
                 }
                 Landing::Operator => {
-                    return Err(
-                        Stop::new(Word::OperatorRequired).reason(format!("land-{}", now.word()))
-                    );
+                    return Err(detailed(
+                        Stop::new(Word::OperatorRequired).reason(format!("land-{}", now.word())),
+                    ));
                 }
             }
         }
@@ -396,7 +404,7 @@ impl<W: World> Driver<'_, W> {
         selected_by: &str,
         version: u64,
         last: &mut Option<u64>,
-    ) -> Result<Option<Action>, Stop> {
+    ) -> Result<Option<(Action, Option<String>)>, Stop> {
         if let Some(at) = *last {
             let since = self.world.now().saturating_sub(at);
             if since < STATUS_INTERVAL_SECONDS {
@@ -416,9 +424,12 @@ impl<W: World> Driver<'_, W> {
         }
         match performed.action.as_deref() {
             None => Ok(None),
-            Some(word) => Action::parse(word).map(Some).ok_or_else(|| {
-                failed("land status").detail(format!("`{word}` is not an action this build reads"))
-            }),
+            Some(word) => Action::parse(word)
+                .map(|a| Some((a, performed.detail.clone())))
+                .ok_or_else(|| {
+                    failed("land status")
+                        .detail(format!("`{word}` is not an action this build reads"))
+                }),
         }
     }
 
