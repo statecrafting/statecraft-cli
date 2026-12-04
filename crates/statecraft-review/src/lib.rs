@@ -14,11 +14,13 @@
 //!   fixed rule of section 3.7 over the records in force.
 //! - [`decision`] is the two-valued decision and who made it.
 //! - [`account`] is the one word `review show` answers as the next step.
+//! - [`inputs`] is what a judge session is given to read, and its digests.
 
 #![forbid(unsafe_code)]
 
 pub mod account;
 pub mod check;
 pub mod decision;
+pub mod inputs;
 pub mod policy;
 pub mod verdict;
