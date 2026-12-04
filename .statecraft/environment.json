@@ -287,6 +287,37 @@
         "depth_by_spec": {},
         "max_stacked": 4
       }
+    },
+    "loop": {
+      "max_runs": 1,
+      "wait_seconds": 3600,
+      "work_order": {
+        "mode": "worktree",
+        "budget_seconds": 1800,
+        "review": [
+          "acceptance",
+          "spec-conformance"
+        ],
+        "judges": 1
+      }
+    },
+    "review": {
+      "completion": "delivery",
+      "decision": {
+        "mode": "policy",
+        "requires": [
+          "spec-conformance"
+        ],
+        "judges": 1,
+        "independence": "separate-session",
+        "blocking": "low"
+      },
+      "rework": {
+        "max_attempts": 3
+      },
+      "redelivery": {
+        "mode": "operator"
+      }
     }
   },
   "spinePin": {
