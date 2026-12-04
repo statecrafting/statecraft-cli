@@ -395,3 +395,95 @@ fn tamper_is_clean_only_when_checked_and_empty() {
     );
     assert_eq!(review::tamper(&f.open(), RUN, 4), Tamper::Found);
 }
+
+// Spec 087 section 3.2: the fifth subject, and what the fold answers of it.
+
+fn delivered(f: &Fixture, attempt: u32, head: &str) -> String {
+    review::append(
+        &mut f.open(),
+        RUN,
+        attempt,
+        DELIVERY_SUBJECT,
+        "delivery",
+        &Delivery {
+            effect: Effect::PullRequest,
+            state: "done".into(),
+            candidate: "c1".into(),
+            facts: [
+                ("number".to_string(), json!(7)),
+                ("head".to_string(), json!(head)),
+            ]
+            .into(),
+        },
+        "t",
+    )
+    .unwrap()
+    .id
+}
+
+fn result(f: &Fixture, delivery: &str, head: &str, word: &str) -> String {
+    let outcome = review::DeliveryResult {
+        delivery: delivery.into(),
+        head: head.into(),
+        pull_request: 7,
+        review: "findings".into(),
+        check_run: Some(41),
+        findings: findings().findings,
+        truncated: false,
+        failed_checks: vec![decision::FailedCheck {
+            name: "ci-gate".into(),
+            conclusion: "FAILURE".into(),
+        }],
+        exception_waiting: true,
+        result: word.into(),
+    };
+    review::append(
+        &mut f.open(),
+        RUN,
+        1,
+        review::DELIVERY_RESULT_SUBJECT,
+        "delivery-result",
+        &outcome,
+        "t",
+    )
+    .unwrap()
+    .id
+}
+
+#[test]
+fn delivery_result_word_is_failed_on_findings_or_a_failed_check_and_unreviewed_on_no_review() {
+    let word = review::DeliveryResult::word;
+    assert_eq!(word("no-findings", false), "passed");
+    assert_eq!(word("findings", false), "failed");
+    assert_eq!(word("no-findings", true), "failed");
+    assert_eq!(word("skipped:fork", true), "failed");
+    assert_eq!(word("skipped:fork", false), "unreviewed");
+    assert_eq!(word("absent", false), "unreviewed");
+}
+
+#[test]
+fn delivery_result_is_folded_for_the_latest_delivery_and_its_head() {
+    let f = Fixture::new();
+    f.accept("accepted", "c1");
+    assert!(f.fold().outer_result(1).is_none());
+    let first = delivered(&f, 1, "h1");
+    // A result for another head, or another delivery, is not this one's.
+    result(&f, &first, "h0", "failed");
+    assert!(f.fold().outer_result(1).is_none());
+    let id = result(&f, &first, "h1", "failed");
+    assert_eq!(id, "delivery-result-000002");
+    let fold = f.fold();
+    let recorded = fold.outer_result(1).unwrap();
+    assert_eq!(recorded.detail.failed_checks[0].name, "ci-gate");
+    assert!(recorded.detail.exception_waiting);
+    assert_eq!(recorded.id, id);
+    assert_eq!(fold.delivered().unwrap().head, "h1");
+
+    // A later delivery by attempt 2 is the run's delivery now; attempt 1's
+    // result no longer describes it.
+    delivered(&f, 2, "h2");
+    let fold = f.fold();
+    assert_eq!(fold.delivered().unwrap().attempt, 2);
+    assert!(fold.outer_result(1).is_none());
+    assert!(fold.outer_result(2).is_none());
+}

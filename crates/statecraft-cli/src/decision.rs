@@ -514,6 +514,8 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
             "pullRequest": fact(review::Effect::PullRequest, "number"),
             "url": fact(review::Effect::PullRequest, "url"),
             "mergeCommit": fact(review::Effect::End, "mergeCommit"),
+            // Spec 087 section 3.2: the outer result for the delivered head.
+            "result": l.fold.outer_result(n),
             "records": l.fold.deliveries.iter().filter(|d| d.attempt == n).collect::<Vec<_>>(),
         },
         "next": next_word,

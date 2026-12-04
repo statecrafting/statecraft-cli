@@ -8,10 +8,11 @@
 //! flag it is a judge and sources `judge.sh`; otherwise it replays a recorded
 //! stream. `origin` is a local bare repository, reached by the operator's
 //! `git` through a wrapper that answers `remote get-url origin` with a GitHub
-//! URL. `gh` is a stub that records each call; reading a merged pull request
-//! from it also moves `origin`'s `main` to the delivered commit, as a merge
-//! queue that fast-forwards would, and tells the producer stub that the spec
-//! is no longer ready, as spec 085's completion mark would.
+//! URL. `gh` is the shared scripted one (`support/delivery_gh.rs`), which
+//! records each call; reading a merged pull request from it also moves
+//! `origin`'s `main` to the delivered commit, as a merge queue that
+//! fast-forwards would, and tells the producer stub that the spec is no
+//! longer ready, as spec 085's completion mark would.
 
 #![cfg(unix)]
 
@@ -20,6 +21,9 @@ mod json_naming;
 
 #[path = "support/provider_token.rs"]
 mod provider_token;
+
+#[path = "support/delivery_gh.rs"]
+mod delivery_gh;
 
 use serde_json::{Value, json};
 use statecraft_run::loop_record;
@@ -82,27 +86,6 @@ if [ -f "$here/findings-once" ] && [ "${attempts:-0}" -le 1 ]; then
 else
   /bin/cat "$here/judge.jsonl"
 fi
-"#;
-
-const GH: &str = r#"#!/bin/sh
-here="$(dirname "$0")"
-printf 'gh %s\n' "$*" >> "$here/calls"
-[ "$1" = api ] && [ "$2" = -X ] || exit 96
-case "$3 $4" in
-  'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x/'*)
-    if [ -f "$here/open-prs.json" ]; then /bin/cat "$here/open-prs.json"; else echo '[]'; fi ;;
-  'POST repos/o/r/pulls')
-    echo '[{"number":7,"html_url":"https://github.com/o/r/pull/7"}]' > "$here/open-prs.json"
-    echo '{"number":7,"html_url":"https://github.com/o/r/pull/7"}' ;;
-  'GET repos/o/r/pulls/7')
-    /bin/cat "$here/pr-7.json"
-    if /usr/bin/grep -q '"merged":true' "$here/pr-7.json"; then
-      : > "$here/merged"
-      head="$(git --git-dir="$here/origin.git" for-each-ref --sort=-refname --count=1 --format='%(objectname)' refs/heads/statecraft/)"
-      git --git-dir="$here/origin.git" update-ref refs/heads/main "$head"
-    fi ;;
-  *) exit 95 ;;
-esac
 "#;
 
 const SPEC: &str = "# 107: with obligations\n\nR-1: the session leaves one file.\n";
@@ -184,7 +167,7 @@ impl Fixture {
         };
         script("spec-spine", PRODUCER);
         script("claude", PROVIDER);
-        script("gh", GH);
+        delivery_gh::install(b);
         let real = Command::new("which").arg("git").output().unwrap();
         let real = String::from_utf8(real.stdout).unwrap();
         script(
@@ -660,7 +643,8 @@ fn stop_operator_required_closed_and_still_ready() {
 #[test]
 fn stop_refused_when_land_status_refuses_in_the_land_stage() {
     let f = Fixture::new();
-    f.pull_request(json!({"state": "open", "merged": false}));
+    delivery_gh::open(f.bin.path(), false);
+    delivery_gh::review_running(f.bin.path());
     let (code, answer) = f.loop_run(&[]);
     assert_eq!(code, 1, "{answer}");
     assert_eq!(answer["stop"]["word"], "refused");

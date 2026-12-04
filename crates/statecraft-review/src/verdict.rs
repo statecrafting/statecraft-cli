@@ -244,6 +244,24 @@ pub fn read(final_message: Option<&str>) -> Verdict {
     }
 }
 
+/// The findings of a hosted review's record (spec 087 section 3.2), kept as
+/// a judge's are: each by spec 068's rule, at most [`FINDINGS_LIMIT`], and
+/// whether a longer list was cut. A listed finding that does not read (no
+/// workspace-relative path, or no summary) is not kept; the review's outcome
+/// is the record's own word, not this list's.
+#[must_use]
+pub fn hosted_findings(listed: Option<&Value>) -> (Vec<Finding>, bool) {
+    let listed = listed
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let findings: Vec<Finding> = listed.iter().filter_map(finding).collect();
+    let truncated = findings.len() > FINDINGS_LIMIT;
+    (
+        findings.into_iter().take(FINDINGS_LIMIT).collect(),
+        truncated,
+    )
+}
+
 /// How a judge session ended, as its supervisor observed it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionEnd<'a> {

@@ -416,3 +416,42 @@ fn an_operator_hold_carries_the_named_findings_and_waives_the_rest() {
         "nope"
     );
 }
+
+// Spec 087 section 3.1: the `redelivery` member.
+
+#[test]
+fn redelivery_mode_is_read_from_the_committed_member_and_absent_is_operator() {
+    let absent = requires_conformance();
+    assert_eq!(absent.redelivery.value, Mode::Operator);
+    assert_eq!(absent.redelivery.layer, DEFAULTED);
+    let set = parse(
+        Some(&json!({
+            "decision": {"mode": "policy", "requires": ["spec-conformance"]},
+            "redelivery": {"mode": "policy"}
+        })),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(set.redelivery.value, Mode::Policy);
+    assert_eq!(set.redelivery.layer, PROJECT_LAYER);
+    assert_ne!(set.digest, absent.digest);
+}
+
+#[test]
+fn redelivery_policy_without_a_deciding_policy_and_any_other_value_are_malformed() {
+    let refused = |review: serde_json::Value| parse(Some(&review), &[]).unwrap_err();
+    for decision in [
+        json!({}),
+        json!({"mode": "operator"}),
+        json!({"requires": ["spec-conformance"]}),
+    ] {
+        let why = refused(json!({"decision": decision, "redelivery": {"mode": "policy"}}));
+        assert!(why.contains("project.review.redelivery.mode"), "{why}");
+    }
+    let why = refused(json!({"redelivery": {"mode": "always"}}));
+    assert!(why.contains("project.review.redelivery.mode"), "{why}");
+    let why = refused(json!({"redelivery": {"mode": "operator", "after": 1}}));
+    assert!(why.contains("project.review.redelivery.after"), "{why}");
+    // `operator` stated needs nothing.
+    assert!(parse(Some(&json!({"redelivery": {"mode": "operator"}})), &[]).is_ok());
+}
