@@ -1,0 +1,103 @@
+{
+  "record": {
+    "amends": [
+      "015-managed-session-evidence"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "015-managed-session-evidence"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "092-startup-hook-progress",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-decision-point",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The launcher makes the startup decision at the first stream event that is none of: a SessionStart hook_started, hook_progress or hook_response event, or a session_title_changed event; a SessionStart hook_progress event never triggers the decision."
+      },
+      {
+        "anchor": "3-2-what-carries-the-acknowledgment",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A hook_progress event is never read as an acknowledgment and never counted as a hook response; only a SessionStart hook_response carries one."
+      },
+      {
+        "anchor": "3-3-everything-else-decides",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Any other event read before the decision, a hook event of another subtype, a hook_progress event of another hook event and any other system event included, is the decision point: the decision is made there, fail-closed, and no event is skipped that this spec does not name."
+      },
+      {
+        "anchor": "3-4-what-bounds-the-wait",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The skip adds no wait of its own: the decision is still bounded by the stream's end and the run's deadline, and the gate's thirty-second wait never releases a tool call without an admitted decision."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter-claude-code/src/stream.rs",
+          "crates/statecraft-adapter-claude-code/src/execution.rs",
+          "crates/statecraft-home/src/launch.rs"
+        ],
+        "kind": "verification",
+        "text": "A watch over hook_started, hook_progress, an acknowledging hook_response and init decides admitted at init; over hook_started, hook_progress carrying the acknowledgment and then an assistant turn it decides not-established at the turn with no response read; over an acknowledging response, session_title_changed and init it decides admitted at init; a PreToolUse hook_progress and an unknown SessionStart hook subtype before init each decide where they stand; the adapter classifies the recorded 2.1.336 startup order accordingly."
+      }
+    ],
+    "sectionDigests": {
+      "092-a-sessionstart-hook-progress-event-does-not-decide-startup-admission": "737dd0d107cd694726ffa9076e386e7421e88b504504569dd3e0cf150426503e",
+      "1-purpose": "05d4ccc39ee9984cad544be2048903f2fef54ada4c0f1b3d408555456e1b8878",
+      "2-territory": "c6f889a7aa81e31109316fb3f52f675d13f201a9561a2ad941098f076b0be3d4",
+      "3-1-the-decision-point": "442902af2dc2858758eb5f27a16aab6c134be6d39088d0d26feae56c71a585d2",
+      "3-2-what-carries-the-acknowledgment": "df9c9490e2b3e2973ce66d82966ae39dd866e7161aedffa834447e54e1196bab",
+      "3-3-everything-else-decides": "4dcc891c4c4917fed8f26b79e312c7276d9f5811da1109fd5469f4c9f291f171",
+      "3-4-what-bounds-the-wait": "96bbd273846e657299b591a5fa7529fa1c7acc3353138033f04f7862758f881c",
+      "3-behavior": "5b057305877c37a35dfd3cf37296890b558ea6f890455da3a92befc556706612",
+      "4-out-of-scope": "1164ecb4eeb44e0914fc07c455a74da7d42f7ac380ffe6ad4b9d82543d9bd60b",
+      "5-resolved-decisions": "3f2ff887273b7a6d140d374db399a245b4c0187a3ae8f07cb6430214a0aa9980",
+      "verification": "2adc1867d1dab6626e4dd8912dd1ea1c5369b7e5b9689e378c60e9429305d3a2"
+    },
+    "sectionHeadings": [
+      "092: A SessionStart hook_progress event does not decide startup admission",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The decision point",
+      "3.2 What carries the acknowledgment",
+      "3.3 Everything else decides",
+      "3.4 What bounds the wait",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/092-startup-hook-progress/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 015. A SessionStart hook that keeps running after it prints is reported by hook_progress before its hook_response, and a hook that sets a title is followed by session_title_changed before init; the launcher decided at either and refused acknowledged starts. Both now precede the decision, the acknowledgment stays on hook_response, and any other event decides.\n",
+    "title": "A SessionStart hook_progress event does not decide startup admission"
+  },
+  "shardHash": "5a56b5f5f6d696d1ddaab6b3a9ed222447b21910db38d767d87a4939d33e5e5c",
+  "specVersion": "1.11.0"
+}
