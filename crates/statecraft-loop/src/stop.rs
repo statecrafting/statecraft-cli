@@ -58,6 +58,10 @@ pub const NO_PROGRESS: &str = "no-progress";
 pub const RECORD_UNWRITABLE: &str = "record-unwritable";
 /// `failed`'s reason when the base step's fetch failed.
 pub const FETCH_FAILED: &str = "fetch-failed";
+/// The reason a base step refuses with when the declaration it left at
+/// `HEAD` carries no well-formed `loop` member; the driver stops
+/// `not-configured`, naming the member the step's detail gives.
+pub const NOT_CONFIGURED: &str = "not-configured";
 /// `operator-required` when the merged spec is still offered as ready.
 pub const STILL_READY: &str = "still-ready";
 /// `operator-required` when the pull request was closed unmerged.

@@ -1,0 +1,856 @@
+//! Spec 083 sections 3.3 to 3.15 through the built binary: `loop run` admits
+//! or refuses an invocation, takes the base, picks the ready spec and drives
+//! it through the verbs' own entry points to a recorded end, stops in a
+//! named state, and resumes from the record.
+//!
+//! Nothing reaches a provider or the network. The builder and the judges are
+//! one script, as in `review_run.rs`: launched with the built-in tool set
+//! flag it is a judge and sources `judge.sh`; otherwise it replays a recorded
+//! stream. `origin` is a local bare repository, reached by the operator's
+//! `git` through a wrapper that answers `remote get-url origin` with a GitHub
+//! URL. `gh` is a stub that records each call; reading a merged pull request
+//! from it also moves `origin`'s `main` to the delivered commit, as a merge
+//! queue that fast-forwards would, and tells the producer stub that the spec
+//! is no longer ready, as spec 085's completion mark would.
+
+#![cfg(unix)]
+
+#[path = "support/json_naming.rs"]
+mod json_naming;
+
+#[path = "support/provider_token.rs"]
+mod provider_token;
+
+use serde_json::{Value, json};
+use statecraft_run::loop_record;
+use statecraft_run::record::{Chain, Entry, Identity, Kind};
+use std::path::Path;
+use std::process::{Command, Output};
+
+const RUN: &str = "107-x";
+
+const PRODUCER: &str = r#"#!/bin/sh
+here="$(dirname "$0")"
+status="$(/bin/cat "$here/status" 2>/dev/null || echo approved)"
+case "$*" in
+  --version) echo 'spec-spine 0.22.0' ;;
+  check|'check --help') exit 0 ;;
+  'registry plan --json')
+    if [ -f "$here/merged" ] && [ ! -f "$here/keep-ready" ]; then echo '{"ready":[]}'
+    else printf '{"ready":[{"id":"107-x","status":"%s","title":"with obligations"}]}\n' "$status"; fi ;;
+  'registry list --json') printf '{"items":[{"id":"107-x","status":"%s","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}\n' "$status" ;;
+  'verify '*' --plan --json') printf '{"exitCode":0,"ok":true,"report":{"commands":["%s"],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' "$(/bin/cat "$here/suite")" $2 ;;
+  'delta --base '*' --head '*' --json')
+    changes="$(git diff --name-only "$3" "$5" | /usr/bin/sed 's/.*/{"path":"&","change":"modified","classes":["implementation"]}/' | /usr/bin/paste -sd, -)"
+    printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[%s],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" "$changes" ;;
+  'registry closure --help') exit 0 ;;
+  'registry closure --request - --json') /bin/cat > /dev/null; /bin/cat "$here/closure-answer" ;;
+  *) exit 3 ;;
+esac
+"#;
+
+const PROVIDER: &str = r#"#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.267'; exit 0; fi
+here="$(dirname "$0")"
+case " $* " in
+  *" --tools "*) prompt="$(/bin/cat)"; . "$here/judge.sh"; exit 0 ;;
+esac
+settings=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in --settings) settings="$2"; shift ;; esac
+  shift
+done
+/bin/cat > /dev/null
+echo launched >> launches.txt
+printf work > session-work.txt
+mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
+case "$mode" in *[!A-Za-z]*) mode="" ;; esac
+if [ -n "$mode" ]; then
+  /usr/bin/sed "s/\"permissionMode\":\"[^\"]*\"/\"permissionMode\":\"$mode\"/" "$here/native.jsonl"
+else
+  /bin/cat "$here/native.jsonl"
+fi
+"#;
+
+/// A judge answers `no-findings`; with `findings-once` there, it answers
+/// `findings` for a candidate the builder has made once. A judge reads and
+/// writes nothing else, so the count is the candidate's own.
+const JUDGE: &str = r#"
+attempts="$(/usr/bin/wc -l < launches.txt 2>/dev/null | /usr/bin/tr -d ' ')"
+if [ -f "$here/findings-once" ] && [ "${attempts:-0}" -le 1 ]; then
+  /bin/cat "$here/judge-findings.jsonl"
+else
+  /bin/cat "$here/judge.jsonl"
+fi
+"#;
+
+const GH: &str = r#"#!/bin/sh
+here="$(dirname "$0")"
+printf 'gh %s\n' "$*" >> "$here/calls"
+[ "$1" = api ] && [ "$2" = -X ] || exit 96
+case "$3 $4" in
+  'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x/'*)
+    if [ -f "$here/open-prs.json" ]; then /bin/cat "$here/open-prs.json"; else echo '[]'; fi ;;
+  'POST repos/o/r/pulls')
+    echo '[{"number":7,"html_url":"https://github.com/o/r/pull/7"}]' > "$here/open-prs.json"
+    echo '{"number":7,"html_url":"https://github.com/o/r/pull/7"}' ;;
+  'GET repos/o/r/pulls/7')
+    /bin/cat "$here/pr-7.json"
+    if /usr/bin/grep -q '"merged":true' "$here/pr-7.json"; then
+      : > "$here/merged"
+      head="$(git --git-dir="$here/origin.git" for-each-ref --sort=-refname --count=1 --format='%(objectname)' refs/heads/statecraft/)"
+      git --git-dir="$here/origin.git" update-ref refs/heads/main "$head"
+    fi ;;
+  *) exit 95 ;;
+esac
+"#;
+
+const SPEC: &str = "# 107: with obligations\n\nR-1: the session leaves one file.\n";
+
+fn git(at: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+        .args(args)
+        .current_dir(at)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+fn judge_stream(block: &Value) -> String {
+    let session = "judge-session-1";
+    let text = format!("I read the candidate.\n\n```json\n{block}\n```\n");
+    [
+        json!({"type": "system", "subtype": "init", "session_id": session,
+               "claude_code_version": "2.1.267",
+               "model": "judge-model", "tools": ["Glob", "Grep", "Read"]}),
+        json!({"type": "assistant", "session_id": session,
+               "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}),
+        json!({"type": "result", "subtype": "success", "is_error": false, "num_turns": 1,
+               "permission_denials": [], "session_id": session, "total_cost_usd": 0.01,
+               "terminal_reason": "completed", "stop_reason": "end_turn"}),
+    ]
+    .iter()
+    .map(|e| format!("{e}\n"))
+    .collect()
+}
+
+fn loop_member() -> Value {
+    json!({"max_runs": 5, "wait_seconds": 60, "work_order": {}})
+}
+
+fn policy() -> Value {
+    json!({"decision": {"mode": "policy", "requires": ["spec-conformance"]}})
+}
+
+struct Fixture {
+    target: tempfile::TempDir,
+    home: tempfile::TempDir,
+    bin: tempfile::TempDir,
+    operator_home: tempfile::TempDir,
+}
+
+impl Fixture {
+    /// A registered, armed repository on `main`, pushed to a bare `origin`,
+    /// whose base commits `project` as its declaration's project block.
+    fn with_project(project: Value) -> Self {
+        let f = Self {
+            target: tempfile::tempdir().unwrap(),
+            home: tempfile::tempdir().unwrap(),
+            bin: tempfile::tempdir().unwrap(),
+            operator_home: tempfile::tempdir().unwrap(),
+        };
+        std::fs::write(f.operator_home.path().join(".claude.json"), "{}").unwrap();
+        let t = f.target.path();
+        git(t, &["init", "--quiet", "-b", "main"]);
+        git(t, &["config", "user.name", "fixture"]);
+        git(t, &["config", "user.email", "fixture@example.com"]);
+        git(t, &["config", "commit.gpgsign", "false"]);
+        std::fs::write(t.join("source.txt"), "base").unwrap();
+        std::fs::write(t.join("Makefile"), "all:\n\ttrue\n").unwrap();
+        std::fs::create_dir_all(t.join("specs").join(RUN)).unwrap();
+        std::fs::write(t.join("specs").join(RUN).join("spec.md"), SPEC).unwrap();
+        f.declare(&project);
+        git(t, &["add", "."]);
+        git(t, &["commit", "--quiet", "-m", "fixture base"]);
+        let b = f.bin.path();
+        git(b, &["init", "--quiet", "--bare", "origin.git"]);
+        let origin = b.join("origin.git");
+        git(t, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        git(t, &["push", "--quiet", "origin", "HEAD:refs/heads/main"]);
+        let script = |name: &str, body: &str| {
+            statecraft_adapter::fixture::install_script(&b.join(name), body, 0o755).unwrap();
+        };
+        script("spec-spine", PRODUCER);
+        script("claude", PROVIDER);
+        script("gh", GH);
+        let real = Command::new("which").arg("git").output().unwrap();
+        let real = String::from_utf8(real.stdout).unwrap();
+        script(
+            "git",
+            &format!(
+                "#!/bin/sh\nhere=\"$(dirname \"$0\")\"\ncase \"$*\" in\n  'remote get-url origin') echo git@github.com:o/r.git; exit 0 ;;\n  push*) printf 'git %s\\n' \"$*\" >> \"$here/calls\"\n         if [ -f \"$here/push-failure\" ]; then echo 'fatal: unreachable' >&2; exit 128; fi ;;\nesac\nexec '{}' \"$@\"\n",
+                real.trim()
+            ),
+        );
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../statecraft-adapter-claude-code/testdata/stream/success.jsonl"),
+            b.join("native.jsonl"),
+        )
+        .unwrap();
+        std::fs::write(
+            b.join("closure-answer"),
+            json!({"digest": "d1", "schemaVersion": "0.6.0", "members": [
+                {"kind": "spec", "spec": RUN, "contentHash": "h"},
+                {"kind": "obligation", "spec": RUN, "id": "R-1", "obligationKind": "requirement",
+                 "text": "t", "anchor": "a", "sectionDigest": "s1"}]})
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(b.join("suite"), "true").unwrap();
+        std::fs::write(b.join("judge.sh"), JUDGE).unwrap();
+        std::fs::write(
+            b.join("judge.jsonl"),
+            judge_stream(&json!({"verdict": "no-findings", "findings": []})),
+        )
+        .unwrap();
+        std::fs::write(
+            b.join("judge-findings.jsonl"),
+            judge_stream(
+                &json!({"verdict": "findings", "findings": [{"path": "session-work.txt",
+                "line": 1, "severity": "critical", "summary": "the file is not what R-1 asks"}]}),
+            ),
+        )
+        .unwrap();
+        f.pull_request(json!({"state": "closed", "merged": true, "merge_commit_sha": "abc123"}));
+        let root = f.root();
+        assert!(
+            f.cli(&["project", "register", &root])
+                .status
+                .code()
+                .unwrap()
+                <= 1
+        );
+        assert_eq!(f.cli(&["project", "arm", &root]).status.code(), Some(0));
+        f
+    }
+
+    /// The fixture every pass uses: a policy that decides, a landing default
+    /// branch and a committed `loop` member.
+    fn new() -> Self {
+        Self::with_project(json!({
+            "commands": ["true", "false"],
+            "landing": {"default_branch": "main"},
+            "review": policy(),
+            "loop": loop_member(),
+        }))
+    }
+
+    fn declare(&self, project: &Value) {
+        let t = self.target.path();
+        std::fs::create_dir_all(t.join(".statecraft")).unwrap();
+        std::fs::write(
+            t.join(".statecraft/environment.json"),
+            json!({"version": 2,
+                   "pins": {"product": "0.0.0", "spec_spine": "unpinned", "adapters": {}},
+                   "project": project})
+            .to_string(),
+        )
+        .unwrap();
+    }
+
+    fn pull_request(&self, value: Value) {
+        std::fs::write(self.bin.path().join("pr-7.json"), value.to_string()).unwrap();
+    }
+
+    fn root(&self) -> String {
+        self.target.path().display().to_string()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_statecraft-cli"));
+        command
+            .args(args)
+            .env_clear()
+            .env(
+                "STATECRAFT_HOME",
+                provider_token::with_token(self.home.path()),
+            )
+            .env("HOME", self.operator_home.path())
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", self.bin.path().display()),
+            )
+            .env("USER", "fixture-operator");
+        command
+    }
+
+    fn cli(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+
+    fn json_of(out: &Output) -> Value {
+        let v = json_naming::from_output(&out.stdout)
+            .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+        json_naming::payload(&v).clone()
+    }
+
+    fn json(&self, args: &[&str]) -> (i32, Value) {
+        let mut args = args.to_vec();
+        args.push("--json");
+        let out = self.cli(&args);
+        (out.status.code().unwrap(), Self::json_of(&out))
+    }
+
+    /// `loop run <root> bart`, with `extra`.
+    fn loop_run(&self, extra: &[&str]) -> (i32, Value) {
+        let root = self.root();
+        let mut args = vec!["loop", "run", root.as_str(), "bart"];
+        args.extend(extra);
+        self.json(&args)
+    }
+
+    fn chain(&self) -> Chain {
+        Chain::open(self.home.path(), self.target.path()).unwrap().0
+    }
+
+    fn records(&self) -> usize {
+        self.chain().records().len()
+    }
+
+    /// The step words the loop records hold, in chain order.
+    fn steps(&self) -> Vec<String> {
+        loop_record::fold(&self.chain())
+            .steps
+            .iter()
+            .map(|s| s.intent.step.clone())
+            .collect()
+    }
+
+    fn calls(&self) -> String {
+        std::fs::read_to_string(self.bin.path().join("calls")).unwrap_or_default()
+    }
+
+    /// `review show`'s `next`. Read from the envelope without the naming
+    /// check: a judge's verdict lists its inputs by file name.
+    fn next(&self) -> Value {
+        let root = self.root();
+        let out = self.cli(&["review", "show", &root, RUN, "--json"]);
+        let envelope: Value = serde_json::from_slice(&out.stdout).unwrap();
+        envelope["report"]["next"].clone()
+    }
+}
+
+fn stop(answer: &Value) -> (&str, Option<&str>) {
+    (
+        answer["stop"]["word"].as_str().unwrap(),
+        answer["stop"]["reason"].as_str(),
+    )
+}
+
+// ------------------------------------------------------------- admission
+
+/// Section 3.3, each refusal in order: exit 2 and nothing appended.
+#[test]
+fn admission_refuses_inside_a_run_attempt_unarmed_and_halted_appending_nothing() {
+    let f = Fixture::new();
+    let root = f.root();
+    for key in ["STATECRAFT_RUN_ID", "STATECRAFT_ATTEMPT"] {
+        let out = f
+            .command(&["loop", "run", &root, "bart", "--json"])
+            .env(key, "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let answer = Fixture::json_of(&out);
+        assert_eq!(stop(&answer), ("refused", Some("inside-run-attempt")));
+    }
+    assert_eq!(
+        f.cli(&["halt", &root, "--scope", "dispatch", "ops", "pause"])
+            .status
+            .code(),
+        Some(0)
+    );
+    let before = f.records();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("halted", Some("dispatch"))),
+        "{answer}"
+    );
+    let detail = answer["stop"]["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("ops") && detail.contains("pause"),
+        "{detail}"
+    );
+    assert_eq!(f.records(), before);
+    assert_eq!(
+        f.cli(&["resume", &root, "ops", "go"]).status.code(),
+        Some(0)
+    );
+
+    assert_eq!(f.cli(&["project", "disarm", &root]).status.code(), Some(0));
+    let before = f.records();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (2, ("not-armed", None)), "{answer}");
+    assert_eq!(f.records(), before);
+    assert!(f.calls().is_empty(), "nothing reached the remote");
+}
+
+/// Sections 3.2 and 3.15: no member, or one without `work_order`, refuses
+/// `not-configured` naming it; `--max-runs` may lower the bound and never
+/// raise it.
+#[test]
+fn admission_refuses_a_missing_or_partial_loop_member_and_a_raised_bound() {
+    let f = Fixture::with_project(json!({"landing": {"default_branch": "main"}}));
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("not-configured", Some("loop"))),
+        "{answer}"
+    );
+
+    let g = Fixture::with_project(json!({"loop": {"max_runs": 5, "wait_seconds": 60}}));
+    let (code, answer) = g.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("not-configured", Some("loop.work_order"))),
+        "{answer}"
+    );
+
+    let h = Fixture::new();
+    let (code, answer) = h.loop_run(&["--max-runs", "9"]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("loop.max_runs"))),
+        "{answer}"
+    );
+    assert!(
+        answer["stop"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("project-requirement")
+    );
+    for f in [&f, &g, &h] {
+        assert!(loop_record::fold(&f.chain()).steps.is_empty());
+    }
+}
+
+/// Section 3.3: a second invocation while one holds the loop lock, and a
+/// live attempt, each refuse.
+#[test]
+fn admission_refuses_while_the_loop_lock_is_held_and_while_an_attempt_is_live() {
+    let f = Fixture::new();
+    let held = statecraft_run::lock::try_acquire_loop(f.home.path(), f.target.path()).unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("loop-held"))),
+        "{answer}"
+    );
+    drop(held);
+
+    // An attempt with an intent and no outcome: what a driver killed while
+    // it launched leaves (section 3.10 rule 2).
+    let mut chain = f.chain();
+    let base = git(f.target.path(), &["rev-parse", "HEAD"]);
+    chain
+        .append(
+            "fixture-intent",
+            "2026-12-04T00:00:00Z",
+            &Entry {
+                kind: Kind::Intent,
+                run_id: RUN.into(),
+                attempt: 1,
+                subject: statecraft_run::session::INTENT_SUBJECT.into(),
+                idempotency_key: None,
+                detail: json!({"baseCommit": base}),
+                effect_id: Identity::Absent,
+            },
+        )
+        .unwrap();
+    let before = f.records();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("live-attempt"))),
+        "{answer}"
+    );
+    assert!(answer["stop"]["detail"].as_str().unwrap().contains(RUN));
+    assert_eq!(f.records(), before);
+}
+
+// ------------------------------------------------------------- iteration
+
+/// V-1: one invocation takes the ready spec through every step to a merged
+/// and recorded pull request with no human act, fast-forwards the base to
+/// the merge, and takes the next, which is none.
+#[test]
+fn iteration_takes_a_ready_spec_to_a_merged_and_recorded_pull_request() {
+    let f = Fixture::new();
+    let base = git(f.target.path(), &["rev-parse", "HEAD"]);
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(
+        f.steps(),
+        [
+            "base",
+            "run",
+            "accept",
+            "judge",
+            "decide",
+            "deliver",
+            "land-record",
+            "base"
+        ]
+    );
+    let iterations = answer["iterations"].as_array().unwrap();
+    assert_eq!(iterations.len(), 1, "{answer}");
+    let it = &iterations[0];
+    assert_eq!(it["ended"]["word"], "done");
+    assert_eq!(it["spec"], RUN);
+    assert_eq!(it["origin"], "started");
+    assert_eq!(it["operator"], "bart");
+    assert_eq!(it["pullRequest"], 7);
+    assert_eq!(it["mergeCommit"], "abc123");
+    assert_eq!(it["humanActs"], json!([]), "{it}");
+    assert!(it["workOrderDigest"].is_string());
+    assert_eq!(answer["configuration"]["workOrder"]["mode"], "defaulted");
+    assert_eq!(answer["configuration"]["maxRuns"]["value"], 5);
+    // The base moved to the merge, by a fast-forward of the clean default
+    // branch, and only then was the ready set read again.
+    let head = git(f.target.path(), &["rev-parse", "HEAD"]);
+    assert_ne!(head, base);
+    assert_eq!(git(f.target.path(), &["rev-parse", "HEAD^"]), base);
+    assert_eq!(
+        git(f.target.path(), &["symbolic-ref", "HEAD"]),
+        "refs/heads/main"
+    );
+    let calls = f.calls();
+    assert_eq!(calls.matches("-X POST").count(), 1, "{calls}");
+    assert!(
+        !calls.contains("pr merge") && !calls.contains("--force"),
+        "{calls}"
+    );
+    // Every step is closed with its exit code.
+    let fold = loop_record::fold(&f.chain());
+    assert!(fold.open_steps().is_empty());
+    // `loop show` reads it back.
+    let root = f.root();
+    let (code, shown) = f.json(&["loop", "show", &root]);
+    assert_eq!(code, 0);
+    assert_eq!(shown["invocations"][0]["operator"], "bart");
+
+    // A second invocation finds nothing ready and starts nothing.
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(f.calls().matches("-X POST").count(), 1);
+}
+
+/// Section 3.5: a policy hold with a finding is `rework`, and the driver
+/// invokes `run --rework`; the reworked attempt is judged, decided and
+/// delivered.
+#[test]
+fn iteration_reworks_a_held_run_and_delivers_the_reworked_attempt() {
+    let f = Fixture::new();
+    std::fs::write(f.bin.path().join("findings-once"), "").unwrap();
+    let (code, answer) = f.loop_run(&["--max-runs", "1"]);
+    assert_eq!((code, stop(&answer)), (0, ("bound", None)), "{answer}");
+    assert_eq!(
+        f.steps(),
+        [
+            "base",
+            "run",
+            "accept",
+            "judge",
+            "decide",
+            "rework",
+            "accept",
+            "judge",
+            "decide",
+            "deliver",
+            "land-record"
+        ]
+    );
+    assert_eq!(answer["iterations"][0]["ended"]["word"], "done");
+    assert!(f.calls().contains("statecraft/107-x/2"), "{}", f.calls());
+}
+
+// ------------------------------------------------------------------ stops
+
+/// Section 3.15: a ready set holding only a `draft` the policy excludes is
+/// `idle`, exit 0, and no run is started.
+#[test]
+fn stop_idle_when_only_an_excluded_draft_is_ready() {
+    let f = Fixture::new();
+    std::fs::write(f.bin.path().join("status"), "draft").unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(f.steps(), ["base"]);
+    assert!(answer["iterations"].as_array().unwrap().is_empty());
+}
+
+/// Section 3.15: a failed suite is `not-accepted`, and a later invocation
+/// does not run `accept` again; mode `operator` is never decided by the
+/// driver.
+#[test]
+fn stop_operator_required_on_a_failed_suite_and_under_mode_operator() {
+    let f = Fixture::new();
+    std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("not-accepted"))),
+        "{answer}"
+    );
+    assert_eq!(answer["stop"]["spec"], RUN);
+    let (code, again) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&again)),
+        (1, ("operator-required", Some("not-accepted")))
+    );
+    assert_eq!(f.steps().iter().filter(|s| *s == "accept").count(), 1);
+    assert_eq!(f.steps().iter().filter(|s| *s == "run").count(), 1);
+
+    let g = Fixture::with_project(json!({
+        "commands": ["true", "false"],
+        "landing": {"default_branch": "main"},
+        "review": {"decision": {"mode": "operator"}},
+        "loop": loop_member(),
+    }));
+    let (code, answer) = g.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("mode-operator"))),
+        "{answer}"
+    );
+    assert!(!g.steps().contains(&"decide".to_string()));
+}
+
+/// Section 3.15: closed unmerged is recorded and stops `closed`; merged with
+/// the spec still offered stops `still-ready`, with no second run.
+#[test]
+fn stop_operator_required_closed_and_still_ready() {
+    let f = Fixture::new();
+    f.pull_request(json!({"state": "closed", "merged": false}));
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("closed"))),
+        "{answer}"
+    );
+    assert_eq!(f.next(), "closed");
+
+    let g = Fixture::new();
+    std::fs::write(g.bin.path().join("keep-ready"), "").unwrap();
+    let (code, answer) = g.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("still-ready"))),
+        "{answer}"
+    );
+    assert_eq!(answer["iterations"][0]["ended"]["word"], "done");
+    assert_eq!(g.steps().iter().filter(|s| *s == "run").count(), 1);
+}
+
+/// Section 3.6: a pull request still open is read by `land status`, whose
+/// refusal stops the loop `refused`, exit 1 after steps, carrying the verb.
+#[test]
+fn stop_refused_when_land_status_refuses_in_the_land_stage() {
+    let f = Fixture::new();
+    f.pull_request(json!({"state": "open", "merged": false}));
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["stop"]["word"], "refused");
+    assert!(
+        answer["stop"]["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("land status"),
+        "{answer}"
+    );
+    assert_eq!(f.next(), "land");
+    assert_eq!(
+        f.steps().iter().rev().take(2).collect::<Vec<_>>(),
+        ["land-status", "land-record"]
+    );
+}
+
+/// Section 3.7 rule 1: a fetch that fails stops `failed`, exit 4, and no run
+/// is started.
+#[test]
+fn stop_failed_when_the_fetch_fails_and_no_run_starts() {
+    let f = Fixture::new();
+    std::fs::remove_dir_all(f.bin.path().join("origin.git")).unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (4, ("failed", Some("fetch-failed"))),
+        "{answer}"
+    );
+    assert_eq!(f.steps(), ["base"]);
+    assert!(
+        statecraft_run::session::runs(&f.chain())
+            .iter()
+            .all(|r| r.attempts.is_empty())
+    );
+}
+
+// ------------------------------------------------------------------- base
+
+/// Section 3.7 rule 3: each condition refuses with the checkout untouched,
+/// and a clean default branch is fast-forwarded and nothing else.
+#[test]
+fn base_refuses_each_condition_and_fast_forwards_a_clean_default_branch() {
+    let f = Fixture::new();
+    std::fs::write(f.bin.path().join("status"), "draft").unwrap();
+    let t = f.target.path();
+    let base = git(t, &["rev-parse", "HEAD"]);
+    git(t, &["checkout", "--quiet", "-b", "feature"]);
+    git(t, &["commit", "--quiet", "--allow-empty", "-m", "ahead"]);
+    let ahead = git(t, &["rev-parse", "HEAD"]);
+    git(t, &["push", "--quiet", "origin", "feature:main"]);
+
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("checkout-not-on-default-branch"))),
+        "{answer}"
+    );
+    assert_eq!(git(t, &["rev-parse", "refs/heads/main"]), base);
+
+    git(t, &["checkout", "--quiet", "main"]);
+    std::fs::write(t.join("source.txt"), "edited").unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("checkout-dirty"))),
+        "{answer}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(t.join("source.txt")).unwrap(),
+        "edited"
+    );
+    git(t, &["checkout", "--quiet", "--", "source.txt"]);
+
+    git(
+        t,
+        &["commit", "--quiet", "--allow-empty", "-m", "local only"],
+    );
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("base-diverged"))),
+        "{answer}"
+    );
+    git(t, &["reset", "--quiet", "--hard", &base]);
+
+    // Clean, on `main`, behind: fast-forwarded, and the loop goes on.
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(git(t, &["rev-parse", "HEAD"]), ahead);
+    let fold = loop_record::fold(&f.chain());
+    let last = fold.steps.last().unwrap().outcome.clone().unwrap();
+    let moved = last.base.unwrap();
+    assert_eq!(
+        (moved.before.as_str(), moved.after.as_str()),
+        (base.as_str(), ahead.as_str())
+    );
+}
+
+/// Section 3.7: the declaration is read at the commit the base step leaves,
+/// so a fetched head whose `loop` member is gone stops `not-configured`.
+#[test]
+fn base_stops_not_configured_when_the_fetched_declaration_drops_the_member() {
+    let f = Fixture::new();
+    let t = f.target.path();
+    let base = git(t, &["rev-parse", "HEAD"]);
+    f.declare(&json!({"landing": {"default_branch": "main"}, "review": policy()}));
+    git(t, &["commit", "--quiet", "-am", "drop the loop member"]);
+    git(t, &["push", "--quiet", "origin", "HEAD:main"]);
+    git(t, &["reset", "--quiet", "--hard", &base]);
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("not-configured", Some("loop"))),
+        "{answer}"
+    );
+    assert_eq!(f.steps(), ["base"]);
+}
+
+// ----------------------------------------------------------------- resume
+
+/// Section 3.10: an invocation killed with a step open is closed
+/// `abandoned` by the next, which continues from `next` and repeats no step
+/// whose effect the record shows; what a person did by hand meanwhile is in
+/// `humanActs`.
+#[test]
+fn resume_closes_an_abandoned_step_and_continues_from_next() {
+    let f = Fixture::new();
+    let root = f.root();
+    // A person ran and accepted by hand.
+    assert_eq!(f.json(&["run", &root, RUN]).0, 0);
+    assert_eq!(f.json(&["accept", &root, RUN]).0, 0);
+    // A killed invocation left its judge step open.
+    let version = loop_record::run_version(&f.chain(), RUN);
+    let mut chain = f.chain();
+    let open = loop_record::append_step_intent(
+        &mut chain,
+        "2026-12-04T00:00:00Z",
+        &loop_record::StepIntent {
+            invocation: "loop-killed".into(),
+            iteration: 1,
+            spec: RUN.into(),
+            run: RUN.into(),
+            step: "judge".into(),
+            selected_by: "judge".into(),
+            run_version: version,
+            argv: vec!["review".into(), "run".into(), root.clone(), RUN.into()],
+        },
+    )
+    .unwrap();
+    drop(chain);
+
+    let (code, answer) = f.loop_run(&["--max-runs", "1"]);
+    assert_eq!((code, stop(&answer)), (0, ("bound", None)), "{answer}");
+    let fold = loop_record::fold(&f.chain());
+    let abandoned = fold.steps.iter().find(|s| s.id == open).unwrap();
+    assert!(abandoned.outcome.as_ref().unwrap().abandoned);
+    assert_eq!(abandoned.outcome.as_ref().unwrap().exit, None);
+    assert_eq!(
+        f.steps(),
+        ["judge", "base", "judge", "decide", "deliver", "land-record"]
+    );
+    let it = &answer["iterations"][0];
+    assert_eq!(it["origin"], "continued");
+    let kinds: Vec<&str> = it["humanActs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["kind"].as_str().unwrap())
+        .collect();
+    assert!(
+        !kinds.is_empty() && kinds.iter().all(|k| *k == "outside-loop"),
+        "{it}"
+    );
+}
+
+/// Section 3.15: killed during `land open`'s push, the next invocation
+/// invokes `land open` again, which resumes; one pull request.
+#[test]
+fn resume_after_a_failed_push_delivers_once() {
+    let f = Fixture::new();
+    std::fs::write(f.bin.path().join("push-failure"), "").unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(code, 4, "{answer}");
+    assert_eq!(answer["stop"]["word"], "failed");
+    assert_eq!(f.next(), "deliver");
+    std::fs::remove_file(f.bin.path().join("push-failure")).unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    assert_eq!(f.calls().matches("-X POST").count(), 1);
+    let runs = f.steps().iter().filter(|s| *s == "run").count();
+    assert_eq!(runs, 1, "no second run");
+}

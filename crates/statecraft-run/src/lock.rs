@@ -64,9 +64,27 @@ pub enum LockError {
     },
 }
 
+/// The loop lock for a repository (spec 083 section 3.3): one per registered
+/// repository, beside the repository lock, held for the life of one `loop
+/// run`. It is not the repository lock: each verb the driver invokes takes
+/// that one itself, for its own write.
+pub fn loop_lock_path(home: &Path, target: &Path) -> PathBuf {
+    let key = crate::repository::key(target);
+    home.join("records").join(format!("{key}.loop.lock"))
+}
+
+/// Take the loop lock without waiting. [`LockError::Busy`] means another
+/// invocation holds it.
+pub fn try_acquire_loop(home: &Path, target: &Path) -> Result<Held, LockError> {
+    acquire_at(loop_lock_path(home, target))
+}
+
 /// Take the lock without waiting.
 pub fn try_acquire(home: &Path, target: &Path) -> Result<Held, LockError> {
-    let path = lock_path(home, target);
+    acquire_at(lock_path(home, target))
+}
+
+fn acquire_at(path: PathBuf) -> Result<Held, LockError> {
     let failed = |detail: String| LockError::Failed {
         path: path.display().to_string(),
         detail,
@@ -106,6 +124,21 @@ mod tests {
         assert!(try_acquire(home.path(), Path::new("/fixture/b")).is_ok());
         drop(first);
         assert!(try_acquire(home.path(), target).is_ok());
+    }
+
+    #[test]
+    fn the_loop_lock_is_its_own_and_does_not_hold_the_repository_lock() {
+        let home = tempfile::tempdir().unwrap();
+        let target = Path::new("/fixture/a");
+        let held = try_acquire_loop(home.path(), target).unwrap();
+        assert!(matches!(
+            try_acquire_loop(home.path(), target),
+            Err(LockError::Busy { .. })
+        ));
+        // The verbs the driver invokes still take the repository lock.
+        assert!(try_acquire(home.path(), target).is_ok());
+        drop(held);
+        assert!(try_acquire_loop(home.path(), target).is_ok());
     }
 
     /// The copy a spawned child holds between its creation and its `exec` is

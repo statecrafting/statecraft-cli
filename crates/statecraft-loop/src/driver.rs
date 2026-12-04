@@ -569,6 +569,12 @@ impl<W: World> Driver<'_, W> {
         if performed.exit != 0 {
             let detail = performed.detail.clone().unwrap_or_default();
             return Err(match performed.exit {
+                // Section 3.7: the declaration is read at the commit the base
+                // step leaves at `HEAD`, so a member that moved there stops
+                // the loop as one absent at admission does.
+                2 if performed.reason.as_deref() == Some(stop::NOT_CONFIGURED) => {
+                    Stop::new(Word::NotConfigured).reason(detail)
+                }
                 2 => Stop::new(Word::Refused)
                     .reason(performed.reason.as_deref().unwrap_or("refused"))
                     .detail(detail),

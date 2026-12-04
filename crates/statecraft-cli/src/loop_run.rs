@@ -1,0 +1,781 @@
+//! `loop run` (spec 083 sections 3.1 to 3.13).
+//!
+//! Admission (section 3.3) is checked here, in its order, before any step;
+//! the loop lock is taken here and held for the invocation. The sequencing is
+//! the loop crate's [`driver::drive`], and this module supplies the world it
+//! runs over: each step is the entry point the verb's command binding calls,
+//! given the argument vector the step record names, and each read is the
+//! verb's own answer (`review show`, `work list`, `land status`). Nothing
+//! here decides anything about a candidate, a verdict, a decision or a pull
+//! request.
+
+use crate::application::{self, Context, Response, Usage};
+use crate::exit::Exit;
+use crate::render::Answer;
+use crate::{decision, delivery, judging, slice};
+use serde_json::{Value, json};
+use statecraft_environment::loop_member::{LoopMember, LoopMemberError};
+use statecraft_home::authority::Layer;
+use statecraft_loop::driver::{
+    self, Account, Closing, Delivered, Options, Performed, Row, RunRef, World,
+};
+use statecraft_loop::record::{LoopRecord, NO_RUN, RecordRef, StepIntent, StepOutcome};
+use statecraft_loop::stop::{self, Stop, Word};
+use statecraft_loop::table::{Next, Step};
+use statecraft_run::halt::{self, Scope};
+use statecraft_run::record::{Chain, RecordError};
+use statecraft_run::report::ReportSource;
+use statecraft_run::review::{self, Effect};
+use statecraft_run::{base, lock, loop_record, session, work_order};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+/// The verb's usage line.
+pub const USAGE: &str = "usage: loop run <path> <operator> [--max-runs <n>] [--spec <id>]...";
+
+/// What `loop run` was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Operands {
+    /// The target.
+    pub path: PathBuf,
+    /// Who started the invocation.
+    pub operator: String,
+    /// `--max-runs`: lowers the committed bound for this invocation.
+    pub max_runs: Option<u64>,
+    /// `--spec`: the specs the pick is restricted to.
+    pub specs: Vec<String>,
+}
+
+/// Read the operands. Anything that cannot be read is usage.
+///
+/// # Errors
+///
+/// The usage line and what was wrong.
+pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Operands, String> {
+    let mut words = Vec::new();
+    let (mut max_runs, mut specs) = (None, Vec::new());
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        let mut value = |flag: &str| {
+            args.next()
+                .cloned()
+                .ok_or_else(|| format!("{USAGE}; {flag} needs a value"))
+        };
+        match arg.as_str() {
+            "--max-runs" if max_runs.is_none() => {
+                let n = value("--max-runs")?;
+                max_runs = Some(
+                    n.parse::<u64>()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| format!("{USAGE}; --max-runs is a count, not `{n}`"))?,
+                );
+            }
+            "--spec" => specs.push(value("--spec")?),
+            flag if flag.starts_with("--") => return Err(format!("{USAGE}; unknown {flag}")),
+            word => words.push(word.to_string()),
+        }
+    }
+    let [path, operator] = words.as_slice() else {
+        return Err(USAGE.to_string());
+    };
+    Ok(Operands {
+        path: absolute(path),
+        operator: operator.clone(),
+        max_runs,
+        specs,
+    })
+}
+
+/// The committed `loop` member and the values one invocation runs under.
+struct Configured {
+    member: LoopMember,
+    max_runs: u64,
+    default_branch: Option<String>,
+    view: Value,
+}
+
+fn layered(value: Value) -> Value {
+    json!({ "value": value, "layer": Layer::ProjectRequirement.word() })
+}
+
+fn configuration(member: &LoopMember, max_runs: Option<u64>) -> Value {
+    let order = &member.work_order;
+    let mut work_order = serde_json::Map::new();
+    for (name, value) in [
+        ("adapter", json!(order.adapter)),
+        ("mode", json!(order.mode)),
+        ("budgetSeconds", json!(order.budget_seconds)),
+        (
+            "questionExpirySeconds",
+            json!(order.question_expiry_seconds),
+        ),
+        ("review", json!(order.review)),
+        ("judges", json!(order.judges)),
+    ] {
+        let shown = if value.is_null() {
+            json!("defaulted")
+        } else {
+            layered(value)
+        };
+        work_order.insert(name.to_string(), shown);
+    }
+    let bound = match max_runs {
+        Some(n) => json!({ "value": n, "layer": Layer::RunChoice.word(),
+                           "constrainedBy": layered(json!(member.max_runs)) }),
+        None => layered(json!(member.max_runs)),
+    };
+    json!({
+        "digest": member.digest,
+        "maxRuns": bound,
+        "waitSeconds": layered(json!(member.wait_seconds)),
+        "workOrder": work_order,
+    })
+}
+
+/// The `loop` member and `landing.default_branch` committed at `HEAD`.
+fn configured(root: &Path, max_runs: Option<u64>) -> Result<Configured, Stop> {
+    let not_configured = |e: LoopMemberError| {
+        let member = match &e {
+            LoopMemberError::NotConfigured { member } => member.clone(),
+            LoopMemberError::Malformed { entry, .. } => entry.clone(),
+        };
+        Stop::new(Word::NotConfigured)
+            .reason(member)
+            .detail(e.to_string())
+    };
+    let declaration = base::declaration_at_head(root)
+        .map_err(|e| Stop::new(Word::NotConfigured).reason("loop").detail(e))?;
+    let member = LoopMember::parse(
+        declaration
+            .as_ref()
+            .and_then(|d| d.pointer("/project/loop")),
+    )
+    .map_err(not_configured)?;
+    let default_branch = declaration
+        .as_ref()
+        .and_then(|d| d.pointer("/project/landing/default_branch"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    Ok(Configured {
+        max_runs: max_runs.unwrap_or(member.max_runs),
+        view: configuration(&member, max_runs),
+        member,
+        default_branch,
+    })
+}
+
+/// The halt that denies `run-admission` or `dispatch`, as its scope and a
+/// detail naming the operator and the reason.
+fn halted(chain: &Chain) -> Result<Option<(String, String)>, String> {
+    let state = halt::fold(chain).map_err(|e| e.to_string())?;
+    Ok([Scope::RunAdmission, Scope::Dispatch]
+        .into_iter()
+        .find_map(|scope| state.of(scope))
+        .map(|h| {
+            (
+                h.scope.word().to_string(),
+                format!("{} halted by {}: {}", h.scope.word(), h.operator, h.reason),
+            )
+        }))
+}
+
+fn performed(answer: Result<Response, Usage>) -> Performed {
+    match answer {
+        Ok(a) => {
+            let word = |key: &str| a.value.get(key).and_then(Value::as_str).map(str::to_string);
+            Performed {
+                exit: a.exit.code(),
+                reason: word("reason"),
+                detail: word("detail").or_else(|| {
+                    a.summary
+                        .lines()
+                        .next()
+                        .map(str::to_string)
+                        .filter(|s| !s.is_empty())
+                }),
+                ..Performed::default()
+            }
+        }
+        Err(Usage(detail)) => Performed {
+            exit: Exit::Usage.code(),
+            detail: Some(detail),
+            ..Performed::default()
+        },
+    }
+}
+
+fn landed(exit: i32, reason: Option<String>) -> Performed {
+    Performed {
+        exit,
+        detail: reason.clone(),
+        reason,
+        ..Performed::default()
+    }
+}
+
+/// The work order choices `run` reads from the flags the driver built.
+fn run_choices(flags: &[String]) -> Result<application::WorkOrderChoices, String> {
+    use statecraft_run::work_order::{Mode, parse_duration};
+    let mut choices = application::WorkOrderChoices::default();
+    let mut args = flags.iter();
+    while let Some(flag) = args.next() {
+        let value = args
+            .next()
+            .ok_or_else(|| format!("{} needs a value", flag))?
+            .clone();
+        match flag.as_str() {
+            "--adapter" => choices.adapter = Some(value),
+            "--mode" => {
+                choices.mode = Some(
+                    Mode::parse(&value).ok_or_else(|| format!("--mode `{value}` is not a mode"))?,
+                );
+            }
+            "--budget" => choices.budget_seconds = Some(parse_duration(&value)?),
+            "--question-expiry" => choices.question_expiry_seconds = Some(parse_duration(&value)?),
+            "--check" => choices.checks.push(value),
+            "--judges" => {
+                choices.judges = Some(
+                    value
+                        .parse()
+                        .map_err(|_| format!("--judges `{value}` is not a count"))?,
+                );
+            }
+            "--operator" => choices.operator = Some(value),
+            other => return Err(format!("unknown {other}")),
+        }
+    }
+    Ok(choices)
+}
+
+/// The world `loop run` drives: every step is a verb's entry point.
+struct CliWorld<'a, 'c> {
+    ctx: &'a Context<'c>,
+    path: PathBuf,
+    root: PathBuf,
+    invocation: String,
+    operator: String,
+    configured: Configured,
+    /// The run the step being performed names, from its intent.
+    stepping: String,
+    started: Instant,
+}
+
+impl CliWorld<'_, '_> {
+    fn chain(&self) -> Result<Chain, String> {
+        Chain::open(self.ctx.home, &self.root)
+            .map(|(chain, _)| chain)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Append under the repository lock, as every other writer of the chain.
+    fn append<T>(
+        &self,
+        write: impl FnOnce(&mut Chain, &str) -> Result<T, RecordError>,
+    ) -> Result<T, String> {
+        let _held = lock::try_acquire(self.ctx.home, &self.root).map_err(|e| e.to_string())?;
+        let mut chain = self.chain()?;
+        let at = statecraft_environment::time::rfc3339_utc(self.ctx.clock.now_unix());
+        write(&mut chain, &at).map_err(|e| e.to_string())
+    }
+
+    fn show(&self, run: &str) -> Result<Value, String> {
+        match decision::show(self.ctx, &self.path, Some(run)) {
+            Ok(a) if matches!(a.exit, Exit::Ok | Exit::Finding) => Ok(a.value),
+            Ok(a) => Err(a.summary.trim().to_string()),
+            Err(Usage(u)) => Err(u),
+        }
+    }
+
+    fn base(&self) -> Performed {
+        let Some(branch) = &self.configured.default_branch else {
+            return landed(2, Some("landing.default_branch".into()));
+        };
+        match base::step(&self.root, branch) {
+            Ok(moved) => {
+                if moved.before != moved.after {
+                    // Section 3.7: the declaration is read at the commit the
+                    // step left. A member that differs from the one this
+                    // invocation was admitted under stops it; the next
+                    // invocation reads the new one at its admission.
+                    let now = configured(&self.root, None);
+                    let member = match now {
+                        Err(stop) => stop.reason,
+                        Ok(c) if c.member.digest != self.configured.member.digest => {
+                            Some("loop".to_string())
+                        }
+                        Ok(_) => None,
+                    };
+                    if let Some(member) = member {
+                        return Performed {
+                            exit: 2,
+                            reason: Some(stop::NOT_CONFIGURED.into()),
+                            detail: Some(member),
+                            base: Some(moved),
+                            ..Performed::default()
+                        };
+                    }
+                }
+                Performed {
+                    base: Some(moved),
+                    ..Performed::default()
+                }
+            }
+            Err(base::BaseError::Fetch { code, detail }) => Performed {
+                exit: 4,
+                reason: Some(stop::FETCH_FAILED.into()),
+                detail: Some(format!("git fetch exited {code:?}: {detail}")),
+                ..Performed::default()
+            },
+            Err(base::BaseError::Refused { reason, detail }) => Performed {
+                exit: 2,
+                reason: Some(reason.into()),
+                detail: Some(detail),
+                ..Performed::default()
+            },
+            Err(base::BaseError::Failed(detail)) => Performed {
+                exit: 4,
+                reason: Some("git: exit 4".into()),
+                detail: Some(detail),
+                ..Performed::default()
+            },
+        }
+    }
+
+    fn status(&mut self, args: &[String]) -> Performed {
+        let answer = statecraft_land::status::run(&self.root, args, std::time::SystemTime::now());
+        let code = answer.exit_code;
+        let value = serde_json::to_value(answer).unwrap_or_default();
+        let reason = value["reason"].as_str().map(str::to_string);
+        if !matches!(code, 0 | 1) {
+            return landed(code, reason);
+        }
+        let run = self.stepping.clone();
+        let pr = match self.delivery(&run) {
+            Ok(d) => d.pull_request,
+            Err(e) => return landed(4, Some(e)),
+        };
+        let row = value["actions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| row["pullRequest"].as_u64() == Some(pr));
+        Performed {
+            exit: code,
+            action: row.and_then(|r| r["action"].as_str()).map(str::to_string),
+            detail: row.and_then(|r| r["detail"].as_str()).map(str::to_string),
+            ..Performed::default()
+        }
+    }
+
+    fn wait(&self, args: &[String]) -> Performed {
+        let (Some(pr), Some(event), Some(timeout)) = (
+            args.first().and_then(|p| p.parse::<u64>().ok()),
+            args.get(2)
+                .and_then(|e| e.parse::<statecraft_land::Event>().ok()),
+            args.get(4).and_then(|t| statecraft_land::duration(t).ok()),
+        ) else {
+            return landed(3, Some(format!("land wait {}", args.join(" "))));
+        };
+        let answer = statecraft_land::wait(
+            &statecraft_land::Gh::default(),
+            &mut statecraft_land::SystemClock::default(),
+            statecraft_land::Request {
+                pull_requests: &[pr],
+                event,
+                timeout,
+                repository: None,
+                directory: &self.root,
+            },
+        );
+        landed(answer.exit_code, answer.reason)
+    }
+}
+
+impl World for CliWorld<'_, '_> {
+    fn halt(&mut self) -> Result<Option<(String, String)>, String> {
+        halted(&self.chain()?)
+    }
+
+    fn delivered(&mut self, specs: &[String]) -> Result<Vec<RunRef>, Box<Performed>> {
+        let failed = |e: String| Box::new(landed(4, Some(e)));
+        let chain = self.chain().map_err(failed)?;
+        let mut out = Vec::new();
+        // The run id is the spec id (spec 006 section 3.1).
+        for run in session::runs(&chain) {
+            // The fold names every run id the chain carries, the loop's own
+            // `none` among them; a run with no attempt has nothing delivered.
+            if run.attempts.is_empty() || (!specs.is_empty() && !specs.contains(&run.id)) {
+                continue;
+            }
+            let account = self.account(&run.id).map_err(failed)?;
+            if account.next.delivered() {
+                out.push(RunRef {
+                    spec: run.id.clone(),
+                    run: run.id,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    fn ready(&mut self) -> Result<Vec<Row>, Box<Performed>> {
+        let root = &self.root;
+        let report = work_report(root)?;
+        let (policy, disagreement) = statecraft_run::policy::resolve(
+            root,
+            &statecraft_run::policy::NoDeclarationFiled,
+            None,
+        );
+        let overrides = match statecraft_run::overrides::read(self.ctx.home, root) {
+            Ok(journal) => journal.overrides(),
+            Err(e) => return Err(Box::new(performed(Ok(slice::journal_error_answer(&e))))),
+        };
+        let work = statecraft_run::work::select(&report, &policy, &overrides, disagreement);
+        Ok(work
+            .eligible
+            .into_iter()
+            .map(|item| Row {
+                spec: item.id,
+                source: item.from_field,
+            })
+            .collect())
+    }
+
+    fn latest_run(&mut self, spec: &str) -> Result<Option<String>, String> {
+        Ok(session::runs(&self.chain()?)
+            .into_iter()
+            .find(|r| r.id == spec && !r.attempts.is_empty())
+            .map(|r| r.id))
+    }
+
+    fn account(&mut self, run: &str) -> Result<Account, String> {
+        let value = self.show(run)?;
+        let word = value["next"].as_str().unwrap_or_default();
+        let next = Next::parse(word)
+            .ok_or_else(|| format!("`{word}` is not a `next` word this build reads"))?;
+        Ok(Account {
+            next,
+            next_reason: value["nextReason"].as_str().map(str::to_string),
+            version: loop_record::run_version(&self.chain()?, run),
+        })
+    }
+
+    fn delivery(&mut self, run: &str) -> Result<Delivered, String> {
+        let fold = review::fold(&self.chain()?, run);
+        let fact = |effect: Effect, key: &str| {
+            fold.deliveries
+                .iter()
+                .rfind(|d| d.detail.effect == effect && d.detail.state == "done")
+                .and_then(|d| d.detail.facts.get(key).cloned())
+        };
+        let pull_request = fact(Effect::PullRequest, "number")
+            .and_then(|n| n.as_u64())
+            .ok_or_else(|| format!("run {run} records no delivered pull request"))?;
+        // Spec 085 section 3.5 names a completion commit as the head when
+        // delivery made one; this build's delivery makes none, so the head is
+        // the delivered commit.
+        let head = fact(Effect::Push, "commit")
+            .and_then(|c| c.as_str().map(str::to_string))
+            .ok_or_else(|| format!("run {run} records no pushed commit"))?;
+        Ok(Delivered { pull_request, head })
+    }
+
+    fn last_record(&mut self, run: &str) -> Option<RecordRef> {
+        loop_record::last_record(&self.chain().ok()?, run)
+    }
+
+    fn open_step(&mut self, intent: &StepIntent) -> Result<String, String> {
+        self.stepping.clone_from(&intent.run);
+        self.append(|chain, at| loop_record::append_step_intent(chain, at, intent))
+    }
+
+    fn close_step(&mut self, id: &str, run: &str, outcome: &StepOutcome) -> Result<(), String> {
+        self.append(|chain, at| loop_record::append_step_outcome(chain, at, id, run, outcome))
+    }
+
+    fn invoke(&mut self, step: Step, argv: &[String]) -> Performed {
+        let ctx = self.ctx;
+        let arg = |i: usize| argv.get(i).map(String::as_str);
+        let path = PathBuf::from(arg(1).unwrap_or_default());
+        let attempt = statecraft_land::Attempt {
+            run_id: std::env::var_os("STATECRAFT_RUN_ID").is_some(),
+            attempt: std::env::var_os("STATECRAFT_ATTEMPT").is_some(),
+        };
+        match step {
+            Step::Base => self.base(),
+            Step::Run => match run_choices(argv.get(3..).unwrap_or_default()) {
+                Ok(choices) => performed(application::run_ordered(
+                    ctx,
+                    &path,
+                    arg(2),
+                    statecraft_adapter::witness::posture::Requirement::DEFAULT,
+                    None,
+                    &choices,
+                )),
+                Err(e) => performed(Err(Usage(e))),
+            },
+            Step::Rework => performed(application::run_rework(
+                ctx,
+                &path,
+                arg(2),
+                arg(4).unwrap_or_default(),
+            )),
+            Step::Accept => performed(application::accept(ctx, &path, arg(2))),
+            Step::Judge => performed(
+                judging::parse(&argv[2..], |p: &str| PathBuf::from(p))
+                    .map(|operands| judging::run(ctx, &operands))
+                    .map_err(Usage),
+            ),
+            Step::Decide => performed(decision::decide(
+                ctx,
+                &PathBuf::from(arg(2).unwrap_or_default()),
+                arg(3),
+            )),
+            Step::Deliver => performed(delivery::open(
+                ctx,
+                &PathBuf::from(arg(2).unwrap_or_default()),
+                arg(3),
+            )),
+            Step::LandRecord => performed(delivery::record(
+                ctx,
+                &PathBuf::from(arg(2).unwrap_or_default()),
+                arg(3),
+            )),
+            Step::LandStatus => self.status(&argv[2..]),
+            Step::LandArm => {
+                let answer = statecraft_land::arm::run(&self.root, &argv[2..], attempt);
+                landed(answer.exit_code, answer.reason)
+            }
+            Step::LandWait => self.wait(&argv[2..]),
+        }
+    }
+
+    fn close_iteration(&mut self, closing: &Closing) -> Result<String, String> {
+        let chain = self.chain()?;
+        let run = closing.run.as_str();
+        let (work_order_digest, pull_request, merge_commit, human_acts) = if run == NO_RUN {
+            (None, None, None, Vec::new())
+        } else {
+            let fold = review::fold(&chain, run);
+            let fact = |effect: Effect, key: &str| {
+                fold.deliveries
+                    .iter()
+                    .rfind(|d| d.detail.effect == effect && d.detail.state != "intent")
+                    .and_then(|d| d.detail.facts.get(key).cloned())
+            };
+            (
+                work_order::recorded(&chain, run)
+                    .ok()
+                    .and_then(|orders| orders.last().map(|(_, o)| work_order::digest_of(o))),
+                fact(Effect::PullRequest, "number").and_then(|n| n.as_u64()),
+                fact(Effect::End, "mergeCommit").and_then(|c| c.as_str().map(str::to_string)),
+                loop_record::human_acts(&chain, run),
+            )
+        };
+        let record = LoopRecord {
+            invocation: self.invocation.clone(),
+            operator: self.operator.clone(),
+            iteration: closing.iteration,
+            spec: closing.spec.clone(),
+            picked_from: closing.picked_from.clone(),
+            run: closing.run.clone(),
+            origin: closing.origin.to_string(),
+            loop_digest: self.configured.member.digest.clone(),
+            loop_layer: Layer::ProjectRequirement.word().to_string(),
+            work_order_digest,
+            steps: closing.steps.clone(),
+            ended: closing.ended.clone(),
+            pull_request,
+            merge_commit,
+            human_acts,
+        };
+        self.append(|chain, at| loop_record::append_loop(chain, at, &record))
+    }
+
+    fn now(&mut self) -> u64 {
+        self.started.elapsed().as_secs()
+    }
+
+    fn sleep(&mut self, seconds: u64) {
+        std::thread::sleep(std::time::Duration::from_secs(seconds));
+    }
+}
+
+/// `work list`'s read of the producer's report, as the verb's binding reads
+/// it.
+fn work_report(root: &Path) -> Result<statecraft_run::CorpusReport, Box<Performed>> {
+    crate::judge::report_source(root)
+        .and_then(|cli| cli.corpus_report(root))
+        .map_err(|e| Box::new(performed(Ok(slice::report_error_answer(&e).erase()))))
+}
+
+/// The answer of section 3.8: one object, and the exit its stop gives.
+fn answer(
+    invocation: &str,
+    operator: &str,
+    configuration: Value,
+    iterations: Vec<Value>,
+    stop: &Stop,
+    any_step: bool,
+) -> Response {
+    let exit = match stop.exit(any_step) {
+        0 => Exit::Ok,
+        1 => Exit::Finding,
+        2 => Exit::Refused,
+        _ => Exit::Failed,
+    };
+    let mut summary = format!("loop {invocation} by {operator}: {}", stop.word.word());
+    for part in [&stop.reason, &stop.detail].into_iter().flatten() {
+        summary.push_str(&format!(", {part}"));
+    }
+    if let Some(spec) = &stop.spec {
+        summary.push_str(&format!(" (spec {spec})"));
+    }
+    summary.push_str(&format!("\n{} iteration(s) closed\n", iterations.len()));
+    Answer::new(
+        json!({
+            "invocation": invocation,
+            "operator": operator,
+            "configuration": configuration,
+            "iterations": iterations,
+            "stop": stop,
+        }),
+        exit,
+        summary,
+    )
+}
+
+/// `loop run <path> <operator>`: admission, then the driver until a stop.
+pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
+    let invocation = format!("loop-{}-{}", ctx.clock.now_unix(), std::process::id());
+    let refuse = |stop: Stop, configuration: Value| {
+        answer(
+            &invocation,
+            &op.operator,
+            configuration,
+            Vec::new(),
+            &stop,
+            false,
+        )
+    };
+    let refused =
+        |reason: &str, detail: String| Stop::new(Word::Refused).reason(reason).detail(detail);
+    if ["STATECRAFT_RUN_ID", "STATECRAFT_ATTEMPT"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some())
+    {
+        let detail = "loop run is refused inside a run attempt".to_string();
+        return refuse(refused("inside-run-attempt", detail), Value::Null);
+    }
+    let root = match statecraft_run::repository::resolve(ctx.registry, &op.path) {
+        Ok(registration) if registration.armed => registration.root.clone(),
+        Ok(_) => {
+            let detail = format!("{} is registered and not armed", op.path.display());
+            return refuse(Stop::new(Word::NotArmed).detail(detail), Value::Null);
+        }
+        Err(_) => {
+            let detail = format!("{} is not a registered project", op.path.display());
+            return refuse(Stop::new(Word::NotArmed).detail(detail), Value::Null);
+        }
+    };
+    let chain = match Chain::open(ctx.home, &root) {
+        Ok((chain, _)) => chain,
+        Err(e) => return refuse(refused("halt-state-unreadable", e.to_string()), Value::Null),
+    };
+    match halted(&chain) {
+        Ok(None) => {}
+        Ok(Some((scope, detail))) => {
+            return refuse(
+                Stop::new(Word::Halted).reason(scope).detail(detail),
+                Value::Null,
+            );
+        }
+        Err(e) => return refuse(refused("halt-state-unreadable", e), Value::Null),
+    }
+    let configured = match configured(&root, op.max_runs) {
+        Ok(c) => c,
+        Err(stop) => return refuse(stop, Value::Null),
+    };
+    // Spec 002 section 3.16: a run choice outside a constraint is refused.
+    if configured.max_runs > configured.member.max_runs {
+        let detail = format!(
+            "--max-runs {} is above loop.max_runs {}, supplied by the {} layer, and may only lower it",
+            configured.max_runs,
+            configured.member.max_runs,
+            Layer::ProjectRequirement.word()
+        );
+        return refuse(refused("loop.max_runs", detail), configured.view);
+    }
+    let _loop_lock = match lock::try_acquire_loop(ctx.home, &root) {
+        Ok(held) => held,
+        Err(lock::LockError::Busy { path }) => {
+            let detail = format!("another loop run holds {path}");
+            return refuse(refused("loop-held", detail), configured.view);
+        }
+        Err(e) => return refuse(refused("loop-held", e.to_string()), configured.view),
+    };
+    if let Some(live) = session::live_attempt(&chain) {
+        let detail = format!(
+            "run {} attempt {} has an intent and no outcome; reconciling it is an operator's act",
+            live.run_id, live.number
+        );
+        return refuse(refused("live-attempt", detail), configured.view);
+    }
+    drop(chain);
+    let options = Options {
+        invocation: invocation.clone(),
+        path: op.path.display().to_string(),
+        operator: op.operator.clone(),
+        max_runs: configured.max_runs,
+        wait_seconds: configured.member.wait_seconds,
+        specs: op.specs.clone(),
+        run_flags: configured.member.work_order.flags(),
+        default_branch: configured.default_branch.clone().unwrap_or_default(),
+    };
+    let view = configured.view.clone();
+    let mut world = CliWorld {
+        ctx,
+        path: op.path.clone(),
+        root,
+        invocation: invocation.clone(),
+        operator: op.operator.clone(),
+        configured,
+        stepping: NO_RUN.to_string(),
+        started: Instant::now(),
+    };
+    // Section 3.10 rule 1, once admission has passed and under the loop lock,
+    // so a refused invocation appends nothing.
+    if let Err(e) = world.append(loop_record::close_abandoned) {
+        let stop = Stop::new(Word::Failed)
+            .reason(stop::RECORD_UNWRITABLE)
+            .detail(e);
+        return refuse(stop, view);
+    }
+    let outcome = driver::drive(&mut world, &options);
+    let closed: Vec<Value> = match world.chain() {
+        Ok(chain) => loop_record::fold(&chain)
+            .loops
+            .into_iter()
+            .filter(|(id, _)| outcome.iterations.contains(id))
+            .map(|(id, record)| {
+                let mut value = serde_json::to_value(record).unwrap_or_default();
+                value["id"] = json!(id);
+                value
+            })
+            .collect(),
+        Err(_) => outcome
+            .iterations
+            .iter()
+            .map(|id| json!({ "id": id }))
+            .collect(),
+    };
+    answer(
+        &invocation,
+        &op.operator,
+        view,
+        closed,
+        &outcome.stop,
+        outcome.any_step,
+    )
+}
