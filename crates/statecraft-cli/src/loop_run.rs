@@ -226,11 +226,21 @@ fn run_choices(flags: &[String]) -> Result<application::WorkOrderChoices, String
             .clone();
         match flag.as_str() {
             "--adapter" => choices.adapter = Some(value),
-            "--mode" => choices.mode = Some(Mode::parse(&value).ok_or("--mode")?),
+            "--mode" => {
+                choices.mode = Some(
+                    Mode::parse(&value).ok_or_else(|| format!("--mode `{value}` is not a mode"))?,
+                );
+            }
             "--budget" => choices.budget_seconds = Some(parse_duration(&value)?),
             "--question-expiry" => choices.question_expiry_seconds = Some(parse_duration(&value)?),
             "--check" => choices.checks.push(value),
-            "--judges" => choices.judges = Some(value.parse().map_err(|_| "--judges")?),
+            "--judges" => {
+                choices.judges = Some(
+                    value
+                        .parse()
+                        .map_err(|_| format!("--judges `{value}` is not a count"))?,
+                );
+            }
             "--operator" => choices.operator = Some(value),
             other => return Err(format!("unknown {other}")),
         }
