@@ -391,7 +391,11 @@ fn every_new_verb_refuses_an_unregistered_target_and_renders_the_same_value_eith
     }
 }
 
-// There is no verb that publishes, and adding `accept` did not add one.
+// No verb is spelled as a publishing word, and the tree's size is counted.
+// The name is the filter spec 063's Verification runs, so it stays as it was
+// written; what the body asserts is the spelling rule and the count. Since
+// F-02's narrowings, `land push` and `land open` do reach the remote, and the
+// comments below say under which decision each one may.
 #[test]
 fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     for verb in statecraft_cli::commands::Verb::all() {
