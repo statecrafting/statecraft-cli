@@ -294,6 +294,11 @@ impl Fixture {
             f.git(&["config", k, v]);
         }
         std::fs::write(f.project().join("README.md"), "x\n").unwrap();
+        // The fake provider reports what it received under `.fixture-output/`:
+        // a pid, a settings path, a listing. Those bytes differ between the two
+        // sides, and a path the base ignores stays out of the candidate
+        // (spec 081), so the base ignores it and both sides commit one tree.
+        std::fs::write(f.project().join(".gitignore"), ".fixture-output/\n").unwrap();
         f.git(&["add", "."]);
         f.git(&["commit", "--quiet", "-m", "base"]);
         executable(&f.bin().join("spec-spine"), &as_linked(PRODUCER));

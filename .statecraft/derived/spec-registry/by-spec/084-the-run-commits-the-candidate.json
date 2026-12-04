@@ -51,7 +51,7 @@
       }
     ],
     "id": "084-the-run-commits-the-candidate",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-when-the-candidate-is-built",
@@ -120,7 +120,7 @@
       }
     ],
     "sectionDigests": {
-      "084-the-run-commits-the-candidate": "c13d7bcf779b931b08cbbd6c66311b50706c033e2a8c8927e04e5ccc0cf9f39b",
+      "084-the-run-commits-the-candidate": "be0276ea82cfc4b64b6d2852cf84ca1893901ddec4c83b8273033689ca82d4f3",
       "1-purpose": "77156d9a633f1247159e7f6a514a8c3860868725b0bf7a448eefc3293a5577a9",
       "2-territory": "3eb71f5fcb6c8799f3fa50e69d3f2d24bb6f75f85d6348d473c509446f35b9d0",
       "3-1-when-the-candidate-is-built": "cc935d6543708720ac27a00e7e5dd2ec6e5e8567d57d80079347814e37aec923",
@@ -135,8 +135,8 @@
       "3-9-the-amended-specs": "2bd58375217975df94641488f817ea61c310388ff36b0888036586d50dd278dd",
       "3-behavior": "242a4657315b966abac3a3aa976858d79cec7500119c36b78579ecb97e5fba38",
       "4-out-of-scope": "376f939234a13f28a8fca5c7c95051a0600db88a8bff48e3ec71af6bae7dccee",
-      "5-resolved-decisions": "2aa6085572cc926fecf10cd2566af24292e6493183767309007d01d120c82f7e",
-      "verification": "130505dfbb1bac69d4e72298f8f9d2a7e1ffe93b213a1d5a6d4bdeb1b481de30"
+      "5-resolved-decisions": "767b5cd71e00ef61fd53d026ae0afba118124c3641e36b51ec42de72c1d25b57",
+      "verification": "4485762bbe87e54f20a45e722367acc69751690b237888756d39a288f0c51fc0"
     },
     "sectionHeadings": [
       "084: The run commits the candidate",
@@ -162,6 +162,6 @@
     "summary": "Amends specs 003, 004, 005 and 081. Acceptance judges a commit, and nothing makes one: the session is not asked to commit, the supervisor does not, and on 2026-12-02 the first live managed run ended `completed` with seven modified files and one new directory uncommitted, so `accept` could only answer that the work tree was dirty. This spec has the supervisor build the candidate when an attempt ends `completed`: one commit whose tree is the workspace read as data (every path the base tracks, and every other path the base's committed ignore rules do not ignore), whose parent is the attempt's base, and whose author, dates and message are fixed, so its identity is a function of the base, the bytes, the run and the attempt. It is named by a reference no session can write. `accept` reads that commit and no object a session wrote. A completed attempt that changed nothing has an empty candidate, which is a named state and not a commit.\n",
     "title": "The run commits the candidate: when an attempt completes, the supervisor builds one deterministic commit from the workspace, and acceptance reads that commit"
   },
-  "shardHash": "07114ac760348de68c918ac11852bd55779067829ffaf742aa98cbe831167306",
+  "shardHash": "3b2bce362ff55e77c14397862109a07488e00e98df3009b1e813f2b8fdb6aecb",
   "specVersion": "1.11.0"
 }

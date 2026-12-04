@@ -121,6 +121,9 @@ pub enum NotAttemptedReason {
     AttemptInterrupted,
     /// An operator cancelled it.
     AttemptCancelled,
+    /// The attempt completed and its candidate's state is not `committed`
+    /// (spec 084 section 3.7): there is no commit to judge.
+    NoCandidate,
 }
 
 impl NotAttemptedReason {
@@ -132,6 +135,7 @@ impl NotAttemptedReason {
             NotAttemptedReason::AttemptRefused => "attempt-refused",
             NotAttemptedReason::AttemptInterrupted => "attempt-interrupted",
             NotAttemptedReason::AttemptCancelled => "attempt-cancelled",
+            NotAttemptedReason::NoCandidate => "no-candidate",
         }
     }
 }

@@ -44,7 +44,9 @@ case "$*" in
   'registry plan --json') echo '{"ready":[{"id":"107-x","status":"approved","title":"with obligations"}]}' ;;
   'registry list --json') echo '{"items":[{"id":"107-x","status":"approved","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}' ;;
   'verify '*' --plan --json') if [ -f "$here/suite" ]; then printf '{"exitCode":0,"ok":true,"report":{"commands":["%s"],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' "$(/bin/cat "$here/suite")" $2; else printf '{"exitCode":0,"ok":true,"report":{"commands":[],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2; fi ;;
-  'delta --base '*' --head '*' --json') printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" ;;
+  'delta --base '*' --head '*' --json')
+    changes="$(git diff --name-only "$3" "$5" | /usr/bin/sed 's/.*/{"path":"&","change":"modified","classes":["implementation"]}/' | /usr/bin/paste -sd, -)"
+    printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[%s],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" "$changes" ;;
   'registry closure --help') exit 0 ;;
   'registry closure --request - --json') /bin/cat > /dev/null; /bin/cat "$here/closure-answer" ;;
   *) exit 3 ;;
@@ -62,6 +64,10 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 /bin/cat > /dev/null
+# Spec 084 section 3.5: an attempt that changes nothing has an empty candidate
+# and is not judged, so the builder leaves one file.
+printf work > session-work.txt
+if [ -f "$(dirname "$0")/session.sh" ]; then . "$(dirname "$0")/session.sh"; fi
 mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
 case "$mode" in *[!A-Za-z]*) mode="" ;; esac
 if [ -n "$mode" ]; then
@@ -331,10 +337,11 @@ fn accept_appends_the_acceptance_it_forms_and_a_refused_accept_appends_nothing()
     assert_eq!(f.show().1["next"], "operator");
 
     // A refused `accept` (exit 2) appends nothing.
+    // Spec 084 section 3.7: the candidate is named by its own reference.
     let reference = f
         .target
         .path()
-        .join(".git/refs/heads/statecraft/107-x/work");
+        .join(".git/refs/statecraft/candidates/107-x/1");
     std::fs::remove_file(&reference).unwrap();
     std::os::unix::fs::symlink(f.target.path().join("source.txt"), &reference).unwrap();
     let before = f.records();
@@ -375,11 +382,14 @@ fn with_no_policy_only_an_operator_lands() {
     assert_eq!(shown["next"], "deliver");
     assert_eq!(shown["decision"]["id"], "decision-000001");
 
-    // A commit after the decision moves the branch: the acceptance is stale,
-    // nothing is in force, and the account says so instead of `deliver`.
-    let w = f.workspace();
-    std::fs::write(w.join("source.txt"), "one more change").unwrap();
-    git(&w, &["commit", "--quiet", "-am", "after the decision"]);
+    // A candidate reference that names another commit after the decision:
+    // the acceptance is stale, nothing is in force, and the account says so
+    // instead of `deliver`. Nothing supervised can move that reference (spec
+    // 084 section 3.4); the test moves it as the operator's own Git could.
+    git(
+        f.target.path(),
+        &["update-ref", "refs/statecraft/candidates/107-x/1", "HEAD"],
+    );
     let (code, shown) = f.show();
     assert_eq!(code, 1, "{shown}");
     assert_eq!(shown["acceptance"]["stale"], true);
@@ -558,21 +568,18 @@ fn accepting_again_supersedes_a_pass_and_a_finding_still_holds() {
 #[test]
 fn a_candidate_that_edits_the_declaration_is_held_authority_change() {
     let f = Fixture::new(Some(policy()));
-    f.run();
-    let w = f.workspace();
     let weaker =
         json!({"decision": {"mode": "policy", "requires": ["coverage"], "blocking": "high"}});
-    std::fs::write(w.join(".statecraft/environment.json"), declaration(&weaker)).unwrap();
-    git(&w, &["add", ".statecraft/environment.json"]);
-    git(
-        &w,
-        &[
-            "commit",
-            "--quiet",
-            "-m",
-            "weaken the policy that judges me",
-        ],
-    );
+    // The session weakens the policy that judges it. The candidate is what
+    // the workspace holds when the attempt completes (spec 084 section 3.1),
+    // so the edit is made by the session and not after it.
+    std::fs::write(f.bin.path().join("weaker.json"), declaration(&weaker)).unwrap();
+    std::fs::write(
+        f.bin.path().join("session.sh"),
+        "/bin/cat \"$(dirname \"$0\")/weaker.json\" > .statecraft/environment.json\n",
+    )
+    .unwrap();
+    f.run();
     let (code, answer) = f.accept("true");
     assert_eq!(code, 1, "{answer}");
     let fold = review::fold(&f.chain(), RUN);

@@ -49,7 +49,9 @@ case "$*" in
   'registry plan --json') echo '{"ready":[{"id":"107-x","status":"approved","title":"with obligations"}]}' ;;
   'registry list --json') echo '{"items":[{"id":"107-x","status":"approved","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"},{"id":"R-2","kind":"requirement","text":"u","anchor":"a","withdrawn":true}]}]}' ;;
   'verify '*' --plan --json') if [ -f "$here/suite-plan" ]; then /bin/cat "$here/suite-plan"; exit 0; fi; printf '{"exitCode":0,"ok":true,"report":{"commands":[],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2 ;;
-  'delta --base '*' --head '*' --json') printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" ;;
+  'delta --base '*' --head '*' --json')
+    changes="$(git diff --name-only "$3" "$5" | /usr/bin/sed 's/.*/{"path":"&","change":"modified","classes":["implementation"]}/' | /usr/bin/paste -sd, -)"
+    printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[%s],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" "$changes" ;;
   'registry closure --help') exit 0 ;;
   'registry closure --request - --json')
     /bin/cat > "$here/closure-request"
@@ -72,10 +74,17 @@ case "$*" in
 esac
 "#;
 
+/// The provider does a session's work before it answers: the script a test
+/// wrote beside it, or one new file. Spec 084 makes an attempt that changed
+/// nothing an empty candidate, which `accept` does not judge.
 const PROVIDER: &str = r#"#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.267'; exit 0; fi
 /bin/cat > /dev/null
-/bin/cat "$(dirname "$0")/native.jsonl"
+here="$(dirname "$0")"
+if [ -f "$here/session.sh" ]; then . "$here/session.sh" > /dev/null 2>&1
+else printf work > session-work.txt
+fi
+/bin/cat "$here/native.jsonl"
 "#;
 
 fn answer(digest: &str, r1_text: &str, r2_withdrawn: bool) -> String {
@@ -375,25 +384,28 @@ fn acceptance_confines_candidate_code_and_keeps_suite_artifacts_out_of_the_candi
     );
 }
 
+/// A recorded candidate is not imported (spec 084 section 3.7), so the step
+/// that fails here is the suite's plan, which the producer cannot give.
 #[test]
 fn acceptance_reports_the_failed_boundary_step_without_a_new_receipt_or_record() {
     let f = Fixture::new(EXPANSION);
+    std::fs::write(f.target.path().join("Makefile"), "all:\n\ttrue\n").unwrap();
+    git(f.target.path(), &["add", "Makefile"]);
+    git(
+        f.target.path(),
+        &["commit", "--quiet", "-m", "fixture policy"],
+    );
     assert_eq!(f.run().0, 0);
     let chain = statecraft_run::record::chain_path(f.home.path(), f.target.path());
     let before = std::fs::read(&chain).unwrap();
-    let reference = f
-        .target
-        .path()
-        .join(".git/refs/heads/statecraft/107-x/work");
-    std::fs::remove_file(&reference).unwrap();
-    std::os::unix::fs::symlink(f.target.path().join("source.txt"), &reference).unwrap();
+    std::fs::write(f.bin().join("suite-plan"), "not a plan").unwrap();
     let (code, answer) = f.accept();
     assert_eq!(code, 2, "{answer}");
     let report = json_naming::payload(&answer);
     assert_eq!(report["acceptance"], "not-attempted", "{answer}");
     assert_eq!(report["reason"], "boundary-unavailable", "{answer}");
     assert_eq!(report["boundary"]["platform"], std::env::consts::OS);
-    assert_eq!(report["boundary"]["step"], "object-import");
+    assert_eq!(report["boundary"]["step"], "suite-plan");
     assert!(report.get("receipt").is_none());
     assert_eq!(std::fs::read(chain).unwrap(), before);
 }
@@ -623,4 +635,433 @@ fn candidate_identity_an_oversized_path_the_base_does_not_ignore_refuses_naming_
     assert!(detail.contains("file byte bound of 64 MiB"), "{answer}");
     assert!(detail.contains("stray.bin"), "{answer}");
     assert!(payload.get("candidateExclusions").is_none(), "{answer}");
+}
+
+// ------------------------------------------------------------- spec 084
+
+fn git_out(at: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(at)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// A base that tracks `kept.txt`, `gone.txt` and `tool.sh` and ignores
+/// `target/`, a suite that passes, and a session that runs `session`.
+/// Returns the run's answer.
+fn candidate_commit_fixture(f: &Fixture, session: &str) -> (i32, serde_json::Value) {
+    let t = f.target.path();
+    std::fs::write(t.join("Makefile"), "all:\n\ttrue\n").unwrap();
+    std::fs::write(t.join(".gitignore"), "target/\n").unwrap();
+    for name in ["kept.txt", "gone.txt", "tool.sh"] {
+        std::fs::write(t.join(name), "base").unwrap();
+    }
+    git(t, &["add", "."]);
+    git(t, &["commit", "--quiet", "-m", "fixture policy"]);
+    std::fs::write(f.bin().join("session.sh"), session).unwrap();
+    let ran = f.run();
+    std::fs::write(
+        f.bin().join("suite-plan"),
+        serde_json::json!({
+            "exitCode":0, "ok":true, "report":{"commands":["true"], "skipped":[], "specId":"107-x"},
+            "schemaVersion":"0.6.0", "verb":"verify"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    ran
+}
+
+/// The `candidate` member of the run's latest attempt, as `run show` gives it.
+fn recorded_candidate(f: &Fixture) -> serde_json::Value {
+    let (code, shown) = f.json(&["run", "show", &f.root(), "107-x", "--json"]);
+    assert_eq!(code, 0, "{shown}");
+    let candidates = json_naming::payload(&shown)["candidates"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{shown}"))
+        .clone();
+    candidates.last().unwrap()["candidate"].clone()
+}
+
+/// Spec 084, the 2026-12-02 case: a session that edits, deletes, adds and
+/// builds, and commits nothing, leaves a candidate. One commit on the base
+/// holds the first three and not the build output; the private branch has
+/// not moved; and `accept` judges that commit and accepts it.
+#[test]
+fn candidate_commit_uncommitted_work_becomes_one_commit_that_accept_accepts() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(
+        &f,
+        "printf changed > kept.txt; rm gone.txt; chmod 755 tool.sh; mkdir -p new target/debug; \
+         printf new > new/added.txt; printf junk > target/debug/out; \
+         printf 'new/\\n' >> .gitignore",
+    );
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    let base = git_out(t, &["rev-parse", "HEAD"]);
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "committed", "{candidate}");
+    assert_eq!(candidate["parent"], base.as_str());
+    assert_eq!(candidate["reference"], "refs/statecraft/candidates/107-x/1");
+    assert_eq!(
+        candidate["exclusions"],
+        serde_json::json!({"entries": 1, "bytes": 4, "complete": true})
+    );
+    let commit = candidate["commit"].as_str().unwrap();
+    assert_eq!(
+        git_out(t, &["rev-parse", "refs/statecraft/candidates/107-x/1"]),
+        commit
+    );
+    assert_eq!(
+        git_out(t, &["rev-list", "--parents", "-1", commit]),
+        format!("{commit} {base}")
+    );
+    // A rule the session added hides nothing: `new/` is in the tree, and so
+    // is the edited ignore file. What the base ignores is not.
+    assert_eq!(
+        git_out(t, &["diff", "--name-status", &base, commit]),
+        "M\t.gitignore\nD\tgone.txt\nM\tkept.txt\nA\tnew/added.txt\nM\ttool.sh"
+    );
+    assert!(git_out(t, &["ls-tree", commit, "tool.sh"]).starts_with("100755 "));
+    assert_eq!(
+        git_out(
+            t,
+            &["log", "-1", "--format=%an <%ae>|%cn <%ce>|%s|%G?", commit]
+        ),
+        "statecraft <candidate@statecraft.invalid>|statecraft <candidate@statecraft.invalid>|\
+         statecraft candidate 107-x attempt 1|N"
+    );
+    // Section 3.4: the session's branch is where it was.
+    assert_eq!(
+        git_out(t, &["rev-parse", "refs/heads/statecraft/107-x/work"]),
+        base
+    );
+
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(payload["acceptance"], "accepted", "{answer}");
+    assert_eq!(payload["candidate"]["commit"], commit, "{answer}");
+    assert!(payload["receipt"].to_string().contains(commit), "{answer}");
+    assert_eq!(
+        payload["candidateExclusions"],
+        serde_json::json!({"entries": 1, "bytes": 4, "complete": true})
+    );
+}
+
+/// Section 3.8 and I-2: a session that commits half its work itself, under
+/// its own name, and force-adds a path the base ignores, gets the same shape
+/// of candidate: one commit on the base holding the whole work tree and
+/// nothing the base ignores. And it cannot write the candidate's reference.
+#[test]
+fn candidate_commit_a_sessions_own_commit_is_not_the_candidate_and_adds_nothing_to_it() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(
+        &f,
+        "printf changed > kept.txt; mkdir -p target; printf junk > target/forced; \
+         git add kept.txt; git add --force target/forced; \
+         git -c user.name=session -c user.email=session@example.com commit --quiet -m mine; \
+         git rev-parse HEAD > target/session-head; \
+         printf later > later.txt; \
+         git update-ref refs/statecraft/candidates/107-x/1 HEAD && printf moved > target/wrote-reference; \
+         mkdir -p \"$GIT_COMMON_DIR/refs/statecraft/candidates/107-x\" && printf made > target/made-directory; \
+         true",
+    );
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    let workspace = t.join(".statecraft/state/workspaces/107-x");
+    let base = git_out(t, &["rev-parse", "HEAD"]);
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "committed", "{candidate}");
+    let commit = candidate["commit"].as_str().unwrap();
+    assert_eq!(
+        git_out(t, &["rev-list", "--parents", "-1", commit]),
+        format!("{commit} {base}")
+    );
+    assert_eq!(
+        git_out(t, &["diff", "--name-status", &base, commit]),
+        "M\tkept.txt\nA\tlater.txt"
+    );
+    // The confinement refused both writes to the candidate's reference.
+    assert!(!workspace.join("target/wrote-reference").exists());
+    assert!(!workspace.join("target/made-directory").exists());
+    // Where the session could commit, its commit is on its own branch and
+    // is not the candidate.
+    if let Ok(head) = std::fs::read_to_string(workspace.join("target/session-head")) {
+        let head = head.trim();
+        if head != base {
+            assert_ne!(head, commit);
+            assert_eq!(
+                git_out(t, &["rev-parse", "refs/heads/statecraft/107-x/work"]),
+                head
+            );
+        }
+    }
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
+}
+
+/// Section 3.5: a completed attempt that changed nothing has an empty
+/// candidate: no commit, no reference, and nothing for `accept` to judge.
+#[test]
+fn candidate_commit_an_unchanged_workspace_is_empty_and_accept_answers_no_candidate() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(&f, "mkdir -p target; printf junk > target/out");
+    assert_eq!(code, 0, "{run}");
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "empty", "{candidate}");
+    assert!(candidate.get("commit").is_none(), "{candidate}");
+    assert!(candidate.get("reference").is_none(), "{candidate}");
+    assert!(
+        !f.target
+            .path()
+            .join(".git/refs/statecraft/candidates/107-x/1")
+            .exists()
+    );
+    let chain = statecraft_run::record::chain_path(f.home.path(), f.target.path());
+    let before = std::fs::read(&chain).unwrap();
+    let (code, answer) = f.accept();
+    assert_eq!(code, 1, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(payload["acceptance"], "not-attempted", "{answer}");
+    assert_eq!(payload["reason"], "no-candidate", "{answer}");
+    assert_eq!(payload["candidate"]["state"], "empty", "{answer}");
+    assert!(payload.get("receipt").is_none(), "{answer}");
+    // Spec 082 section 3.5: an answer of exit 1 is recorded, so the chain
+    // gains the acceptance record the answer names and nothing before it
+    // moves.
+    let after = std::fs::read(chain).unwrap();
+    assert!(after.starts_with(&before) && after.len() > before.len());
+    assert!(payload["acceptanceRecord"]["id"].is_string(), "{answer}");
+    let text = String::from_utf8(f.cli(&["run", "show", &f.root(), "107-x"]).stdout).unwrap();
+    assert!(text.contains("attempt 1 candidate empty"), "{text}");
+}
+
+/// Section 3.2: an entry of a kind no tree holds, where the base does not
+/// ignore it, ends the build `unreadable`, naming the path.
+#[test]
+fn candidate_commit_a_pipe_in_the_work_tree_is_unreadable_naming_the_path() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) =
+        candidate_commit_fixture(&f, "printf changed > kept.txt; mkdir sub; mkfifo sub/queue");
+    assert_eq!(code, 0, "{run}");
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "unreadable", "{candidate}");
+    let detail = candidate["detail"].as_str().unwrap();
+    assert!(detail.contains("sub/queue"), "{detail}");
+    assert!(detail.contains("pipe"), "{detail}");
+    let (code, answer) = f.accept();
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(json_naming::payload(&answer)["reason"], "no-candidate");
+}
+
+/// What a build that ended `unreadable` on `path` left: the state, a detail
+/// naming the path and `why`, no commit and no reference, and an `accept`
+/// that answers `no-candidate` rather than `candidate-unidentified`.
+fn candidate_commit_assert_unreadable(f: &Fixture, path: &str, why: &str) {
+    let candidate = recorded_candidate(f);
+    assert_eq!(candidate["state"], "unreadable", "{candidate}");
+    let detail = candidate["detail"].as_str().unwrap();
+    assert!(detail.contains(path), "{detail}");
+    assert!(detail.contains(why), "{detail}");
+    assert!(candidate.get("commit").is_none(), "{candidate}");
+    assert!(
+        !f.target
+            .path()
+            .join(".git/refs/statecraft/candidates/107-x/1")
+            .exists()
+    );
+    let (code, answer) = f.accept();
+    assert_eq!(code, 1, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(payload["acceptance"], "not-attempted", "{answer}");
+    assert_eq!(payload["reason"], "no-candidate", "{answer}");
+}
+
+/// Section 3.5: `accept` judges a candidate from an export of its commit,
+/// and the export refuses a symbolic link whose text leaves the tree. The
+/// build refuses it first, so no candidate is recorded `committed` that
+/// `accept` could only call `candidate-unidentified`.
+#[test]
+fn candidate_commit_a_link_that_leaves_the_tree_is_unreadable_naming_the_path() {
+    for (session, path) in [
+        (
+            "printf changed > kept.txt; mkdir -p .venv/bin; \
+             ln -s /usr/bin/python3 .venv/bin/python",
+            ".venv/bin/python",
+        ),
+        (
+            "printf changed > kept.txt; mkdir docs; ln -s ../../x docs/shared",
+            "docs/shared",
+        ),
+    ] {
+        let f = Fixture::new(EXPANSION);
+        let (code, run) = candidate_commit_fixture(&f, session);
+        assert_eq!(code, 0, "{run}");
+        candidate_commit_assert_unreadable(&f, path, "leaves the tree");
+    }
+}
+
+/// A symbolic link that stays inside the tree is still a tree entry (section
+/// 3.2): it is committed as its link text, unfollowed, and `accept` judges
+/// the commit that holds it.
+#[test]
+fn candidate_commit_a_link_inside_the_tree_is_committed_and_accepted() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(
+        &f,
+        "printf changed > kept.txt; ln -s kept.txt alias; mkdir docs; \
+         ln -s ../kept.txt docs/up",
+    );
+    assert_eq!(code, 0, "{run}");
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "committed", "{candidate}");
+    let commit = candidate["commit"].as_str().unwrap();
+    let listed = git_out(f.target.path(), &["ls-tree", "-r", commit]);
+    for link in ["alias", "docs/up"] {
+        assert!(
+            listed
+                .lines()
+                .any(|l| l.starts_with("120000 blob ") && l.ends_with(&format!("\t{link}"))),
+            "{listed}"
+        );
+    }
+    assert_eq!(
+        git_out(
+            f.target.path(),
+            &["cat-file", "blob", &format!("{commit}:docs/up")]
+        ),
+        "../kept.txt"
+    );
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
+}
+
+/// Section 3.2: a `.git` entry below the root is refused in any case. Git's
+/// integrity check and a checkout on a case-insensitive filesystem reject a
+/// tree that holds `.GIT`, and so does the export `accept` reads.
+#[test]
+fn candidate_commit_a_git_entry_in_another_case_is_unreadable_naming_the_path() {
+    for name in [".GIT", ".Git"] {
+        let f = Fixture::new(EXPANSION);
+        let (code, run) = candidate_commit_fixture(
+            &f,
+            &format!(
+                "printf changed > kept.txt; mkdir -p sub/{name}; printf x > sub/{name}/config"
+            ),
+        );
+        assert_eq!(code, 0, "{run}");
+        candidate_commit_assert_unreadable(&f, &format!("sub/{name}/config"), ".git");
+    }
+}
+
+/// Section 3.5: a name that is not UTF-8 is one the export cannot write, so
+/// the build ends `unreadable` on it.
+#[test]
+fn candidate_commit_a_name_that_is_not_utf8_is_unreadable_naming_the_path() {
+    use std::os::unix::ffi::OsStrExt;
+    // Not every filesystem creates such a name: APFS refuses it (EILSEQ).
+    // Where this one refuses, there is nothing a session could leave and
+    // nothing to test here; the rule itself is tested without a filesystem
+    // by `the_build_refuses_what_the_export_refuses_and_names_the_path`.
+    let probe = tempfile::tempdir().unwrap();
+    let name = std::ffi::OsStr::from_bytes(b"caf\xe9.txt");
+    if std::fs::write(probe.path().join(name), "x").is_err() {
+        eprintln!("skipped: this filesystem does not create a name that is not UTF-8");
+        return;
+    }
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(
+        &f,
+        "printf changed > kept.txt; mkdir sub; printf x > \"sub/$(printf 'caf\\351.txt')\"",
+    );
+    assert_eq!(code, 0, "{run}");
+    candidate_commit_assert_unreadable(&f, "sub/caf", "not UTF-8");
+}
+
+/// Section 3.7: the commit judged is the recorded one. A workspace changed
+/// after the build is dirty against it, and a reference that holds another
+/// commit identifies no candidate.
+#[test]
+fn candidate_commit_a_change_after_the_build_is_dirty_and_a_moved_reference_is_unidentified() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(&f, "printf changed > kept.txt");
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    let workspace = t.join(".statecraft/state/workspaces/107-x");
+    std::fs::write(workspace.join("kept.txt"), "changed again").unwrap();
+    std::fs::write(workspace.join("after.txt"), "late").unwrap();
+    let (code, answer) = f.accept();
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(
+        json_naming::payload(&answer)["reason"]["dirty_paths"],
+        serde_json::json!(["after.txt", "kept.txt"]),
+        "{answer}"
+    );
+    assert!(json_naming::payload(&answer).get("receipt").is_none());
+
+    std::fs::write(workspace.join("kept.txt"), "changed").unwrap();
+    std::fs::remove_file(workspace.join("after.txt")).unwrap();
+    let base = git_out(t, &["rev-parse", "HEAD"]);
+    git(
+        t,
+        &["update-ref", "refs/statecraft/candidates/107-x/1", &base],
+    );
+    let (code, answer) = f.accept();
+    assert_eq!(code, 2, "{answer}");
+    let payload = json_naming::payload(&answer);
+    assert_eq!(
+        payload["reason"]["reason"], "candidate-unidentified",
+        "{answer}"
+    );
+    assert!(
+        payload["reason"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("refs/statecraft/candidates/107-x/1"),
+        "{answer}"
+    );
+}
+
+/// Section 3.4: each attempt has its own reference. A second attempt in the
+/// run's workspace builds one commit on the same base holding the whole
+/// change, and the first attempt's candidate stays what its record says.
+#[test]
+fn candidate_commit_a_later_attempt_has_its_own_reference_and_the_earlier_one_stays() {
+    let f = Fixture::new(EXPANSION);
+    let (code, run) = candidate_commit_fixture(&f, "printf changed > kept.txt");
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    let base = git_out(t, &["rev-parse", "HEAD"]);
+    let first = recorded_candidate(&f)["commit"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    std::fs::write(f.bin().join("session.sh"), "printf more > more.txt").unwrap();
+    std::fs::remove_file(f.bin().join("suite-plan")).unwrap();
+    let (code, run) = f.run();
+    assert_eq!(code, 0, "{run}");
+    let second = recorded_candidate(&f);
+    assert_eq!(second["state"], "committed", "{second}");
+    assert_eq!(second["reference"], "refs/statecraft/candidates/107-x/2");
+    let commit = second["commit"].as_str().unwrap();
+    assert_ne!(commit, first);
+    assert_eq!(
+        git_out(t, &["rev-list", "--parents", "-1", commit]),
+        format!("{commit} {base}")
+    );
+    assert_eq!(
+        git_out(t, &["diff", "--name-status", &base, commit]),
+        "M\tkept.txt\nA\tmore.txt"
+    );
+    assert_eq!(
+        git_out(t, &["rev-parse", "refs/statecraft/candidates/107-x/1"]),
+        first
+    );
 }

@@ -76,6 +76,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attempt;
+pub mod candidate;
 pub mod context;
 pub mod contract;
 pub mod documentation;

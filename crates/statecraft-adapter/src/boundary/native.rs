@@ -869,7 +869,9 @@ pub(super) fn snapshot(
                 if metadata.len() > super::FILE_BYTE_BOUND as u64 {
                     return Err(over_file());
                 }
-                let mode = if metadata.mode() & 0o111 != 0 {
+                // Spec 084 section 3.2: the owner-execute bit decides the
+                // tree mode, as it does for Git.
+                let mode = if metadata.mode() & 0o100 != 0 {
                     0o100755
                 } else {
                     0o100644
@@ -889,7 +891,17 @@ pub(super) fn snapshot(
                 }
                 state.out.insert(path, (mode, bytes));
             } else {
-                return Err(io::Error::other("workspace contains a nonregular entry"));
+                // Spec 084 section 3.2: a kind no tree holds, by its path.
+                return Err(io::Error::other(format!(
+                    "workspace contains a nonregular entry ({}) at {}",
+                    match kind {
+                        libc::S_IFSOCK => "socket",
+                        libc::S_IFIFO => "pipe",
+                        libc::S_IFCHR | libc::S_IFBLK => "device",
+                        _ => "unknown kind",
+                    },
+                    path.display()
+                )));
             }
             Ok(true)
         })

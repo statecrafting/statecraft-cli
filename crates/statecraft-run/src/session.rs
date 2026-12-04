@@ -119,6 +119,8 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
                             .get("witnessPosture")
                             .and_then(|v| v.as_str())
                             .map(str::to_string);
+                        // Spec 084 section 3.6: written with the outcome too.
+                        a.candidate = crate::candidate::Record::from_detail(&entry.detail);
                     }
                 }
             }
@@ -591,6 +593,36 @@ pub fn conclude_observed(
     detail: serde_json::Value,
     clock: &dyn Clock,
 ) -> Result<Concluded, SessionError> {
+    conclude_with_candidate(
+        chain,
+        target,
+        session,
+        termination,
+        accounting,
+        detail,
+        clock,
+        &mut || None,
+    )
+}
+
+/// [`conclude_observed`], building the candidate of a completed attempt.
+///
+/// Spec 084 section 3.1: `candidate` is called once, only when the outcome
+/// decided here is `completed`, and before that outcome is appended, so the
+/// outcome record carries what the build came to as its `candidate` member.
+/// No other outcome calls it, and an attempt it returns `None` for records
+/// no member.
+#[allow(clippy::too_many_arguments)]
+pub fn conclude_with_candidate(
+    chain: &mut Chain,
+    target: &Path,
+    session: &Session,
+    termination: Termination,
+    accounting: &Accounting,
+    mut detail: serde_json::Value,
+    clock: &dyn Clock,
+    candidate: &mut dyn FnMut() -> Option<crate::candidate::Record>,
+) -> Result<Concluded, SessionError> {
     let timestamp = rfc3339_utc(clock.now_unix());
 
     // The supervisor's own accounting, recorded as its own entry: spec 003
@@ -620,6 +652,15 @@ pub fn conclude_observed(
     } else {
         decide(termination.observed, accounting)
     };
+    if decided == Outcome::Completed
+        && let Some(record) = candidate()
+        && let Some(members) = detail.as_object_mut()
+    {
+        members.insert(
+            "candidate".into(),
+            serde_json::to_value(record).unwrap_or(serde_json::Value::Null),
+        );
+    }
 
     chain.append(
         &format!("{}/{}/outcome", session.run_id, session.attempt),

@@ -207,6 +207,7 @@ impl Loaded {
             &workspace,
             &self.attempt.base_commit,
             &format!("{}/{}", self.run_id, self.attempt.number),
+            self.attempt.candidate.as_ref(),
         )
         .map_err(|e| moved(format!("the candidate cannot be identified now: {e}")))?;
         let recorded = acceptance.detail.candidate.as_deref().unwrap_or_default();
@@ -379,7 +380,15 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
     // Spec 005 section 3.4: a receipt for a head that is no longer the
     // branch's is stale. Reported, and then there is no acceptance in force
     // to act on.
-    let branch = format!("refs/heads/statecraft/{run_id}/work");
+    // Spec 084 section 3.7: the candidate is the commit the attempt recorded,
+    // named by its own reference; only an attempt that recorded none is read
+    // from its branch.
+    let branch = l
+        .attempt
+        .candidate
+        .as_ref()
+        .and_then(|c| c.reference.clone())
+        .unwrap_or_else(|| format!("refs/heads/statecraft/{run_id}/work"));
     let head = statecraft_run::trusted_git::private_reference(&l.root, &branch).ok();
     let stale =
         acceptance.is_some_and(|a| a.detail.candidate.is_some() && a.detail.candidate != head);
