@@ -1751,3 +1751,46 @@ fn status_unset_review_exclude_is_the_profile_default() {
     let a = f.run("status", &["--repo", "o/r"], 4, "failed");
     assert!(a["reason"].as_str().unwrap().contains("review.exclude"));
 }
+/// Spec 088 section 3.4: from revision 34 an unset `review.exclude` is the
+/// derived directory the target's `spec-spine.toml` declares, so status
+/// reads that file as the plan does. An earlier revision keeps the one path
+/// it rendered, whatever the file says.
+#[test]
+fn status_unset_review_exclude_follows_the_declared_derived_directory() {
+    let mut f = status_fixture();
+    f.declaration(json!({"default_branch":"trunk","stack":{"depth":1,"depth_by_spec":{},"max_stacked":1},"generated":[{"paths":[".derived/**",".statecraft/derived/**","src/?.rs"],"regenerate":["generate"]}]}),false);
+    std::fs::write(
+        f.path().join("spec-spine.toml"),
+        "[layout]\nderived_dir = \".derived\"\n",
+    )
+    .unwrap();
+    f.record();
+    f.review("no-findings");
+    f.write("open",json!({"data":{"repository":{"pullRequests":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}));
+    // The fixture records revision 12, which rendered `.statecraft/derived`.
+    let a = f.run("status", &["--repo", "o/r"], 1, "finding");
+    assert_eq!(a["generatedReviewed"], json!([".derived/**", "src/?.rs"]));
+    let path = f.path().join(".statecraft/environment.json");
+    let mut declaration: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    declaration["project"]["setup"]["revision"] = json!(34);
+    std::fs::write(&path, declaration.to_string()).unwrap();
+    f.record();
+    let a = f.run("status", &["--repo", "o/r"], 1, "finding");
+    assert_eq!(
+        a["generatedReviewed"],
+        json!([".statecraft/derived/**", "src/?.rs"])
+    );
+    // With no `spec-spine.toml` the declared directory is spec-spine's own
+    // default, `.derived`.
+    std::fs::remove_file(f.path().join("spec-spine.toml")).unwrap();
+    let a = f.run("status", &["--repo", "o/r"], 1, "finding");
+    assert_eq!(
+        a["generatedReviewed"],
+        json!([".statecraft/derived/**", "src/?.rs"])
+    );
+    // A `spec-spine.toml` that is there and cannot be read is a failure,
+    // never the default: here it is a directory.
+    std::fs::create_dir(f.path().join("spec-spine.toml")).unwrap();
+    let a = f.run("status", &["--repo", "o/r"], 4, "failed");
+    assert!(a["reason"].as_str().unwrap().contains("spec-spine.toml"));
+}

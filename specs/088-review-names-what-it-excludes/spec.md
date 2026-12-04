@@ -230,6 +230,13 @@ names the value and the directory, and is carried in the plan's JSON as
 `uncoveredDerived`. Every plan carries a `revision 34:` line among its
 obligations, as each revision before it does.
 
+**2026-12-03: one function gives a recorded selection its parameters.**
+`setup::effective_parameters` takes a recorded revision, the target's
+`spec-spine.toml` and the recorded block, and returns the parameters that
+revision renders, the default of section 3.4 included. `land status` reads
+the effective exclusion through it (spec 063), so the default is decided in
+one place.
+
 ## Verification
 
 Each line is one command.
