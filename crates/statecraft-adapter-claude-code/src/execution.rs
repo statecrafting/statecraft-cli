@@ -364,6 +364,15 @@ fn supervise_watched_in(
             "Invocation.settings owns --settings; a second settings argument is ambiguous",
         ));
     }
+    // Spec 089 section 3.3: a restricted request is launched with the
+    // restriction the init event shows, and an unrestricted one without it.
+    if request.restricted_to_reading != invocation.is_restricted() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a request restricted to its reading tools is launched by an invocation restricted \
+             to them, and only such a request is (spec 089 section 3.3)",
+        ));
+    }
     // Spec 078 section 3.2: the grant is never delivered without the boundary
     // that bounds it. Refused here, before the settings file is written and
     // before any process is created.
@@ -599,6 +608,7 @@ mod tests {
             prompt: b"private stdin".to_vec(),
             capabilities: Requested::none(),
             deadline_seconds: 1,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: "settings-cleanup".into(),
                 number: 1,
@@ -1068,6 +1078,38 @@ mod tests {
         assert_eq!(execution.settings_written, document.as_bytes());
         assert_eq!(execution.session_id.as_deref(), Some("s"));
         assert!(execution.hook_responses.is_empty());
+    }
+
+    /// Spec 089 section 3.3: a restricted request is never launched by an
+    /// unrestricted invocation, nor the reverse; refused before the settings
+    /// file is written or anything is spawned.
+    #[test]
+    fn restricted_launch_and_request_must_agree_before_spawn() {
+        let workspace = tempfile::tempdir().unwrap();
+        let temporary_root = tempfile::tempdir().unwrap();
+        let environment = construct(&Blueprint::empty(), &CheckSuiteCommands::default());
+        let missing = workspace.path().join("never-spawned");
+        let plain = Invocation::new(missing.to_str().unwrap(), &[], None);
+        let restricted = plain
+            .clone()
+            .restricted_to_reading(&crate::capabilities::tool_classes());
+        let request = request(workspace.path());
+        for (invocation, request) in [
+            (&plain, request.clone().restrict_to_reading()),
+            (&restricted, request),
+        ] {
+            let e = supervise_in(
+                invocation,
+                &request,
+                &environment,
+                &[],
+                temporary_root.path(),
+            )
+            .unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+            assert!(e.to_string().contains("spec 089"), "{e}");
+        }
+        assert_eq!(std::fs::read_dir(temporary_root.path()).unwrap().count(), 0);
     }
 
     /// A watch sees native events in order, can stop at the init event, and

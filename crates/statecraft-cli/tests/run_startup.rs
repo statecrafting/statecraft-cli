@@ -3100,23 +3100,26 @@ fn work_order_refuses_a_choice_outside_its_rules_and_records_nothing() {
     assert_eq!(f.launches(), 0);
 }
 
-/// Section 3.2: `ask` needs the adapter's list of writing and executing
-/// tools, which no ratified adapter declares, so the mode is refused at
-/// dispatch under spec 047's reason and nothing is recorded or launched.
+/// Section 3.2 and spec 089 section 3.2: the adapter declares its tool
+/// classes, so `ask` is held back by section 3.6's expiry rule instead: no
+/// hook hold is measured, so the expiry is refused at dispatch naming both
+/// numbers, and nothing is recorded or launched.
 #[test]
-fn work_order_mode_ask_is_refused_while_no_adapter_declares_its_tools() {
+fn work_order_mode_ask_is_refused_at_dispatch_by_the_unmeasured_hook_hold() {
     let f = Fixture::new();
     let before = chain_bytes(&f);
     let out = run_with(&f, &["--mode", "ask"]);
     assert_eq!(code(&out), 2, "{}", text(&out));
     let v = answered(&out);
     assert_eq!(v["outcome"], "refused");
-    assert_eq!(v["reason"], "capability-undeclared");
-    assert_eq!(v["member"], "mode");
-    // The detail is one sentence, with no run of spaces a broken line
-    // continuation would leave in it.
+    assert_eq!(v["reason"], "work-order-refused");
+    assert_eq!(v["member"], "questionExpirySeconds");
+    // The detail is one sentence naming both numbers, with no run of spaces
+    // a broken line continuation would leave in it.
     let detail = v["detail"].as_str().unwrap();
-    assert!(detail.contains("so the mode `ask` cannot say"), "{detail}");
+    assert!(detail.contains("1800 seconds"), "{detail}");
+    assert!(detail.contains("for 0 seconds"), "{detail}");
+    assert!(!detail.contains("  "), "{detail}");
     assert_eq!(chain_bytes(&f), before);
     assert_eq!(f.launches(), 0);
 }

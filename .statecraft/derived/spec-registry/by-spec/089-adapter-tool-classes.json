@@ -59,7 +59,7 @@
       }
     ],
     "id": "089-adapter-tool-classes",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-field",
@@ -100,7 +100,7 @@
       }
     ],
     "sectionDigests": {
-      "089-an-adapter-declares-which-of-its-tools-read-write-and-execute": "9a8741177909afb4627a5db2d1be2fde4a7bcacf05c0b0b5a7460f5bcd9d7d9a",
+      "089-an-adapter-declares-which-of-its-tools-read-write-and-execute": "a6dfc94b817b82493aa0f4dc3155a57fa13936da983bb8d4f78c69f28060fcd9",
       "1-purpose": "75946059003b76b1561f45e8877e8e05b3640641c321d280b1e3ea785ce7df87",
       "2-territory": "8d077d4b92195c92164b0594cf7f4fa9fc1b270b4ac23b748652a18a7978e070",
       "3-1-the-field": "a37ee754009dfc81afea40970621e974c9d038e23d74f16b456ebaa90d76170d",
@@ -110,7 +110,7 @@
       "3-5-the-codex-adapter": "13a433583c79552adf38ab45695c131fc0f5b7da5f5746be63ef4d46186f9a98",
       "3-behavior": "4086ada625889438c46e13d300f3024f333dac6bb117d7bc0987338448eea345",
       "4-out-of-scope": "1613d35b48f10d9898992a8dce67588b572c0877e5b211093db24bd5968d48e9",
-      "5-resolved-decisions": "ae23dbc78941e8b0b53dd9f3cc0c14e11663aebfa8458e8e01b396b241cf4196",
+      "5-resolved-decisions": "55f874085bc5041e1275eb5d3f7b40b97843ced7008e6a06b645db06b7a48a04",
       "verification": "69bba63027f8a5b16a16a4d98f6d27196c9a2d63bfde67028cc1e8807e8cbee6"
     },
     "sectionHeadings": [
@@ -132,6 +132,6 @@
     "summary": "Amends specs 004, 047, 055, 080 and 082. Spec 080 section 3.2 and spec 082 section 3.3 both decide on a list no adapter supplies: which of a provider's tools write, which execute and which only read. Until it exists `run --mode ask` and every judge session are refused `capability-undeclared`. This spec adds the list to spec 047's declaration as one field, `tool_classes`, has the Claude Code adapter declare it from a measurement, and has the Codex adapter declare none. It also fixes how a session is restricted to the reading class: by the mechanism whose effect the init event shows, so the supervisor compares the tools the session was given with the class and stops a session that was given more.\n",
     "title": "An adapter declares which of its tools read, write and execute, and a session restricted to its reading tools is checked against the tools it was given"
   },
-  "shardHash": "56e86ccc46500090899cb8f0d36dfd3a2a837b172b3b81395e7e16efe2bb9d02",
+  "shardHash": "d39d3e981baa970ed4d50397e0abe16c50f310ca50d29701bf81c60f519ca26f",
   "specVersion": "1.11.0"
 }

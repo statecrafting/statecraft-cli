@@ -247,6 +247,7 @@ impl Fixture {
             prompt: b"Describe recovery.".to_vec(),
             capabilities: Default::default(),
             deadline_seconds: 60,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: RUN.into(),
                 number: 1,

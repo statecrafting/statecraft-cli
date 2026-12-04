@@ -2,7 +2,7 @@
 id: "089-adapter-tool-classes"
 title: "An adapter declares which of its tools read, write and execute, and a session restricted to its reading tools is checked against the tools it was given"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 004, 047, 055, 080 and 082. Spec 080 section 3.2 and spec 082
@@ -259,6 +259,28 @@ candidate's diff and the spec's text in its exchange directory and reads the
 workspace to check them. Searching and reading files is what that takes.
 `LSP` starts language servers, `ToolSearch` loads tools the class does not
 name, and `WebSearch` reaches a remote service, so each is executing.
+
+**2026-12-04: implementation.** Choices the text left open. *The type*
+is the seam's `ToolClasses`, with `class_of` returning a `ToolClass`; the
+question gate's type is that one, and its `ask` and ask-path gates are built
+from the declaration or refused naming `tool_classes`. *A refused class
+value* is `Unregistered::Refused` naming `tool_classes` and what was refused;
+the members are checked before the value is read. *The restricted request*
+is the member `restrictedToReading`, set by `Request::restrict_to_reading`,
+which also requires `tool-allowlist`; a request and an invocation that
+disagree about the restriction are refused before the settings file is
+written. *The mechanism* is recorded as `built-in-tool-set`, and an init
+event with no tool set records the applied set as `none`. *Before the init
+event* a system event passes and any other event stops the session as an
+absent tool set does. *A failure* carries the sorted, distinct offending
+names, at most 32, and how many more there were. *The check and the stop*
+are `statecraft_home::restricted::supervise_restricted`, which a judge
+launch calls with a restricted request and invocation. *`--mode ask`* is
+refused at dispatch in this order: `capability-undeclared`, member `mode`,
+naming `tool_classes`, for an adapter with no classes; then spec 080 section
+3.6's expiry rule, as `work-order-refused`, member `questionExpirySeconds`,
+with the provider version unknown at dispatch; then, should that rule admit,
+`work-order-refused`, member `mode`, saying the question desk is not wired.
 
 ## Verification
 

@@ -14,9 +14,12 @@
 //! | `per_run_config_dir` | `true` | A turn on a per-run `CODEX_HOME` completes and writes nothing to the user's `~/.codex` (`per-run-home.jsonl`). |
 //! | `settings_file_transport` | `true` | Codex reads the `config.toml` the supervisor writes at a path it chooses (`strict-config.txt`). |
 //! | `version_field` | none | `thread.started` carries no version. |
+//! | `tool_classes` | none | Nobody measured which of its tools read, write or execute (spec 089 section 3.5). |
 //!
 //! Spec 047 makes `run` require `print_mode_hooks` on a managed launch, so a
-//! managed `run` still refuses this adapter with `capability-undeclared`.
+//! managed `run` still refuses this adapter with `capability-undeclared`, and
+//! `--mode ask` and a session restricted to reading tools, which need
+//! `tool_classes`, are refused the same way.
 
 use statecraft_adapter::capabilities::AdapterCapabilities;
 use statecraft_adapter::capability::Capability;
@@ -59,6 +62,7 @@ pub fn declared() -> AdapterCapabilities {
         per_run_config_dir: true,
         settings_file_transport: true,
         version_field: None,
+        tool_classes: None,
     }
 }
 
@@ -79,6 +83,32 @@ mod tests {
         assert_eq!(
             declared_fields,
             [Field::PerRunConfigDir, Field::SettingsFileTransport]
+        );
+    }
+
+    /// Spec 089 section 3.5: no classes, so a caller that needs them is
+    /// refused naming `tool_classes`, and a restricted request is refused
+    /// before spawn because this manifest cannot restrict a tool set.
+    #[test]
+    fn tool_classes_are_declared_none_and_a_caller_needing_them_is_refused() {
+        use statecraft_adapter::capabilities::REASON;
+        assert_eq!(declared().tool_classes, None);
+        assert_eq!(
+            serde_json::to_value(declared()).unwrap()["toolClasses"],
+            serde_json::Value::Null
+        );
+        let refusal = declared().require_tool_classes(ADAPTER_NAME).unwrap_err();
+        assert_eq!(refusal.fields, [Field::ToolClasses]);
+        let text = refusal.to_string();
+        assert!(text.starts_with(REASON), "{text}");
+        assert!(text.contains("tool_classes"), "{text}");
+        let requested = statecraft_adapter::capability::Requested::none()
+            .requiring(statecraft_adapter::capability::Capability::ToolAllowlist);
+        let negotiation =
+            statecraft_adapter::capability::negotiate(&requested, &manifest().supports);
+        assert_eq!(
+            negotiation.missing_required,
+            [statecraft_adapter::capability::Capability::ToolAllowlist]
         );
     }
 

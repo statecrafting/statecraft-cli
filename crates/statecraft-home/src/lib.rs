@@ -82,6 +82,7 @@ pub mod question;
 pub mod remote_state;
 pub mod required;
 pub mod resolved;
+pub mod restricted;
 pub mod review_status;
 pub mod service;
 pub mod session;
