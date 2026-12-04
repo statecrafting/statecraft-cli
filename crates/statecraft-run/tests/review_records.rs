@@ -142,6 +142,14 @@ fn each_record_is_appended_as_evidence_with_its_own_numbered_identity() {
     let verdict = &entries[2].detail;
     assert!(verdict.get("reviewJudge").is_some(), "{verdict}");
     assert!(verdict.get("judge").is_none(), "{verdict}");
+    // The inputs are a list naming each file, never a map keyed by it; a
+    // record that wrote the map reads as the same inputs.
+    assert_eq!(verdict["inputs"], json!([{"name": "diff", "digest": "d"}]));
+    let mut earlier = verdict.clone();
+    earlier["inputs"] = json!({"diff": "d"});
+    let read: VerdictRecord = serde_json::from_value(earlier).unwrap();
+    let now: VerdictRecord = serde_json::from_value(verdict.clone()).unwrap();
+    assert_eq!(read, now);
     // What the fold reads back is what was appended, digest included.
     let fold = f.fold();
     assert_eq!(fold.acceptances[1], second);

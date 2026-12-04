@@ -316,13 +316,10 @@ impl Fixture {
         std::fs::read_to_string(self.bin.path().join("calls")).unwrap_or_default()
     }
 
-    /// `review show`'s `next`. Read from the envelope without the naming
-    /// check: a judge's verdict lists its inputs by file name.
+    /// `review show`'s `next`, its answer held to the naming rule.
     fn next(&self) -> Value {
         let root = self.root();
-        let out = self.cli(&["review", "show", &root, RUN, "--json"]);
-        let envelope: Value = serde_json::from_slice(&out.stdout).unwrap();
-        envelope["report"]["next"].clone()
+        self.json(&["review", "show", &root, RUN]).1["next"].clone()
     }
 }
 
