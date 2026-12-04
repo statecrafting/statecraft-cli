@@ -1021,6 +1021,23 @@ that with another version both items are unmeasured, as rule 11 requires. The li
 child-attested gate-log residuals are not items against completion and stay
 recorded.
 
+**2026-12-03: a child that ends by itself is held to the same rule.** The
+decision of 2026-09-16 is that a child and its descendants are bounded by
+the supervisor and no provider process may outlive its attempt, and section
+3.8 reports a process that survives the kill as a residual. The
+implementation applied both only when a deadline fired or the caller
+stopped the child: after a child ended by itself the process group was not
+asked, so a descendant that had closed its pipes outlived the attempt
+unseen. This was a defect against that decision, not a choice. The
+supervisor now asks the group after such an exit, kills what answers and
+returns only then. A descendant that was ended has not outlived the attempt
+and is no residual; one that still answers after the kill is the residual
+of section 3.8. Only the platform's "no such process" is read as an empty
+group: a signal that is refused means a member the supervisor may not
+signal, and is reported as a residual. The group is asked for a bounded
+time before the kill, because a descendant that already exited answers
+signal 0 until it is reaped.
+
 ## Verification
 
 Each line is one command. §3.5's suite is eight tests named `suite_1` to
