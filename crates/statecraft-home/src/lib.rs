@@ -73,6 +73,7 @@ pub mod harness;
 pub mod home;
 pub mod ignore;
 pub mod input;
+pub mod judge;
 pub mod launch;
 pub mod prerequisite;
 pub mod producer;

@@ -2,7 +2,7 @@
 id: "082-judges-and-decision"
 title: "An accepted candidate is read by independent judges, decided land or hold on the record, and a landed one is delivered as a pull request"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends specs 002, 003, 004, 005, 006, 063 and 080. The local loop stops at
@@ -747,30 +747,22 @@ candidate a way to address the gates that judge it.
 have to name the acceptance they rest on, and until now an acceptance was an
 answer on standard output.
 
-**2026-12-03: implementation, the crate before its dependencies.** The
-implementation arrives in dependency order, and its first change creates
-`crates/statecraft-review/` holding no code and no dependency. Spec 044's
-policy-isolation guard classes a new crate's manifest as policy when it names
-a registry package, and an existing crate's manifest as policy when a
-dependency line in it changes, so the crate, then the dependency lines, then
-the code that needs them are separate changes. This entry records an order;
-it changes nothing the sections above require.
-
-**2026-12-03: implementation, the dependency lines.** The review crate
-depends on `serde` and `serde_json`, at the versions every other crate here
-already names, and on `statecraft-environment` for the one SHA-256 helper the
-workspace has. `statecraft-run` and `statecraft-cli` depend on the review
-crate; `statecraft-home` and `statecraft-land` do not, and what they need of
-it reaches them through the command line crate. No registry package joins or
-moves in the lockfile. The four files are named, quoted, in a comment of the
-front matter. A comment is no entry of the front matter: the registry does
-not read it and it claims nothing. It is there because spec 044's guard reads
-the front matter as text (spec 072 section 3.2), and admits a manifest change
-beside the spec that quotes its path, which the coupling gate requires beside
-it. The same text makes this spec a ratified move in the sense of spec 079
-until it is complete, which was not stated when the spec was ratified; the
-implementation does not rely on it, and changes no other dependency line
-beside code.
+**2026-12-03: implementation, the crate and its dependency lines.** The
+implementation arrives in dependency order: `crates/statecraft-review/` with
+no code and no dependency, then the dependency lines, then the code, because
+spec 044's guard classes as policy a new manifest naming a registry package
+and a changed dependency line. The review crate depends on `serde` and
+`serde_json` at the workspace's versions and on `statecraft-environment` for
+its SHA-256 helper; `statecraft-run` and `statecraft-cli` depend on the review
+crate, `statecraft-home` and `statecraft-land` do not and are reached through
+the command line crate; no registry package joins or moves in the lockfile.
+The four files are quoted in a front matter comment, which is no entry (the
+registry does not read it and it claims nothing): spec 044's guard reads the
+front matter as text (spec 072 section 3.2) and admits a manifest change
+beside the spec quoting its path. That text also makes this spec a ratified
+move under spec 079 until complete, unstated at ratification; the
+implementation does not rely on it and changes no other dependency line beside
+code. This records an order and changes no requirement.
 
 **2026-12-03: implementation, what the review crate reads.** Choices the text
 left open, each taken the way that lands less.
@@ -849,9 +841,7 @@ text left open.
   confinement. It reads the acceptance as stale when the attempt's branch is
   no longer at the recorded candidate, and then answers `accept` with no
   decision in force; a workspace that changed without a commit is caught by
-  the deciding verbs, `candidate-moved`. A delivered pull request reads
-  `land` until `land record` appends its end, so `record` is not a word the
-  fold alone produces.
+  the deciding verbs, `candidate-moved`.
 - `accept` takes the repository lock to append its record, after judging. An
   `accept` that cannot take it answers as any verb refused the lock does, and
   appends nothing.
@@ -860,24 +850,33 @@ text left open.
   `unknown-finding`.
 
 
-**2026-12-03: implementation, the judge session.** `judges` is the work
-order's seventh member, inside its digest; an order recorded before it reads
-1, a retry or `review run` may raise it and never lowers it, and a count
-outside 1 to 3 is refused naming the member. `run --check` admits a name the
-declaration at the attempt's base declares; its instructions are read when a
-slot is owed, and a declaration or file that does not read is
-`malformed-policy`. `review run` refuses under the repository lock in the
-order: unarmed, halt, declaration, operands (`unknown-check`, `out-of-bounds`,
-`adapter-not-ratified`), `not-accepted`, `candidate-moved`, `attempt-live`,
-`judge-attempts-exhausted`, `capability-undeclared`. With no `--adapter` it
-names the single ratified adapter, and with no slot owed it answers from the
-record: 0 when every slot holds `no-findings`, 1 on any `findings`. A judge's
-confinement admits the workspace only beneath the checkout's read-only root
-and no Git root; its self-test probes in the launch's temporary directory. A
-session's end decides before its message is read: `judge-refused`, `deadline`,
-`session-failed`, `not-independent`, then `missing`, `malformed` or a reading.
-No ratified adapter declares its writing and executing tools, so an owed slot
-is refused `capability-undeclared`.
+**2026-12-03, amended 2026-12-04: implementation, the judge session.**
+`judges` is the work order's seventh member, in its digest; an older order
+reads 1, a retry or `review run` raises it, never lowers it, and refuses one
+outside 1 to 3. `run --check` admits a name declared at the attempt's base;
+its instructions are read when a slot is owed, and a declaration or
+file that does not read is `malformed-policy`. `review run` refuses under the
+repository lock, which is the live slot every session holds, in the order:
+unarmed, halt, declaration, `unknown-check`, `out-of-bounds`,
+`adapter-not-ratified`, `not-accepted`, `candidate-moved`, `attempt-live`,
+`judge-attempts-exhausted`, `capability-undeclared`, `spec-unreadable` (no
+one `<spec-id>/spec.md` at the base); no `--adapter` names the one ratified
+adapter. A judge's confinement admits the workspace only beneath the
+checkout's read-only root and no Git root, and self-tests in its temporary
+directory. Slots run in list order, each between a `judge-session` intent and
+outcome; a confinement or preflight refused after the intent closes it
+`notLaunched` and refuses the verb with that reason. The inputs are six files
+in `judges/<check>.<slot>.<n>` of the attempt's exchange directory, the
+readable root, so the run's hooks (its launch intent's, with binding and gate
+log) work; the prompt names them. The contract is the intent's member;
+the diff is `git diff-tree -p` over the two commits in the target's object
+store, `landing.generated` globs as pathspecs. The builder's outcome
+records `providerSession` (adapter, init model, session); an attempt without
+it shows no independence. The message is the last assistant text; a completed
+turn is observed and claimed; `tool-set-exceeded` and a failed spawn are
+`session-failed`; an end decides: `judge-refused`, `deadline`,
+`session-failed`, `not-independent`, then `missing`, `malformed` or a
+reading. Exit 0 needs every slot's latest reading `no-findings`.
 
 **2026-12-03: delivery.** `land open` writes no tree: it commits the tree spec
 084's build wrote and the acceptance names, by the operator's `git

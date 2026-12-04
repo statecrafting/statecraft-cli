@@ -1,15 +1,15 @@
-//! Spec 082 sections 3.2 and 3.3 through the built binary: `run --judges`
+//! Spec 082 sections 3.2 to 3.4 through the built binary: `run --judges`
 //! recording the work order's member, `review run` deciding which judge
-//! sessions are owed and refusing every state section 3.3 refuses, and the
-//! reading confinement a judge session is given.
+//! sessions are owed, refusing every state section 3.3 refuses, launching
+//! each owed slot as a session restricted to reading and recording its
+//! verdict, and the reading confinement a judge session is given.
 //!
-//! No provider is launched for a judge. The only ratified adapter does not
-//! declare which of its tools write or execute, so every owed slot is
-//! refused `capability-undeclared` before any session; the tests count the
-//! provider's launches to show it. Verdicts are appended to the record as a
-//! judge session's would be, to show which of them settle a slot. The
-//! producer is the stub `review_decision.rs` uses, and the builder's session
-//! is a script that replays a recorded stream.
+//! The provider is one script. Launched with the built-in tool set flag, as
+//! a judge session is, it reads its prompt and sources `judge.sh`, which each
+//! test writes; otherwise it is the builder, which counts its launches in the
+//! workspace and replays a recorded stream. Some verdicts are appended to the
+//! record directly, as a judge session's would be, to show which of them
+//! settle a slot. The producer is the stub `review_decision.rs` uses.
 
 #![cfg(unix)]
 
@@ -63,6 +63,9 @@ esac
 const PROVIDER: &str = r#"#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.267'; exit 0; fi
 here="$(dirname "$0")"
+case " $* " in
+  *" --tools "*) prompt="$(/bin/cat)"; . "$here/judge.sh"; exit 0 ;;
+esac
 settings=""
 while [ "$#" -gt 0 ]; do
   case "$1" in --settings) settings="$2"; shift ;; esac
@@ -79,6 +82,35 @@ else
   /bin/cat "$here/native.jsonl"
 fi
 "#;
+
+/// The spec's text at the base: what a judge is given as `spec.md`.
+const SPEC: &str = "# 107: with obligations\n\nR-1: the session leaves one file.\n";
+
+/// The judge's provider session: its init event, given `tools`, then one
+/// assistant message carrying `text`, then a completed result.
+fn judge_stream(tools: &[&str], text: &str) -> String {
+    let session = "judge-session-1";
+    [
+        json!({"type": "system", "subtype": "init", "session_id": session,
+               "claude_code_version": "2.1.267",
+               "model": "judge-model", "tools": tools}),
+        json!({"type": "assistant", "session_id": session,
+               "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}),
+        json!({"type": "result", "subtype": "success", "is_error": false, "num_turns": 1,
+               "permission_denials": [], "session_id": session, "total_cost_usd": 0.01,
+               "terminal_reason": "completed", "stop_reason": "end_turn"}),
+    ]
+    .iter()
+    .map(|e| format!("{e}\n"))
+    .collect()
+}
+
+/// A judge's final message ending in the fenced block of section 3.4.
+fn answer(block: &Value) -> String {
+    format!("I read the candidate.\n\n```json\n{block}\n```\n")
+}
+
+const READING: [&str; 3] = ["Glob", "Grep", "Read"];
 
 struct Fixture {
     target: tempfile::TempDir,
@@ -104,6 +136,8 @@ impl Fixture {
         git(t, &["config", "user.email", "fixture@example.com"]);
         std::fs::write(t.join("source.txt"), "base").unwrap();
         std::fs::write(t.join("Makefile"), "all:\n\ttrue\n").unwrap();
+        std::fs::create_dir_all(t.join("specs").join(RUN)).unwrap();
+        std::fs::write(t.join("specs").join(RUN).join("spec.md"), SPEC).unwrap();
         if let Some(review) = review {
             std::fs::create_dir_all(t.join(".statecraft")).unwrap();
             let declaration = json!({"version": 2,
@@ -235,6 +269,32 @@ impl Fixture {
         self.chain().records().len()
     }
 
+    /// Have a judge session run `body`, with `stream` at `$here/judge.jsonl`.
+    fn judge(&self, stream: &str, body: &str) {
+        std::fs::write(self.bin.path().join("judge.jsonl"), stream).unwrap();
+        std::fs::write(self.bin.path().join("judge.sh"), body).unwrap();
+    }
+
+    /// A judge that replays `stream` and does nothing else.
+    fn judge_replays(&self, stream: &str) {
+        self.judge(stream, "/bin/cat \"$here/judge.jsonl\"\n");
+    }
+
+    /// The verdict records of the run, oldest first.
+    fn verdicts(&self) -> Vec<review::Recorded<VerdictRecord>> {
+        review::fold(&self.chain(), RUN).verdicts
+    }
+
+    /// The `judge-session` entries, by kind, in record order.
+    fn judge_entries(&self) -> Vec<(statecraft_run::Kind, Value)> {
+        self.chain()
+            .entries()
+            .into_iter()
+            .filter(|e| e.subject == review::JUDGE_INTENT_SUBJECT)
+            .map(|e| (e.kind, e.detail))
+            .collect()
+    }
+
     /// Append a verdict as a judge session's would be: for `slot` of
     /// `check`, bound to the acceptance in force and to `candidate`, or to
     /// the candidate in force when none is named.
@@ -339,28 +399,218 @@ fn review_run_refuses_a_candidate_not_accepted_or_moved() {
     refused_quietly(&f, &[], "candidate-moved");
 }
 
-/// Section 3.3: an owed slot needs a request that allows only reading
-/// tools, and the ratified adapter does not declare which of its tools
-/// write or execute, so the verb refuses before any session and records
-/// nothing. With no judge check asked for, the owed check is
-/// `spec-conformance`, defaulted.
+/// Sections 3.3 to 3.5: an owed slot is launched as a session restricted to
+/// reading, given the six inputs in its exchange directory, and its verdict
+/// is recorded bound to the candidate and the acceptance in force, with the
+/// judge's and the builder's facts and the independence they establish.
+/// With no judge check asked for, the check is `spec-conformance`,
+/// defaulted. The session is bracketed by a `judge-session` intent and
+/// outcome, and a `findings` verdict exits 1.
 #[test]
-fn an_owed_slot_is_refused_capability_undeclared_before_any_session() {
+fn a_judge_session_returns_a_verdict_bound_to_the_candidate() {
     let f = Fixture::accepted(None, &[]);
-    let answer = refused_quietly(&f, &[], "capability-undeclared");
-    assert_eq!(answer["adapter"], "claude-code");
-    assert_eq!(
-        answer["owed"],
-        json!([{"check": "spec-conformance", "slot": 1, "sessions": 0}])
+    let block = json!({"verdict": "findings", "findings": [{"path": "session-work.txt",
+        "line": 1, "severity": "critical", "summary": "the file is not what R-1 asks"}]});
+    f.judge(
+        &judge_stream(&READING, &answer(&block)),
+        // The judge reads its inputs where the prompt says they are, and
+        // answers only when the diff names the builder's file.
+        "dir=\"${prompt#Read }\"; dir=\"${dir%%/frame.md*}\"\n\
+         if /usr/bin/grep -q session-work.txt \"$dir/candidate.diff\" \
+            && /usr/bin/grep -q 'R-1' \"$dir/spec.md\"; then /bin/cat \"$here/judge.jsonl\"; fi\n",
     );
-    assert_eq!(f.launches(), 1, "only the builder was launched");
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 1, "{out} {:?}", f.judge_entries());
+    assert_eq!(out["sessions"], 1, "{out}");
+    assert_eq!(out["defaulted"], true);
+    assert_eq!(
+        out["slots"][0]["verdict"],
+        "findings",
+        "{out} {:?}",
+        f.judge_entries()
+    );
+    let verdicts = f.verdicts();
+    let [v] = verdicts.as_slice() else {
+        panic!("{verdicts:?}")
+    };
+    let binding = review::fold(&f.chain(), RUN).binding(1);
+    assert_eq!(out["recorded"][0], v.id.as_str());
+    assert_eq!(v.detail.check, "spec-conformance");
+    assert_eq!(v.detail.slot, 1);
+    assert_eq!(v.detail.verdict.verdict, Word::Findings);
+    assert_eq!(v.detail.verdict.findings[0].severity, Severity::High);
+    assert_eq!(Some(&v.detail.candidate), binding.candidate.as_ref());
+    assert_eq!(Some(&v.detail.acceptance), binding.acceptance.as_ref());
+    assert_eq!(
+        v.detail.review_judge.session.as_deref(),
+        Some("judge-session-1")
+    );
+    assert_eq!(v.detail.review_judge.model.as_deref(), Some("judge-model"));
+    assert_eq!(
+        v.detail.builder.session.as_deref(),
+        Some("11111111-1111-1111-1111-111111111111")
+    );
+    assert_eq!(v.detail.independence, Some(Independence::SeparateModel));
+    assert_eq!(v.detail.cost, Some(json!({"usd": 0.01})));
+    let names: Vec<&str> = v.detail.inputs.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        [
+            "acceptance.json",
+            "candidate.diff",
+            "contract.json",
+            "frame.md",
+            "instructions.md",
+            "spec.md"
+        ]
+    );
+    let entries = f.judge_entries();
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    assert_eq!(entries[0].0, statecraft_run::Kind::Intent);
+    assert_eq!(entries[0].1["check"], "spec-conformance");
+    assert_eq!(entries[0].1["budgetSeconds"], 900);
+    assert_eq!(entries[1].0, statecraft_run::Kind::Outcome);
+    assert_eq!(entries[1].1["verdict"], v.id.as_str());
+    assert_eq!(entries[1].1["applied"], json!(READING));
+    assert_eq!(f.launches(), 1, "only the builder counted a launch");
+    // The slot is settled: a verdict is not re-rolled.
+    let (code, out) = f.review_run(&[]);
+    assert_eq!((code, &out["sessions"]), (1, &json!(0)), "{out}");
+}
+
+/// Section 3.3: judge sessions run one after another, slot by slot, each
+/// bracketed before the next starts; every slot `no-findings` exits 0.
+#[test]
+fn two_judges_run_in_order_and_every_no_findings_exits_zero() {
+    let f = Fixture::accepted(None, &[]);
+    let block = json!({"verdict": "no-findings", "findings": []});
+    f.judge_replays(&judge_stream(&READING, &answer(&block)));
+    let (code, out) = f.review_run(&["--judges", "2", "--check", "coverage"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out["sessions"], 2, "{out}");
+    assert_eq!(out["checks"], json!(["coverage"]));
+    let order: Vec<(String, u8)> = f
+        .verdicts()
+        .iter()
+        .map(|v| (v.detail.check.clone(), v.detail.slot))
+        .collect();
+    assert_eq!(
+        order,
+        [("coverage".to_string(), 1), ("coverage".to_string(), 2)]
+    );
+    let entries = f.judge_entries();
+    let kinds: Vec<_> = entries.iter().map(|e| e.0).collect();
+    use statecraft_run::Kind::{Intent, Outcome};
+    assert_eq!(kinds, [Intent, Outcome, Intent, Outcome]);
+    assert_eq!(
+        (&entries[0].1["slot"], &entries[2].1["slot"]),
+        (&json!(1), &json!(2))
+    );
+    let asked = review::asked(&f.chain(), RUN);
+    assert!(asked.review.contains(&"coverage".to_string()), "{asked:?}");
+    assert_eq!(asked.judges, 2);
+}
+
+/// Spec 089 section 3.3 as section 3.4 reads it: a session whose init event
+/// shows a tool outside the reading class is stopped, and its slot reads
+/// `no-verdict`, `session-failed`, whatever it would have answered.
+#[test]
+fn a_judge_given_more_than_the_reading_class_is_no_verdict() {
+    let f = Fixture::accepted(None, &[]);
+    let block = json!({"verdict": "no-findings", "findings": []});
+    f.judge_replays(&judge_stream(&["Read", "Bash"], &answer(&block)));
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 1, "{out}");
+    let v = &f.verdicts()[0].detail.verdict;
+    assert_eq!(
+        (v.verdict, v.reason),
+        (Word::NoVerdict, Some(Reason::SessionFailed))
+    );
+    let outcome = &f.judge_entries()[1].1;
+    assert!(
+        outcome["failure"]
+            .as_str()
+            .unwrap()
+            .contains("tool-set-exceeded"),
+        "{outcome}"
+    );
+    assert_eq!(outcome["applied"], json!(["Read", "Bash"]));
+}
+
+/// Section 3.4: a session that fails before it reports anything, one the
+/// deadline ends, and one whose message carries no block are each
+/// `no-verdict` with their own reason, and each counts as one of the slot's
+/// sessions.
+#[test]
+fn a_failed_late_or_unparseable_judge_is_no_verdict() {
+    let f = Fixture::accepted(None, &[]);
+    f.judge("", "exit 1\n");
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 1, "{out}");
+    f.judge(
+        &judge_stream(&READING, "")
+            .lines()
+            .next()
+            .map(|init| format!("{init}\n"))
+            .unwrap(),
+        "/bin/cat \"$here/judge.jsonl\"\n/bin/sleep 30\n",
+    );
+    let started = std::time::Instant::now();
+    let (code, out) = f.review_run(&["--budget", "2s"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(25));
+    f.judge_replays(&judge_stream(
+        &READING,
+        "No findings: the change does what R-1 asks.",
+    ));
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 1, "{out}");
+    let reasons: Vec<_> = f
+        .verdicts()
+        .iter()
+        .map(|v| (v.detail.verdict.verdict, v.detail.verdict.reason))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            (Word::NoVerdict, Some(Reason::SessionFailed)),
+            (Word::NoVerdict, Some(Reason::Deadline)),
+            (Word::NoVerdict, Some(Reason::Malformed)),
+        ]
+    );
+    refused_quietly(&f, &[], "judge-attempts-exhausted");
+}
+
+/// Section 3.3, first row: a judge session's working directory is the
+/// workspace, and it cannot create or change a file there; the candidate
+/// has not moved after it, so its verdict counts.
+#[test]
+fn a_judge_session_cannot_write_the_workspace() {
+    let f = Fixture::accepted(None, &[]);
+    let block = json!({"verdict": "no-findings", "findings": []});
+    f.judge(
+        &judge_stream(&READING, &answer(&block)),
+        // It answers only from the workspace, after both writes were tried.
+        "(printf planted > judge-wrote.txt) 2>/dev/null\n\
+         (printf changed >> source.txt) 2>/dev/null\n\
+         if [ -f session-work.txt ]; then /bin/cat \"$here/judge.jsonl\"; fi\n",
+    );
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!f.workspace().join("judge-wrote.txt").exists());
+    assert_eq!(
+        std::fs::read_to_string(f.workspace().join("source.txt")).unwrap(),
+        "base"
+    );
+    let (code, out) = f.review_run(&[]);
+    assert_eq!((code, &out["sessions"]), (0, &json!(0)), "{out}");
 }
 
 /// Sections 3.3 and 3.5: a slot is settled only by a `findings` or
 /// `no-findings` verdict bound to the candidate and acceptance in force. A
-/// refused judge's `no-verdict`, a malformed one and a verdict bound to
-/// another candidate settle nothing, and a slot that has had three sessions
-/// is exhausted.
+/// verdict bound to another candidate settles nothing, so only that slot is
+/// run; a refused judge's `no-verdict` and a malformed one leave a slot
+/// owed, and a slot that has had three sessions is exhausted.
 #[test]
 fn only_a_reading_bound_to_the_candidate_in_force_settles_a_slot() {
     let f = Fixture::accepted(None, &["--judges", "2"]);
@@ -370,11 +620,6 @@ fn only_a_reading_bound_to_the_candidate_in_force_settles_a_slot() {
         2,
         no_findings(),
         Some("0000000000000000000000000000000000000000"),
-    );
-    let answer = refused_quietly(&f, &[], "capability-undeclared");
-    assert_eq!(
-        answer["owed"],
-        json!([{"check": "spec-conformance", "slot": 2, "sessions": 0}])
     );
     f.verdict(
         "spec-conformance",
@@ -388,9 +633,12 @@ fn only_a_reading_bound_to_the_candidate_in_force_settles_a_slot() {
         Verdict::none(Reason::Malformed),
         None,
     );
-    let answer = refused_quietly(&f, &[], "capability-undeclared");
-    assert_eq!(answer["owed"][0]["sessions"], 2);
-    f.verdict("spec-conformance", 2, Verdict::none(Reason::Deadline), None);
+    f.judge("", "exit 1\n");
+    let (code, out) = f.review_run(&[]);
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(out["sessions"], 1);
+    let last = f.verdicts().pop().unwrap();
+    assert_eq!(last.detail.slot, 2);
     let answer = refused_quietly(&f, &[], "judge-attempts-exhausted");
     assert!(
         answer["detail"].as_str().unwrap().contains("slot 2"),
@@ -411,11 +659,10 @@ fn settled_slots_answer_from_the_record_and_judges_raises_the_count() {
     assert_eq!(answer["defaulted"], true);
     assert_eq!(answer["slots"][0]["verdict"], "no-findings");
     assert_eq!(answer["budgetSeconds"], 900);
-    let answer = refused_quietly(&f, &["--judges", "2"], "capability-undeclared");
-    assert_eq!(answer["owed"][0]["slot"], 2);
     f.verdict("spec-conformance", 2, a_finding(), None);
     let (code, answer) = f.review_run(&["--judges", "2"]);
     assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["sessions"], 0);
     assert_eq!(answer["slots"][1]["verdict"], "findings");
     assert_eq!(f.launches(), 1);
 }
@@ -442,9 +689,6 @@ fn review_run_refuses_operands_outside_its_rules() {
     let answer = refused_quietly(&f, &["--budget", "3601"], "out-of-bounds");
     assert_eq!(answer["member"], "budgetSeconds");
     refused_quietly(&f, &["--adapter", "codex"], "adapter-not-ratified");
-    let (code, answer) = f.review_run(&["--budget", "1h", "--check", "coverage"]);
-    assert_eq!(code, 2, "{answer}");
-    assert_eq!(answer["reason"], "capability-undeclared");
     let root = f.root();
     for flags in [
         &["--budget", "soon"][..],

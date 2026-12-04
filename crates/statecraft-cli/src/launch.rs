@@ -1089,6 +1089,7 @@ pub fn launch_attempt(
     // reads zero.
     let supervision_used_seconds =
         u64::try_from(clock.now_unix().saturating_sub(supervision_began_unix)).unwrap_or(0);
+    let model = poller.model.take();
     let halted = poller.finish();
     let watched = watch.map(|w| w.watched()).unwrap_or_default();
     // ... and again once the process has ended, before anything is appended.
@@ -1346,6 +1347,13 @@ pub fn launch_attempt(
     if let Some(evidence) = halted.evidence() {
         detail["halt"] = evidence;
     }
+    // Spec 082 section 3.3: the builder's adapter, model and session
+    // identity, which a judge's verdict records its independence from.
+    detail["providerSession"] = serde_json::json!({
+        "adapter": manifest_adapter_name(manifest),
+        "model": model,
+        "session": execution.session_id,
+    });
     // Spec 080 section 3.7: the record states the budget, the time used and
     // the time spent waiting on questions. Nothing is asked yet, so nothing
     // was waited for.
@@ -1461,6 +1469,9 @@ struct HaltPoller<'c> {
     /// note for the gate.
     desk: statecraft_run::input::Desk,
     placement: statecraft_home::input::ExchangePlacement,
+    /// Spec 082 section 3.3: the model the session's init event reported,
+    /// recorded beside its session identity for a judge to be compared with.
+    model: Option<String>,
 }
 
 impl<'c> HaltPoller<'c> {
@@ -1488,6 +1499,7 @@ impl<'c> HaltPoller<'c> {
             done: false,
             desk: statecraft_run::input::Desk::new(run_id, attempt),
             placement: statecraft_home::input::ExchangePlacement::new(exchange),
+            model: None,
         }
     }
 
@@ -1798,6 +1810,11 @@ impl
         &mut self,
         event: &(usize, statecraft_adapter_claude_code::stream::ProviderEvent),
     ) -> statecraft_adapter::supervisor::Control {
+        if let statecraft_adapter_claude_code::stream::ProviderEvent::System(system) = &event.1
+            && system.is_init()
+        {
+            self.poller.model.clone_from(&system.model);
+        }
         self.inner.event(event)
     }
 
