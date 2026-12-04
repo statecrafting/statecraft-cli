@@ -22,15 +22,6 @@ amends:
   - "006-command-surface"
   - "013-supervised-wire-witness"
   - "051-host-held-provider-credentials"
-extends:
-  # The census module, its provenance file and the supervisor's call.
-  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
-  # The socket-census evidence record and its fold.
-  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # The gateway's and the witness reservation's refused bind.
-  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
-  # run show renders the census.
-  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -113,6 +104,10 @@ The owner decided on 2026-12-04 to copy the platform parts of the MIT crate
   launch path appends the record.
 
 No new crate, verb or flag.
+
+The implementation pull request declares the `extends` edges for these
+units: a draft that carries them would make the gate refuse every change to
+those crates until ratification.
 
 ## 3. Behavior
 
