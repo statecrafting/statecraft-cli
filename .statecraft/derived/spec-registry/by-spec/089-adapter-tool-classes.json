@@ -1,0 +1,137 @@
+{
+  "record": {
+    "amends": [
+      "004-execution-adapter",
+      "047-capability-seam",
+      "055-codex-adapter",
+      "080-work-order-and-questions",
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "004-execution-adapter",
+      "047-capability-seam",
+      "055-codex-adapter",
+      "080-work-order-and-questions",
+      "082-judges-and-decision"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "055-codex-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-codex/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "089-adapter-tool-classes",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-field",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "An adapter's capability declaration sets tool_classes explicitly, either to none or to three lists of tool names, reading, writing and executing; a declaration that leaves it unset, names a tool in two classes or names an empty tool name is refused at registration."
+      },
+      {
+        "anchor": "3-2-what-reads-it",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A caller that needs the classes of an adapter that declares none refuses before spawn with capability-undeclared naming tool_classes."
+      },
+      {
+        "anchor": "3-2-what-reads-it",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A tool the declaration names in no class is never treated as reading: it is a question in ask mode and is not offered to a session restricted to the reading class."
+      },
+      {
+        "anchor": "3-3-a-session-restricted-to-reading",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A session restricted to the reading class is launched so that the init event reports the tools it was given; when that set holds a tool outside the reading class, or the init event carries no tool set, the supervisor stops the session with its descendants and the launch fails tool-set-exceeded, and nothing the session wrote is read as its result."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter/src/capabilities.rs",
+          "crates/statecraft-adapter/tests/capability_seam.rs",
+          "crates/statecraft-adapter-claude-code/src/capabilities.rs",
+          "crates/statecraft-adapter-claude-code/src/spawn.rs",
+          "crates/statecraft-adapter-codex/src/capabilities.rs"
+        ],
+        "kind": "verification",
+        "text": "A declaration without tool_classes, with a tool in two classes and with an empty name each refuse registration and an explicit null registers as none; the Claude Code declaration names the measured classes and the Codex declaration none; a restricted Claude Code launch carries the reading class as its built-in tool set and no user-configured tool server; an init event listing exactly the reading class is admitted, one listing a writing tool, one listing an unnamed tool and one with no tool set each fail tool-set-exceeded; a caller needing classes from an adapter with none is refused capability-undeclared naming tool_classes."
+      }
+    ],
+    "sectionDigests": {
+      "089-an-adapter-declares-which-of-its-tools-read-write-and-execute": "9a8741177909afb4627a5db2d1be2fde4a7bcacf05c0b0b5a7460f5bcd9d7d9a",
+      "1-purpose": "75946059003b76b1561f45e8877e8e05b3640641c321d280b1e3ea785ce7df87",
+      "2-territory": "8d077d4b92195c92164b0594cf7f4fa9fc1b270b4ac23b748652a18a7978e070",
+      "3-1-the-field": "a37ee754009dfc81afea40970621e974c9d038e23d74f16b456ebaa90d76170d",
+      "3-2-what-reads-it": "8560c9627b4a72ba703f8645a50024388929990367a9de7c8378127f841965b0",
+      "3-3-a-session-restricted-to-reading": "c624ad2a04e8bb45899469b5e94dba5a345702864f822f212db55018f610017b",
+      "3-4-the-claude-code-adapter": "8d6332801cd042a449df21aa2923c67a3e91c479e870be4e6666baa0d97fbd18",
+      "3-5-the-codex-adapter": "13a433583c79552adf38ab45695c131fc0f5b7da5f5746be63ef4d46186f9a98",
+      "3-behavior": "4086ada625889438c46e13d300f3024f333dac6bb117d7bc0987338448eea345",
+      "4-out-of-scope": "1613d35b48f10d9898992a8dce67588b572c0877e5b211093db24bd5968d48e9",
+      "5-resolved-decisions": "ae23dbc78941e8b0b53dd9f3cc0c14e11663aebfa8458e8e01b396b241cf4196",
+      "verification": "69bba63027f8a5b16a16a4d98f6d27196c9a2d63bfde67028cc1e8807e8cbee6"
+    },
+    "sectionHeadings": [
+      "089: An adapter declares which of its tools read, write and execute",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The field",
+      "3.2 What reads it",
+      "3.3 A session restricted to reading",
+      "3.4 The Claude Code adapter",
+      "3.5 The Codex adapter",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/089-adapter-tool-classes/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 004, 047, 055, 080 and 082. Spec 080 section 3.2 and spec 082 section 3.3 both decide on a list no adapter supplies: which of a provider's tools write, which execute and which only read. Until it exists `run --mode ask` and every judge session are refused `capability-undeclared`. This spec adds the list to spec 047's declaration as one field, `tool_classes`, has the Claude Code adapter declare it from a measurement, and has the Codex adapter declare none. It also fixes how a session is restricted to the reading class: by the mechanism whose effect the init event shows, so the supervisor compares the tools the session was given with the class and stops a session that was given more.\n",
+    "title": "An adapter declares which of its tools read, write and execute, and a session restricted to its reading tools is checked against the tools it was given"
+  },
+  "shardHash": "56e86ccc46500090899cb8f0d36dfd3a2a837b172b3b81395e7e16efe2bb9d02",
+  "specVersion": "1.11.0"
+}
