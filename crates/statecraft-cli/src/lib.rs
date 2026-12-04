@@ -73,6 +73,7 @@ pub mod hosted;
 pub mod judge;
 pub mod judging;
 pub mod launch;
+pub mod loop_run;
 pub mod loops;
 pub mod manage;
 pub mod observe;

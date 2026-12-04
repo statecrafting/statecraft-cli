@@ -187,6 +187,8 @@ pub enum Verb {
     LandOpen,
     /// `land record <path> <run-id>`
     LandRecord,
+    /// `loop run <path> <operator> [--max-runs <n>] [--spec <id>]...`
+    LoopRun,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -294,6 +296,7 @@ impl Verb {
             Verb::ReviewRun => "review run",
             Verb::LandOpen => "land open",
             Verb::LandRecord => "land record",
+            Verb::LoopRun => "loop run",
             Verb::Help => "--help",
         }
     }
@@ -414,8 +417,9 @@ impl Verb {
             | Verb::LandOpen
             | Verb::LandRecord => "082-judges-and-decision",
             // Spec 083: the fold of the loop records, which are the run
-            // crate's.
-            Verb::LoopShow => "083-loop-driver",
+            // crate's, and `loop run`, which sequences other verbs and decides
+            // nothing.
+            Verb::LoopShow | Verb::LoopRun => "083-loop-driver",
             Verb::Help => "006-command-surface",
         }
     }
@@ -511,6 +515,7 @@ impl Verb {
             Verb::ReviewRun,
             Verb::LandOpen,
             Verb::LandRecord,
+            Verb::LoopRun,
         ]
     }
 
@@ -564,6 +569,7 @@ impl Verb {
             ("review", Some("land")) => Some((Verb::ReviewLand, 2)),
             ("review", Some("hold")) => Some((Verb::ReviewHold, 2)),
             ("loop", Some("show")) => Some((Verb::LoopShow, 2)),
+            ("loop", Some("run")) => Some((Verb::LoopRun, 2)),
             ("review", Some("run")) => Some((Verb::ReviewRun, 2)),
             ("admission", Some("dry-run")) => Some((Verb::AdmissionDryRun, 2)),
             ("input", Some("note")) => Some((Verb::InputNote, 2)),

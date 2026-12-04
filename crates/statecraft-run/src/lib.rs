@@ -65,6 +65,9 @@
 //! - [`review`] is spec 082's run-record half of review: the acceptance,
 //!   verdict, decision and delivery records, and the fold that says which of
 //!   them is in force. Added by spec 082's additive edge.
+//! - [`loop_record`] and [`base`] are spec 083's: the loop records and their
+//!   fold, and the base step that fast-forwards a clean default branch. The
+//!   loop lock is in [`lock`]. Added by spec 083's additive edge.
 //!
 //! # What it does not do
 //!
@@ -76,6 +79,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attempt;
+pub mod base;
 pub mod candidate;
 pub mod context;
 pub mod contract;

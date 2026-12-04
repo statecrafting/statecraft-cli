@@ -869,6 +869,34 @@ record cannot say it. The operator is the one the invocation's closing
 records name, and none when it closed no iteration, because a step intent
 does not carry the name.
 
+**2026-12-04: implementation, `loop run`'s world.** Each step calls the
+library operation its verb's binding calls (`run_ordered`, `run_rework`,
+`accept`, `judging::run`, `decide`, `delivery::open` and `record`, and the
+land crate's `status`, `arm` and `wait`), with the operands read back from
+the argument vector the intent names; the land verbs, which read the
+working directory, are given the target's root. The loop records are
+appended under the repository lock, as every other writer's. The delivered
+head is the commit the `push` effect records, since no delivery here makes a
+completion commit (spec 085). A run with no attempt, such as the `none` the
+loop's own records name, is no run to pick or continue.
+
+**2026-12-04: implementation, admission and the base.** Admission keeps
+section 3.3's order. An unregistered target is `not-armed`, its detail
+saying so; a halt state or chain that does not read is `refused`,
+`halt-state-unreadable`; a `--max-runs` above the member is `refused`,
+`loop.max_runs`, naming the member's layer, `project-requirement` (the flag's
+is `run-choice`), and `--max-runs 0` is usage. Live and unresolved are one
+test, an attempt whose intent has no outcome. Abandoned steps are closed
+after admission passes, under the loop lock, so a refused invocation appends
+nothing. The invocation is named `loop-<unix seconds>-<pid>`. The base step
+reads the fetched head from `FETCH_HEAD`, refuses `base-diverged` when the
+local branch does not resolve, and fast-forwards with `read-tree -m -u` and
+an `update-ref` that names the old head. When it moves `HEAD`, the member is
+read again there; absent, malformed or with another digest, the loop stops
+`not-configured` naming it, and the next invocation is admitted under the
+new one. `idle` after the base step leaves that step's bracket in the record;
+section 3.9's "appends nothing" is read as no `loop` record.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the

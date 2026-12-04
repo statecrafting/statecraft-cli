@@ -284,6 +284,20 @@ fn run(args: &[String]) -> i32 {
             };
             emit(&statecraft_cli::loops::show(&ctx, &absolute(path)), format)
         }
+        // Spec 083 sections 3.1 to 3.13: admission, then the driver over the
+        // verbs' own entry points until a stop.
+        Verb::LoopRun => match statecraft_cli::loop_run::parse(&invocation.rest, absolute) {
+            Ok(operands) => {
+                let clock = statecraft_cli::application::process_clock();
+                let ctx = statecraft_cli::application::Context {
+                    home: &home,
+                    registry: &registry,
+                    clock: clock.as_ref(),
+                };
+                emit(&statecraft_cli::loop_run::run(&ctx, &operands), format)
+            }
+            Err(detail) => usage(format, detail),
+        },
         Verb::ReviewRun => match statecraft_cli::judging::parse(&invocation.rest, absolute) {
             Ok(operands) => {
                 let clock = statecraft_cli::application::process_clock();
