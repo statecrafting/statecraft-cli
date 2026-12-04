@@ -52,6 +52,9 @@ pub struct AttemptPlan {
     /// from what the run's earlier attempts record, and written into the
     /// intent. The trial is not a unit of work and has none.
     pub choices: Option<statecraft_run::work_order::Choices>,
+    /// What the intent records about a spec 082 rework, for an attempt that
+    /// is one.
+    pub rework: Option<serde_json::Value>,
 }
 
 impl AttemptPlan {
@@ -75,6 +78,7 @@ impl AttemptPlan {
             witness: statecraft_adapter::witness::posture::Requirement::DEFAULT,
             context: None,
             choices: Some(statecraft_run::work_order::Choices::default()),
+            rework: None,
         }
     }
 
@@ -92,6 +96,7 @@ impl AttemptPlan {
             witness: statecraft_adapter::witness::posture::Requirement::DEFAULT,
             context: None,
             choices: None,
+            rework: None,
         }
     }
 }

@@ -256,6 +256,7 @@ pub fn begin_admitted(
             context_policy: None,
             documentation_task: None,
             work_order: None,
+            rework: None,
         },
     )
 }
@@ -292,6 +293,10 @@ pub struct IntentDetail<'a> {
     /// `workOrder`, beside the contract and under the same rule; an intent
     /// without it predates spec 080 or is not a unit of work.
     pub work_order: Option<&'a crate::work_order::WorkOrder>,
+    /// The spec 082 rework this attempt is: the held decision, the finding
+    /// ids and the digest of the block its prompt carries. Written under
+    /// `rework`; an intent without it is no rework.
+    pub rework: Option<&'a serde_json::Value>,
 }
 
 /// [`begin_admitted`], with every part of the intent's detail named.
@@ -331,6 +336,7 @@ pub fn begin_checked(
         context_policy,
         documentation_task,
         work_order,
+        rework,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
     // opened under the lock, every time, before anything is appended. A halted
@@ -455,6 +461,11 @@ pub fn begin_checked(
                 if let Some(order) = work_order {
                     detail[crate::work_order::INTENT_KEY] = serde_json::to_value(order)
                         .unwrap_or_else(|e| serde_json::json!({ "unserializable": e.to_string() }));
+                }
+                // Spec 082 section 3.8: what the rework carries, with the
+                // intent, before any effect.
+                if let Some(rework) = rework {
+                    detail[crate::rework::INTENT_KEY] = rework.clone();
                 }
                 if let Some(admission) = admission {
                     detail["admission"] = serde_json::to_value(admission)

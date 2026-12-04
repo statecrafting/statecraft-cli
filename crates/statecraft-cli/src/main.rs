@@ -1258,8 +1258,15 @@ fn run_verb(
     let mut witness = Requirement::DEFAULT;
     let mut context = None;
     let mut choices = WorkOrderChoices::default();
+    // Spec 082 section 3.8: `--rework <run-id>` starts the rework attempt,
+    // which copies the run's work order, so it takes no other flag.
+    let mut rework = None;
+    let mut flags = 0;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
+        if arg.starts_with("--") {
+            flags += 1;
+        }
         // A flag that takes a value, and the value it was given.
         let mut value = |flag: &str| {
             args.next()
@@ -1308,6 +1315,7 @@ fn run_verb(
                     .map(|n| choices.judges = Some(n))
                     .map_err(|_| format!("{RUN_USAGE}; --judges is a count, not `{n}`"))
             }),
+            "--rework" if rework.is_none() => value("--rework").map(|run| rework = Some(run)),
             flag if flag.starts_with("--") => Err(format!("{RUN_USAGE}; unknown {flag}")),
             operand if spec_id.is_none() => {
                 spec_id = Some(operand);
@@ -1319,13 +1327,23 @@ fn run_verb(
             return usage(format, detail);
         }
     }
+    if rework.is_some() && flags > 1 {
+        return usage(
+            format,
+            format!("{RUN_USAGE}; --rework copies the run's work order and takes no other flag"),
+        );
+    }
     let clock = statecraft_cli::application::process_clock();
     let ctx = Context {
         home,
         registry,
         clock: clock.as_ref(),
     };
-    match run_ordered(&ctx, path, spec_id, witness, context.as_deref(), &choices) {
+    let answer = match &rework {
+        Some(run_id) => statecraft_cli::application::run_rework(&ctx, path, spec_id, run_id),
+        None => run_ordered(&ctx, path, spec_id, witness, context.as_deref(), &choices),
+    };
+    match answer {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
     }

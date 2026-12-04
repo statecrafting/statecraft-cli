@@ -95,6 +95,7 @@ pub mod refusal;
 pub mod report;
 pub mod repository;
 pub mod review;
+pub mod rework;
 pub mod session;
 pub mod tamper;
 pub mod wire;

@@ -450,6 +450,7 @@ pub fn launch_attempt(
             context_policy: context.as_ref().map(|c| &c.policy),
             documentation_task: None,
             work_order: work_order.as_ref(),
+            rework: plan.rework.as_ref(),
         },
         Some(&mut admission),
     ) {

@@ -163,7 +163,8 @@ pub fn load(ctx: &Context<'_>, path: &Path, run_id: &str, write: bool) -> Result
 }
 
 impl Loaded {
-    fn acceptance(&self) -> Option<&Recorded<Acceptance>> {
+    /// The acceptance in force for the latest attempt.
+    pub fn acceptance(&self) -> Option<&Recorded<Acceptance>> {
         self.fold.acceptance(self.attempt.number)
     }
 
