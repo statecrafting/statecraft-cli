@@ -35,7 +35,7 @@
       }
     ],
     "id": "091-provider-qualify",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-what-it-writes",
@@ -114,6 +114,6 @@
     "summary": "Amends specs 002, 004, 006 and 052. A provider version's qualification record is built by the library only from a qualifiable golden comparison, but no verb calls it, so after every provider update the record is written into the product home by hand. This spec adds `provider qualify`: it runs `provider compare`'s comparison and, only when the version is qualifiable, appends one record for it, atomically and under a lock. It runs no suite, launches no provider and reads no credential.\n",
     "title": "provider qualify writes the qualification record for a provider version after a passing golden comparison"
   },
-  "shardHash": "bcc2021996e4ad85c7e15c45b41ccb271803e43c97d41bf9173a90e4829cf181",
+  "shardHash": "01fb29896581e918eeb3067d3a1bb3d541a037c050bdb5da93c0c0526c3088d6",
   "specVersion": "1.11.0"
 }

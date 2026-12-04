@@ -2,7 +2,7 @@
 id: "091-provider-qualify"
 title: "provider qualify writes the qualification record for a provider version after a passing golden comparison"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 004, 006 and 052. A provider version's qualification

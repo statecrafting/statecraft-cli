@@ -30,6 +30,9 @@ statecraft-envelope = { path = "../statecraft-envelope" }
 statecraft-environment = { path = "../statecraft-environment" }
 statecraft-run = { path = "../statecraft-run" }
 tempfile = "3.27.0"
+# The qualification lock (spec 091 section 3.4): the same advisory `flock` as
+# the other home writers.
+rustix = { version = "1.1.5", features = ["fs"] }
 
 [lints]
 workspace = true
