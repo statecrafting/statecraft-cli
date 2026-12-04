@@ -18,7 +18,7 @@
 //! and spec 004 section 4 puts it out of scope deliberately.
 
 use crate::stream::SystemEvent;
-use statecraft_adapter::capabilities::AdapterCapabilities;
+use statecraft_adapter::capabilities::{AdapterCapabilities, ToolClasses};
 use statecraft_adapter::capability::Capability;
 use statecraft_adapter::manifest::Manifest;
 
@@ -79,6 +79,7 @@ pub const VERSION_FIELD: &str = "claude_code_version";
 /// - `per_run_config_dir`: spec 042 section 3.1's configuration directory.
 /// - `settings_file_transport`: `--settings <path>` ([`crate::spawn`]).
 /// - `version_field`: [`VERSION_FIELD`] on the init event.
+/// - `tool_classes`: [`tool_classes`], measured (spec 089 section 3.4).
 ///
 /// A struct literal, so a field left out does not compile.
 pub fn declared() -> AdapterCapabilities {
@@ -89,6 +90,55 @@ pub fn declared() -> AdapterCapabilities {
         per_run_config_dir: true,
         settings_file_transport: true,
         version_field: Some(VERSION_FIELD.to_string()),
+        tool_classes: Some(tool_classes()),
+    }
+}
+
+/// The provider version spec 089 section 3.4 measured the tool classes and
+/// the restricted launch against.
+pub const TOOL_CLASSES_MEASURED_VERSION: &str = "2.1.336";
+
+/// The tools a call of which reads and changes nothing (spec 089 section
+/// 3.4): what a session restricted to reading is given.
+pub const READING_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
+
+/// The tools that write a file the call names, and nothing else.
+pub const WRITING_TOOLS: [&str; 3] = ["Edit", "Write", "NotebookEdit"];
+
+/// Every other built-in tool the unrestricted init event listed at
+/// [`TOOL_CLASSES_MEASURED_VERSION`]. A tool in none of the three lists, a
+/// configured tool server's included, is executing all the same.
+pub const EXECUTING_TOOLS: [&str; 21] = [
+    "Bash",
+    "Task",
+    "Skill",
+    "Monitor",
+    "LSP",
+    "WebSearch",
+    "ToolSearch",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "DesignSync",
+    "EnterWorktree",
+    "ExitWorktree",
+    "ListAgents",
+    "McpTaskCheck",
+    "PushNotification",
+    "RemoteTrigger",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "SendMessage",
+    "TaskStop",
+];
+
+/// This adapter's tool classes, as spec 089 section 3.4 measured them.
+pub fn tool_classes() -> ToolClasses {
+    let list = |tools: &[&str]| tools.iter().map(|t| (*t).to_string()).collect();
+    ToolClasses {
+        reading: list(&READING_TOOLS),
+        writing: list(&WRITING_TOOLS),
+        executing: list(&EXECUTING_TOOLS),
     }
 }
 
@@ -166,6 +216,30 @@ mod tests {
         let value = serde_json::to_value(declared()).unwrap();
         assert_eq!(register(&value), Ok(declared()));
         assert!(Field::ALL.iter().all(|f| declared().declares(*f)));
+    }
+
+    /// Spec 089 section 3.4: the three measured lists, exactly, and the
+    /// declaration registers when supplied as data with them.
+    #[test]
+    fn tool_classes_are_the_measured_lists() {
+        use statecraft_adapter::capabilities::{Field, ToolClass, register};
+        let classes = declared().tool_classes.expect("declared");
+        assert_eq!(classes.reading, ["Read", "Glob", "Grep"]);
+        assert_eq!(classes.writing, ["Edit", "Write", "NotebookEdit"]);
+        assert_eq!(classes.executing.len(), 21);
+        assert!(classes.executing.iter().any(|t| t == "Bash"));
+        assert!(declared().declares(Field::ToolClasses));
+        let value = serde_json::to_value(declared()).unwrap();
+        assert_eq!(
+            value["toolClasses"]["reading"],
+            serde_json::json!(READING_TOOLS)
+        );
+        assert_eq!(register(&value), Ok(declared()));
+        // I-1: a tool the declaration does not name, a configured tool
+        // server's for one, is executing.
+        assert_eq!(classes.class_of("mcp__server__tool"), ToolClass::Executing);
+        assert_eq!(classes.class_of("LSP"), ToolClass::Executing);
+        assert_eq!(classes.class_of("Grep"), ToolClass::Reading);
     }
 
     #[test]

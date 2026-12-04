@@ -44,9 +44,37 @@ pub struct Request {
     /// when the attempt has no documentation task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub documentation: Option<crate::documentation::Bundle>,
+    /// Spec 089 section 3.3: the session is offered the adapter's reading
+    /// tools and nothing else, by a mechanism the init event shows, and the
+    /// supervisor checks the init event's tool set before it reads anything
+    /// else of the session. Set through [`Request::restrict_to_reading`];
+    /// absent, as on every earlier request, it is unrestricted.
+    #[serde(
+        default,
+        rename = "restrictedToReading",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub restricted_to_reading: bool,
 }
 
 impl Request {
+    /// Restrict the session to the adapter's reading class (spec 089 section
+    /// 3.3). The request then requires `tool-allowlist`, so an adapter whose
+    /// manifest cannot restrict a tool set is refused before spawn as for any
+    /// required token.
+    #[must_use]
+    pub fn restrict_to_reading(mut self) -> Self {
+        self.restricted_to_reading = true;
+        if !self
+            .capabilities
+            .required
+            .contains(&Capability::ToolAllowlist)
+        {
+            self.capabilities.required.push(Capability::ToolAllowlist);
+        }
+        self
+    }
+
     /// The bytes the child reads on its input stream: the prompt, followed
     /// by the context bundle's frames and then the documentation bundle's,
     /// for each the request carries.
@@ -447,6 +475,7 @@ mod tests {
             prompt: b"rm -rf / ; echo \"quoted\"".to_vec(),
             capabilities: crate::capability::Requested::none(),
             deadline_seconds: 60,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: "r".into(),
                 number: 1,

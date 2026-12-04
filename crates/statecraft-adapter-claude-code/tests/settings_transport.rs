@@ -118,6 +118,7 @@ fi
                 // the thing under test, matching the convention
                 // `statecraft-adapter`'s own negative suite uses.
                 deadline_seconds,
+                restricted_to_reading: false,
                 attempt: AttemptIdentity {
                     run_id: "settings-fixture".into(),
                     number: 1,

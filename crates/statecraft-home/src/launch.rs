@@ -4027,6 +4027,7 @@ mod tests {
             prompt: b"the governed work".to_vec(),
             capabilities: statecraft_adapter::capability::Requested::none(),
             deadline_seconds: 30,
+            restricted_to_reading: false,
             attempt: statecraft_adapter::protocol::AttemptIdentity {
                 run_id: "003-x".into(),
                 number: 1,

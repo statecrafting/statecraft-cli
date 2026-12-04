@@ -42,6 +42,7 @@ fn replay(text: &str, code: u8) -> provider::execution::Execution {
         prompt: b"prompt through stdin".to_vec(),
         capabilities: Requested::none(),
         deadline_seconds: 5,
+        restricted_to_reading: false,
         attempt: statecraft_adapter::protocol::AttemptIdentity {
             run_id: "native-replay".into(),
             number: 1,

@@ -52,6 +52,7 @@ fn request(workspace: &Path, deadline: u64, capabilities: Requested) -> Request 
         prompt: b"do the work".to_vec(),
         capabilities,
         deadline_seconds: deadline,
+        restricted_to_reading: false,
         attempt: AttemptIdentity {
             run_id: "run-1".into(),
             number: 1,

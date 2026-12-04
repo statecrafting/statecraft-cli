@@ -33,6 +33,7 @@ fn request(workspace: &Path) -> Request {
         prompt: b"prompt".to_vec(),
         capabilities: Requested::none(),
         deadline_seconds: 10,
+        restricted_to_reading: false,
         attempt: AttemptIdentity {
             run_id: "codex-configuration".into(),
             number: 1,

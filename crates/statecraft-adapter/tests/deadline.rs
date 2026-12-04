@@ -324,6 +324,7 @@ fn deadline_worker() {
         },
         capabilities: Requested::none(),
         deadline_seconds,
+        restricted_to_reading: false,
         attempt: AttemptIdentity {
             run_id: "deadline-fixture".into(),
             number: 1,

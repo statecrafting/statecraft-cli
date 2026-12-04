@@ -35,6 +35,14 @@ pub const GRANTED_PERMISSION_MODE: &str = "bypassPermissions";
 /// The flags spec 004 section 3.9 fixes for every spawn.
 pub const BASE_ARGS: [&str; 4] = ["--print", "--output-format", "stream-json", "--verbose"];
 
+/// The flag that sets the built-in tool set, whose effect the init event
+/// shows (spec 089 section 3.4).
+pub const TOOLS_FLAG: &str = "--tools";
+
+/// The flag that loads no tool server but those a configuration argument
+/// names; a restricted launch names none (spec 089 section 3.4).
+pub const STRICT_MCP_CONFIG_FLAG: &str = "--strict-mcp-config";
+
 /// One spawn, as a value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,6 +144,33 @@ impl Invocation {
     /// an unmanaged session and a qualification control are given.
     pub fn granted_mode(&self) -> Option<&str> {
         self.settings["permissions"]["defaultMode"].as_str()
+    }
+
+    /// Restrict this invocation to `classes`' reading tools (spec 089
+    /// section 3.3): [`TOOLS_FLAG`] with the reading class, comma
+    /// separated, and [`STRICT_MCP_CONFIG_FLAG`], so the init event reports
+    /// exactly the tools the session was given and no configured tool server
+    /// adds one. No `--allowedTools` and no `--disallowedTools`: spec 004
+    /// section 3.12 measured the allowlist leaving the tool set whole. The
+    /// request it is launched with must be
+    /// [`statecraft_adapter::protocol::Request::restrict_to_reading`]'s.
+    #[must_use]
+    pub fn restricted_to_reading(
+        mut self,
+        classes: &statecraft_adapter::capabilities::ToolClasses,
+    ) -> Self {
+        self.args.push(TOOLS_FLAG.to_string());
+        self.args.push(classes.reading.join(","));
+        self.args.push(STRICT_MCP_CONFIG_FLAG.to_string());
+        self
+    }
+
+    /// Whether this invocation sets the built-in tool set, as a restricted
+    /// launch's does.
+    pub fn is_restricted(&self) -> bool {
+        self.args
+            .iter()
+            .any(|a| a == TOOLS_FLAG || a.starts_with("--tools="))
     }
 
     /// The arguments, borrowed for a supervisor call.
@@ -266,6 +301,44 @@ mod tests {
         let other_rules =
             r#"{"permissions":{"deny":["Bash(x*)"],"defaultMode":"bypassPermissions"}}"#;
         assert!(floor.with_settings_document(other_rules.into()).is_err());
+    }
+
+    /// Spec 089 V-1: a restricted launch carries the reading class as its
+    /// built-in tool set and no configured tool server, and no allowlist or
+    /// removal flag.
+    #[test]
+    fn restricted_launch_carries_the_reading_class_and_no_tool_server() {
+        let classes = crate::capabilities::tool_classes();
+        let plain = Invocation::new("claude", &["Bash(x*)".to_string()], Some(2));
+        assert!(!plain.is_restricted());
+        let i = plain.clone().restricted_to_reading(&classes);
+        assert!(i.is_restricted());
+        assert_eq!(i.args[..plain.args.len()], plain.args[..]);
+        assert_eq!(
+            i.args[plain.args.len()..],
+            ["--tools", "Read,Glob,Grep", "--strict-mcp-config"]
+        );
+        assert!(
+            !i.args
+                .iter()
+                .any(|a| a.contains("allowedTools") || a.contains("disallowedTools"))
+        );
+        // The floor stays a deny rule in the settings document.
+        assert_eq!(i.deny_rules(), ["Bash(x*)"]);
+    }
+
+    /// Spec 089 section 3.3 rule 3: the restricted request requires
+    /// `tool-allowlist`, which this manifest declares, so it passes
+    /// preflight; a manifest without the token is refused before spawn.
+    #[test]
+    fn restricted_launch_requires_tool_allowlist_of_the_manifest() {
+        use statecraft_adapter::capability::{Capability, Requested, negotiate};
+        let mut requested = Requested::none();
+        requested.required.push(Capability::ToolAllowlist);
+        let ours = negotiate(&requested, &crate::capabilities::supported());
+        assert!(ours.missing_required.is_empty());
+        let without = negotiate(&requested, &[Capability::TurnLimit]);
+        assert_eq!(without.missing_required, [Capability::ToolAllowlist]);
     }
 
     #[test]

@@ -226,6 +226,7 @@ pub fn execute(
         prompt: task.objective.clone().into_bytes(),
         capabilities: Default::default(),
         deadline_seconds: 60,
+        restricted_to_reading: false,
         attempt: statecraft_adapter::protocol::AttemptIdentity {
             run_id: session.run_id.clone(),
             number: session.attempt,

@@ -260,6 +260,7 @@ pub fn observe_with(
         prompt: PROMPT.to_vec(),
         capabilities: Requested::none(),
         deadline_seconds: 60,
+        restricted_to_reading: false,
         attempt: AttemptIdentity {
             run_id: RUN.into(),
             number: 1,

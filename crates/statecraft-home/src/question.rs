@@ -32,7 +32,7 @@
 //! call the provider routes through it and cannot hold one it does not.
 
 use crate::launch::{GATE_LOG_LIMIT, files, read_child_file, write_once};
-use serde::{Deserialize, Serialize};
+use statecraft_adapter::capabilities::{AdapterCapabilities, ToolClass, Undeclared};
 use statecraft_environment::digest::digest_bytes;
 use statecraft_run::question::{self as record, BudgetClock, Decision, HeldCall, Raise, State};
 use statecraft_run::record::{Chain, RecordError};
@@ -240,17 +240,10 @@ fn real_location(path: &Path) -> PathBuf {
 // ---------------------------------------------------------------------------
 
 /// The tools an adapter declares, by what a call of each can do (section
-/// 3.2). The caller fills it from the adapter's declaration.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolClasses {
-    /// Tools that write a file they name.
-    pub writing: Vec<String>,
-    /// Tools that execute.
-    pub executing: Vec<String>,
-    /// Tools that only read.
-    pub reading: Vec<String>,
-}
+/// 3.2): the declaration's own field, spec 089's `tool_classes`, so the
+/// gate's classes are the adapter's and a tool it names in no class is
+/// executing.
+pub use statecraft_adapter::capabilities::ToolClasses;
 
 /// What an attempt's gate asks about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -273,6 +266,36 @@ pub enum Asks {
 }
 
 impl Asks {
+    /// `ask` mode's gate, with the classes the adapter declares (spec 089
+    /// section 3.2).
+    ///
+    /// # Errors
+    ///
+    /// The `capability-undeclared` refusal naming `tool_classes`, before
+    /// spawn, when the adapter declares none.
+    pub fn changing(declared: &AdapterCapabilities, adapter: &str) -> Result<Self, Undeclared> {
+        Ok(Asks::Changing(
+            declared.require_tool_classes(adapter)?.clone(),
+        ))
+    }
+
+    /// `worktree` mode's gate over declared ask paths, with the adapter's
+    /// `writing` class as its file-writing tools (spec 089 section 3.2).
+    ///
+    /// # Errors
+    ///
+    /// As [`Asks::changing`].
+    pub fn paths(
+        declared: &AdapterCapabilities,
+        adapter: &str,
+        paths: AskPaths,
+    ) -> Result<Self, Undeclared> {
+        Ok(Asks::Paths {
+            writing: declared.require_tool_classes(adapter)?.writing.clone(),
+            paths,
+        })
+    }
+
     /// Whether the gate can hold anything under this.
     #[must_use]
     pub fn can_ask(&self) -> bool {
@@ -324,7 +347,7 @@ pub fn judge(asks: &Asks, workspace: &Path, name: &str, digest: &str, payload: &
         .unwrap_or(serde_json::Value::Null);
     let question = match asks {
         Asks::Nothing => false,
-        Asks::Changing(classes) => !classes.reading.iter().any(|t| t == tool_name),
+        Asks::Changing(classes) => classes.class_of(tool_name) != ToolClass::Reading,
         Asks::Paths { writing, paths } => {
             writing.iter().any(|t| t == tool_name) && {
                 let target = TARGET_MEMBERS
@@ -1053,6 +1076,28 @@ mod tests {
             value["tool_use_id"] = serde_json::Value::from(id);
         }
         serde_json::to_vec(&value).unwrap()
+    }
+
+    /// Spec 089 section 3.2: the gate's classes are the declaration's, and
+    /// a declaration with none is refused naming `tool_classes`.
+    #[test]
+    fn the_gates_classes_come_from_the_declaration_or_refuse() {
+        let mut declared = statecraft_adapter_claude_code::declared();
+        declared.tool_classes = Some(classes());
+        assert_eq!(
+            Asks::changing(&declared, "fixture").unwrap(),
+            Asks::Changing(classes())
+        );
+        let Asks::Paths { writing, .. } =
+            Asks::paths(&declared, "fixture", AskPaths::default()).unwrap()
+        else {
+            panic!("paths");
+        };
+        assert_eq!(writing, classes().writing);
+        declared.tool_classes = None;
+        let refusal = Asks::changing(&declared, "fixture").unwrap_err();
+        assert!(refusal.to_string().contains("tool_classes"), "{refusal}");
+        assert!(Asks::paths(&declared, "fixture", AskPaths::default()).is_err());
     }
 
     #[test]

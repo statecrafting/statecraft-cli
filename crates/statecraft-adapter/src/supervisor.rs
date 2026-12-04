@@ -1162,6 +1162,7 @@ mod tests {
             prompt: Vec::new(),
             capabilities: Requested::none(),
             deadline_seconds: 10,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: "bounded-event".into(),
                 number: 1,
@@ -1251,6 +1252,7 @@ mod tests {
             prompt: b"fixture prompt".to_vec(),
             capabilities: Requested::none(),
             deadline_seconds: 30,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: "drain-failure".into(),
                 number: 1,
@@ -1672,6 +1674,7 @@ mod tests {
             prompt: b"fixture prompt".to_vec(),
             capabilities: Requested::none(),
             deadline_seconds: 30,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: "watched".into(),
                 number: 1,
@@ -1840,6 +1843,7 @@ mod tests {
             prompt: b"fixture prompt".to_vec(),
             capabilities: Requested::none(),
             deadline_seconds: 30,
+            restricted_to_reading: false,
             attempt: AttemptIdentity {
                 run_id: "polled".into(),
                 number: 1,

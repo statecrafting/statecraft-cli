@@ -6,9 +6,10 @@
 //! whether it runs repository hooks in non-interactive mode, whether it can be
 //! routed through a reserved loopback endpoint, whether it takes a per-run
 //! configuration directory (spec 042), whether it reads a settings document
-//! from a supplied path, and which init field reports its version. Each of
-//! those is a field of [`AdapterCapabilities`], and a caller reads the field
-//! instead of asking which adapter it holds.
+//! from a supplied path, which init field reports its version, and which of
+//! its tools read, write and execute (spec 089). Each of those is a field of
+//! [`AdapterCapabilities`], and a caller reads the field instead of asking
+//! which adapter it holds.
 //!
 //! **Nothing defaults** (section 3.1). A declaration written in Rust is a
 //! struct literal, so the compiler refuses one with a field missing; a
@@ -47,7 +48,162 @@ pub struct AdapterCapabilities {
     pub settings_file_transport: bool,
     /// The init field it reports the provider version in, or none.
     pub version_field: Option<String>,
+    /// Its provider's tools by what a call of each can do, or none (spec 089
+    /// section 3.1).
+    pub tool_classes: Option<ToolClasses>,
 }
+
+/// What a call of one tool can do (spec 089 section 3.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ToolClass {
+    /// Changes nothing outside the session: no file, no process, no remote
+    /// state.
+    Reading,
+    /// Writes a file the call names by path, and does nothing else.
+    Writing,
+    /// Can run a program, start a process, reach a remote service or change
+    /// state by any means other than a named file.
+    Executing,
+}
+
+/// The reason a session restricted to the reading class fails when the tools
+/// it was given are not all reading tools (spec 089 section 3.3).
+pub const TOOL_SET_EXCEEDED: &str = "tool-set-exceeded";
+
+/// The most offending tool names a [`ToolSetExceeded`] carries.
+pub const OFFENDING_LIMIT: usize = 32;
+
+/// An adapter's tools in three classes, each name as the provider's init
+/// event reports it (spec 089 section 3.1). A tool named in no list is
+/// [`ToolClass::Executing`]: see [`ToolClasses::class_of`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToolClasses {
+    /// Tools a call of which changes nothing outside the session.
+    pub reading: Vec<String>,
+    /// Tools that write a file the call names, and do nothing else.
+    pub writing: Vec<String>,
+    /// Tools that can do anything else.
+    pub executing: Vec<String>,
+}
+
+impl ToolClasses {
+    /// The class of a tool, by its name. A name in no list is executing
+    /// (spec 089 section 3.2, invariant I-1): a tool a provider gained since
+    /// the measurement, or one a configured tool server offers, can neither
+    /// be admitted as reading in `ask` mode nor offered to a session
+    /// restricted to reading.
+    #[must_use]
+    pub fn class_of(&self, tool: &str) -> ToolClass {
+        let named = |list: &[String]| list.iter().any(|t| t == tool);
+        if named(&self.reading) {
+            ToolClass::Reading
+        } else if named(&self.writing) {
+            ToolClass::Writing
+        } else {
+            ToolClass::Executing
+        }
+    }
+
+    /// Check the tools a session restricted to the reading class was given,
+    /// as its init event reports them (spec 089 section 3.3).
+    ///
+    /// # Errors
+    ///
+    /// [`ToolSetExceeded`] when `given` is absent or names a tool that is not
+    /// in the reading class, with the offending names sorted, deduplicated
+    /// and at most [`OFFENDING_LIMIT`] of them.
+    pub fn check_restricted(&self, given: Option<&[String]>) -> Result<(), ToolSetExceeded> {
+        let Some(given) = given else {
+            return Err(ToolSetExceeded {
+                offending: Vec::new(),
+                omitted: 0,
+                absent: true,
+            });
+        };
+        let offending: std::collections::BTreeSet<&str> = given
+            .iter()
+            .map(String::as_str)
+            .filter(|t| self.class_of(t) != ToolClass::Reading)
+            .collect();
+        if offending.is_empty() {
+            return Ok(());
+        }
+        Err(ToolSetExceeded {
+            offending: offending
+                .iter()
+                .take(OFFENDING_LIMIT)
+                .map(|t| (*t).to_string())
+                .collect(),
+            omitted: offending.len().saturating_sub(OFFENDING_LIMIT),
+            absent: false,
+        })
+    }
+
+    /// What registration refuses in a set of classes: a name that is empty,
+    /// or one named twice, within a list or across two.
+    fn refusal(&self) -> Option<String> {
+        let mut seen: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
+        for (class, list) in [
+            ("reading", &self.reading),
+            ("writing", &self.writing),
+            ("executing", &self.executing),
+        ] {
+            for tool in list {
+                if tool.is_empty() {
+                    return Some(format!("`{class}` names an empty tool name"));
+                }
+                if let Some(first) = seen.insert(tool, class) {
+                    return Some(if first == class {
+                        format!("`{class}` names the tool `{tool}` twice")
+                    } else {
+                        format!("the tool `{tool}` is named in both `{first}` and `{class}`")
+                    });
+                }
+            }
+        }
+        None
+    }
+}
+
+/// A session restricted to the reading class was given more (spec 089
+/// section 3.3). The session is stopped and has no result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolSetExceeded {
+    /// The tools outside the reading class, sorted, at most
+    /// [`OFFENDING_LIMIT`].
+    pub offending: Vec<String>,
+    /// How many more offending names there were than [`OFFENDING_LIMIT`].
+    pub omitted: usize,
+    /// The init event carried no tool set, so nothing shows what the session
+    /// was given.
+    pub absent: bool,
+}
+
+impl std::fmt::Display for ToolSetExceeded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.absent {
+            return write!(
+                f,
+                "{TOOL_SET_EXCEEDED}: the init event of a session restricted to its reading \
+                 tools carries no tool set; stopped (spec 089 section 3.3)"
+            );
+        }
+        write!(
+            f,
+            "{TOOL_SET_EXCEEDED}: a session restricted to its reading tools was given {}",
+            self.offending.join(", ")
+        )?;
+        if self.omitted > 0 {
+            write!(f, " and {} more", self.omitted)?;
+        }
+        write!(f, "; stopped (spec 089 section 3.3)")
+    }
+}
+
+impl std::error::Error for ToolSetExceeded {}
 
 /// One field of [`AdapterCapabilities`], as a caller names what it needs.
 /// Serialized as a string enum value, so kebab-case (spec 006 section 5,
@@ -68,17 +224,20 @@ pub enum Field {
     SettingsFileTransport,
     /// [`AdapterCapabilities::version_field`], declared when it names a field.
     VersionField,
+    /// [`AdapterCapabilities::tool_classes`], declared when it is not none.
+    ToolClasses,
 }
 
 impl Field {
     /// Every field, in the order section 3.1 lists them.
-    pub const ALL: [Field; 6] = [
+    pub const ALL: [Field; 7] = [
         Field::StreamWitness,
         Field::PrintModeHooks,
         Field::WireSidecar,
         Field::PerRunConfigDir,
         Field::SettingsFileTransport,
         Field::VersionField,
+        Field::ToolClasses,
     ];
 
     /// The field as spec 047 writes it, and as a refusal names it.
@@ -90,6 +249,7 @@ impl Field {
             Field::PerRunConfigDir => "per_run_config_dir",
             Field::SettingsFileTransport => "settings_file_transport",
             Field::VersionField => "version_field",
+            Field::ToolClasses => "tool_classes",
         }
     }
 
@@ -102,6 +262,7 @@ impl Field {
             Field::PerRunConfigDir => "perRunConfigDir",
             Field::SettingsFileTransport => "settingsFileTransport",
             Field::VersionField => "versionField",
+            Field::ToolClasses => "toolClasses",
         }
     }
 }
@@ -116,7 +277,21 @@ impl AdapterCapabilities {
             Field::PerRunConfigDir => self.per_run_config_dir,
             Field::SettingsFileTransport => self.settings_file_transport,
             Field::VersionField => self.version_field.is_some(),
+            Field::ToolClasses => self.tool_classes.is_some(),
         }
+    }
+
+    /// The tool classes, for a caller that needs them (spec 089 section 3.2).
+    ///
+    /// # Errors
+    ///
+    /// The [`REASON`] refusal naming `tool_classes`, before spawn, when the
+    /// adapter declares none.
+    pub fn require_tool_classes(&self, adapter: &str) -> Result<&ToolClasses, Undeclared> {
+        self.tool_classes.as_ref().ok_or_else(|| Undeclared {
+            adapter: adapter.to_string(),
+            fields: vec![Field::ToolClasses],
+        })
     }
 }
 
@@ -132,6 +307,15 @@ pub enum Unregistered {
         /// The field, as spec 047 writes it.
         field: &'static str,
     },
+    /// A field is set to a value registration refuses (spec 089 section
+    /// 3.1).
+    #[error("the capability declaration's `{field}` is refused: {detail}")]
+    Refused {
+        /// The field, as its spec writes it.
+        field: &'static str,
+        /// What was refused.
+        detail: String,
+    },
     /// The declaration is not an object of the declared fields.
     #[error("the capability declaration is not readable: {detail}")]
     Unreadable {
@@ -142,15 +326,19 @@ pub enum Unregistered {
 
 /// Register a declaration supplied as data.
 ///
-/// Every field must be present, `versionField` included: an explicit `null`
-/// declares that no init field reports the version, and an absent key is
-/// refused rather than read as that. A key that is not a field is refused,
-/// because a misspelt field is an unset one.
+/// Every field must be present, `versionField` and `toolClasses` included:
+/// an explicit `null` declares none, and an absent key is refused rather than
+/// read as that. A key that is not a field is refused, because a misspelt
+/// field is an unset one. `toolClasses`, when not `null`, is an object of
+/// exactly `reading`, `writing` and `executing`, each a list of tool names;
+/// an empty name and a name in two classes, or twice in one, are refused
+/// (spec 089 section 3.1).
 ///
 /// # Errors
 ///
 /// [`Unregistered::Unset`] naming the first field left unset, in the order
-/// section 3.1 lists them, or [`Unregistered::Unreadable`].
+/// section 3.1 lists them, [`Unregistered::Refused`] naming what was refused
+/// in a field, or [`Unregistered::Unreadable`].
 pub fn register(declared: &serde_json::Value) -> Result<AdapterCapabilities, Unregistered> {
     let Some(object) = declared.as_object() else {
         return Err(Unregistered::Unreadable {
@@ -165,9 +353,34 @@ pub fn register(declared: &serde_json::Value) -> Result<AdapterCapabilities, Unr
             field: field.name(),
         });
     }
-    serde_json::from_value(declared.clone()).map_err(|e| Unregistered::Unreadable {
-        detail: e.to_string(),
-    })
+    let refused = |detail: String| Unregistered::Refused {
+        field: Field::ToolClasses.name(),
+        detail,
+    };
+    if let Some(classes) = object
+        .get(Field::ToolClasses.key())
+        .and_then(serde_json::Value::as_object)
+    {
+        const MEMBERS: [&str; 3] = ["reading", "writing", "executing"];
+        if let Some(missing) = MEMBERS.iter().find(|m| !classes.contains_key(**m)) {
+            return Err(refused(format!("the member `{missing}` is missing")));
+        }
+        if let Some(unknown) = classes.keys().find(|k| !MEMBERS.contains(&k.as_str())) {
+            return Err(refused(format!("the member `{unknown}` is not a class")));
+        }
+    }
+    let registered: AdapterCapabilities =
+        serde_json::from_value(declared.clone()).map_err(|e| Unregistered::Unreadable {
+            detail: e.to_string(),
+        })?;
+    if let Some(detail) = registered
+        .tool_classes
+        .as_ref()
+        .and_then(ToolClasses::refusal)
+    {
+        return Err(refused(detail));
+    }
+    Ok(registered)
 }
 
 /// What a run needs of a declaration.
@@ -332,6 +545,7 @@ mod tests {
             "perRunConfigDir": true,
             "settingsFileTransport": true,
             "versionField": "version",
+            "toolClasses": {"reading": ["r"], "writing": ["w"], "executing": ["x"]},
         })
     }
 
@@ -343,8 +557,8 @@ mod tests {
         names.dedup();
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(names.len(), 6);
-        assert_eq!(keys.len(), 6);
+        assert_eq!(names.len(), 7);
+        assert_eq!(keys.len(), 7);
     }
 
     #[test]
@@ -373,6 +587,16 @@ mod tests {
         value["versionField"] = serde_json::Value::Null;
         let declared = register(&value).expect("registers");
         assert!(!declared.declares(Field::VersionField));
+    }
+
+    #[test]
+    fn tool_classes_name_an_unnamed_tool_executing() {
+        let declared = register(&all_true()).unwrap();
+        let classes = declared.tool_classes.as_ref().unwrap();
+        assert_eq!(classes.class_of("r"), ToolClass::Reading);
+        assert_eq!(classes.class_of("w"), ToolClass::Writing);
+        assert_eq!(classes.class_of("x"), ToolClass::Executing);
+        assert_eq!(classes.class_of("unnamed"), ToolClass::Executing);
     }
 
     #[test]

@@ -41,6 +41,7 @@ fn request(workspace: &Path, deadline: u64) -> Request {
         prompt: b"the prompt, on standard input".to_vec(),
         capabilities: Requested::none(),
         deadline_seconds: deadline,
+        restricted_to_reading: false,
         attempt: AttemptIdentity {
             run_id: "codex-replay".into(),
             number: 1,

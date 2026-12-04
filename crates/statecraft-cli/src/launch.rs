@@ -57,26 +57,61 @@ pub fn work_order_refused(refusal: &statecraft_run::work_order::Refusal) -> Resp
     .with_kind(crate::render::ErrorKind::Refused)
 }
 
-/// Spec 080 section 3.2: `ask` needs the adapter to declare which of its
-/// tools write or execute, and no ratified adapter declares that list, so
-/// the mode is refused at dispatch with spec 047's reason. Nothing was
-/// appended or launched.
-pub fn ask_mode_undeclared(adapter: &str) -> Response {
-    let detail = format!(
-        "the adapter `{adapter}` does not declare which of its tools write or execute, so the \
-         mode `ask` cannot say which calls are questions"
-    );
-    Answer::new(
-        serde_json::json!({
-            "outcome": "refused",
-            "reason": statecraft_adapter::capabilities::REASON,
-            "member": "mode",
-            "detail": detail,
-        }),
-        Exit::Refused,
-        format!("statecraft: work order refused: {detail}"),
+/// Spec 080 section 3.2 and spec 089 section 3.2: `ask` reads the adapter's
+/// tool classes, and the mode stays refused at dispatch until spec 080's
+/// question desk is wired into the launch. The refusal says which of three
+/// things holds it back, in the order they are checked: the adapter declares
+/// no classes (`capability-undeclared` naming `tool_classes`), the question
+/// expiry exceeds what the provider version was measured holding (spec 080
+/// section 3.6, [`statecraft_home::question::refuses_expiry`]), or, should
+/// that rule admit, the desk itself. Nothing was appended or launched.
+pub fn ask_mode_refused(
+    order: &statecraft_run::work_order::WorkOrder,
+    declared: &statecraft_adapter::capabilities::AdapterCapabilities,
+) -> Response {
+    ask_mode_refusal(
+        &order.adapter,
+        declared,
+        statecraft_home::question::refuses_expiry(order.question_expiry_seconds, None),
     )
-    .with_kind(crate::render::ErrorKind::Refused)
+}
+
+/// [`ask_mode_refused`] with the expiry rule's answer given.
+fn ask_mode_refusal(
+    adapter: &str,
+    declared: &statecraft_adapter::capabilities::AdapterCapabilities,
+    expiry_refused: Option<String>,
+) -> Response {
+    if let Err(undeclared) = declared.require_tool_classes(adapter) {
+        let detail = format!(
+            "the adapter `{adapter}` does not declare `tool_classes`, so the mode `ask` cannot \
+             say which calls are questions ({undeclared})"
+        );
+        return Answer::new(
+            serde_json::json!({
+                "outcome": "refused",
+                "reason": statecraft_adapter::capabilities::REASON,
+                "member": "mode",
+                "detail": detail,
+            }),
+            Exit::Refused,
+            format!("statecraft: work order refused: {detail}"),
+        )
+        .with_kind(crate::render::ErrorKind::Refused);
+    }
+    let refusal = match expiry_refused {
+        Some(detail) => statecraft_run::work_order::Refusal {
+            member: "questionExpirySeconds",
+            detail,
+        },
+        None => statecraft_run::work_order::Refusal {
+            member: "mode",
+            detail: "the mode `ask` is not reachable yet: its question desk is not wired into \
+                     the launch (spec 080's remaining change)"
+                .to_string(),
+        },
+    };
+    work_order_refused(&refusal)
 }
 
 /// The confinement could not be established: nothing was launched.
@@ -206,7 +241,7 @@ pub fn launch_attempt(
     if let Some(order) = &work_order
         && order.mode == statecraft_run::work_order::Mode::Ask
     {
-        return ask_mode_undeclared(&order.adapter);
+        return ask_mode_refused(order, &adapters::capabilities());
     }
     // Section 3.7: the budget replaces the plan's fixed deadline.
     let deadline_seconds = work_order
@@ -947,6 +982,7 @@ pub fn launch_attempt(
         prompt: plan.prompt.clone(),
         capabilities: requested.clone(),
         deadline_seconds,
+        restricted_to_reading: false,
         attempt: statecraft_adapter::protocol::AttemptIdentity {
             run_id: run_id.clone(),
             number: session.attempt,
@@ -1769,5 +1805,51 @@ impl
             statecraft_adapter::supervisor::Control::Continue => self.poller.poll(),
             stop => stop,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use statecraft_adapter::capabilities::AdapterCapabilities;
+
+    fn payload(response: &Response) -> serde_json::Value {
+        response.value.clone()
+    }
+
+    fn declared(tool_classes: bool) -> AdapterCapabilities {
+        let mut declared = crate::adapters::capabilities();
+        if !tool_classes {
+            declared.tool_classes = None;
+        }
+        declared
+    }
+
+    /// Spec 089 R-2: an adapter with no classes is refused
+    /// `capability-undeclared` naming `tool_classes`.
+    #[test]
+    fn ask_mode_tool_classes_undeclared_is_refused_capability_undeclared() {
+        let v = payload(&ask_mode_refusal("fixture", &declared(false), None));
+        assert_eq!(v["reason"], "capability-undeclared", "{v}");
+        assert_eq!(v["member"], "mode");
+        assert!(
+            v["detail"].as_str().unwrap().contains("`tool_classes`"),
+            "{v}"
+        );
+    }
+
+    /// Spec 089 section 4: an adapter that declares classes is refused by
+    /// spec 080's own expiry rule, and should it admit, by the unwired desk.
+    #[test]
+    fn ask_mode_tool_classes_declared_is_refused_by_expiry_then_the_desk() {
+        let expiry = statecraft_home::question::refuses_expiry(1800, None);
+        assert!(expiry.is_some(), "no hook hold is measured");
+        let v = payload(&ask_mode_refusal("fixture", &declared(true), expiry));
+        assert_eq!(v["reason"], "work-order-refused", "{v}");
+        assert_eq!(v["member"], "questionExpirySeconds");
+        let v = payload(&ask_mode_refusal("fixture", &declared(true), None));
+        assert_eq!(v["reason"], "work-order-refused", "{v}");
+        assert_eq!(v["member"], "mode");
+        assert!(v["detail"].as_str().unwrap().contains("not wired"), "{v}");
     }
 }
