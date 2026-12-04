@@ -845,6 +845,17 @@ the paths that end merged and recorded, `stops` one case for each stop word
 and reason. `loop run`, which supplies the world that calls the real verbs,
 is a later change.
 
+**2026-12-03: implementation, the loop records in the chain.** The run crate
+appends and folds the two subjects of section 3.9, `loop-step` and `loop`,
+in the shapes the loop crate defines. Both are evidence records, which no
+earlier fold reads, so a run's version and its last record are unchanged by
+them. A step left open by an invocation that ended is closed once, as
+abandoned, with no exit code. A decision is counted as a person's act unless
+its record names the policy as the decider (`by.kind` of spec 082's
+`review-decision` record), so a shape this build does not read is reported
+as a person's and never passed over; a record about the run that lies inside
+no step's bracket is reported as made outside the loop.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the
