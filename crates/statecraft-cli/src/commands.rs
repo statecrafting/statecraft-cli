@@ -119,6 +119,8 @@ pub enum Verb {
     ProviderCompare,
     /// `provider capture <out-dir>`, which spends provider usage
     ProviderCapture,
+    /// `provider qualify <captures-dir> --corpus <corpus-dir>`
+    ProviderQualify,
     /// `hosted login <path> [--cell <origin>]`
     HostedLogin,
     /// `hosted logout <path> [--cell <origin>]`
@@ -276,6 +278,7 @@ impl Verb {
             Verb::ProviderTokenShow => "provider token show",
             Verb::ProviderCompare => "provider compare",
             Verb::ProviderCapture => "provider capture",
+            Verb::ProviderQualify => "provider qualify",
             Verb::HostedLogin => "hosted login",
             Verb::HostedLogout => "hosted logout",
             Verb::HostedSubmit => "hosted submit",
@@ -385,6 +388,9 @@ impl Verb {
             // capture, in the adapter's crate, reached through 052's edge on
             // this crate.
             Verb::ProviderCompare | Verb::ProviderCapture => "052-provider-golden-captures",
+            // Spec 091: the qualification record's one writer, binding the
+            // adapter's append to a verb.
+            Verb::ProviderQualify => "091-provider-qualify",
             // Spec 038: the hosted client, amending 006; HTTP and custody in
             // its own crate, the bundle reader in the envelope crate.
             Verb::HostedLogin | Verb::HostedLogout | Verb::HostedSubmit | Verb::HostedDecision => {
@@ -488,6 +494,7 @@ impl Verb {
             Verb::ProviderTokenShow,
             Verb::ProviderCompare,
             Verb::ProviderCapture,
+            Verb::ProviderQualify,
             Verb::HostedLogin,
             Verb::HostedLogout,
             Verb::HostedSubmit,
@@ -654,6 +661,7 @@ impl Verb {
             ("proposal", Some("admit")) => Some((Verb::ProposalAdmit, 2)),
             ("provider", Some("compare")) => Some((Verb::ProviderCompare, 2)),
             ("provider", Some("capture")) => Some((Verb::ProviderCapture, 2)),
+            ("provider", Some("qualify")) => Some((Verb::ProviderQualify, 2)),
             // The one three-word group: `provider token <act>` (spec 042).
             ("provider", Some("token")) => match args.get(2).map(String::as_str) {
                 Some("set") => Some((Verb::ProviderTokenSet, 3)),

@@ -280,6 +280,7 @@ two files that happened to be written there.
 | `approvals/` | Local approval records, one file per project. | this spec |
 | `projects.json` | The register of targets. | `002`, unchanged |
 | `qualifications.json` | Provider qualification records. | `004` (which absorbed `008`), unchanged |
+| `qualifications.lock` | The lock beside `qualifications.json`, taken without waiting by `provider qualify` (spec 091). | `004`, with the file |
 
 Three rules the shape has to keep:
 

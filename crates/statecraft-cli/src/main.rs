@@ -126,6 +126,14 @@ fn run(args: &[String]) -> i32 {
             Err(message) => usage(format, message),
         };
     }
+    // Spec 091: the qualification record's writer. It reads and writes only
+    // the product home's qualification file, never the registry.
+    if invocation.verb == Verb::ProviderQualify {
+        return match statecraft_cli::golden::qualify_verb(&invocation.rest, &product_home()) {
+            Ok(answer) => emit(&answer, format),
+            Err(message) => usage(format, message),
+        };
+    }
     let home = product_home();
     let mut registry = match Registry::read(&home) {
         Ok(r) => r,
@@ -630,7 +638,7 @@ fn run(args: &[String]) -> i32 {
         Verb::TrustRootGenerate | Verb::TrustIssuerSign | Verb::TrustIssuerVerify => {
             trust_verb(invocation.verb, &invocation.rest, format)
         }
-        Verb::ProviderCompare | Verb::ProviderCapture => {
+        Verb::ProviderCompare | Verb::ProviderCapture | Verb::ProviderQualify => {
             unreachable!("dispatched before product home reads")
         }
         // Dispatched above, before the product home is read (spec 049
