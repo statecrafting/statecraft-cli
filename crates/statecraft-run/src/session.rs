@@ -180,6 +180,239 @@ pub enum SessionError {
     /// decided before any intent is appended.
     #[error(transparent)]
     Halted(#[from] crate::halt::Refusal),
+    /// Spec 093 section 3.5: a run with a candidate in force is never
+    /// re-based, so an attempt whose base is not the run's prepared base is
+    /// refused before any record is appended and any process exists.
+    #[error(
+        "base-differs: run {run_id} has a candidate in force, its workspace was prepared \
+         from {prepared}, and this attempt's base is {base}; the workspace is not re-based, \
+         so this is refused and nothing was prepared"
+    )]
+    BaseDiffers {
+        /// The run.
+        run_id: String,
+        /// The run's prepared base.
+        prepared: String,
+        /// The attempt's base.
+        base: String,
+    },
+}
+
+/// The subject a workspace preparation's intent and outcome carry (spec 093
+/// section 3.3).
+pub const PREPARATION_SUBJECT: &str = "workspace-preparation";
+
+/// A run's prepared base (spec 093 section 3.4): the new base of its latest
+/// preparation record whose outcome says `prepared`, and otherwise its first
+/// attempt's base. `None` for a run with neither.
+pub fn prepared_base(chain: &Chain, run_id: &str) -> Option<String> {
+    prepared(chain, run_id).map(|(base, _)| base)
+}
+
+/// [`prepared_base`], with the attempt that preparation was made for.
+fn prepared(chain: &Chain, run_id: &str) -> Option<(String, u32)> {
+    let mut first = None;
+    let mut latest = None;
+    for entry in chain.entries() {
+        if entry.run_id != run_id {
+            continue;
+        }
+        let base = || {
+            entry
+                .detail
+                .get("baseCommit")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        };
+        match entry.kind {
+            Kind::Intent if entry.subject == INTENT_SUBJECT && first.is_none() => {
+                first = base().map(|b| (b, entry.attempt));
+            }
+            Kind::Outcome
+                if entry.subject == PREPARATION_SUBJECT
+                    && entry.detail.get("prepared") == Some(&serde_json::Value::Bool(true)) =>
+            {
+                let planned = entry
+                    .detail
+                    .get("plannedAttempt")
+                    .and_then(|v| v.as_u64())
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(0);
+                if let Some(b) = base() {
+                    latest = Some((b, planned));
+                }
+            }
+            _ => {}
+        }
+    }
+    latest.or(first)
+}
+
+/// Whether a run has a candidate in force (spec 093 section 3.1): an attempt
+/// that completed with a committed candidate or with no candidate member,
+/// or one reconciled `confirmed`.
+pub fn candidate_in_force(run: &Run) -> bool {
+    run.attempts.iter().any(|a| {
+        let completed = a.outcome == Some(Outcome::Completed)
+            && a.candidate
+                .as_ref()
+                .is_none_or(|c| c.state == crate::candidate::State::Committed);
+        let confirmed = a
+            .reconciliation
+            .as_ref()
+            .is_some_and(|r| r.verdict == crate::recovery::Verdict::Confirmed);
+        completed || confirmed
+    })
+}
+
+/// What a preparation of spec 093 section 3.2 does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    /// The workspace was absent: prepared afresh.
+    Prepared,
+    /// The workspace held another commit's tree: removed and prepared.
+    Reprepared,
+    /// The workspace already sits on the base: only recorded.
+    Recorded,
+}
+
+impl Action {
+    fn word(self) -> &'static str {
+        match self {
+            Action::Prepared => "prepared",
+            Action::Reprepared => "re-prepared",
+            Action::Recorded => "recorded",
+        }
+    }
+}
+
+/// A preparation decided by [`follow_base`].
+struct Follow {
+    action: Action,
+    previous_base: Option<String>,
+    previous_head: Option<String>,
+    discarded: Vec<u32>,
+}
+
+/// Spec 093 sections 3.2 and 3.5: what the workspace must do before an
+/// attempt on `base_commit` begins, or the refusal of a run whose candidate
+/// keeps it on another base. `None` is today's behaviour.
+fn follow_base(
+    chain: &Chain,
+    target: &Path,
+    run_id: &str,
+    base_commit: &str,
+    rework: bool,
+) -> Result<Option<Follow>, SessionError> {
+    if rework {
+        return Ok(None);
+    }
+    let Some(run) = runs(chain).into_iter().find(|r| r.id == run_id) else {
+        return Ok(None);
+    };
+    let prepared = prepared(chain, run_id);
+    let previous_base = prepared.as_ref().map(|(b, _)| b.clone());
+    if candidate_in_force(&run) {
+        return match previous_base {
+            Some(p) if p != base_commit => Err(SessionError::BaseDiffers {
+                run_id: run_id.to_string(),
+                prepared: p,
+                base: base_commit.to_string(),
+            }),
+            _ => Ok(None),
+        };
+    }
+    let path = workspace::workspace_path(target, run_id);
+    let head = workspace::branch_head(target, run_id);
+    let action = if !path.exists() {
+        if run.attempts.is_empty() {
+            return Ok(None);
+        }
+        Action::Prepared
+    } else if head.as_deref() != Some(base_commit) {
+        Action::Reprepared
+    } else if previous_base.as_deref().is_some_and(|p| p != base_commit) {
+        Action::Recorded
+    } else {
+        return Ok(None);
+    };
+    // The attempts whose tree is removed: every one since the workspace's
+    // current preparation, or every one when no record names it.
+    let since = prepared.map_or(0, |(_, planned)| planned);
+    let discarded = if action == Action::Reprepared {
+        run.attempts
+            .iter()
+            .map(|a| a.number)
+            .filter(|n| *n >= since)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Some(Follow {
+        action,
+        previous_base,
+        previous_head: head,
+        discarded,
+    }))
+}
+
+/// Spec 093 section 3.3: the intent, durable before the workspace is
+/// touched, the preparation, and its outcome. A failure appends no attempt.
+fn record_preparation(
+    chain: &mut Chain,
+    target: &Path,
+    run_id: &str,
+    number: u32,
+    base_commit: &str,
+    timestamp: &str,
+    follow: &Follow,
+) -> Result<(), SessionError> {
+    let path = workspace::workspace_path(target, run_id)
+        .display()
+        .to_string();
+    let key = format!(
+        "{run_id}/{number}/{PREPARATION_SUBJECT}/{}",
+        chain.entries().len()
+    );
+    let mut detail = serde_json::json!({
+        "plannedAttempt": number,
+        "action": follow.action.word(),
+        "baseCommit": base_commit,
+        "previousBase": follow.previous_base,
+        "previousHead": follow.previous_head,
+        "discarded": follow.discarded,
+        "workspace": path,
+    });
+    let entry = |kind, detail: serde_json::Value| Entry {
+        kind,
+        run_id: run_id.to_string(),
+        attempt: 0,
+        subject: PREPARATION_SUBJECT.to_string(),
+        effect_id: Identity::Absent,
+        idempotency_key: (kind == Kind::Intent).then(|| path.clone()),
+        detail,
+    };
+    chain.append(
+        &format!("{key}/intent"),
+        timestamp,
+        &entry(Kind::Intent, detail.clone()),
+    )?;
+    let result = match follow.action {
+        Action::Recorded => Ok(()),
+        Action::Prepared | Action::Reprepared => {
+            workspace::reprepare(target, run_id, base_commit).map(|_| ())
+        }
+    };
+    detail["prepared"] = serde_json::Value::Bool(result.is_ok());
+    if let Err(e) = &result {
+        detail["error"] = serde_json::Value::String(e.to_string());
+    }
+    chain.append(
+        &format!("{key}/outcome"),
+        timestamp,
+        &entry(Kind::Outcome, detail),
+    )?;
+    result.map_err(SessionError::Workspace)
 }
 
 /// A run that has begun: its workspace exists and its intent is durable.
@@ -392,6 +625,20 @@ pub fn begin_checked(
     }
 
     let follows = crate::reconcile::since_last_intent(chain);
+    // Spec 093: the workspace follows the base while the run has no
+    // candidate in force, and a run that has one is refused here, before
+    // any record and any process, when its base is not the prepared one.
+    if let Some(follow) = follow_base(chain, target, run_id, &base_commit, rework.is_some())? {
+        record_preparation(
+            chain,
+            target,
+            run_id,
+            number,
+            &base_commit,
+            &timestamp,
+            &follow,
+        )?;
+    }
     let prepared = if let Some(check) = check.as_mut() {
         let subject = "boundary-preparation";
         let key = format!("{run_id}/{number}/{subject}/{}", chain.entries().len());

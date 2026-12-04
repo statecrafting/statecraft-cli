@@ -383,10 +383,9 @@ pub fn conclude(
     // Spec 084 section 3.1: a `run` attempt that completes has its candidate
     // built here, after the import and the reference cleanup above and before
     // the outcome is appended. The trial is not a unit of work and has none.
-    let prepared_base = statecraft_run::session::runs(chain)
-        .into_iter()
-        .find(|run| run.id == session.run_id)
-        .and_then(|run| run.attempts.first().map(|a| a.base_commit.clone()))
+    // Spec 093 section 3.4: the base of the workspace's latest recorded
+    // preparation, which is the first attempt's until one is re-prepared.
+    let prepared_base = statecraft_run::session::prepared_base(chain, &session.run_id)
         .unwrap_or_else(|| session.base_commit.clone());
     // The adapter's posture carries this member as text or as null
     // (`surviving_processes: Option<String>`), never as a list. Null is the
