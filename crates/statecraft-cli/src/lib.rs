@@ -70,6 +70,7 @@ pub mod golden;
 pub mod hosted;
 pub mod judge;
 pub mod launch;
+pub mod loops;
 pub mod manage;
 pub mod observe;
 pub mod provider;

@@ -179,6 +179,8 @@ pub enum Verb {
     ReviewLand,
     /// `review hold <path> <run-id> <operator> <reason...> [--finding <id>]...`
     ReviewHold,
+    /// `loop show <path>`
+    LoopShow,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -282,6 +284,7 @@ impl Verb {
             Verb::ReviewDecide => "review decide",
             Verb::ReviewLand => "review land",
             Verb::ReviewHold => "review hold",
+            Verb::LoopShow => "loop show",
             Verb::Help => "--help",
         }
     }
@@ -397,6 +400,9 @@ impl Verb {
             Verb::ReviewShow | Verb::ReviewDecide | Verb::ReviewLand | Verb::ReviewHold => {
                 "082-judges-and-decision"
             }
+            // Spec 083: the fold of the loop records, which are the run
+            // crate's.
+            Verb::LoopShow => "083-loop-driver",
             Verb::Help => "006-command-surface",
         }
     }
@@ -488,11 +494,12 @@ impl Verb {
             Verb::ReviewDecide,
             Verb::ReviewLand,
             Verb::ReviewHold,
+            Verb::LoopShow,
         ]
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 26] = [
+    pub const GROUPS: [&'static str; 27] = [
         "project",
         "env",
         "work",
@@ -519,6 +526,7 @@ impl Verb {
         "resume",
         "admission",
         "input",
+        "loop",
     ];
 
     /// Parse a verb from the leading arguments, returning how many it consumed.
@@ -537,6 +545,7 @@ impl Verb {
             ("review", Some("decide")) => Some((Verb::ReviewDecide, 2)),
             ("review", Some("land")) => Some((Verb::ReviewLand, 2)),
             ("review", Some("hold")) => Some((Verb::ReviewHold, 2)),
+            ("loop", Some("show")) => Some((Verb::LoopShow, 2)),
             ("admission", Some("dry-run")) => Some((Verb::AdmissionDryRun, 2)),
             ("input", Some("note")) => Some((Verb::InputNote, 2)),
             ("input", Some("command")) => Some((Verb::InputCommand, 2)),
