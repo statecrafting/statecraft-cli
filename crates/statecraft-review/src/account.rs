@@ -31,6 +31,28 @@ pub enum Next {
     Closed,
 }
 
+/// Why a person is needed: present exactly when the word is
+/// [`Next::Operator`] (spec 083 section 3.14, amending section 3.11). Of that
+/// closed set, the words for states this account places at `operator`;
+/// `attempt-not-completed` and `attempt-unresolved` are the loop driver's
+/// further states and are not produced here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reason {
+    /// Every slot returned and `decision.mode` is `operator`.
+    ModeOperator,
+    /// Held, and the decision carries no finding.
+    HoldNotReworkable,
+    /// Held with findings, at the attempt bound.
+    ReworkBound,
+    /// The acceptance in force records that the candidate touches the
+    /// authority set.
+    AuthorityChange,
+    /// The acceptance in force reads anything but `accepted`, for any other
+    /// cause.
+    NotAccepted,
+}
+
 /// The acceptance in force, as far as the next step depends on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Acceptance {
@@ -94,36 +116,45 @@ pub struct Situation {
     /// remote can know this; the record alone never does, so a caller that
     /// folds the record and nothing else passes `false`.
     pub ended_unrecorded: bool,
+    /// The acceptance in force records an authority change.
+    pub authority_change: bool,
 }
 
 /// The one word.
 #[must_use]
 pub fn next(s: &Situation) -> Next {
+    answer(s).0
+}
+
+/// The word with its reason, which is present exactly when the word is
+/// [`Next::Operator`].
+#[must_use]
+pub fn answer(s: &Situation) -> (Next, Option<Reason>) {
+    let operator = |reason| (Next::Operator, Some(reason));
     match s.delivery {
-        Delivery::Merged => return Next::Done,
-        Delivery::Closed => return Next::Closed,
-        Delivery::Opened if s.ended_unrecorded => return Next::Record,
-        Delivery::Opened => return Next::Land,
-        Delivery::Begun => return Next::Deliver,
+        Delivery::Merged => return (Next::Done, None),
+        Delivery::Closed => return (Next::Closed, None),
+        Delivery::Opened if s.ended_unrecorded => return (Next::Record, None),
+        Delivery::Opened => return (Next::Land, None),
+        Delivery::Begun => return (Next::Deliver, None),
         Delivery::None => {}
     }
     match s.decided {
-        Decided::Land if s.acceptance == Acceptance::Accepted => return Next::Deliver,
-        Decided::Hold { carries } => {
-            return if carries && s.attempts < s.max_attempts {
-                Next::Rework
-            } else {
-                Next::Operator
-            };
+        Decided::Land if s.acceptance == Acceptance::Accepted => return (Next::Deliver, None),
+        Decided::Hold { carries: false } => return operator(Reason::HoldNotReworkable),
+        Decided::Hold { carries: true } if s.attempts >= s.max_attempts => {
+            return operator(Reason::ReworkBound);
         }
+        Decided::Hold { carries: true } => return (Next::Rework, None),
         _ => {}
     }
     match s.acceptance {
-        Acceptance::Absent => Next::Accept,
-        Acceptance::NotAccepted => Next::Operator,
-        Acceptance::Accepted if s.slot_owed => Next::Judge,
-        Acceptance::Accepted if s.policy_decides => Next::Decide,
-        Acceptance::Accepted => Next::Operator,
+        Acceptance::Absent => (Next::Accept, None),
+        Acceptance::NotAccepted if s.authority_change => operator(Reason::AuthorityChange),
+        Acceptance::NotAccepted => operator(Reason::NotAccepted),
+        Acceptance::Accepted if s.slot_owed => (Next::Judge, None),
+        Acceptance::Accepted if s.policy_decides => (Next::Decide, None),
+        Acceptance::Accepted => operator(Reason::ModeOperator),
     }
 }
 
@@ -141,6 +172,7 @@ mod tests {
             max_attempts: 3,
             delivery: Delivery::None,
             ended_unrecorded: false,
+            authority_change: false,
         }
     }
 
@@ -199,5 +231,53 @@ mod tests {
         }
         assert_eq!(with(|s| s.delivery = Delivery::Merged), Next::Done);
         assert_eq!(with(|s| s.delivery = Delivery::Closed), Next::Closed);
+    }
+
+    #[test]
+    fn a_reason_is_given_exactly_when_a_person_is_needed() {
+        let reason = |f: fn(&mut Situation)| {
+            let mut s = base();
+            f(&mut s);
+            let (word, reason) = answer(&s);
+            assert_eq!(word == Next::Operator, reason.is_some(), "{word:?}");
+            reason
+        };
+        assert_eq!(
+            reason(|s| s.policy_decides = false),
+            Some(Reason::ModeOperator)
+        );
+        assert_eq!(
+            reason(|s| s.decided = Decided::Hold { carries: false }),
+            Some(Reason::HoldNotReworkable)
+        );
+        assert_eq!(
+            reason(|s| {
+                s.decided = Decided::Hold { carries: true };
+                s.attempts = 3;
+            }),
+            Some(Reason::ReworkBound)
+        );
+        assert_eq!(
+            reason(|s| s.acceptance = Acceptance::NotAccepted),
+            Some(Reason::NotAccepted)
+        );
+        assert_eq!(
+            reason(|s| {
+                s.acceptance = Acceptance::NotAccepted;
+                s.authority_change = true;
+            }),
+            Some(Reason::AuthorityChange)
+        );
+        for f in [
+            (|s: &mut Situation| s.acceptance = Acceptance::Absent) as fn(&mut Situation),
+            |s| s.slot_owed = true,
+            |_| {},
+            |s| s.decided = Decided::Land,
+            |s| s.decided = Decided::Hold { carries: true },
+            |s| s.delivery = Delivery::Opened,
+            |s| s.delivery = Delivery::Merged,
+        ] {
+            assert_eq!(reason(f), None);
+        }
     }
 }

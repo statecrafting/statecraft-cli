@@ -2,6 +2,12 @@
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/provider_token.rs"]
+mod provider_token;
+
+#[path = "support/review_fixture.rs"]
+mod review_fixture;
+
 use serde_json::{Value, json};
 use std::process::Command;
 const GH: &str = r#"#!/bin/sh
@@ -1793,4 +1799,361 @@ fn status_unset_review_exclude_follows_the_declared_derived_directory() {
     std::fs::create_dir(f.path().join("spec-spine.toml")).unwrap();
     let a = f.run("status", &["--repo", "o/r"], 4, "failed");
     assert!(a["reason"].as_str().unwrap().contains("spec-spine.toml"));
+}
+
+// Spec 082 sections 3.9 and 3.10: `land open` and `land record` over a run
+// the review fixture built and accepted. `origin` is a local bare repository
+// that the operator's `git` reaches; a wrapper answers `remote get-url
+// origin` with a GitHub URL, so the repository is `o/r`, and `gh` is a stub
+// that records each call. Nothing reaches the network.
+const DELIVERY_GH: &str = r#"#!/bin/sh
+here="$(dirname "$0")"
+printf 'gh %s\n' "$*" >> "$here/calls"
+[ "$1" = api ] && [ "$2" = -X ] || exit 96
+case "$3 $4" in
+  'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x/'*)
+    if [ -f "$here/open-prs.json" ]; then cat "$here/open-prs.json"; else echo '[]'; fi ;;
+  'POST repos/o/r/pulls')
+    if [ -f "$here/create-failure" ]; then echo 'gh: HTTP 502' >&2; exit 1; fi
+    for a in "$@"; do
+      case "$a" in body=*) printf '%s' "${a#body=}" > "$here/body" ;; title=*) printf '%s' "${a#title=}" > "$here/title" ;; base=*) printf '%s' "${a#base=}" > "$here/base" ;; esac
+    done
+    echo '[{"number":7,"html_url":"https://github.com/o/r/pull/7"}]' > "$here/open-prs.json"
+    echo '{"number":7,"html_url":"https://github.com/o/r/pull/7"}' ;;
+  'GET repos/o/r/pulls/7') cat "$here/pr-7.json" ;;
+  *) exit 95 ;;
+esac
+"#;
+
+/// A run of the review fixture whose base is on `origin`'s `main`, accepted
+/// and decided `land` by an operator over two findings.
+fn landed() -> review_fixture::Fixture {
+    use review_fixture::*;
+    let f = Fixture::with_project(Some(json!({"landing": {"default_branch": "main"}})));
+    let origin = f.bin.path().join("origin.git");
+    git(f.bin.path(), &["init", "--quiet", "--bare", "origin.git"]);
+    git(
+        f.target.path(),
+        &["remote", "add", "origin", origin.to_str().unwrap()],
+    );
+    git(
+        f.target.path(),
+        &["push", "--quiet", "origin", "HEAD:refs/heads/main"],
+    );
+    f.run();
+    assert_eq!(f.accept("true").0, 0);
+    f.verdict("spec-conformance", two_findings());
+    assert_eq!(
+        f.verb(&["review", "land"], &["bart", "both", "are", "wrong"])
+            .0,
+        0
+    );
+    // The operator's own `git` and `gh` from here on.
+    let real = Command::new("which").arg("git").output().unwrap();
+    let real = String::from_utf8(real.stdout).unwrap();
+    let wrapper = format!(
+        r#"#!/bin/sh
+here="$(dirname "$0")"
+case "$*" in
+  'remote get-url origin') echo git@github.com:o/r.git; exit 0 ;;
+  push*) printf 'git %s\n' "$*" >> "$here/calls"
+         if [ -f "$here/push-failure" ]; then echo 'fatal: unreachable' >&2; exit 128; fi ;;
+esac
+exec '{}' "$@"
+"#,
+        real.trim()
+    );
+    statecraft_adapter::fixture::install_script(&f.bin.path().join("git"), &wrapper, 0o755)
+        .unwrap();
+    statecraft_adapter::fixture::install_script(&f.bin.path().join("gh"), DELIVERY_GH, 0o755)
+        .unwrap();
+    f
+}
+
+fn land(f: &review_fixture::Fixture, verb: &str) -> (i32, Value) {
+    f.verb(&["land", verb], &[])
+}
+
+fn calls(f: &review_fixture::Fixture) -> String {
+    std::fs::read_to_string(f.bin.path().join("calls")).unwrap_or_default()
+}
+
+fn remote(f: &review_fixture::Fixture, args: &[&str]) -> String {
+    if !f.bin.path().join("origin.git").is_dir() {
+        return String::new();
+    }
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(f.bin.path().join("origin.git"))
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn open_delivers_one_commit_of_the_accepted_tree_and_opens_one_pull_request() {
+    let f = landed();
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    assert_eq!(opened["outcome"], "opened");
+    assert_eq!(opened["pullRequest"], 7);
+    assert_eq!(opened["branch"], "statecraft/107-x/1");
+    assert_eq!(opened["repository"], "o/r");
+
+    // One commit on the run's base whose tree is the accepted candidate's,
+    // pushed to the run's branch and nowhere else.
+    let fold = statecraft_run::review::fold(&f.chain(), review_fixture::RUN);
+    let accepted = &fold.acceptance(1).unwrap().detail;
+    let commit = opened["commit"].as_str().unwrap();
+    assert_eq!(
+        remote(&f, &["rev-parse", "refs/heads/statecraft/107-x/1"]),
+        commit
+    );
+    assert_eq!(
+        remote(&f, &["rev-parse", &format!("{commit}^{{tree}}")]),
+        accepted.tree.clone().unwrap()
+    );
+    assert_eq!(
+        remote(&f, &["rev-parse", &format!("{commit}^")]),
+        accepted.base
+    );
+    assert_ne!(
+        Some(commit.to_string()),
+        accepted.candidate,
+        "not the session's commit"
+    );
+    assert_eq!(remote(&f, &["rev-parse", "refs/heads/main"]), accepted.base);
+
+    // The body is built from the record under fixed labels; no summary, no
+    // reason and no name reaches it, so a finding that reads like a gate's
+    // line does not either.
+    let body = std::fs::read_to_string(f.bin.path().join("body")).unwrap();
+    let labels: Vec<&str> = body.lines().map(|l| l.split(':').next().unwrap()).collect();
+    assert_eq!(
+        labels,
+        [
+            "Statecraft-Run",
+            "Statecraft-Spec",
+            "Statecraft-Base",
+            "Statecraft-Candidate",
+            "Statecraft-Acceptance",
+            "Statecraft-Review",
+            "Statecraft-Findings",
+            "Statecraft-Decision",
+        ],
+        "{body}"
+    );
+    assert!(body.contains("Statecraft-Run: 107-x attempt 1\n"), "{body}");
+    assert!(body.contains("Statecraft-Findings: 0 blocking, 2 waived, 0 not blocking"));
+    assert!(body.contains("Statecraft-Review: spec-conformance 0/1 no-findings none"));
+    assert!(body.contains("Statecraft-Decision: land by operator "));
+    for typed in ["Spec-Drift-Waiver", "bart", "wrong"] {
+        assert!(!body.contains(typed), "{typed} in {body}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(f.bin.path().join("title")).unwrap(),
+        "107-x: with obligations"
+    );
+    assert_eq!(
+        std::fs::read_to_string(f.bin.path().join("base")).unwrap(),
+        "main"
+    );
+
+    // The record links the run to the pull request, and the account moves on.
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "land", "{shown}");
+    assert_eq!(shown["delivery"]["state"], "opened");
+    assert_eq!(shown["delivery"]["pullRequest"], 7);
+    // A delivered candidate is decided no more.
+    let (code, refused) = f.verb(&["review", "hold"], &["bart", "late"]);
+    assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
+
+    // Run again: already delivered, nothing pushed and no second pull request.
+    let before = f.records();
+    let (code, again) = land(&f, "open");
+    assert_eq!(
+        (code, again["outcome"].as_str()),
+        (0, Some("already-delivered")),
+        "{again}"
+    );
+    assert_eq!(again["pullRequest"], 7);
+    assert_eq!(f.records(), before);
+    let calls = calls(&f);
+    assert_eq!(calls.matches("-X POST").count(), 1, "{calls}");
+    assert_eq!(calls.matches("git push").count(), 1, "{calls}");
+    assert!(
+        !calls.contains("pr merge") && !calls.contains("--force"),
+        "{calls}"
+    );
+}
+
+#[test]
+fn open_refuses_inside_a_run_attempt_before_anything_is_read() {
+    let f = landed();
+    let root = f.root();
+    for key in ["STATECRAFT_RUN_ID", "STATECRAFT_ATTEMPT"] {
+        let out = f
+            .command(&["land", "open", &root, "--json"])
+            .env(key, "")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let envelope = json_naming::from_output(&out.stdout).unwrap();
+        assert_eq!(envelope["verb"], "land.open");
+        assert_eq!(
+            json_naming::payload(&envelope)["reason"],
+            "inside-run-attempt"
+        );
+    }
+    assert!(calls(&f).is_empty());
+}
+
+#[test]
+fn open_refuses_a_run_not_landed_for_the_candidate_in_force_and_pushes_nothing() {
+    use review_fixture::*;
+    let refuses = |f: &Fixture, reason: &str| {
+        let before = f.records();
+        let (code, refused) = land(f, "open");
+        assert_eq!(
+            (code, refused["reason"].as_str()),
+            (2, Some(reason)),
+            "{refused}"
+        );
+        assert_eq!(f.records(), before);
+        assert!(!calls(f).contains("git push"), "{}", calls(f));
+        assert!(remote(f, &["branch", "--list", "statecraft/*"]).is_empty());
+    };
+    let f = landed();
+    // Decided for an earlier acceptance: the decision is not in force.
+    assert_eq!(f.accept("true").0, 0);
+    refuses(&f, "not-landed");
+    // Held.
+    assert_eq!(f.verb(&["review", "hold"], &["bart", "no"]).0, 0);
+    refuses(&f, "not-landed");
+    // Landed, and then the workspace changed.
+    assert_eq!(f.verb(&["review", "land"], &["bart", "yes"]).0, 0);
+    std::fs::write(f.workspace().join("source.txt"), "moved").unwrap();
+    refuses(&f, "candidate-moved");
+    // Undecided, and with no default branch supplied at the base.
+    let g = Fixture::accepted(None);
+    refuses(&g, "landing-unsupplied");
+    assert_eq!(land(&g, "record").1["reason"], "not-delivered");
+}
+
+#[test]
+fn open_resumes_after_a_failed_push_with_the_same_commit_and_one_pull_request() {
+    let f = landed();
+    std::fs::write(f.bin.path().join("push-failure"), "").unwrap();
+    let root = f.root();
+    let failed = f.cli(&["land", "open", &root, review_fixture::RUN, "--json"]);
+    assert_eq!(failed.status.code(), Some(4), "{failed:?}");
+    let fold = statecraft_run::review::fold(&f.chain(), review_fixture::RUN);
+    let states: Vec<_> = fold
+        .deliveries
+        .iter()
+        .map(|d| {
+            (
+                serde_json::to_value(d.detail.effect).unwrap(),
+                d.detail.state.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            (json!("commit"), "intent".to_string()),
+            (json!("commit"), "done".to_string()),
+            (json!("push"), "intent".to_string()),
+            (json!("push"), "failed".to_string()),
+        ]
+    );
+    let first = fold.deliveries[1].detail.facts["commit"].clone();
+    assert_eq!(f.show().1["next"], "deliver");
+    assert!(!calls(&f).contains("-X POST"));
+
+    std::fs::remove_file(f.bin.path().join("push-failure")).unwrap();
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    assert_eq!(opened["commit"], first, "the same commit is pushed");
+    assert_eq!(calls(&f).matches("-X POST").count(), 1);
+
+    // A pull request opened but not recorded is found, not opened again.
+    let g = landed();
+    std::fs::write(
+        g.bin.path().join("open-prs.json"),
+        r#"[{"number":9,"html_url":"https://github.com/o/r/pull/9"}]"#,
+    )
+    .unwrap();
+    let (code, opened) = land(&g, "open");
+    assert_eq!(
+        (code, opened["pullRequest"].as_u64()),
+        (0, Some(9)),
+        "{opened}"
+    );
+    assert!(!calls(&g).contains("-X POST"));
+}
+
+#[test]
+fn record_reads_how_the_pull_request_ended_and_appends_it_once() {
+    let f = landed();
+    let (code, refused) = land(&f, "record");
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("not-delivered"))
+    );
+    assert_eq!(land(&f, "open").0, 0);
+
+    let pr = |state: &str, merged: bool| {
+        std::fs::write(
+            f.bin.path().join("pr-7.json"),
+            json!({"state": state, "merged": merged, "merge_commit_sha": merged.then_some("abc123")})
+                .to_string(),
+        )
+        .unwrap();
+    };
+    pr("open", false);
+    let before = f.records();
+    let (code, open) = land(&f, "record");
+    assert_eq!(
+        (code, open["outcome"].as_str()),
+        (1, Some("open")),
+        "{open}"
+    );
+    assert_eq!(f.records(), before, "an open pull request appends nothing");
+
+    pr("closed", true);
+    let (code, merged) = land(&f, "record");
+    assert_eq!(
+        (code, merged["outcome"].as_str()),
+        (0, Some("merged")),
+        "{merged}"
+    );
+    assert_eq!(merged["mergeCommit"], "abc123");
+    assert_eq!(f.records(), before + 1);
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "done", "{shown}");
+    assert_eq!(shown["delivery"]["mergeCommit"], "abc123");
+
+    // Recorded before: answered from the record, read nowhere, appended once.
+    let reads = calls(&f).matches("pulls/7").count();
+    let (code, again) = land(&f, "record");
+    assert_eq!((code, again["outcome"].as_str()), (0, Some("merged")));
+    assert_eq!(f.records(), before + 1);
+    assert_eq!(calls(&f).matches("pulls/7").count(), reads);
+
+    // Closed unmerged is recorded and is a finding.
+    let g = landed();
+    assert_eq!(land(&g, "open").0, 0);
+    std::fs::write(
+        g.bin.path().join("pr-7.json"),
+        json!({"state": "closed", "merged": false}).to_string(),
+    )
+    .unwrap();
+    let (code, closed) = land(&g, "record");
+    assert_eq!(
+        (code, closed["outcome"].as_str()),
+        (1, Some("closed")),
+        "{closed}"
+    );
+    assert_eq!(g.show().1["next"], "closed");
 }

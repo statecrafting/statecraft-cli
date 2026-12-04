@@ -36,7 +36,7 @@ pub fn refused(reason: &str, detail: impl Into<String>) -> Response {
     )
 }
 
-fn now(ctx: &Context<'_>) -> String {
+pub(crate) fn now(ctx: &Context<'_>) -> String {
     statecraft_environment::time::rfc3339_utc(ctx.clock.now_unix())
 }
 
@@ -399,7 +399,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
     let bound = committed
         .as_ref()
         .map_or(policy::ATTEMPT_BOUND, |c| c.policy.max_attempts.value);
-    let next = account::next(&account::Situation {
+    let (next, reason) = account::answer(&account::Situation {
         acceptance: match acceptance {
             Some(_) if stale => account::Acceptance::Absent,
             Some(a) if a.detail.accepted() => account::Acceptance::Accepted,
@@ -423,6 +423,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         // This verb reads no remote, so it never knows a pull request ended
         // before `land record` says so.
         ended_unrecorded: false,
+        authority_change: acceptance.is_some_and(|a| a.detail.authority_change()),
     });
 
     let standings = l.fold.standings(n);
@@ -457,7 +458,14 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         }));
     }
     let next_word = serde_json::to_value(next).unwrap_or_default();
-    let value = json!({
+    let fact = |effect: review::Effect, key: &str| {
+        l.fold
+            .deliveries
+            .iter()
+            .rfind(|d| d.attempt == n && d.detail.effect == effect && d.detail.state != "intent")
+            .and_then(|d| d.detail.facts.get(key).cloned())
+    };
+    let mut value = json!({
         "run": run_id,
         "attempt": n,
         "acceptance": match acceptance {
@@ -491,10 +499,17 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
                 account::Delivery::Merged => "merged",
                 account::Delivery::Closed => "closed",
             },
+            "pullRequest": fact(review::Effect::PullRequest, "number"),
+            "url": fact(review::Effect::PullRequest, "url"),
+            "mergeCommit": fact(review::Effect::End, "mergeCommit"),
             "records": l.fold.deliveries.iter().filter(|d| d.attempt == n).collect::<Vec<_>>(),
         },
         "next": next_word,
     });
+    // Spec 083 section 3.14: present exactly when `next` is `operator`.
+    if let Some(reason) = reason {
+        value["nextReason"] = serde_json::to_value(reason).unwrap_or_default();
+    }
     let mut summary = format!("run {run_id} attempt {n} of at most {bound}\n");
     summary.push_str(&match acceptance {
         Some(a) => format!(
@@ -525,9 +540,13 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         None => "  decision    none in force\n".to_string(),
     });
     summary.push_str(&format!(
-        "  delivery    {}\n  next        {}\n",
+        "  delivery    {}\n  next        {}{}\n",
         value["delivery"]["state"].as_str().unwrap_or_default(),
-        next_word.as_str().unwrap_or_default()
+        next_word.as_str().unwrap_or_default(),
+        value["nextReason"]
+            .as_str()
+            .map(|r| format!(" ({r})"))
+            .unwrap_or_default()
     ));
     let exit = if decision.is_some_and(|d| d.detail.value == verdicts::Value::Land) {
         Exit::Ok

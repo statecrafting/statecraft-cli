@@ -2,6 +2,8 @@
 mod action;
 pub mod arm;
 pub mod cancel;
+/// `land open` and `land record` effects (spec 082).
+pub mod deliver;
 pub mod push;
 pub mod restack;
 pub use action::{Attempt, UsedPolicy};

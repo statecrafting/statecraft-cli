@@ -75,6 +75,13 @@ fn run(args: &[String]) -> i32 {
     } else {
         Format::Human
     };
+    // Spec 082 section 3.9: `land open` publishes, so the attempt binding is
+    // checked before any usage or read, as spec 063's landing acts check it.
+    if invocation.verb == Verb::LandOpen
+        && let Some(answer) = statecraft_cli::delivery::inside_run_attempt()
+    {
+        return emit(&answer, format);
+    }
 
     if !matches!(invocation.verb, Verb::InitPlan | Verb::InitApply)
         && invocation
@@ -256,7 +263,12 @@ fn run(args: &[String]) -> i32 {
         }
         // Spec 082: the local review verbs, each a callable operation that
         // resolves its own registration.
-        Verb::ReviewShow | Verb::ReviewDecide | Verb::ReviewLand | Verb::ReviewHold => {
+        Verb::ReviewShow
+        | Verb::ReviewDecide
+        | Verb::ReviewLand
+        | Verb::ReviewHold
+        | Verb::LandOpen
+        | Verb::LandRecord => {
             review_verb(invocation.verb, &home, &registry, &invocation.rest, format)
         }
         // Spec 083 section 3.1: the fold of the loop records. Writes nothing.
@@ -1359,8 +1371,9 @@ fn trial_verb(
     }
 }
 
-/// `review show|decide <path> <run-id>` and
-/// `review land|hold <path> <run-id> <operator> <reason...>` (spec 082).
+/// `review show|decide <path> <run-id>`,
+/// `review land|hold <path> <run-id> <operator> <reason...>` and
+/// `land open|record <path> <run-id>` (spec 082).
 fn review_verb(
     verb: Verb,
     home: &std::path::Path,
@@ -1420,6 +1433,8 @@ fn review_verb(
         Verb::ReviewShow => decision::show(&ctx, &path, run_id),
         Verb::ReviewDecide => decision::decide(&ctx, &path, run_id),
         Verb::ReviewLand => decision::land(&ctx, &operands),
+        Verb::LandOpen => statecraft_cli::delivery::open(&ctx, &path, run_id),
+        Verb::LandRecord => statecraft_cli::delivery::record(&ctx, &path, run_id),
         _ => decision::hold(&ctx, &operands),
     };
     match answer {

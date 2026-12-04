@@ -444,6 +444,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // is the word a decision carries, and delivers nothing; and one more with
     // spec 083's `loop show`, which writes nothing; and one more with spec
     // 082's `review run`, which writes only the run record and publishes
-    // nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 83);
+    // nothing; and two more with its `land open`, which publishes one pull
+    // request under F-02's narrowing of 2026-12-03, and `land record`, which
+    // reads it.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 85);
 }
