@@ -1,0 +1,119 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "006-command-surface",
+      "052-provider-golden-captures"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "006-command-surface",
+      "025-injection-qualification",
+      "052-provider-golden-captures",
+      "063-land-verbs"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "091-provider-qualify",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-what-it-writes",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "provider qualify appends a record only when the comparison provider compare runs on the same operands is qualifiable, and the record names the compared provider version, the adapter build that runs the verb, the suite version that build carries and the current time; it never removes or rewrites another record."
+      },
+      {
+        "anchor": "3-3-refusals",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "When the comparison is not qualifiable the verb exits 2, not-qualifiable, naming the provider version and every blocking scenario, and the qualification file is neither created nor changed."
+      },
+      {
+        "anchor": "3-2-what-it-writes",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "When a record with the same adapter, adapter build, provider version and suite version is already present the verb exits 0, already-qualified, and does not rewrite the file."
+      },
+      {
+        "anchor": "3-4-the-lock-and-the-write",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The file is read and written under the qualification lock, taken without waiting, and replaced by an atomic rename; a held lock, an unreadable file or a file that is not a list of records is refused and nothing is written."
+      },
+      {
+        "anchor": "3-5-what-it-does-not-establish",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "provider qualify spawns no process, opens no network connection, reads no credential, and refuses inside a run attempt before any other read."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter-claude-code/src/qualification.rs"
+        ],
+        "kind": "verification",
+        "text": "With a temporary product home and synthetic captures, a qualifiable comparison appends one record beside the existing ones, a second invocation answers already-qualified with the file unchanged, a diverging capture refuses naming its scenario with the file unchanged, and a run-attempt environment, a held lock and a malformed file each refuse with nothing written."
+      }
+    ],
+    "sectionDigests": {
+      "091-provider-qualify-writes-the-qualification-record-after-a-passing-comparison": "9b150bd81063f6f4fe3fefa3394ceaee91e5569c3fe1657e21de5e9310fc8c4d",
+      "1-purpose": "efa896c334c6772b1b149675acfa9f2908183b8945080f096ac1d9aa51f7526b",
+      "2-territory": "53991592e5d8a8c1801b1ac1787ed5aa15ff62f4afa5a4a6b26a3a1265fe647d",
+      "3-1-the-verb": "e2cf0a24c446d9d4ae9db655485835c856dd7d736b71441fc0a2bb747e20b291",
+      "3-2-what-it-writes": "3a00ef760f5eae334d85207646c8c0b9a13bab805e3c92f7dc17970273a7de40",
+      "3-3-refusals": "be7b7a827282ff8da148f4d5c311d6991b3f0084351aee1de0084fd846cc8bb6",
+      "3-4-the-lock-and-the-write": "42c1f961b427b1b1d3e0c78aa28f40711b5657922e39d033769712d31bd1a9e3",
+      "3-5-what-it-does-not-establish": "95c7fe09e776bb2a4836ced7536cb96e241e66f74820b4645750b68861079792",
+      "3-6-the-answer": "79976781e813aea85f9ea50901774dd50702c3202a64134ef91bbf89a87e595b",
+      "3-7-the-amended-specs": "7cd82770cbf9de76b63c7a9fdda73f542738d58c8a8971e536cf474dc67bbc6d",
+      "3-behavior": "134cc150a4ecf4460cf12e498fcdecf38833c05ff80c627a1c4cd819aa6da9ba",
+      "4-out-of-scope": "3d0c104af1202d7bad15167813e35b8d9ae88e6a6c53479700b9f91bf45125e5",
+      "5-resolved-decisions": "c9e29f27f5087cdb23fcd1b88101f0b1b8eba128fe100bfda2754ee7f964310f",
+      "verification": "7cf5d21cb09778d8ec7bf29bc0071cacf143b9f34e1fd913cd436aaa2b49d062"
+    },
+    "sectionHeadings": [
+      "091: provider qualify writes the qualification record after a passing comparison",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The verb",
+      "3.2 What it writes",
+      "3.3 Refusals",
+      "3.4 The lock and the write",
+      "3.5 What it does not establish",
+      "3.6 The answer",
+      "3.7 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/091-provider-qualify/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 004, 006 and 052. A provider version's qualification record is built by the library only from a qualifiable golden comparison, but no verb calls it, so after every provider update the record is written into the product home by hand. This spec adds `provider qualify`: it runs `provider compare`'s comparison and, only when the version is qualifiable, appends one record for it, atomically and under a lock. It runs no suite, launches no provider and reads no credential.\n",
+    "title": "provider qualify writes the qualification record for a provider version after a passing golden comparison"
+  },
+  "shardHash": "bcc2021996e4ad85c7e15c45b41ccb271803e43c97d41bf9173a90e4829cf181",
+  "specVersion": "1.11.0"
+}
