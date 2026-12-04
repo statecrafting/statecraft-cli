@@ -511,15 +511,16 @@ tests of these verbs made the candidate by committing in the workspace after
 the run; they now have the session make the change, and move the candidate
 reference directly where a stale acceptance is what is tested.
 
-**2026-12-03: findings of a second review, and what stays open.** A second
-review of the implementation found seven things. This change fixed five, and
-two remain, so this spec is not fully implemented.
+**2026-12-03: the build refuses what the export refuses, and what stays
+open.** Two parts of section 3 are not yet established, so this spec is not
+fully implemented; the rest of this entry records the choices made and what
+remains.
 
-Fixed. The build committed entries that the export `accept` judges from
-refuses: a symbolic link whose text leaves the tree, a name that is not
-UTF-8, and a `.git` component written in another case (`.GIT`). Such an
-attempt was recorded `committed` and `accept` could only answer
-`candidate-unidentified`. The build now puts every entry it read to the
+A build that committed an entry the export `accept` judges from refuses (a
+symbolic link whose text leaves the tree, a name that is not UTF-8, a `.git`
+component written in another case such as `.GIT`) would record `committed`
+for a candidate `accept` could only answer `candidate-unidentified` for. The
+build therefore puts every entry it read to the
 export's own rule, `trusted_git::export_refusal`, which the export also
 applies, and ends `unreadable` naming the path (section 3.5); a link that
 stays inside the tree is committed as before. The `fast-import` stream is
