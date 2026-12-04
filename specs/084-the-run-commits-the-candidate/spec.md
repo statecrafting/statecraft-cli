@@ -2,7 +2,7 @@
 id: "084-the-run-commits-the-candidate"
 title: "The run commits the candidate: when an attempt completes, the supervisor builds one deterministic commit from the workspace, and acceptance reads that commit"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-03"
 summary: >
   Amends specs 003, 004, 005 and 081. Acceptance judges a commit, and nothing
@@ -554,6 +554,21 @@ Open, each a later change:
    3.4 forbids moving a reference and section 4 leaves pruning out, so
    which gives way (the name, the rule, or the reference) is a decision
    this spec does not make.
+
+**2026-12-04: item 1 is closed, and item 2 is spec 090's.** Item 1 holds since
+spec 004's supervisor ends a completed child's group and reads only "no such
+process" as gone: a descendant that holds a pipe is waited for under the
+deadline, one that does not is killed, and one that answers after the kill, or
+a probe that cannot answer, is reported and withholds the build. The tests are
+`contract_binding`'s
+`candidate_commit_a_process_the_session_left_running_is_ended_before_the_build`
+and the CLI's
+`a_reported_survivor_or_an_unanswered_probe_ends_the_build_not_built`. Item 2
+is decided outside this spec: section 3.4's create-once rule stands as
+written, and spec 090 gives a run's references the life of its workspace.
+Until that is built, a reset home whose workspace stayed still finds the
+references and its build ends `not-built` naming the reference, as section 3.5
+says. Section 3 has no other part left to establish.
 
 ## Verification
 

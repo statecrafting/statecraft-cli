@@ -1065,3 +1065,37 @@ fn candidate_commit_a_later_attempt_has_its_own_reference_and_the_earlier_one_st
         first
     );
 }
+
+/// Section 3.1 rule 1: a process a completed session left running, holding
+/// none of its pipes, is ended before the build reads the workspace: spec
+/// 004's supervisor ends the group after a normal exit. It never writes into
+/// the workspace afterwards, the candidate holds only what the session left,
+/// and `accept` finds the work tree clean. (A descendant that still holds a
+/// pipe is waited for, under the deadline, so it too has ended first.)
+#[test]
+fn candidate_commit_a_process_the_session_left_running_is_ended_before_the_build() {
+    let f = Fixture::new(EXPANSION);
+    let started = std::time::Instant::now();
+    let (code, run) = candidate_commit_fixture(
+        &f,
+        "printf changed > kept.txt; \
+         /bin/sh -c '/bin/sleep 3 && printf late > late.txt' < /dev/null > /dev/null 2>&1 &",
+    );
+    assert_eq!(code, 0, "{run}");
+    let t = f.target.path();
+    let base = git_out(t, &["rev-parse", "HEAD"]);
+    let candidate = recorded_candidate(&f);
+    assert_eq!(candidate["state"], "committed", "{candidate}");
+    let commit = candidate["commit"].as_str().unwrap();
+    assert_eq!(
+        git_out(t, &["diff", "--name-status", &base, commit]),
+        "M\tkept.txt"
+    );
+    // Past the moment the descendant would have written, had it survived.
+    std::thread::sleep(std::time::Duration::from_secs(5).saturating_sub(started.elapsed()));
+    let workspace = t.join(".statecraft/state/workspaces/107-x");
+    assert!(!workspace.join("late.txt").exists());
+    let (code, answer) = f.accept();
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(json_naming::payload(&answer)["acceptance"], "accepted");
+}
