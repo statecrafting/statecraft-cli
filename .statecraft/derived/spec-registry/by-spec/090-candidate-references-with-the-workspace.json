@@ -20,7 +20,7 @@
       }
     ],
     "id": "090-candidate-references-with-the-workspace",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-references-go-with-the-workspace",
@@ -52,7 +52,7 @@
       }
     ],
     "sectionDigests": {
-      "090-a-run-s-candidate-references-are-deleted-when-its-workspace-is-released": "9e24ec299a32c987a0f19de08631bf590478e82f700a2bdacc8ef47af56e232a",
+      "090-a-run-s-candidate-references-are-deleted-when-its-workspace-is-released": "af11d0fd526d795aeb8537398c2f272d43234b22cc82e4af6a72f687f57723c7",
       "1-purpose": "622f2b0d4ac27d09f0952e996dfb64128b0225ecdb802c3a0b7c56527a932737",
       "2-territory": "b44be395b4abfdb55dcb87c22e4f98da51eb44c9853a7aee8658fc40d6db3084",
       "3-1-the-references-go-with-the-workspace": "a2d02cd57459ec33318b8fc6a5ef875149c536054deb796ea5d9dd0a2866da63",
@@ -60,7 +60,7 @@
       "3-3-what-this-does-not-repair": "4a8c68ca89c1c0c25c79eef1acb08e6b0161cd51162fc7aa864d3cbc14f3ed44",
       "3-behavior": "18fe02c018d9b34b17f8e36394adbb5a3108dd7f603f31db51054c496c34251c",
       "4-out-of-scope": "0fbd2db42753f5ab02590ce788298d6e282e6545fc1366bb0d739f4cf1aeeeb6",
-      "5-resolved-decisions": "a63b929990e395a37d9210c2fd4c73f3c46f0242a84949667c22936a152e30a6",
+      "5-resolved-decisions": "d42ec370a16c0da5bd69722dc6a533794d8d8e603a9e115126bcaf9acbaf3a96",
       "verification": "ee36c66971e440703f8e88d0e9d5c78cf14e8dee9b520e7ee1d60c1b72c02b2c"
     },
     "sectionHeadings": [
@@ -80,6 +80,6 @@
     "summary": "Amends spec 084. A candidate reference is created once and, by spec 084 section 3.4, never moved or deleted; section 4 there leaves pruning to a later change, and section 5 records what that costs: a run's attempt numbers live in the product home and its references in the target's Git directory, so after a reset home each build finds its reference already holding another commit and ends `not-built`. This spec keeps create-once and gives the references the life of the run's workspace: releasing the workspace deletes that run's candidate and building references, and nothing else ever deletes one.\n",
     "title": "A run's candidate references are deleted when its workspace is released, and at no other time"
   },
-  "shardHash": "480198e67c625e910c480f6ae4822d808e78760bfa630c39121b4d730af0ee36",
+  "shardHash": "3b1ad1f8ce05529704ee37b249505a6da35aac5e99868809097692100a6aa34d",
   "specVersion": "1.11.0"
 }

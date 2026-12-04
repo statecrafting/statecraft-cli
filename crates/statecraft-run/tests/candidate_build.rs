@@ -352,3 +352,84 @@ fn a_path_git_would_quote_is_written_as_it_is_named() {
     assert!(names.contains(&"\"quoted\" name.txt"), "{names:?}");
     assert!(names.contains(&"line\nbreak.txt"), "{names:?}");
 }
+
+/// Section 3.4: a run's candidate references, and a building reference a
+/// build left, are deleted when that run's workspace is released, and no
+/// other run's are. A new run with the same id then builds attempt 1 again
+/// and ends `committed`, where before the release it ended `not-built`.
+#[test]
+fn releasing_a_workspace_prunes_that_runs_references_and_no_other_runs() {
+    use statecraft_run::workspace;
+    let (dir, base) = repository();
+    let t = dir.path();
+    let released = workspace::prepare(t, "107-x", "HEAD").unwrap();
+    for (run, attempt) in [("107-x", 1), ("107-x", 2), ("107-xy", 1), ("108-y", 1)] {
+        assert_eq!(
+            build(t, &base, run, attempt, &changed()).state,
+            State::Committed
+        );
+    }
+    git(
+        t,
+        &["update-ref", "refs/statecraft/building/107-x/3", &base],
+    );
+    git(
+        t,
+        &["update-ref", "refs/statecraft/building/108-y/1", &base],
+    );
+    let mut later = changed();
+    later.insert(PathBuf::from("kept.txt"), (0o100644, b"later".to_vec()));
+    let refused = build(t, &base, "107-x", 1, &later);
+    assert_eq!(refused.state, State::NotBuilt, "{refused:?}");
+
+    workspace::release(t, &released).unwrap();
+    assert!(!released.path.exists());
+    for gone in [
+        "refs/statecraft/candidates/107-x/1",
+        "refs/statecraft/candidates/107-x/2",
+        "refs/statecraft/building/107-x/3",
+    ] {
+        assert!(!resolves(t, gone), "{gone} survived the release");
+    }
+    for kept in [
+        "refs/statecraft/candidates/107-xy/1",
+        "refs/statecraft/candidates/108-y/1",
+        "refs/statecraft/building/108-y/1",
+    ] {
+        assert!(resolves(t, kept), "{kept} was deleted with another run");
+    }
+
+    let again = build(t, &base, "107-x", 1, &later);
+    assert_eq!(again.state, State::Committed, "{again:?}");
+    assert_eq!(
+        git(t, &["rev-parse", "refs/statecraft/candidates/107-x/1"]),
+        again.commit.unwrap()
+    );
+}
+
+/// A reference that cannot be deleted is not swallowed: the release fails
+/// naming it, and pruning again once the obstacle is gone deletes it.
+#[test]
+fn a_reference_the_release_cannot_delete_fails_the_release_naming_it() {
+    use statecraft_run::workspace;
+    let (dir, base) = repository();
+    let t = dir.path();
+    let released = workspace::prepare(t, "107-x", "HEAD").unwrap();
+    assert_eq!(
+        build(t, &base, "107-x", 1, &changed()).state,
+        State::Committed
+    );
+    let lock = t.join(".git/refs/statecraft/candidates/107-x/1.lock");
+    std::fs::write(&lock, "").unwrap();
+
+    let error = workspace::release(t, &released).unwrap_err().to_string();
+    assert!(
+        error.contains("refs/statecraft/candidates/107-x/1"),
+        "{error}"
+    );
+    assert!(resolves(t, "refs/statecraft/candidates/107-x/1"));
+
+    std::fs::remove_file(&lock).unwrap();
+    workspace::prune_references(t, "107-x").unwrap();
+    assert!(!resolves(t, "refs/statecraft/candidates/107-x/1"));
+}
