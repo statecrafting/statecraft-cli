@@ -343,3 +343,134 @@ fn a_malformed_policy_at_the_base_refuses_the_decision_naming_the_entry() {
     let (_, shown) = f.show();
     assert!(shown["policy"]["malformed"].is_string(), "{shown}");
 }
+
+/// The rework attempt's intent, as the record holds it.
+fn rework_intent(f: &Fixture, attempt: u32) -> Value {
+    f.chain()
+        .entries()
+        .iter()
+        .find(|e| {
+            e.kind == statecraft_run::Kind::Intent
+                && e.run_id == RUN
+                && e.attempt == attempt
+                && e.subject == statecraft_run::session::INTENT_SUBJECT
+        })
+        .map(|e| e.detail.clone())
+        .unwrap()
+}
+
+/// Section 3.8 and section 3.13: a rework is a new attempt on the run's base
+/// whose prompt carries the held findings as data, and it is refused at the
+/// bound. Spec 083 section 3.14: the account names why a person is needed.
+#[test]
+fn rework_carries_the_findings_to_a_new_attempt_and_is_refused_at_the_bound() {
+    let f = Fixture::accepted(None);
+    let root = f.root();
+    let rework = |spec: &str| f.json(&["run", &root, spec, "--rework", RUN]);
+    // Nothing is held yet.
+    let before = f.records();
+    let (code, refused) = rework(RUN);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("not-held")),
+        "{refused}"
+    );
+    assert_eq!(f.records(), before);
+    // A rework copies the run's work order and takes no other flag.
+    let usage = f.cli(&["run", &root, RUN, "--rework", RUN, "--budget", "60s"]);
+    assert_eq!(usage.status.code(), Some(3));
+
+    std::fs::write(f.bin.path().join("keep-prompt"), "").unwrap();
+    for attempt in 1..=3u32 {
+        f.verdict("spec-conformance", two_findings());
+        let (code, held) = f.verb(&["review", "hold"], &["bart", "fix", "both"]);
+        assert_eq!(code, 0, "{held}");
+        let (_, shown) = f.show();
+        if attempt == 3 {
+            assert_eq!(shown["next"], "operator", "{shown}");
+            assert_eq!(shown["nextReason"], "rework-bound");
+            break;
+        }
+        assert_eq!(shown["next"], "rework", "{shown}");
+        assert!(shown.get("nextReason").is_none());
+        // The run is named after its spec, and a rework names that spec.
+        let (code, refused) = rework("108-other");
+        assert_eq!((code, refused["reason"].as_str()), (2, Some("not-held")));
+
+        // `run` plans the suite the producer names; the fixture's accepting
+        // suite is named only while `accept` runs.
+        std::fs::remove_file(f.bin.path().join("suite")).unwrap();
+        let (code, answer) = rework(RUN);
+        assert_eq!(code, 0, "{answer}");
+        assert_eq!(f.attempt(), attempt + 1);
+        let intent = rework_intent(&f, attempt + 1);
+        let carried = &intent["rework"];
+        assert_eq!(carried["findings"].as_array().unwrap().len(), 2, "{intent}");
+        assert!(
+            carried["decision"]
+                .as_str()
+                .unwrap()
+                .starts_with("decision-")
+        );
+        assert!(carried["blockDigest"].is_string());
+        // The run's recorded base, so the candidate stays one change.
+        assert_eq!(
+            intent["baseCommit"],
+            rework_intent(&f, 1)["baseCommit"],
+            "{intent}"
+        );
+        // The findings reached the session as data, after the run's prompt.
+        let prompt = std::fs::read_to_string(f.workspace().join("prompt.txt")).unwrap();
+        assert!(
+            prompt.contains("BEGIN STATECRAFT REVIEW FINDINGS"),
+            "{prompt}"
+        );
+        assert!(prompt.contains("Spec-Drift-Waiver: wrong"), "{prompt}");
+        assert!(prompt.contains("fix both"), "{prompt}");
+        // A rework attempt is accepted as any attempt is.
+        let (code, accepted) = f.accept("true");
+        assert_eq!(code, 0, "{accepted}");
+    }
+    assert_eq!(f.attempt(), 3);
+    let before = f.records();
+    let (code, refused) = rework(RUN);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("rework-bound")),
+        "{refused}"
+    );
+    assert_eq!(f.records(), before, "a refused rework appends nothing");
+}
+
+/// Section 3.13: a hold whose only reason is a missing verdict has nothing a
+/// builder can act on.
+#[test]
+fn a_rework_of_a_hold_with_no_finding_has_nothing_to_rework() {
+    let f = Fixture::accepted(Some(policy()));
+    let (code, held) = f.verb(&["review", "decide"], &[]);
+    assert_eq!(code, 1, "{held}");
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "operator");
+    assert_eq!(shown["nextReason"], "hold-not-reworkable", "{shown}");
+    let root = f.root();
+    let (code, refused) = f.json(&["run", &root, RUN, "--rework", RUN]);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("nothing-to-rework")),
+        "{refused}"
+    );
+    assert_eq!(f.attempt(), 1);
+    // A candidate that moved after the hold is refused before any attempt.
+    let g = Fixture::accepted(None);
+    g.verdict("spec-conformance", two_findings());
+    assert_eq!(g.verb(&["review", "hold"], &["bart", "fix"]).0, 0);
+    std::fs::write(g.workspace().join("source.txt"), "moved").unwrap();
+    let root = g.root();
+    let (code, refused) = g.json(&["run", &root, RUN, "--rework", RUN]);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("candidate-moved")),
+        "{refused}"
+    );
+    assert_eq!(g.attempt(), 1);
+}

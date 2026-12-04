@@ -698,7 +698,8 @@ pub fn run_witnessed(
 /// `run`'s usage line.
 pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-witness] \
      [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
-     [--question-expiry <duration>] [--check <name>]... [--judges <n>] [--operator <name>]";
+     [--question-expiry <duration>] [--check <name>]... [--judges <n>] [--operator <name>] \
+     | run <path> <spec-id> --rework <run-id>";
 
 /// What `run` was told about its work order (spec 080 section 3.1).
 pub use statecraft_run::work_order::Choices as WorkOrderChoices;
@@ -777,7 +778,107 @@ fn run_from(
         }
         Err(e) => return Ok(failed(&e.to_string())),
     };
-    run_held(ctx, &root, spec_id, held, origin, witness, context, choices)
+    run_held(
+        ctx, &root, spec_id, held, origin, witness, context, choices, None,
+    )
+}
+
+/// What a rework changes in the attempt `run` launches (spec 082 section
+/// 3.8): the prompt carries the findings, the base is the run's recorded
+/// one, and the intent records the rework.
+struct Reworked {
+    prompt: String,
+    base: String,
+    detail: Value,
+}
+
+/// `run <path> <spec-id> --rework <run-id>` (spec 082 section 3.8): a new
+/// attempt of a held run, from the workspace the held candidate left, on the
+/// run's recorded base, with the held decision's findings appended to the
+/// prompt as one delimited block. It copies the run's work order as a retry
+/// does, and is otherwise `run`, with `run`'s admission and exit codes.
+///
+/// # Errors
+///
+/// [`Usage`] when no spec id was given.
+pub fn run_rework(
+    ctx: &Context<'_>,
+    path: &Path,
+    spec_id: Option<&str>,
+    run_id: &str,
+) -> Result<Response, Usage> {
+    use crate::decision::{committed, refused};
+    let Some(spec_id) = spec_id else {
+        return Err(Usage(RUN_USAGE.to_string()));
+    };
+    let root = match registered(ctx.registry, path) {
+        Ok(root) => root,
+        Err(answer) => return Ok(answer),
+    };
+    if !ctx.registry.get(&root).is_some_and(|r| r.armed) {
+        return Ok(bind::unarmed_answer(&root).erase());
+    }
+    let held = match statecraft_run::lock::try_acquire(ctx.home, &root) {
+        Ok(held) => Arc::new(held),
+        Err(e @ statecraft_run::lock::LockError::Busy { .. }) => {
+            return Ok(slice::lock_busy_answer(&e.to_string()).erase());
+        }
+        Err(e) => return Ok(failed(&e.to_string())),
+    };
+    // The lock is this verb's, held into the launch; the fold reads under it.
+    let l = match crate::decision::load(ctx, path, run_id, false) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    // The run id is the spec id (spec 006 section 3.1), so a run is for the
+    // spec it is named after.
+    if run_id != spec_id {
+        return Ok(refused(
+            "not-held",
+            format!("run {run_id} is for spec {run_id}, not {spec_id}"),
+        ));
+    }
+    let bound = match committed(&l.root, &l.attempt.base_commit) {
+        Ok(c) => c.policy.max_attempts.value,
+        Err(e) => return Ok(refused("malformed-policy", e)),
+    };
+    let rework = match statecraft_run::rework::admit(&l.fold, l.attempt.number, l.attempts, bound) {
+        Ok(rework) => rework,
+        Err(refusal) => return Ok(refused(refusal.word(), refusal.detail())),
+    };
+    let Some(acceptance) = l.acceptance().cloned() else {
+        return Ok(refused(
+            "not-held",
+            "the attempt has no acceptance in force",
+        ));
+    };
+    if let Err(answer) = l.unmoved(ctx, &acceptance) {
+        return Ok(answer);
+    }
+    // Spec 084 section 3.5: the workspace was prepared for the run's first
+    // attempt, so its base is the one every attempt builds on.
+    let base = statecraft_run::session::runs(&l.chain)
+        .into_iter()
+        .find(|r| r.id == run_id)
+        .and_then(|r| r.attempts.first().map(|a| a.base_commit.clone()))
+        .unwrap_or_else(|| l.attempt.base_commit.clone());
+    let reworked = Reworked {
+        prompt: rework.prompt(&crate::candidate::prompt(spec_id)),
+        base,
+        detail: rework.detail(),
+    };
+    drop(l);
+    run_held(
+        ctx,
+        &root,
+        Some(spec_id),
+        held,
+        None,
+        Requirement::DEFAULT,
+        None,
+        &WorkOrderChoices::default(),
+        Some(&reworked),
+    )
 }
 
 /// [`run_from`] once registration, arming and the repository lock are
@@ -793,6 +894,7 @@ fn run_held(
     witness: Requirement,
     context: Option<&Path>,
     choices: &WorkOrderChoices,
+    rework: Option<&Reworked>,
 ) -> Result<Response, Usage> {
     let report = match crate::judge::report_source(root).and_then(|cli| {
         use statecraft_run::report::ReportSource;
@@ -814,7 +916,7 @@ fn run_held(
         return Err(Usage(RUN_USAGE.to_string()));
     };
     Ok(run_admitted(
-        ctx, root, spec_id, work, &report, held, origin, witness, context, choices,
+        ctx, root, spec_id, work, &report, held, origin, witness, context, choices, rework,
     ))
 }
 
@@ -831,6 +933,7 @@ fn run_admitted(
     witness: Requirement,
     context: Option<&Path>,
     choices: &WorkOrderChoices,
+    rework: Option<&Reworked>,
 ) -> Response {
     // A unit of work the policy did not admit is never run, and the reason is
     // the answer (spec 003 section 3.1.1).
@@ -864,6 +967,11 @@ fn run_admitted(
     if let Some(origin) = origin {
         plan.base = origin.commit.to_string();
         plan.proposal = Some(origin.proposal.to_string());
+    }
+    if let Some(rework) = rework {
+        plan.prompt = rework.prompt.clone().into_bytes();
+        plan.base = rework.base.clone();
+        plan.rework = Some(rework.detail.clone());
     }
     crate::launch::launch_attempt(ctx.clock, root, ctx.home, spec_id, plan, contract, None)
 }
@@ -1164,6 +1272,7 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
                 // Spec 080 section 3.1: a retry is a new attempt under the
                 // run's work order, which it copies.
                 &WorkOrderChoices::default(),
+                None,
             ) {
                 Ok(answer) => answer,
                 Err(Usage(detail)) => failed(&detail),

@@ -859,6 +859,7 @@ text left open.
   refused `operator-and-reason-required`, an unknown finding id
   `unknown-finding`.
 
+
 **2026-12-03: implementation, the judge session.** `judges` is the work
 order's seventh member, inside its digest; an order recorded before it reads
 1, a retry or `review run` may raise it and never lowers it, and a count
@@ -897,6 +898,15 @@ and answers a recorded end without GitHub. `review show` gives `nextReason`
 for `mode-operator` (also when the policy does not read),
 `hold-not-reworkable`, `rework-bound`, `authority-change` and `not-accepted`;
 the two attempt states are spec 083's.
+
+**2026-12-03: rework.** `run --rework` takes no other flag, since it copies
+the run's work order. Its refusals are tried as `not-held` (also a rework
+naming another spec), `nothing-to-rework`, `rework-bound`, `candidate-moved`;
+a `review` member that does not read is `malformed-policy`. Its base is the
+first attempt's base commit. Its block is a fixed line saying what follows is
+data, a marker, one JSON object per line (each finding, then `operatorReason`)
+and a closing marker; the intent records `decision`, `findings` and
+`blockDigest`.
 
 ## Verification
 
