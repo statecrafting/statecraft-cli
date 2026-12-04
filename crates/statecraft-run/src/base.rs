@@ -116,10 +116,22 @@ pub fn step(root: &Path, branch: &str) -> Result<BaseMove, BaseError> {
         );
     }
     // The fast-forward is the two plumbing moves a checkout of the new head
-    // makes: the index and the tracked files from `before` to `after`, then
-    // the branch, compared against the head it was read at.
-    text(root, &["read-tree", "-m", "-u", &before, &after]).map_err(BaseError::Failed)?;
+    // makes, ordered so a failure of either leaves the checkout as it was.
+    // The branch moves first, compared against the head it was read at: when
+    // that fails nothing has changed. Then the index and the tracked files
+    // go from `before` to `after`; Git checks every path before it writes
+    // one, and when it refuses the branch is put back.
     text(root, &["update-ref", &local, &after, &before]).map_err(BaseError::Failed)?;
+    if let Err(detail) = text(root, &["read-tree", "-m", "-u", &before, &after]) {
+        return Err(BaseError::Failed(
+            match text(root, &["update-ref", &local, &before, &after]) {
+                Ok(_) => detail,
+                Err(restore) => {
+                    format!("{detail}; and `{local}` could not be put back to {before}: {restore}")
+                }
+            },
+        ));
+    }
     Ok(BaseMove { before, after })
 }
 
