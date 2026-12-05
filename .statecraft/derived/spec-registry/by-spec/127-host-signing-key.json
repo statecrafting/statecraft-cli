@@ -93,17 +93,17 @@
     ],
     "sectionDigests": {
       "1-purpose": "eaf9b63bb8c57abda1df302d7995a3c756a21a10373e9f3f60af0fa5f440c681",
-      "127-a-host-signing-key": "61b4d01bcb3cd0a0531f202e68b495b4125fe5171a87ff2d6e507a909e42a6a8",
+      "127-a-host-signing-key": "110d49c71d83dd7782a76b92785e01ec08cdee491148e7ca2b0b603090b54950",
       "2-territory": "0e668cfd2b5062af4325bbad40c3d24b226e5088d013496c65ef865768053d4f",
       "3-1-words": "b3bcd700237d811d2fb536ecc0d7b91baae2005b77de4ccc78ecec70f3b24d91",
       "3-2-the-key-and-its-custody": "f269a48206971b6cf2a837928506b18ed93f97f91a3d4951c44a68ff7794249c",
       "3-3-what-is-signed": "3e872dcb5bd3265c642d773ece0ebd86204b0f87bb3bdafad16fcb4b93b97144",
-      "3-4-the-signature-line-and-where-it-travels": "850689bcaf6c33ffa2f4ce65f9b6373ea9da3c5eb257884b51ea47fcebbc5d9c",
+      "3-4-the-signature-line-and-where-it-travels": "dc4af5925b911e9389f86e7c4a6b2661c2c3e387ef8825e4e99bae89dcb73080",
       "3-5-enrolment-rotation-and-revocation": "b43812e54b8333eae9db2e768ce9ae83107f1f26fad29b2ce509121f39b76c98",
       "3-6-verification": "bbdc688a42c994ff4b223c5134229f2dfbf47298f56ea144714c4b570b0d1e0d",
       "3-7-records-without-a-signature": "739e4cf858b910f668cce7c9baad79cad988038c157ae905e758732451564e89",
       "3-8-the-amended-specs": "71bc68a2224c013b08aff7306db4b0f0fc1300b3a8475849deffc3f4997f2c1f",
-      "3-behavior": "aa17e78c7d5ddc627746e9d33068ef7e0ed0196d9059f2e0ee41f4ab80b6fbb6",
+      "3-behavior": "9a97aeaa2a4c5b398a1329f7f39f87b67e3801630ae6764594b1f671dbba549a",
       "4-out-of-scope": "42632b8290b868d045c9caded7045ead4ec5eb919a00eb08178298bbcb910494",
       "5-resolved-decisions": "55476331683f191bc85d08526d148e13a54187bc95c12942437e3ef75b137c5e",
       "6-open-for-the-owner": "98e819f8e5f7ff1aadd784af6d6709faffda3bc4fb05a6f19b42c5ab2fdbf2e3",
@@ -132,6 +132,6 @@
     "summary": "Amends specs 003, 004, 005, 006, 035 and 036, and proposes lifting founding deferral F-03 for this one purpose. Platform draft 012 names a host-key signer for every host row of the Evidence ledger and finds that no host key exists. A host generates one Ed25519 key, held as a seed file with mode 0600 in ~/.statecraft-host/keys/, which the protected evidence boundary keeps from the supervised process. Each record's exact line bytes are signed under a host domain when it is appended, and the signature is written beside the chain, never inside it, so no record is re-encoded. A cell trusts the key only after an owner root signs its enrolment into a pinned root set; until then a signature reads pass with issuer trust unknown. Rotation and revocation are owner-root records. A record without a signature reads unsigned and never fails a read, a fold or a chain verification.\n",
     "title": "A host holds one Ed25519 key in its host directory, signs the exact line bytes of each run-record record beside the chain, and is trusted by a cell only after an owner root enrols it"
   },
-  "shardHash": "ba3367ecf56504220f03b24590a1eb1424ab98de321c7ab3f7539579797b494a",
+  "shardHash": "c5e2367f4e243c392ba640320197b0483a4ecd819a629b20db382d8aba3c7229",
   "specVersion": "1.11.0"
 }

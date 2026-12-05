@@ -220,21 +220,23 @@ statecraft-cli host key show [--json]
    signature file, `<home>/record-signatures/<key>.jsonl`, keyed alike. It is
    in a separate directory so that no reader of `records/` (including the
    spelling check of `crate::repository::elsewhere`) sees it.
-2. A signature line is JSON with exactly these members, keys sorted, no
-   insignificant whitespace, one LF:
+2. A signature line is JSON with exactly these members, serialized in
+   ascending byte order of their keys (the order of this table), with no
+   insignificant whitespace and one LF:
 
    | Member | Value |
    |---|---|
-   | `schema_version` | `1` |
    | `domain` | `host.run-record` or `host.run-record-segment` |
    | `host_id` | the host id, a producer claim checked at enrolment (section 3.6) |
    | `key_id` | derived from `public_key` as in section 3.2 |
-   | `public_key` | 64 lowercase hex |
    | `payload_digest` | SHA-256, lowercase hex, over the signed bytes |
+   | `public_key` | 64 lowercase hex |
    | `record_hash` | the record's attest-ledger `record_hash`; a selector only, absent for a segment |
+   | `schema_version` | `1` |
    | `signature` | 128 lowercase hex |
 
-   Duplicate or unknown members, non-canonical hex and any other
+   Duplicate or unknown members, members out of that order, non-canonical
+   hex and any other
    `schema_version` make the line malformed. The selectors grant no
    authority: verification recomputes `payload_digest` and checks the
    signature over the bytes in hand.
