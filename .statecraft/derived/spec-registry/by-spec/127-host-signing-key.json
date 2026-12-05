@@ -1,0 +1,137 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "035-offline-issuer-contract",
+      "036-offline-issuer-verbs"
+    ],
+    "created": "2026-12-05",
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "007-family-envelope",
+      "035-offline-issuer-contract",
+      "036-offline-issuer-verbs"
+    ],
+    "id": "127-host-signing-key",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-the-key-and-its-custody",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "host key init generates one Ed25519 key from the initialized OS random source and writes its seed only to ~/.statecraft-host/keys/<key-id>.seed by exclusive creation with mode 0600 inside a 0700 directory, beside a public record; no verb prints, logs or transmits the seed, and a key file that is a link, not regular, or readable by group or others is never used to sign."
+      },
+      {
+        "anchor": "3-2-the-key-and-its-custody",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The host directory joins the protected set of spec 004 section 3.18 rule 2: nothing in it is readable or writable by a supervised process, by any spelling of its path."
+      },
+      {
+        "anchor": "3-3-what-is-signed",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "When a current host key is usable, every run-record append signs the exact line bytes it writes, without the terminating newline, under the domain host.run-record, and appends the signature line to the chain's signature file only after the record is durable; signing never re-serializes a record and never changes, delays or refuses the record's append."
+      },
+      {
+        "anchor": "3-4-the-signature-line-and-where-it-travels",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A signature line has exactly the members of section 3.4, its payload_digest is SHA-256 over the signed bytes, its key_id is derived from its public_key, and it is submitted beside the record as its own statecraft-cli/host-signature artifact with its line bytes kept exactly."
+      },
+      {
+        "anchor": "3-6-verification",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "statecraft-envelope verifies a host signature purely, from the signed bytes, the signature line, an optional verified root set and an explicit evidence time, and answers signature and issuerTrust with section 3.6's table, issuerTrust pass only for a key an owner root enrolled for that host id and eligible at that time."
+      },
+      {
+        "anchor": "3-5-enrolment-rotation-and-revocation",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "Host enrolment and host revocation are owner-root authorizations under their own domains, carried in a root set of schema version 3 that extends version 2 by exactly two members; a host key is never eligible in scope platform and an issuer key or owner root never in scope host."
+      },
+      {
+        "anchor": "3-5-enrolment-rotation-and-revocation",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "host key rotate makes a new key current, removes the retired seed and keeps its public record; a retired or revoked key never signs again, and no record is ever signed after the fact."
+      },
+      {
+        "anchor": "3-7-records-without-a-signature",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A record with no signature line reads signature unsigned and issuerTrust unknown; no read, fold, verb or chain verification fails or refuses because a record is unsigned, and only an admission policy that requires a signature may refuse it."
+      },
+      {
+        "anchor": "3-6-verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-envelope/src/sign.rs",
+          "crates/statecraft-envelope/src/issuer.rs"
+        ],
+        "kind": "verification",
+        "text": "From test-only seeds: a chain appended with a key has one signature line per record that verifies against the exact line bytes; a record edited by one byte reads fail; a record appended with no key, or before this spec, reads unsigned and the chain still opens and folds; a signature from an unenrolled key reads pass and unknown; under a version 3 root set the enrolled key reads pass and pass, the same key for another host id fail, and a revoked key fail at and after since and pass before it."
+      },
+      {
+        "anchor": "3-2-the-key-and-its-custody",
+        "id": "V-2",
+        "inputs": [
+          "crates/statecraft-cli/src/trust.rs"
+        ],
+        "kind": "verification",
+        "text": "A supervised process cannot read or write a file in the host directory; host key init refuses an existing key and an unsafe directory; an unsafe seed signs nothing and the append still succeeds; issuer-sign and issuer-verify accept host-enrolment and host-revocation with 036's confirmation and pin rules."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "eaf9b63bb8c57abda1df302d7995a3c756a21a10373e9f3f60af0fa5f440c681",
+      "127-a-host-signing-key": "37138a35ba50979e1637be0c51008572e290706d3294e78bd22b191d70404f26",
+      "2-territory": "0e668cfd2b5062af4325bbad40c3d24b226e5088d013496c65ef865768053d4f",
+      "3-1-words": "b3bcd700237d811d2fb536ecc0d7b91baae2005b77de4ccc78ecec70f3b24d91",
+      "3-2-the-key-and-its-custody": "f269a48206971b6cf2a837928506b18ed93f97f91a3d4951c44a68ff7794249c",
+      "3-3-what-is-signed": "3e872dcb5bd3265c642d773ece0ebd86204b0f87bb3bdafad16fcb4b93b97144",
+      "3-4-the-signature-line-and-where-it-travels": "c0d8a93270f4aa4c63bc2f7e6dc6c8d2efd09fbbf141af4c4b26ae27a2fe2999",
+      "3-5-enrolment-rotation-and-revocation": "b43812e54b8333eae9db2e768ce9ae83107f1f26fad29b2ce509121f39b76c98",
+      "3-6-verification": "bbdc688a42c994ff4b223c5134229f2dfbf47298f56ea144714c4b570b0d1e0d",
+      "3-7-records-without-a-signature": "739e4cf858b910f668cce7c9baad79cad988038c157ae905e758732451564e89",
+      "3-8-the-amended-specs": "71bc68a2224c013b08aff7306db4b0f0fc1300b3a8475849deffc3f4997f2c1f",
+      "3-behavior": "04db77a2af294e54a2ab753a5399fba1d84091df9a3c5f75d84edeaa12719d51",
+      "4-out-of-scope": "42632b8290b868d045c9caded7045ead4ec5eb919a00eb08178298bbcb910494",
+      "5-resolved-decisions": "55476331683f191bc85d08526d148e13a54187bc95c12942437e3ef75b137c5e",
+      "6-open-for-the-owner": "98e819f8e5f7ff1aadd784af6d6709faffda3bc4fb05a6f19b42c5ab2fdbf2e3",
+      "7-surfaces": "74f7e86276b845ec96d7e0b341665b8a4d113582d6876a1906143d7439d1d217"
+    },
+    "sectionHeadings": [
+      "127: A host signing key",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Words",
+      "3.2 The key and its custody",
+      "3.3 What is signed",
+      "3.4 The signature line and where it travels",
+      "3.5 Enrolment, rotation and revocation",
+      "3.6 Verification",
+      "3.7 Records without a signature",
+      "3.8 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "7. Surfaces"
+    ],
+    "specPath": "specs/127-host-signing-key/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 003, 004, 005, 006, 035 and 036, and proposes lifting founding deferral F-03 for this one purpose. Platform draft 012 names a host-key signer for every host row of the Evidence ledger and finds that no host key exists. A host generates one Ed25519 key, held as a seed file with mode 0600 in ~/.statecraft-host/keys/, which the protected evidence boundary keeps from the supervised process. Each record's exact line bytes are signed under a host domain when it is appended, and the signature is written beside the chain, never inside it, so no record is re-encoded. A cell trusts the key only after an owner root signs its enrolment into a pinned root set; until then a signature reads pass with issuer trust unknown. Rotation and revocation are owner-root records. A record without a signature reads unsigned and never fails a read, a fold or a chain verification.\n",
+    "title": "A host holds one Ed25519 key in its host directory, signs the exact line bytes of each run-record record beside the chain, and is trusted by a cell only after an owner root enrols it"
+  },
+  "shardHash": "11fec2f082a1fb7da268039dbe13c6be49ee87a499096e9d7270560c5ceff283",
+  "specVersion": "1.11.0"
+}
