@@ -5,7 +5,7 @@ status: draft
 implementation: pending
 created: "2026-12-05"
 summary: >
-  Amends specs 002, 003, 006, 048 and 083, and proposes how founding
+  Amends specs 002, 003, 006, 048, 050 and 083, and proposes how founding
   deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live
   attempt per registered repository. This spec replaces that bound with
   lanes: a lane is one in-flight run in one repository on one host, with its
@@ -24,6 +24,7 @@ amends:
   - "003-work-and-run-semantics"
   - "006-command-surface"
   - "048-run-operations"
+  - "050-local-halt"
   - "083-loop-driver"
 depends_on:
   - "002-environment-lifecycle"
@@ -49,7 +50,7 @@ obligations:
     anchor: "3-3-admission"
   - id: "B-3"
     kind: requirement
-    text: "With another lane open, the candidate is refused territory-overlap when one registry plan --json read at the base lists an overlaps pair of the candidate's spec and an open lane's spec, naming the pair and every unit the report gives; no footprint is computed by this product."
+    text: "With another lane open, the candidate is refused territory-overlap when one registry plan --json read at the base lists an overlaps pair of the candidate's spec and an open lane's spec, naming the pair and every unit the report gives, and is refused plan-unavailable when that read is refused or unreadable; no footprint is computed by this product."
     anchor: "3-4-the-collision-report"
   - id: "B-4"
     kind: requirement
@@ -201,19 +202,24 @@ fails:
 | # | Condition | Reason |
 |---|---|---|
 | 1 | No host pause is engaged (section 3.8). | `host-paused` |
-| 2 | No halt of `run-admission` (spec 050); when `lanes.max` exceeds 1, no halt of `dispatch` either. | `halted`, naming the scope |
+| 2 | No halt of `run-admission` (spec 050); when `lanes.max` exceeds 1, no halt of `dispatch` either (spec 050 section 3.2's existing scope, given effect below). | `halted`, naming the scope |
 | 3 | The spec is in no open lane of the repository. | `spec-in-lane`, naming the lane |
 | 4 | Fewer than `lanes.max` lanes are open. | `lanes-full` |
 | 5 | The host limits of section 3.7 admit one more live lane. | `host-quota`, `adapter-quota`, `cost-limit-required` or `cost-quota` |
 | 6 | No open lane is `exclusive`. | `lane-exclusive`, naming it |
 | 7 | No other lane is open; otherwise conditions 8 to 10 hold. | admitted alone |
 | 8 | The candidate's scope and every open lane's scope are known (section 3.5), and no open lane's scope compare verdict is `unknown` (section 3.6). | `scope-unknown`, naming the spec or lane and why |
-| 9 | The collision report pairs the candidate with no open lane (section 3.4). | `territory-overlap`, naming the pair and units |
+| 9 | The collision report is read (section 3.4) and pairs the candidate with no open lane. | `plan-unavailable` when the read is refused or unreadable; else `territory-overlap`, naming the pair and units |
 | 10 | No open lane's touched paths (section 3.6) fall in the candidate's owned units. | `touched-by-lane`, naming the lane and the first path |
 
 Admission is decided and `lane-open` appended in one hold of the record
 lock, so two admissions cannot both pass condition 9 against the same open
 set. Spec 003 section 3.6's unresolved attempt counts as live in its lane.
+
+Condition 2 amends spec 050 section 3.2 and adds no scope name: lanes are
+the dispatcher its `dispatch` row anticipates, so with `lanes.max` above 1
+a halted `dispatch` refuses admission. With `lanes.max` at 1 it still
+refuses nothing, as spec 050 says today.
 
 ### 3.4 The collision report
 
@@ -229,7 +235,7 @@ intersect; a path unit and a symbol are never compared.
 
 Admission reads it once, at the base the run will take (spec 083 section
 3.7), by the pinned binary. A refused or unreadable read refuses admission
-`scope-unknown`, `plan-unavailable`. The report is a lower bound: spec-spine
+at condition 9 with `plan-unavailable`. The report is a lower bound: spec-spine
 says so on the count line, and it names no shared output (072 section 4).
 An absent pair is therefore never read as safety; section 3.6 is the
 runtime check that the declaration held, and section 3.9 rule 4 handles the
