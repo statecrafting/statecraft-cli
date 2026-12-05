@@ -58,6 +58,14 @@
           "kind": "directory",
           "path": "crates/statecraft-adapter/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/"
+        }
       }
     ],
     "id": "080-work-order-and-questions",
@@ -116,7 +124,7 @@
       }
     ],
     "sectionDigests": {
-      "080-the-work-order-and-the-question-a-run-asks": "278d202e7ffa6aebc035652bdecfb5508341ffc35424fd078462fd9bc5d0feab",
+      "080-the-work-order-and-the-question-a-run-asks": "cfab8d18286814660f86b9010dab50b05dccaef6862dcbefabd45ee5cb17283d",
       "1-purpose": "2ccdac7805bf0e65c3fc911d156456344ff41c157adf2d4695f91137148fa3b6",
       "2-territory": "20e63846a0a18c7d2a47938d0486c6857bc1021615ebeb491e68c48d1602c9e0",
       "3-1-the-work-order": "31d276811cc6459074e870e4f4d4c91bc5427ad2a36fbbe0e1b3a7ad4aba9f8b",
@@ -130,7 +138,7 @@
       "3-9-the-amended-specs": "b0a7ff061b1a2fae60964e33df8d7c5d0c8db085906eb69a08fb4930f85ef67d",
       "3-behavior": "ae68e8bab97b7ac3dca462e71d56d59661747c3741126dacf238d5813dc1c7bf",
       "4-out-of-scope": "ea6dde51ee4f8546b0651c8fc22613686f09a9fcc899bc9d6d55ee475cc526aa",
-      "5-resolved-decisions": "6e9b10f0c15f45169673eaeac089cb9849c55fe0ebdcdfa1f0a4e02037c15982",
+      "5-resolved-decisions": "1192bfc85536c06f172bedf607b1830cb96971035473bc9b6fbfd1dfaccf6131",
       "verification": "ce5683125357bca6c544bf2191b9ab0ff5670ccf4a38a47f6c334fbb84154762"
     },
     "sectionHeadings": [
@@ -156,6 +164,6 @@
     "summary": "Amends specs 002, 003, 004 and 053. Today `run` decides everything about an attempt except the spec: one adapter, one fixed deadline, no stated authority, and nothing that says what review will look at. And the only answers a session gets to a call beyond its authority are a refusal that fails the attempt or silence. This spec has `run` write a work order into the intent before any effect: the adapter, the authority mode, the budget and the review list. A governed call the work order does not cover is held by the admission gate as a question; an operator allows that one call or denies it, with a reason, and the answer is durable in the run record before the session learns of it. A question nobody answers ends the attempt interrupted. Nothing is ever answered on a human's behalf.\n",
     "title": "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
   },
-  "shardHash": "4cdd6384dae50773aa61fda9032105884c76ae403f543546c5d238533cf1e709",
+  "shardHash": "f684f82c48eb5b604036ec38b9aebd1552ec14150973e24e5c1b6e5f4af98b25",
   "specVersion": "1.11.0"
 }

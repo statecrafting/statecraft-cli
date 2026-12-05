@@ -454,7 +454,11 @@ pub fn measure(out: &Path, hold: u64, program: &Path, captured: &str) -> Answer<
         "platform": platform(std::env::consts::OS),
         "provider": {
             "name": "claude-code",
-            "program": program.display().to_string(),
+            // The file name only: where the operator keeps the provider is
+            // theirs, and a committed result carries none of their paths.
+            "program": program
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned()),
             "versionLine": version_line,
             "version": version,
             "initVersion": seen.init_version,

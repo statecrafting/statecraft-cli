@@ -906,7 +906,7 @@ impl Desk {
 /// in seconds, by the version its `--version` line leads with. Each entry is
 /// a capture taken under spec 052's rules and committed with the change that
 /// adds it. A version with no entry has been measured holding nothing.
-pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] = &[];
+pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] = &[("2.1.337", 1830)];
 
 /// The measured hold for a provider version, as its version line or its init
 /// event reports it: the first word is compared.
@@ -1333,8 +1333,13 @@ mod tests {
             none.contains("for 0 seconds") && !none.contains("  "),
             "{none}"
         );
-        // Nothing is measured on main, so every expiry is refused here.
-        assert!(refuses_every_version(1).is_some());
+        // The committed table: 2.1.337 was measured holding 1830 seconds, so
+        // the default expiry of 1800 passes this first step and a longer one
+        // than any measurement does not.
+        assert_eq!(refuses_every_version(1800), None);
+        assert!(refuses_every_version(1831).is_some());
+        assert_eq!(measured_hold("2.1.337"), Some(1830));
+        assert_eq!(measured_hold("2.1.336"), None);
     }
 
     #[test]

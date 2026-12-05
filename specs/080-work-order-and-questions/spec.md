@@ -37,6 +37,9 @@ extends:
   # The supervisor's deadline moved by the time a question was open, so the
   # budget does not count it (section 3.7, spec 004 section 3.1).
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The committed hook-hold measurements the table of section 3.6 cites,
+  # beside the adapter's capture sets.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -494,6 +497,13 @@ measured version holds; the probed version is then compared in the boundary
 preparation, before the intent and any session, and refused as
 `work-order-refused` naming `questionExpirySeconds`, the comparison under
 `hookHold`. An admitted attempt records it under `questions.hookHold`.
+
+**2026-12-05: the hold of Claude Code 2.1.337 is measured.** One capture
+with `--hook-hold 1830` on macOS: `held`, the call delivered 1830 seconds
+after the hook began. The table takes `("2.1.337", 1830)`; the result is
+committed under spec 052's fixtures as `captures/hook-hold/2.1.337/`, its
+`program` cut to the file name, which the verb now writes. No question has
+yet been asked in a live run.
 
 ## Verification
 
