@@ -1,7 +1,7 @@
 ---
 id: "098-gateway-body-caps-and-no-redirects"
 title: "The provider gateway caps a request body and follows no redirect, and every hook payload the supervisor reads has a stated bound"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
@@ -197,7 +197,7 @@ amendment instead of a refactor.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command, and each
+Pending implementation. Each line is one command, and each
 names a test the implementing change adds.
 
 ```verify:cli
