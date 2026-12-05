@@ -44,7 +44,7 @@
       }
     ],
     "sectionDigests": {
-      "098-gateway-body-caps-no-redirects-and-bounded-hook-payloads": "26066bafbd3d448c4c372b6be42019f6296b4c80455a5d219cf53adf5e389295",
+      "098-gateway-body-caps-no-redirects-and-bounded-hook-payloads": "3a36b209135c197a3568d82a9584cceacf81a4b486d9e19b031366809c951ac9",
       "1-purpose": "9140cab2464e1ba2d9d209734a39ff46d3ca44e338f2b4a28de04802a80951a5",
       "2-territory": "34cb791f03fcb18b02dc49bc958d270c787fe2a69720ff01d64057f283a1dc72",
       "3-1-the-request-body": "6c1ac172ce55cdfd9e66481beb1000cdc25bad1e102662ac68033a371f0844ff",
@@ -55,7 +55,7 @@
       "3-behavior": "11a432a72fd6e4f074fbd986a8d277bcd3b621a5219a3fea6700cea82710f1f9",
       "4-out-of-scope": "84df355e426075babb6a78ab9d540f3e2e02b6d551f274588f779be7001b4927",
       "5-resolved-decisions": "ebbfdde492a01974485b89b25d9f3cfffa5784767b355215c93585154386f446",
-      "verification": "37e8ec417a9f7ad9925bac33807f57cb3fae1d4c113529a395d7ea27dbb04904"
+      "verification": "2769b6bd4ec932b0e378d3ad1d46f54a347c9d4259ac66f638e091e5645caed8"
     },
     "sectionHeadings": [
       "098: Gateway body caps, no redirects, and bounded hook payloads",
@@ -72,10 +72,10 @@
       "Verification"
     ],
     "specPath": "specs/098-gateway-body-caps-and-no-redirects/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 015, 051 and 080. Spec 051's gateway bounds a request's head and its lines but relays a request body of any declared length, and spec 051 says nothing of a body's size or of a redirect. The hook files the supervisor reads from inside the confinement are bounded in code, but only one bound is stated in a spec, and only as \"a fixed bound\". This spec states each bound as a requirement. The gateway refuses a request body over 32 MiB with 413 and forwards none of it. It relays a provider's 3xx to the child unchanged and never follows one itself, which the code already does. The held call, the recorded input and the gate log keep the bounds the code already holds, now as requirements.\n",
     "title": "The provider gateway caps a request body and follows no redirect, and every hook payload the supervisor reads has a stated bound"
   },
-  "shardHash": "b4c99587af51aed36116a734b4ac68425892144ad99903f1c6ec260ee53ae5f1",
+  "shardHash": "7c45a648e82323846697e6888d04c1b4676d59818f30f83d9ea78ab254677f05",
   "specVersion": "1.11.0"
 }

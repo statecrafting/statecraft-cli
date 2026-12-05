@@ -12,8 +12,8 @@
     ],
     "implementingPaths": [],
     "specId": "098-gateway-body-caps-and-no-redirects",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "b4c99587af51aed36116a734b4ac68425892144ad99903f1c6ec260ee53ae5f1"
+  "shardHash": "7c45a648e82323846697e6888d04c1b4676d59818f30f83d9ea78ab254677f05"
 }
