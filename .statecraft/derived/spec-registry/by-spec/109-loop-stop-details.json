@@ -47,7 +47,7 @@
       }
     ],
     "id": "109-loop-stop-details",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-attempt-unresolved-is-withdrawn",
@@ -93,7 +93,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "49e7a16f95c316bfa63a617fda4fbec6bd9f0912e6e88e2975b9702b8e85e60b",
-      "109-a-loop-stop-names-the-expired-question-and-the-acceptance-reason-a-run-step-names-its-last-record-and-attempt-unresolved-is-withdrawn": "4af772905dfc11660926881a2e497eac52f3921526a60a7c2330fd7d53f502b3",
+      "109-a-loop-stop-names-the-expired-question-and-the-acceptance-reason-a-run-step-names-its-last-record-and-attempt-unresolved-is-withdrawn": "709ad3d9f885d3b4055736870ea94ae575d605ed2beed85fa4b51d0213ef68e1",
       "2-territory": "7901f491241e385d76c1d6196e4c4431d771d838868f281bf15654283f804e8f",
       "3-1-attempt-unresolved-is-withdrawn": "c4bfb4819ad81a9a44a836a6d401dafcf43007bfc08e0e9481687a1dfeafd1a7",
       "3-2-an-expired-question": "235d2589f8468c26836f0d9f12c08032f8cb50a2dd4529b198a93f6edcbebb41",
@@ -104,7 +104,7 @@
       "3-7-the-amended-spec": "002254de9babd58bf196ceab5f2d17705f87b48c912033d2cd23bf834145356b",
       "3-behavior": "eac4112e80becb10a9ab9529edadd4512de346e9d534046eb63ba6176dde63cd",
       "4-out-of-scope": "8dbdd65c028240d09a1059502d6efd65aef532d5867e268831d1f49e5e6fb6d7",
-      "5-resolved-decisions": "7e4c39e4d507851606470d926ea0a4ad87bb8384ec3a8a0e90b6f279df29ae1c",
+      "5-resolved-decisions": "d14e9bb8f63390aac1e03167b3a591c63bf0343cc724703bec3a4d537ac4adf2",
       "verification": "ef84dd83731c0e694603d8c3954686e4f2977410655041686dde05e8f6dab666"
     },
     "sectionHeadings": [
@@ -128,6 +128,6 @@
     "summary": "Amends spec 083. Spec 106 left four gaps in the loop driver's records. The nextReason word attempt-unresolved is produced by nothing and is withdrawn: an attempt with an intent and no outcome stops loop run at admission as live-attempt, and nowhere else. A stop for an attempt ended by an expired question names question-expired and the question, as spec 083 section 3.15 already requires. A not-accepted stop names the acceptance in force's word and reason. And a run step's outcome names the last record about the run it started, where it named none.\n",
     "title": "A loop stop names the expired question and the acceptance reason, a run step names its last record, and attempt-unresolved is withdrawn"
   },
-  "shardHash": "d601b8a1f4b01f195bf72a35df5c88424fbae58276cc6b1917917309749e7b4f",
+  "shardHash": "2e38f55a2234f43fbf69f4423d122f9371b42cfa17085961dc89cf153d3373df",
   "specVersion": "1.11.0"
 }

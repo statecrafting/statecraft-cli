@@ -23,6 +23,11 @@ pub struct Account {
     pub next_reason: Option<String>,
     /// The run's version: the count of records about it.
     pub version: u64,
+    /// What the record says beside `nextReason`, carried onto the
+    /// `operator-required` stop (spec 109 sections 3.2 and 3.3): the expired
+    /// question, or the acceptance in force's word and reason. `None` where
+    /// the record holds nothing to name.
+    pub detail: Option<String>,
 }
 
 /// What a step returned.
@@ -242,11 +247,16 @@ impl<W: World> Driver<'_, W> {
         if matches!(performed.exit, 0 | 1) && (step != Step::Base || moved) {
             self.any_step = true;
         }
-        let last_record = if it.run == NO_RUN {
-            None
+        // Spec 109 section 3.4: a `run` step is taken only for a spec with no
+        // run, so the spec's latest run after it is the one it started.
+        let about = if it.run != NO_RUN {
+            Some(it.run.clone())
+        } else if step == Step::Run {
+            self.world.latest_run(&it.spec).ok().flatten()
         } else {
-            self.world.last_record(&it.run)
+            None
         };
+        let last_record = about.and_then(|run| self.world.last_record(&run));
         let outcome = StepOutcome {
             exit: Some(performed.exit),
             reason: performed.reason.clone(),
@@ -464,8 +474,12 @@ impl<W: World> Driver<'_, W> {
                     return Err(Stop::new(Word::OperatorRequired).reason(stop::CLOSED));
                 }
                 Selected::Operator => {
-                    return Err(Stop::new(Word::OperatorRequired)
-                        .reason(account.next_reason.as_deref().unwrap_or("operator")));
+                    let stop = Stop::new(Word::OperatorRequired)
+                        .reason(account.next_reason.as_deref().unwrap_or("operator"));
+                    return Err(match account.detail {
+                        Some(detail) => stop.detail(detail),
+                        None => stop,
+                    });
                 }
                 Selected::LandStage => {
                     self.land_stage(it, account.next)?;

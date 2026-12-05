@@ -2,7 +2,7 @@
 id: "109-loop-stop-details"
 title: "A loop stop names the expired question and the acceptance reason, a run step names its last record, and attempt-unresolved is withdrawn"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends spec 083. Spec 106 left four gaps in the loop driver's records.
@@ -219,6 +219,18 @@ detail member to `review show --json` would change spec 082's answer for
 every reader. The loop's world already reads the run's records for the
 step outcomes and the loop record, so it reads the two details there, and
 `review show` is unchanged.
+
+**2026-12-05: implementation.** The driver's `Account` gains `detail`, and
+the `operator` row of the step table puts it on the stop it makes. The
+loop's world fills it in `account`: for `attempt-not-completed` from
+`session::runs` and the question fold, for `not-accepted` from the
+`acceptance` member of the `review show` answer it already reads. Before
+closing a `run` step the driver reads the spec's latest run and names that
+run's last record. `loop show` prints an ending's detail after its reason.
+The account's reason set and `Desk::has_work` change only in their
+descriptions. The CLI test of section 3.2 appends the question records with
+spec 080's own `raise` and `expire` after an `api_error` attempt, since no
+recorded stream holds a question open past its expiry.
 
 ## Verification
 
