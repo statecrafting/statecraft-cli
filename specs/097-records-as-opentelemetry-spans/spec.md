@@ -2,7 +2,7 @@
 id: "097-records-as-opentelemetry-spans"
 title: "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003, 004, 006, 080 and 083. The run and loop records are
@@ -334,6 +334,17 @@ moves in the lockfile. `statecraft-run`, `statecraft-home` and
 `statecraft-cli` take it by path; the trace crate depends on no crate of this
 workspace but the secret type, so each edge is acyclic. The files are named,
 quoted, in a comment of the front matter, as spec 083's are.
+
+**2026-12-05: implementation, the projection's open choices.** Section 3.2
+names the records and leaves these to the projection, which the trace crate
+fixes: a run's last record inside an iteration leaves out the loop's own
+`loop-step` records, as spec 083's run version does; a run named by several
+iterations is projected once, under the first; a land span runs from the
+iteration's first `land-*` step intent to the outcome of its last, whose word
+is `done` for exit 0, `abandoned` for an abandoned step, and otherwise its
+reason or `failed`; a run's outcome is its latest attempt outcome; span names
+are `loop`, `run`, `attempt` and `land`; and a record whose timestamp is not
+RFC 3339 opens or closes no span.
 
 ## Verification
 
