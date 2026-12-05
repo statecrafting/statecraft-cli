@@ -139,7 +139,8 @@ fn a_rework_is_refused_unless_held_with_findings_and_under_the_bound() {
     let empty = decision::operator_hold("bart", "no verdict", binding(), &[], &[]).unwrap();
     assert_eq!(refused(&fold(empty), 1, 3).word(), "nothing-to-rework");
 
-    // The bound counts every attempt, and a hold at it stays held.
+    // The bound counts the attempts that produced a candidate (spec 108
+    // section 3.1), and a hold at it stays held.
     let held = || decision::operator_hold("bart", "fix", binding(), &standings(), &[]).unwrap();
     assert_eq!(refused(&fold(held()), 3, 3).word(), "rework-bound");
     assert_eq!(refused(&fold(held()), 2, 2).word(), "rework-bound");

@@ -132,7 +132,8 @@ pub struct Situation {
     pub policy_decides: bool,
     /// The decision in force.
     pub decided: Decided,
-    /// How many attempts the run has.
+    /// How many of the run's attempts count against the bound: those that
+    /// produced a candidate (spec 108 section 3.1), not every attempt.
     pub attempts: u32,
     /// The attempt bound in force.
     pub max_attempts: u32,
