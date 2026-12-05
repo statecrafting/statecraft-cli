@@ -1,7 +1,7 @@
 ---
 id: "099-hook-failure-classes"
 title: "Every hook event the product delivers or reads declares whether its failure closes, opens or only advises, and a gate the provider skipped is detected"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
