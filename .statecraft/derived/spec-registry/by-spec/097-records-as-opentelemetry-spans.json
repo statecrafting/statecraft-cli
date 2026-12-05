@@ -59,7 +59,7 @@
         "text": "An export that fails, times out or is refused never changes an exit code, an outcome, a record or a stop word; it is reported on standard error and nowhere else."
       },
       {
-        "anchor": "3-8-export-failure",
+        "anchor": "verification",
         "id": "V-1",
         "inputs": [
           "crates/statecraft-run/src/loop_record.rs",
@@ -70,20 +70,21 @@
       }
     ],
     "sectionDigests": {
-      "097-run-and-loop-records-projected-as-opentelemetry-spans": "370dfdce64c47cdc6ce0b8afe7fb7748b7cce12e2c2612c7a1e05819f2ab3801",
+      "097-run-and-loop-records-projected-as-opentelemetry-spans": "abe02f8c2c226ea79c4878e3fa97161a493f462a11e621b6140322c1e8f573e5",
       "1-purpose": "13a740969cc0f01e7eabfa1bc05b02abd4267410b70a6cb741d81edfeece8fec",
       "2-territory": "6da04f3761e48bacb94a2755ac09b0612087e5acddc63b24a1594bc6c180cd02",
       "3-1-opt-in-in-the-operator-layer": "a97d309064a1c754385e51f2a582dd8d8da054e1a978605e0e6ea4d5ccdc4a61",
       "3-2-the-projection": "901b0b181ba2c142f890df1d4008bcab2e794fc4afc32ff720f9fa27c3c0aecc",
       "3-3-nesting": "1f39fe57098c2169b9024ebe2041fb0d6f02126aad083860099a20f61bae39f5",
-      "3-4-attributes": "1788d713222af24afdf2e6a7fa2b496044bb295f4390711782eff7159fee25b2",
+      "3-4-attributes": "4c9d3150163a44eb2333a8a04dd879068e5516eea752c35fd931b7cc75bfb8e6",
       "3-5-what-is-never-exported": "7c3ca91962eb2547a83e440d9fe963462cdc19fafd79abf159aac5f65e99468b",
       "3-6-trace-context": "69314a688696722bf7ebb57ff4066053ae9750fc9bce4b8c862c15c748eb71e9",
       "3-7-session-metadata": "6f3769291977265604e1e49532247ccfa270476a7048664e9ddc31bcf9f2af72",
       "3-8-export-failure": "2af641fb541e024c35e9205a73be4a6be6b5b7524400891f0e42cb1d99178ae0",
-      "3-behavior": "73d78b00169d59ca93e9af891b59e52a7d44e142f3014992dd87a3677ef20593",
+      "3-behavior": "7e4a21a4a2b8ab2d337a5370c1618af7c8df2ab1acbbaaadba0a4c7d68d2d388",
       "4-out-of-scope": "26d6bced0b6afb56c78b1bc6336e47b38013c948d1792b7e81bdd4b047cf2109",
-      "5-resolved-decisions": "d31740322d8eb4bb3e40d9be87fd5547ca4cca6e230461384281ec287b0a13ac"
+      "5-resolved-decisions": "3992a717cacfc13a27b5ee14fec3363d4d36f87703027050ee59d96749c10dd4",
+      "verification": "802400c6ba9f9e07760d8edef7ca33f00bb723bc62dc3b2ccf55049159872999"
     },
     "sectionHeadings": [
       "097: Run and loop records projected as OpenTelemetry spans",
@@ -99,13 +100,14 @@
       "3.7 Session metadata",
       "3.8 Export failure",
       "4. Out of scope",
-      "5. Resolved decisions"
+      "5. Resolved decisions",
+      "Verification"
     ],
     "specPath": "specs/097-records-as-opentelemetry-spans/spec.md",
     "status": "draft",
     "summary": "Amends specs 002, 003, 004, 006, 080 and 083. The run and loop records are hash-chained and are the authority on what happened; nothing outside the product can watch them. This spec adds an opt-in, one-way projection: where the operator configures an OTLP endpoint in the product home, each loop iteration, run, attempt, judge session and land stage is exported as a span over OTLP/HTTP, with gen_ai semantic-convention attributes where they apply and statecraft attributes that name the record each span was projected from. The supervisor gives the child a W3C TRACEPARENT so a provider that honors it can continue the trace, and a caller's TRACEPARENT is continued. Export is lossy, carries no prompt, content, path or secret, and never fails or changes a run. An operator may attach session metadata at run or loop run, recorded in the work order and copied to the spans.\n",
     "title": "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
   },
-  "shardHash": "dd5a89110d947c7f7e68fa71eab14d12b12ea63dc3fc74a915a351fbd9c869b9",
+  "shardHash": "6eab2617e5717b3462027639d52dd599ac52f66b560a5ed1755e9b3036cd3d8b",
   "specVersion": "1.11.0"
 }

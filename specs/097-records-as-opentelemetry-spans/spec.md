@@ -61,7 +61,7 @@ obligations:
   - id: "V-1"
     kind: verification
     text: "Against a local OTLP/HTTP receiver, a loop iteration that runs one attempt exports loop, run, attempt and land spans with one trace id and parent links as section 3.3 says, each carrying the record hash it was projected from; projecting the same records again yields identical span ids; the child observed TRACEPARENT naming the attempt span; a receiver that refuses every request leaves the exit code and the records unchanged; no exported byte matches the prompt or the per-attempt token."
-    anchor: "3-8-export-failure"
+    anchor: "verification"
     inputs:
       - "crates/statecraft-run/src/loop_record.rs"
       - "crates/statecraft-adapter/src/environment.rs"
@@ -177,7 +177,7 @@ Development) apply to the agent spans. Where they apply:
 | `gen_ai.provider.name` | attempt, judge | the value the adapter declares (spec 047's declaration gains it); omitted when undeclared |
 | `gen_ai.agent.name` | attempt, judge | the adapter's name from the work order |
 | `gen_ai.request.model` | attempt, judge | `providerSession.model` in the attempt record (spec 082 section 3.3), where present; omitted otherwise |
-| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | attempt, judge | spec 095's usage fields, where that spec is ratified and the record carries them; omitted otherwise, never 0 |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | attempt, judge | the attempt or judge record's token-usage fields, once a ratified spec adds them; no spec on `main` records token usage today, so both are omitted, never 0, until one does |
 
 The conventions replaced `gen_ai.system` with `gen_ai.provider.name`; this
 projection writes only the latter. Because the conventions are not stable,
@@ -287,3 +287,15 @@ the workspace already resolves `ureq` with rustls for spec 038's client.
 **2026-12-04: a new crate, claimed when written.** The projection and its
 network client are a concern of their own; the gate's
 `--fail-on-unresolved` refuses a draft that claims a crate not yet written.
+
+## Verification
+
+V-1 is one end-to-end procedure over the whole projection, not over section
+3.8 alone. Against a local OTLP/HTTP receiver it checks, in order: section 3.3's
+nesting and one trace id across loop, run, attempt and land spans; section
+3.2's reproducibility, by projecting the same records twice and comparing span
+ids; section 3.6's `TRACEPARENT` as the child observed it; section 3.8's export
+failure, with a receiver that refuses every request; and section 3.5, by
+searching every exported byte for the prompt and the per-attempt token. The
+commands are written with the implementation, which claims the crate that
+holds them.
