@@ -99,21 +99,21 @@
     ],
     "sectionDigests": {
       "1-purpose": "95a88460e9f44a8eba056977b714b21f1dfdd823629ab357b49a707b363147a9",
-      "120-parallel-lanes": "392cc7477396acf9e7e3937fb32b3b8aa7864c2b20776470a1de4cdc9e6a4a26",
+      "120-parallel-lanes": "d951aa87ceeaa082f3935cec27eaece4bd9d98fed578165341028bfa44d888d0",
       "2-territory": "fc301e0424c9f47f0d3e3676c16e84b1c808f001c2948678e87c494aad1513b8",
       "3-1-a-lane": "f6e59f97b3803fd507f85580bafb358450362aa22448032530681be9b095fde9",
       "3-10-one-lane-is-today": "345b0d0ad1677070f6d40588198ba1fae4aa0eab8f6418ef02faff48039ba8a5",
       "3-11-surfaces": "3afd20d949811c328f358e2da3535bd45ee5937b4ad1862753453c4e2452d2fb",
       "3-12-verbs": "2b3bf2ee08bdd86806f00f1cc10844fbedcc1e677300f44d3cca90c570e45d83",
       "3-2-locks": "9b0fdb406139bcf06b4c36df9e00dc7708d1f46a64951f9a58ffa2a3dba23640",
-      "3-3-admission": "5000bc86f88fd998b6a8e03aa6aae23cb09e8f9d17e6d444b1b30815836b85d4",
+      "3-3-admission": "7bc43865dd1fe0ee6aa54765bf0a709a7f1e8913aa24a1e85b0e8b9641f2006e",
       "3-4-the-collision-report": "ce02108dcae22e4c7a07af00d9b0c45b2f4ea208be5c1da52c1ef198cca59660",
       "3-5-unknown-scope": "abbc1691c608caea9370735e6c06a47e00805e6e502d618eae1ef63dc8f7964e",
-      "3-6-scope-compare": "4d01d5bb9d6f508ed7e93c8af914ab9387398b3df29437bf9dbd8615a8bb3cff",
+      "3-6-scope-compare": "964313a65877beb1fde20862bd22021174f78e35a1204aadf233c5b59ecebefe",
       "3-7-hosts-and-quotas": "f0c32e70b9442e6a24a17226329322c125f5f1e096557ae6f8a24f77184a2514",
       "3-8-host-pause-and-doctor": "1a9271489570fb1dc5cd103e6734bc2b7633053f22b9bd045bfd73c6baa2e6c0",
       "3-9-the-loop-driver": "910c03833ef20d37324f53e018b60c093d5bdc909fc307377229e690db697e11",
-      "3-behavior": "6e49d1daf9f3f9213cb71ff2df6bc670d5cef52c277e7b62fd6e7bcfd7327eac",
+      "3-behavior": "670fa1117a3dec731a5557b5f0fdb861d96c115fb4e1931c29f50feae7fc0e2c",
       "4-out-of-scope": "35b1961ad7c55a5cfd494045a71b867d8130ad3fc89c07fb0ef458e53a03660e",
       "5-resolved-decisions": "f21b205f8b549049c135f6a5d564d9328edaf4041916b7d125d2e63df46e910f",
       "6-open-for-the-owner": "9c533b3da978f27e3eeece245bad7531a90c6d5b9e9b15aed9a73e101eda7e92"
@@ -144,6 +144,6 @@
     "summary": "Amends specs 002, 003, 006, 048 and 083, and proposes how founding deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live attempt per registered repository. This spec replaces that bound with lanes: a lane is one in-flight run in one repository on one host, with its own workspace, work order budget and adapter. A second lane in a repository is admitted only when spec-spine's collision report (`registry plan --json`, member `overlaps`, spec-spine spec 072) pairs its spec with no open lane's spec, both specs declare a path territory, and no open lane has touched the candidate's territory. Unknown scope admits a lane only alone. A scope compare classifies each lane's touched paths against its spec's owned units and the other lanes. A host quota bounds live lanes across repositories, and a host pause stops new admissions. This draft cannot be ratified until the owner records F-10's condition \"a single-repository loop that works\" as met.\n",
     "title": "Several attempts run at once, each in its own lane, admitted only when spec-spine's collision report and the lanes' touched paths say their footprints do not meet"
   },
-  "shardHash": "7bda96cafd8557b43c8ddc8b5f5e1e85c7ba6811f6587a344930ae334e112973",
+  "shardHash": "bb9a0a328ce580249d224671e2f58b27d38d7813b750d0f322bcd7e43a551bea",
   "specVersion": "1.11.0"
 }

@@ -207,7 +207,7 @@ fails:
 | 5 | The host limits of section 3.7 admit one more live lane. | `host-quota`, `adapter-quota`, `cost-limit-required` or `cost-quota` |
 | 6 | No open lane is `exclusive`. | `lane-exclusive`, naming it |
 | 7 | No other lane is open; otherwise conditions 8 to 10 hold. | admitted alone |
-| 8 | The candidate's scope and every open lane's scope are known (section 3.5). | `scope-unknown`, naming the spec and why |
+| 8 | The candidate's scope and every open lane's scope are known (section 3.5), and no open lane's scope compare verdict is `unknown` (section 3.6). | `scope-unknown`, naming the spec or lane and why |
 | 9 | The collision report pairs the candidate with no open lane (section 3.4). | `territory-overlap`, naming the pair and units |
 | 10 | No open lane's touched paths (section 3.6) fall in the candidate's owned units. | `touched-by-lane`, naming the lane and the first path |
 
@@ -285,7 +285,8 @@ never reported as held. A new file the candidate's own `spec.md` adds to its
 `claimedByCandidate: true` rather than reclassified.
 
 Scope compare writes nothing and refuses nothing by itself. It feeds
-admission condition 10 and section 3.9 rule 3.
+admission condition 8 (an `unknown` verdict), condition 10 (touched paths)
+and section 3.9 rule 3.
 
 ### 3.7 Hosts and quotas
 
