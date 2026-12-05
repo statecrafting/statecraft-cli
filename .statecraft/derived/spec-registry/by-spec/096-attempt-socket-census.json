@@ -106,10 +106,10 @@
       "Verification"
     ],
     "specPath": "specs/096-attempt-socket-census/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 003, 004, 006, 013 and 051. When an attempt ends, the supervisor ends the attempt's process group (spec 004, and the completion path of pull requests 503 and 508), but nothing records what those processes were doing on the network. This spec has the supervisor take a socket census of the group's remaining members immediately before it ends them, record it on the run record as an evidence record, and render it in `run show`; and has a bind to a named port that fails because the address is in use name the process that holds it. The census is evidence and never fails an attempt. The platform code is copied from the MIT crate `listeners` 0.6.1 into `statecraft-adapter`, narrowed to named processes and one port, with a provenance file.\n",
     "title": "An attempt records the sockets its process group held when the supervisor ended it, and a refused bind names the port's holder"
   },
-  "shardHash": "b13f630fb01a615b54a298e9db15ac3fb7435261e9c54a37c039fbe8018cd468",
+  "shardHash": "ce256058129176b7ceb04518bd0896ef6271107b012154dfb75d09be11a7f734",
   "specVersion": "1.11.0"
 }

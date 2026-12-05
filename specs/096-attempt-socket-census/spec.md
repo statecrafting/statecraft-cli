@@ -1,7 +1,7 @@
 ---
 id: "096-attempt-socket-census"
 title: "An attempt records the sockets its process group held when the supervisor ended it, and a refused bind names the port's holder"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
