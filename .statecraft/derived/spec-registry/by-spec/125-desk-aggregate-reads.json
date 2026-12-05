@@ -1,0 +1,119 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "063-land-verbs",
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-05",
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "007-family-envelope",
+      "039-local-cockpit-authority",
+      "040-application-operations",
+      "048-run-operations",
+      "063-land-verbs",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "106-loop-stop-and-operator"
+    ],
+    "id": "125-desk-aggregate-reads",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-rules-every-read-here-keeps",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Each read of this spec is a spec 040 callable operation bound as a verb with --json in the spec 007 envelope; it appends no record, creates or changes no file in the target or the product home, and holds no lock in a way that can make a writing verb refuse or fail."
+      },
+      {
+        "anchor": "3-3-every-run-s-review-summary",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "review list <path> answers one row per run, in run list's order, whose next, nextReason, acceptance, decision, delivery and attempts members equal what review show answers for that run from the same opened chain; a run the fold lists with no attempt is a row marked unanswered no-attempt, never omitted."
+      },
+      {
+        "anchor": "3-4-attempt-times-on-run-list",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Every attempt row of run list carries startedAt, the envelope timestamp of the attempt's first prepare-workspace intent, and endedAt with endedBy, the timestamp and kind of the record that gave it its outcome (an attempt outcome or a conclusive reconciliation), both null while it has none; each is the recorded string, never a value from the reader's clock."
+      },
+      {
+        "anchor": "3-5-the-repository-s-record-after-a-cursor",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "record events <path> answers the repository chain's records after a cursor of position and record hash, in chain order, each with its position, record hash, identity, timestamp and payload, at most --limit of them, with the next and head cursors; a cursor whose position holds another hash is refused cursor-mismatch and one past the head cursor-ahead, exit 2."
+      },
+      {
+        "anchor": "3-6-whether-a-live-attempt-is-still-supervised",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Every process that appends an attempt intent and supervises the attempt holds that attempt's supervision lock, taken blocking before the intent is appended and held until the outcome is durable; run supervision <path> reports each attempt the fold holds live as running, ended, not-recorded or unreadable by a non-blocking shared lock on a file it opens read-only and never creates."
+      },
+      {
+        "anchor": "3-7-land-status-for-a-named-repository",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "land status takes an optional <path> and, when given, reads that directory everywhere it read the current directory; without it its answer is unchanged."
+      },
+      {
+        "anchor": "3-9-acceptance",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/decision.rs",
+          "crates/statecraft-cli/src/slice.rs",
+          "crates/statecraft-run/src/operation.rs",
+          "crates/statecraft-run/src/lock.rs",
+          "crates/statecraft-land/src/status.rs"
+        ],
+        "kind": "verification",
+        "text": "Over fixture chains: each review list row equals the matching review show answer's members, including a refused attempt answering operator attempt-not-completed and a run with no attempt; run list times equal the envelope timestamps and are null for a live attempt; record events pages a chain to its head by next cursors without a gap or repeat and refuses a mismatched and an ahead cursor; run supervision reads running while a test process holds the lock, ended after it exits without an outcome, not-recorded with no lock file; land status with a path equals land status run in that directory; no read changes the chain bytes or the home's file set."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "6d991c19e30965eeb37dcb667008063c856c0da362164b13c8fc8f7d34e2f9cb",
+      "125-the-reads-the-desk-lacks": "b1eea4f9a58a801a57595e56e4036fbec8c20b437ca1d9a34bc0a3f34baa529a",
+      "2-territory": "e340bae254b0bbcc193291750ae52045541638e7b8de7c6a8f7832012a8fad0f",
+      "3-1-what-already-answers-and-m-1": "0f4425d411931bf1208f70a3ccbd2306e8935764f2dc236d988cac8ed6c54cc2",
+      "3-2-rules-every-read-here-keeps": "4481a3b9d73568981bd010bafd5bb6398721b476937ec7796c3607ae4929c858",
+      "3-3-every-run-s-review-summary": "abdfe6f4afb43a9432b55836c703396366f29f6cd2b828410f1bb03e8b9eff47",
+      "3-4-attempt-times-on-run-list": "2e896b82032ebfb65b8c6addaac912b232667ea5fd7692cbf32be49a21dc8489",
+      "3-5-the-repository-s-record-after-a-cursor": "3b8af8d2f3a944f610628991512f8001d2da9c5df2803f7b7adebd16da353e05",
+      "3-6-whether-a-live-attempt-is-still-supervised": "f3152fa3ff7a6bb49d1df2e15c6bdb9ebdf7a63a833508688d0df0223d8fbb20",
+      "3-7-land-status-for-a-named-repository": "d2a5a92cbc73bb04d92aa72c52191e9c3a9e4ffc86446d0ac53964aa1376a6d8",
+      "3-8-the-amended-specs": "87cbd6488358874287f994795e7acba0371cb85d12018a510687eb2f28a866aa",
+      "3-9-acceptance": "ca8b736e1413109b4e71b9ba882c5c6ae891156bcd5704da94660d40eeeb10e0",
+      "3-behavior": "4863afe55312fbbe7547b7dd793a970d162b66da553748ba5206b14d43652118",
+      "4-out-of-scope": "8876556ed20d407679a26df6011cfa62f372427f98cac844b78259b57f2aa07b",
+      "5-resolved-decisions": "d0c4f492d8f219fa5997a8f64f04eb4a35a932034f44dc07ca3b15873984286f",
+      "open-for-the-owner": "20ca960201029183eb4005fa356070be970be34234f63bd8197d93991e034f10"
+    },
+    "sectionHeadings": [
+      "125: The reads the Desk lacks",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What already answers, and M-1",
+      "3.2 Rules every read here keeps",
+      "3.3 Every run's review summary",
+      "3.4 Attempt times on run list",
+      "3.5 The repository's record after a cursor",
+      "3.6 Whether a live attempt is still supervised",
+      "3.7 land status for a named repository",
+      "3.8 The amended specs",
+      "3.9 Acceptance",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Open for the owner"
+    ],
+    "specPath": "specs/125-desk-aggregate-reads/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 003, 006, 048, 063 and 082. Draft 122 (shared shell and desk) names five reads no verb answers (its section 3.11, M-1 to M-5) and a possible sixth. M-1, a lifecycle census, is already answered by spec-spine's own registry report and is dropped. The rest become verbs or members a script, a host's reporter and the cockpit can call without a server: `review list`, one row per run with what `review show` answers; `startedAt` and `endedAt` on every `run list` attempt; `record events`, the repository's whole chain after a cursor of position and record hash; `run supervision`, whether a live attempt's supervising process still holds a per-attempt lock, distinct from its having no outcome; and `land status <path>`. Each is a query: it appends no record and creates or changes no file.\n",
+    "title": "The reads the Desk lacks, each a --json answer of a verb that writes nothing: every run's review summary, attempt times, a repository-wide record cursor, live-attempt supervision, and land status for a named repository"
+  },
+  "shardHash": "b721e0a4c85718de23ef851a77070c179c8be668d4e5bc94e2c27afb43191075",
+  "specVersion": "1.11.0"
+}

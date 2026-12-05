@@ -1,0 +1,28 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "063-land-verbs",
+      "082-judges-and-decision"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "007-family-envelope",
+      "039-local-cockpit-authority",
+      "040-application-operations",
+      "048-run-operations",
+      "063-land-verbs",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "106-loop-stop-and-operator"
+    ],
+    "implementingPaths": [],
+    "specId": "125-desk-aggregate-reads",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "b721e0a4c85718de23ef851a77070c179c8be668d4e5bc94e2c27afb43191075"
+}
