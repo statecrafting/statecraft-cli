@@ -21,8 +21,8 @@
     ],
     "implementingPaths": [],
     "specId": "094-run-dry-run-and-run-path-doctor",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0ddc1a548de9c6bc9e0e61fbca6a88b595d42f08c4a7e3eb89348886f4998d86"
+  "shardHash": "72ffcea8c0ac3edce893e7cb36f7f3e94310a7fbb76105d5da6a62daced24ac8"
 }
