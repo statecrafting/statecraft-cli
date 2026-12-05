@@ -157,18 +157,22 @@ closing record:
 | Land | the `loop-step` intent of the land stage, or the delivery intent outside a loop | its outcome | internal |
 
 - **Ids.** The trace id comes from `traceContext` (section 3.6). A span id is
-  the first 16 hex digits of the opening record's `record_hash`. The parent
+  derived from the span's kind and the opening record's `record_hash`: 16 hex
+  digits of that hash, the first 16 for every kind but the run, and the next
+  16 for a run, which opens on the same record as its first attempt. The parent
   span id is the enclosing span's, as the table nests: loop, run, then
   attempt, judge and land under the run.
 - **Times.** Start and end are the opening and closing records' `timestamp`
   values. A span with no closing record yet is not exported.
-- **Status.** `OK` for `completed` and `done`; `ERROR` with the outcome or
-  stop word as its description otherwise. The description is the closed
-  word only.
+- **Status.** `OK` for `completed` and `done`, and for a judge span whose
+  verdict is `findings` or `no-findings`, since the judge completed its work
+  and the verdict is an attribute; `ERROR` with the outcome, verdict or stop
+  word as its description otherwise, `no-verdict` included. The description
+  is the closed word only.
 
 Projecting the same records again yields the same spans byte for byte, so a
-receiver that deduplicates by span id sees one span per record however often
-it is sent.
+receiver that deduplicates by span id sees one span per opening record and
+kind however often it is sent.
 
 When the export runs: after a verb that appended a closing record returns,
 the verb projects the spans that record closed and sends them once. It does
@@ -311,6 +315,17 @@ spec 044's guard reviews a dependency change apart from the code that needs
 it and classes a new crate's manifest as policy once it names a registry
 package. The `extends` edges of section 2 are declared by the change that
 first touches each unit.
+
+**2026-12-05: a span id carries its kind; a judge with a verdict is OK.**
+Found while building: the run and its first attempt both open on the
+attempt's intent, so under the first-16-digits rule they shared a span id and
+that attempt named itself as its parent; and every judge span read `ERROR`,
+since a verdict is neither `completed` nor `done`. Section 3.2 now takes a
+run's id from the next 16 digits of the same hash, a window of the same
+SHA-256 output, so the projection stays a pure function of the records and
+needs no further dependency; and a judge span that reached `findings` or
+`no-findings` is `OK`. Decided by the orchestrator under the owner's
+delegation.
 
 **2026-12-05: implementation, the dependency lines.** The trace crate takes
 `getrandom`, `serde`, `serde_json`, `statecraft-secret` and `ureq` at the
