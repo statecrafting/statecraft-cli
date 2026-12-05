@@ -78,26 +78,25 @@
     ],
     "sectionDigests": {
       "1-purpose": "c845ceb73d52c56cdf01d346d1714b362f6346895b406961468e0bde47678cdc",
-      "121-host-mode-and-hub-login": "888f4be0275bbcd45697515853588db359294ec695d49fa54ece5f85f7b12104",
+      "121-host-mode-and-hub-login": "211a6f502ef6f6269cd99ceeba561f15cffaedaa9e9d53ad34f3fe6e6061ef06",
       "2-territory": "4c994fc5c1fd1a9423e7f2edf438ff38b1c64e4a2c20dff1e175f2f2b2fe3fdf",
       "3-1-words-and-names": "c87aca32eec5282308a7f31f1d509b4557f6b12d5e7d53ba5a17df6b29aebd03",
       "3-10-surfaces-that-exist-today": "be70ffc1b24efbc7b7065b33b38cea32b509fb27e06ad7d577b7c303ecf983d5",
       "3-11-surfaces-that-do-not-exist": "f22fba767c924a97425bcb5a0f3582c67d2d3c93546b925d15e539d330d9c775",
       "3-12-the-amended-specs": "82688bdf0e79983caae19453f37c35b9f154e3c9a344cea870994b4d442160a3",
-      "3-13-observable-negative-cases": "a716c262bf8238a6a467f5fad780755453d936aa1e32cd8ab26a4a7f6b7a824c",
+      "3-13-observable-negative-cases": "7dceac5f8f2e0d48e8c3aeb2d6ed0a9731040c1e468a35ee2915f15386d90613",
       "3-2-logging-in-to-the-hub": "52020123a7798660d4ca500f4588a47d952629b71273ee8176a4cde9dbbf1646",
       "3-3-holding-the-host-credential": "09bc197962a186012b72006eb6296959ffe4fc2b85f85f2acae2a728ac259244",
       "3-4-the-worker": "6131be3fba00b667c5bc88d6ebf18bdf016ef3b3b86178e4d472eae902e4be57",
       "3-5-what-the-host-reports": "751d2da650b0e6069ff4f8b37952da8421b953aaa7e2c25fa54999eabf40d23a",
-      "3-6-relayed-decisions": "dca7a65ef28acd36ca4e09cb2d4515245036cdec7a436f4824d7c93a9032fc25",
+      "3-6-relayed-decisions": "3b946e5dc1d5227fb0d3b3644d1071521ccc6b801919507a397d63cfa73d220b",
       "3-7-dispatch-from-the-desk": "2685137d350c4f06c7376cce2b3ae9cfbc8cd5ccd734d9524c3a273300760293",
       "3-8-the-signed-update": "bcd21efcf92bd7d99d4d966f21f5b7cf8e19e65a4d755ed221865fca9d5e6ad6",
       "3-9-interactive-panes-and-judged-runs": "e1fed36de95d41cc96dd902d99aacae407caf617d8ec49baea9c0d8f38faf8a3",
-      "3-behavior": "b98199f32a75890d0ff2710ba6f09b0702ea5b337eb8d23abeeb67ff5597ef18",
-      "4-out-of-scope": "304fd4aeb35c991528dcf010b5b16bd97ee10844e200108f801db7fb1369e35d",
-      "5-resolved-decisions": "967e829dd5b5dd05b01f765677c0cdb61f509e62f9c4c518e7000b9ef6dd4339",
-      "6-open-for-the-owner": "08b02a22479ed9e126735ee581f2b2fa3d6dea8f91e3bcfb7346400af8ceb18c",
-      "contradictions-with-ratified-text": "cdbc236b470d8f7b53e99338dd80b1c0d79ff5f7a4c755ac4a9918b530c6f963"
+      "3-behavior": "2173d2fd65a039fd6799581d76e6b44c26951b09295ba06e1b34b836f4484328",
+      "4-out-of-scope": "b7f2a35f03af3ae8a479364610f185b07f33c93af8688780249994afa66edfb1",
+      "5-resolved-decisions": "9899e2c8c6636f4c260976e0e9b61c7168f20caf538aa85b575ada61a8d6bba4",
+      "6-open-for-the-owner": "08b02a22479ed9e126735ee581f2b2fa3d6dea8f91e3bcfb7346400af8ceb18c"
     },
     "sectionHeadings": [
       "121: Host mode and hub login",
@@ -119,7 +118,6 @@
       "3.13 Observable negative cases",
       "4. Out of scope",
       "5. Resolved decisions",
-      "Contradictions with ratified text",
       "6. Open for the owner"
     ],
     "specPath": "specs/121-host-mode-and-hub-login/spec.md",
@@ -127,6 +125,6 @@
     "summary": "Amends specs 006 and 039. A host enrols with the hub in the platform cell through spec 038's device grant and, in host mode, runs one worker that heartbeats, reports runs, questions and versions, pulls desk-authored dispatch, and executes a closed set of relayed decisions through the existing verbs as the person who decided. Granting acts need a verified human-act signature; withdrawing acts do not. The worker is a per-user login item listening on no port, which spec 039 section 3.1 excluded and this spec amends for it alone. A signed update is verified on the host and applied only after an approval the host can check.\n",
     "title": "A host logs in to the hub in the platform cell, and in host mode reports itself, executes relayed decisions through the existing verbs, and applies an update the owner approved"
   },
-  "shardHash": "22da8a126e786d4ca92c8ff796e5b02be7c9b341bfb942e91f44de3f77d17184",
+  "shardHash": "c05f8fbd8a147b6717d03faa004d48424d951444c2323dc544750b385545d50f",
   "specVersion": "1.11.0"
 }

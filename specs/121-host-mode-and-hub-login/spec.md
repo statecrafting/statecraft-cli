@@ -290,7 +290,9 @@ The set is closed:
    signature that is present and does not verify is refused
    `signature-invalid`, never executed as if unsigned. Until platform draft
    009 is ratified and built, every granting act is refused
-   `signature-unavailable`.
+   `signature-unavailable`. Platform 004 A-03 (one issuer key, reviewers
+   hold none) is unchanged: this signature is separate from it, and this
+   spec only consumes it.
 4. **No text is relayed.** Spec 053's `input note` and `input command` are
    not in the set; spec 053 section 3.5's "local only" stands, and nothing
    the phone sends can become text a session reads.
@@ -301,6 +303,13 @@ The set is closed:
    records a decision and publishes nothing (`land open` is a separate verb
    that only a dispatched `loop run` invokes, under `F-02` as read on
    2026-12-03).
+6. **The project.** Every act except `check update` and `apply update`,
+   which are host-wide, names a registered project by the name the
+   heartbeat reported (section 3.5). The worker resolves `<path>` against
+   `project list` as section 3.7 rule 1 does for dispatch; an unknown name
+   is refused `unknown-project` and nothing is invoked. Run, question and
+   finding ids are passed to the verb as relayed, so an id that does not
+   belong to that project is the verb's own refusal.
 
 ### 3.7 Dispatch from the desk
 
@@ -432,6 +441,8 @@ dispatches:
 | A second worker for the same user | Refused `worker-running`. |
 | Any output of any `host` verb | Contains no token bytes. |
 | A relayed act outside section 3.6's set | Answered `refused unknown-act`; nothing invoked. |
+| A relayed act naming a project not in `project list` | `refused unknown-project`; nothing invoked. |
+| A relayed `land`, `hold` or `allow once` naming a run or question id the project does not hold | The verb's own refusal, passed back. |
 | A granting act with no signature | `refused signature-unavailable`. |
 | A granting act whose signature does not verify | `refused signature-invalid`. |
 | `hold`, `deny` or `pause` with no signature | Executed; the record names the relay. |
@@ -456,7 +467,7 @@ dispatches:
 - Parallel lanes and more than one live attempt per repository (cli draft
   120; `F-10`).
 - More than one hub per host, and federation.
-- Memory and aicortex (`I-08`, `F-08`).
+- Memory and aicortex (`I-08`, `F-08`): nothing here reads or writes memory.
 - Linux and Windows hosts' login-item mechanisms; the worker itself is
   portable, the update path is macOS only.
 - Producing a signed release. The release workflow and its key custody are
@@ -497,19 +508,6 @@ reach.
 
 **2026-12-05: `F-03` is not touched.** The host verifies signatures made by
 the release workflow and by the person; this product signs nothing.
-
-### Contradictions with ratified text
-
-1. Platform 004 A-03 (one issuer key, reviewers hold none) is kept. The
-   human-act signature is separate (platform draft 009), and this spec
-   consumes it only.
-2. Spec 003 section 3.7 and `F-10`: unchanged here (section 3.7 rule 4).
-3. Platform 005's `approve` and `request-changes` against spec 082's `land`
-   and `hold`: the host executes the local words; the mapping into the cell
-   is platform draft 008's (section 3.6 rule 5).
-4. `I-08` and `F-08` (memory): nothing here reads or writes memory.
-5. Spec 039 section 3.1 (no background daemon): amended for the worker
-   only (section 3.12).
 
 ## 6. Open for the owner
 
