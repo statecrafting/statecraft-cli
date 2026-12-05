@@ -53,7 +53,7 @@ obligations:
     anchor: "3-7-dispatching-a-revision"
   - id: "R-6"
     kind: requirement
-    text: "A revise attempt is accepted only when its candidate changes no path but the subject's spec.md and the derived shards a refresh writes, and spec-spine edit-plan, requested with the return's item digest as expected and the subject as ownSpec, answers a plan with no refusal whose post-image equals the candidate's spec.md bytes; any other answer is not-accepted naming the plan's refusal word."
+    text: "A revise attempt is accepted only when its candidate changes no path but the subject's spec.md and the derived shards a refresh writes, and spec-spine edit-plan, requested with the return's item digest as expected and the subject as ownSpec, answers a plan with no refusal whose post-image equals the candidate's spec.md bytes; a plan refusal is not-accepted naming the plan's refusal word, and a plan whose post-image differs from the candidate's spec.md is not-accepted revise-plan-mismatch."
     anchor: "3-8-acceptance-of-a-revision"
   - id: "I-1"
     kind: invariant
@@ -113,8 +113,8 @@ pull request will name:
   flag of `run`, the `work list` and `work show` members.
 - `crates/statecraft-run/` (spec 003): the return record, its fold, and the
   admission of a revise work order (spec 080's member lives here too).
-- `crates/statecraft-home/` (spec 002): the record's place among the
-  product home's records of spec 002 section 3.37.
+- `crates/statecraft-home/` (spec 002): the record's place in the product
+  home whose shape spec 002 section 3.11 declares.
 - The acceptance of a revise attempt (spec 005), invoking the pinned
   `spec-spine edit-plan` and `content select`.
 
@@ -193,8 +193,9 @@ refused finding refuses the whole return and appends nothing.
 ### 3.4 The return record
 
 The records are one append-only, hash-linked file per repository in the
-product home, filed under spec 003's repository key beside spec 002
-section 3.37's other records:
+product home (spec 002 section 3.11), filed under spec 003's repository key
+in `<home>/records/`, beside the run record and override journal of spec 003
+and the request directories of specs 048 and 050:
 
 ```
 <home>/records/<key>.spec-returns.jsonl
