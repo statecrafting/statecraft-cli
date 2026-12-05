@@ -1,0 +1,121 @@
+{
+  "record": {
+    "amends": [
+      "083-loop-driver"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "083-loop-driver"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "083-loop-driver",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-loop/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "106-loop-stop-and-operator",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-an-attempt-that-did-not-complete",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "When the latest attempt of a run ended failed, refused, interrupted or cancelled and nothing was delivered for it, review show answers next operator with nextReason attempt-not-completed, ahead of every acceptance and decision word; the loop driver therefore invokes no accept for that attempt and stops operator-required, attempt-not-completed."
+      },
+      {
+        "anchor": "3-2-the-operator-of-a-step",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every loop-step intent the driver appends names, as operator, the operator loop run was invoked with, and the intent is durable before the verb is invoked as before."
+      },
+      {
+        "anchor": "3-3-older-records",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A loop-step intent recorded without operator still folds, with the operator absent and reported as not recorded; no reader supplies a name the record does not hold."
+      },
+      {
+        "anchor": "3-2-the-operator-of-a-step",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "loop show names an invocation's operator from its loop records, and from its step intents when it closed no iteration."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-review/src/account.rs",
+          "crates/statecraft-loop/src/record.rs",
+          "crates/statecraft-cli/src/decision.rs",
+          "crates/statecraft-cli/src/loops.rs"
+        ],
+        "kind": "verification",
+        "text": "A run whose attempt is refused stops the loop operator-required, attempt-not-completed, with no accept step and review show answering that reason; every step intent of an invocation names its operator; an intent without the member reads with none; loop show names the operator of an invocation that closed nothing."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "983b8531c087c7e1a62c80fbd5a0e9124d17230664549ec85d27e268b8671b3a",
+      "106-the-loop-stops-on-an-attempt-that-did-not-complete-and-every-loop-step-names-its-operator": "5d8b31364034576bc92afc743a7af866696c77307cfa7389eef53f68068c8846",
+      "2-territory": "1c8ffa328eba7bbf3d8760980fa13117224970503895db1031ce0c17e116c2c8",
+      "3-1-an-attempt-that-did-not-complete": "4bb7649a93b0f8f0a490d8a0b23941c1d12f794ca907df4ddc1e04dca04047c8",
+      "3-2-the-operator-of-a-step": "2c85858aa2a4d7fc311901b59103067610a9f2d5c665881865d9c4832e9d4fdf",
+      "3-3-older-records": "442c1acfe916a24477134a12dd1bd1c8cf55c67f8851c2908093ee0e616450cd",
+      "3-4-the-amended-spec": "de094dd05de2be0b01b9e316fba684b92c90e5dc34f41280ad5d98d09fc8fa11",
+      "3-behavior": "cb3d1611d60e871872a833c72212b92fecca9258a7b47bc8e27caa43987af0c9",
+      "4-out-of-scope": "6ee49843390234f6b5665e8ad386d35ba47ce90438a0ca85656aeab162ac4997",
+      "5-resolved-decisions": "fcdc7cd8ee049cf45495143e63b8b0db1244dc147bd20de55cd8daf37b979505",
+      "verification": "976bd950e428d93aa6e10f587a4ca4a43c21376a154de99183b9822eaf41b9de"
+    },
+    "sectionHeadings": [
+      "106: The loop stops on an attempt that did not complete, and every loop step names its operator",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 An attempt that did not complete",
+      "3.2 The operator of a step",
+      "3.3 Older records",
+      "3.4 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/106-loop-stop-and-operator/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 083. The first unattended run stopped not-accepted after an accept the record gave no grounds for: its attempt had been refused, and review show never answered the attempt-not-completed spec 083 already requires. That is corrected. And a loop-step intent now names the operator who invoked the loop, so each step record alone shows the publishing calls were an operator's.\n",
+    "title": "The loop stops on an attempt that did not complete, and every loop step names its operator"
+  },
+  "shardHash": "3ce51bbb5f808e39323eee6e601c12938ed609da05fbbe33a8b35c82a8b48a59",
+  "specVersion": "1.11.0"
+}
