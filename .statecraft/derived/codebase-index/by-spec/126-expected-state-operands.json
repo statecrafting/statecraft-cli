@@ -1,0 +1,23 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "050-local-halt",
+      "082-judges-and-decision"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "050-local-halt",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "083-loop-driver"
+    ],
+    "implementingPaths": [],
+    "specId": "126-expected-state-operands",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "5cba5b84047402353f7ca2fa502b5a051518ca4f06298b76f0a9c70be1afe7d4"
+}
