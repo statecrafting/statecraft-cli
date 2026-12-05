@@ -460,6 +460,12 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         redelivery_decides: committed
             .as_ref()
             .is_ok_and(|c| c.policy.redelivery.value == Mode::Policy),
+        // Spec 106 section 3.1: an attempt that ended any other way than
+        // `completed` is a person's, before anything is accepted for it.
+        attempt_completed: l
+            .attempt
+            .outcome
+            .is_none_or(|o| o == statecraft_run::attempt::Outcome::Completed),
     });
 
     let standings = l.fold.standings(n);

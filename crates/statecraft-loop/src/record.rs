@@ -40,6 +40,11 @@ pub struct StepIntent {
     pub run_version: u64,
     /// The verb's argument vector.
     pub argv: Vec<String>,
+    /// Who invoked the `loop run` that performed the step (spec 106 section
+    /// 3.2). `None` for an intent appended before that spec, which named
+    /// nobody; a reader renders it as not recorded and supplies no name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
 }
 
 /// The default branch's head before and after a base step.

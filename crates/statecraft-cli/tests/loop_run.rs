@@ -712,6 +712,63 @@ fn stop_operator_required_on_a_failed_suite_and_under_mode_operator() {
     assert!(!g.steps().contains(&"decide".to_string()));
 }
 
+/// Spec 106 section 3.1, as spec 083 section 3.15 requires: a run whose
+/// attempt did not complete stops `operator-required`,
+/// `attempt-not-completed`, and `accept` is never invoked for it; a later
+/// invocation stops the same way and starts nothing.
+#[test]
+fn attempt_not_completed_stops_the_loop_before_accept() {
+    let f = Fixture::new();
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../statecraft-adapter-claude-code/testdata/stream/denied.jsonl"),
+        f.bin.path().join("native.jsonl"),
+    )
+    .unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("attempt-not-completed"))),
+        "{answer}"
+    );
+    assert_eq!(answer["stop"]["run"], RUN);
+    let runs = statecraft_run::session::runs(&f.chain());
+    let run = runs.iter().find(|r| r.id == RUN).unwrap();
+    let outcome = run.attempts.last().unwrap().outcome;
+    assert!(
+        outcome.is_some_and(|o| o != statecraft_run::attempt::Outcome::Completed),
+        "{outcome:?}"
+    );
+    assert_eq!(f.steps(), ["base", "run"]);
+    let root = f.root();
+    let (_, shown) = f.json(&["review", "show", &root, RUN]);
+    assert_eq!(shown["next"], "operator", "{shown}");
+    assert_eq!(shown["nextReason"], "attempt-not-completed", "{shown}");
+    assert_eq!(shown["acceptance"], "not-recorded", "{shown}");
+
+    let (code, again) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&again)),
+        (1, ("operator-required", Some("attempt-not-completed"))),
+        "{again}"
+    );
+    assert_eq!(f.steps(), ["base", "run", "base"]);
+}
+
+/// Spec 106 section 3.2: every step intent of an invocation, the base step
+/// included, names the operator `loop run` was invoked with.
+#[test]
+fn step_operator_names_the_invoking_operator_on_every_step() {
+    let f = Fixture::new();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    let fold = loop_record::fold(&f.chain());
+    assert!(fold.steps.len() > 2);
+    for step in &fold.steps {
+        assert_eq!(step.intent.operator.as_deref(), Some("bart"), "{step:?}");
+    }
+}
+
 /// Section 3.15: closed unmerged is recorded and stops `closed`; merged with
 /// the spec still offered stops `still-ready`, with no second run.
 #[test]
@@ -1217,6 +1274,7 @@ fn resume_closes_an_abandoned_step_and_continues_from_next() {
             selected_by: "judge".into(),
             run_version: version,
             argv: vec!["review".into(), "run".into(), root.clone(), RUN.into()],
+            operator: Some("bart".into()),
         },
     )
     .unwrap();

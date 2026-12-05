@@ -33,9 +33,10 @@ pub enum Next {
 
 /// Why a person is needed: present exactly when the word is
 /// [`Next::Operator`] (spec 083 section 3.14, amending section 3.11). Of that
-/// closed set, the words for states this account places at `operator`;
-/// `attempt-not-completed` and `attempt-unresolved` are the loop driver's
-/// further states and are not produced here.
+/// closed set, the words for states this account places at `operator`.
+/// `attempt-unresolved` is not among them: the record alone cannot tell a
+/// live attempt from an unresolved one, and `loop run`'s admission refuses
+/// both (spec 106 section 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Reason {
@@ -45,6 +46,9 @@ pub enum Reason {
     HoldNotReworkable,
     /// Held with findings, at the attempt bound.
     ReworkBound,
+    /// The latest attempt ended `failed`, `refused`, `interrupted` or
+    /// `cancelled` (spec 106 section 3.1).
+    AttemptNotCompleted,
     /// The acceptance in force records that the candidate touches the
     /// authority set.
     AuthorityChange,
@@ -145,6 +149,9 @@ pub struct Situation {
     pub outer: Outer,
     /// Whether the committed `redelivery.mode` is `policy`.
     pub redelivery_decides: bool,
+    /// The latest attempt ended `completed`, or has no outcome yet. `false`
+    /// for an attempt that ended any other way (spec 106 section 3.1).
+    pub attempt_completed: bool,
 }
 
 /// The one word.
@@ -177,6 +184,11 @@ pub fn answer(s: &Situation) -> (Next, Option<Reason>) {
         }
         Delivery::Begun => return (Next::Deliver, None),
         Delivery::None => {}
+    }
+    // Spec 106 section 3.1: an attempt that did not complete has no
+    // candidate, so no acceptance or decision word applies to it.
+    if !s.attempt_completed {
+        return operator(Reason::AttemptNotCompleted);
     }
     match s.decided {
         Decided::Land if s.acceptance == Acceptance::Accepted => return (Next::Deliver, None),
@@ -214,7 +226,49 @@ mod tests {
             authority_change: false,
             outer: Outer::None,
             redelivery_decides: false,
+            attempt_completed: true,
         }
+    }
+
+    #[test]
+    fn attempt_not_completed_needs_an_operator_before_any_acceptance_word() {
+        let not_completed = |f: fn(&mut Situation)| {
+            let mut s = base();
+            s.attempt_completed = false;
+            f(&mut s);
+            answer(&s)
+        };
+        let stop = (Next::Operator, Some(Reason::AttemptNotCompleted));
+        // No acceptance, a hand acceptance either way, a decision in force
+        // or a bound reached: none of them is read for such an attempt.
+        assert_eq!(not_completed(|s| s.acceptance = Acceptance::Absent), stop);
+        assert_eq!(not_completed(|_| {}), stop);
+        assert_eq!(
+            not_completed(|s| s.acceptance = Acceptance::NotAccepted),
+            stop
+        );
+        assert_eq!(not_completed(|s| s.slot_owed = true), stop);
+        assert_eq!(not_completed(|s| s.decided = Decided::Land), stop);
+        assert_eq!(
+            not_completed(|s| {
+                s.decided = Decided::Hold { carries: true };
+                s.attempts = 3;
+            }),
+            stop
+        );
+        // A recorded delivery still answers for itself.
+        assert_eq!(
+            not_completed(|s| s.delivery = Delivery::Merged),
+            (Next::Done, None)
+        );
+        assert_eq!(
+            not_completed(|s| s.delivery = Delivery::Begun),
+            (Next::Deliver, None)
+        );
+        // A completed attempt with no acceptance is still `accept`.
+        let mut s = base();
+        s.acceptance = Acceptance::Absent;
+        assert_eq!(answer(&s), (Next::Accept, None));
     }
 
     #[test]

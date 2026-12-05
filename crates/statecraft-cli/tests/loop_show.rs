@@ -108,6 +108,8 @@ fn intent(invocation: &str, run: &str, step: &str, selected_by: &str) -> StepInt
         selected_by: selected_by.into(),
         run_version: 0,
         argv: vec![step.into(), "/target".into()],
+        // As an intent appended before spec 106 reads: no operator.
+        operator: None,
     }
 }
 
@@ -302,6 +304,47 @@ fn an_invocation_with_no_closing_record_shows_its_iteration_and_step_open() {
     assert_eq!(iteration["steps"][1]["state"], "abandoned");
     assert_eq!(iteration["steps"][1]["outcome"]["exit"], Value::Null);
     assert_eq!(v["report"]["openSteps"], json!([]));
+}
+
+/// Spec 106 section 3.2: an invocation killed before it closed an
+/// iteration is named by its step intents; older intents beside them name
+/// nobody and are not given a name.
+#[test]
+fn step_operator_names_an_invocation_that_closed_nothing() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let named = |invocation: &str, step: &str| StepIntent {
+        operator: Some("ana".into()),
+        ..intent(invocation, NO_RUN, step, "iteration")
+    };
+    step(
+        &mut chain,
+        &intent("inv-old", NO_RUN, "base", "iteration"),
+        None,
+        0,
+    );
+    step(&mut chain, &named("inv-new", "base"), None, 0);
+    loop_record::append_step_intent(&mut chain, TS, &named("inv-new", "run")).unwrap();
+    drop(chain);
+
+    let (code, v) = f.show();
+    assert_eq!(code, 0, "{v}");
+    let invocations = v["report"]["invocations"].as_array().unwrap();
+    assert_eq!(invocations[0]["invocation"], "inv-old");
+    assert_eq!(invocations[0]["operator"], Value::Null);
+    let old = &invocations[0]["iterations"][0]["steps"][0]["intent"];
+    assert!(old.get("operator").is_none(), "{old}");
+    assert_eq!(invocations[1]["invocation"], "inv-new");
+    assert_eq!(invocations[1]["operator"], "ana");
+    for step in invocations[1]["iterations"][0]["steps"].as_array().unwrap() {
+        assert_eq!(step["intent"]["operator"], "ana", "{step}");
+    }
+    let text = String::from_utf8_lossy(&f.cli(&["loop", "show", f.root()]).stdout).to_string();
+    assert!(text.contains("invocation inv-new by ana"), "{text}");
+    assert!(
+        text.contains("invocation inv-old by (not recorded)"),
+        "{text}"
+    );
 }
 
 #[test]
