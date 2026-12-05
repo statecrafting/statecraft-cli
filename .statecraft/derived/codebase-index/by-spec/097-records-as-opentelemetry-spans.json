@@ -1,0 +1,27 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "080-work-order-and-questions",
+      "083-loop-driver"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "046-secret-type",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "083-loop-driver"
+    ],
+    "implementingPaths": [],
+    "specId": "097-records-as-opentelemetry-spans",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "6eab2617e5717b3462027639d52dd599ac52f66b560a5ed1755e9b3036cd3d8b"
+}
