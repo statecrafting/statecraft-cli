@@ -461,6 +461,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // `land wait`; and one more with spec 080's `run answer`, which writes
     // only the run record, a request file beside it and, through the live
     // supervisor, the answer file in the attempt's exchange directory, and
-    // publishes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 87);
+    // publishes nothing; and one more with spec 091's `provider qualify`,
+    // which writes only the product home's qualification record and the lock
+    // beside it, and publishes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 88);
 }
