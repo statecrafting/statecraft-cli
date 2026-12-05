@@ -1,0 +1,149 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "083-loop-driver"
+    ],
+    "created": "2026-12-05",
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "050-local-halt",
+      "063-land-verbs",
+      "080-work-order-and-questions",
+      "083-loop-driver",
+      "085-delivery-completes-the-spec",
+      "094-run-dry-run-and-run-path-doctor",
+      "095-gateway-usage-and-spend-limits",
+      "105-cross-spec-edit-held"
+    ],
+    "id": "120-parallel-lanes",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-a-lane",
+        "id": "B-1",
+        "kind": "requirement",
+        "text": "A lane is opened by a durable lane-open record appended to the repository's run chain before the run's first intent, names the host, the repository, an ordinal from 1 to the project's lanes.max, the spec, the run, the adapter and the work order digest, and is closed only by a lane-close record when the run's pull request is recorded merged or closed or an operator releases it."
+      },
+      {
+        "anchor": "3-3-admission",
+        "id": "B-2",
+        "kind": "requirement",
+        "text": "Admission applies the conditions of section 3.3 in order and refuses with exit 2 at the first that fails, naming the reason and appending nothing; with no other lane open in the repository the territory conditions are skipped and the lane is admitted alone."
+      },
+      {
+        "anchor": "3-4-the-collision-report",
+        "id": "B-3",
+        "kind": "requirement",
+        "text": "With another lane open, the candidate is refused territory-overlap when one registry plan --json read at the base lists an overlaps pair of the candidate's spec and an open lane's spec, naming the pair and every unit the report gives; no footprint is computed by this product."
+      },
+      {
+        "anchor": "3-5-unknown-scope",
+        "id": "B-4",
+        "kind": "requirement",
+        "text": "A spec with no ownership-bearing unit, with any identity-bearing unit, or absent from the ready set of that read has unknown scope; it is admitted only when no other lane is open, and while its lane is open every other admission is refused lane-exclusive."
+      },
+      {
+        "anchor": "3-6-scope-compare",
+        "id": "B-5",
+        "kind": "requirement",
+        "text": "Scope compare classifies every path a lane touched against its base as own, shared-output, other-spec, other-lane or unclaimed using spec-spine index owner at a named commit, and gives the lane one verdict, held, strayed, collides or unknown; it writes nothing."
+      },
+      {
+        "anchor": "3-3-admission",
+        "id": "B-6",
+        "kind": "requirement",
+        "text": "A candidate whose owned units contain a path an open lane has touched is refused touched-by-lane, and an open lane whose scope compare is unknown refuses every other admission scope-unknown."
+      },
+      {
+        "anchor": "3-7-hosts-and-quotas",
+        "id": "B-7",
+        "kind": "requirement",
+        "text": "The host limits in home.json only lower what a project allows: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
+      },
+      {
+        "anchor": "3-8-host-pause-and-doctor",
+        "id": "B-8",
+        "kind": "requirement",
+        "text": "An engaged host pause refuses every lane admission on the host, in every registered repository, host-paused, and changes no open lane."
+      },
+      {
+        "anchor": "3-9-the-loop-driver",
+        "id": "B-9",
+        "kind": "requirement",
+        "text": "Each loop run invocation holds one lane lock, carries only its own lane's runs, skips a ready row refused for territory and takes the next, and stops before land open with operator-required scope-collides when its lane's verdict is collides."
+      },
+      {
+        "anchor": "3-10-one-lane-is-today",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "With the project's lanes member absent or lanes.max equal to 1, every verb behaves as spec 003 section 3.7 and spec 083 specify today."
+      },
+      {
+        "anchor": "3-3-admission",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/lock.rs",
+          "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-loop/src/driver.rs"
+        ],
+        "kind": "verification",
+        "text": "In an isolated home over a fixture corpus: two specs with disjoint file territory run as two live lanes; a pair the overlaps report names is refused territory-overlap; a spec with no ownership units is admitted alone and then refuses a second lane-exclusive; a lane that touches the candidate's territory refuses it touched-by-lane; a host pause refuses a third admission and leaves both lanes live; with lanes absent a second run is refused as today."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "95a88460e9f44a8eba056977b714b21f1dfdd823629ab357b49a707b363147a9",
+      "120-parallel-lanes": "392cc7477396acf9e7e3937fb32b3b8aa7864c2b20776470a1de4cdc9e6a4a26",
+      "2-territory": "fc301e0424c9f47f0d3e3676c16e84b1c808f001c2948678e87c494aad1513b8",
+      "3-1-a-lane": "f6e59f97b3803fd507f85580bafb358450362aa22448032530681be9b095fde9",
+      "3-10-one-lane-is-today": "345b0d0ad1677070f6d40588198ba1fae4aa0eab8f6418ef02faff48039ba8a5",
+      "3-11-surfaces": "3afd20d949811c328f358e2da3535bd45ee5937b4ad1862753453c4e2452d2fb",
+      "3-12-verbs": "2b3bf2ee08bdd86806f00f1cc10844fbedcc1e677300f44d3cca90c570e45d83",
+      "3-2-locks": "9b0fdb406139bcf06b4c36df9e00dc7708d1f46a64951f9a58ffa2a3dba23640",
+      "3-3-admission": "5000bc86f88fd998b6a8e03aa6aae23cb09e8f9d17e6d444b1b30815836b85d4",
+      "3-4-the-collision-report": "ce02108dcae22e4c7a07af00d9b0c45b2f4ea208be5c1da52c1ef198cca59660",
+      "3-5-unknown-scope": "abbc1691c608caea9370735e6c06a47e00805e6e502d618eae1ef63dc8f7964e",
+      "3-6-scope-compare": "4d01d5bb9d6f508ed7e93c8af914ab9387398b3df29437bf9dbd8615a8bb3cff",
+      "3-7-hosts-and-quotas": "f0c32e70b9442e6a24a17226329322c125f5f1e096557ae6f8a24f77184a2514",
+      "3-8-host-pause-and-doctor": "1a9271489570fb1dc5cd103e6734bc2b7633053f22b9bd045bfd73c6baa2e6c0",
+      "3-9-the-loop-driver": "910c03833ef20d37324f53e018b60c093d5bdc909fc307377229e690db697e11",
+      "3-behavior": "6e49d1daf9f3f9213cb71ff2df6bc670d5cef52c277e7b62fd6e7bcfd7327eac",
+      "4-out-of-scope": "35b1961ad7c55a5cfd494045a71b867d8130ad3fc89c07fb0ef458e53a03660e",
+      "5-resolved-decisions": "f21b205f8b549049c135f6a5d564d9328edaf4041916b7d125d2e63df46e910f",
+      "6-open-for-the-owner": "9c533b3da978f27e3eeece245bad7531a90c6d5b9e9b15aed9a73e101eda7e92"
+    },
+    "sectionHeadings": [
+      "120: Parallel lanes",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A lane",
+      "3.2 Locks",
+      "3.3 Admission",
+      "3.4 The collision report",
+      "3.5 Unknown scope",
+      "3.6 Scope compare",
+      "3.7 Hosts and quotas",
+      "3.8 Host pause and doctor",
+      "3.9 The loop driver",
+      "3.10 One lane is today",
+      "3.11 Surfaces",
+      "3.12 Verbs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner"
+    ],
+    "specPath": "specs/120-parallel-lanes/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 003, 006, 048 and 083, and proposes how founding deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live attempt per registered repository. This spec replaces that bound with lanes: a lane is one in-flight run in one repository on one host, with its own workspace, work order budget and adapter. A second lane in a repository is admitted only when spec-spine's collision report (`registry plan --json`, member `overlaps`, spec-spine spec 072) pairs its spec with no open lane's spec, both specs declare a path territory, and no open lane has touched the candidate's territory. Unknown scope admits a lane only alone. A scope compare classifies each lane's touched paths against its spec's owned units and the other lanes. A host quota bounds live lanes across repositories, and a host pause stops new admissions. This draft cannot be ratified until the owner records F-10's condition \"a single-repository loop that works\" as met.\n",
+    "title": "Several attempts run at once, each in its own lane, admitted only when spec-spine's collision report and the lanes' touched paths say their footprints do not meet"
+  },
+  "shardHash": "7bda96cafd8557b43c8ddc8b5f5e1e85c7ba6811f6587a344930ae334e112973",
+  "specVersion": "1.11.0"
+}
