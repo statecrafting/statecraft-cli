@@ -1,0 +1,89 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "042-per-run-provider-configuration",
+      "051-host-held-provider-credentials"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "042-per-run-provider-configuration",
+      "046-secret-type",
+      "051-host-held-provider-credentials"
+    ],
+    "id": "101-provider-token-helper",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-running-the-helper",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A configured helper is run as its recorded argument vector with no shell, standard input empty, standard error discarded unread, in its own process group, and is killed with its descendants at its timeout; a non-zero exit, a timeout, output past 16 KiB, or output that is not one valid token refuses the launch with exit 2 and starts nothing."
+      },
+      {
+        "anchor": "3-4-who-may-configure-a-helper",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A helper is configured only by the operator's provider token verb, in an owner-only document under the product home; the committed declaration, personal defaults, team policy and run arguments never name one, and a declaration that tries is refused naming the member."
+      },
+      {
+        "anchor": "3-3-the-token-and-the-cache",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A token a helper produced is held only as the secret type in memory, for at most its cache lifetime; it is never written to a file, a record, a log or an answer, and the attempt's record names the backend class only, never the argument vector or any output."
+      },
+      {
+        "anchor": "3-1-the-helper-document",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "At most one backend is configured: provider token set refuses when a token file or a helper document exists, and a launch that finds both refuses naming both."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/provider_token.rs"
+        ],
+        "kind": "verification",
+        "text": "With fixture helpers, a printed token reaches the gateway; a helper that exits non-zero, sleeps past its timeout, prints nothing, prints past 16 KiB or prints two tokens refuses the launch; stderr bytes and the token appear in no file or record; a declaration naming a helper is refused; a cached token is reused within its lifetime and the helper is run again after it."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "9b86442a248a62a8952e1bb3c4cae2b52cf263416fd208fa4a848c098a265645",
+      "101-a-credential-helper-for-the-operator-s-provider-token": "da4648aa4808adb19b0453e1d4bd07084e47ef682cb894edf8a2e93363b91fd8",
+      "2-territory": "7a4cc9bd689c7ccc1eb227e5ae9e4b9a78e6bad96b86952e49ea06360c9abac2",
+      "3-1-the-helper-document": "1423c481b1aea853a75d562533ac23e295f107a1fb802d93b98ea02b6c7b6a62",
+      "3-2-running-the-helper": "06ed7f86e95fa09da1c8b79e21a8aa5871eec3ed23ccd0d1a384b8b765f4fb02",
+      "3-3-the-token-and-the-cache": "bf44df4982b5c8d65e0b1f0b6b9b3aa63f2b384a859908d53bb4705e33bd62ed",
+      "3-4-who-may-configure-a-helper": "3e78f88ae60f5b2b2fedd99d4bae7fbc25ecc5a3136c78e034dd0fd5553549ed",
+      "3-5-the-amended-specs": "724fddff096d8eaa67320e4b465fac03f2a6b7f5b498cf2d24129a6d0acb89aa",
+      "3-behavior": "60b69d15e5173257e68813807696d8d85d3d48287bb3b2452c1b1f1d61bf95b0",
+      "4-out-of-scope": "43e924ba4011316a98944c45d5caf586e83f8d48afffbb8a0239f5d5fb9ac91c",
+      "5-resolved-decisions": "83b28b8a149a5d1ba951dd93f4f1505ac2750bcf42183bd2b59ef5f4dff6a2c6",
+      "verification": "2c451276bb3719247a3ff21dce8ad28e93e4e7eaa5cac5ec74fcac4ede1a6c4c"
+    },
+    "sectionHeadings": [
+      "101: A credential helper for the operator's provider token",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The helper document",
+      "3.2 Running the helper",
+      "3.3 The token and the cache",
+      "3.4 Who may configure a helper",
+      "3.5 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/101-provider-token-helper/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 042 and 051. Spec 042's provider token is a file under the product home, written once by `provider token set`, and spec 051's gateway reads it from there. An operator who keeps the token in a password manager or a keychain must copy it into that file and keep the copy current. This spec adds a second backend: a helper command, recorded as an argument vector in an owner-only document beside the token file, which the supervisor runs with no shell and whose standard output is the token. The run has a timeout and an output bound, discards standard error, and may cache the token in memory only. A failure refuses the launch as an absent token does. Only the operator configures a helper, through the product home. A repository's committed declaration, a team policy and a run argument can never name one, because a checked-out repository must not choose a program the supervisor runs with the operator's authority. The token is never written to a file or a record; the record names only the backend class.\n",
+    "title": "The operator's provider token may come from a credential helper the operator configures in the product home, and never from one a repository names"
+  },
+  "shardHash": "97e498cdf2aeab37d3ef6b465670dc71d16f611c5224b63888d6c0087508be73",
+  "specVersion": "1.11.0"
+}
