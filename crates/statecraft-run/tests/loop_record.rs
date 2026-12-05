@@ -36,6 +36,7 @@ fn intent(run: &str, step: &str) -> StepIntent {
         selected_by: "accept".into(),
         run_version: 3,
         argv: vec!["accept".into(), "/target".into(), run.into()],
+        operator: Some("bart".into()),
     }
 }
 
@@ -239,4 +240,43 @@ fn each_record_a_person_caused_is_named_with_its_kind() {
         loop_record::human_acts(&chain, RUN).last().unwrap().kind,
         "decision"
     );
+}
+
+/// Spec 106 sections 3.2 and 3.3: an intent records its operator, and one
+/// appended before that spec, with no `operator` member, still folds, with
+/// none.
+#[test]
+fn step_operator_is_recorded_and_an_older_intent_without_it_still_reads() {
+    let fixture = Fixture::new();
+    let mut chain = fixture.chain();
+    loop_record::append_step_intent(&mut chain, TS, &intent(RUN, "accept")).unwrap();
+    let mut older = serde_json::to_value(intent(RUN, "judge")).unwrap();
+    older.as_object_mut().unwrap().remove("operator");
+    older["phase"] = json!("intent");
+    older["id"] = json!("loop-step-000002");
+    let id = format!("loop-step-000002/intent/{}", chain.records().len());
+    chain
+        .append(
+            &id,
+            TS,
+            &Entry {
+                kind: Kind::Evidence,
+                run_id: RUN.into(),
+                attempt: 0,
+                subject: loop_record::STEP_SUBJECT.into(),
+                idempotency_key: None,
+                detail: older,
+                effect_id: Identity::Absent,
+            },
+        )
+        .unwrap();
+
+    let fold = loop_record::fold(&fixture.chain());
+    assert_eq!(fold.steps.len(), 2);
+    assert_eq!(fold.steps[0].intent.operator.as_deref(), Some("bart"));
+    assert_eq!(fold.steps[1].intent.step, "judge");
+    assert_eq!(fold.steps[1].intent.operator, None);
+    // Written back, the older intent still has no member to read.
+    let shown = serde_json::to_value(&fold.steps[1].intent).unwrap();
+    assert!(shown.get("operator").is_none(), "{shown}");
 }

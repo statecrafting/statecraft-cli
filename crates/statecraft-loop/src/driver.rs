@@ -230,6 +230,7 @@ impl<W: World> Driver<'_, W> {
             selected_by: selected_by.to_string(),
             run_version: version,
             argv: argv.clone(),
+            operator: Some(self.options.operator.clone()),
         };
         let id = self
             .world

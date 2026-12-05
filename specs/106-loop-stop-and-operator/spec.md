@@ -2,7 +2,7 @@
 id: "106-loop-stop-and-operator"
 title: "The loop stops on an attempt that did not complete, and every loop step names its operator"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends spec 083. The first unattended run stopped not-accepted after an
@@ -151,10 +151,19 @@ acceptance command of spec 083 is replaced, so this spec declares no
 `not-accepted`. The step intents carry no operator; the summary line's
 `by bartekus` is read from the `loop` record.
 
+**2026-12-04: implementation.** The account's `Situation` gains
+`attempt_completed`, and `answer` returns `operator`,
+`attempt-not-completed` for `false` once a recorded delivery has answered;
+`review show` sets it from the latest attempt's outcome. `StepIntent` gains
+`operator`, skipped when absent and defaulted when read, and the driver sets
+it from the invocation's operator; `loop show` falls back to it. The
+regression test drives `loop run` with the recorded `denied.jsonl` stream;
+without the account change it stops `not-accepted` after an `accept` step,
+as the live run did.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-review --locked --lib account::tests::attempt_not_completed_

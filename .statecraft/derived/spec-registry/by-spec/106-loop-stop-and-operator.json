@@ -46,7 +46,7 @@
       }
     ],
     "id": "106-loop-stop-and-operator",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-an-attempt-that-did-not-complete",
@@ -87,7 +87,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "983b8531c087c7e1a62c80fbd5a0e9124d17230664549ec85d27e268b8671b3a",
-      "106-the-loop-stops-on-an-attempt-that-did-not-complete-and-every-loop-step-names-its-operator": "5d8b31364034576bc92afc743a7af866696c77307cfa7389eef53f68068c8846",
+      "106-the-loop-stops-on-an-attempt-that-did-not-complete-and-every-loop-step-names-its-operator": "2f70887810330a6d73a8cf3a873e39d7bd0cfdbe76bde538e70528f83256a73c",
       "2-territory": "1c8ffa328eba7bbf3d8760980fa13117224970503895db1031ce0c17e116c2c8",
       "3-1-an-attempt-that-did-not-complete": "4bb7649a93b0f8f0a490d8a0b23941c1d12f794ca907df4ddc1e04dca04047c8",
       "3-2-the-operator-of-a-step": "2c85858aa2a4d7fc311901b59103067610a9f2d5c665881865d9c4832e9d4fdf",
@@ -95,8 +95,8 @@
       "3-4-the-amended-spec": "de094dd05de2be0b01b9e316fba684b92c90e5dc34f41280ad5d98d09fc8fa11",
       "3-behavior": "cb3d1611d60e871872a833c72212b92fecca9258a7b47bc8e27caa43987af0c9",
       "4-out-of-scope": "6ee49843390234f6b5665e8ad386d35ba47ce90438a0ca85656aeab162ac4997",
-      "5-resolved-decisions": "fcdc7cd8ee049cf45495143e63b8b0db1244dc147bd20de55cd8daf37b979505",
-      "verification": "976bd950e428d93aa6e10f587a4ca4a43c21376a154de99183b9822eaf41b9de"
+      "5-resolved-decisions": "b92c04f39147e3894b8b4e2f9e56bbdcd0c8231d9d2a3af238c82b365fd6fd31",
+      "verification": "f6e3eb33221b2953ec180b04d03ddeea9f964e36fbbae603191562919ab225ef"
     },
     "sectionHeadings": [
       "106: The loop stops on an attempt that did not complete, and every loop step names its operator",
@@ -116,6 +116,6 @@
     "summary": "Amends spec 083. The first unattended run stopped not-accepted after an accept the record gave no grounds for: its attempt had been refused, and review show never answered the attempt-not-completed spec 083 already requires. That is corrected. And a loop-step intent now names the operator who invoked the loop, so each step record alone shows the publishing calls were an operator's.\n",
     "title": "The loop stops on an attempt that did not complete, and every loop step names its operator"
   },
-  "shardHash": "3ce51bbb5f808e39323eee6e601c12938ed609da05fbbe33a8b35c82a8b48a59",
+  "shardHash": "e01718be7d0de52d701d147d534c4232b0b066d84cdbd073727bd31a1ff7b6ce",
   "specVersion": "1.11.0"
 }

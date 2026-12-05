@@ -64,8 +64,9 @@ pub struct IterationView {
 pub struct InvocationView {
     /// The invocation's identity.
     pub invocation: String,
-    /// Who started it, as its closing records name them; the step records do
-    /// not carry the name, so an invocation that closed nothing has none.
+    /// Who started it, as its closing records name them, or else as its step
+    /// intents do (spec 106 section 3.2). An invocation that closed nothing
+    /// and whose intents predate that spec has none.
     pub operator: Option<String>,
     /// Its iterations, by number.
     pub iterations: Vec<IterationView>,
@@ -169,7 +170,14 @@ pub fn view(fold: &loop_record::Fold) -> LoopShowView {
         invocation.operator = invocation
             .iterations
             .iter()
-            .find_map(|i| i.record.as_ref().map(|r| r.operator.clone()));
+            .find_map(|i| i.record.as_ref().map(|r| r.operator.clone()))
+            .or_else(|| {
+                invocation
+                    .iterations
+                    .iter()
+                    .flat_map(|i| &i.steps)
+                    .find_map(|s| s.intent.operator.clone())
+            });
     }
     LoopShowView {
         invocations,
