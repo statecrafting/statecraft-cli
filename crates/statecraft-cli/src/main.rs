@@ -590,6 +590,10 @@ fn run(args: &[String]) -> i32 {
         Verb::InputNote | Verb::InputCommand => {
             input_verb(invocation.verb, &invocation.rest, &registry, &home, format)
         }
+        // Spec 080 section 3.5: an operator's answer to a held call, through
+        // spec 040's callable operation. The CLI's operator is the local
+        // user, so no control grant is asked of it.
+        Verb::RunAnswer => answer_verb(&invocation.rest, &registry, &home, format),
         // Spec 006 section 3.11.7: the transfer verbs of 002 section 3.35. A
         // registered target, as for the environment verbs whose manifest they
         // change; usage is 3, everything else is the library's answer.
@@ -838,8 +842,14 @@ fn slice_verb(
                         Ok(orders) => orders,
                         Err(e) => return fail(&e, format),
                     };
-                    emit(
-                        &slice::run_show_with_admissions(
+                    // Spec 080 section 3.4: an open question, with its age.
+                    let open = slice::OpenQuestionView::of_run(
+                        &chain,
+                        run_id,
+                        statecraft_cli::application::process_clock().now_unix(),
+                    );
+                    let shown = slice::with_open_questions(
+                        slice::run_show_with_admissions(
                             statecraft_acceptance::suite::fold(run_id, &chain.entries()),
                             &run,
                             slice::ReconciliationView::of_run(&chain.positioned_entries(), run_id),
@@ -849,8 +859,9 @@ fn slice_verb(
                             statecraft_cli::documentation::of_run(&chain, &run),
                             work_orders,
                         ),
-                        format,
-                    )
+                        open,
+                    );
+                    emit(&shown, format)
                 }
                 Err(e) => fail(&e.to_string(), format),
             }
@@ -1231,6 +1242,54 @@ fn input_verb(
             body: &body,
             operation,
             origin: Origin::Cli,
+        },
+    );
+    match answer {
+        Ok(answer) => emit(&answer, format),
+        Err(u) => usage(format, u.0),
+    }
+}
+
+/// `run answer <path> <run-id> <question-id> <allow|deny> <operator>
+/// <reason...> [--note <text>]` (spec 080 section 3.5). `--note` takes one
+/// argument and comes last; the reason is every word before it.
+fn answer_verb(
+    rest: &[String],
+    registry: &Registry,
+    home: &std::path::Path,
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::{ANSWER_USAGE, AnswerOperands, Context, run_answer};
+    let (words, note) = match rest.iter().position(|w| w == "--note") {
+        None => (rest, None),
+        Some(at) if at + 2 == rest.len() => (&rest[..at], Some(rest[at + 1].as_str())),
+        Some(_) => return usage(format, ANSWER_USAGE.to_string()),
+    };
+    let [path, run_id, question_id, decision, operator, reason @ ..] = words else {
+        return usage(format, ANSWER_USAGE.to_string());
+    };
+    if reason.is_empty() {
+        return usage(format, ANSWER_USAGE.to_string());
+    }
+    let path = absolute(path);
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    let reason = reason.join(" ");
+    let answer = run_answer(
+        &ctx,
+        &AnswerOperands {
+            path: &path,
+            run_id,
+            question_id,
+            decision,
+            operator,
+            reason: &reason,
+            note,
+            origin: statecraft_run::input::Origin::Cli,
         },
     );
     match answer {

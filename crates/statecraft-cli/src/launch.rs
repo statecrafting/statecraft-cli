@@ -57,61 +57,147 @@ pub fn work_order_refused(refusal: &statecraft_run::work_order::Refusal) -> Resp
     .with_kind(crate::render::ErrorKind::Refused)
 }
 
-/// Spec 080 section 3.2 and spec 089 section 3.2: `ask` reads the adapter's
-/// tool classes, and the mode stays refused at dispatch until spec 080's
-/// question desk is wired into the launch. The refusal says which of three
-/// things holds it back, in the order they are checked: the adapter declares
-/// no classes (`capability-undeclared` naming `tool_classes`), the question
-/// expiry exceeds what the provider version was measured holding (spec 080
-/// section 3.6, [`statecraft_home::question::refuses_expiry`]), or, should
-/// that rule admit, the desk itself. Nothing was appended or launched.
-pub fn ask_mode_refused(
-    order: &statecraft_run::work_order::WorkOrder,
-    declared: &statecraft_adapter::capabilities::AdapterCapabilities,
-) -> Response {
-    ask_mode_refusal(
-        &order.adapter,
-        declared,
-        statecraft_home::question::refuses_expiry(order.question_expiry_seconds, None),
-    )
+/// Spec 080 section 3.3: the reason a malformed `project.ask` refuses the run
+/// with (section 5, 2026-12-04).
+pub const ASK_PATHS_MALFORMED: &str = "ask-paths-malformed";
+
+/// Spec 080 section 3.3: the `project.ask` member of a declaration file's
+/// bytes (`None` when the file does not exist), as written. No file, no
+/// `project` and no `ask` all declare nothing.
+///
+/// # Errors
+///
+/// A file that does not parse, or an `ask` that is not a list of strings,
+/// named: the run is refused as malformed.
+pub fn ask_entries(file: Option<&[u8]>) -> Result<Option<Vec<String>>, String> {
+    let path = statecraft_adapter::coverage::DECLARATION_PATH;
+    let Some(bytes) = file else {
+        return Ok(None);
+    };
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|e| format!("{path} does not parse as JSON: {e}"))?;
+    let Some(ask) = value.get("project").and_then(|p| p.get("ask")) else {
+        return Ok(None);
+    };
+    let Some(list) = ask.as_array() else {
+        return Err(format!("{path}: `project.ask` is not a list of paths"));
+    };
+    list.iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            entry
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| format!("{path}: `project.ask[{i}]` is {entry}, not a path"))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
 }
 
-/// [`ask_mode_refused`] with the expiry rule's answer given.
-fn ask_mode_refusal(
-    adapter: &str,
+/// Spec 080 sections 3.2, 3.3 and 3.6, and spec 089 section 3.2: what an
+/// attempt's admission gate asks about, decided at dispatch, before anything
+/// is appended or launched. The checks run in this order, and the first that
+/// refuses answers:
+///
+/// 1. `ask`, the project's committed `project.ask` as read at the base: a
+///    malformed member refuses [`ASK_PATHS_MALFORMED`] and names it;
+/// 2. an attempt that can ask (mode `ask`, or declared ask paths) needs the
+///    adapter's tool classes: `capability-undeclared` naming `tool_classes`;
+/// 3. declared ask paths need a boundary that can hold a path read-only and
+///    lift it for one call ([`statecraft_home::question::hold_supported`]):
+///    `boundary-unavailable`;
+/// 4. an attempt that can ask needs an admission gate to hold the call, so a
+///    project that declares no environment is refused `work-order-refused`
+///    naming `mode`;
+/// 5. its question expiry must not exceed what the provider was measured
+///    holding a hook for (`expiry_refused`, normally
+///    [`statecraft_home::question::refuses_expiry`]): `work-order-refused`
+///    naming `questionExpirySeconds`.
+///
+/// An attempt that asks nothing answers [`Asks::Nothing`] and is refused for
+/// none of these.
+///
+/// [`Asks::Nothing`]: statecraft_home::question::Asks::Nothing
+pub fn dispatch_asks(
+    order: &statecraft_run::work_order::WorkOrder,
     declared: &statecraft_adapter::capabilities::AdapterCapabilities,
-    expiry_refused: Option<String>,
-) -> Response {
-    if let Err(undeclared) = declared.require_tool_classes(adapter) {
-        let detail = format!(
-            "the adapter `{adapter}` does not declare `tool_classes`, so the mode `ask` cannot \
-             say which calls are questions ({undeclared})"
-        );
-        return Answer::new(
+    ask: Result<Option<Vec<String>>, String>,
+    gated: bool,
+    expiry_refused: impl FnOnce(u64) -> Option<String>,
+) -> Result<statecraft_home::question::Asks, Response> {
+    use statecraft_home::question::{AskPaths, Asks};
+    let malformed = |detail: String| {
+        Answer::new(
             serde_json::json!({
                 "outcome": "refused",
-                "reason": statecraft_adapter::capabilities::REASON,
-                "member": "mode",
+                "reason": ASK_PATHS_MALFORMED,
                 "detail": detail,
             }),
             Exit::Refused,
-            format!("statecraft: work order refused: {detail}"),
+            format!("statecraft: ask paths refused: {detail}"),
         )
-        .with_kind(crate::render::ErrorKind::Refused);
+        .with_kind(crate::render::ErrorKind::Refused)
+    };
+    let paths = match ask {
+        Ok(entries) => match AskPaths::parse(&entries.unwrap_or_default()) {
+            Ok(paths) => paths,
+            Err(why) => return Err(malformed(why)),
+        },
+        Err(why) => return Err(malformed(why)),
+    };
+    let asking = order.mode == statecraft_run::work_order::Mode::Ask;
+    if !asking && paths.is_empty() {
+        return Ok(Asks::Nothing);
     }
-    let refusal = match expiry_refused {
-        Some(detail) => statecraft_run::work_order::Refusal {
+    let adapter = &order.adapter;
+    let asks = if asking {
+        Asks::changing(declared, adapter)
+    } else {
+        Asks::paths(declared, adapter, paths.clone())
+    };
+    let asks = match asks {
+        Ok(asks) => asks,
+        Err(undeclared) => {
+            let detail = format!(
+                "the adapter `{adapter}` does not declare `tool_classes`, so the gate cannot say \
+                 which calls are questions ({undeclared})"
+            );
+            return Err(Answer::new(
+                serde_json::json!({
+                    "outcome": "refused",
+                    "reason": statecraft_adapter::capabilities::REASON,
+                    "member": "mode",
+                    "detail": detail,
+                }),
+                Exit::Refused,
+                format!("statecraft: work order refused: {detail}"),
+            )
+            .with_kind(crate::render::ErrorKind::Refused));
+        }
+    };
+    if !paths.is_empty()
+        && let Err(why) = statecraft_home::question::hold_supported()
+    {
+        return Err(boundary_refused(&format!(
+            "the project declares ask paths ({}), and {why}",
+            paths.entries().join(", ")
+        )));
+    }
+    if !gated {
+        return Err(work_order_refused(&statecraft_run::work_order::Refusal {
+            member: "mode",
+            detail: "the project declares no environment, so no admission gate is registered to \
+                     hold a call as a question"
+                .to_string(),
+        }));
+    }
+    if let Some(detail) = expiry_refused(order.question_expiry_seconds) {
+        return Err(work_order_refused(&statecraft_run::work_order::Refusal {
             member: "questionExpirySeconds",
             detail,
-        },
-        None => statecraft_run::work_order::Refusal {
-            member: "mode",
-            detail: "the mode `ask` is not reachable yet: its question desk is not wired into \
-                     the launch (spec 080's remaining change)"
-                .to_string(),
-        },
-    };
-    work_order_refused(&refusal)
+        }));
+    }
+    Ok(asks)
 }
 
 /// The confinement could not be established: nothing was launched.
@@ -238,11 +324,34 @@ pub fn launch_attempt(
             }
         }
     };
-    if let Some(order) = &work_order
-        && order.mode == statecraft_run::work_order::Mode::Ask
-    {
-        return ask_mode_refused(order, &adapters::capabilities());
-    }
+    // Spec 080 sections 3.2, 3.3 and 3.6: what this attempt's gate asks
+    // about, from the order and the committed project layer at the base,
+    // decided before anything is appended. No measured hold is keyed by a
+    // provider version known here yet, so a run that can ask is refused by
+    // the expiry rule (section 5, 2026-12-04).
+    let asks = match &work_order {
+        None => statecraft_home::question::Asks::Nothing,
+        Some(order) => {
+            let ask = match crate::coverage::declaration_at(root, &plan.base) {
+                Ok(file) => ask_entries(file.as_deref()),
+                Err(why) => return failed(&why),
+            };
+            match dispatch_asks(
+                order,
+                &adapters::capabilities(),
+                ask,
+                project_manifest.is_some(),
+                |expiry| statecraft_home::question::refuses_expiry(expiry, None),
+            ) {
+                Ok(asks) => asks,
+                Err(refused) => return refused,
+            }
+        }
+    };
+    let question_expiry = asks
+        .can_ask()
+        .then(|| work_order.as_ref().map(|o| o.question_expiry_seconds))
+        .flatten();
     // Section 3.7: the budget replaces the plan's fixed deadline.
     let deadline_seconds = work_order
         .as_ref()
@@ -352,9 +461,10 @@ pub fn launch_attempt(
                             version: manifest_adapter.version.clone(),
                         },
                         program: &program.display().to_string(),
-                        // Spec 080: nothing asks until the cli wires the
-                        // question desk.
-                        question_expiry_seconds: None,
+                        // Spec 080 section 3.4: an attempt that can ask gets
+                        // the exchange's two directories and a gate that
+                        // waits past its expiry.
+                        question_expiry_seconds: question_expiry,
                     }) {
                         Ok(prepared) => Some(prepared),
                         Err(why) => {
@@ -397,6 +507,11 @@ pub fn launch_attempt(
             }
             let gate = identity.gate_log_path(&places);
             let gated = gate.is_file();
+            // Spec 080 section 3.4: the child writes a held call there and
+            // nothing else in the exchange directory.
+            let questions = question_expiry
+                .is_some()
+                .then(|| exchange.join(statecraft_home::question::QUESTIONS));
             let admitted = statecraft_home::confinement::admit(
                 statecraft_home::confinement::Roots {
                     home,
@@ -405,7 +520,7 @@ pub fn launch_attempt(
                     exchange: &exchange,
                     records: &places.records,
                     gate: gated.then_some(gate.as_path()),
-                    questions: None,
+                    questions: questions.as_deref(),
                     git_writes: vec![objects, refs, logs, admin],
                     provider: per_run_config_dir,
                     authenticated: true,
@@ -1016,7 +1131,18 @@ pub fn launch_attempt(
     // polls for halt requests queued while it holds the lock, appends them,
     // and stops the attempt a halt asks to stop. It borrows the chain for the
     // supervision only. Spec 053 section 5, 2026-11-02: the same poll records
-    // queued operator input `pending` and then places it.
+    // queued operator input `pending` and then places it. Spec 080: the same
+    // poll keeps the question desk of an attempt that can ask.
+    let questions = question_expiry.map(|expiry| {
+        statecraft_home::question::Desk::new(
+            &run_id,
+            session.attempt,
+            asks,
+            &session.workspace.path,
+            &exchange,
+            expiry,
+        )
+    });
     let mut poller = HaltPoller::new(
         &mut chain,
         clock,
@@ -1025,6 +1151,7 @@ pub fn launch_attempt(
         &exchange,
         &run_id,
         session.attempt,
+        questions,
     );
     let supervision_began_unix = clock.now_unix();
     let supervised = match (watch.as_mut(), &sentinel) {
@@ -1241,8 +1368,11 @@ pub fn launch_attempt(
             detail: why.clone(),
         });
     }
+    // Spec 080 section 3.5: a blocked call an operator denied is the
+    // operator's decision, recorded beside the count and not in it.
+    let denied = statecraft_run::question::denied_calls(&chain, &run_id, session.attempt);
     for refusal in statecraft_adapter::protocol::refusals(&supervised.events) {
-        accounting.observe(refusal);
+        accounting.observe_stream(refusal, &denied);
     }
     // Spec 003 section 3.5.1 rule 1, first kind: beside the count, which it
     // does not change.
@@ -1324,6 +1454,9 @@ pub fn launch_attempt(
     let mut termination = execution.termination();
     if halted.stop.is_some() || halted.abort.is_some() {
         termination.observed = statecraft_run::attempt::Outcome::Cancelled;
+    } else if halted.question_expired.is_some() {
+        // Spec 080 section 3.6: nothing about the work was judged.
+        termination.observed = statecraft_run::attempt::Outcome::Interrupted;
     }
     let mut detail = serde_json::json!({
             "requested": negotiation
@@ -1347,6 +1480,9 @@ pub fn launch_attempt(
     if let Some(evidence) = halted.evidence() {
         detail["halt"] = evidence;
     }
+    if question_expiry.is_some() {
+        detail["questions"] = halted.question_evidence();
+    }
     // Spec 082 section 3.3: the builder's adapter, model and session
     // identity, which a judge's verdict records its independence from.
     detail["providerSession"] = serde_json::json!({
@@ -1355,13 +1491,14 @@ pub fn launch_attempt(
         "session": execution.session_id,
     });
     // Spec 080 section 3.7: the record states the budget, the time used and
-    // the time spent waiting on questions. Nothing is asked yet, so nothing
-    // was waited for.
+    // the time spent waiting on questions, which the budget did not count.
+    // The time used is read as section 5 of 2026-12-03 says; the wait is
+    // kept on the monotonic clock the budget itself is kept on.
     if let Some(order) = &work_order {
         detail["budget"] = serde_json::json!({
             "seconds": order.budget_seconds,
             "usedSeconds": supervision_used_seconds,
-            "waitingSeconds": 0,
+            "waitingSeconds": halted.waiting.as_secs(),
         });
     }
     crate::attempt::conclude(
@@ -1416,9 +1553,34 @@ struct HaltPolled {
     /// Spec 053: a queued input that did not read or was left behind, a
     /// submission the desk refused, and a note it could not place.
     input_failures: Vec<String>,
+    /// Spec 080 section 3.5: every queued answer taken, and what it came to.
+    answers: Vec<statecraft_run::question::Applied>,
+    /// Spec 080: a queued answer that did not read, an answer file that
+    /// could not be written, and a held call recorded as a defect.
+    question_failures: Vec<String>,
+    /// Spec 080 section 3.6: the question that expired unanswered, and the
+    /// sentence the attempt was stopped with.
+    question_expired: Option<(String, String)>,
+    /// Spec 080 section 3.7: the time a question was open, which the budget
+    /// did not count.
+    waiting: std::time::Duration,
 }
 
 impl HaltPolled {
+    /// The outcome record's `questions` detail, where the attempt could ask
+    /// (spec 080 sections 3.5 and 3.6).
+    fn question_evidence(&self) -> serde_json::Value {
+        serde_json::json!({
+            "answers": self.answers,
+            "failures": self.question_failures,
+            "expired": self.question_expired.as_ref().map(|(id, why)| serde_json::json!({
+                "guard": statecraft_run::question::EXPIRED_GUARD,
+                "question": id,
+                "detail": why,
+            })),
+        })
+    }
+
     /// The outcome record's `halt` detail, where the poll did anything.
     fn evidence(&self) -> Option<serde_json::Value> {
         if self.stop.is_none()
@@ -1472,9 +1634,13 @@ struct HaltPoller<'c> {
     /// Spec 082 section 3.3: the model the session's init event reported,
     /// recorded beside its session identity for a judge to be compared with.
     model: Option<String>,
+    /// Spec 080 sections 3.4 to 3.7: the attempt's question desk, where it
+    /// can ask; `None` for one that asks nothing.
+    questions: Option<statecraft_home::question::Desk>,
 }
 
 impl<'c> HaltPoller<'c> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         chain: &'c mut Chain,
         clock: &'c dyn Clock,
@@ -1483,6 +1649,7 @@ impl<'c> HaltPoller<'c> {
         exchange: &'c std::path::Path,
         run_id: &'c str,
         attempt: u32,
+        questions: Option<statecraft_home::question::Desk>,
     ) -> Self {
         let expected = std::fs::read(statecraft_run::record::chain_path(home, root)).ok();
         Self {
@@ -1500,7 +1667,25 @@ impl<'c> HaltPoller<'c> {
             desk: statecraft_run::input::Desk::new(run_id, attempt),
             placement: statecraft_home::input::ExchangePlacement::new(exchange),
             model: None,
+            questions,
         }
+    }
+
+    /// Whether the question desk has anything to do this turn.
+    fn questions_have_work(&self) -> bool {
+        self.questions
+            .as_ref()
+            .is_some_and(|desk| desk.has_work(self.home, self.root))
+    }
+
+    /// The time a question has been open so far: what the budget's deadline
+    /// is moved by (spec 080 section 3.7).
+    fn waiting(&self) -> std::time::Duration {
+        self.questions
+            .as_ref()
+            .map_or(std::time::Duration::ZERO, |desk| {
+                desk.waiting(std::time::Instant::now())
+            })
     }
 
     fn poll(&mut self) -> statecraft_adapter::supervisor::Control {
@@ -1554,7 +1739,12 @@ impl<'c> HaltPoller<'c> {
                 Vec::new()
             }
         };
-        if halts.is_empty() && operations.is_empty() && inputs.is_empty() && !self.desk.is_open() {
+        if halts.is_empty()
+            && operations.is_empty()
+            && inputs.is_empty()
+            && !self.desk.is_open()
+            && !self.questions_have_work()
+        {
             return Control::Continue;
         }
         let chain_path = statecraft_run::record::chain_path(self.home, self.root);
@@ -1654,6 +1844,35 @@ impl<'c> HaltPoller<'c> {
             );
             self.polled.input_failures.extend(tick.failures);
         }
+        // Spec 080 sections 3.4 to 3.6: queued answers are recorded, answer
+        // files written after their records, deliveries recorded, a question
+        // past its expiry expired, and each held call judged. A question it
+        // cannot record is one it may not ask, so a failed append stops the
+        // attempt as any failed append here does.
+        let mut expired = None;
+        if self.questions_have_work()
+            && let Some(desk) = self.questions.as_mut()
+        {
+            let ticked = desk.tick(
+                self.chain,
+                self.home,
+                self.root,
+                now,
+                std::time::Instant::now(),
+                &timestamp,
+            );
+            match ticked {
+                Ok(tick) => {
+                    self.polled.answers.extend(tick.answers);
+                    self.polled.question_failures.extend(tick.failures);
+                    expired = tick.expired;
+                }
+                Err(e) => {
+                    self.remember_bytes(&chain_path);
+                    return self.fail(e.to_string());
+                }
+            }
+        }
         self.remember_bytes(&chain_path);
         let state = match halt::fold(self.chain) {
             Ok(state) => state,
@@ -1673,6 +1892,14 @@ impl<'c> HaltPoller<'c> {
                 stop.operator, stop.requested_at, stop.reason
             );
             self.polled.stop = Some(stop);
+            return Control::Stop(why);
+        }
+        // Spec 080 section 3.6: a question nobody answered stops the process
+        // group, and the attempt ends `interrupted`. An operator's halt in
+        // the same poll is the operator's stop, and is acted on first.
+        if let Some((id, why)) = expired {
+            self.done = true;
+            self.polled.question_expired = Some((id, why.clone()));
             return Control::Stop(why);
         }
         // Spec 048 section 3.1: an accepted abort of this attempt stops it,
@@ -1725,8 +1952,22 @@ impl<'c> HaltPoller<'c> {
                 &statecraft_environment::time::rfc3339_utc(now),
             );
             self.polled.input_failures.extend(tick.failures);
+            // Spec 080 section 3.4: what the gate log says was delivered is
+            // recorded, and a question still open is expired because its
+            // attempt ended. Nothing is answered.
+            if let Some(desk) = self.questions.as_mut() {
+                match desk.close(
+                    self.chain,
+                    std::time::Instant::now(),
+                    &statecraft_environment::time::rfc3339_utc(now),
+                ) {
+                    Ok(tick) => self.polled.question_failures.extend(tick.failures),
+                    Err(e) => self.polled.question_failures.push(e.to_string()),
+                }
+            }
             self.remember_bytes(&chain_path);
         }
+        self.polled.waiting = self.waiting();
         self.polled
     }
 }
@@ -1824,6 +2065,12 @@ impl
             stop => stop,
         }
     }
+
+    /// Spec 080 section 3.7: the budget does not count time a question was
+    /// open, so the deadline moves by it.
+    fn paused(&self) -> std::time::Duration {
+        self.inner.paused() + self.poller.waiting()
+    }
 }
 
 #[cfg(test)]
@@ -1843,11 +2090,36 @@ mod tests {
         declared
     }
 
+    fn order(mode: statecraft_run::work_order::Mode) -> statecraft_run::work_order::WorkOrder {
+        statecraft_run::work_order::resolve(
+            &statecraft_run::work_order::Choices {
+                adapter: Some("fixture".into()),
+                mode: Some(mode),
+                ..statecraft_run::work_order::Choices::default()
+            },
+            &["fixture".to_string()],
+            "host",
+        )
+        .unwrap()
+    }
+
+    fn admitted(_: u64) -> Option<String> {
+        None
+    }
+
     /// Spec 089 R-2: an adapter with no classes is refused
     /// `capability-undeclared` naming `tool_classes`.
     #[test]
     fn ask_mode_tool_classes_undeclared_is_refused_capability_undeclared() {
-        let v = payload(&ask_mode_refusal("fixture", &declared(false), None));
+        use statecraft_run::work_order::Mode;
+        let refused = dispatch_asks(
+            &order(Mode::Ask),
+            &declared(false),
+            Ok(None),
+            true,
+            admitted,
+        );
+        let v = payload(&refused.unwrap_err());
         assert_eq!(v["reason"], "capability-undeclared", "{v}");
         assert_eq!(v["member"], "mode");
         assert!(
@@ -1856,18 +2128,309 @@ mod tests {
         );
     }
 
-    /// Spec 089 section 4: an adapter that declares classes is refused by
-    /// spec 080's own expiry rule, and should it admit, by the unwired desk.
+    /// Spec 089 section 4 and spec 080 section 3.6: an adapter that declares
+    /// classes is refused by the expiry rule while no hold is measured, and
+    /// with a measured hold at least the expiry, `ask` is dispatched with the
+    /// adapter's classes.
     #[test]
-    fn ask_mode_tool_classes_declared_is_refused_by_expiry_then_the_desk() {
-        let expiry = statecraft_home::question::refuses_expiry(1800, None);
-        assert!(expiry.is_some(), "no hook hold is measured");
-        let v = payload(&ask_mode_refusal("fixture", &declared(true), expiry));
+    fn ask_mode_tool_classes_declared_is_refused_by_expiry_and_dispatched_under_a_measured_hold() {
+        use statecraft_home::question::{Asks, refuses_expiry, refuses_expiry_in};
+        use statecraft_run::work_order::Mode;
+        let ask = order(Mode::Ask);
+        let unmeasured = |expiry| refuses_expiry(expiry, None);
+        let refused = dispatch_asks(&ask, &declared(true), Ok(None), true, unmeasured);
+        let v = payload(&refused.unwrap_err());
         assert_eq!(v["reason"], "work-order-refused", "{v}");
         assert_eq!(v["member"], "questionExpirySeconds");
-        let v = payload(&ask_mode_refusal("fixture", &declared(true), None));
+        let table = [("9.9.9", 1800)];
+        let measured = |expiry| refuses_expiry_in(&table, expiry, Some("9.9.9 (Claude Code)"));
+        let asks = dispatch_asks(&ask, &declared(true), Ok(None), true, measured)
+            .unwrap_or_else(|r| panic!("{}", r.value));
+        assert_eq!(
+            asks,
+            Asks::changing(&declared(true), "fixture").unwrap(),
+            "the adapter's classes decide what is a question"
+        );
+    }
+
+    /// Spec 080 sections 3.2 and 3.3: `worktree` with no ask path asks
+    /// nothing; a malformed `project.ask` refuses naming it; declared ask
+    /// paths refuse `boundary-unavailable`, since no boundary can hold a path
+    /// and lift it for one call; and an attempt that can ask with no gate to
+    /// hold its calls is refused.
+    #[test]
+    fn question_dispatch_refuses_what_cannot_ask_and_admits_what_asks_nothing() {
+        use statecraft_home::question::Asks;
+        use statecraft_run::work_order::Mode;
+        let worktree = order(Mode::Worktree);
+        let classes = declared(true);
+        let nothing = dispatch_asks(&worktree, &declared(false), Ok(None), false, |_| {
+            Some("never asked".into())
+        });
+        assert_eq!(nothing.ok(), Some(Asks::Nothing));
+        let empty = dispatch_asks(&worktree, &classes, Ok(Some(vec![])), true, admitted);
+        assert_eq!(
+            empty.ok(),
+            Some(Asks::Nothing),
+            "an empty list declares nothing"
+        );
+
+        for ask in [
+            Ok(Some(vec!["../Cargo.toml".to_string()])),
+            Err("`project.ask` is not a list of paths".to_string()),
+        ] {
+            let v = payload(&dispatch_asks(&worktree, &classes, ask, true, admitted).unwrap_err());
+            assert_eq!(v["reason"], ASK_PATHS_MALFORMED, "{v}");
+        }
+
+        let paths = Ok(Some(vec!["Cargo.toml".to_string()]));
+        let v = payload(&dispatch_asks(&worktree, &classes, paths, true, admitted).unwrap_err());
+        assert_eq!(v["reason"], "boundary-unavailable", "{v}");
+        assert!(v["detail"].as_str().unwrap().contains("Cargo.toml"), "{v}");
+
+        let v = payload(
+            &dispatch_asks(&order(Mode::Ask), &classes, Ok(None), false, admitted).unwrap_err(),
+        );
         assert_eq!(v["reason"], "work-order-refused", "{v}");
-        assert_eq!(v["member"], "mode");
-        assert!(v["detail"].as_str().unwrap().contains("not wired"), "{v}");
+        assert_eq!(v["member"], "mode", "{v}");
+    }
+
+    /// Spec 080 section 3.3: `project.ask` is read as written, and anything
+    /// that is not a list of strings is named.
+    #[test]
+    fn question_ask_entries_are_read_from_the_declaration_and_malformed_ones_named() {
+        assert_eq!(ask_entries(None), Ok(None));
+        assert_eq!(ask_entries(Some(br#"{"project":{}}"#)), Ok(None));
+        assert_eq!(
+            ask_entries(Some(br#"{"project":{"ask":["Cargo.toml",".github/**"]}}"#)),
+            Ok(Some(vec!["Cargo.toml".into(), ".github/**".into()]))
+        );
+        let named = ask_entries(Some(br#"{"project":{"ask":["a",7]}}"#)).unwrap_err();
+        assert!(named.contains("`project.ask[1]`"), "{named}");
+        assert!(ask_entries(Some(br#"{"project":{"ask":"Cargo.toml"}}"#)).is_err());
+        assert!(ask_entries(Some(b"not json")).is_err());
+    }
+
+    /// A clock an attempt's poll reads, moved by the test.
+    struct Stepped(std::cell::Cell<i64>);
+
+    impl Clock for Stepped {
+        fn now_unix(&self) -> i64 {
+            self.0.get()
+        }
+    }
+
+    const NOW: i64 = 1_793_000_000;
+    const RUN: &str = "run-1";
+    const EXPIRY: u64 = 600;
+
+    /// A live attempt 1 of [`RUN`], an exchange directory that can ask, and
+    /// one held call published in it as the gate publishes one.
+    struct Asking {
+        home: tempfile::TempDir,
+        target: tempfile::TempDir,
+        exchange: tempfile::TempDir,
+        workspace: tempfile::TempDir,
+        name: String,
+        digest: String,
+    }
+
+    impl Asking {
+        fn new() -> Self {
+            let f = Self {
+                home: tempfile::tempdir().unwrap(),
+                target: tempfile::tempdir().unwrap(),
+                exchange: tempfile::tempdir().unwrap(),
+                workspace: tempfile::tempdir().unwrap(),
+                name: String::new(),
+                digest: String::new(),
+            };
+            Chain::open(f.home.path(), f.target.path())
+                .unwrap()
+                .0
+                .append(
+                    "run-1/1/intent",
+                    "t0",
+                    &statecraft_run::Entry {
+                        kind: statecraft_run::Kind::Intent,
+                        run_id: RUN.into(),
+                        attempt: 1,
+                        subject: statecraft_run::session::INTENT_SUBJECT.into(),
+                        effect_id: statecraft_run::Identity::Absent,
+                        idempotency_key: None,
+                        detail: serde_json::json!({ "baseCommit": "abc" }),
+                    },
+                )
+                .unwrap();
+            statecraft_home::question::Exchange::create(f.exchange.path()).unwrap();
+            let call = serde_json::to_vec(&serde_json::json!({
+                "tool_name": "Bash",
+                "tool_use_id": "toolu_01",
+                "tool_input": { "command": "cargo add serde" },
+            }))
+            .unwrap();
+            let digest = statecraft_environment::digest::digest_bytes(&call);
+            let name = format!("{digest}.42.1");
+            std::fs::write(
+                f.exchange
+                    .path()
+                    .join(statecraft_home::question::QUESTIONS)
+                    .join(format!("{name}{}", statecraft_home::question::CALL_SUFFIX)),
+                call,
+            )
+            .unwrap();
+            Self { name, digest, ..f }
+        }
+
+        fn desk(&self) -> statecraft_home::question::Desk {
+            statecraft_home::question::Desk::new(
+                RUN,
+                1,
+                statecraft_home::question::Asks::changing(&declared(true), "fixture").unwrap(),
+                self.workspace.path(),
+                self.exchange.path(),
+                EXPIRY,
+            )
+        }
+
+        fn questions(&self) -> Vec<statecraft_run::question::Question> {
+            let chain = Chain::open(self.home.path(), self.target.path()).unwrap().0;
+            statecraft_run::question::fold(&chain).questions
+        }
+    }
+
+    /// Spec 080 sections 3.4 and 3.5, I-1: the supervisor's poll records a
+    /// held call as a question, takes the operator's queued answer, writes
+    /// the answer file only once the answer is recorded, and its last pass
+    /// reports what it took.
+    #[test]
+    fn question_held_call_is_recorded_by_the_poll_and_answered_after_its_record() {
+        use statecraft_adapter::supervisor::Control;
+        use statecraft_run::question::{Answer, Decision, State};
+        let f = Asking::new();
+        let clock = Stepped(std::cell::Cell::new(NOW));
+        let mut chain = Chain::open(f.home.path(), f.target.path()).unwrap().0;
+        let mut poller = HaltPoller::new(
+            &mut chain,
+            &clock,
+            f.home.path(),
+            f.target.path(),
+            f.exchange.path(),
+            RUN,
+            1,
+            Some(f.desk()),
+        );
+        assert_eq!(poller.poll(), Control::Continue);
+        let questions = f.questions();
+        assert_eq!(questions.len(), 1, "{questions:?}");
+        assert_eq!(questions[0].state, State::Open);
+        assert_eq!(questions[0].call.tool_use_id, "toolu_01");
+        let answer_file = f
+            .exchange
+            .path()
+            .join(statecraft_home::question::ANSWERS)
+            .join(format!(
+                "{}{}",
+                f.name,
+                statecraft_home::question::ANSWER_SUFFIX
+            ));
+        assert!(
+            !answer_file.exists(),
+            "nothing is answered before an operator"
+        );
+
+        let answer = Answer {
+            run_id: RUN.into(),
+            question_id: questions[0].id.clone(),
+            decision: Decision::Allow,
+            operator: "ada".into(),
+            reason: "the dependency is approved".into(),
+            note: None,
+            origin: statecraft_run::input::Origin::Cli,
+            at: "t2".into(),
+        };
+        statecraft_run::question::queue(f.home.path(), f.target.path(), &answer).unwrap();
+        clock.0.set(NOW + 5);
+        poller.last = None;
+        assert_eq!(poller.poll(), Control::Continue);
+        let questions = f.questions();
+        assert_eq!(questions[0].state, State::Allowed);
+        let written = std::fs::read_to_string(&answer_file).unwrap();
+        assert!(
+            written.starts_with(&format!("allow {} toolu_01", f.digest)),
+            "{written}"
+        );
+        let polled = poller.finish();
+        assert_eq!(polled.answers.len(), 1);
+        assert!(polled.answers[0].taken.recorded);
+        assert!(polled.question_expired.is_none());
+    }
+
+    /// Spec 080 section 3.6, R-5: a question nobody answers is recorded
+    /// expired at its expiry and the poll stops the attempt under
+    /// `question-expired`; nothing answers it.
+    #[test]
+    fn question_unanswered_at_its_expiry_stops_the_attempt_under_question_expired() {
+        use statecraft_adapter::supervisor::Control;
+        use statecraft_run::question::{EXPIRED_GUARD, State};
+        let f = Asking::new();
+        let clock = Stepped(std::cell::Cell::new(NOW));
+        let mut chain = Chain::open(f.home.path(), f.target.path()).unwrap().0;
+        let mut poller = HaltPoller::new(
+            &mut chain,
+            &clock,
+            f.home.path(),
+            f.target.path(),
+            f.exchange.path(),
+            RUN,
+            1,
+            Some(f.desk()),
+        );
+        assert_eq!(poller.poll(), Control::Continue);
+        clock.0.set(NOW + i64::try_from(EXPIRY).unwrap() - 1);
+        poller.last = None;
+        assert_eq!(poller.poll(), Control::Continue, "not yet expired");
+        clock.0.set(NOW + i64::try_from(EXPIRY).unwrap());
+        poller.last = None;
+        let Control::Stop(why) = poller.poll() else {
+            panic!("the expired question did not stop the attempt");
+        };
+        assert!(why.starts_with(EXPIRED_GUARD), "{why}");
+        let polled = poller.finish();
+        let (id, _) = polled.question_expired.clone().unwrap();
+        let evidence = polled.question_evidence();
+        assert_eq!(evidence["expired"]["guard"], EXPIRED_GUARD);
+        assert_eq!(evidence["expired"]["question"], id.as_str());
+        let questions = f.questions();
+        assert_eq!(questions[0].state, State::Expired);
+        assert!(questions[0].answer.is_none());
+        assert!(
+            std::fs::read_dir(f.exchange.path().join(statecraft_home::question::ANSWERS))
+                .unwrap()
+                .next()
+                .is_none(),
+            "no answer file is written for an expired question"
+        );
+    }
+
+    /// Spec 080 section 3.7: an attempt that asks nothing has no desk, and
+    /// its deadline is not moved.
+    #[test]
+    fn question_desk_absent_moves_no_deadline() {
+        let f = Asking::new();
+        let clock = Stepped(std::cell::Cell::new(NOW));
+        let mut chain = Chain::open(f.home.path(), f.target.path()).unwrap().0;
+        let poller = HaltPoller::new(
+            &mut chain,
+            &clock,
+            f.home.path(),
+            f.target.path(),
+            f.exchange.path(),
+            RUN,
+            1,
+            None,
+        );
+        assert_eq!(poller.waiting(), std::time::Duration::ZERO);
+        assert!(!poller.questions_have_work());
     }
 }

@@ -189,6 +189,8 @@ pub enum Verb {
     LandRecord,
     /// `loop run <path> <operator> [--max-runs <n>] [--spec <id>]...`
     LoopRun,
+    /// `run answer <path> <run-id> <question-id> <allow|deny> <operator> <reason...> [--note <text>]`
+    RunAnswer,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -297,6 +299,7 @@ impl Verb {
             Verb::LandOpen => "land open",
             Verb::LandRecord => "land record",
             Verb::LoopRun => "loop run",
+            Verb::RunAnswer => "run answer",
             Verb::Help => "--help",
         }
     }
@@ -420,6 +423,10 @@ impl Verb {
             // crate's, and `loop run`, which sequences other verbs and decides
             // nothing.
             Verb::LoopShow | Verb::LoopRun => "083-loop-driver",
+            // Spec 080 section 3.5: an operator's answer to a held call. The
+            // records are the run crate's and the exchange the home crate's,
+            // reached through 080's edge on this crate.
+            Verb::RunAnswer => "080-work-order-and-questions",
             Verb::Help => "006-command-surface",
         }
     }
@@ -516,6 +523,7 @@ impl Verb {
             Verb::LandOpen,
             Verb::LandRecord,
             Verb::LoopRun,
+            Verb::RunAnswer,
         ]
     }
 
@@ -593,11 +601,13 @@ impl Verb {
             // `list`, `show` and `reconcile` are reserved after `run`, so a run id may not
             // be spelled either of them. Stated here rather than discovered:
             // the alternative is an id that silently becomes a subcommand.
-            // Spec 048 reserves `lease`, `op` and `events` the same way.
+            // Spec 048 reserves `lease`, `op` and `events` the same way, and
+            // spec 080 reserves `answer`.
             ("run", Some("list")) => Some((Verb::RunList, 2)),
             ("run", Some("lease")) => Some((Verb::RunLease, 2)),
             ("run", Some("op")) => Some((Verb::RunOp, 2)),
             ("run", Some("events")) => Some((Verb::RunEvents, 2)),
+            ("run", Some("answer")) => Some((Verb::RunAnswer, 2)),
             ("run", Some("show")) => Some((Verb::RunShow, 2)),
             ("run", Some("reconcile")) => Some((Verb::RunReconcile, 2)),
             ("run", _) => Some((Verb::Run, 1)),

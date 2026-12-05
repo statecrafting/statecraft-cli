@@ -905,6 +905,77 @@ pub struct RunShowView {
     /// whose outcome carries no member (concluded before that spec, or not
     /// `completed`) has `null` here and reads `not-recorded` in the text.
     pub candidates: Vec<AttemptCandidateView>,
+    /// Each question of the run still open (spec 080 section 3.4), with its
+    /// age; empty when none is.
+    pub open_questions: Vec<OpenQuestionView>,
+}
+
+/// A question still open, as `run show` and `run events` report it (spec 080
+/// section 3.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenQuestionView {
+    /// `question-NNNNNN`.
+    pub id: String,
+    /// The attempt it holds.
+    pub attempt: u32,
+    /// The held call's tool, as the gate reported it. Child-attested.
+    pub tool_name: String,
+    /// When the supervisor recorded it, in seconds since the Unix epoch.
+    pub raised_at: i64,
+    /// When it expires, in the same seconds.
+    pub expires_at: i64,
+    /// How long it has been open, in seconds.
+    pub age_seconds: i64,
+}
+
+impl OpenQuestionView {
+    /// Every question of `run_id` the record holds open, oldest first, aged
+    /// as of `now`.
+    pub fn of_run(chain: &statecraft_run::record::Chain, run_id: &str, now: i64) -> Vec<Self> {
+        statecraft_run::question::fold(chain)
+            .questions
+            .into_iter()
+            .filter(|q| q.run_id == run_id)
+            .filter_map(|q| {
+                let age = q.age(now)?;
+                Some(Self {
+                    id: q.id,
+                    attempt: q.attempt,
+                    tool_name: q.call.tool_name,
+                    raised_at: q.raised_at,
+                    expires_at: q.expires_at,
+                    age_seconds: age,
+                })
+            })
+            .collect()
+    }
+
+    /// One line for the text rendering.
+    pub fn describe(&self) -> String {
+        format!(
+            "attempt {} question {} open {}s: a call of {} waits for `run answer` (expires in \
+             {}s)\n",
+            self.attempt,
+            self.id,
+            self.age_seconds,
+            self.tool_name,
+            (self.expires_at - self.raised_at - self.age_seconds).max(0)
+        )
+    }
+}
+
+/// `run show`'s answer with the run's open questions beside it, and a line
+/// for each in its text (spec 080 section 3.4).
+pub fn with_open_questions(
+    mut answer: Answer<RunShowView>,
+    open: Vec<OpenQuestionView>,
+) -> Answer<RunShowView> {
+    for q in &open {
+        answer.summary.push_str(&q.describe());
+    }
+    answer.value.open_questions = open;
+    answer
 }
 
 /// One attempt's candidate, as `run show` renders it.
@@ -1396,6 +1467,7 @@ pub fn run_show_with_admissions(
             documentation,
             work_orders,
             candidates,
+            open_questions: Vec::new(),
         },
         Exit::Ok,
         summary,

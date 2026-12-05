@@ -104,8 +104,9 @@ fn run_git(mut command: Command, what: &str) -> Result<Vec<u8>, String> {
 }
 
 /// The declaration at `base`, as `git show` returns it; `None` when the base
-/// commit holds no such file.
-fn declaration_at(root: &Path, base: &str) -> Result<Option<Vec<u8>>, String> {
+/// commit holds no such file. Spec 080 section 3.3 reads `project.ask` from
+/// the same bytes, so the committed project layer is its only source.
+pub(crate) fn declaration_at(root: &Path, base: &str) -> Result<Option<Vec<u8>>, String> {
     let mut listed = git(root)?;
     listed.args(["ls-tree", "--name-only", base, "--", DECLARATION_PATH]);
     let listed = run_git(listed, &format!("git ls-tree {base}"))?;

@@ -571,6 +571,10 @@ impl<E> Watch<E> for Custody<'_, E> {
     fn poll(&mut self) -> Control {
         self.inner.poll()
     }
+
+    fn paused(&self) -> std::time::Duration {
+        self.inner.paused()
+    }
 }
 
 /// The sidecar's whole environment.
