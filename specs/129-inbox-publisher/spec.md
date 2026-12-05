@@ -1,0 +1,461 @@
+---
+id: "129-inbox-publisher"
+title: "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
+status: draft
+implementation: deferred
+created: "2026-12-05"
+summary: >
+  Platform draft 011 (attention inbox) names its publisher as missing: the
+  part of the host worker that turns this product's records into hub items
+  of six kinds and into "moved" lines. This spec is that publisher. It runs
+  inside the host-mode worker of cli draft 121, under the hub credential and
+  delivery model of platform draft 008, and calls POST /api/hub/items (open,
+  resolve, withdraw) and POST /api/hub/moves. It fixes which record raises,
+  resolves or withdraws which item, with 011's kinds, keys and subjects;
+  derives the open set from the records on every cycle rather than from
+  remembered events, so an outage loses nothing and the hub can be rebuilt by
+  republishing; sends only identifiers, digests, closed words, times and
+  operator names; and states its ordering, bounds and refusals. It amends no
+  ratified spec: it adds a duty to draft 121's worker, which is not yet in
+  this corpus.
+depends_on:
+  - "003-work-and-run-semantics"
+  - "006-command-surface"
+  - "038-hosted-client"
+  - "048-run-operations"
+  - "050-local-halt"
+  - "080-work-order-and-questions"
+  - "082-judges-and-decision"
+  - "083-loop-driver"
+  - "087-rework-after-failed-delivery"
+  - "106-loop-stop-and-operator"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "The publisher runs only inside the host-mode worker, as part of its cycle; it reads only through this binary's --json answers, opens no listening socket, invokes no verb that appends a record, and a hub that is unreachable or refuses blocks no local verb."
+    anchor: "3-2-where-it-runs"
+  - id: "R-2"
+    kind: requirement
+    text: "Each cycle the publisher derives, per registered project, the set of needs section 3.3's table places from the records as they now stand, compares it with the publish ledger, and sends open for each need the ledger lacks, and resolve or withdraw, citing the record that ended it, for each ledger item the records no longer place; it never closes an item without citing a record or commit, and never infers one from absence."
+    anchor: "3-3-what-raises-resolves-and-withdraws-an-item"
+  - id: "R-3"
+    kind: requirement
+    text: "Every item the publisher opens carries 011's kind, key and subject exactly as section 3.3 fixes them, the subject being a record identity with its record hash, a spec.md blob at a named commit, or a staged update digest; an item whose subject the publisher cannot name by identity and digest is not published."
+    anchor: "3-3-what-raises-resolves-and-withdraws-an-item"
+  - id: "R-4"
+    kind: requirement
+    text: "Every publish carries a publish id derived only from its kind, key, action and cited digests, so the same need published twice, from any replay, sends the same id; the ledger advances only after the hub acknowledges, and a lost acknowledgement is answered by sending the same publish again."
+    anchor: "3-5-idempotence-outage-and-replay"
+  - id: "R-5"
+    kind: requirement
+    text: "On worker start, on a deleted or unreadable ledger, on a hub store epoch different from the ledger's, and at least every 24 hours, the publisher replays: it republishes every need the records place, every moved line whose source record is within the hub's retention window, and closes, citing a record, every open item the hub holds for this host that the records no longer place."
+    anchor: "3-5-idempotence-outage-and-replay"
+  - id: "I-1"
+    kind: invariant
+    text: "No publish carries text a session wrote or an operator typed as a reason or note: only identifiers, digests, counts, times, commit hashes, spec ids, words from closed sets, a bounded tool name and the operator name; a field outside the per-kind allowlist of section 3.4 is never sent, and a value that fails its pattern is replaced by a withheld marker."
+    anchor: "3-4-what-leaves-the-host"
+  - id: "R-6"
+    kind: requirement
+    text: "The publisher sends an item's assignee as the operator name the record holds, and never a cell principal it did not receive from the hub; binding a name to a principal is the hub's."
+    anchor: "3-6-the-operator-name-and-the-principal"
+  - id: "R-7"
+    kind: requirement
+    text: "Publishes of one repository are sent in chain order, one call in flight per repository, an item's open before its close, closes ahead of new opens when a bound is reached, and each call holds at most 100 entries and 256 KiB."
+    anchor: "3-7-ordering-and-bounds"
+  - id: "R-8"
+    kind: requirement
+    text: "The refusals of section 3.8 send nothing for the need refused, are reported by host status with their reason word, and are never retried as a different publish; a hub refusal of an entry is recorded against that entry and not retried until the records change it."
+    anchor: "3-8-refusals"
+  - id: "V-1"
+    kind: verification
+    text: "Against a loopback test hub over fixture chains: each record of section 3.3's table opens, resolves or withdraws the item it names with the cited record; republishing after deleting the ledger, after a hub epoch change and after a hub outage sends the same publish ids and leaves the hub's open set equal to the one the records place; a question's input, a finding summary, an operator's reason and an absolute path never appear in any request body; each refusal of section 3.8 sends nothing for its need."
+    anchor: "3-8-refusals"
+    inputs:
+      - "crates/statecraft-hosted/src/api.rs"
+      - "crates/statecraft-cli/src/commands.rs"
+---
+
+# 129: The inbox publisher
+
+## 1. Purpose
+
+Platform draft 011 (attention inbox) gives the hub one "Needs you" list of
+six kinds, Mine and Team with claims, and a digest of what moved. Its section
+3.9 names what it cannot supply: "The publisher in the host worker that turns
+records into items: a new statecraft-cli spec". Platform draft 010 (phone
+surface) names the same gap as its M-4. This is that spec.
+
+The canvas rows it serves are the Desk's **"Needs you" inbox across kinds**,
+**Mine / Team with "Take it"** (only the assignee half: who an item names)
+and **Moved without you, open ends** (only the lines a host publishes). The
+screens, claims and the digest itself are draft 011's.
+
+Per owner direction 2026-11-18/19 the hub folds into the platform cell and
+uses the cell's identity, execution stays on hosts, and the Mac half belongs
+to this repository. The records that say a person is needed are already
+here: a held question (spec 080 section 3.4), `review show`'s `next` and
+`nextReason` (spec 082 section 3.11, spec 083 section 3.14, spec 087 section
+3.8, spec 106 R-1), the `delivery-result` record (spec 087 section 3.2) and
+the `loop` record with its stop and operator (spec 083 sections 3.8 and 3.9,
+spec 106 R-2 and R-3). Nothing carries them to the hub. Draft 011 decided
+that an item needs a record and that the inbox must be rebuildable by
+republishing; this spec is what makes that true on the host side.
+
+## 2. Territory
+
+No file is claimed, and no `extends` edge is declared: a draft that carried
+them would make the coupling gate refuse every change to those crates until
+ratification (spec 102 section 2). The implementation lands where cli draft
+121 puts its worker:
+
+- `crates/statecraft-host/` (draft 121's new crate): the publish cycle, the
+  derivation of section 3.3 and the publish ledger;
+- `crates/statecraft-hosted/` (spec 038): the two hub calls, since that
+  crate is the only one that speaks HTTP to a cell;
+- `crates/statecraft-cli/` (spec 006): the publisher's members in `host
+  status`.
+
+Edges to drafts 121, 125 and to platform drafts 008 and 011 are named in
+prose, not declared, because none of them is in this corpus yet (section 5).
+
+## 3. Behavior
+
+### 3.1 Words
+
+- **Need**: a state of the records that section 3.3's table says raises an
+  item. A need has a kind, a key and a subject.
+- **Publish**: one entry sent to the hub: `open`, `resolve` or `withdraw`
+  for an item (draft 011 B-3), or one moved line.
+- **Publish ledger**: the publisher's file of what the hub acknowledged:
+  per repository, the chain cursor, the open items with their subject
+  digests, the last published ready set and lifecycle snapshot with their
+  commit, and the hub's store epoch. It lives in the host directory of draft
+  121 (`~/.statecraft-host/publish/<origin digest>/<project>.json`, mode
+  `0600`). It is a cache: it is never evidence, never authority for a
+  record, and deleting it costs one replay (section 3.5).
+- **Record hash**: the chain's `record_hash` of a record, as cli draft 125's
+  `record events` answers it beside the record's identity and position.
+
+### 3.2 Where it runs
+
+- **R-1.** The publisher is a step of draft 121's worker cycle (section 3.4
+  there), run after the heartbeat at the same period (default 15 seconds).
+  It adds no process, no lock and no verb. It reads only through this
+  binary's `--json` answers, as draft 121 section 3.5 requires of every
+  report, parses no record file, and invokes no verb that appends. It
+  speaks only to the enrolled origin with draft 121's host credential
+  (section 3.3 there) and platform draft 008's bearer model (section 3.2
+  there). A hub that is unreachable or refuses changes no local verb and no
+  record (this repository's constitution principle XIII; the platform
+  constitution's principle XVI, as platform draft 008 section 1 reads it);
+  the next cycle derives again.
+
+Halt state does not stop publishing: a halt of any scope (spec 050) stops
+work, and reporting that work stopped is what a person needs. A `logged-out`
+worker (draft 121 section 3.2 rule 5) publishes nothing.
+
+### 3.3 What raises, resolves and withdraws an item
+
+- **R-2.** Each cycle, per registered project (`project list --json`, spec
+  002), the publisher derives the needs the records place now, compares them
+  with the ledger, and publishes the difference: `open` for a need the
+  ledger lacks, and `resolve` or `withdraw` for a ledger item no longer
+  placed, citing the record that ended it. It is level-triggered: new
+  records only say which runs to read again; what is open is decided by the
+  records as they stand. A need the records place and then unplace between
+  two cycles is never published (a question answered within one period
+  raises no item).
+- **R-3.** Kinds, keys and subjects are draft 011 B-1's, exactly:
+
+| Kind | Opened when | Key (after tenant and repository) | Subject | Resolved elsewhere by | Withdrawn by |
+|---|---|---|---|---|---|
+| `question` | a `question` record (spec 080 section 3.4) whose state is `open` | run, attempt, `question-NNNNNN` | the `question` record | its `question-answer` record (080 section 3.5); `resolve` as `expired` citing the supervisor's `expired` record (080 section 3.6) | the attempt's outcome record when the attempt ended with the question still open (spec 003 sections 3.3, 3.4) |
+| `candidate` | `review show --json` answers `next` `decide`, or `operator` with `nextReason` `mode-operator`, `hold-not-reworkable`, `rework-bound`, `authority-change` or `not-accepted` | run, candidate identity | the acceptance record in force | the `review-decision` record in force once `next` leaves that set (082 section 3.6) | the record that made the candidate not the latest: a new attempt's intent, or a new acceptance for another candidate |
+| `ratify` | a row of `work list --json` (spec 003 section 3.1.2) with `status` `draft`, read at a commit under section 3.3 rule 3 | spec id | the `spec.md` blob at that commit | the commit at which the spec's `status` is no longer `draft` | the commit at which the spec is absent |
+| `host-update` | draft 121 section 3.8 stages and verifies a newer version | host, version | the staged archive digest | the applied version and digest of draft 121's `updates/last.json` | a newer version staged (citing its digest), or the staged archive refused on re-verification (citing the refusal word) |
+| `delivery-failed` | a `delivery-result` record (spec 087 section 3.2) of `failed` or `unreviewed` for the delivered head, with `next` `decide` or `operator` | run, delivered head | the `delivery-result` record | the `review-decision` recorded after the result (087 section 3.3), or the `land record` answer `merged` or `closed` (082 section 3.10) | a later `delivery` record naming another head |
+| `loop-stopped` | a `loop` record (spec 083 section 3.9) whose stop is `operator-required`, `delivery-failed`, `waiting`, `halted`, `refused` or `failed` | loop invocation | the `loop` record | none | a later invocation's `loop-step` intent naming the same run or spec; the run's `next` reaching `done` or `closed`; for `operator-required`, the record after which `review show` no longer answers the stop's reason; for `halted`, the resume record that lifted the scope (spec 050) |
+
+Rules for the table:
+
+1. A `candidate` or `delivery-failed` need is opened only after it has held
+   for the settle window (default 10 seconds, two reads on the host's clock).
+   A loop under a `policy` mode (spec 083 section 3.5) answers `decide` for
+   the moment between a judge's outcome and its own `decide` step; publishing
+   that moment would open and resolve an item nobody could act on. A
+   `question` is never delayed: its expiry runs from the record (spec 080
+   section 3.6).
+2. A `question` item's expiry is the `question` record's time plus the
+   run's `questionExpirySeconds` (spec 080 section 3.6). No other kind is
+   published with an expiry.
+3. `ratify` items and the ready-set and lifecycle lines of section 3.4 are
+   read from the project's checkout only when its tracked tree is clean and
+   its `HEAD` is the head of its default branch's remote-tracking ref, and
+   are published with that commit. The publisher never publishes a commit
+   that is an ancestor of the commit it last published for that repository.
+   A checkout on another branch, or dirty, publishes neither, and `host
+   status` says so; work in progress is not a draft awaiting ratification.
+4. A need that falls outside 011's six kinds raises no item, even where a
+   person is needed: `next` `operator` with `attempt-not-completed`,
+   `attempt-unresolved`, `delivery-failed` or `delivery-unreviewed` on a run
+   no loop drove. A loop that stops on those reasons raises its
+   `loop-stopped` item. The gap is put to the owner (section 6 item 3).
+5. A loop stop that appends no `loop` record (spec 083 section 3.9: a
+   refusal at admission, `idle` or `bound` before any step) raises nothing,
+   as draft 011 section 5 already says.
+
+Moved lines are published to `POST /api/hub/moves`, from the sources draft
+011 section 3.6 assigns to a host:
+
+| Line | Built from |
+|---|---|
+| run landed with no person, or with people | a `loop` record ending `done`, its `humanActs` kinds (spec 083 section 3.9), and the run's `land record` answer `merged` with the merge commit (082 section 3.10) |
+| ready set | the ready set of `work list --json` at a commit, under rule 3; the hub derives "became ready" and "stopped being ready" from two successive sets |
+| lifecycle | each spec id with its `status` and `implementation` at a commit, under rule 3; the hub derives "ratified" from two successive snapshots |
+
+A snapshot is sent whole and is keyed by repository and commit, so the same
+commit publishes the same snapshot. The publisher computes no difference of
+its own.
+
+### 3.4 What leaves the host
+
+- **I-1.** Draft 011 B-1 says an item carries no text a session wrote, and
+  spec 083 section 3.9 keeps session text out of loop records. The publisher
+  goes further and sends only these fields, per entry:
+
+| Field | Value |
+|---|---|
+| `publishId` | section 3.5 |
+| `kind`, `action` | 011's closed words |
+| `repository` | the spec 005 repository id when registered with the cell; otherwise the `origin` remote reduced to host, owner and name, with any userinfo, port and query removed |
+| `spec`, `run`, `attempt`, `candidate`, `question`, `invocation` | identifiers as the record holds them |
+| `subject`, `cited` | identity and record hash, or commit, or digest |
+| `detail` | closed words only: `next`, `nextReason`, the stop word and reason, `result`, the acceptance word, `humanActs` kinds, counts of findings by class |
+| `toolName` | a question's tool name, at most 64 bytes matching `[A-Za-z0-9_.:-]+`, else `withheld` |
+| `inputDigest` | a question's input digest (spec 080 section 3.4) |
+| `assigneeName` | section 3.6 |
+| `recordedAt`, `expiresAt` | the source record's time; a question's expiry |
+| `commit`, `pullRequest`, `mergeCommit` | hashes and a number |
+
+Never sent: a question's held input; a finding's summary, path or line; an
+operator's reason or note (spec 080 section 3.5, spec 082 section 3.6); a
+branch name; a pull request title or URL; a check run's name; an absolute
+or relative filesystem path; any token or credential; anything read from a
+session's stream. A value that fails its field's pattern is replaced by
+`withheld`, never truncated into the request.
+
+### 3.5 Idempotence, outage and replay
+
+- **R-4.** A `publishId` is the sha256 of the canonical bytes of the entry's
+  kind, key, action, subject digest and cited digest or commit. It contains
+  no time and no counter, so the same need published from any cycle, any
+  replay or any host restart has the same id. Draft 011 B-2 already makes a
+  repeated `open` with the same digest change nothing; the publisher relies
+  on that and on the hub answering a repeated `resolve` or `withdraw` of a
+  closed item as already closed, which the publisher reads as acknowledged.
+  A moved line's id covers the cited record or the repository and commit.
+- The ledger advances only after the hub acknowledges an entry. A call whose
+  answer is lost (timeout, connection reset) is sent again unchanged at the
+  next cycle. A publish is never dropped to make progress: a call that keeps
+  failing backs off (draft 121 section 3.4 rule 6, capped at 300 seconds)
+  and holds its repository's later publishes behind it (section 3.7).
+- **Outage.** Nothing is queued while the hub is unreachable: when it
+  returns, the next cycle derives the needs as they then stand and sends
+  the difference against the ledger. A question opened and answered during
+  the outage raises no item; a candidate that moved twice opens once, with
+  its latest subject. Moved lines are not lost, because they are derived
+  from records the chain keeps; a line is sent with its `recordedAt`, and
+  draft 011 places it (section 5, last entry).
+- **R-5. Replay.** The publisher replays on worker start, when the ledger is
+  absent or unreadable, when the hub reports a store epoch different from
+  the ledger's, and at least every 24 hours. A replay:
+  1. reads every run whose `next` is not `done` or `closed` (cli draft
+     125's `review list`, or `run list` and `review show` per run before it
+     lands), every live attempt's open question, and the latest `loop`
+     record per invocation, and publishes every need they place;
+  2. republishes the moved lines whose source record is younger than the
+     hub's retention of resolved items (30 days, draft 011 section 3.3) and
+     the current ready-set and lifecycle snapshots;
+  3. reads the open items the hub holds as published by this host, and
+     closes each one the records no longer place, citing the record that
+     ended it. One whose ending the records cannot show (an unregistered
+     project, a chain that no longer verifies) is left open and reported
+     `unexplained` in `host status`; the publisher, like the hub (011 B-5),
+     closes nothing by inference.
+
+Because every item and every line is derived from a record, a hub that lost
+its store (draft 008 B-14 makes hub rows rebuildable from nothing) is
+rebuilt by the replays of the hosts that published into it. Claims and
+watermarks are not rebuilt: they are hub state, not host records.
+
+### 3.6 The operator name and the principal
+
+- **R-6.** CLI records name operators by a free name, recorded as supplied
+  and not authenticated (spec 002 section 3.35, spec 003 section 3.1.4;
+  spec 080 section 3.5; spec 083 section 3.9). The publisher
+  sends the assignee draft 011 section 3.4 asks for, as `assigneeName`:
+
+| Kind | `assigneeName` |
+|---|---|
+| `question` | the operator of the attempt's run (`run show --json`) |
+| `candidate`, `delivery-failed` | the operator of the latest loop invocation that stepped on the run (spec 106 R-2, R-3), else the run's operator |
+| `loop-stopped` | the invocation's operator (spec 106 R-3); none for an invocation whose records hold none (106 I-1) |
+| `ratify`, `host-update` | none |
+
+The publisher never sends a cell `sub` or principal it did not receive from
+the hub, and never guesses one from a name. Binding a name to a principal is
+the hub's (draft 011 open item 5, platform draft 008); until it exists the
+hub assigns such items to none, and they reach a person through Team or a
+claim. A relayed act's operator is the deciding person's cell username
+(draft 121 section 3.6 rule 1), so a name written by a relayed act binds
+without a table once the hub accepts that rule (section 6 item 1).
+
+### 3.7 Ordering and bounds
+
+- **R-7.** Within one repository, publishes are sent in the chain order of
+  the records they cite, with one call in flight; an item's `open` is always
+  acknowledged before its `resolve` or `withdraw` is sent. A publish the hub
+  has not acknowledged holds every later publish of that repository. Across
+  repositories there is no order, and one stuck repository holds no other.
+  Within one cycle, closes are sent before opens.
+
+| Bound | Value | On reaching it |
+|---|---|---|
+| Entries per call | 100 | the rest go in the next call |
+| Request body | 256 KiB, as draft 008's heartbeat | the call is split |
+| Open items tracked per host | 1000 | new opens wait; closes and moved lines still go; `host status` reports `bound-reached` |
+| Moved lines per replay per repository | 2000 | oldest beyond the bound are not republished, and `host status` reports how many |
+| Snapshot entries | 1000 specs | the snapshot is refused `snapshot-too-large` and not sent |
+| Hub `429` or `5xx` | backoff, capped at 300 seconds | the repository's later publishes wait |
+
+### 3.8 Refusals
+
+- **R-8.** Each of these sends nothing for the need concerned and is shown
+  by `host status --json` with its word, the project, and the record or
+  commit it concerns:
+
+| Case | Word |
+|---|---|
+| The subject cannot be named by identity and record hash, commit or digest | `no-subject` |
+| A field fails its pattern and is required (not merely withheld) | `unpublishable-field` |
+| The project has no `origin` remote and no repository id | `no-repository` |
+| A chain cursor the read refuses `cursor-mismatch` (cli draft 125) | `chain-mismatch`; the repository is not published again until a replay succeeds |
+| A checkout that is dirty or off its default branch's head, for `ratify` and snapshots | `checkout-not-at-head` |
+| A commit older than the one last published for the repository | `commit-regressed` |
+| A snapshot over its bound | `snapshot-too-large` |
+| No credential, or the hub answers `401` | `logged-out`; the worker stops as draft 121 says |
+| The hub answers `404` for the host (draft 008 B-5, B-6) | `host-not-registered`; nothing more is sent until a heartbeat registers it |
+| The hub refuses one entry `422` | recorded against that entry's `publishId`, not retried until the records change the need |
+
+`host status --json` (draft 121 section 3.2 rule 6) gains a `publisher`
+member: per project, the cursor, the open item count, the unacknowledged
+count, the last replay time and the refusals above. It still sends no
+request.
+
+### 3.9 Surfaces that exist
+
+| Surface | Where |
+|---|---|
+| `question`, `question-answer`, `expired` records; `run show --json` reports an open question | spec 080 sections 3.4 to 3.6; spec 048 section 3.6 |
+| `review show <path> <run-id> --json`: `next`, `nextReason`, `acceptance`, `decision`, `delivery` | spec 082 section 3.11; spec 083 section 3.14; spec 087 sections 3.3, 3.8; spec 106 R-1 |
+| `delivery-result` record; `land record` answer | spec 087 section 3.2; spec 082 section 3.10 |
+| `loop show <path> --json`; `loop` and `loop-step` records with operator and `humanActs` | spec 083 sections 3.8, 3.9; spec 106 R-2, R-3 |
+| `run list --json`, `run show --json`, `run events` with a per-run cursor | specs 003, 048 |
+| `work list --json`, the ready set with each row's `status` | spec 003 section 3.1.2; spec 006 |
+| `project list --json` | spec 002 |
+| Halt and resume records | spec 050 |
+
+### 3.10 Surfaces that do not exist
+
+| Missing surface | Owner |
+|---|---|
+| The host worker, its cycle, host directory and `host status` | cli draft 121 |
+| `record events` (chain after a cursor, with record hash), `review list` | cli draft 125 |
+| `POST /api/hub/items`, `POST /api/hub/moves`, and their entry shape; this spec's section 3.4 is the publisher's proposal and yields to 011 where they differ | platform draft 011 |
+| A hub answer to a repeated close of a closed item as already closed, and de-duplication of moved lines by `publishId` | platform draft 011 |
+| A read of the open items the hub holds as published by one host (replay step 3) | platform draft 011 |
+| A hub store epoch, returned on the heartbeat acknowledgement | platform draft 008 |
+| Binding an operator name to a principal | platform draft 008, at host enrollment (011 open item 5) |
+| A `--json` answer naming a checkout's head commit, its branch, its default branch's remote-tracking head and whether its tracked tree is clean | spec 002's `project` verbs, by a later cli spec |
+| The draft specs `work list` does not list (a draft whose `implementation` is `deferred` is not ready) | spec 003, by a later cli spec |
+
+## 4. Out of scope
+
+- The hub's store, routes, claims, digest and watermark (platform drafts 008
+  and 011), and rendering or push (platform draft 010).
+- Any act on an item, its signature, and executing it on the host (platform
+  draft 009, cli draft 121 section 3.6).
+- Submitting records as platform evidence (cli draft 123). A published item
+  is coordination, never evidence (draft 011 B-12).
+- Answering a held question from the hub (spec 080 section 4, F-01).
+- Kinds outside 011's six, ranking and notification policy.
+- Any change to what a record holds or what `review show` answers.
+- Memory and aicortex (`I-08`, `F-08`).
+
+## 5. Resolved decisions
+
+**2026-12-05: level-triggered, not an event relay.** Forwarding record
+appends as events would need an outbox that survives an outage and would
+replay states that no longer hold. Deriving the open set each cycle from the
+records needs no queue, makes an outage cost nothing but latency, and makes
+replay the same code path as a normal cycle.
+
+**2026-12-05: the ledger is a cache in the host directory.** It is not a
+record of this product: losing it costs a replay, and draft 121 puts host
+state there and records in the product home.
+
+**2026-12-05: a settle window for `candidate` and `delivery-failed`.** A
+policy-mode loop passes through `decide` in seconds; an item that opens and
+closes before anyone could see it is noise in Team and in the digest. Ten
+seconds, not questions, because a question's expiry is already running.
+
+**2026-12-05: repository-wide items only from the default branch's head.**
+Two hosts on different branches would otherwise supersede each other's
+`ratify` items with each edit. Cross-host order at one commit is section 6
+item 2.
+
+**2026-12-05: operator reasons stay on the host.** Spec 082 section 3.10
+keeps them out of the pull request body for the same reason: typed text is
+not a closed word. A person reads the reason at the desk.
+
+**2026-12-05: kinds outside 011 raise nothing.** This spec matches draft 011
+exactly and names the gap (section 6 item 3) instead of inventing a seventh
+kind.
+
+**2026-12-05: edges in prose.** Drafts 121 and 125 and platform drafts 008
+and 011 are not in this corpus; a `depends_on` on them would not resolve.
+They become edges when they land. Nothing ratified is amended: the duty is
+added to draft 121's worker and the `publisher` member to its `host status`.
+
+**2026-12-05: `implementation: deferred`.** Nothing here can be built
+before draft 121's worker crate and draft 011's publish routes exist, so the
+draft is not offered as work. spec-spine exempts a deferred spec from
+declaring territory (its spec 116), as cli draft 122 records; ratifying
+draft 121 moves this spec to `pending`.
+
+**2026-12-05: `recordedAt` beside receipt.** A line published after an
+outage carries its record's time; whether draft 011 places it by that time
+or by receipt decides whether a person who acknowledged during the outage
+ever sees it. Recommended to draft 011: by receipt, showing both.
+
+## 6. Open for the owner
+
+1. **Binding operator names to principals.** Recommendation: as draft 011
+   item 5, the hub records at enrollment one name per principal per tenant;
+   in addition, a name equal to a principal's cell username binds to it,
+   since relayed acts already write that name (draft 121 section 3.6 rule
+   1). The publisher sends the name either way.
+2. **Two hosts publishing one repository.** Both publish `ratify` items and
+   snapshots for the same repository, at commits the hub cannot order.
+   Recommendation: draft 011 keeps, per repository, the host whose snapshot
+   it holds, and takes another host's only when the first has been silent
+   past the silence window (011 B-11); until then the second host's
+   repository-wide publishes are answered as not taken, and its run items
+   are unaffected.
+3. **Needs 011 does not name.** A hand-started run whose attempt failed
+   (`attempt-not-completed`), or whose delivery is `unreviewed` with no loop,
+   needs a person and raises no item. Recommendation: draft 011 widens
+   `candidate`'s trigger to every `operator` `nextReason`, keyed as now; the
+   publisher then needs only its table changed.
+4. **Publishing while a halt stands.** Recommendation: as here, publish;
+   a halted host that goes quiet is the case open ends exists for.
