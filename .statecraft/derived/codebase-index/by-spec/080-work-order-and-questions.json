@@ -18,6 +18,10 @@
     ],
     "implementingPaths": [
       {
+        "path": "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-adapter/",
         "source": "spec-edge"
       },
@@ -39,6 +43,19 @@
       }
     ],
     "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/"
+        }
+      },
       {
         "locations": [
           {
@@ -109,5 +126,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "b554320c00151511057e4e069439995767a7797a86516306b380836662c1f507"
+  "shardHash": "f684f82c48eb5b604036ec38b9aebd1552ec14150973e24e5c1b6e5f4af98b25"
 }

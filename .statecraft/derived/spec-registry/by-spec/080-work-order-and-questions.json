@@ -58,6 +58,14 @@
           "kind": "directory",
           "path": "crates/statecraft-adapter/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/"
+        }
       }
     ],
     "id": "080-work-order-and-questions",
@@ -156,6 +164,6 @@
     "summary": "Amends specs 002, 003, 004 and 053. Today `run` decides everything about an attempt except the spec: one adapter, one fixed deadline, no stated authority, and nothing that says what review will look at. And the only answers a session gets to a call beyond its authority are a refusal that fails the attempt or silence. This spec has `run` write a work order into the intent before any effect: the adapter, the authority mode, the budget and the review list. A governed call the work order does not cover is held by the admission gate as a question; an operator allows that one call or denies it, with a reason, and the answer is durable in the run record before the session learns of it. A question nobody answers ends the attempt interrupted. Nothing is ever answered on a human's behalf.\n",
     "title": "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
   },
-  "shardHash": "b554320c00151511057e4e069439995767a7797a86516306b380836662c1f507",
+  "shardHash": "f684f82c48eb5b604036ec38b9aebd1552ec14150973e24e5c1b6e5f4af98b25",
   "specVersion": "1.11.0"
 }

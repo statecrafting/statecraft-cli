@@ -37,6 +37,9 @@ extends:
   # The supervisor's deadline moved by the time a question was open, so the
   # budget does not count it (section 3.7, spec 004 section 3.1).
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The committed hook-hold measurements the table of section 3.6 cites,
+  # beside the adapter's capture sets.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
