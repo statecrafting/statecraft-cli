@@ -786,6 +786,7 @@ dependencies = [
 name = "statecraft-adapter-claude-code"
 version = "0.0.0"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json",
  "statecraft-adapter",

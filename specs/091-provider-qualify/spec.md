@@ -21,6 +21,8 @@ extends:
   # The append operation: the lock, the strict read, the duplicate rule and
   # the atomic write of the qualification file.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # The adapter crate's manifest: the `rustix` line the lock needs.
+  - { spec: "004-execution-adapter", unit: { kind: file, path: "crates/statecraft-adapter-claude-code/Cargo.toml" }, nature: additive }
   # The verb's binding, its row in the command table and its answer.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
@@ -206,6 +208,13 @@ the blocking scenarios, empty unless `not-qualifiable`; and `comparison`,
 **2026-12-04: an identical pair is not rewritten.** A duplicate would make
 the file's length a count of invocations, and a replacement would move the
 first qualification's date.
+
+**2026-12-05: the lock's dependency arrives ahead of the code.** Section 3.4's
+lock is the advisory `flock` the other home writers take, through `rustix`,
+which the Claude Code adapter crate did not yet name. A dependency change is
+a pull request of its own, so the manifest line lands first and the append
+operation that uses it follows. `rustix` is already in the lockfile; no new
+crate enters the tree.
 
 ## Verification
 
