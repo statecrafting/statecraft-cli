@@ -296,6 +296,16 @@ pub struct Project {
         deserialize_with = "present_landing"
     )]
     pub loop_member: Option<serde_json::Value>,
+    /// The acceptance member of spec 107 section 3.1, which declares the
+    /// repository's delivery check. Preserved as written so that a rewrite of
+    /// this declaration keeps it; `accept` reads and validates it at a run's
+    /// base. Absent declares nothing and stays absent on write.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_landing"
+    )]
+    pub acceptance: Option<serde_json::Value>,
 }
 
 // Preserve explicit null as a supplied value for the policy validator.
@@ -1289,6 +1299,29 @@ mod tests {
         read.write(dir.path()).unwrap();
         let again = Manifest::read(dir.path()).unwrap().unwrap();
         assert_eq!(again.project.review, m.project.review);
+    }
+
+    #[test]
+    fn delivery_check_the_acceptance_member_survives_a_rewrite_and_absent_stays_absent() {
+        // Spec 107 I-1: `accept` reads `project.acceptance` at a run's base;
+        // a rewrite of the declaration must neither drop nor invent it.
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = Manifest::new(pins());
+        m.write(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(MANIFEST_PATH)).unwrap();
+        assert!(!text.contains("acceptance"), "{text}");
+        m.project.acceptance = Some(serde_json::json!({
+            "delivery_check": ["make", "code"], "future_member": {"preserved": true}
+        }));
+        m.write(dir.path()).unwrap();
+        let before = std::fs::read(dir.path().join(MANIFEST_PATH)).unwrap();
+        let read = Manifest::read(dir.path()).unwrap().unwrap();
+        assert_eq!(read.project.acceptance, m.project.acceptance);
+        read.write(dir.path()).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join(MANIFEST_PATH)).unwrap(),
+            before
+        );
     }
 
     #[test]

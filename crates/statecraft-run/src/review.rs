@@ -72,6 +72,74 @@ pub struct Acceptance {
     /// The contract comparison of spec 005 section 3.18.
     #[serde(default)]
     pub contract: Value,
+    /// Spec 107 section 3.4: the declared delivery check's outcome, present
+    /// when a check was declared and the spec's Verification passed. A
+    /// record written before that spec has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_check: Option<DeliveryCheck>,
+}
+
+/// What the repository's declared delivery check did (spec 107 section 3.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveryCheck {
+    /// The argument vector as declared; empty when the declaration was
+    /// malformed.
+    pub command: Vec<String>,
+    /// `passed`, `failed` or `unknown`.
+    pub state: DeliveryCheckState,
+    /// The exit code, when the program ran to an exit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// Why the check did not run to an answer, when `state` is `unknown`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The words of spec 005 section 3.2, for the delivery check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeliveryCheckState {
+    /// It ran and exited 0.
+    Passed,
+    /// It ran and exited non-zero.
+    Failed,
+    /// It did not run to an answer. Never a pass.
+    Unknown,
+}
+
+impl DeliveryCheck {
+    /// A check whose program ran to an exit: zero is a pass.
+    #[must_use]
+    pub fn ran(command: &[String], exit_code: i32) -> Self {
+        Self {
+            command: command.to_vec(),
+            state: if exit_code == 0 {
+                DeliveryCheckState::Passed
+            } else {
+                DeliveryCheckState::Failed
+            },
+            exit_code: Some(exit_code),
+            reason: None,
+        }
+    }
+
+    /// A check that did not run to an answer, and why.
+    #[must_use]
+    pub fn did_not_run(command: &[String], reason: &str) -> Self {
+        Self {
+            command: command.to_vec(),
+            state: DeliveryCheckState::Unknown,
+            exit_code: None,
+            reason: Some(reason.to_string()),
+        }
+    }
+
+    /// Whether it passed.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.state == DeliveryCheckState::Passed
+    }
 }
 
 impl Acceptance {

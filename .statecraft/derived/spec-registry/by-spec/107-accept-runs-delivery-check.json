@@ -1,0 +1,133 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence",
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-05",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "082-judges-and-decision"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      }
+    ],
+    "id": "107-accept-runs-delivery-check",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-declaration",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A repository declares its delivery check as project.acceptance.delivery_check in .statecraft/environment.json: one non-empty list of non-empty strings, an argument vector whose first word is a bare program name or an absolute path. accept reads it at the attempt's base revision, never from the candidate. A declaration file, project block, acceptance member or delivery_check member that is absent declares nothing, and accept then runs nothing beyond the spec's Verification commands, as before."
+      },
+      {
+        "anchor": "3-2-how-it-runs",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "When a check is declared and every Verification command of the spec passed, accept runs the check once, after them and before the candidate's head is read again, through the same execution path: the boundary is re-tested, the program is resolved only through the trusted PATH, and it runs with no shell in the prepared workspace with the same environment and the same 600-second deadline. Its exit code decides: zero is passed, any other is failed."
+      },
+      {
+        "anchor": "3-3-what-it-decides",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A check that failed, did not finish within the deadline, left a surviving process, could not be resolved or started, or whose declaration is malformed, means no receipt: the acceptance is failed with reason delivery-check-did-not-pass, which no other cause produces. A check that passed leaves the acceptance to the rules that already decide it."
+      },
+      {
+        "anchor": "3-4-what-is-recorded",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The acceptance record of spec 082 section 3.5 carries deliveryCheck whenever a check was declared and the spec's Verification passed: command, the vector as declared; state, passed, failed or unknown; exitCode when the program ran to an exit; reason when the state is unknown. It is absent otherwise, and a record without it reads as no check run."
+      },
+      {
+        "anchor": "3-1-the-declaration",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A rewrite of the project declaration keeps the acceptance member byte for byte and never invents one; nothing reads the candidate's copy of the declaration to decide which check runs."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-acceptance/src/delivery.rs",
+          "crates/statecraft-acceptance/src/receipt.rs",
+          "crates/statecraft-cli/src/accept.rs",
+          "crates/statecraft-cli/src/decision.rs",
+          "crates/statecraft-run/src/review.rs",
+          "crates/statecraft-environment/src/manifest.rs"
+        ],
+        "kind": "verification",
+        "text": "With no declaration accept is unchanged and records no deliveryCheck; a declared check that passes is accepted with deliveryCheck passed; one that fails is failed, delivery-check-did-not-pass, with exit code and review show naming that reason; a program that does not resolve and a malformed declaration are failed with state unknown; a failing Verification command runs no check; a candidate that removes the declaration still runs the base's check; the manifest keeps the member across a rewrite."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "6f2783dbf90306c1b5ee62df0a8eb958b2e168eb27c6ed93ebf4ba1cf1e34dfe",
+      "107-acceptance-also-runs-the-repository-s-declared-delivery-check": "4be4507f195255ff4a6dc8bdb59bbb62dcf4c9eab11be9c32e56f405526d8209",
+      "2-territory": "89cda929bedbc13abfa6ba00fed425b48979e80c0a9037f9c1cc7835029a1cf3",
+      "3-1-the-declaration": "3b4c97431d72791b0290350b26488b06d13cae72b536a1b4c4ca3c979b16c482",
+      "3-2-how-it-runs": "090a6b4c004c7c4694ce395ff801ea2027666dd5d20f0bc743290fbe483bba8c",
+      "3-3-what-it-decides": "15027f17894e86ee2d72c58f92690b168d0164a5a72954ce102b24344511f7eb",
+      "3-4-what-is-recorded": "62ff9812279e1d3994926a5c7b1b205fc3b8e2efcece96a15db544d7dde5a2b2",
+      "3-5-the-amended-specs": "1c47bd958ffccd828c10ad7192897e6fc81d468679e5f1f520a298cd8941c040",
+      "3-behavior": "a059c43d41938e781c994ab8af997231f0f15e55fb62443963c565b667100738",
+      "4-out-of-scope": "d8c4b459ac0eb6dddc56ad7c5843c1181586f85ffee9cd103164aca707a240a0",
+      "5-resolved-decisions": "6142fff1923b9184b9b4ef9eb561ebb254552bd9a3b505702d9c391819bd8253",
+      "verification": "6108f498ed3794f514ca91f5ee7e49bc809f054a0a3448363262ecc24be9ea81"
+    },
+    "sectionHeadings": [
+      "107: Acceptance also runs the repository's declared delivery check",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The declaration",
+      "3.2 How it runs",
+      "3.3 What it decides",
+      "3.4 What is recorded",
+      "3.5 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/107-accept-runs-delivery-check/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 005 and 082. accept ran only the Verification commands of the spec being built, so a candidate that broke the workspace's own test suite was accepted, delivered, and failed the repository's code job. A repository may now declare its delivery check in the committed project block, as one argument vector; accept runs it after the spec's own Verification passed, inside the same confinement, and a check that fails, times out or cannot be started means not accepted with its own reason. The acceptance record carries the check's outcome. Absent declares nothing and changes nothing.\n",
+    "title": "Acceptance also runs the repository's declared delivery check"
+  },
+  "shardHash": "8640f4412cef160ec2d276223d7dccbf50395bd61125c8b8d8f1eb6bec8f791e",
+  "specVersion": "1.11.0"
+}

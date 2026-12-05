@@ -42,6 +42,9 @@
 //!   of the current subject, never bettered by the workflow, withheld by any
 //!   workflow finding, and the proposed patches read as data. Added by spec
 //!   022's additive edge.
+//! - [`delivery`] reads the repository's declared delivery check, which
+//!   `accept` runs after the spec's Verification. Added by spec 107's additive
+//!   edge.
 //! - [`wire`] is spec 014's ordered wire-evidence admission and its section
 //!   3.5 acceptance requirement. Added by spec 014's additive edge.
 //!
@@ -69,6 +72,7 @@ pub mod absence;
 pub mod authority;
 pub mod context;
 pub mod contract;
+pub mod delivery;
 pub mod delta;
 pub mod dimensions;
 pub mod documentation;

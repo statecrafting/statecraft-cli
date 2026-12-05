@@ -74,6 +74,13 @@ pub enum NoReceipt {
         /// How many checks did not run, which is part of the outcome.
         unrun_checks: u32,
     },
+    /// The suite passed and the repository's declared delivery check did
+    /// not (spec 107 section 3.3): it failed, did not finish, or could not be
+    /// started or read.
+    DeliveryCheckDidNotPass {
+        /// What the check did.
+        check: crate::delivery::DeliveryCheck,
+    },
     /// HEAD moved during the suite.
     HeadMoved,
     /// The work tree was dirty at the end of the suite.
@@ -133,6 +140,11 @@ pub fn mint(
     if !suite.passed() {
         return Err(NoReceipt::SuiteDidNotPass {
             unrun_checks: suite.unrun_count(),
+        });
+    }
+    if let Some(check) = suite.delivery_check.as_ref().filter(|c| !c.passed()) {
+        return Err(NoReceipt::DeliveryCheckDidNotPass {
+            check: check.clone(),
         });
     }
 
@@ -266,6 +278,39 @@ mod tests {
         let r = mint(&judged(true, true), &passing(), &context(), None).unwrap();
         assert_eq!(freshness(&r, &r.candidate), None);
         assert_eq!(freshness(&r, &"f".repeat(40)), Some(Absence::Stale));
+    }
+
+    #[test]
+    fn delivery_check_a_failing_or_unknown_check_mints_no_receipt_with_its_own_reason() {
+        let command = ["make".to_string(), "code".to_string()];
+        for check in [
+            crate::delivery::DeliveryCheck::ran(&command, 2),
+            crate::delivery::DeliveryCheck::did_not_run(&command, "deadline"),
+        ] {
+            let mut suite = passing();
+            suite.delivery_check = Some(check.clone());
+            let refused = mint(&judged(true, true), &suite, &context(), None).unwrap_err();
+            assert_eq!(
+                refused,
+                NoReceipt::DeliveryCheckDidNotPass {
+                    check: check.clone()
+                }
+            );
+            let json = serde_json::to_value(&refused).unwrap();
+            assert_eq!(json["reason"], "delivery-check-did-not-pass");
+            assert_eq!(json["check"]["command"], serde_json::json!(command));
+        }
+        // A passing check leaves the receipt to the rules that decide it.
+        let mut suite = passing();
+        suite.delivery_check = Some(crate::delivery::DeliveryCheck::ran(&command, 0));
+        assert!(mint(&judged(true, true), &suite, &context(), None).is_ok());
+        // A failing Verification is still `suite-did-not-pass`, checked first.
+        let mut suite = SuiteResult::new(vec![Check::ran("make gate", 1, None)], None);
+        suite.delivery_check = Some(crate::delivery::DeliveryCheck::ran(&command, 2));
+        assert!(matches!(
+            mint(&judged(true, true), &suite, &context(), None),
+            Err(NoReceipt::SuiteDidNotPass { .. })
+        ));
     }
 
     #[test]

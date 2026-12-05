@@ -21,6 +21,7 @@
 
 use statecraft_acceptance::absence::{Absence, Recorded};
 use statecraft_acceptance::authority::{self, Declared, DeltaReport, NoDeltaReport};
+use statecraft_acceptance::delivery::{self, DeliveryCheck};
 use statecraft_acceptance::delta::SpecSpineDeltaReport;
 use statecraft_acceptance::independence::Check;
 use statecraft_acceptance::independence::SuiteResult;
@@ -28,6 +29,10 @@ use statecraft_acceptance::judged::{Base, Candidate, Judged, NoAcceptance, Polic
 use statecraft_acceptance::outcome::Acceptance;
 use statecraft_acceptance::receipt::{MintContext, mint};
 use std::path::Path;
+
+/// How long one suite process, and the delivery check, may run (spec 005
+/// section 3.19; spec 107 section 3.2).
+const SUITE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The authority set this repository declares, by path.
 ///
@@ -271,6 +276,9 @@ pub struct Formed {
     /// Spec 081 section 3.5: what identification left unread. Set when the
     /// workspace was read to its end.
     pub exclusions: Option<statecraft_run::candidate::Exclusions>,
+    /// Spec 107 section 3.4: the declared delivery check's outcome, when one
+    /// was declared and the spec's Verification passed.
+    pub delivery_check: Option<DeliveryCheck>,
 }
 
 /// Everything `accept` needs that is not read from the record.
@@ -621,7 +629,7 @@ pub fn judge_with_diagnostic(
             workspace,
             &variables,
             b"",
-            std::time::Duration::from_secs(600),
+            SUITE_DEADLINE,
             &admitted.boundary,
         ) {
             Ok(output) if !output.timed_out && output.surviving_processes.is_none() => {
@@ -658,6 +666,23 @@ pub fn judge_with_diagnostic(
     }
     let mut suite = SuiteResult::new(checks, None);
     suite.confinement = Some(admitted.boundary.record().clone());
+    // Spec 107 section 3.2: the repository's declared delivery check, once,
+    // after every Verification command passed and before the head is read
+    // again.
+    if suite.passed() {
+        let run = Runner {
+            admitted: &admitted,
+            executable: &executable,
+            path: &path,
+            workspace,
+            variables: &variables,
+        };
+        match run.delivery_check(target, base_commit) {
+            Ok(check) => suite.delivery_check = check,
+            Err(error) => return boundary_unavailable("self-test", error),
+        }
+        formed.delivery_check = suite.delivery_check.clone();
+    }
     // Generated suite files are not part of the candidate. Re-read only the
     // candidate's reference from the trusted common directory after execution.
     let after_head = statecraft_run::trusted_git::private_reference(target, &reference).ok();
@@ -737,6 +762,75 @@ pub fn judge_with_diagnostic(
         }
         Err(reason) => (Acceptance::Failed { reason }, Some(suite), absent(), None),
     }
+}
+
+/// The boundary and environment a suite process runs with.
+struct Runner<'a> {
+    admitted: &'a statecraft_home::confinement::Admission,
+    executable: &'a Path,
+    path: &'a str,
+    workspace: &'a Path,
+    variables: &'a std::collections::BTreeMap<String, String>,
+}
+
+impl Runner<'_> {
+    /// Spec 107 sections 3.2 and 3.3: run the check the base declares, if it
+    /// declares one. A boundary that fails its re-test is the error; every
+    /// other way the check does not run to an answer is its `unknown` state.
+    fn delivery_check(&self, target: &Path, base: &str) -> Result<Option<DeliveryCheck>, String> {
+        let command = match declared_check_at(target, base) {
+            Ok(None) => return Ok(None),
+            Ok(Some(command)) => command,
+            Err(malformed) => return Ok(Some(DeliveryCheck::did_not_run(&[], &malformed))),
+        };
+        self.admitted
+            .retest(self.executable)
+            .map_err(|error| error.to_string())?;
+        let unknown = |reason: String| Ok(Some(DeliveryCheck::did_not_run(&command, &reason)));
+        let program = match self
+            .admitted
+            .boundary
+            .resolve(Path::new(&command[0]), self.path)
+        {
+            Ok(program) => program,
+            Err(error) => return unknown(format!("{} does not resolve: {error}", command[0])),
+        };
+        let args: Vec<&str> = command[1..].iter().map(String::as_str).collect();
+        match statecraft_adapter::supervisor::capture_confined(
+            &program,
+            &args,
+            self.workspace,
+            self.variables,
+            b"",
+            SUITE_DEADLINE,
+            &self.admitted.boundary,
+        ) {
+            Ok(output) if !output.timed_out && output.surviving_processes.is_none() => Ok(Some(
+                DeliveryCheck::ran(&command, output.code.unwrap_or(-1)),
+            )),
+            Ok(_) => unknown("deadline or surviving process".into()),
+            Err(error) => unknown(format!("could not be started: {error}")),
+        }
+    }
+}
+
+/// The delivery check declared at the base (spec 107 section 3.1), read
+/// through the trusted Git and never from the candidate.
+fn declared_check_at(target: &Path, base: &str) -> Result<Option<Vec<String>>, String> {
+    const PATH: &str = delivery::DECLARATION_PATH;
+    let git = |args: &[&str]| match statecraft_run::trusted_git::output(target, args) {
+        Ok(out) if out.status.success() => Ok(out.stdout),
+        Ok(out) => Err(format!(
+            "{PATH} at {base} cannot be read: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
+        Err(e) => Err(format!("{PATH} at {base} cannot be read: {e}")),
+    };
+    let listed = git(&["ls-tree", "--name-only", base, "--", PATH])?;
+    if listed.iter().all(u8::is_ascii_whitespace) {
+        return delivery::declared(None);
+    }
+    delivery::declared(Some(&git(&["show", &format!("{base}:{PATH}")])?))
 }
 
 fn boundary_unavailable(

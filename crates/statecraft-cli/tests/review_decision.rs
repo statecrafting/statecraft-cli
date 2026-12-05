@@ -410,6 +410,129 @@ fn cross_spec_the_own_spec_a_new_spec_and_derived_shards_are_accepted() {
     );
 }
 
+/// Spec 107: a base that declares `check` as its delivery check, and an
+/// attempt that ran.
+fn with_delivery_check(check: Value, session: &str) -> Fixture {
+    let f = Fixture::with_project(Some(json!({"acceptance": {"delivery_check": check}})));
+    std::fs::write(f.bin.path().join("session.sh"), session).unwrap();
+    f.run();
+    f
+}
+
+/// The acceptance in force's delivery check, as the record holds it.
+fn recorded_check(f: &Fixture) -> Option<review::DeliveryCheck> {
+    review::fold(&f.chain(), RUN)
+        .acceptance(f.attempt())
+        .unwrap()
+        .detail
+        .delivery_check
+        .clone()
+}
+
+/// Spec 107 R-1: with nothing declared, `accept` is as before and the record
+/// carries no `deliveryCheck`.
+#[test]
+fn delivery_check_absent_changes_nothing_and_records_no_member() {
+    let f = Fixture::new(None);
+    f.run();
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(recorded_check(&f), None);
+    let (_, shown) = f.show();
+    assert!(
+        shown["acceptance"].get("deliveryCheck").is_none(),
+        "{shown}"
+    );
+}
+
+/// Spec 107 R-2 and R-4: a declared check that passes is accepted, and the
+/// record names what ran.
+#[test]
+fn delivery_check_a_passing_check_is_accepted_and_recorded() {
+    let f = with_delivery_check(json!(["test", "-f", "session-work.txt"]), "");
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 0, "{answer}");
+    let check = recorded_check(&f).unwrap();
+    assert_eq!(check.command, ["test", "-f", "session-work.txt"]);
+    assert_eq!(check.state, review::DeliveryCheckState::Passed);
+    assert_eq!(check.exit_code, Some(0));
+    let (_, shown) = f.show();
+    assert_eq!(shown["acceptance"]["deliveryCheck"]["state"], "passed");
+    assert_eq!(shown["acceptance"]["deliveryCheck"]["exitCode"], 0);
+}
+
+/// Spec 107 R-3: a check that fails is not accepted, with a reason no failing
+/// Verification command produces; a failing Verification runs no check.
+#[test]
+fn delivery_check_a_failing_check_is_not_accepted_with_its_own_reason() {
+    let f = with_delivery_check(json!(["sh", "-c", "exit 3"]), "");
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 1, "{answer}");
+    assert!(answer["receipt"].is_null(), "{answer}");
+    assert_eq!(answer["reason"]["reason"], "delivery-check-did-not-pass");
+    assert_eq!(answer["reason"]["check"]["exitCode"], 3, "{answer}");
+    let record = review::fold(&f.chain(), RUN).acceptance(1).unwrap().clone();
+    assert_eq!(record.detail.word, "failed");
+    assert_eq!(
+        record.detail.reason.as_deref(),
+        Some("delivery-check-did-not-pass")
+    );
+    let check = record.detail.delivery_check.unwrap();
+    assert_eq!(check.state, review::DeliveryCheckState::Failed);
+    assert_eq!(check.exit_code, Some(3));
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "operator", "{shown}");
+    assert_eq!(shown["nextReason"], "not-accepted", "{shown}");
+    assert_eq!(shown["acceptance"]["reason"], "delivery-check-did-not-pass");
+
+    // The spec's own Verification failing is `suite-did-not-pass`, and the
+    // check is not run.
+    let (code, _) = f.accept("false");
+    assert_eq!(code, 1);
+    let record = review::fold(&f.chain(), RUN).acceptance(1).unwrap().clone();
+    assert_eq!(record.detail.reason.as_deref(), Some("suite-did-not-pass"));
+    assert_eq!(record.detail.delivery_check, None);
+}
+
+/// Spec 107 R-3: a check that cannot be started, or a declaration that is
+/// malformed, fails closed as `unknown`.
+#[test]
+fn delivery_check_that_cannot_start_or_is_malformed_fails_closed() {
+    for (check, says) in [
+        (json!(["no-such-program-107"]), "does not resolve"),
+        (json!(["./check.sh"]), "does not resolve"),
+        (json!("make code"), "not a list"),
+        (json!([]), "is empty"),
+    ] {
+        let f = with_delivery_check(check.clone(), "");
+        let (code, answer) = f.accept("true");
+        assert_eq!(code, 1, "{check}: {answer}");
+        assert_eq!(answer["reason"]["reason"], "delivery-check-did-not-pass");
+        let recorded = recorded_check(&f).unwrap();
+        assert_eq!(recorded.state, review::DeliveryCheckState::Unknown);
+        assert_eq!(recorded.exit_code, None);
+        let reason = recorded.reason.unwrap_or_default();
+        assert!(reason.contains(says), "{check}: {reason}");
+    }
+}
+
+/// Spec 107 section 3.1: the check is the base's. A candidate that removes
+/// its declaration is still judged by it, and is held as an authority change.
+#[test]
+fn delivery_check_the_bases_check_runs_when_the_candidate_removes_it() {
+    let f = with_delivery_check(
+        json!(["sh", "-c", "exit 4"]),
+        "printf '{\"version\":2}' > .statecraft/environment.json\n",
+    );
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 1, "{answer}");
+    let record = review::fold(&f.chain(), RUN).acceptance(1).unwrap().clone();
+    assert!(record.detail.authority_change(), "{answer}");
+    let check = record.detail.delivery_check.unwrap();
+    assert_eq!(check.command, ["sh", "-c", "exit 4"]);
+    assert_eq!(check.exit_code, Some(4));
+}
+
 #[test]
 fn a_malformed_policy_at_the_base_refuses_the_decision_naming_the_entry() {
     let f = Fixture::accepted(Some(json!({"decision": {"mode": "policy"}})));
