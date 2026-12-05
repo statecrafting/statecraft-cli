@@ -119,8 +119,8 @@ spec 102 section 2 records). The implementation's pull requests declare:
 - `crates/statecraft-cli/` (spec 006): the `host` verb group.
 
 The macOS app bundle, its login-item registration and the release workflow
-that signs it are not in this repository today; section 5 names the decision
-that brings them.
+that signs it are not in this repository today; section 6 item 7 names the
+question that brings them.
 
 ## 3. Behavior
 
@@ -246,7 +246,7 @@ section 3.4) and parses no record file. A member it cannot read is sent as
 absent with a reason word; it is never filled from an earlier heartbeat.
 Question text and prompts are not sent. A question is reported by its id,
 run, tool name and input digest, which is what the phone decides on; the
-held input itself stays on the host (section 5, open item 5).
+held input itself stays on the host (section 6 item 5).
 
 This report is what the desk's "Choose the host" offers. The choice, and
 how the hub routes a dispatch to the chosen host, are platform draft 008's
@@ -355,7 +355,7 @@ carries the app, the worker and this binary.
    and exits. A host never goes back through the updater; going back is by
    hand from `updates/previous/`.
 5. **Live attempts.** Whether the worker waits for them to end before
-   applying is open item 4.
+   applying is section 6 item 4.
 6. **Development builds** answer `not-installed-from-bundle` and never
    update themselves.
 
@@ -419,7 +419,7 @@ dispatches:
   detached run, a scheduler, a work queue on the host and any other
   background process stay excluded. `F-01` is lifted for these acts only by
   the owner's ratification, recorded in the founding record as spec 038's
-  was (section 5).
+  was (section 6 item 1).
 - **Spec 006** gains the `host` verb group: `host login`, `host logout`,
   `host status` and `host run`. `host` is not otherwise a verb.
 
@@ -511,7 +511,11 @@ the release workflow and by the person; this product signs nothing.
 5. Spec 039 section 3.1 (no background daemon): amended for the worker
    only (section 3.12).
 
-### Open for the owner
+## 6. Open for the owner
+
+These questions are not decided. Each is answered by the owner at
+ratification; until then the recommendation is a proposal, not a rule of this
+spec.
 
 1. **Lift `F-01` for host mode.** Ratification would lift it for enrolment,
    heartbeat, the relayed acts of section 3.6 and dispatch, against one
