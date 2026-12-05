@@ -1,0 +1,117 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence",
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-05",
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "063-land-verbs",
+      "081-base-ignored-paths-outside-the-candidate",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "085-delivery-completes-the-spec",
+      "105-cross-spec-edit-held"
+    ],
+    "id": "128-scope-held",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-3-owners-at-the-base",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "accept reads the owners of every path the candidate's diff against the attempt's base adds, modifies or removes, with rename detection off, from one spec-spine scope evaluate over an export of the base commit, run with the binary spec 005 section 3.3.1 rule 2 resolves; it reads each entry's owners and no finding."
+      },
+      {
+        "anchor": "3-4-the-classes",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Each changed path takes the first class that applies: own (its owners include the run's spec, or it is that spec's spec.md), shared-output (a generated entry of the base's landing policy declares it), other-spec (other specs own it, or it is another existing spec's spec.md), unclaimed (otherwise); an unclaimed path whose owners at the candidate include the run's spec is marked claimedByCandidate."
+      },
+      {
+        "anchor": "3-5-what-each-class-does",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A candidate with any other-spec path, or any unclaimed path not marked claimedByCandidate, is an authority change: it is not accepted on its own suite, its reason is authority-change, its note names each such path and class, and each is listed in authorityPaths."
+      },
+      {
+        "anchor": "3-5-what-each-class-does",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "When the owners cannot be read (no export, no answer, a refused or stale index, an unread schema, an entry missing for a changed path, the landing policy unreadable at the base), the scope verdict is unknown with the reason and the answering spec-spine version, and acceptance is refused authority-change as spec 005 section 3.3.3 refuses an absent report."
+      },
+      {
+        "anchor": "3-6-what-is-recorded-and-shown",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The acceptance record gains a scope member holding the verdict (held, strayed or unknown), the base commit, the index hash, the spec-spine version, the shared-output patterns or not-declared, and every changed path with its change, class, owners and claimedByCandidate; review show --json carries it under acceptance, and its human output prints one Scope line."
+      },
+      {
+        "anchor": "3-7-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No acceptance that spec 005 and spec 105 would refuse is accepted because of this rule; review show's next and nextReason sets, the policy's conditions and every exit code are unchanged; an acceptance record without the scope member reads scope not-recorded and never held."
+      },
+      {
+        "anchor": "3-10-observable-negative-cases",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-acceptance/src/authority.rs",
+          "crates/statecraft-cli/src/accept.rs",
+          "crates/statecraft-cli/src/decision.rs",
+          "crates/statecraft-run/src/review.rs"
+        ],
+        "kind": "verification",
+        "text": "Over a fixture corpus: a candidate inside its own territory, with derived shards declared generated, is accepted with scope held; a candidate that edits a file only another spec owns, one that adds an unclaimed document, one that removes another spec's file and one that adds a new spec.md are each accepted as failed, authority-change, with the path in authorityPaths and review show answering operator, authority-change; a file the candidate's own spec.md claims is marked claimedByCandidate and the claim edit is held by the delta report's authority class; a stale base index reads unknown and is refused; a record written before this spec reads not-recorded."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "ce99f9e8e11e30f27a54cb3c5e95aaf9e6a9af8d44a2f78e21928ef470b57e63",
+      "128-a-candidate-that-changes-a-path-outside-its-spec-s-territory-goes-to-a-person": "8a82b77ee1a9f0d047122b252de976510c8d01e28f383f3d70c0a57af7a5afd7",
+      "2-territory": "e98780d9390d0efc5b302da1eec11403baa6df82b75983d31dbaa5542b5421f2",
+      "3-1-where-the-rule-runs": "afd1616e410f71c9192be4b725b5e9137a5f12284ae718a06982ce2b3d9a7f2f",
+      "3-10-observable-negative-cases": "263de192b7d304c688df2bbcaca0977d953bcbbb03b92ee01336369814d2ab7f",
+      "3-2-the-changed-paths": "ea005b4f0453b9983d603e7e4d25b8132ae0488a06953f1ffd181fcdc9fd54b8",
+      "3-3-owners-at-the-base": "1fab43ff7f69ee34f88209606211d189b459abe71fd5f4c513f3a2c132a234d6",
+      "3-4-the-classes": "f8e3f4bbc791075ab941bb7182c8b3dd2f790d9594235b71546cd04be062555a",
+      "3-5-what-each-class-does": "a91ef39cadebd3ebda1f94fa221a6ba39f2f73643d4f0e1a0435db9933a5b5dc",
+      "3-6-what-is-recorded-and-shown": "a228c94373720d9a7efee584946a8108acc620ef71b2a7c7500960f3653d3e26",
+      "3-7-what-does-not-change": "9b0c08be771124351dc90b55ef95ae077ccc7286ec60eb20602e0f397e7b19fc",
+      "3-8-spec-085-delivery-completes-the-spec": "835f9a5a6a786b0cc468023b11c36300aa6bc7939dfccced2d3ebcf770194395",
+      "3-9-spec-spine-219-planned-territory": "c4a01e048934815334b17280a13f80018f70da77eaf570b6834e4a6731ce0c7a",
+      "3-behavior": "018473d1afcc042acbd8b33645beb730267e6fb5c1467fd232df3715b4b48061",
+      "4-out-of-scope": "3e82b157c3e89726daaee9ed9eef7f8d1be691ed397e63327e5260b217fb647a",
+      "5-resolved-decisions": "3b18cddc0aa4f0e710879419407f7cdea693515f41ee47e5bb2fd80ba51a7dc1",
+      "6-open-for-the-owner": "842c251ff1041b97a71b56f22e0568dc040e89777dbfbb8fb33dd3121095f8a1"
+    },
+    "sectionHeadings": [
+      "128: A candidate that changes a path outside its spec's territory goes to a person",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Where the rule runs",
+      "3.2 The changed paths",
+      "3.3 Owners at the base",
+      "3.4 The classes",
+      "3.5 What each class does",
+      "3.6 What is recorded and shown",
+      "3.7 What does not change",
+      "3.8 Spec 085: delivery completes the spec",
+      "3.9 Spec-spine 219: planned territory",
+      "3.10 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner"
+    ],
+    "specPath": "specs/128-scope-held/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 005 and 082, in the manner of spec 105, and covers the canvas Review row \"Scope held\". At acceptance every path the candidate adds, modifies or removes is classed against the ownership the base's committed index records, in draft 120's words: own, shared-output, other-spec or unclaimed. An other-spec path, and an unclaimed path the candidate's own spec does not claim, is an authority change: acceptance withholds the receipt, the path is listed in authorityPaths, no policy lands it, and a person decides. Ownership that cannot be read is never reported as held. The acceptance record carries the classification as a new scope member, and review show passes it through.\n",
+    "title": "A candidate that changes a path outside its spec's territory goes to a person"
+  },
+  "shardHash": "d2693fecac1e55c521cc015d5b728e6ada1b9a0e9756021b0297a9f5915a5e5c",
+  "specVersion": "1.11.0"
+}
