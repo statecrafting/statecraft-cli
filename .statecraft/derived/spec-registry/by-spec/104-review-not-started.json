@@ -1,0 +1,107 @@
+{
+  "record": {
+    "amends": [
+      "062-review-verdict-status"
+    ],
+    "created": "2026-12-04",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "006-command-surface",
+      "062-review-verdict-status",
+      "063-land-verbs",
+      "083-loop-driver",
+      "087-rework-after-failed-delivery"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "104-review-not-started",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-start-window",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "When review status finds no counting check run, no statecraft-ci run at the head and no statecraft-ai-review check run at the head, it reads the head commit's committer date; if the read's own time is at or after that date and fewer than 600 seconds after it, the outcome is pending with reason not-started, exit 2; otherwise it is absent with reason no-run, as before."
+      },
+      {
+        "anchor": "3-1-the-start-window",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The commit is read only in that case; a committer date that is missing or does not parse is a failed read, exit 4, and a date later than the read's own time never extends the window."
+      },
+      {
+        "anchor": "3-2-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Every other outcome and reason of spec 062 section 3.4 is decided as before and in the same order: a review job not yet ended is pending with no reason, and mismatched-record, cancelled and failed are absent whatever the head's committer date."
+      },
+      {
+        "anchor": "3-3-what-follows",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "A review that never starts is bounded: the first read after the window is spent answers absent, no-run, so land record records unreviewed and the run is a person's, as spec 087 section 3.3 places it."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/review_status.rs",
+          "crates/statecraft-cli/tests/review_status.rs",
+          "crates/statecraft-cli/tests/land.rs",
+          "crates/statecraft-cli/tests/loop_run.rs"
+        ],
+        "kind": "verification",
+        "text": "A head with no run committed within the window is pending, not-started, and once the window is spent or under a future date absent, no-run; a mismatched record does not read the commit; land record within the window answers open and appends nothing, and after it records unreviewed; the loop waits on such a pull request until wait_seconds is spent, stops waiting, and the next invocation after the window stops operator-required, delivery-unreviewed."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "59077f7fa97a6df548bc65b9d4f07ebf295cd4dc156f30bd9f859d68ec0ad82e",
+      "104-a-hosted-review-that-has-not-started-yet-is-pending": "ed9872b37bf2082bb8bd772f6a1d0cfcd00904da26603eeb4718f6428dd5bc38",
+      "2-territory": "c1525871c0f7fca9a1d5f9fef912264999be3d0b0f5f6404e9e77786b0e61b37",
+      "3-1-the-start-window": "ff5e42d4aecf6e7b12a8db192e1388e84c04b0d1779571be22534a0b84f1b41b",
+      "3-2-what-does-not-change": "2274214c2342ed0fac39014255ff4d4c92fb8aa31d58a12f35389e7e842c0752",
+      "3-3-what-follows": "35840f37ef25b357071ec94f5c1ada076bbbf3fef0abe1c0652f473f4dcabcd4",
+      "3-4-the-amended-spec": "7536fa88a308301c0b8868dd1356ce6b492c7ce92a5b7120f0a83ac770016f75",
+      "3-behavior": "9d9828bc4d6604360a1d76d19f07d1a7c8da640ebfaa158bb1a81fa9b45e6968",
+      "4-out-of-scope": "effbb5c611b99e87de397a866020bb9d4de5c0d2a75e464659594aa8d61749c0",
+      "5-resolved-decisions": "f67285bc9819f52b6a08064f41b32044e6ee02b613173944819bc1e8795d0874",
+      "verification": "1dc5a6eb0c4fa029edc4228174590d3dab30be3700ee3df6c8772cd977c53cd9"
+    },
+    "sectionHeadings": [
+      "104: A hosted review that has not started yet is pending",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The start window",
+      "3.2 What does not change",
+      "3.3 What follows",
+      "3.4 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/104-review-not-started/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 062. The first unattended loop run stopped `delivery-unreviewed` about ten seconds after `land open`: the hosted review's workflow run did not exist yet, `review status` read `absent`, `no-run`, and `land record` wrote `unreviewed`. A head with no statecraft-ci run and no review check run, committed fewer than 600 seconds before the read, now reads `pending` with reason `not-started`. Every reader of spec 062 follows without change: `land record` appends nothing, `land status` reads `running`, and the loop waits within `wait_seconds`. A review that never starts reads `absent` once the window is spent, and is `unreviewed` as before.\n",
+    "title": "A hosted review that has not started yet is pending, not absent, for a bounded window after its head was committed"
+  },
+  "shardHash": "d66615452745df7bd67d267f490d5ad848ca48d7d452c343dbd8512fc71dd5f1",
+  "specVersion": "1.11.0"
+}
