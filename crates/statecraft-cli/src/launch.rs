@@ -109,10 +109,13 @@ pub fn ask_entries(file: Option<&[u8]>) -> Result<Option<Vec<String>>, String> {
 /// 4. an attempt that can ask needs an admission gate to hold the call, so a
 ///    project that declares no environment is refused `work-order-refused`
 ///    naming `mode`;
-/// 5. its question expiry must not exceed what the provider was measured
-///    holding a hook for (`expiry_refused`, normally
-///    [`statecraft_home::question::refuses_expiry`]): `work-order-refused`
-///    naming `questionExpirySeconds`.
+/// 5. its question expiry must not exceed what some provider version was
+///    measured holding a hook for (`expiry_refused`, normally
+///    [`statecraft_home::question::refuses_every_version`]):
+///    `work-order-refused` naming `questionExpirySeconds`. The version the
+///    launch will start is not known here; [`launch_attempt`] compares the
+///    expiry with the measured hold of the version its confined probe
+///    reports, before the attempt's intent ([`hold_refused`]).
 ///
 /// An attempt that asks nothing answers [`Asks::Nothing`] and is refused for
 /// none of these.
@@ -198,6 +201,19 @@ pub fn dispatch_asks(
         }));
     }
     Ok(asks)
+}
+
+/// Spec 080 section 3.6: the question expiry exceeds what the provider
+/// version the launch probed was measured holding a hook for. Refused as the
+/// work order's `questionExpirySeconds`, with the comparison under
+/// `hookHold`; no attempt was appended and no session started.
+pub fn hold_refused(compared: &statecraft_home::question::HoldComparison) -> Response {
+    let mut answer = work_order_refused(&statecraft_run::work_order::Refusal {
+        member: "questionExpirySeconds",
+        detail: compared.refusal.clone().unwrap_or_default(),
+    });
+    answer.value["hookHold"] = serde_json::to_value(compared).unwrap_or_default();
+    answer
 }
 
 /// The confinement could not be established: nothing was launched.
@@ -326,9 +342,10 @@ pub fn launch_attempt(
     };
     // Spec 080 sections 3.2, 3.3 and 3.6: what this attempt's gate asks
     // about, from the order and the committed project layer at the base,
-    // decided before anything is appended. No measured hold is keyed by a
-    // provider version known here yet, so a run that can ask is refused by
-    // the expiry rule (section 5, 2026-12-04).
+    // decided before anything is appended. The provider version is not
+    // known here, so the expiry is refused only when no measured version
+    // holds it; the version the launch probes is compared below (section 5,
+    // 2026-12-05).
     let asks = match &work_order {
         None => statecraft_home::question::Asks::Nothing,
         Some(order) => {
@@ -341,7 +358,7 @@ pub fn launch_attempt(
                 &adapters::capabilities(),
                 ask,
                 project_manifest.is_some(),
-                |expiry| statecraft_home::question::refuses_expiry(expiry, None),
+                statecraft_home::question::refuses_every_version,
             ) {
                 Ok(asks) => asks,
                 Err(refused) => return refused,
@@ -411,6 +428,9 @@ pub fn launch_attempt(
     let mut confined_probe = None;
     let mut preparation_owned = None;
     let mut startup_refusal = None;
+    // Spec 080 section 3.6: the expiry rule for the version the confined
+    // probe reports, compared before the attempt's intent.
+    let mut hold_compared: Option<statecraft_home::question::HoldComparison> = None;
     // Spec 013: the producer is located before the child's admission, which
     // reserves the endpoint only when there is a producer to bind it.
     // Spec 047 sections 3.2 and 3.3: what this launch needs is read from the
@@ -543,6 +563,15 @@ pub fn launch_attempt(
                 &variables,
                 &admitted,
             )?);
+            if let Some(expiry) = question_expiry {
+                let probed = confined_probe.as_ref().and_then(|(_, v)| v.as_deref());
+                let compared = statecraft_home::question::compare_hold(expiry, probed);
+                let refusal = compared.refusal.clone();
+                hold_compared = Some(compared);
+                if let Some(why) = refusal {
+                    return Err(format!("questionExpirySeconds: {why}"));
+                }
+            }
             admitted.retest(&probe_executable)?;
             boundary_admission = Some(admitted);
             Ok(())
@@ -574,9 +603,18 @@ pub fn launch_attempt(
             if let statecraft_run::session::SessionError::Boundary(detail) = &e {
                 // A startup intent that could not be recorded is refused as
                 // itself, not as an unavailable boundary.
-                let refuse = |suffix: String| match &startup_refusal {
-                    Some(why) => startup_record_refused(&format!("{why}{suffix}")),
-                    None => boundary_refused(&format!("{detail}{suffix}")),
+                // An expiry the probed version was not measured holding is
+                // refused as the work order's, naming what was compared.
+                let refuse = |suffix: String| match (&hold_compared, &startup_refusal) {
+                    (Some(compared), _) if compared.refusal.is_some() => {
+                        let mut refused = hold_refused(compared);
+                        if !suffix.is_empty() {
+                            refused.value["preparation"] = suffix.trim_start_matches("; ").into();
+                        }
+                        refused
+                    }
+                    (_, Some(why)) => startup_record_refused(&format!("{why}{suffix}")),
+                    _ => boundary_refused(&format!("{detail}{suffix}")),
                 };
                 // The refusal is durable before these supervisor-created,
                 // unlaunched paths move. Retain them for diagnosis without
@@ -1482,6 +1520,8 @@ pub fn launch_attempt(
     }
     if question_expiry.is_some() {
         detail["questions"] = halted.question_evidence();
+        // Spec 080 section 3.6: what the expiry rule compared at dispatch.
+        detail["questions"]["hookHold"] = serde_json::to_value(&hold_compared).unwrap_or_default();
     }
     // Spec 082 section 3.3: the builder's adapter, model and session
     // identity, which a judge's verdict records its independence from.
@@ -2150,6 +2190,46 @@ mod tests {
             asks,
             Asks::changing(&declared(true), "fixture").unwrap(),
             "the adapter's classes decide what is a question"
+        );
+    }
+
+    /// Spec 080 section 3.6 and section 5 of 2026-12-05: dispatch refuses an
+    /// expiry no measured version holds, and admits one some version holds;
+    /// the version the launch then probes is compared, and a refusal is the
+    /// work order's, naming the version and both numbers under `hookHold`.
+    #[test]
+    fn hook_hold_dispatch_and_the_probed_version_are_compared_against_an_injected_table() {
+        use statecraft_home::question::{compare_hold_in, refuses_every_version_in};
+        use statecraft_run::work_order::Mode;
+        let ask = order(Mode::Ask);
+        let table = [("9.9.9", 1830), ("9.9.8", 60)];
+        let at_dispatch = |expiry| refuses_every_version_in(&table, expiry);
+        assert!(dispatch_asks(&ask, &declared(true), Ok(None), true, at_dispatch).is_ok());
+        let none = |expiry| refuses_every_version_in(&[], expiry);
+        let v = payload(&dispatch_asks(&ask, &declared(true), Ok(None), true, none).unwrap_err());
+        assert_eq!(v["member"], "questionExpirySeconds", "{v}");
+        assert!(
+            v["detail"].as_str().unwrap().contains("for 0 seconds"),
+            "{v}"
+        );
+
+        let expiry = ask.question_expiry_seconds;
+        assert!(
+            compare_hold_in(&table, expiry, Some("9.9.9"))
+                .refusal
+                .is_none()
+        );
+        let short = compare_hold_in(&table, expiry, Some("9.9.8"));
+        let v = payload(&hold_refused(&short));
+        assert_eq!(v["reason"], "work-order-refused", "{v}");
+        assert_eq!(v["member"], "questionExpirySeconds", "{v}");
+        assert_eq!(v["hookHold"]["providerVersion"], "9.9.8", "{v}");
+        assert_eq!(v["hookHold"]["measuredHoldSeconds"], 60, "{v}");
+        assert_eq!(v["hookHold"]["questionExpirySeconds"], expiry, "{v}");
+        let detail = v["detail"].as_str().unwrap();
+        assert!(
+            detail.contains("9.9.8") && detail.contains("for 60 seconds"),
+            "{detail}"
         );
     }
 

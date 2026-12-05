@@ -955,6 +955,70 @@ pub fn refuses_expiry_in(
     }
 }
 
+/// The expiry rule at dispatch, before the provider version is known
+/// (section 3.6, section 5 of 2026-12-05): refused unless some measured
+/// provider version holds a hook for the expiry, since whichever version the
+/// launch then probes, the rule could only refuse it. The sentence names the
+/// expiry and the longest hold measured, 0 seconds when none is.
+#[must_use]
+pub fn refuses_every_version(expiry_seconds: u64) -> Option<String> {
+    refuses_every_version_in(MEASURED_HOOK_HOLDS, expiry_seconds)
+}
+
+/// [`refuses_every_version`] over a given table.
+#[must_use]
+pub fn refuses_every_version_in(table: &[(&str, u64)], expiry_seconds: u64) -> Option<String> {
+    let longest = table.iter().map(|(_, held)| *held).max().unwrap_or(0);
+    (expiry_seconds > longest).then(|| {
+        format!(
+            "the question expiry is {expiry_seconds} seconds and no provider version has been \
+             measured holding a PreToolUse hook that long; the longest measurement recorded is a \
+             hold for {longest} seconds"
+        )
+    })
+}
+
+/// What the expiry rule compared for one attempt once the launch probed the
+/// provider version it is about to start (section 3.6, section 5 of
+/// 2026-12-05). The launch records it: in the refusal when the rule refuses,
+/// and in the attempt's outcome when it does not.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldComparison {
+    /// The version the launch's confined `--version` probe reported, or
+    /// `None` when it reported none.
+    pub provider_version: Option<String>,
+    /// What that version was measured holding a hook for, or `None` when no
+    /// measurement of it is recorded.
+    pub measured_hold_seconds: Option<u64>,
+    /// The work order's question expiry.
+    pub question_expiry_seconds: u64,
+    /// The sentence the attempt is refused with, naming both numbers, or
+    /// `None` when the measured hold covers the expiry.
+    pub refusal: Option<String>,
+}
+
+/// The expiry rule for the version the launch probed.
+#[must_use]
+pub fn compare_hold(expiry_seconds: u64, provider_version: Option<&str>) -> HoldComparison {
+    compare_hold_in(MEASURED_HOOK_HOLDS, expiry_seconds, provider_version)
+}
+
+/// [`compare_hold`] over a given table.
+#[must_use]
+pub fn compare_hold_in(
+    table: &[(&str, u64)],
+    expiry_seconds: u64,
+    provider_version: Option<&str>,
+) -> HoldComparison {
+    HoldComparison {
+        provider_version: provider_version.map(str::to_string),
+        measured_hold_seconds: provider_version.and_then(|v| measured_hold_in(table, v)),
+        question_expiry_seconds: expiry_seconds,
+        refusal: refuses_expiry_in(table, expiry_seconds, provider_version),
+    }
+}
+
 /// Whether this platform's boundary can hold an existing file read-only
 /// inside the confinement for an attempt and lift that for one path for the
 /// duration of one allowed call (section 3.3).
@@ -1252,6 +1316,55 @@ mod tests {
         assert!(refuses_expiry_in(&table, 60, None).is_some());
         // The committed table holds what was measured, and nothing was.
         assert!(refuses_expiry(1, Some("2.1.335")).is_some());
+    }
+
+    #[test]
+    fn hook_hold_dispatch_refuses_only_an_expiry_no_version_holds() {
+        let table = [("2.1.335", 1830), ("2.1.336", 600)];
+        assert_eq!(refuses_every_version_in(&table, 1800), None);
+        assert_eq!(refuses_every_version_in(&table, 1830), None);
+        let over = refuses_every_version_in(&table, 1831).unwrap();
+        assert!(
+            over.contains("1831 seconds") && over.contains("for 1830 seconds"),
+            "{over}"
+        );
+        let none = refuses_every_version_in(&[], 1).unwrap();
+        assert!(
+            none.contains("for 0 seconds") && !none.contains("  "),
+            "{none}"
+        );
+        // Nothing is measured on main, so every expiry is refused here.
+        assert!(refuses_every_version(1).is_some());
+    }
+
+    #[test]
+    fn hook_hold_comparison_names_the_probed_version_and_both_numbers() {
+        let table = [("2.1.335", 1830), ("2.1.336", 600)];
+        let held = compare_hold_in(&table, 1800, Some("2.1.335"));
+        assert_eq!(
+            held,
+            HoldComparison {
+                provider_version: Some("2.1.335".into()),
+                measured_hold_seconds: Some(1830),
+                question_expiry_seconds: 1800,
+                refusal: None,
+            }
+        );
+        // A version the table holds, but for less than the expiry.
+        let short = compare_hold_in(&table, 1800, Some("2.1.336"));
+        assert_eq!(short.measured_hold_seconds, Some(600));
+        let why = short.refusal.unwrap();
+        assert!(why.contains("2.1.336") && why.contains("1800") && why.contains("600"));
+        // An unmeasured version, and a probe that reported none.
+        let unmeasured = compare_hold_in(&table, 60, Some("9.9.9"));
+        assert_eq!(unmeasured.measured_hold_seconds, None);
+        assert!(unmeasured.refusal.is_some());
+        let unknown = compare_hold_in(&table, 60, None);
+        assert_eq!(unknown.provider_version, None);
+        assert!(unknown.refusal.unwrap().contains("unknown"));
+        let v = serde_json::to_value(&held).unwrap();
+        assert_eq!(v["measuredHoldSeconds"], 1830, "{v}");
+        assert!(compare_hold(1, Some("2.1.335")).refusal.is_some());
     }
 
     #[test]

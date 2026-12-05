@@ -12,6 +12,10 @@
 //! `provider compare <out-dir> --corpus <dir>` reads the result as it is.
 //! The captures are reviewed and committed like any authored change; nothing
 //! here commits, and nothing reads a product home or a project.
+//!
+//! With `--hook-hold <seconds>` it runs no scenario: it measures, in one
+//! session, whether the provider holds a `PreToolUse` hook that long
+//! ([`crate::hook_hold`], spec 080 section 3.6).
 
 use serde_json::{Value, json};
 use statecraft_adapter_claude_code::capture::{
@@ -26,21 +30,30 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::exit::Exit;
 use crate::render::{Answer, ErrorKind};
 
-const USAGE: &str = "usage: provider capture <out-dir>   (spends provider usage)";
+const USAGE: &str =
+    "usage: provider capture <out-dir> [--hook-hold <seconds>]   (spends provider usage)";
 
 /// How long one scenario may run before its provider is killed.
 pub const DEADLINE: Duration = Duration::from_secs(600);
 
-fn arguments(rest: &[String]) -> Result<PathBuf, String> {
-    match rest
-        .iter()
-        .filter(|a| a.as_str() != "--json")
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        [dir] if !dir.starts_with('-') => Ok(PathBuf::from(dir)),
-        _ => Err(USAGE.to_string()),
+/// The directory, and the hold when `--hook-hold` is given: once, with a
+/// value, which [`crate::hook_hold::parse_hold`] bounds.
+fn arguments(rest: &[String]) -> Result<(PathBuf, Option<u64>), String> {
+    let (mut dir, mut hold) = (None, None);
+    let mut words = rest.iter().filter(|a| a.as_str() != "--json");
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--hook-hold" if hold.is_none() => {
+                let value = words.next().ok_or(USAGE)?;
+                hold = Some(
+                    crate::hook_hold::parse_hold(value).map_err(|why| format!("{why}\n{USAGE}"))?,
+                );
+            }
+            w if !w.starts_with('-') && dir.is_none() => dir = Some(PathBuf::from(w)),
+            _ => return Err(USAGE.to_string()),
+        }
     }
+    dir.map(|dir| (dir, hold)).ok_or_else(|| USAGE.to_string())
 }
 
 fn refused(kind: ErrorKind, message: String) -> Answer<Value> {
@@ -180,7 +193,7 @@ fn run(scenario: &Scenario, program: &Path, path: &str) -> Result<String, String
 /// not empty, no `claude` is on `PATH`, or the captures name more than one
 /// version.
 pub fn capture_verb(rest: &[String]) -> Result<Answer<Value>, String> {
-    let out = arguments(rest)?;
+    let (out, hold) = arguments(rest)?;
     if std::fs::read_dir(&out).is_ok_and(|mut d| d.next().is_some()) {
         return Ok(refused(
             ErrorKind::Refused,
@@ -200,6 +213,9 @@ pub fn capture_verb(rest: &[String]) -> Result<Answer<Value>, String> {
         return Ok(failed(format!("{} could not be made: {e}", out.display())));
     }
     let captured = today();
+    if let Some(hold) = hold {
+        return Ok(crate::hook_hold::measure(&out, hold, &program, &captured));
+    }
     let platform = platform(std::env::consts::OS);
     let mut entries = Vec::new();
     let mut rows = Vec::new();
