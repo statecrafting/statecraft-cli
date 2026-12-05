@@ -1,7 +1,8 @@
 //! The operator's `gh` for a delivered run, scripted (specs 063, 082, 083
 //! and 087): the pull-request reads and writes of `land open` and `land
 //! record`, the outer gate `land record` reads for an open pull request
-//! (the hosted review as spec 062 reads it, the head's required checks as
+//! (the hosted review as spec 062 reads it, with the head's committer date
+//! spec 104's start window reads, the head's required checks as
 //! `land arm` reads them, and the runs waiting on the review exception),
 //! and what `land status`, `land arm` and `land wait` read and write.
 //!
@@ -125,6 +126,7 @@ case "$3 $4" in
   'GET '*'/files?'*) serve files.json '[]' ;;
   'GET '*check-suites*) serve suites.json '{"check_suites":[]}' ;;
   'GET '*check-runs*) serve review.json '{"check_runs":[]}' ;;
+  'GET repos/o/r/commits/'*) serve commit.json '{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}' ;;
   'GET '*statecraft-ci.yml/runs*) serve runs.json '{"workflow_runs":[]}' ;;
   'GET '*/jobs*) echo '{"jobs":[]}' ;;
   'GET '*pending_deployments*) serve pending.json '[]' ;;
@@ -247,6 +249,26 @@ pub fn review_running(bin: &Path) {
 /// The review that was running has ended.
 pub fn review_ended(bin: &Path) {
     let _ = std::fs::remove_file(bin.join("runs.json"));
+}
+
+/// The delivered head's committer date as GitHub reports it. Unset, it is
+/// long past, so a head with no run reads `absent` (spec 104).
+pub fn committed(bin: &Path, date: &str) {
+    write(
+        bin,
+        "commit.json",
+        &json!({"commit": {"committer": {"date": date}}}),
+    );
+}
+
+/// The delivered head committed `seconds` before now, by the system clock.
+pub fn committed_seconds_ago(bin: &Path, seconds: i64) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let at = i64::try_from(now).unwrap() - seconds;
+    committed(bin, &statecraft_environment::time::rfc3339_utc(at));
 }
 
 /// The delivered head's required checks: each `(name, conclusion)` ended.

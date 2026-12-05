@@ -914,6 +914,56 @@ fn stop_waiting_when_the_wait_is_spent_and_the_next_invocation_resumes_at_land_r
     assert_eq!(f.steps().iter().filter(|s| *s == "run").count(), 1);
 }
 
+/// Spec 104: a pull request whose hosted review has not started (no
+/// statecraft-ci run at the delivered head, committed within the start
+/// window) is not `unreviewed`: `land record` appends nothing, `land status`
+/// reads it `running`, and the driver waits until `wait_seconds` is spent,
+/// then stops `waiting`. A review that never starts is bounded: once the
+/// window is spent, the next invocation's `land record` records `unreviewed`
+/// and the driver stops for a person. This test waits one real minute, as
+/// the `waiting` test above does.
+#[test]
+fn review_not_started_waits_and_a_review_that_never_starts_ends_unreviewed() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::committed_seconds_ago(bin, 0);
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("waiting", Some("running"))),
+        "{answer}"
+    );
+    assert_eq!(
+        after_delivery(&f),
+        [
+            "land-record",
+            "land-status",
+            "land-wait",
+            "land-record",
+            "land-status"
+        ]
+    );
+    assert_wait(&f, "changed");
+    assert_eq!(f.next(), "land");
+    assert!(
+        statecraft_run::review::fold(&f.chain(), RUN)
+            .results
+            .is_empty()
+    );
+
+    delivery_gh::committed_seconds_ago(bin, 601);
+    let before = f.steps().len();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("delivery-unreviewed"))),
+        "{answer}"
+    );
+    assert_eq!(f.steps()[before..], ["base", "land-record"]);
+    assert_eq!(f.next(), "operator");
+}
+
 /// Section 3.6 and spec 087 section 3.8: a run waiting on the owner's
 /// review-exception is `approve`, a stop for the owner; nothing is approved.
 #[test]

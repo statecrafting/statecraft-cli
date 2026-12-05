@@ -32,6 +32,7 @@ case "$1 $2" in
     case "$4" in
       *check-runs*) echo '{"check_runs":[]}' ;;
       *statecraft-ci.yml/runs*) echo '{"workflow_runs":[]}' ;;
+      */commits/*) echo '{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}' ;;
       *) exit 95 ;;
     esac ;;
   *) exit 94 ;;
@@ -258,6 +259,7 @@ case "$1 $2" in
      *check-suites*) cat "$here/suites.json" ;;
      *check-runs*) cat "$here/review.json" ;;
      *statecraft-ci.yml/runs*) cat "$here/runs.json" ;;
+     */commits/*) echo '{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}' ;;
      *jobs*) echo '{"jobs":[]}' ;;
      *) exit 95 ;;
    esac ;;
@@ -2717,6 +2719,44 @@ fn record_outer_result_is_appended_once_for_the_delivered_head_and_never_for_a_m
     assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
     let (code, refused) = f.verb(&["review", "land"], &["bart", "ship"]);
     assert_eq!((code, refused["reason"].as_str()), (2, Some("delivered")));
+}
+
+/// Spec 104: a hosted review that has not started, because the delivered
+/// head has no statecraft-ci run yet and was committed within the start
+/// window, is `pending`: `land record` answers open and appends nothing, and
+/// the run stays at `land`. Once the window is spent with still no run, the
+/// same read is `absent` and the result is `unreviewed`, a person's.
+#[test]
+fn record_outer_not_started_appends_nothing_until_the_start_window_is_spent() {
+    let f = delivered(deciding(true));
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::committed_seconds_ago(bin, 30);
+    let before = f.records();
+    let (code, open) = land(&f, "record");
+    assert_eq!(
+        (code, open["outcome"].as_str()),
+        (1, Some("open")),
+        "{open}"
+    );
+    assert_eq!(open["outerResult"], Value::Null, "{open}");
+    assert_eq!(f.records(), before);
+    assert!(delivery_results(&f).is_empty());
+    assert_eq!(f.show().1["next"], "land");
+
+    delivery_gh::committed_seconds_ago(bin, 601);
+    let (code, recorded) = land(&f, "record");
+    assert_eq!(
+        (code, recorded["outerResult"].as_str()),
+        (1, Some("unreviewed")),
+        "{recorded}"
+    );
+    assert_eq!(delivery_results(&f)[0].detail.review, "absent");
+    let (_, shown) = f.show();
+    assert_eq!(
+        (shown["next"].as_str(), shown["nextReason"].as_str()),
+        (Some("operator"), Some("delivery-unreviewed"))
+    );
 }
 
 #[test]
