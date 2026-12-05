@@ -831,6 +831,7 @@ dependencies = [
  "statecraft-observe",
  "statecraft-review",
  "statecraft-run",
+ "statecraft-trace",
  "tempfile",
  "zeroize",
 ]
@@ -879,6 +880,7 @@ dependencies = [
  "statecraft-environment",
  "statecraft-run",
  "statecraft-secret",
+ "statecraft-trace",
  "tempfile",
  "thiserror",
  "webpki-roots",
@@ -950,6 +952,7 @@ dependencies = [
  "statecraft-environment",
  "statecraft-loop",
  "statecraft-review",
+ "statecraft-trace",
  "tempfile",
  "thiserror",
 ]
@@ -966,6 +969,13 @@ dependencies = [
 [[package]]
 name = "statecraft-trace"
 version = "0.0.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "serde",
+ "serde_json",
+ "statecraft-secret",
+ "ureq",
+]
 
 [[package]]
 name = "subtle"

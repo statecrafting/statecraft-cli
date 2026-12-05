@@ -20,6 +20,18 @@
     ],
     "implementingPaths": [
       {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-trace",
         "source": "manifest-metadata"
       },
@@ -41,11 +53,50 @@
           "kind": "directory",
           "path": "crates/statecraft-trace/"
         }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
       }
     ],
     "specId": "097-records-as-opentelemetry-spans",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "e15aea9309cdf18d764c0eee35234aaf2410257e8f0aea6c40d462268e6131da"
+  "shardHash": "19842232afdcd080cddfae4bae4a31352ac82a9ea25ad8d0a0e3cdc6ae6e10c3"
 }
