@@ -1,0 +1,103 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile",
+      "086-declared-runner"
+    ],
+    "created": "2026-12-05",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile",
+      "076-pinned-download-retry",
+      "086-declared-runner"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "110-profile-tool-arch",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-one-selection-per-step",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Each step that downloads a pinned tool reads the runner's machine once, before any download, and selects for every tool it installs the build section 3.2 names for that machine: Linux x86_64 or Linux aarch64, each with its own URL and its own pinned SHA-256, fetched and verified by revision 30's one function."
+      },
+      {
+        "anchor": "3-1-one-selection-per-step",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "On any machine other than Linux x86_64 and Linux aarch64 the step fails before it downloads anything, with a message that names the machine it read and the two it supports; no build is guessed and nothing unverified is run."
+      },
+      {
+        "anchor": "3-3-cargo-vet-on-aarch64",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "On Linux aarch64, cargo-vet 0.10.3, which publishes no aarch64 Linux build, is built from its crates.io source package, fetched by the same function and verified against its pinned SHA-256, with cargo install --locked from that package and its own lockfile, and only when supply-chain/config.toml is present; absent, nothing is built and the vet step reports not-configured as before."
+      },
+      {
+        "anchor": "3-2-the-builds",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "On Linux x86_64 every tool is revision 34's: the same version, URL, digest and extracted member; the tool versions are unchanged on both machines."
+      },
+      {
+        "anchor": "3-4-what-the-plan-says-and-the-upgrade",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The remote obligation of a declared runner (spec 086 section 3.3) states Linux on x86-64 or aarch64 instead of Linux on x86-64, and every plan carries a revision 35 line among its obligations; a revision 34 project upgrades in one ordinary plan, and the managed workflow is the only template revision 35 changes."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml"
+        ],
+        "kind": "verification",
+        "text": "The rendered workflow holds the selection once in each of the four downloading steps; run as the step runs it, Linux x86_64 fetches the x86_64 URLs and Linux aarch64 the aarch64 URLs with the digests of section 3.2, and any other machine fails naming it with no download; on aarch64 the cargo-vet source is fetched and built only with supply-chain/config.toml present; every fetch line carries a 64-digit digest; the obligation names aarch64; a revision 34 project upgrades and changes only the workflow."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "52427a0dc0b7c23aa2f6a35f9fe2698333340596ebad8ddc6682eeca905f7f2f",
+      "110-setup-profile-revision-35-every-pinned-tool-is-the-build-for-the-runner-s-architecture": "0786690d800c0514248fc30941797057052f460590746b40d2e1dd8c03cb7b73",
+      "2-territory": "a351afa9ab3f7cd48b08c22eaa4aeff7029a56580dc60f5c188cf7d1edadc10c",
+      "3-1-one-selection-per-step": "2fcc5721ab7864cce9a0f19188cc3ea7df42c40299ab8d64babc65088db2105c",
+      "3-2-the-builds": "0caa05cdc8f4639de9e7cfbb86cc955a66a2c5ee08511af20f918a8d9fc53a56",
+      "3-3-cargo-vet-on-aarch64": "fcf20692808ce9e9b3ecb5c703c7c38338ff49e6e02bd2e8674665c266043119",
+      "3-4-what-the-plan-says-and-the-upgrade": "89f53c87596acc7e8485e54c4b2bbbcef044834a52bbd5a3f244b659eaea6c0d",
+      "3-behavior": "6a633e4019a2820076ec46b3137c6ff5f28f58a0938623431d667e5451105fa9",
+      "4-out-of-scope": "398cca4113ccea5bd7fa46b066070c6ad6a7d288cb36aaaa166b056597b23954",
+      "5-resolved-decisions": "53d85eaa10bda72a51b17e222b4f8c89061f15d0e42f93ccdde777f29b800d43",
+      "verification": "8cc5277c8b88b526345304cdbd16bab71bcaf177d377bda3b6579e6090df90c6"
+    },
+    "sectionHeadings": [
+      "110: Setup profile revision 35: every pinned tool is the build for the runner's architecture",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 One selection per step",
+      "3.2 The builds",
+      "3.3 cargo-vet on aarch64",
+      "3.4 What the plan says and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/110-profile-tool-arch/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 044 and 086. The managed workflow downloads six pinned tools, and every download is the Linux x86-64 build. Revision 33 let a project declare its runner, and the platform repository runs on self-hosted Linux ARM64 runners: there the supply-chain, workflow-lint, sg-scan and secret-scan jobs install an x86-64 binary that cannot execute. Revision 35 selects each tool's build from the runner's machine, x86_64 or aarch64 on Linux, each pinned by its own SHA-256 and verified exactly as today. cargo-vet publishes no aarch64 Linux build, so there it is built from its crates.io source, itself pinned by SHA-256, with its own lockfile. Any other machine fails the step by name before it downloads.\n",
+    "title": "Setup profile revision 35: every pinned tool is the build for the runner's architecture"
+  },
+  "shardHash": "ba59abd0469b397d0cc875f46a5a364778dccaa709cd21b2e2cb6f85589c2896",
+  "specVersion": "1.11.0"
+}

@@ -5985,7 +5985,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 34, "the registered profile is revision 34");
+    assert_eq!(p.revision, 35, "the registered profile is revision 35");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -8936,7 +8936,21 @@ fn revision_twenty_two_renders_the_supply_chain_jobs_with_pinned_tools() {
             !text.contains("latest"),
             "{job} resolves no floating version"
         );
-        assert!(!text.contains("cargo install"), "{job}");
+        // Revision 35 (spec 110 section 3.3): the one build is cargo-vet's
+        // aarch64 build, from its digest-pinned source and its own lockfile.
+        let builds: Vec<&str> = text
+            .lines()
+            .filter(|l| l.contains("cargo install"))
+            .map(str::trim)
+            .collect();
+        let want: &[&str] = if job == "supply-chain" {
+            &[
+                r#"cargo install --locked --path "$dir/cargo-vet-0.10.3" --root "$dir/cargo-vet-build""#,
+            ]
+        } else {
+            &[]
+        };
+        assert_eq!(builds, want, "{job}");
         // Spec 059: every job but review-exception and ci-gate is grouped.
         assert!(
             jobs[job]["concurrency"]["group"]
@@ -10256,11 +10270,13 @@ fn the_pinned_fetch_is_the_only_download_of_every_job() {
     assert_eq!(function.matches("$(curl ").count(), 1);
     assert_eq!(function.matches("sha256sum -c -").count(), 1);
     let mut downloads = 0;
+    // Revision 35 (spec 110): each tool once per machine; cargo-vet's
+    // aarch64 build is its crates.io source.
     for (job, calls) in [
-        ("supply-chain", 3),
-        ("workflow-lint", 1),
-        ("sg-scan", 1),
-        ("secret-scan", 1),
+        ("supply-chain", 6),
+        ("workflow-lint", 2),
+        ("sg-scan", 2),
+        ("secret-scan", 2),
     ] {
         let steps: Vec<&str> = wf["jobs"][job]["steps"]
             .as_sequence()
@@ -10279,15 +10295,19 @@ fn the_pinned_fetch_is_the_only_download_of_every_job() {
             .inspect(|l| {
                 let words: Vec<&str> = l.split_whitespace().collect();
                 assert_eq!(words.len(), 4, "{job}: {l}");
-                assert!(words[2].starts_with("https://github.com/"), "{job}: {l}");
-                assert!(words[2].contains("/releases/download/"), "{job}: {l}");
+                assert!(
+                    (words[2].starts_with("https://github.com/")
+                        && words[2].contains("/releases/download/"))
+                        || words[2] == VET_CRATE_URL,
+                    "{job}: {l}"
+                );
                 assert_eq!(words[3].len(), 64, "{job}: {l}");
             })
             .count();
         assert_eq!(made, calls, "{job}");
         downloads += made;
     }
-    assert_eq!(downloads, 6);
+    assert_eq!(downloads, 12);
     // No other job of the workflow downloads with curl.
     for (name, job) in wf["jobs"].as_mapping().unwrap() {
         let name = name.as_str().unwrap();
@@ -10310,13 +10330,31 @@ fn the_pinned_fetch_is_the_only_download_of_every_job() {
 
 const MANAGED_WORKFLOWS: [&str; 2] = ["statecraft-ci.yml", "statecraft-ai-review.yml"];
 
+/// The revision-34 profile: the one template revision 35 changed (spec 110),
+/// the CI workflow, as the product retains it, captured byte for byte from
+/// main at a3958255.
+fn revision_thirty_four() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 35, "the registered profile is revision 35");
+    p.revision = 34;
+    let path = ".github/workflows/statecraft-ci.yml";
+    let old = setup::CI_WORKFLOW_BEFORE_ARCH;
+    let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+    assert_ne!(t.body, old, "{path}: revision 35 changed it");
+    t.body = old.into();
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 110"), "{}", t.path);
+    }
+    p
+}
+
 /// The revision-33 profile: the one template revision 34 changed (spec 088),
 /// `ai-review.sh`, captured byte for byte from main at e3113932. A profile
 /// before revision 34 also keeps the default `review.exclude` every earlier
 /// revision rendered.
 fn revision_thirty_three() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 34, "the registered profile is revision 34");
+    let mut p = revision_thirty_four();
+    assert_eq!(p.revision, 34);
     p.revision = 33;
     let path = "scripts/statecraft/ai-review.sh";
     let old = include_str!("support/profile-r33/ai-review.sh");
@@ -11088,9 +11126,8 @@ fn the_default_exclusion_is_the_declared_derived_directory() {
 
     // A target that declares .statecraft/derived renders what revision 33
     // rendered for every target, apart from the revision and identity named.
-    let (old, new) = (revision_thirty_three(), Profile::registered());
+    let (old, new) = (revision_thirty_three(), revision_thirty_four());
     assert_eq!(new.revision, setup::DECLARED_EXCLUDE_SINCE);
-    assert_eq!(new.revision, setup::REVISION);
     let was = rendered_files(&old, &[]);
     let now = rendered_files_toml(&new, &[], LAYOUT_STATECRAFT);
     for name in MANAGED_WORKFLOWS {
@@ -11174,4 +11211,385 @@ fn the_default_exclusion_is_the_declared_derived_directory() {
             .join("\n")
             .contains("revision 34: the AI review lists in SUBJECT")
     );
+}
+
+// ------------------------------------------------- revision 35 (spec 110)
+
+/// cargo-vet 0.10.3's crates.io source package, its aarch64 build (spec 110
+/// section 3.3).
+const VET_CRATE_URL: &str = "https://static.crates.io/crates/cargo-vet/cargo-vet-0.10.3.crate";
+
+/// Spec 110 section 3.2, as the spec states it: per downloading step, each
+/// file it fetches, with the URL and digest for each machine. `None` is no
+/// download on that machine.
+type Pin = (&'static str, &'static str);
+/// One downloaded file: its name, its x86_64 pin and its aarch64 pin.
+type ArchPin = (&'static str, Pin, Option<Pin>);
+const ARCH_PINS: [(&str, &str, &[ArchPin]); 4] = [
+    (
+        "supply-chain",
+        "Install the pinned supply-chain tools",
+        &[
+            (
+                "cargo-deny.tar.gz",
+                (
+                    "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz",
+                    "9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f",
+                ),
+                Some((
+                    "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-aarch64-unknown-linux-musl.tar.gz",
+                    "995c82be0defc7a025cae49a2aa2644ce8245c9a3318fc4103907c6a285e8c7d",
+                )),
+            ),
+            (
+                "cargo-audit.tgz",
+                (
+                    "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv0.22.2/cargo-audit-x86_64-unknown-linux-musl-v0.22.2.tgz",
+                    "7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428",
+                ),
+                Some((
+                    "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv0.22.2/cargo-audit-aarch64-unknown-linux-gnu-v0.22.2.tgz",
+                    "c6603814ddaa45e51263dafd31c0ac98808f688d26f7395804f9670b0fd599dd",
+                )),
+            ),
+            (
+                "cargo-vet.tar.xz",
+                (
+                    "https://github.com/mozilla/cargo-vet/releases/download/v0.10.3/cargo-vet-x86_64-unknown-linux-gnu.tar.xz",
+                    "e83878b80913fbe43629c28768e14ab51f4e86a4ba8f9dd08cc25b8dbc503c19",
+                ),
+                None,
+            ),
+        ],
+    ),
+    (
+        "workflow-lint",
+        "Install zizmor 1.31.1",
+        &[(
+            "zizmor.tar.gz",
+            (
+                "https://github.com/zizmorcore/zizmor/releases/download/v1.31.1/zizmor-x86_64-unknown-linux-gnu.tar.gz",
+                "d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99",
+            ),
+            Some((
+                "https://github.com/zizmorcore/zizmor/releases/download/v1.31.1/zizmor-aarch64-unknown-linux-gnu.tar.gz",
+                "37eebbd5762a44f262d94875431b14a6d2402991e90a685113ea97b8b41be833",
+            )),
+        )],
+    ),
+    (
+        "sg-scan",
+        "ast-grep scan (sgconfig.yml)",
+        &[(
+            "ast-grep.zip",
+            (
+                "https://github.com/ast-grep/ast-grep/releases/download/0.51.0/app-x86_64-unknown-linux-gnu.zip",
+                "a7eead5552d3a8daad70f5d50d935da44bd0c138e946b5b0a96b1d38169fa639",
+            ),
+            Some((
+                "https://github.com/ast-grep/ast-grep/releases/download/0.51.0/app-aarch64-unknown-linux-gnu.zip",
+                "73af0ebe5958acee012754a5b2826a186580ef83333092408a7a01096fc30b8b",
+            )),
+        )],
+    ),
+    (
+        "secret-scan",
+        "Install gitleaks 8.30.1",
+        &[(
+            "gitleaks.tar.gz",
+            (
+                "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+                "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+            ),
+            Some((
+                "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz",
+                "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+            )),
+        )],
+    ),
+];
+
+/// cargo-vet's aarch64 source package and its digest (spec 110 section 3.3).
+const VET_CRATE: Pin = (
+    VET_CRATE_URL,
+    "173c2501643f10d4b4f1157da393d9dedb9c288f2ec8687c08bd5b71f89478d6",
+);
+
+/// One stub for every command a downloading step runs after its download:
+/// `uname` answers the planned machine, and every call is recorded; `unzip`
+/// leaves an `ast-grep` that succeeds where the step runs it.
+const ARCH_STUB: &str = r#"#!/bin/sh
+name="${0##*/}"
+echo "$name $*" >> "$STUB_STATE/calls"
+case "$name" in
+  uname)
+    case "$1" in
+      -s) cat "$STUB_STATE/uname-s" ;;
+      -m) cat "$STUB_STATE/uname-m" ;;
+      *) exit 9 ;;
+    esac ;;
+  unzip)
+    for last in "$@"; do :; done
+    printf '#!/bin/sh\nexit 0\n' > "$last/ast-grep"
+    chmod 755 "$last/ast-grep" ;;
+esac
+"#;
+
+fn arch_stub_bin() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        for name in ["uname", "tar", "unzip", "cargo", "cp"] {
+            statecraft_adapter::fixture::install_script(&dir.join(name), ARCH_STUB, 0o755).unwrap();
+        }
+        dir
+    })
+}
+
+/// What one downloading step did on a machine.
+struct OnMachine {
+    exit: i32,
+    text: String,
+    /// `<file> <url> <digest>` per download, in order.
+    fetches: Vec<String>,
+    /// Every stubbed command, in order, `uname` among them.
+    calls: Vec<String>,
+}
+
+/// Run `step` of `job` from the rendered workflow as a runner runs it, on
+/// the machine `uname -s` `uname -m` names, with the fetch function replaced
+/// by one that records its arguments, in a target that holds `files`.
+fn step_on_machine(job: &str, step: &str, sys: &str, machine: &str, files: &[&str]) -> OnMachine {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    render(tmp.path());
+    for file in files {
+        write(tmp.path(), file, "# present\n");
+    }
+    let wf = workflow(tmp.path(), "statecraft-ci.yml");
+    let run = wf["jobs"][job]["steps"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .find(|s| s["name"] == step)
+        .unwrap_or_else(|| panic!("{job}: the step {step}"))["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let function = pinned_fetch_in_a_step();
+    assert_eq!(run.matches(&function).count(), 1, "{job}");
+    let run = run.replacen(
+        &function,
+        r#"fetch() { echo "$1 $2 $3" >> "$STUB_STATE/fetches"; }"#,
+        1,
+    );
+    let path = format!(
+        "{}:{}",
+        arch_stub_bin().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let github_path = tmp.path().join(".github-path");
+    let ran = run_step(
+        tmp.path(),
+        &run,
+        &[],
+        &BTreeMap::new(),
+        &[
+            ("PATH", &path),
+            ("GITHUB_PATH", github_path.to_str().unwrap()),
+        ],
+        |stubs| {
+            std::fs::write(stubs.join("uname-s"), format!("{sys}\n")).unwrap();
+            std::fs::write(stubs.join("uname-m"), format!("{machine}\n")).unwrap();
+        },
+    );
+    let lines = |name: &str| -> Vec<String> {
+        ran.stub_file(name)
+            .map(|t| t.lines().map(str::to_string).collect())
+            .unwrap_or_default()
+    };
+    OnMachine {
+        exit: ran.exit,
+        fetches: lines("fetches"),
+        calls: lines("calls"),
+        text: ran.text,
+    }
+}
+
+/// Spec 110 sections 3.1 to 3.3, R-1 to R-3, I-1 and V-1: each downloading
+/// step reads the machine once, before any download, and fetches for Linux
+/// x86_64 the builds revision 34 fetched and for Linux aarch64 the aarch64
+/// builds, each against its own digest; cargo-vet's aarch64 build is its
+/// pinned source, built only when the project configures cargo vet; any
+/// other machine fails by name and downloads nothing.
+#[test]
+fn the_pinned_tools_are_the_build_for_the_runner() {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    render(tmp.path());
+    let text =
+        std::fs::read_to_string(tmp.path().join(".github/workflows/statecraft-ci.yml")).unwrap();
+    // One selection in each of the four downloading steps, after the
+    // function and before the first download.
+    assert_eq!(text.matches(setup::RUNNER_ARCH).count(), 4);
+    for (at, _) in text.match_indices(setup::RUNNER_ARCH) {
+        let before = &text[..at];
+        assert!(before.ends_with(&format!("{}\n", setup::PINNED_FETCH)));
+        let step_start = before.rfind("run: |").unwrap();
+        assert!(!text[step_start..at].contains("\n          fetch "));
+    }
+
+    let vet_config = "supply-chain/config.toml";
+    for (job, step, pins) in ARCH_PINS {
+        let files: &[&str] = if job == "sg-scan" {
+            &["sgconfig.yml"]
+        } else {
+            &[]
+        };
+        for machine in ["x86_64", "aarch64"] {
+            let want: Vec<String> = pins
+                .iter()
+                .filter_map(|(file, x86, arm)| {
+                    let pin = if machine == "x86_64" {
+                        Some(*x86)
+                    } else {
+                        *arm
+                    };
+                    pin.map(|(url, sum)| format!("{file} {url} {sum}"))
+                })
+                .collect();
+            let ran = step_on_machine(job, step, "Linux", machine, files);
+            assert_eq!(ran.exit, 0, "{job} {machine}: {}", ran.text);
+            assert_eq!(ran.fetches, want, "{job} {machine}: {}", ran.text);
+            // The machine is read once, before anything else the step runs.
+            let unames: Vec<&String> = ran
+                .calls
+                .iter()
+                .filter(|c| c.starts_with("uname "))
+                .collect();
+            assert_eq!(unames.len(), 2, "{job} {machine}: {:?}", ran.calls);
+            assert!(
+                ran.calls[..2].iter().all(|c| c.starts_with("uname ")),
+                "{job}"
+            );
+            assert!(!ran.calls.iter().any(|c| c.starts_with("cargo ")), "{job}");
+            // Every member is extracted from the archive for this machine.
+            let other = if machine == "x86_64" {
+                "aarch64"
+            } else {
+                "x86_64"
+            };
+            for call in ran.calls.iter().filter(|c| c.starts_with("tar ")) {
+                assert!(!call.contains(other), "{job} {machine}: {call}");
+            }
+        }
+        // Any other machine: refused by name, before any download.
+        for (sys, machine) in [
+            ("Darwin", "arm64"),
+            ("Darwin", "x86_64"),
+            ("Linux", "armv7l"),
+            ("Linux", "arm64"),
+            ("Linux", "i686"),
+        ] {
+            let ran = step_on_machine(job, step, sys, machine, files);
+            assert_eq!(ran.exit, 2, "{job} {sys} {machine}: {}", ran.text);
+            assert!(
+                ran.text.contains(&format!(
+                    "have Linux x86_64 and aarch64 builds only; this runner is {sys} {machine}"
+                )),
+                "{job}: {}",
+                ran.text
+            );
+            assert!(ran.fetches.is_empty(), "{job} {sys} {machine}");
+            assert!(
+                ran.calls.iter().all(|c| c.starts_with("uname ")),
+                "{job}: {:?}",
+                ran.calls
+            );
+        }
+    }
+
+    // cargo-vet on aarch64: its pinned source, fetched and built with its
+    // own lockfile only when the project configures cargo vet.
+    let (job, step, _) = ARCH_PINS[0];
+    let ran = step_on_machine(job, step, "Linux", "aarch64", &[vet_config]);
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert_eq!(ran.fetches.len(), 3, "{:?}", ran.fetches);
+    assert_eq!(
+        ran.fetches[2],
+        format!("cargo-vet.crate {} {}", VET_CRATE.0, VET_CRATE.1)
+    );
+    let installs: Vec<&String> = ran
+        .calls
+        .iter()
+        .filter(|c| c.starts_with("cargo "))
+        .collect();
+    assert_eq!(installs.len(), 1, "{:?}", ran.calls);
+    let tools = tmp_tools_suffix();
+    assert!(
+        installs[0].starts_with("cargo install --locked --path ")
+            && installs[0].contains(&format!("{tools}/cargo-vet-0.10.3 --root ")),
+        "{}",
+        installs[0]
+    );
+    // The crate is unpacked before the build and the binary copied after.
+    let at = |prefix: &str| {
+        ran.calls
+            .iter()
+            .position(|c| c.starts_with(prefix))
+            .unwrap_or_else(|| panic!("{prefix}: {:?}", ran.calls))
+    };
+    assert!(at("tar -xzf ") < at("cargo install"));
+    assert!(at("cargo install") < at("cp "));
+    assert!(ran.calls[at("cp ")].ends_with(&format!("{tools}/cargo-vet")));
+    // On x86_64 the configuration changes nothing: the release archive.
+    let ran = step_on_machine(job, step, "Linux", "x86_64", &[vet_config]);
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert_eq!(ran.fetches.len(), 3, "{:?}", ran.fetches);
+    assert!(ran.fetches[2].starts_with("cargo-vet.tar.xz "));
+    assert!(!ran.calls.iter().any(|c| c.starts_with("cargo ")));
+
+    // Every digest is a full SHA-256, and no machine shares another's.
+    let mut seen = std::collections::BTreeSet::new();
+    let all = ARCH_PINS
+        .iter()
+        .flat_map(|(_, _, pins)| pins.iter())
+        .flat_map(|(_, x86, arm)| std::iter::once(*x86).chain(*arm))
+        .chain(std::iter::once(VET_CRATE));
+    for (url, sum) in all {
+        assert_eq!(sum.len(), 64, "{url}");
+        assert!(sum.bytes().all(|b| b.is_ascii_hexdigit()), "{url}");
+        assert!(text.contains(&format!(" {url} {sum}\n")), "{url}");
+        seen.insert(sum);
+    }
+    assert_eq!(seen.len(), 12);
+
+    // The declared runner's obligation names both machines.
+    let plan = plan_for(
+        None,
+        &[("ci.runner", serde_json::json!(["self-hosted", "Linux"]))],
+    )
+    .unwrap();
+    let said: Vec<&String> = plan
+        .remote
+        .iter()
+        .filter(|o| o.contains("(ci.runner)"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("Linux on x86-64 or aarch64"),
+        "{}",
+        said[0]
+    );
+    assert!(
+        setup::remote_obligations().join("\n").contains(
+            "revision 35: each step of the managed workflow that downloads a pinned tool"
+        )
+    );
+}
+
+/// The tool directory every downloading step installs into, as a path
+/// suffix.
+fn tmp_tools_suffix() -> &'static str {
+    "temp/statecraft-tools"
 }

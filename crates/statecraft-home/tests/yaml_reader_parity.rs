@@ -170,6 +170,8 @@ fn render(body: &str, extras: bool) -> String {
             "ci.runner" => statecraft_home::setup::DEFAULT_RUNNER,
             // Revision 30 (spec 076): the one download function.
             "ci.fetch" => statecraft_home::setup::PINNED_FETCH,
+            // Revision 35 (spec 110): the runner's machine.
+            "ci.arch" => statecraft_home::setup::RUNNER_ARCH,
             "default_branch" => "main",
             "profile.revision" => "22",
             "profile.identity" => "0123456789abcdef",
@@ -191,7 +193,7 @@ fn render(body: &str, extras: bool) -> String {
 
 /// Every `statecraft-ci.yml` the suites read: the registered profile's and
 /// each retained revision's, with the jobs its `ci-gate` needs.
-const CI_WORKFLOWS: [(&str, &str, &[&str]); 12] = [
+const CI_WORKFLOWS: [(&str, &str, &[&str]); 13] = [
     (
         "profiles/github-actions-rust/workflows/statecraft-ci.yml",
         include_str!("../profiles/github-actions-rust/workflows/statecraft-ci.yml"),
@@ -282,6 +284,21 @@ const CI_WORKFLOWS: [(&str, &str, &[&str]); 12] = [
     (
         "tests/support/profile-r32/statecraft-ci.yml",
         include_str!("support/profile-r32/statecraft-ci.yml"),
+        &[
+            "governance",
+            "preflight",
+            "code",
+            "supply-chain",
+            "workflow-lint",
+            "sg-scan",
+            "secret-scan",
+            "ai-review",
+            "review-exception",
+        ],
+    ),
+    (
+        "profiles/retained/github-actions-rust-r34-statecraft-ci.yml",
+        statecraft_home::setup::CI_WORKFLOW_BEFORE_ARCH,
         &[
             "governance",
             "preflight",
