@@ -1,0 +1,27 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "080-work-order-and-questions",
+      "082-judges-and-decision"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "025-injection-qualification",
+      "047-capability-seam",
+      "078-managed-session-write-grant",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "089-adapter-tool-classes"
+    ],
+    "implementingPaths": [],
+    "specId": "100-policy-answers-held-calls",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "b5bd2d791bb5cc9c5299b53d39446cc7ca038407363999f2133897010e92487f"
+}
