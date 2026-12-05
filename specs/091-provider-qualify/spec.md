@@ -21,6 +21,8 @@ extends:
   # The append operation: the lock, the strict read, the duplicate rule and
   # the atomic write of the qualification file.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # The adapter crate's manifest: the `rustix` line the lock needs.
+  - { spec: "004-execution-adapter", unit: { kind: file, path: "crates/statecraft-adapter-claude-code/Cargo.toml" }, nature: additive }
   # The verb's binding, its row in the command table and its answer.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
