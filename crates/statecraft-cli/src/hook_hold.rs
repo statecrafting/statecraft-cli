@@ -348,11 +348,13 @@ fn executable(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn nonce() -> String {
+/// A fresh nonce for the held call, or `None` when the system gave no
+/// randomness: a fixed nonce could match a stream it was not made for.
+fn nonce() -> Option<String> {
     let mut bytes = [0u8; 8];
-    let _ = getrandom::getrandom(&mut bytes);
+    getrandom::getrandom(&mut bytes).ok()?;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!("statecraft-hold-{hex}")
+    Some(format!("statecraft-hold-{hex}"))
 }
 
 /// One measurement into `out`, which exists and is empty. `program` is the
@@ -418,7 +420,9 @@ pub fn measure(out: &Path, hold: u64, program: &Path, captured: &str) -> Answer<
         return failed(format!("the hook could not be written: {e}"));
     }
 
-    let nonce = nonce();
+    let Some(nonce) = nonce() else {
+        return failed("no nonce could be drawn for the held call".to_string());
+    };
     let mut args: Vec<String> = BASE_ARGS.iter().map(|a| (*a).to_string()).collect();
     args.extend(["--settings".into(), settings_file.display().to_string()]);
     let mut command = Command::new(program);
