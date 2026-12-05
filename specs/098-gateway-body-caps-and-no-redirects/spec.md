@@ -2,7 +2,7 @@
 id: "098-gateway-body-caps-and-no-redirects"
 title: "The provider gateway caps a request body and follows no redirect, and every hook payload the supervisor reads has a stated bound"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 015, 051 and 080. Spec 051's gateway bounds a request's head

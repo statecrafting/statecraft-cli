@@ -23,7 +23,7 @@
       }
     ],
     "id": "098-gateway-body-caps-and-no-redirects",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-request-body",
@@ -86,6 +86,6 @@
     "summary": "Amends specs 015, 051 and 080. Spec 051's gateway bounds a request's head and its lines but relays a request body of any declared length, and spec 051 says nothing of a body's size or of a redirect. The hook files the supervisor reads from inside the confinement are bounded in code, but only one bound is stated in a spec, and only as \"a fixed bound\". This spec states each bound as a requirement. The gateway refuses a request body over 128 MiB with 413 and forwards none of it. It relays a provider's 3xx to the child unchanged and never follows one itself, which the code already does. The held call, the recorded input and the gate log keep the bounds the code already holds, now as requirements.\n",
     "title": "The provider gateway caps a request body and follows no redirect, and every hook payload the supervisor reads has a stated bound"
   },
-  "shardHash": "83e595b2ad2969f44acd4a7c800633f8333e82d3729528a5251b4f5b6123d045",
+  "shardHash": "a4ce8af356f6147b05e89ff5659e9a6833715186da3a30ffeb0f175beeae50be",
   "specVersion": "1.11.0"
 }
