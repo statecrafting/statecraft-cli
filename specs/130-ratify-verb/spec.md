@@ -235,7 +235,7 @@ nothing committed or pushed:
 | A `ratification` record is in force for the spec. | `not-ratified` |
 | After a fetch, the spec file's blob at the remote default branch tip equals the recorded `blob`. | `text-moved`, naming both |
 | Its status there is `draft`. | `not-draft` |
-| The base's `.statecraft/` producer configuration and pinned producer resolve, as spec 085 section 3.4 step 3 resolves them. | `refresh-failed` |
+| The base's `.statecraft/` producer configuration and pinned producer resolve, as spec 085 section 3.4 step 3 resolves them. | `producer-unresolved` |
 
 A tip that advanced without touching the spec file is not a refusal: the
 bytes the owner bound are the bytes being flipped.
@@ -263,7 +263,7 @@ in the target's Git directory and in no workspace:
    > **<date>: ratification.** This change flips the spec from `draft` to
    > `approved` for the text with blob `<blob>` at `<head>` (ratification
    > record `<digest>`). The flip takes effect only through the owner's
-   > approval of the `review-exception` environment on this pull request's
+   > approval of the `review-exception` Environment on this pull request's
    > run, which the gate enforces and which is the ratification of record.
    > This entry records that mechanism; it is not itself evidence of the
    > approval.
@@ -273,7 +273,9 @@ in the target's Git directory and in no workspace:
 3. **The refresh.** The base's pinned producer runs `compile` and `index`
    over the scratch tree inside the protected evidence boundary, exactly as
    spec 085 section 3.4 step 3 runs it, and must then report the spec
-   `approved` and the tree fresh; otherwise `refresh-failed`, exit 4.
+   `approved` and the tree fresh; otherwise `refresh-failed`, exit 4. A
+   producer that could not be resolved never reaches this step: section 3.5
+   refuses it as `producer-unresolved`, exit 2.
 4. **The bound.** The scratch tree is read as data and compared with the
    tip's. Only the spec file, whose bytes must be exactly step 2's edit of
    the recorded blob, and paths under the declared derived directory may
