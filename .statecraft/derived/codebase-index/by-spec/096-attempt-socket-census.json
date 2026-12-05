@@ -1,0 +1,25 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "013-supervised-wire-witness",
+      "051-host-held-provider-credentials"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "013-supervised-wire-witness",
+      "051-host-held-provider-credentials",
+      "084-the-run-commits-the-candidate"
+    ],
+    "implementingPaths": [],
+    "specId": "096-attempt-socket-census",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "b13f630fb01a615b54a298e9db15ac3fb7435261e9c54a37c039fbe8018cd468"
+}

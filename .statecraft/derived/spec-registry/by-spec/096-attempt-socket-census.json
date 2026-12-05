@@ -1,0 +1,115 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "013-supervised-wire-witness",
+      "051-host-held-provider-credentials"
+    ],
+    "created": "2026-12-04",
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "013-supervised-wire-witness",
+      "051-host-held-provider-credentials",
+      "084-the-run-commits-the-candidate"
+    ],
+    "id": "096-attempt-socket-census",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-when-the-census-is-taken",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Whenever the supervisor ends an attempt's process group, at completion, at the deadline or on a stop, it first takes a socket census of the group's members that remain and returns it with the supervision; the census is taken before any member is signalled."
+      },
+      {
+        "anchor": "3-2-what-a-census-says",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A census entry names protocol, local address, state, pid and process name for each TCP or UDP socket over IPv4 or IPv6 a member holds; a census is one of taken, partial (naming each member it could not read), unavailable (with its reason) or unsupported (with the platform), and an empty list is recorded only for a census that was taken."
+      },
+      {
+        "anchor": "3-3-the-record-and-run-show",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The census is appended to the run record as an evidence record with subject socket-census for the attempt, before the attempt's outcome record, and run show renders it beside the attempt; a run record without one renders not-recorded."
+      },
+      {
+        "anchor": "3-4-a-refused-bind-names-the-holder",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A bind the supervisor makes to a named loopback port that fails because the address is in use is refused naming the port and each holder found, by pid and process name, or naming that the holder could not be found and why."
+      },
+      {
+        "anchor": "3-5-the-copied-code",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The census and holder code is copied from listeners 0.6.1, narrowed as section 3.5 says, and lives in crates/statecraft-adapter/src/sockets/ beside a PROVENANCE.md naming the upstream repository, tag and commit, retaining the MIT notice verbatim, and listing every change."
+      },
+      {
+        "anchor": "3-6-evidence-not-enforcement",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A census never changes an attempt's outcome, its residual, its candidate build or its acceptance: a socket found, a partial census and an unavailable one each leave every other field of the attempt as it would be without the census."
+      },
+      {
+        "anchor": "3-6-evidence-not-enforcement",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "A census is one pass over the members' descriptors, never retried; one that has not finished 500 milliseconds after it began is abandoned and recorded unavailable with the reason deadline, and the supervisor proceeds to end the group."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter/src/supervisor.rs",
+          "crates/statecraft-home/src/provider_token/gateway.rs"
+        ],
+        "kind": "verification",
+        "text": "On macOS and Linux, a session that leaves a descendant listening on a loopback TCP port records a taken census naming that port, the descendant's pid and name, and the attempt's outcome is the one it would be without the census; a census the platform cannot take records unavailable with a reason, never an empty list; a bind to a port another process holds is refused naming that process."
+      }
+    ],
+    "sectionDigests": {
+      "096-an-attempt-records-the-sockets-its-process-group-held": "e431eebd0ca6907ec97c6daed62918aec0bfc4adedecb1be7ecfdedea8d62c55",
+      "1-purpose": "c588111aea081aa6ee759148aca2257e6893b996df6d383d50d34eaa085dd734",
+      "2-territory": "530ae8e8b76b14f0b9f2dd5a137ea6892d6269cc7e0707e71bb26ce8044ed060",
+      "3-1-when-the-census-is-taken": "d4e6af92e734bc6171dd04a017822ba50ed4b5b73bb1fea2c9241fea513bc274",
+      "3-2-what-a-census-says": "73caa984688029d2f1cf4d41278073efe174edb1e7fcf76f045fcf528ebc58e5",
+      "3-3-the-record-and-run-show": "4ffc5242febf4f2af66aab86b96512352b33c39cacc77f158e225e6c2cdbc5f3",
+      "3-4-a-refused-bind-names-the-holder": "83e072d832a1f9e02b361e3b747c2ae8b99dbfbc05f463afd404941ce9569af4",
+      "3-5-the-copied-code": "1676685698c8c9bf9794e648949776b26f4d50f767a93cd236e0ae1f829d178e",
+      "3-6-evidence-not-enforcement": "9f9431c98d838f3a976ceda73674659b3e17c032b1d260445ba0a7b74813036f",
+      "3-7-observable-negative-cases": "c0ad9e670824de632b32e27e9d5e3d30ef022a801eb04600f856105fe7e56481",
+      "3-behavior": "7a515c359e5052d2d7328c609e85caf267201339b2aaefb3b2799c489abd9326",
+      "4-out-of-scope": "bf303e002b44c63bd12693733f52b409c83c0e162def58d4c3264ca502a1529d",
+      "5-resolved-decisions": "5bc5c6bfc641d6ee8e07dbff897859201a4868d7c314c0c84420fb33166f51d5",
+      "verification": "c0c1043860282dceca8d78144ece01aafc80ee0a4fcd080c9771d0245722b38b"
+    },
+    "sectionHeadings": [
+      "096: An attempt records the sockets its process group held",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 When the census is taken",
+      "3.2 What a census says",
+      "3.3 The record and run show",
+      "3.4 A refused bind names the holder",
+      "3.5 The copied code",
+      "3.6 Evidence, not enforcement",
+      "3.7 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/096-attempt-socket-census/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 003, 004, 006, 013 and 051. When an attempt ends, the supervisor ends the attempt's process group (spec 004, and the completion path of pull requests 503 and 508), but nothing records what those processes were doing on the network. This spec has the supervisor take a socket census of the group's remaining members immediately before it ends them, record it on the run record as an evidence record, and render it in `run show`; and has a bind to a named port that fails because the address is in use name the process that holds it. The census is evidence and never fails an attempt. The platform code is copied from the MIT crate `listeners` 0.6.1 into `statecraft-adapter`, narrowed to named processes and one port, with a provenance file.\n",
+    "title": "An attempt records the sockets its process group held when the supervisor ended it, and a refused bind names the port's holder"
+  },
+  "shardHash": "b13f630fb01a615b54a298e9db15ac3fb7435261e9c54a37c039fbe8018cd468",
+  "specVersion": "1.11.0"
+}
