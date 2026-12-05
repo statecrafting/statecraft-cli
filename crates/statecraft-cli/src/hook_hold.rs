@@ -335,6 +335,19 @@ fn supervised(
     Ok((reader.join().unwrap_or_default(), killed))
 }
 
+/// Mark the hook script executable. The hook is a shell script, so the
+/// measurement is a Unix one; elsewhere the file is left as written.
+#[cfg(unix)]
+fn executable(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn executable(_path: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 fn nonce() -> String {
     let mut bytes = [0u8; 8];
     let _ = getrandom::getrandom(&mut bytes);
@@ -399,10 +412,7 @@ pub fn measure(out: &Path, hold: u64, program: &Path, captured: &str) -> Answer<
     let document = settings(&quoted(&hook), hold);
     let settings_file = scratch.path().join("settings.json");
     let written = std::fs::write(&hook, hook_script(&out.join(HOOK_LOG), hold))
-        .and_then(|()| {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
-        })
+        .and_then(|()| executable(&hook))
         .and_then(|()| std::fs::write(&settings_file, document.to_string()));
     if let Err(e) = written {
         return failed(format!("the hook could not be written: {e}"));
