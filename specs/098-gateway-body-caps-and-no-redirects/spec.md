@@ -23,6 +23,8 @@ depends_on:
   - "015-managed-session-evidence"
   - "051-host-held-provider-credentials"
   - "080-work-order-and-questions"
+extends:
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -209,10 +211,11 @@ changed.
 
 ## Verification
 
-Pending implementation. Each line is one command, and each
-names a test the implementing change adds.
+Each line is one command, and each names a test the implementing
+change added.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib provider_token::gateway::tests::a_body_over_the_cap
 cargo test -p statecraft-home --locked --lib provider_token::gateway::tests::a_redirect_is_relayed
+cargo test -p statecraft-home --locked --lib question::tests::each_hook_payload_has_its_stated_bound
 ```

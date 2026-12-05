@@ -12,6 +12,16 @@
       "051-host-held-provider-credentials",
       "080-work-order-and-questions"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "098-gateway-body-caps-and-no-redirects",
     "implementation": "pending",
     "obligations": [
@@ -44,7 +54,7 @@
       }
     ],
     "sectionDigests": {
-      "098-gateway-body-caps-no-redirects-and-bounded-hook-payloads": "330dd40ebcc83bbf52b7876c6349361952a2dab639c22255dcae321c5405da7c",
+      "098-gateway-body-caps-no-redirects-and-bounded-hook-payloads": "e5c9440592dc85201211dd4df7ece5b9c1688dfa088f26cd4dc8d6d3fd92bb00",
       "1-purpose": "9140cab2464e1ba2d9d209734a39ff46d3ca44e338f2b4a28de04802a80951a5",
       "2-territory": "34cb791f03fcb18b02dc49bc958d270c787fe2a69720ff01d64057f283a1dc72",
       "3-1-the-request-body": "84195ddb18bd638f4aef8a31d5857607dfcf2430f99ae8ddfb6eb5ab7871b924",
@@ -55,7 +65,7 @@
       "3-behavior": "27c72235565a11f09a65f5602ab22749c18e630db340a65e7df8b19f241bd6a4",
       "4-out-of-scope": "84df355e426075babb6a78ab9d540f3e2e02b6d551f274588f779be7001b4927",
       "5-resolved-decisions": "30be2458aac914b72d657e0d193216c9be856e2c67e2e3caa87688c4c7b90daf",
-      "verification": "2769b6bd4ec932b0e378d3ad1d46f54a347c9d4259ac66f638e091e5645caed8"
+      "verification": "f3c1c279461f842cae50aca649868e50e70b748024da54a93b0eab140cdc99e6"
     },
     "sectionHeadings": [
       "098: Gateway body caps, no redirects, and bounded hook payloads",
@@ -76,6 +86,6 @@
     "summary": "Amends specs 015, 051 and 080. Spec 051's gateway bounds a request's head and its lines but relays a request body of any declared length, and spec 051 says nothing of a body's size or of a redirect. The hook files the supervisor reads from inside the confinement are bounded in code, but only one bound is stated in a spec, and only as \"a fixed bound\". This spec states each bound as a requirement. The gateway refuses a request body over 128 MiB with 413 and forwards none of it. It relays a provider's 3xx to the child unchanged and never follows one itself, which the code already does. The held call, the recorded input and the gate log keep the bounds the code already holds, now as requirements.\n",
     "title": "The provider gateway caps a request body and follows no redirect, and every hook payload the supervisor reads has a stated bound"
   },
-  "shardHash": "c095d17402bb729e1d54ed0b068373b49aed99b4087ebd4b29868749a0bdecc2",
+  "shardHash": "83e595b2ad2969f44acd4a7c800633f8333e82d3729528a5251b4f5b6123d045",
   "specVersion": "1.11.0"
 }

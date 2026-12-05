@@ -42,6 +42,12 @@ const MAX_HEAD: usize = 64 * 1024;
 /// The largest single head line or chunk-size line, in bytes.
 const MAX_LINE: usize = 8 * 1024;
 
+/// The largest request body forwarded, in bytes after chunk framing is
+/// removed (spec 098 R-1). It is set at or above the provider's published
+/// Messages API request limit, so it never refuses a request the provider
+/// would serve; a body of exactly this size is forwarded.
+const MAX_BODY: u64 = 128 * 1024 * 1024;
+
 /// How long the gateway waits on the child between bytes of a request.
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -577,42 +583,63 @@ fn copy_exact(from: &mut impl Read, to: &mut impl Write, n: u64) -> io::Result<(
     Ok(())
 }
 
-/// Relay a request body as its framing delimits it, and no further.
-fn relay_body(from: &mut impl BufRead, to: &mut impl Write, framing: &Framing) -> io::Result<()> {
+/// What became of a request body.
+#[derive(Debug, PartialEq, Eq)]
+enum Body {
+    /// Relayed whole, through its framing.
+    Sent,
+    /// Its next chunk would have taken it past [`MAX_BODY`]: that chunk and
+    /// the terminating chunk were not sent, so the upstream request is
+    /// incomplete (spec 098 section 3.1).
+    OverCap,
+}
+
+/// Relay a request body as its framing delimits it, and no further. A
+/// declared length is checked against [`MAX_BODY`] before this is reached;
+/// a chunked body is checked chunk by chunk, before the chunk's size line
+/// is sent.
+fn relay_body(from: &mut impl BufRead, to: &mut impl Write, framing: &Framing) -> io::Result<Body> {
     match framing {
-        Framing::None => Ok(()),
-        Framing::Length(n) => copy_exact(from, to, *n),
-        Framing::Chunked => loop {
-            let line = read_line(from, MAX_LINE)?;
-            if line.is_empty() {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            to.write_all(&line)?;
-            let size = std::str::from_utf8(&line)
-                .ok()
-                .and_then(|l| l.trim().split(';').next())
-                .and_then(|s| u64::from_str_radix(s.trim(), 16).ok())
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "chunk size"))?;
-            if size == 0 {
-                // Trailers, through the blank line.
-                loop {
-                    let trailer = read_line(from, MAX_LINE)?;
-                    if trailer.is_empty() {
-                        return Err(io::ErrorKind::UnexpectedEof.into());
-                    }
-                    to.write_all(&trailer)?;
-                    if trailer == b"\r\n" || trailer == b"\n" {
-                        return Ok(());
+        Framing::None => Ok(Body::Sent),
+        Framing::Length(n) => copy_exact(from, to, *n).map(|()| Body::Sent),
+        Framing::Chunked => {
+            let mut total: u64 = 0;
+            loop {
+                let line = read_line(from, MAX_LINE)?;
+                if line.is_empty() {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+                let size = std::str::from_utf8(&line)
+                    .ok()
+                    .and_then(|l| l.trim().split(';').next())
+                    .and_then(|s| u64::from_str_radix(s.trim(), 16).ok())
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "chunk size"))?;
+                if size > MAX_BODY - total {
+                    return Ok(Body::OverCap);
+                }
+                total += size;
+                to.write_all(&line)?;
+                if size == 0 {
+                    // Trailers, through the blank line.
+                    loop {
+                        let trailer = read_line(from, MAX_LINE)?;
+                        if trailer.is_empty() {
+                            return Err(io::ErrorKind::UnexpectedEof.into());
+                        }
+                        to.write_all(&trailer)?;
+                        if trailer == b"\r\n" || trailer == b"\n" {
+                            return Ok(Body::Sent);
+                        }
                     }
                 }
+                copy_exact(from, to, size)?;
+                let end = read_line(from, 2)?;
+                if end != b"\r\n" && end != b"\n" {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "chunk end"));
+                }
+                to.write_all(&end)?;
             }
-            copy_exact(from, to, size)?;
-            let end = read_line(from, 2)?;
-            if end != b"\r\n" && end != b"\n" {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "chunk end"));
-            }
-            to.write_all(&end)?;
-        },
+        }
     }
 }
 
@@ -655,12 +682,23 @@ fn serve(mut client: TcpStream, state: &State) -> io::Result<()> {
         // Section 5: the preflight is answered here, and nothing is forwarded.
         return respond(&mut client, "200 OK");
     }
+    if matches!(request.framing, Framing::Length(n) if n > MAX_BODY) {
+        // Spec 098 R-1: refused before a provider connection is opened, and
+        // the body is not read.
+        return respond(&mut client, "413 Content Too Large");
+    }
     let mut upstream = match state.upstream.connect() {
         Ok(upstream) => upstream,
         Err(_) => return respond(&mut client, "502 Bad Gateway"),
     };
     upstream.write_all(&request.forwarded(state.upstream.host(), &state.operator))?;
-    relay_body(&mut reader, &mut upstream, &request.framing)?;
+    if relay_body(&mut reader, &mut upstream, &request.framing)? == Body::OverCap {
+        // Closing the provider connection without the rest of the body
+        // leaves it an incomplete request; no provider byte has reached the
+        // child yet, so the child's answer is the gateway's own.
+        drop(upstream);
+        return respond(&mut client, "413 Content Too Large");
+    }
     upstream.flush()?;
     relay_response(upstream, &mut client)
 }
@@ -817,6 +855,176 @@ mod tests {
             forwarded.ends_with("\r\n\r\n3\r\nabc\r\n0\r\n\r\n"),
             "{forwarded}"
         );
+    }
+
+    /// One piece of a streamed request: literal bytes, or that many filler
+    /// bytes, written in slices so no test holds a large body twice.
+    enum Part<'a> {
+        Bytes(&'a [u8]),
+        Fill(u64),
+    }
+
+    /// Send `parts` in order and read the answer.
+    fn stream(gateway: &Gateway, parts: &[Part<'_>]) -> String {
+        let mut client = TcpStream::connect(gateway.address()).unwrap();
+        let slice = vec![b'a'; 1024 * 1024];
+        for part in parts {
+            match part {
+                Part::Bytes(bytes) => client.write_all(bytes).unwrap(),
+                Part::Fill(n) => {
+                    let mut left = *n;
+                    while left > 0 {
+                        let k = left.min(slice.len() as u64);
+                        client
+                            .write_all(&slice[..usize::try_from(k).unwrap()])
+                            .unwrap();
+                        left -= k;
+                    }
+                }
+            }
+        }
+        let mut answer = String::new();
+        client.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    /// Spec 098 R-1 and V-1: a declared body over the cap is answered 413
+    /// with no provider connection, a declared body at the cap is forwarded
+    /// whole, and a chunked body that would pass the cap is answered 413
+    /// while the provider receives neither the over-cap chunk nor a
+    /// terminating chunk.
+    #[test]
+    fn a_body_over_the_cap_is_refused_413_and_the_provider_never_receives_it_whole() {
+        assert_eq!(MAX_BODY, 128 * 1024 * 1024);
+        let (upstream, received) = recording(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        let (_dir, gateway) = open(upstream);
+        let t = gateway.attempt_token().to_string();
+
+        // Declared over the cap: refused before any connection, unread.
+        let over = exchange(
+            &gateway,
+            &format!(
+                "POST /v1/messages HTTP/1.1\r\nAuthorization: Bearer {t}\r\nContent-Length: {}\r\n\r\n",
+                MAX_BODY + 1
+            ),
+        );
+        assert!(over.starts_with("HTTP/1.1 413 "), "{over}");
+        assert!(over.contains("Content-Length: 0\r\n"), "{over}");
+        assert!(over.contains("Connection: close\r\n"), "{over}");
+        assert!(
+            received.recv_timeout(Duration::from_millis(200)).is_err(),
+            "a declared body over the cap reached the provider"
+        );
+        // Without the attempt's token it is a 401, as before.
+        let anonymous = exchange(
+            &gateway,
+            &format!(
+                "POST /v1/messages HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
+                MAX_BODY + 1
+            ),
+        );
+        assert!(anonymous.starts_with("HTTP/1.1 401 "), "{anonymous}");
+
+        // Declared at the cap: forwarded whole.
+        let head = format!(
+            "POST /v1/messages HTTP/1.1\r\nAuthorization: Bearer {t}\r\nContent-Length: {MAX_BODY}\r\n\r\n"
+        );
+        let at = stream(
+            &gateway,
+            &[Part::Bytes(head.as_bytes()), Part::Fill(MAX_BODY)],
+        );
+        assert!(at.starts_with("HTTP/1.1 200 "), "{at}");
+        let forwarded = received.recv().unwrap();
+        let body = forwarded
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .map(|i| forwarded.len() - i - 4)
+            .unwrap();
+        assert_eq!(body as u64, MAX_BODY);
+
+        // Chunked: two chunks reaching the cap exactly, then one more byte.
+        // The child sends nothing after that chunk's size line, so the
+        // gateway's close leaves no unread request bytes behind.
+        let half = MAX_BODY / 2;
+        let chunked = format!(
+            "POST /v1/messages HTTP/1.1\r\nAuthorization: Bearer {t}\r\nTransfer-Encoding: chunked\r\n\r\n"
+        );
+        let size = format!("{half:x}\r\n");
+        let over = stream(
+            &gateway,
+            &[
+                Part::Bytes(chunked.as_bytes()),
+                Part::Bytes(size.as_bytes()),
+                Part::Fill(half),
+                Part::Bytes(format!("\r\n{size}").as_bytes()),
+                Part::Fill(half),
+                Part::Bytes(b"\r\n1\r\n"),
+            ],
+        );
+        assert!(over.starts_with("HTTP/1.1 413 "), "{over}");
+        assert!(over.contains("Connection: close\r\n"), "{over}");
+        let forwarded = received.recv().unwrap();
+        assert!(
+            forwarded.ends_with(b"aaaa\r\n"),
+            "the over-cap chunk or a terminator was sent"
+        );
+        assert!(!forwarded.ends_with(b"0\r\n\r\n"));
+        assert!(!forwarded.ends_with(b"1\r\n"));
+
+        // The same body terminated at the cap: forwarded whole, terminator
+        // included.
+        let at = stream(
+            &gateway,
+            &[
+                Part::Bytes(chunked.as_bytes()),
+                Part::Bytes(size.as_bytes()),
+                Part::Fill(half),
+                Part::Bytes(format!("\r\n{size}").as_bytes()),
+                Part::Fill(half),
+                Part::Bytes(b"\r\n0\r\n\r\n"),
+            ],
+        );
+        assert!(at.starts_with("HTTP/1.1 200 "), "{at}");
+        let forwarded = received.recv().unwrap();
+        assert!(forwarded.ends_with(b"aaaa\r\n0\r\n\r\n"));
+        let filler = forwarded.iter().filter(|&&b| b == b'a').count() as u64;
+        // Every filler byte arrived; the head carries a handful of its own.
+        assert!((MAX_BODY..MAX_BODY + 64).contains(&filler), "{filler}");
+    }
+
+    /// Spec 098 I-1 and V-1: a 3xx is relayed to the child as the provider
+    /// sent it, `Location` included, and the gateway makes no second
+    /// provider request to follow it.
+    #[test]
+    fn a_redirect_is_relayed_with_its_location_and_never_followed() {
+        for answer in [
+            &b"HTTP/1.1 301 Moved Permanently\r\nLocation: https://elsewhere.invalid/v1/messages\r\nContent-Length: 0\r\n\r\n"[..],
+            &b"HTTP/1.1 307 Temporary Redirect\r\nLocation: /v1/elsewhere\r\nContent-Length: 0\r\n\r\n"[..],
+        ] {
+            let (upstream, received) = recording(answer);
+            let (_dir, gateway) = open(upstream);
+            let relayed = exchange(
+                &gateway,
+                &format!(
+                    "POST /v1/messages HTTP/1.1\r\nAuthorization: Bearer {}\r\nContent-Length: 4\r\n\r\nbody",
+                    gateway.attempt_token()
+                ),
+            );
+            let status = String::from_utf8_lossy(&answer[..12]).into_owned();
+            assert!(relayed.starts_with(&status), "{relayed}");
+            let location = String::from_utf8_lossy(answer)
+                .lines()
+                .find(|l| l.starts_with("Location: "))
+                .unwrap()
+                .to_string();
+            assert!(relayed.contains(&format!("{location}\r\n")), "{relayed}");
+            let first = String::from_utf8(received.recv().unwrap()).unwrap();
+            assert!(first.starts_with("POST /v1/messages HTTP/1.1\r\n"), "{first}");
+            assert!(
+                received.recv_timeout(Duration::from_millis(300)).is_err(),
+                "the gateway followed a redirect"
+            );
+        }
     }
 
     #[test]
