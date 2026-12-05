@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 34;
+pub const REVISION: u32 = 35;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -200,6 +200,23 @@ pub const DECLARED_EXCLUDE_SINCE: u32 = 34;
 /// spec-spine's own default derived directory: what a target declares when
 /// its `spec-spine.toml` names none (spec 088 section 3.4).
 const SPINE_DEFAULT_DERIVED: &str = ".derived";
+/// The revision whose pinned tools are the build for the runner's machine,
+/// Linux x86_64 or aarch64 (spec 110).
+pub const RUNNER_ARCH_SINCE: u32 = 35;
+/// The one selection of the runner's machine (spec 110 section 3.1): read
+/// once in each step that downloads a pinned tool, after [`PINNED_FETCH`]
+/// and before the first download, it sets `arch` or fails the step naming the
+/// machine. Rendered at the indentation of a step's `run:` block, without a
+/// trailing newline.
+pub const RUNNER_ARCH: &str = r#"          # Revision 35 (spec 110): the build for this runner's machine; any other
+          # machine fails here, before anything is downloaded.
+          case "$(uname -s) $(uname -m)" in
+            "Linux x86_64") arch=x86_64 ;;
+            "Linux aarch64") arch=aarch64 ;;
+            *)
+              echo "the pinned tools of profile github-actions-rust have Linux x86_64 and aarch64 builds only; this runner is $(uname -s) $(uname -m)" >&2
+              exit 2 ;;
+          esac"#;
 /// The runner an absent `ci.runner` renders (spec 086 section 3.1).
 pub const DEFAULT_RUNNER: &str = "ubuntu-latest";
 /// The most labels a `ci.runner` list carries, and the most characters one
@@ -574,6 +591,7 @@ pub fn remote_obligations() -> Vec<String> {
         "revision 32: the policy-isolation guard ignores, as territory, a path inside a unit of a ratified move: a spec.md that at the merge base, and never at the head, has status approved, has an implementation other than complete and names, quoted, in its front matter a policy path the change changes; the units are the directory and file paths of that front matter's extends and establishes entries, compared as a literal prefix or a literal equality, and a unit path that is empty, absolute, has a .. segment or is . admits nothing; a policy path is never territory and a path outside the units stays other; the report names each ratified move and the paths it admitted; with no ratified move the guard's answer for every change is revision 31's, and this changes no required remote check or branch-protection authority (spec 079)".to_string(),
         format!("revision 33: the setup parameter ci.runner, one runner name or a list of one to {MAX_RUNNER_LABELS} runner labels, each 1 to {MAX_RUNNER_ENTRY} characters of ASCII letters, digits, '.', '_' and '-', is rendered into every runs-on of the two managed workflows, the same value in every job, a list in flow form; absent, it is {DEFAULT_RUNNER} and both workflows are revision 32's; a recorded value is kept on upgrade, any other runner adds an obligation that names it, and a managed workflow that differs from what its recorded revision rendered only in runs-on values and comment lines, with one value in every job of both workflows, is upgraded with that value recorded as ci.runner instead of being reported as customized; a project-owned workflow names its own runner, and this changes no required remote check or branch-protection authority (spec 086)"),
         "revision 34: the AI review lists in SUBJECT, after the changed paths, the changed paths under each review.exclude prefix, which it is not shown: the prefix, the exact count and the names, sorted, up to 50 in all, with a line saying how many more there are, read from git's name list for the same range and counted in the fixed input; the prompt states that each is part of the change, present at the head and verified by other required checks, and is never reported as missing, uncommitted, stale or unreviewed; a finding still cites only a path the diff shows, and with no excluded path changed the input is revision 33's; an absent review.exclude is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived, spec-spine's default, with no file, no [layout] table or no such line, so a target that declares .statecraft/derived renders revision 33's workflow; a recorded review.exclude is kept on upgrade, and this changes no required remote check or branch-protection authority (spec 088)".to_string(),
+        "revision 35: each step of the managed workflow that downloads a pinned tool reads the runner's machine once with uname, before any download, and installs the build for Linux x86_64 or Linux aarch64, each with its own URL and pinned SHA-256 verified by revision 30's function; the x86_64 builds are revision 34's, and on aarch64 cargo-vet 0.10.3, which publishes no such build, is built with cargo install --locked from its crates.io source package, pinned by SHA-256, only when supply-chain/config.toml is present; any other machine fails the step with exit 2, naming it, before anything is downloaded; the tool versions are unchanged, and this changes no required remote check or branch-protection authority (spec 110)".to_string(),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -679,7 +697,7 @@ impl Runner {
     /// The remote obligation a runner other than the default adds (section
     /// 3.3): what the managed jobs assume of it, which nothing here checks.
     pub fn obligation(&self) -> Option<String> {
-        (!self.is_default()).then(|| format!("the managed jobs run on `runs-on: {}` (ci.runner) and assume of that runner what a hosted {DEFAULT_RUNNER} image provides and nothing here checks: Linux on x86-64, because the pinned tool archives of revision 22 are x86-64 Linux builds verified by digest; bash, git, curl, tar, jq, sha256sum and gh on the path, and a Rust toolchain installable by rustup; a clean checkout directory for each job; and, for a self-hosted runner, that the repository does not run pull requests from forks on it, because a job on a self-hosted runner executes the pull request's code on a machine the owner keeps (spec 086)", self.rendered()))
+        (!self.is_default()).then(|| format!("the managed jobs run on `runs-on: {}` (ci.runner) and assume of that runner what a hosted {DEFAULT_RUNNER} image provides and nothing here checks: Linux on x86-64 or aarch64, because the pinned tools of revision 35 are Linux builds for those two machines, each verified by digest; bash, git, curl, tar, jq, sha256sum and gh on the path, and a Rust toolchain installable by rustup; a clean checkout directory for each job; and, for a self-hosted runner, that the repository does not run pull requests from forks on it, because a job on a self-hosted runner executes the pull request's code on a machine the owner keeps (spec 086)", self.rendered()))
     }
 }
 
@@ -2178,6 +2196,8 @@ fn template_values(
     // Revision 30 (spec 076): the one download function, in each step that
     // downloads a pinned archive.
     values.insert("ci.fetch", PINNED_FETCH.to_string());
+    // Revision 35 (spec 110): the machine each downloading step installs for.
+    values.insert("ci.arch", RUNNER_ARCH.to_string());
     // Revision 33 (spec 086): the one value every runs-on carries.
     values.insert("ci.runner", params.runner.rendered());
     let (extra_jobs, extra_needs) = extra_job_text(&params.extra_required_jobs, post_merge);
@@ -2218,6 +2238,25 @@ fn rendered(
         text.replace_range(start..end, &format!("  code:\n    name: code\n    needs: [preflight]\n{}{}    uses: ./{workflow} # zizmor: ignore[self-repository]\n{}    permissions:\n      contents: read\n\n", if post_merge { AFTER_PREFLIGHT_IF } else { "" }, job_concurrency("code"), if post_merge { post_merge_with() } else { String::new() }));
     }
     Ok(text)
+}
+
+/// The CI workflow template of revisions 33 and 34, which revision 35 changed
+/// (spec 110), retained so that a recovery (spec 086 section 3.4) can still
+/// reproduce what a project recorded at revision 32, 33 or 34 was rendered.
+pub const CI_WORKFLOW_BEFORE_ARCH: &str =
+    include_str!("../profiles/retained/github-actions-rust-r34-statecraft-ci.yml");
+
+/// `t` as `revision` held it: the retained CI workflow before revision 35,
+/// and `t` itself otherwise.
+fn held_template(t: &Template, revision: u32) -> std::borrow::Cow<'_, Template> {
+    if revision < RUNNER_ARCH_SINCE && t.path == ".github/workflows/statecraft-ci.yml" {
+        std::borrow::Cow::Owned(Template {
+            body: CI_WORKFLOW_BEFORE_ARCH.to_string(),
+            ..t.clone()
+        })
+    } else {
+        std::borrow::Cow::Borrowed(t)
+    }
 }
 
 /// A hand-edited runner, recovered (spec 086 section 3.4). `Some` when every
@@ -2293,9 +2332,10 @@ fn recovered_runner(
             continue;
         }
         // Comment lines moved as well: compare with the recorded rendering,
-        // which needs its bytes.
+        // which needs its bytes, from the template the recorded revision held.
+        let held = held_template(t, selection.revision);
         let reproduced = recorded.as_ref().zip(values.as_ref()).and_then(|(p, v)| {
-            rendered(t, v, p, post_merge_at(selection.revision, p))
+            rendered(&held, v, p, post_merge_at(selection.revision, p))
                 .ok()
                 .filter(|text| digest_bytes(text.as_bytes()) == was)
         })?;

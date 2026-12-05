@@ -285,13 +285,32 @@ const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
 const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
 
-/// Revision 33 of the registered profile: revision 34 (spec 088) changed one
-/// template, `ai-review.sh`, so revision 33 is the registered profile with it
-/// captured byte for byte from main at e3113932. A profile before revision 34
-/// also keeps the default `review.exclude` every earlier revision rendered.
-fn revision_thirty_three() -> Profile {
+/// Revision 34 of the registered profile: revision 35 (spec 110) changed one
+/// template, the CI workflow, so revision 34 is the registered profile with
+/// it as the product retains it, captured byte for byte from main at
+/// a3958255.
+fn revision_thirty_four() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 34, "the registered profile is revision 34");
+    assert_eq!(p.revision, 35, "the registered profile is revision 35");
+    p.revision = 34;
+    let old = setup::CI_WORKFLOW_BEFORE_ARCH;
+    let now = body(&mut p, CI_WORKFLOW);
+    assert_ne!(now, old, "{CI_WORKFLOW}: revision 35 changed it");
+    *now = old.into();
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 110"), "{}", t.path);
+        assert!(!t.body.contains("{{sc:ci.arch}}"), "{}", t.path);
+    }
+    p
+}
+
+/// Revision 33 of the registered profile: revision 34 (spec 088) changed one
+/// template, `ai-review.sh`, so revision 33 is revision 34 with it captured
+/// byte for byte from main at e3113932. A profile before revision 34 also
+/// keeps the default `review.exclude` every earlier revision rendered.
+fn revision_thirty_three() -> Profile {
+    let mut p = revision_thirty_four();
+    assert_eq!(p.revision, 34);
     p.revision = 33;
     let old = include_str!("support/profile-r33/ai-review.sh");
     let now = body(&mut p, AI_REVIEW_SCRIPT);
@@ -2015,8 +2034,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 34 change no installer byte.
-    assert_eq!(next.revision, 34);
+    // Revisions 16 through 35 change no installer byte.
+    assert_eq!(next.revision, 35);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3298,9 +3317,8 @@ fn a_revision_thirty_three_project_upgrades_to_revision_thirty_four() {
         let root = dir.path();
         std::fs::write(root.join("spec-spine.toml"), &toml).unwrap();
         let old = revision_thirty_three();
-        let next = Profile::registered();
+        let next = revision_thirty_four();
         assert_eq!(next.revision, setup::DECLARED_EXCLUDE_SINCE);
-        assert_eq!(next.revision, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         let mut block = BTreeMap::new();
@@ -3426,6 +3444,112 @@ fn a_revision_thirty_three_project_upgrades_to_revision_thirty_four() {
     );
 }
 
+/// Spec 110 section 3.4, R-4, I-1 and V-1: a revision-34 project upgrades to
+/// revision 35 in one ordinary plan. The CI workflow is the one file that
+/// changes beyond the revision and identity it names; every pinned download
+/// of revision 34 is still made, from the same URL against the same digest,
+/// as the x86_64 build; a recorded runner is kept, and its obligation names
+/// aarch64. A second identical plan writes nothing.
+#[test]
+fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
+    for runner in [None, Some(serde_json::json!(["self-hosted", "Linux"]))] {
+        let what = format!("{runner:?}");
+        let dir = project();
+        let root = dir.path();
+        let old = revision_thirty_four();
+        let next = Profile::registered();
+        assert_eq!(next.revision, setup::RUNNER_ARCH_SINCE);
+        assert_eq!(next.revision, setup::REVISION);
+        assert_ne!(old.identity(), next.identity());
+        let mut manifest = fresh_manifest();
+        let mut block = BTreeMap::new();
+        if let Some(value) = &runner {
+            block.insert("ci.runner".to_string(), value.clone());
+        }
+        assert!(plan_and_apply_with(root, &old, &mut manifest, &block).whole());
+        let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+        let was_workflow = read(CI_WORKFLOW);
+        assert!(!was_workflow.contains("uname"), "{what}");
+        let before: BTreeMap<String, String> = old
+            .templates
+            .iter()
+            .filter(|t| t.path != CI_WORKFLOW && root.join(&t.path).is_file())
+            .map(|t| (t.path.clone(), read(&t.path)))
+            .collect();
+
+        let block = recorded_block(&manifest);
+        assert_eq!(block.get("ci.runner"), runner.as_ref(), "{what}");
+        let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+        assert!(upgraded.whole(), "{what}: {:?}", upgraded.shortfall());
+        assert_eq!(upgraded.recovered_runner, None, "{what}");
+        let file = |rel: &str| upgraded.files.iter().find(|f| f.path == rel).unwrap();
+        assert_eq!(file(CI_WORKFLOW).action, Action::Replace, "{what}");
+        for (path, was) in &before {
+            assert_eq!(
+                read(path)
+                    .replace("revision 35", "revision 34")
+                    .replace(&next.identity(), &old.identity()),
+                *was,
+                "{what} {path}"
+            );
+        }
+        let now_workflow = read(CI_WORKFLOW);
+        assert_eq!(
+            now_workflow.matches(setup::RUNNER_ARCH).count(),
+            4,
+            "{what}"
+        );
+        assert_eq!(
+            now_workflow.matches(setup::PINNED_FETCH).count(),
+            4,
+            "{what}"
+        );
+        // Every pinned download of revision 34 is still made, from the same
+        // URL against the same digest, and is the x86_64 build.
+        let pinned = |text: &str| -> Vec<(String, String)> {
+            let mut found = Vec::new();
+            for line in text.lines() {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                if words.first() == Some(&"fetch") && words.len() == 4 {
+                    found.push((words[2].to_string(), words[3].to_string()));
+                }
+            }
+            found
+        };
+        let (was_pins, now_pins) = (pinned(&was_workflow), pinned(&now_workflow));
+        assert_eq!(was_pins.len(), 6, "{was_pins:?}");
+        assert_eq!(now_pins.len(), 12, "{now_pins:?}");
+        let x86: Vec<(String, String)> = now_pins
+            .iter()
+            .filter(|(url, _)| !url.contains("aarch64") && !url.contains("arm64"))
+            .filter(|(url, _)| !url.starts_with("https://static.crates.io/"))
+            .cloned()
+            .collect();
+        assert_eq!(x86, was_pins, "{what}");
+        let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+        assert_eq!(policy["revision"], 35, "{what}");
+        assert_eq!(
+            recorded_block(&manifest).get("ci.runner"),
+            runner.as_ref(),
+            "{what}"
+        );
+        let said = runner_obligations(&upgraded);
+        assert_eq!(said.len(), usize::from(runner.is_some()), "{what}");
+        if let Some(said) = said.first() {
+            assert!(said.contains("`runs-on: [self-hosted, Linux]`"), "{said}");
+            assert!(said.contains("Linux on x86-64 or aarch64"), "{said}");
+        }
+
+        let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+        assert!(again.files.iter().all(|f| !f.action.writes()), "{what}");
+    }
+    assert!(
+        setup::remote_obligations().join("\n").contains(
+            "revision 35: each step of the managed workflow that downloads a pinned tool"
+        )
+    );
+}
+
 /// A project at `old`, applied, whose two managed workflows are then edited
 /// by `edit`.
 fn hand_edited(
@@ -3480,6 +3604,29 @@ fn plan_only(
 /// plan. Nothing is reported as customized, the value is recorded as
 /// `ci.runner` and rendered into the intended revision, the plan says in one
 /// line what was recovered, and the next plan has nothing to recover.
+/// The hand edit of runs-on values and comment lines that spec 086 section
+/// 3.4 recovers: the list spaced by hand, and in the CI workflow a comment
+/// line removed, one changed and one added.
+fn runs_on_and_comments(path: &str, text: String) -> String {
+    let text = text
+        .replacen(HOSTED, "    runs-on: [ self-hosted,Linux ]\n", 1)
+        .replace(
+            HOSTED,
+            "    # was ubuntu-latest\n    runs-on: [self-hosted, Linux]\n",
+        );
+    if path == CI_WORKFLOW {
+        let cut = "# Revision 3: a required merge queue judges each queued entry here. The\n";
+        assert!(text.contains(&format!("  {cut}")));
+        format!(
+            "# moved to our own runner\n{}",
+            text.replace(&format!("  {cut}"), "")
+                .replace("# Revision 18 (specs", "# revision 18 (specs")
+        )
+    } else {
+        text
+    }
+}
+
 #[test]
 fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
     let next = Profile::registered();
@@ -3501,27 +3648,16 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
         (
             "runs-on and comment lines, the list spaced by hand",
             revision_thirty_two(),
-            Box::new(|path, text| {
-                let text = text
-                    .replacen(HOSTED, "    runs-on: [ self-hosted,Linux ]\n", 1)
-                    .replace(
-                        HOSTED,
-                        "    # was ubuntu-latest\n    runs-on: [self-hosted, Linux]\n",
-                    );
-                if path == CI_WORKFLOW {
-                    // A comment line removed, one changed and one added.
-                    let cut =
-                        "# Revision 3: a required merge queue judges each queued entry here. The\n";
-                    assert!(text.contains(&format!("  {cut}")));
-                    format!(
-                        "# moved to our own runner\n{}",
-                        text.replace(&format!("  {cut}"), "")
-                            .replace("# Revision 18 (specs", "# revision 18 (specs")
-                    )
-                } else {
-                    text
-                }
-            }),
+            Box::new(runs_on_and_comments),
+            serde_json::json!(["self-hosted", "Linux"]),
+            "[self-hosted, Linux]",
+        ),
+        (
+            // Spec 110: revision 35 changed the CI workflow, and the
+            // template revision 34 rendered it from is retained.
+            "runs-on and comment lines, from revision 34",
+            revision_thirty_four(),
+            Box::new(runs_on_and_comments),
             serde_json::json!(["self-hosted", "Linux"]),
             "[self-hosted, Linux]",
         ),
@@ -3574,7 +3710,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 34"), "{what} {path}");
+            assert!(now.contains("revision 35"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root

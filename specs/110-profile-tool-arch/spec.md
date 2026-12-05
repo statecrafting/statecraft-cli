@@ -2,7 +2,7 @@
 id: "110-profile-tool-arch"
 title: "Setup profile revision 35: every pinned tool is the build for the runner's architecture"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 002, 044 and 086. The managed workflow downloads six pinned
@@ -186,6 +186,31 @@ SHA-256 of the asset downloaded on 2026-12-05, and each equals the digest
 GitHub records for that release asset. cargo-deny's also equals its
 published `.sha256` file, and gitleaks' its published checksums file; the
 cargo-vet crate's equals the checksum crates.io records.
+
+**2026-12-05: implementation.** The selection is one constant,
+`RUNNER_ARCH` in `setup.rs`, rendered by the template parameter `ci.arch`
+after `{{sc:ci.fetch}}` in each of the four steps; each step then holds one
+`case "$arch"` with an `x86_64)` and an `aarch64)` branch, one `fetch` line
+per file. The failure exits 2, the family's refusal code, because the
+runner is a precondition the operator supplies. The cargo-vet package is
+unpacked with `tar` and built with `cargo install --locked --path
+<package> --root <tool dir>/cargo-vet-build`, and the binary is copied into
+the tool directory the step already puts on the path; this recipe was run
+on 2026-12-05 against the pinned package and installed `cargo-vet 0.10.3`.
+Spec 044 section 3.1 asks a `cargo install` of a tool for `--locked` and an
+exact `--version`; cargo refuses `--version` beside `--path`, so here the
+exact version is the package the digest pins, which is stricter than a
+version a registry resolves.
+
+Spec 086 section 3.4 recovers a hand-edited runner by rendering the recorded
+revision from the templates the product holds, and revisions 32 to 34
+rendered the CI workflow from the template revision 35 replaces. That
+template is retained, byte for byte, as
+`crates/statecraft-home/profiles/retained/github-actions-rust-r34-statecraft-ci.yml`
+(`CI_WORKFLOW_BEFORE_ARCH`), and the recovery renders a recorded revision
+before 35 from it, so a project at revision 32, 33 or 34 whose workflows
+were edited in `runs-on` and comment lines is still recovered. The tests
+read revision 34's workflow from the same file.
 
 ## Verification
 
