@@ -160,6 +160,31 @@ pub fn changed_paths(workspace: &Path, base: &str, candidate: &str) -> Vec<Strin
     .unwrap_or_default()
 }
 
+/// Spec 105 section 3.1 rule 1: every path the base carries that the
+/// candidate modified or removed, with rename detection off, so a moved file
+/// is its removal plus an addition and an added file is not listed.
+fn modified_or_removed(target: &Path, base: &str, candidate: &str) -> Vec<String> {
+    git(
+        target,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-only",
+            "--diff-filter=a",
+            &format!("{base}..{candidate}"),
+        ],
+    )
+    .map(|t| {
+        t.lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
 /// Whether a suite command runs spec-spine with `--json`, judged by its words
 /// rather than substrings: a word whose last path segment is `spec-spine`, and
 /// a `--json` word. A path such as `out/spec-spine-report.json` is neither.
@@ -660,14 +685,26 @@ pub fn judge_with_diagnostic(
 
     let paths = changed_paths(target, base_commit, &candidate.sha);
     let read = read_delta_report(target, base_commit, &candidate.sha);
+    // Spec 105: another spec's text is an authority-set path, listed in the
+    // record and held whatever the evaluation below concluded.
+    let other_specs = authority::other_spec_texts(
+        &modified_or_removed(target, base_commit, &candidate.sha),
+        &context.spec_id,
+    );
     formed.authority_paths = authority_paths(&paths, &declared, read.as_ref());
+    formed.authority_paths.extend(other_specs.iter().cloned());
+    formed.authority_paths.sort();
+    formed.authority_paths.dedup();
     let report: Box<dyn DeltaReport> = match read {
         Some(report) => Box::new(report),
         None => Box::new(NoDeltaReport {
             spec_spine_version: context.spec_spine_version.clone(),
         }),
     };
-    let verdict = authority::evaluate(&paths, &declared, report.as_ref());
+    let verdict = authority::holding_other_spec_texts(
+        authority::evaluate(&paths, &declared, report.as_ref()),
+        &other_specs,
+    );
 
     let authority_change = if verdict.may_accept_on_own_suite {
         None
