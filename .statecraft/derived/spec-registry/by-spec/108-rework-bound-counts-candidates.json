@@ -1,0 +1,115 @@
+{
+  "record": {
+    "amends": [
+      "082-judges-and-decision",
+      "087-rework-after-failed-delivery"
+    ],
+    "created": "2026-12-05",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate",
+      "087-rework-after-failed-delivery",
+      "106-loop-stop-and-operator"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "108-rework-bound-counts-candidates",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-which-attempts-count",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "An attempt counts against rework.max_attempts exactly when its outcome is completed and records a candidate whose state is committed, or completed with no candidate member at all; an attempt that is live, failed, refused, interrupted or cancelled, or completed with a candidate in any other state, does not count."
+      },
+      {
+        "anchor": "3-2-every-reader-of-the-count",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "run --rework refuses rework-bound when the counted attempts of the run are at least rework.max_attempts, and review show answers operator, rework-bound, on that same count, both for a hold before delivery and for a hold on a failed delivery."
+      },
+      {
+        "anchor": "3-2-every-reader-of-the-count",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "review show --json reports the counted number as attempts.count beside attempts.bound, and the latest attempt's ordinal as attempt; its text names both, as attempt N, C of at most M counted."
+      },
+      {
+        "anchor": "3-1-which-attempts-count",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No flag, no policy value and no count of dead attempts raises the bound past 3: a run puts at most rework.max_attempts committed candidates up for review."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/attempt.rs",
+          "crates/statecraft-cli/src/decision.rs",
+          "crates/statecraft-cli/src/application.rs"
+        ],
+        "kind": "verification",
+        "text": "An attempt counts only for a completed outcome with a committed candidate or no candidate member; a run of three dead attempts and then a held candidate reads attempt 4, 1 of at most 3 counted, answers rework and admits a rework; a run of three held candidates still refuses rework-bound."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "61dfa390312a1f03a228a61e34fcbc8a802934514edd888b94eb619e21e54d9f",
+      "108-the-rework-bound-counts-the-attempts-that-produced-a-candidate-not-every-attempt": "5b8e1b48c1028e6223da1f968b03c6a1b7cee43ce528e7186e5deaec28c77fe4",
+      "2-territory": "a5bdd1dc734dadcd04cff4eba7be7d7ca2af78c5b858152cd24fa21afedff241",
+      "3-1-which-attempts-count": "9a9282578708ed8b3904ca158e65206057d9e331d92c6e63b6648c1474255ca6",
+      "3-2-every-reader-of-the-count": "0b873644c0b55c47878ab71b18d661baff04171dc341b118d0008aa517e19f37",
+      "3-3-dead-attempts-are-not-unbounded-work": "8910d3b67d5d639088aecd1463380df2e61463af6fa67628dc109913c2bd32a2",
+      "3-4-the-amended-specs": "b9722472c3b237815e1e2a96c3aae0d71f0f53a9093bd770327150f15dc9821b",
+      "3-behavior": "9aaff36475a136a721687b06616e70c03b1ba26dc0bb3dddb06ef8ca130757df",
+      "4-out-of-scope": "a57e97431f6c2c17618161a2ec0e2d7d55be744c88290d96e5f2c4c6e1942d53",
+      "5-resolved-decisions": "721db91a0af05a0fa126d58dd4f816e4dac5b09a5e4794b5fbd64e23da4fa153",
+      "verification": "2dca4c2ff68034f28a2e46a05898a8535a5fe13f3f8002b98c08065e044a71f3"
+    },
+    "sectionHeadings": [
+      "108: The rework bound counts the attempts that produced a candidate, not every attempt",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Which attempts count",
+      "3.2 Every reader of the count",
+      "3.3 Dead attempts are not unbounded work",
+      "3.4 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/108-rework-bound-counts-candidates/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 082 and 087. The first unattended run spent its whole rework bound on three attempts that produced nothing to review: one refused, one interrupted and one completed with no candidate. review show then printed attempt 4 of at most 3, and the first real candidate could not be reworked. An attempt now counts against rework.max_attempts only when its outcome records a committed candidate, so the bound limits the candidates a run may put up for review, the first and its reworks, and a dead attempt spends none of it.\n",
+    "title": "The rework bound counts the attempts that produced a candidate, not every attempt"
+  },
+  "shardHash": "bb84942bb6513782f3ff54db61aed2e494bfd293ed15d8588e8bc01353fc6e48",
+  "specVersion": "1.11.0"
+}
