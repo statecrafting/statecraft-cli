@@ -74,7 +74,6 @@ fn stop_operator_required_carries_next_reason_and_the_second_ready_spec_is_not_s
         "hold-not-reworkable",
         "rework-bound",
         "attempt-not-completed",
-        "attempt-unresolved",
         "authority-change",
         "not-accepted",
     ] {
@@ -91,6 +90,27 @@ fn stop_operator_required_carries_next_reason_and_the_second_ready_spec_is_not_s
         assert!(world.steps().is_empty());
         assert!(!world.runs.contains_key("011-b"));
         assert_eq!(world.closings[0].ended.word, "operator-required");
+    }
+}
+
+/// Spec 109 sections 3.2 and 3.3: the detail the record gives beside
+/// `nextReason` is the operator stop's detail and the iteration's ending's;
+/// with none, the stop has none.
+#[test]
+fn stop_detail_is_the_accounts_and_absent_when_the_record_gives_none() {
+    for detail in [Some("question-expired: question-000001"), None] {
+        let mut world = Fake::with_ready(&["010-a"]).existing("010-a", "run-1", Next::Operator);
+        world.next_reason = Some("attempt-not-completed".into());
+        world.next_detail = detail.map(str::to_string);
+        let outcome = drive(&mut world, &options(5));
+        assert_eq!(outcome.stop.word, Word::OperatorRequired);
+        assert_eq!(
+            outcome.stop.reason.as_deref(),
+            Some("attempt-not-completed")
+        );
+        assert_eq!(outcome.stop.detail.as_deref(), detail);
+        assert_eq!(world.closings[0].ended.detail.as_deref(), detail);
+        assert!(world.steps().is_empty());
     }
 }
 

@@ -26,7 +26,7 @@ use statecraft_run::halt::{self, Scope};
 use statecraft_run::record::{Chain, RecordError};
 use statecraft_run::report::ReportSource;
 use statecraft_run::review::{self, Effect};
-use statecraft_run::{base, lock, loop_record, session, work_order};
+use statecraft_run::{base, lock, loop_record, question, session, work_order};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -202,6 +202,49 @@ fn performed(answer: Result<Response, Usage>) -> Performed {
             detail: Some(detail),
             ..Performed::default()
         },
+    }
+}
+
+/// What the record says beside `nextReason` (spec 109 sections 3.2 and
+/// 3.3), read from records specs 080 and 082 already write, or `None`.
+///
+/// For `attempt-not-completed`, the question that stopped the latest
+/// attempt: one recorded `expired` because its expiry passed, on an attempt
+/// that ended `interrupted`. For `not-accepted`, the word and reason word of
+/// the acceptance in force, as `review show` reports it.
+fn operator_detail(
+    chain: &Chain,
+    run: &str,
+    reason: Option<&str>,
+    shown: &Value,
+) -> Option<String> {
+    match reason? {
+        "attempt-not-completed" => {
+            let attempt = session::runs(chain)
+                .into_iter()
+                .find(|r| r.id == run)?
+                .attempts
+                .pop()?;
+            if attempt.outcome != Some(statecraft_run::attempt::Outcome::Interrupted) {
+                return None;
+            }
+            let folded = question::fold(chain);
+            let expired = folded.for_attempt(run, attempt.number).find(|q| {
+                q.expired
+                    .as_ref()
+                    .is_some_and(|e| e.why == question::EXPIRY_PASSED)
+            })?;
+            Some(format!("{}: {}", question::EXPIRED_GUARD, expired.id))
+        }
+        "not-accepted" => {
+            let acceptance = &shown["acceptance"];
+            let word = acceptance["word"].as_str()?;
+            Some(match acceptance["reason"].as_str() {
+                Some(why) => format!("{word}: {why}"),
+                None => word.to_string(),
+            })
+        }
+        _ => None,
     }
 }
 
@@ -454,10 +497,13 @@ impl World for CliWorld<'_, '_> {
         let word = value["next"].as_str().unwrap_or_default();
         let next = Next::parse(word)
             .ok_or_else(|| format!("`{word}` is not a `next` word this build reads"))?;
+        let chain = self.chain()?;
+        let next_reason = value["nextReason"].as_str().map(str::to_string);
         Ok(Account {
             next,
-            next_reason: value["nextReason"].as_str().map(str::to_string),
-            version: loop_record::run_version(&self.chain()?, run),
+            detail: operator_detail(&chain, run, next_reason.as_deref(), &value),
+            next_reason,
+            version: loop_record::run_version(&chain, run),
         })
     }
 

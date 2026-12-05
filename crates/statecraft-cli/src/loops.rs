@@ -208,6 +208,11 @@ fn summary(view: &LoopShowView) -> String {
                     if let Some(reason) = &e.reason {
                         word.push_str(&format!(", {reason}"));
                     }
+                    // Spec 109 section 3.2: the ending's detail, after its
+                    // reason.
+                    if let Some(detail) = &e.detail {
+                        word.push_str(&format!(", {detail}"));
+                    }
                     format!("ended {word} ({})", it.loop_record.as_deref().unwrap_or(""))
                 }
                 None => "not closed".to_string(),

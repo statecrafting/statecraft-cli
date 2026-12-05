@@ -1,0 +1,90 @@
+{
+  "mapping": {
+    "amends": [
+      "083-loop-driver"
+    ],
+    "dependsOn": [
+      "006-command-surface",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "106-loop-stop-and-operator"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-loop/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-review/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-loop/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-loop/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-review/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      }
+    ],
+    "specId": "109-loop-stop-details",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "2e38f55a2234f43fbf69f4423d122f9371b42cfa17085961dc89cf153d3373df"
+}

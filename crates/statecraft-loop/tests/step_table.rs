@@ -259,3 +259,18 @@ fn land_status_is_read_at_most_once_a_minute_for_one_pull_request() {
     drive(&mut world, &options(1));
     assert_eq!(world.slept, 60);
 }
+
+/// Spec 109 section 3.4: the `run` step's outcome names the last record
+/// about the run it started; its own run stays the intent's, `none`.
+#[test]
+fn run_step_last_record_names_the_run_the_step_started() {
+    let script = vec![(Step::Run, turn(0).to(Next::Operator))];
+    let mut world = Fake::with_ready(&["010-a"]).script(script);
+    world.next_reason = Some("attempt-not-completed".into());
+    let outcome = drive(&mut world, &options(1));
+    assert_eq!(outcome.stop.word, Word::OperatorRequired);
+    let run = world.intents.iter().position(|i| i.step == "run").unwrap();
+    assert_eq!(world.intents[run].run, "none");
+    let last = world.outcomes[run].1.last_record.clone().unwrap();
+    assert_eq!(last.id, "run-1/1");
+}

@@ -34,9 +34,9 @@ pub enum Next {
 /// Why a person is needed: present exactly when the word is
 /// [`Next::Operator`] (spec 083 section 3.14, amending section 3.11). Of that
 /// closed set, the words for states this account places at `operator`.
-/// `attempt-unresolved` is not among them: the record alone cannot tell a
-/// live attempt from an unresolved one, and `loop run`'s admission refuses
-/// both (spec 106 section 4).
+/// `attempt-unresolved` is not a word of the set: spec 109 section 3.1
+/// withdrew it, since the record alone cannot tell a live attempt from an
+/// unresolved one and `loop run`'s admission refuses both as `live-attempt`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Reason {

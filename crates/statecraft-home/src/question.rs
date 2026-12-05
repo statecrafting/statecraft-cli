@@ -656,9 +656,12 @@ impl Desk {
     }
 
     /// Whether a pass has anything to do: a held call waiting, an answer
-    /// queued, or a question open or answered and not yet seen delivered.
-    /// Reads two directory listings and no record, so a poll may ask it on
-    /// every turn it takes.
+    /// queued, or a question open. A question answered and not yet seen
+    /// delivered is not work on its own: its answer file is written, and its
+    /// delivery is recorded at the next pass that has other work, or at
+    /// [`Desk::close`] (spec 080 section 3.5 sets no time; spec 109 section
+    /// 3.6). Reads two directory listings and no record, so a poll may ask
+    /// it on every turn it takes.
     #[must_use]
     pub fn has_work(&self, home: &Path, target: &Path) -> bool {
         self.asks.can_ask()

@@ -60,6 +60,8 @@ pub struct Fake {
     pub runs: BTreeMap<String, String>,
     pub next: BTreeMap<String, Next>,
     pub next_reason: Option<String>,
+    /// The detail the record gives beside `next_reason`.
+    pub next_detail: Option<String>,
     pub version: BTreeMap<String, u64>,
     pub script: VecDeque<(Step, Turn)>,
     pub invoked: Vec<(Step, Vec<String>)>,
@@ -160,6 +162,9 @@ impl World for Fake {
                 .then(|| self.next_reason.clone())
                 .flatten(),
             version: self.version.get(run).copied().unwrap_or(0),
+            detail: (next == Next::Operator)
+                .then(|| self.next_detail.clone())
+                .flatten(),
         })
     }
 

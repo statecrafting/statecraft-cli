@@ -755,6 +755,129 @@ fn attempt_not_completed_stops_the_loop_before_accept() {
     assert_eq!(f.steps(), ["base", "run", "base"]);
 }
 
+impl Fixture {
+    /// Replay a recorded stream from the adapter's test data.
+    fn stream(&self, name: &str) {
+        std::fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../statecraft-adapter-claude-code/testdata/stream")
+                .join(name),
+            self.bin.path().join("native.jsonl"),
+        )
+        .unwrap();
+    }
+
+    /// Record a question on attempt 1 and expire it for `why`, as the
+    /// supervisor's desk does (spec 080 sections 3.4 and 3.6).
+    fn expired_question(&self, why: &str) -> String {
+        use statecraft_run::question;
+        let mut chain = self.chain();
+        let call = question::HeldCall {
+            call: format!("call-{why}"),
+            call_digest: "sha256:00".into(),
+            tool_name: "Bash".into(),
+            tool_use_id: "toolu_1".into(),
+            input_digest: "sha256:01".into(),
+            input: "{}".into(),
+            input_truncated: false,
+        };
+        let ts = "2026-12-05T00:00:00Z";
+        let question::Raise::Question(id) =
+            question::raise(&mut chain, RUN, 1, &call, 0, 60, ts).unwrap()
+        else {
+            panic!("a second open question")
+        };
+        assert!(question::expire(&mut chain, &id, why, ts).unwrap());
+        id
+    }
+}
+
+/// Spec 109 section 3.2: an attempt stopped by a question whose expiry passed
+/// stops the loop with `question-expired` and the question in the detail; an
+/// interrupted attempt with no such question, or with one expired because its
+/// attempt ended, gives none. `loop show` prints the detail.
+#[test]
+fn stop_detail_names_the_question_whose_expiry_passed() {
+    let f = Fixture::new();
+    f.stream("api-error.jsonl");
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("attempt-not-completed"))),
+        "{answer}"
+    );
+    let runs = statecraft_run::session::runs(&f.chain());
+    let outcome = runs.iter().find(|r| r.id == RUN).unwrap().attempts[0].outcome;
+    assert_eq!(outcome, Some(statecraft_run::attempt::Outcome::Interrupted));
+    assert_eq!(answer["stop"]["detail"], Value::Null, "{answer}");
+
+    f.expired_question(statecraft_run::question::ATTEMPT_ENDED);
+    let (_, answer) = f.loop_run(&[]);
+    assert_eq!(answer["stop"]["detail"], Value::Null, "{answer}");
+
+    let id = f.expired_question(statecraft_run::question::EXPIRY_PASSED);
+    let (code, answer) = f.loop_run(&[]);
+    let detail = format!("question-expired: {id}");
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("attempt-not-completed"))),
+        "{answer}"
+    );
+    assert_eq!(answer["stop"]["detail"], detail.as_str(), "{answer}");
+    let ending = &answer["iterations"][0]["ended"];
+    assert_eq!(ending["detail"], detail.as_str(), "{answer}");
+    let root = f.root();
+    let text = f.cli(&["loop", "show", &root]);
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(
+        text.contains(&format!(
+            "ended operator-required, attempt-not-completed, {detail}"
+        )),
+        "{text}"
+    );
+}
+
+/// Spec 109 section 3.3: a `not-accepted` stop names the acceptance in
+/// force's word and its reason word, as `review show` reports them.
+#[test]
+fn stop_detail_names_the_acceptance_word_and_reason_on_not_accepted() {
+    let f = Fixture::new();
+    std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (1, ("operator-required", Some("not-accepted"))),
+        "{answer}"
+    );
+    let root = f.root();
+    let (_, shown) = f.json(&["review", "show", &root, RUN]);
+    let acceptance = &shown["acceptance"];
+    let word = acceptance["word"].as_str().unwrap();
+    assert_eq!(word, "failed", "{shown}");
+    let expected = match acceptance["reason"].as_str() {
+        Some(why) => format!("{word}: {why}"),
+        None => word.to_string(),
+    };
+    assert_eq!(answer["stop"]["detail"], expected.as_str(), "{answer}");
+}
+
+/// Spec 109 section 3.4: the `run` step's outcome names the last record
+/// about the run it started, and its own run stays the intent's.
+#[test]
+fn run_step_last_record_names_the_run_the_step_started() {
+    let f = Fixture::new();
+    f.stream("denied.jsonl");
+    let (code, _) = f.loop_run(&[]);
+    assert_eq!(code, 1);
+    let chain = f.chain();
+    let fold = loop_record::fold(&chain);
+    let run = fold.steps.iter().find(|s| s.intent.step == "run").unwrap();
+    assert_eq!(run.intent.run, "none");
+    let last = run.outcome.as_ref().unwrap().last_record.clone();
+    assert!(last.is_some(), "{run:?}");
+    assert_eq!(last, loop_record::last_record(&chain, RUN));
+}
+
 /// Spec 106 section 3.2: every step intent of an invocation, the base step
 /// included, names the operator `loop run` was invoked with.
 #[test]
