@@ -1,0 +1,475 @@
+---
+id: "131-spec-return"
+title: "A person who declines to ratify a draft returns it with findings bound to the draft's blob, and an agent revision is dispatched against them"
+status: draft
+implementation: pending
+created: "2026-12-05"
+summary: >
+  Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a
+  draft spec has no act to record: the refusal lives in a chat or a pull
+  request comment, binds to nothing, and no agent can be sent to address it.
+  This spec adds `spec return`, which records an operator's findings against
+  the exact spec.md blob the operator read, refusing stale when the draft has
+  moved; shows a returned draft in `work list` and `work show`; and lets
+  `run --revise <return-id>` dispatch one agent attempt whose prompt carries
+  the findings in spec 082's rework block, whose candidate may change only
+  that spec.md, and whose acceptance is a spec-spine 165 edit plan guarded by
+  the digest the return recorded.
+amends:
+  - "003-work-and-run-semantics"
+  - "005-acceptance-and-evidence"
+  - "006-command-surface"
+  - "080-work-order-and-questions"
+depends_on:
+  - "002-environment-lifecycle"
+  - "003-work-and-run-semantics"
+  - "005-acceptance-and-evidence"
+  - "006-command-surface"
+  - "024-review-budget-and-ratification"
+  - "027-observation-and-proposals"
+  - "068-finding-severity"
+  - "080-work-order-and-questions"
+  - "082-judges-and-decision"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "spec return records a return only when the spec's spec.md at the checkout's HEAD is committed, reads status draft, and its git blob oid equals --expect-blob; a mismatch refuses with exit 2, error kind stale, reason stale-draft, naming the expected and the current blob, and appends nothing."
+    anchor: "3-2-the-blob-the-operator-read"
+  - id: "R-2"
+    kind: requirement
+    text: "A return carries at least one and at most 50 findings, each with a severity of low, medium or high, an anchor that resolves in the draft at the returned blob (a heading anchor, a declared obligation id, or spec), a summary of at most 500 bytes, and an id built by spec 068 section 3.2's construction; a finding that fails any of these refuses the whole return."
+    anchor: "3-3-findings"
+  - id: "R-3"
+    kind: requirement
+    text: "The return record names the spec id, the commit and blob oid read, the spec-155 item digest of the spec's full projection at that commit, the operator and reason, every finding, and the return it replaces if any; it is appended once, with no-replace, under the repository lock, to a hash-linked record in the product home, and never rewritten."
+    anchor: "3-4-the-return-record"
+  - id: "R-4"
+    kind: requirement
+    text: "work list and work show name, for each draft with a return in force, the return's id and digest, its finding count, and exactly one state: awaiting-revision when HEAD's blob is the returned blob, or revised when HEAD's blob differs from it, with revisedBy naming the revise attempt that produced HEAD's blob or outside; a return never moves a draft into the eligible set."
+    anchor: "3-6-where-a-returned-draft-shows"
+  - id: "R-5"
+    kind: requirement
+    text: "run --revise <return-id> records detail.workOrder.revise naming the return id and digest, is admitted for a draft only while that return is in force and HEAD's blob is the returned blob, starts from the return's commit, and appends the return's findings to the prompt as the delimited block spec 082 section 3.8 defines, labelled as findings returned by a person who declined to ratify."
+    anchor: "3-7-dispatching-a-revision"
+  - id: "R-6"
+    kind: requirement
+    text: "A revise attempt is accepted only when its candidate changes no path but the subject's spec.md and the derived shards a refresh writes, and spec-spine edit-plan, requested with the return's item digest as expected and the subject as ownSpec, answers a plan with no refusal whose post-image equals the candidate's spec.md bytes; a plan refusal is not-accepted naming the plan's refusal word, and a plan whose post-image differs from the candidate's spec.md is not-accepted revise-plan-mismatch."
+    anchor: "3-8-acceptance-of-a-revision"
+  - id: "I-1"
+    kind: invariant
+    text: "A return ratifies nothing, approves nothing and writes nothing in the repository; no verb of this spec changes a spec's status, and an agent attempt dispatched by it cannot set status approved because its acceptance refuses any status change."
+    anchor: "3-9-what-a-return-is-not"
+  - id: "V-1"
+    kind: verification
+    text: "Against a fixture repository and home: a return with a matching --expect-blob records and work list shows awaiting-revision; a return after the draft moved refuses stale-draft and appends nothing; an unknown anchor refuses the whole return; run --revise starts at the return's commit with the findings block in the prompt; a candidate that touches another path, changes status, or whose edit plan refuses stale-target is not-accepted naming the word; an accepted revision moves work list to revised."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-run/src/work_order.rs"
+      - "crates/statecraft-run/src/rework.rs"
+      - "crates/statecraft-cli/src/accept.rs"
+      - "crates/statecraft-cli/src/commands.rs"
+---
+
+# 131: Request changes: a draft spec returned with findings
+
+## 1. Purpose
+
+The canvas's Specs screen has a row "Request changes, spec return", marked
+missing: no spec and no code. It covers the other answer to a draft. A
+person reviewing a draft either ratifies it (the owner's act, delegated for
+the build-out on 2026-12-03; cli parallel draft 130 specifies the ratify
+verb and was not yet committed when this was written) or declines. Today a
+decline has no record. It sits in a chat or a pull request comment, it is
+bound to no particular text of the draft, and nothing can send an agent to
+address it, so the same findings are restated by hand on every revision.
+
+This spec makes a decline a recorded act with three properties:
+
+1. **Bound to what was read.** The findings name the spec.md blob the
+   person read. A draft that moved while they read it is refused, not
+   silently annotated (section 3.2).
+2. **Structured like a review's findings.** Severity, anchor, summary and
+   id, in the shape spec 082 section 3.4 gives a judge's findings and spec
+   068 gives their ids, so an agent receives them exactly as it receives a
+   rework's (section 3.7).
+3. **Answered by an agent under existing machinery.** The revision is a
+   spec 080 work order, its prompt is spec 082's rework block, and its
+   acceptance is spec-spine's spec 165 edit plan, the "agent revision
+   proposal bound to a draft digest" that spec-spine already ships in the
+   pinned 0.32.0 (`spec-spine edit-plan`, measured 2026-12-05). Nothing here
+   invents a plan format, a patch language or a second guard.
+
+AGENTS.md lets an agent draft and amend a draft and never lets it ratify;
+this spec keeps both halves (section 3.9).
+
+## 2. Territory
+
+No file is claimed, and no `extends` edge is declared: as spec 102 section
+2 records, a draft that carries them would make the gate refuse every
+change to those crates until ratification. The units the implementation
+pull request will name:
+
+- `crates/statecraft-cli/` (spec 006): the `spec return` verb, the `--revise`
+  flag of `run`, the `work list` and `work show` members.
+- `crates/statecraft-run/` (spec 003): the return record, its fold, and the
+  admission of a revise work order (spec 080's member lives here too).
+- `crates/statecraft-home/` (spec 002): the record's place in the product
+  home whose shape spec 002 section 3.11 declares.
+- The acceptance of a revise attempt (spec 005), invoking the pinned
+  `spec-spine edit-plan` and `content select`.
+
+## 3. Behavior
+
+### 3.1 The verb
+
+```
+spec return <path> <spec-id> <operator> <reason...> --expect-blob <oid> --finding <finding>...
+```
+
+The shape follows the existing operator verbs, noun then verb, then the
+repository path, the subject, the operator and the reason (`override grant
+<path> <spec-id> <operator> <reason...>`, spec 006; `review hold <path>
+<run-id> <operator> <reason...> [--finding <id>]...`, spec 082 section 3.1).
+The `spec` noun is new in this product's surface; parallel draft 130's
+ratify verb is expected under the same noun, and if it is named otherwise
+the two are aligned when either is ratified (section 5).
+
+The operator is a name recorded as supplied and not authenticated, as every
+operator name of spec 002 section 3.35 is. Returning is not restricted to
+the owner: any reviewer may decline, while only the owner ratifies.
+
+`--expect-blob` is required. It follows the expected-state operands of cli
+parallel draft 126 (`--expect-attempt`, `--expect-decision`), with one
+difference: there the operand is optional, here a return without it would
+bind findings to whatever happened to be at HEAD, which is the defect this
+spec exists to remove.
+
+### 3.2 The blob the operator read
+
+Under the repository lock of spec 003, before anything is appended, the
+verb reads `specs/<spec-id>/spec.md` at the checkout's HEAD and refuses,
+exit 2, at the first that fails:
+
+| Condition | Refusal |
+|---|---|
+| The spec id is not in `registry list --json` at HEAD | `unknown-spec` |
+| The file differs from HEAD in the working tree or index | `uncommitted-draft` |
+| Its `status` is not `draft` | `not-draft`, naming the status |
+| Its git blob oid differs from `--expect-blob` | error kind `stale`, reason `stale-draft`, naming both oids |
+| The spec-155 item digest of the spec's `full` projection cannot be read with `content select --revision <HEAD>` | `digest-unavailable`, naming spec-spine's refusal |
+
+The blob oid is the identity platform draft 011 keys a `ratify` item's
+subject on, and platform draft 009's `spec.ratify` act binds; the item
+digest is what spec-spine 165 section 3.9 takes as an edit plan's
+`expected`. The return records both, because the inbox and the act speak
+in blobs and the planner speaks in item digests.
+
+A reader obtains the blob it shows from `work show --json` (section 3.6),
+or from `git rev-parse HEAD:specs/<spec-id>/spec.md`.
+
+### 3.3 Findings
+
+`--finding` is repeatable and takes one string, `<severity>:<anchor>:<summary>`:
+
+- **severity**: `low`, `medium` or `high`, spec 082 section 3.4's words.
+  Unlike a judge's verdict, a missing or unknown word is refused, not read
+  as `high`: a person can correct their own input.
+- **anchor**: one of a heading anchor of the draft at the returned blob, in
+  the form the corpus's obligation anchors use (`3-2-the-blob-the-operator-read`);
+  an obligation id the draft declares (`R-2`); or `spec` for the whole
+  draft. An anchor that resolves to nothing is refused
+  `finding-anchor-unknown`.
+- **summary**: at most 500 bytes of UTF-8, one line.
+
+The finding's id is spec 068 section 3.2's construction over path
+`specs/<spec-id>/spec.md`, line null, and the summary prefixed with the
+anchor and one space, so the same finding on the same anchor has the same
+id across returns and a revision can be checked against it.
+
+At least one finding is required (`no-findings`) and at most 50 are
+accepted (`too-many-findings`); unlike a judge's list, nothing is cut. Any
+refused finding refuses the whole return and appends nothing.
+
+### 3.4 The return record
+
+The records are one append-only, hash-linked file per repository in the
+product home (spec 002 section 3.11), filed under spec 003's repository key
+in `<home>/records/`, beside the run record and override journal of spec 003
+and the request directories of specs 048 and 050:
+
+```
+<home>/records/<key>.spec-returns.jsonl
+```
+
+Each entry is written once, with no-replace on the entry, and holds:
+
+| Member | Value |
+|---|---|
+| `id` | `return-NNNNNN`, the next free number in the repository |
+| `spec` | the spec id |
+| `commit`, `blob`, `itemDigest` | section 3.2's three identities |
+| `operator`, `reason` | as given |
+| `findings` | each finding's `id`, `severity`, `anchor`, `summary` |
+| `replaces` | the return in force for the same spec it replaces, or null |
+| `previous` | the record hash of the previous entry in the file, or null |
+| `recordHash` | sha256 over the entry's canonical bytes without this member |
+
+The answer, `--json` or text, names the id, the record hash, the blob and
+the finding ids.
+
+### 3.5 The return in force
+
+The **return in force** for a spec is its latest return entry, until one of
+these ends it:
+
+1. a ratification of the spec (parallel draft 130's record, or a commit on
+   the repository's default branch whose spec.md reads `approved`);
+2. the spec leaving the corpus;
+3. a later return for the same spec, which names it in `replaces`.
+
+A revision does not end it. A return is answered when the operator who
+reviews the revised blob ratifies it or returns it again, never by the
+agent's own attempt.
+
+### 3.6 Where a returned draft shows
+
+`work list` (spec 003) lists a ready draft under `excluded` with the
+lifecycle policy's reason (section 3.1.1 there), and lists nothing about
+drafts that are not ready. Both forms gain, for a draft with a return in
+force, a `return` member:
+
+| Member | Value |
+|---|---|
+| `id`, `recordHash` | the return in force |
+| `findings` | the count, and the count at each severity |
+| `state` | `awaiting-revision` while HEAD's blob is the returned blob; `revised` when it is not |
+| `revisedBy` | for `revised`, the run and attempt whose accepted candidate produced HEAD's blob, or `outside` when no revise attempt did |
+
+A draft that is not ready is listed in a third group, `returned`, so a
+return is never invisible because its draft has unresolved dependencies.
+`work show <spec-id>` prints the return in force in full, with the blob of
+HEAD's spec.md, which is the value a reader passes as `--expect-blob`.
+
+A return never moves a draft into `eligible`: the lifecycle policy reads
+`status`, and a return changes no status.
+
+**The desk.** cli draft 122 section 3.8 lists Needs-you sources and has none
+for drafts. This spec proposes a sixth, "Returned drafts": each draft whose
+return is in force and `awaiting-revision`, resolved by `run <path>
+<spec-id> --revise <return-id>`. Its pipeline count `draft` (section 3.6
+there) is unchanged; a returned draft is still a draft. Draft 122 is not
+edited from here (section 3.10, M-3).
+
+**The inbox.** Platform draft 011's `ratify` item is keyed on the spec id and
+its subject is the spec.md blob at a commit (its B-1). A return is not a
+ratification, so it does not resolve the item `resolved-elsewhere`. It
+makes the need go away for that blob: the publisher withdraws the open
+`ratify` item as `withdrawn` (draft 011 B-4), naming the return's id and
+record hash, and opens no `ratify` item for a blob whose return is in
+force. A revision changes the blob, and draft 011 B-2 then opens a new
+`ratify` item for the new blob. Draft 011 B-4's `withdrawn` row does not yet
+list a return among its causes (section 3.10, M-4).
+
+### 3.7 Dispatching a revision
+
+```
+run <path> <spec-id> --revise <return-id> [the work order flags of spec 080]
+```
+
+A revision is an attempt like any other: it records a spec 080 section 3.1
+work order, with one new member, `revise`: `{ return, recordHash }`. It is
+admitted only when, under the lock:
+
+| Condition | Refusal |
+|---|---|
+| The return id names an entry in the repository's return record | `unknown-return`, naming the id given |
+| That entry is for `<spec-id>` | `return-spec-mismatch`, naming the entry's spec |
+| That entry is the return in force for `<spec-id>` (section 3.5) | `return-not-in-force`, naming the return in force for the spec, or `none` when no return is in force (ratified, left the corpus) |
+| HEAD's spec.md blob is the returned blob | error kind `stale`, reason `stale-draft` |
+| The spec is still `draft` | `not-draft` |
+
+Spec 003 section 3.1.1's lifecycle policy refuses to schedule a draft for
+building. A revise attempt does not build it: section 3.8 confines its
+candidate to the spec's own text. So the policy's refusal does not apply to
+a work order carrying `revise`, and nothing else is admitted by that
+member; this is the amendment to spec 003, and it needs no override of
+spec 003 section 3.1.1 point 2.
+
+The attempt starts from the return's `commit`, as a rework starts from the
+run's recorded base (spec 082 section 3.8), so the candidate is one change
+against the text that was returned. Its prompt is the revision prompt (a
+fixed text in the CLI naming the spec's path and the rule of section 3.8)
+followed by the findings as the delimited block spec 082 section 3.8
+defines: for each finding its id, severity, anchor in place of path and
+line, and summary, then the operator's reason. The block is labelled as
+findings returned by a person who declined to ratify. The intent records
+`detail.revise`: the return id, the finding ids and the block's digest.
+
+The block is untrusted text exactly as a judge's is: the session runs under
+the work order and confinement every attempt runs under, and that, not the
+label, bounds what the text can cause.
+
+A revise attempt is never started by a return. It is this verb, invoked by
+an operator or by a driver, as spec 082 section 3.8 says of rework.
+
+### 3.8 Acceptance of a revision
+
+A revise attempt's acceptance (spec 005) replaces the declared suite with
+these checks, in order, recording the first that fails as `not-accepted`
+with its word:
+
+1. The candidate's changed paths are the subject's spec.md and, at most,
+   the derived shards the repository's refresh writes. Anything else is
+   `revise-out-of-scope`, naming the paths.
+2. The candidate's spec.md still reads `status: draft`, and its `id` is
+   unchanged. Otherwise `revise-status-changed`.
+3. The CLI writes a spec-spine 165 request with `scope.ownSpec` the subject
+   and one `replace-unit` operation whose target is the subject's spec.md
+   as a `file` selector, whose `expected` is the return's `itemDigest`, and
+   whose content is the candidate's spec.md bytes, and runs `spec-spine
+   edit-plan --request <file> --repository <key> --revision <return commit>
+   --json`. A refusal is `not-accepted` with the plan's refusal word
+   (`stale-target`, `approved-spec-text`, `unauthorized-target` and the rest
+   of spec 165 section 3.14's closed set). A plan whose authority effect is
+   anything but a draft's own text is `revise-authority`, naming the effect.
+4. The plan's post-image of spec.md equals the candidate's bytes; otherwise
+   `revise-plan-mismatch`.
+5. The repository's declared delivery check runs on the candidate, as spec
+   107 makes `accept` do, so a revision that leaves the corpus not compiling
+   or the gate red is not accepted.
+
+The receipt records the plan's digest beside the usual members. Judges,
+the decision and delivery then apply unchanged (spec 082): a revision is
+delivered as a pull request like any candidate, and the reviewer reads it
+there.
+
+Spec 165 section 3.16 says nothing in spec-spine applies a plan. Here the
+plan is not applied either: the candidate is already the agent's committed
+bytes, and the plan is the independent check that those bytes are a
+governed edit of the returned text and nothing more.
+
+Whether spec-spine 0.32.0 resolves a `file` selector on a spec.md for
+`replace-unit` is not measured. If it refuses `unsupported-target-kind`, the
+implementation uses one `replace-unit` per changed `spec-section`, and a
+frontmatter change, which no spec 165 operation covers beyond `add-claim`
+and `add-trace-relation`, is refused `revise-unplannable` and reported to
+spec-spine as a finding (spec 003 section 3.1: a missing upstream fact is
+named, not reconstructed).
+
+### 3.9 What a return is not
+
+A return ratifies nothing, approves nothing and writes nothing in the
+repository. It is not a spec 082 decision: it has no candidate and lands
+nothing. It is not the platform's request-changes (platform spec 005),
+which is on a revision of code; mapping one onto the other is the known
+contradiction 3 and this spec does not resolve it. It is not a spec 024
+review exception, and does not affect one. No verb here changes a spec's
+`status`, and a revise attempt cannot, by section 3.8 check 2.
+
+### 3.10 Surfaces
+
+Exist today, read in source or spec:
+
+- `work list`, `work show` (spec 003 sections 3.1, 3.1.1; spec 006).
+- `run <path> <spec-id>` and its work order (spec 080 section 3.1).
+- The rework findings block and finding shape (spec 082 sections 3.4, 3.8);
+  finding ids (spec 068 section 3.2).
+- `proposal show` and the closed subscription table (spec 027 sections
+  3.4, 3.9). A return is not an observation of a commit, so it raises no
+  proposal (section 5).
+- `spec-spine edit-plan` and `content select` in the pinned 0.32.0
+  (spec-spine specs 165 and 155).
+
+Missing, each with the spec that should own it:
+
+| | Surface | Owner |
+|---|---|---|
+| M-1 | `spec return`, the return record, `run --revise`, the revise acceptance | this spec |
+| M-2 | The ratify verb and record that ends a return in force (section 3.5 rule 1) | cli parallel draft 130 |
+| M-3 | A "Returned drafts" Needs-you source on the desk | cli draft 122 section 3.8 |
+| M-4 | `withdrawn` caused by a return, and no `ratify` item for a blob with a return in force | platform draft 011 B-4, and the inbox publisher of the CLI |
+| M-5 | A signed phone-side return (section 5, open item 2) | platform draft 009 B-2 |
+
+## 4. Out of scope
+
+- Ratification itself (parallel draft 130) and the review exception (spec
+  024).
+- Returning an approved spec. A change to an approved spec is an amendment,
+  a new draft (spec 165 section 3.6).
+- Comments without a decline, threaded discussion, or resolving findings
+  one by one.
+- Publishing returns to the hub; the publisher reads `work list --json`.
+- Proposing a revision automatically on a return.
+- Delivering a revision onto a draft's own unmerged branch (section 5, open
+  item 3).
+
+## 5. Resolved decisions
+
+**2026-12-05: `spec return`, noun then verb.** No `spec` noun exists in
+spec 006's table; every operator act has the shape noun, verb, path,
+subject, operator, reason. The ratify verb of parallel draft 130 is
+expected to share the noun.
+
+**2026-12-05: bound to the blob and the item digest.** The blob is what
+platform drafts 009 and 011 bind; the item digest is what spec-spine 165
+guards. Recording one and recomputing the other later would let the two
+disagree.
+
+**2026-12-05: `--expect-blob` is required.** Optional operands (cli draft
+126) protect a caller that chooses protection; findings are worthless
+against text the reviewer did not read.
+
+**2026-12-05: findings are human-authored and refused, never coerced.**
+Spec 082 reads a bad severity as `high` because a model wrote it; a person
+at the prompt can fix the word.
+
+**2026-12-05: the record is local, in the product home.** Spec 082's
+decisions are local; a return is the same kind of operator act. The
+repository holds nothing until a revision lands.
+
+**2026-12-05: a revision is a run, not a new dispatcher.** The work order,
+the rework block, acceptance, judges and delivery already exist; the only
+additions are the `revise` member, the lifecycle carve-out confined by
+section 3.8, and an acceptance that asks spec-spine 165.
+
+**2026-12-05: no spec 027 proposal.** Spec 027's subscriptions are closed
+and observe commits; a return is not a commit. Adding a subscription would
+amend that closed table for a dispatch an operator makes in one command.
+
+**2026-12-05: a return withdraws a `ratify` item, it does not resolve it.**
+Resolution in draft 011 means the need was met; a return means the need
+moved to a revision, and a new blob raises a new item.
+
+### Open for the owner
+
+1. **Who may return.** Recommended: any named operator, as with `review
+   hold`; ratification stays the owner's. Alternative: the owner only,
+   which would leave delegated reviewers no recorded way to decline.
+2. **A phone-side return.** Platform draft 009 B-2 has `spec.ratify` with
+   decision `ratify` only. A return carries authored findings, and the
+   canvas has it that the phone decides and does not author (as the canvas
+   has it, not yet ruled on by the owner). Recommended: no phone kind now;
+   if the owner later allows the phone to return, add `return` as a second
+   decision of `spec.ratify` with a `findings` digest member, the findings
+   composed at the desk and only confirmed on the phone, under the same
+   role, which draft 009 B-3 records as not yet existing
+   (`authority-not-defined`).
+3. **Where a revision is delivered.** A draft often lives on an unmerged
+   draft branch, while spec 082 delivers against the default branch.
+   Recommended: deliver the revision as its own pull request based on the
+   return's commit, and let the reviewer merge it into the draft's branch;
+   pushing to a person's draft branch is a separate grant.
+4. **Should a return also be committed into the draft** (for example as a
+   dated decision entry) so it travels with the branch. Recommended: no;
+   the revision's own decision entry cites the return id, which keeps the
+   repository free of entries no agent was asked to write.
+
+## Verification
+
+Each line is one command; the tests are written by the implementation.
+
+```verify:cli
+cargo test -p statecraft-run --locked --test spec_return
+cargo test -p statecraft-cli --locked --test spec_return
+cargo test -p statecraft-cli --locked --test run_revise
+```
