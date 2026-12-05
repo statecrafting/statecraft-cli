@@ -43,7 +43,7 @@ obligations:
     anchor: "3-3-the-ratification-record"
   - id: "R-3"
     kind: requirement
-    text: "With --act, spec ratify verifies the human-act signature over the act's bytes against the host's pinned key set, and refuses signature-invalid, signature-unavailable or act-mismatch when the signature does not verify, no key set is pinned, or the act's kind, spec, blob or head differ from the operands; a signature that does not verify is never recorded as an unsigned act."
+    text: "With --act, spec ratify verifies the human-act signature over the act's bytes against the host's pinned key set, and refuses signature-invalid, signature-unavailable, act-mismatch or act-expired when the signature does not verify, no key set is pinned, the act's kind, decision, repository, spec, blob or head differ from the operands and the repository the remote named origin identifies, or the time of the append is after the act's not_after; a signature that does not verify is never recorded as an unsigned act."
     anchor: "3-4-a-desk-act-and-a-relayed-act"
   - id: "R-4"
     kind: requirement
@@ -67,7 +67,7 @@ obligations:
     anchor: "3-9-the-transition"
   - id: "V-1"
     kind: verification
-    text: "Against a fixture repository with a draft spec: spec ratify records a binding whose blob and sha256 match the file at the named head; a wrong --blob, an approved spec, a head off the default branch and an act for another blob each refuse and append nothing; land ratify on an unchanged tip produces a commit whose diff against its parent is exactly the status line, the fixed entry and the derived shards, whose body carries no operator name or reason, and which spec-spine reports approved and fresh; after the tip changes the spec's bytes land ratify refuses text-moved and pushes nothing."
+    text: "Against a fixture repository with a draft spec: spec ratify records a binding whose blob and sha256 match the file at the named head; a wrong --blob, an approved spec, a head off the default branch, an act for another blob, an act for another repository and an expired act each refuse and append nothing; land ratify on an unchanged tip produces a commit whose diff against its parent is exactly the status line, the fixed entry and the derived shards, whose body carries no operator name or reason, and which spec-spine reports approved and fresh; after the tip changes the spec's bytes land ratify refuses text-moved and pushes nothing."
     anchor: "3-6-the-ratification-change"
     inputs:
       - "crates/statecraft-land/src/deliver.rs"
@@ -210,8 +210,12 @@ Ratify is a granting act under that section's rule 3. With `--act` the verb:
    rule 3 defines, and refuses `signature-invalid` when it fails and
    `signature-unavailable` when no key set is pinned;
 2. refuses `act-mismatch` unless the act's `kind` is `spec.ratify`, its
-   `decision` is `ratify`, and its `subject.spec`, `subject.blob` and
-   `subject.head` equal the operands;
+   `decision` is `ratify`, its `subject.repository` names the repository
+   the remote named `origin` identifies (its `<owner>/<name>` on the host
+   that remote's URL names), and its `subject.spec`, `subject.blob` and
+   `subject.head` equal the operands, so an act signed for one repository
+   cannot be replayed against another that shares the spec id, blob and
+   head;
 3. refuses `act-expired` when the time of the append is after the act's
    `not_after`.
 
