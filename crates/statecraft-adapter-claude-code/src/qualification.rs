@@ -106,6 +106,134 @@ pub fn record_compared(
     Ok(record(&comparison.provider_version, suite_version, date))
 }
 
+/// The file the records live in, under the product home.
+pub const QUALIFICATIONS_FILE: &str = "qualifications.json";
+/// The lock beside it (spec 091 section 3.4).
+pub const QUALIFICATIONS_LOCK: &str = "qualifications.lock";
+
+/// What an append found or did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Appended {
+    /// The record was appended after every existing one.
+    Qualified(PairedRecord),
+    /// An identical pair was present; the file is untouched and this is the
+    /// first qualification's record.
+    AlreadyQualified(PairedRecord),
+}
+
+/// Why an append wrote nothing (spec 091 section 3.3).
+#[derive(Debug, thiserror::Error)]
+pub enum AppendError {
+    /// The comparison is not qualifiable.
+    #[error(transparent)]
+    NotQualifiable(#[from] NotQualifiable),
+    /// Another process holds the qualification lock.
+    #[error("the qualification lock {0} is held by another process")]
+    Busy(String),
+    /// The file is a symbolic link, unreadable, or not a list of records.
+    #[error("{path} cannot be read as a list of qualification records: {reason}")]
+    Unreadable {
+        /// The file.
+        path: String,
+        /// What was wrong.
+        reason: String,
+    },
+    /// The lock, the write or the rename failed; the old file is in force.
+    #[error("the qualification record was not written: {0}")]
+    NotWritten(String),
+}
+
+/// Append the record for a qualifiable `comparison` to the product home's
+/// qualification file, under the lock and by atomic rename (spec 091
+/// sections 3.2 and 3.4). Never removes, reorders or rewrites a record, and
+/// leaves the file alone when an identical pair is already present.
+pub fn append(
+    home: &std::path::Path,
+    comparison: &Comparison,
+    suite_version: &str,
+    date: &str,
+) -> Result<Appended, AppendError> {
+    use std::io::Write;
+    let wanted = record_compared(comparison, suite_version, date)?;
+    let not_written = |e: &dyn std::fmt::Display| AppendError::NotWritten(e.to_string());
+    std::fs::create_dir_all(home).map_err(|e| not_written(&e))?;
+    let lock_path = home.join(QUALIFICATIONS_LOCK);
+    let lock = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&lock_path)
+            .map_err(|e| not_written(&e))?
+    };
+    match rustix::fs::flock(&lock, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => {}
+        Err(rustix::io::Errno::WOULDBLOCK) => {
+            return Err(AppendError::Busy(lock_path.display().to_string()));
+        }
+        Err(e) => return Err(not_written(&e)),
+    }
+    struct Unlock(std::fs::File);
+    impl Drop for Unlock {
+        fn drop(&mut self) {
+            let _ = rustix::fs::flock(&self.0, rustix::fs::FlockOperation::Unlock);
+        }
+    }
+    let _held = Unlock(lock);
+
+    let path = home.join(QUALIFICATIONS_FILE);
+    let unreadable = |reason: String| AppendError::Unreadable {
+        path: path.display().to_string(),
+        reason,
+    };
+    // Opened without following a link and read from that handle, so the
+    // refusal of a symbolic link and the read are one act: a link put there
+    // after a separate check could not redirect the read.
+    let opened = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&path)
+    };
+    let mut records: Vec<PairedRecord> = match opened {
+        Ok(mut file) => {
+            use std::io::Read;
+            let mut text = String::new();
+            file.read_to_string(&mut text)
+                .map_err(|e| unreadable(e.to_string()))?;
+            serde_json::from_str(&text).map_err(|e| unreadable(e.to_string()))?
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) if e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => {
+            return Err(unreadable("it is a symbolic link".to_string()));
+        }
+        Err(e) => return Err(unreadable(e.to_string())),
+    };
+    if let Some(found) = records.iter().find(|r| {
+        r.adapter.adapter == wanted.adapter.adapter
+            && r.adapter.binary_version == wanted.adapter.binary_version
+            && r.provider_version == wanted.provider_version
+            && r.adapter.suite_version == wanted.adapter.suite_version
+    }) {
+        return Ok(Appended::AlreadyQualified(found.clone()));
+    }
+    records.push(wanted.clone());
+    let mut body = serde_json::to_string_pretty(&records).map_err(|e| not_written(&e))?;
+    body.push('\n');
+    let mut tmp = tempfile::NamedTempFile::new_in(home).map_err(|e| not_written(&e))?;
+    tmp.write_all(body.as_bytes())
+        .map_err(|e| not_written(&e))?;
+    tmp.as_file().sync_all().map_err(|e| not_written(&e))?;
+    tmp.persist(&path).map_err(|e| not_written(&e.error))?;
+    if let Ok(dir) = std::fs::File::open(home) {
+        let _ = dir.sync_all();
+    }
+    Ok(Appended::Qualified(wanted))
+}
+
 /// Whether this adapter is qualified against the provider in front of it.
 ///
 /// Both halves must match. A record for this adapter build earned against a
@@ -172,5 +300,109 @@ mod tests {
     #[test]
     fn the_measured_pair_names_the_version_every_finding_binds_to() {
         assert_eq!(ProviderPair::measured().provider_version, "2.1.267");
+    }
+}
+
+#[cfg(test)]
+mod append_tests {
+    use super::*;
+
+    fn comparison(qualifiable: bool) -> Comparison {
+        Comparison {
+            provider_version: "2.1.308".to_string(),
+            rows: Vec::new(),
+            qualifiable,
+            blocking: if qualifiable {
+                Vec::new()
+            } else {
+                vec!["denied".to_string()]
+            },
+            ignored: Vec::new(),
+        }
+    }
+
+    fn read(home: &std::path::Path) -> Vec<PairedRecord> {
+        serde_json::from_str(&std::fs::read_to_string(home.join(QUALIFICATIONS_FILE)).unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn appends_beside_existing_then_is_already_qualified() {
+        let home = tempfile::tempdir().unwrap();
+        let old = record("2.1.267", "025.3.5", "2026-09-17T00:00:00Z");
+        std::fs::write(
+            home.path().join(QUALIFICATIONS_FILE),
+            serde_json::to_string(&[&old]).unwrap(),
+        )
+        .unwrap();
+        let c = comparison(true);
+        let first = append(home.path(), &c, "025.3.5", "2026-12-04T00:00:00Z").unwrap();
+        assert!(matches!(first, Appended::Qualified(_)));
+        assert_eq!(read(home.path()).len(), 2);
+        assert_eq!(read(home.path())[0], old);
+        let before = std::fs::read(home.path().join(QUALIFICATIONS_FILE)).unwrap();
+        let second = append(home.path(), &c, "025.3.5", "2027-01-01T00:00:00Z").unwrap();
+        let Appended::AlreadyQualified(r) = second else {
+            panic!("expected already-qualified")
+        };
+        assert_eq!(r.adapter.date, "2026-12-04T00:00:00Z");
+        assert_eq!(
+            std::fs::read(home.path().join(QUALIFICATIONS_FILE)).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn a_blocked_comparison_creates_nothing() {
+        let parent = tempfile::tempdir().unwrap();
+        let home = parent.path().join("home");
+        let e = append(&home, &comparison(false), "025.3.5", "d").unwrap_err();
+        assert!(matches!(e, AppendError::NotQualifiable(_)));
+        assert!(!home.exists());
+    }
+
+    #[test]
+    fn a_malformed_file_is_refused_untouched() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join(QUALIFICATIONS_FILE);
+        std::fs::write(&file, "{\"not\": \"a list\"}").unwrap();
+        let e = append(home.path(), &comparison(true), "025.3.5", "d").unwrap_err();
+        assert!(matches!(e, AppendError::Unreadable { .. }));
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "{\"not\": \"a list\"}"
+        );
+    }
+
+    #[test]
+    fn a_symbolic_link_is_refused_and_its_target_untouched() {
+        let home = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let target = elsewhere.path().join("records.json");
+        std::fs::write(&target, "[]\n").unwrap();
+        let file = home.path().join(QUALIFICATIONS_FILE);
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        let e = append(home.path(), &comparison(true), "025.3.5", "d").unwrap_err();
+        match e {
+            AppendError::Unreadable { reason, .. } => assert_eq!(reason, "it is a symbolic link"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "[]\n");
+        assert!(
+            std::fs::symlink_metadata(&file)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+    }
+
+    #[test]
+    fn a_held_lock_is_busy() {
+        let home = tempfile::tempdir().unwrap();
+        let f = std::fs::File::create(home.path().join(QUALIFICATIONS_LOCK)).unwrap();
+        rustix::fs::flock(&f, rustix::fs::FlockOperation::NonBlockingLockExclusive).unwrap();
+        let e = append(home.path(), &comparison(true), "025.3.5", "d").unwrap_err();
+        assert!(matches!(e, AppendError::Busy(_)));
+        assert!(!home.path().join(QUALIFICATIONS_FILE).exists());
     }
 }

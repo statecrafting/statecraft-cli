@@ -8,8 +8,10 @@
 //! is consulted.
 
 use serde_json::{Value, json};
+use statecraft_adapter_claude_code::golden::Comparison;
 use statecraft_adapter_claude_code::golden::{CaptureSet, Corpus, GoldenError, compare};
-use std::path::PathBuf;
+use statecraft_adapter_claude_code::qualification::{AppendError, Appended, PairedRecord, append};
+use std::path::{Path, PathBuf};
 
 use crate::exit::Exit;
 use crate::render::{Answer, ErrorKind};
@@ -89,4 +91,141 @@ pub fn compare_verb(rest: &[String]) -> Result<Answer<Value>, String> {
     };
     let value = serde_json::to_value(&comparison).unwrap_or(Value::Null);
     Ok(Answer::new(value, exit, summary))
+}
+
+const QUALIFY_USAGE: &str = "usage: provider qualify <captures-dir> --corpus <corpus-dir>";
+
+/// The answer of `provider qualify` (spec 091 section 3.6).
+fn qualify_answer(
+    result: &str,
+    exit: Exit,
+    summary: String,
+    record: Option<&PairedRecord>,
+    blocking: &[String],
+    comparison: Option<&Comparison>,
+) -> Answer<Value> {
+    let mut value = json!({
+        "result": result,
+        "blocking": blocking,
+    });
+    if let Some(r) = record {
+        value["providerVersion"] = json!(r.provider_version);
+        value["adapter"] = json!(r.adapter.adapter);
+        value["adapterVersion"] = json!(r.adapter.binary_version);
+        value["suiteVersion"] = json!(r.adapter.suite_version);
+        value["date"] = json!(r.adapter.date);
+    }
+    if let Some(c) = comparison {
+        value["comparison"] = serde_json::to_value(c).unwrap_or(Value::Null);
+    }
+    let answer = Answer::new(value, exit, summary);
+    match exit {
+        Exit::Ok => answer,
+        Exit::Failed => answer.with_kind(ErrorKind::Io),
+        _ => answer.with_kind(ErrorKind::Refused),
+    }
+}
+
+/// `provider qualify`: `provider compare`'s comparison, and when the version
+/// is qualifiable, one appended record (spec 091).
+///
+/// Spawns nothing, opens no connection and reads no credential; it refuses
+/// inside a run attempt before any other read.
+///
+/// `inside_attempt` is the caller's reading of the attempt binding: this file
+/// names no environment API (spec 052 R-3, held by `provider_compare.rs`).
+pub fn qualify_verb(
+    rest: &[String],
+    home: &Path,
+    inside_attempt: bool,
+) -> Result<Answer<Value>, String> {
+    if inside_attempt {
+        return Ok(qualify_answer(
+            "inside-run-attempt",
+            Exit::Refused,
+            "provider qualify is refused inside a run attempt".to_string(),
+            None,
+            &[],
+            None,
+        ));
+    }
+    let (captures, corpus) = arguments(rest).map_err(|_| QUALIFY_USAGE.to_string())?;
+    let loaded = Corpus::from_dir(&corpus).and_then(|corpus| {
+        let set = CaptureSet::from_dir(&captures)?;
+        compare(&corpus, &set)
+    });
+    let comparison = match loaded {
+        Ok(c) => c,
+        Err(e) => {
+            let exit = match e {
+                GoldenError::Read { .. } => Exit::Failed,
+                _ => Exit::Refused,
+            };
+            return Ok(qualify_answer(
+                "not-comparable",
+                exit,
+                e.to_string(),
+                None,
+                &[],
+                None,
+            ));
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let date = statecraft_environment::time::rfc3339_utc(now);
+    let outcome = append(
+        home,
+        &comparison,
+        statecraft_adapter::manifest::SUITE_VERSION,
+        &date,
+    );
+    let refusal = |result: &str, exit, summary: String, blocking: &[String]| {
+        qualify_answer(result, exit, summary, None, blocking, Some(&comparison))
+    };
+    let found = |word: &str, r: &PairedRecord, summary: String| {
+        qualify_answer(word, Exit::Ok, summary, Some(r), &[], Some(&comparison))
+    };
+    Ok(match outcome {
+        Ok(Appended::Qualified(r)) => {
+            let summary = format!(
+                "provider {} is qualified for {} {} (suite {})",
+                r.provider_version,
+                r.adapter.adapter,
+                r.adapter.binary_version,
+                r.adapter.suite_version
+            );
+            found("qualified", &r, summary)
+        }
+        Ok(Appended::AlreadyQualified(r)) => {
+            let summary = format!(
+                "provider {} is already qualified for {} {} (suite {}) since {}",
+                r.provider_version,
+                r.adapter.adapter,
+                r.adapter.binary_version,
+                r.adapter.suite_version,
+                r.adapter.date
+            );
+            found("already-qualified", &r, summary)
+        }
+        Err(AppendError::NotQualifiable(n)) => refusal(
+            "not-qualifiable",
+            Exit::Refused,
+            n.to_string(),
+            &n.scenarios,
+        ),
+        Err(e @ AppendError::Busy(_)) => {
+            refusal("qualifications-busy", Exit::Refused, e.to_string(), &[])
+        }
+        Err(e @ AppendError::Unreadable { .. }) => refusal(
+            "qualifications-unreadable",
+            Exit::Failed,
+            e.to_string(),
+            &[],
+        ),
+        Err(e @ AppendError::NotWritten(_)) => {
+            refusal("not-written", Exit::Failed, e.to_string(), &[])
+        }
+    })
 }
