@@ -92,58 +92,58 @@
   },
   "files": [
     {
-      "digest": "d5bc65976fb33aad348238e8b2f24a3816b7efefc7c2a0425494e019e686264b",
+      "digest": "aa65d0f011b69ba0241a58bda6aaa0c46146bc5d7a4ebc5c18f700e9812d29be",
       "path": ".github/workflows/statecraft-ci.yml",
       "role": "workflow"
     },
     {
-      "digest": "e041bb27a076db8508eff6fe794ff505df79d3b4a278c678ee9e46fa44780c62",
+      "digest": "5fd1a9a1e59c4dbbc9068d81dd6e520510d8f3ad2b3bfd35d5fa47ea64cd70d3",
       "path": ".github/workflows/statecraft-ai-review.yml",
       "role": "workflow"
     },
     {
-      "digest": "a6475434a134710ac04f9940658b9e670328f2283906f2c359ec8b2ac0dbde25",
+      "digest": "a6dac6837b82ba100bdb8e66b726eb66fb5315f5552493cedb472d668890681e",
       "path": "scripts/statecraft/install-spec-spine.sh",
       "role": "script"
     },
     {
-      "digest": "ab73c581f17b2455f676a31fc24084f15c7c3758629efc355267868434557d46",
+      "digest": "c2995a9d06ff66839b922bdf0ccfc66798c66c8287a747de3480e016cd03739e",
       "path": "scripts/statecraft/gate.sh",
       "role": "script"
     },
     {
-      "digest": "f27d4d520cf1e9fb9c9236cdbf1a90993e6ce3f95267c2ffb5ea05a6bfe67a83",
+      "digest": "4785f83e59dbcc84c252ca82976982e67ff6dc4e9b04d6cd32e364a6942f69df",
       "path": "scripts/statecraft/ci-gate.sh",
       "role": "script"
     },
     {
-      "digest": "3775dd05e0f1326612d47b13ab23f96989e0b8786e416302a8f05972c319a73d",
+      "digest": "68ede27f05cf60cbf2afcb75909504c7b3ab015a10d087574cfb12e07a677b81",
       "path": "scripts/statecraft/ai-review.sh",
       "role": "script"
     },
     {
-      "digest": "660fdcd12c7df1837f9375e42dffed83e6155f0babddd440090de265aaeeb2b4",
+      "digest": "82093aa425d1d285428ddbef71dc9c416916228ec9eb87359d89f74719bdbe7a",
       "path": "scripts/statecraft/guard-policy-files.sh",
       "role": "script"
     },
     {
-      "digest": "05bac229f2d95753aa2d4df2e7f967fd607dcdd20bf056aba7a81f8fe2e602e5",
+      "digest": "799d513aaf4d68869249abc2a0955df320ccfe756c24588b0bf5ecc424e318d1",
       "path": "scripts/statecraft/verify-action-pins.sh",
       "role": "script"
     },
     {
-      "digest": "cd8fc6558dc369e4971c81ca75bfc53d62ee3c2b336b6b3790caf913246a05e3",
+      "digest": "23f009dbff11ac9bb37a21bc5bafb4e83be1e3e7b936ea81f82c5183a81a5ae2",
       "path": ".statecraft/REVIEW.md",
       "role": "guide"
     },
     {
-      "digest": "5fbbacc5203b519df1006b4efbb00eafefcd9a6033c99b803784d994bce51fd1",
+      "digest": "57ed5b4dbab1db922b06cb36cb4fcd732bb5315cc93e164b963d873ea42f8a70",
       "path": ".statecraft/setup/github-actions-rust.remote.json",
       "role": "remote-state"
     }
   ],
   "id": "github-actions-rust",
-  "identity": "ba91f1a67bff9760d8c32b63128a6d8f3761136e78b53323275f2a51608b7b20",
+  "identity": "0bb1963c44580713941feb0384a3d56a80108afdff25cd7592cdc3b5614cf3c4",
   "jobs": {
     "ai-review": {
       "merge_group": "recorded-review",
@@ -300,6 +300,7 @@
     "revision 32: the policy-isolation guard ignores, as territory, a path inside a unit of a ratified move: a spec.md that at the merge base, and never at the head, has status approved, has an implementation other than complete and names, quoted, in its front matter a policy path the change changes; the units are the directory and file paths of that front matter's extends and establishes entries, compared as a literal prefix or a literal equality, and a unit path that is empty, absolute, has a .. segment or is . admits nothing; a policy path is never territory and a path outside the units stays other; the report names each ratified move and the paths it admitted; with no ratified move the guard's answer for every change is revision 31's, and this changes no required remote check or branch-protection authority (spec 079)",
     "revision 33: the setup parameter ci.runner, one runner name or a list of one to 8 runner labels, each 1 to 64 characters of ASCII letters, digits, '.', '_' and '-', is rendered into every runs-on of the two managed workflows, the same value in every job, a list in flow form; absent, it is ubuntu-latest and both workflows are revision 32's; a recorded value is kept on upgrade, any other runner adds an obligation that names it, and a managed workflow that differs from what its recorded revision rendered only in runs-on values and comment lines, with one value in every job of both workflows, is upgraded with that value recorded as ci.runner instead of being reported as customized; a project-owned workflow names its own runner, and this changes no required remote check or branch-protection authority (spec 086)",
     "revision 34: the AI review lists in SUBJECT, after the changed paths, the changed paths under each review.exclude prefix, which it is not shown: the prefix, the exact count and the names, sorted, up to 50 in all, with a line saying how many more there are, read from git's name list for the same range and counted in the fixed input; the prompt states that each is part of the change, present at the head and verified by other required checks, and is never reported as missing, uncommitted, stale or unreviewed; a finding still cites only a path the diff shows, and with no excluded path changed the input is revision 33's; an absent review.exclude is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived, spec-spine's default, with no file, no [layout] table or no such line, so a target that declares .statecraft/derived renders revision 33's workflow; a recorded review.exclude is kept on upgrade, and this changes no required remote check or branch-protection authority (spec 088)",
+    "revision 35: each step of the managed workflow that downloads a pinned tool reads the runner's machine once with uname, before any download, and installs the build for Linux x86_64 or Linux aarch64, each with its own URL and pinned SHA-256 verified by revision 30's function; the x86_64 builds are revision 34's, and on aarch64 cargo-vet 0.10.3, which publishes no such build, is built with cargo install --locked from its crates.io source package, pinned by SHA-256, only when supply-chain/config.toml is present; any other machine fails the step with exit 2, naming it, before anything is downloaded; the tool versions are unchanged, and this changes no required remote check or branch-protection authority (spec 110)",
     "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)"
   ],
   "review": {
@@ -336,5 +337,5 @@
     "tool": "claude-code",
     "tool_version": "2.1.116"
   },
-  "revision": 34
+  "revision": 35
 }
