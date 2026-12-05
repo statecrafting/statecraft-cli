@@ -358,6 +358,17 @@ pub fn conclude(
     if let Some(boundary) = boundary {
         boundary.revoke_provider_gateway();
     }
+    let termination: statecraft_run::session::Termination = termination.into();
+    // Spec 101 section 3.3: the record names where the operator's token came
+    // from, by class only, and a refused launch drops a cached helper token.
+    if let Some(boundary) = boundary {
+        if let Some(backend) = boundary.credential_backend() {
+            detail["credentialBackend"] = serde_json::Value::from(backend.word());
+        }
+        if termination.observed == statecraft_run::attempt::Outcome::Refused {
+            boundary.forget_cached_token();
+        }
+    }
     let mut accounting = accounting.clone();
     // Spec 013 section 3.7: every attempt records exactly one witness
     // posture. A caller that started no sidecar leaves it to the default,
@@ -413,7 +424,7 @@ pub fn conclude(
         chain,
         &places.target,
         session,
-        termination.into(),
+        termination,
         &accounting,
         detail,
         clock,

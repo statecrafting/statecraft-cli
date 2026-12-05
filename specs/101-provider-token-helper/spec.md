@@ -2,7 +2,7 @@
 id: "101-provider-token-helper"
 title: "The operator's provider token may come from a credential helper the operator configures in the product home, and never from one a repository names"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 042 and 051. Spec 042's provider token is a file under
@@ -24,6 +24,10 @@ amends:
   - "002-environment-lifecycle"
   - "042-per-run-provider-configuration"
   - "051-host-held-provider-credentials"
+extends:
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "004-execution-adapter"
@@ -248,10 +252,23 @@ forgotten token file override a rotated helper, or the reverse, silently.
 prompts a keychain or password manager shows, but holds the token in memory
 longer. The operator opts in, and the cache never outlives the process.
 
+**2026-12-05: what the spec left open, as built.** A launch-time document
+or program failure, a program that has gone missing included, is
+`token-helper-unsafe`, and its refusal names neither the program nor the
+work tree, because a launch's refusal is recorded; only `set`'s answer names
+the work tree. A work tree is an ancestor directory holding a `.git` entry,
+checked for the path as given and for the file it resolves to. "A refused
+launch" is one refused at its admission, where the token is resolved, or
+concluded `refused` after it; either drops the home's cached token. The cache
+is keyed by the home and the document, so a changed document is not served
+an old token. The declaration reader refuses the members of section 3.4, and
+the writer refuses to commit a `provider-token-helper` key. The record's
+member is `credentialBackend` in the attempt's detail, beside `posture`.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each
-names a test the implementing change adds.
+Each line is one command, and each names a test the implementing
+change adds.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib provider_token::helper

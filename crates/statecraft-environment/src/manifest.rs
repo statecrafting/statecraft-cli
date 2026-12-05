@@ -403,6 +403,29 @@ impl Project {
     }
 }
 
+/// The key a `requirements` or `overrides` map would name a provider token
+/// helper by (spec 101 section 3.4).
+pub const TOKEN_HELPER_KEY: &str = "provider-token-helper";
+
+/// The project block's member that would name a provider token helper.
+pub const TOKEN_HELPER_MEMBER: &str = "tokenHelper";
+
+/// The member of a declaration that tries to name a provider token helper,
+/// which this reader refuses rather than ignores, so a repository that
+/// tries is told (spec 101 section 3.4).
+fn token_helper_member(manifest: &serde_json::Value) -> Option<String> {
+    let project = manifest.get("project")?;
+    if project.get(TOKEN_HELPER_MEMBER).is_some() {
+        return Some(format!("project.{TOKEN_HELPER_MEMBER}"));
+    }
+    ["requirements", "overrides"].into_iter().find_map(|map| {
+        project
+            .get(map)
+            .and_then(|m| m.get(TOKEN_HELPER_KEY))
+            .map(|_| format!("project.{map}.{TOKEN_HELPER_KEY}"))
+    })
+}
+
 /// Why a declared value names one machine rather than a requirement.
 fn non_portable(value: &str) -> Option<&'static str> {
     if value.starts_with('/') {
@@ -549,6 +572,20 @@ pub enum ManifestError {
         path: String,
         /// Every value that cannot be committed.
         violations: Vec<PortabilityViolation>,
+    },
+    /// The committed declaration names a provider token helper, which only
+    /// the operator's product home may name (spec 101 section 3.4).
+    #[error(
+        "declaration at {path} names a provider token helper in {member}; a repository never names \
+         one, because a checked-out repository must not choose a program the supervisor runs \
+         with the operator's authority. Remove the member; the operator configures a helper \
+         with `statecraft-cli provider token set --helper`"
+    )]
+    TokenHelper {
+        /// The path being read.
+        path: String,
+        /// The member that names one.
+        member: String,
     },
     /// The schema version is one this build does not know.
     #[error(
@@ -961,6 +998,12 @@ impl Manifest {
                 // precise error rather than inventing one.
             }
         }
+        if let Some(member) = token_helper_member(&probe) {
+            return Err(ManifestError::TokenHelper {
+                path: display,
+                member,
+            });
+        }
         serde_json::from_slice(bytes).map_err(|source| ManifestError::Malformed {
             path: display,
             source,
@@ -974,6 +1017,19 @@ impl Manifest {
     /// filesystem (spec 002 section 3.12), because the committed file is exactly
     /// what a remote worker has to resolve from.
     pub fn to_bytes(&self) -> Result<Vec<u8>, ManifestError> {
+        // Spec 101 section 3.4: never written either, so no verb commits a
+        // declaration the reader would refuse.
+        for (map, values) in [
+            ("requirements", &self.project.requirements),
+            ("overrides", &self.project.overrides),
+        ] {
+            if values.contains_key(TOKEN_HELPER_KEY) {
+                return Err(ManifestError::TokenHelper {
+                    path: MANIFEST_PATH.to_string(),
+                    member: format!("project.{map}.{TOKEN_HELPER_KEY}"),
+                });
+            }
+        }
         let violations = self.project.portability_violations();
         if !violations.is_empty() {
             return Err(ManifestError::NonPortable {
@@ -1182,6 +1238,45 @@ mod tests {
             adapters: BTreeMap::new(),
             producer: None,
         }
+    }
+
+    #[test]
+    fn a_declaration_naming_a_provider_token_helper_is_refused_naming_the_member() {
+        // Spec 101 section 3.4 and R-2.
+        let mut base = serde_json::to_value(Manifest::new(pins())).unwrap();
+        assert!(Manifest::parse(&serde_json::to_vec(&base).unwrap()).is_ok());
+        for (member, value) in [
+            (
+                "tokenHelper",
+                serde_json::json!({"argv": ["/bin/echo", "x"]}),
+            ),
+            (
+                "requirements",
+                serde_json::json!({"provider-token-helper": "/bin/echo"}),
+            ),
+            (
+                "overrides",
+                serde_json::json!({"provider-token-helper": "x"}),
+            ),
+        ] {
+            base["project"] = serde_json::json!({ member: value });
+            let refused = Manifest::parse(&serde_json::to_vec(&base).unwrap()).unwrap_err();
+            let ManifestError::TokenHelper { member: named, .. } = &refused else {
+                panic!("{refused}");
+            };
+            assert!(named.starts_with(&format!("project.{member}")), "{named}");
+            assert!(refused.to_string().contains(named.as_str()));
+            assert!(!refused.to_string().contains("/bin/echo"));
+        }
+        let mut written = Manifest::new(pins());
+        written
+            .project
+            .overrides
+            .insert(TOKEN_HELPER_KEY.into(), "x".into());
+        assert!(matches!(
+            written.to_bytes(),
+            Err(ManifestError::TokenHelper { .. })
+        ));
     }
 
     #[test]

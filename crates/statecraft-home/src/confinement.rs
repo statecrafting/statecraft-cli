@@ -78,9 +78,25 @@ pub struct Admission {
     witness: Option<SocketAddr>,
     reserved: Option<TcpListener>,
     gateway: Option<crate::provider_token::gateway::Gateway>,
+    credential_backend: Option<crate::provider_token::Backend>,
+    home: PathBuf,
 }
 
 impl Admission {
+    /// Where this launch's provider token came from, when it was given one
+    /// (spec 101 section 3.3): the class only, which is all its record
+    /// names.
+    #[must_use]
+    pub fn credential_backend(&self) -> Option<crate::provider_token::Backend> {
+        self.credential_backend
+    }
+
+    /// The launch was refused after its admission: a cached helper token is
+    /// dropped (spec 101 section 3.3).
+    pub fn forget_cached_token(&self) {
+        crate::provider_token::helper::forget_cached(&self.home);
+    }
+
     /// The reserved witness endpoint, when capture was requested.
     #[must_use]
     pub fn witness_endpoint(&self) -> Option<SocketAddr> {
@@ -267,10 +283,15 @@ fn admit_as(
         let adjacent_prefixes = Vec::new();
         let mut provider_variables = Vec::new();
         let mut gateway = None;
+        let mut credential_backend = None;
         if roots.provider {
             // Section 3.2: refused before anything is prepared for a child.
+            // Spec 101 section 3.2: the configured backend, file or helper,
+            // resolved here, before the gateway opens.
             let token = if roots.authenticated {
-                Some(crate::provider_token::read(roots.home)?)
+                let (token, backend) = crate::provider_token::resolve(roots.home)?;
+                credential_backend = Some(backend);
+                Some(token)
             } else {
                 None
             };
@@ -422,9 +443,16 @@ fn admit_as(
             witness,
             reserved,
             gateway,
+            credential_backend,
+            home: roots.home.to_path_buf(),
         })
     }
-    prepare(roots, executable, path, workspace).map_err(|e| e.to_string())
+    let home = roots.home.to_path_buf();
+    prepare(roots, executable, path, workspace).map_err(|e| {
+        // Spec 101 section 3.3: a refused launch clears a cached token.
+        crate::provider_token::helper::forget_cached(&home);
+        e.to_string()
+    })
 }
 
 /// Receive and verify the child's object stream before reading any commit.

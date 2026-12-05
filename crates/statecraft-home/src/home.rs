@@ -129,6 +129,15 @@ impl Layout {
         self.root.join("credentials").join("claude-code-token")
     }
 
+    /// The operator's provider token helper document (spec 101 section
+    /// 3.1): beside the token file, under the same rules, and the one place
+    /// a helper is named.
+    pub fn provider_token_helper_file(&self) -> PathBuf {
+        self.root
+            .join("credentials")
+            .join("claude-code-token-helper.json")
+    }
+
     /// Every directory a complete home has.
     pub fn directories(&self) -> Vec<PathBuf> {
         vec![self.root.clone(), self.harness_dir(), self.approvals_dir()]

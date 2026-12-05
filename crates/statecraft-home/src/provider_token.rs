@@ -22,12 +22,19 @@
 //! is given only a token minted for its attempt. A witnessed attempt keeps
 //! the environment delivery above until the gateway composes with the
 //! witness (spec 051 section 5).
+//!
+//! Spec 101 amends the store: the token is provisioned once as this file or
+//! once as a [`helper`] the operator names, never both, and the launch
+//! resolves it through [`resolve`], which reads the file or runs the helper.
 
 use crate::home::Layout;
 use statecraft_secret::SecretString;
 use std::path::Path;
 
 pub mod gateway;
+pub mod helper;
+
+pub use helper::HelperError;
 
 /// The environment name the provider reads its token from.
 pub const VARIABLE: &str = "CLAUDE_CODE_OAUTH_TOKEN";
@@ -46,9 +53,21 @@ pub enum TokenError {
         "no provider token is stored; create one with `claude setup-token` and store it with `{SET_COMMAND}` (it reads the token from standard input)"
     )]
     Absent,
-    /// A token is already stored; `set` does not replace one.
-    #[error("a provider token is already stored; run `statecraft-cli provider token clear` first")]
+    /// A token or a helper is already configured; `set` does not replace
+    /// either (spec 101 section 3.1).
+    #[error(
+        "a provider token is already stored or a token helper is configured; run `statecraft-cli provider token clear` first"
+    )]
     Exists,
+    /// Both backends are configured; neither is preferred (spec 101 section
+    /// 3.1).
+    #[error(
+        "both credentials/claude-code-token and credentials/claude-code-token-helper.json are present under the product home; neither is preferred, so run `statecraft-cli provider token clear` and set one"
+    )]
+    Both,
+    /// The configured helper refused the launch (spec 101 section 3.2).
+    #[error(transparent)]
+    Helper(#[from] HelperError),
     /// The input is not a token.
     #[error("the input is not a provider token: {0}")]
     Malformed(&'static str),
@@ -63,7 +82,7 @@ pub enum TokenError {
 }
 
 /// The token's text, trimmed of surrounding whitespace, validated.
-fn validate(input: &[u8]) -> Result<SecretString, TokenError> {
+pub(crate) fn validate(input: &[u8]) -> Result<SecretString, TokenError> {
     let text = std::str::from_utf8(input).map_err(|_| TokenError::Malformed("not UTF-8"))?;
     let token = text.trim();
     if token.is_empty() {
@@ -81,13 +100,31 @@ fn validate(input: &[u8]) -> Result<SecretString, TokenError> {
 }
 
 /// Store `input` as the provider token: owner-only, in an owner-only
-/// directory, by a no-replace rename. An existing token is not replaced.
+/// directory, by a no-replace rename. An existing token or helper is not
+/// replaced.
 pub fn set(home: &Path, input: &[u8]) -> Result<(), TokenError> {
+    let token = validate(input)?;
+    write_new(
+        home,
+        &Layout::new(home).provider_token_file(),
+        ".claude-code-token.",
+        token.expose().as_bytes(),
+    )
+}
+
+/// Write `bytes` as a new owner-only file at `target`, which is one of the
+/// two backends' files, in the owner-only credentials directory, by a
+/// no-replace rename and without following a link. Refuses when either
+/// backend's file is present.
+pub(crate) fn write_new(
+    home: &Path,
+    target: &Path,
+    prefix: &str,
+    bytes: &[u8],
+) -> Result<(), TokenError> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-    let token = validate(input)?;
-    let target = Layout::new(home).provider_token_file();
-    let dir = target.parent().expect("the token file has a parent");
+    let dir = target.parent().expect("a backend file has a parent");
     let io = |e: std::io::Error| TokenError::Io(e.kind().to_string());
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -95,11 +132,11 @@ pub fn set(home: &Path, input: &[u8]) -> Result<(), TokenError> {
         .create(dir)
         .map_err(io)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(io)?;
-    if std::fs::symlink_metadata(&target).is_ok() {
+    if configured(home) != Ok(None) {
         return Err(TokenError::Exists);
     }
     let staged = tempfile::Builder::new()
-        .prefix(".claude-code-token.")
+        .prefix(prefix)
         .permissions(std::fs::Permissions::from_mode(0o600))
         .tempfile_in(dir)
         .map_err(io)?;
@@ -109,10 +146,10 @@ pub fn set(home: &Path, input: &[u8]) -> Result<(), TokenError> {
             .custom_flags(libc::O_NOFOLLOW)
             .open(staged.path())
             .map_err(io)?;
-        f.write_all(token.expose().as_bytes()).map_err(io)?;
+        f.write_all(bytes).map_err(io)?;
         f.sync_all().map_err(io)?;
     }
-    staged.persist_noclobber(&target).map(|_| ()).map_err(|e| {
+    staged.persist_noclobber(target).map(|_| ()).map_err(|e| {
         if e.error.kind() == std::io::ErrorKind::AlreadyExists {
             TokenError::Exists
         } else {
@@ -121,13 +158,77 @@ pub fn set(home: &Path, input: &[u8]) -> Result<(), TokenError> {
     })
 }
 
-/// Remove the stored token. Whether there was one.
+/// Remove the stored token and the helper document, whichever is present
+/// (spec 101 section 3.1). Whether there was either.
 pub fn clear(home: &Path) -> Result<bool, TokenError> {
-    match std::fs::remove_file(Layout::new(home).provider_token_file()) {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(TokenError::Io(e.kind().to_string())),
+    let layout = Layout::new(home);
+    let mut removed = false;
+    for file in [
+        layout.provider_token_file(),
+        layout.provider_token_helper_file(),
+    ] {
+        match std::fs::remove_file(file) {
+            Ok(()) => removed = true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(TokenError::Io(e.kind().to_string())),
+        }
     }
+    helper::forget_cached(home);
+    Ok(removed)
+}
+
+/// Where the operator's token comes from (spec 101 section 3.1). The class is
+/// all a record names about it (section 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Backend {
+    /// The token file `provider token set` wrote.
+    File,
+    /// The helper document `provider token set --helper` wrote.
+    Helper,
+}
+
+impl Backend {
+    /// The record's word: `file` or `helper`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Backend::File => "file",
+            Backend::Helper => "helper",
+        }
+    }
+}
+
+/// Which backend is configured, without reading or running it. An entry of
+/// any type at either name counts as present, so a link is not mistaken for
+/// an absence. Both present refuses (spec 101 section 3.1).
+pub fn configured(home: &Path) -> Result<Option<Backend>, TokenError> {
+    let layout = Layout::new(home);
+    let file = std::fs::symlink_metadata(layout.provider_token_file()).is_ok();
+    let helper = std::fs::symlink_metadata(layout.provider_token_helper_file()).is_ok();
+    match (file, helper) {
+        (true, true) => Err(TokenError::Both),
+        (true, false) => Ok(Some(Backend::File)),
+        (false, true) => Ok(Some(Backend::Helper)),
+        (false, false) => Ok(None),
+    }
+}
+
+/// The operator's token for one launch, from the configured backend (spec
+/// 101 section 3.5, amending spec 042 section 3.2 rule 2): the file is read,
+/// or the helper is run. Nothing falls back to the other backend. Any
+/// refusal clears this home's cached helper token (section 3.3).
+pub fn resolve(home: &Path) -> Result<(SecretString, Backend), TokenError> {
+    let resolved = match configured(home) {
+        Ok(Some(Backend::File)) => read(home).map(|token| (token, Backend::File)),
+        Ok(Some(Backend::Helper)) => helper::obtain(home)
+            .map(|token| (token, Backend::Helper))
+            .map_err(TokenError::from),
+        Ok(None) => Err(TokenError::Absent),
+        Err(e) => Err(e),
+    };
+    if resolved.is_err() {
+        helper::forget_cached(home);
+    }
+    resolved
 }
 
 /// Whether a token is stored, without reading it.
