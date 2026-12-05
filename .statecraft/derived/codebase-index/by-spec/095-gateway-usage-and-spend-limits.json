@@ -16,8 +16,8 @@
     ],
     "implementingPaths": [],
     "specId": "095-gateway-usage-and-spend-limits",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "1b1ffc8a74da70447f0faeadcc4d8c6ce0ae64cf17b1da8347c27b647b18b63e"
+  "shardHash": "ebcff5f8ac61ffbae22dd8014810a1e3327cf95cc75c941f43aaa851d2600597"
 }
