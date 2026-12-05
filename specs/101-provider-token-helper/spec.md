@@ -1,7 +1,7 @@
 ---
 id: "101-provider-token-helper"
 title: "The operator's provider token may come from a credential helper the operator configures in the product home, and never from one a repository names"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
@@ -250,7 +250,7 @@ longer. The operator opts in, and the cache never outlives the process.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command, and each
+Pending implementation. Each line is one command, and each
 names a test the implementing change adds.
 
 ```verify:cli
