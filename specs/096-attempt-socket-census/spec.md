@@ -22,6 +22,10 @@ amends:
   - "006-command-surface"
   - "013-supervised-wire-witness"
   - "051-host-held-provider-credentials"
+# The amended specs are listed in `depends_on` as well, as spec 093 does: here
+# `amends` records which owner's required behavior this spec changes, and
+# `depends_on` is the schedule `registry plan` reads, which `amends` does not
+# order. Each amended spec must be complete before this one is built.
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -55,10 +59,14 @@ obligations:
     kind: invariant
     text: "A census never changes an attempt's outcome, its residual, its candidate build or its acceptance: a socket found, a partial census and an unavailable one each leave every other field of the attempt as it would be without the census."
     anchor: "3-6-evidence-not-enforcement"
+  - id: "R-6"
+    kind: requirement
+    text: "A census is one pass over the members' descriptors, never retried; one that has not finished 500 milliseconds after it began is abandoned and recorded unavailable with the reason deadline, and the supervisor proceeds to end the group."
+    anchor: "3-6-evidence-not-enforcement"
   - id: "V-1"
     kind: verification
     text: "On macOS and Linux, a session that leaves a descendant listening on a loopback TCP port records a taken census naming that port, the descendant's pid and name, and the attempt's outcome is the one it would be without the census; a census the platform cannot take records unavailable with a reason, never an empty list; a bind to a port another process holds is refused naming that process."
-    anchor: "3-6-evidence-not-enforcement"
+    anchor: "verification"
     inputs:
       - "crates/statecraft-adapter/src/supervisor.rs"
       - "crates/statecraft-home/src/provider_token/gateway.rs"
@@ -304,3 +312,15 @@ the bind races it.
 
 **2026-12-04: census before the kill.** After the kill the sockets are closed,
 and there is nothing left to describe.
+
+## Verification
+
+V-1 is one procedure over the whole spec, run on macOS and on Linux. A session
+leaves a descendant listening on a loopback TCP port, and the run record is
+read back: the census is `taken` and names that port, the descendant's pid and
+its name (sections 3.1 to 3.3), and the attempt's outcome matches a control
+run with the census disabled (section 3.6). A census whose socket tables are
+made unreadable records `unavailable` with its reason, never an empty list
+(section 3.7). A bind to a port another process holds is refused naming that
+process (section 3.4). The commands are written with the implementation,
+because the tests they name do not exist before it.
