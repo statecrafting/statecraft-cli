@@ -1,0 +1,134 @@
+{
+  "record": {
+    "amends": [
+      "038-hosted-client"
+    ],
+    "created": "2026-12-05",
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "007-family-envelope",
+      "038-hosted-client",
+      "042-per-run-provider-configuration",
+      "046-secret-type",
+      "053-operator-input-record",
+      "080-work-order-and-questions",
+      "082-judges-and-decision"
+    ],
+    "id": "123-run-record-submission",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-verb",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "hosted submit-records sends only on the operator's explicit invocation; no other verb, no loop step and no host-mode worker invokes it, and --plan prints every request it would make and sends nothing."
+      },
+      {
+        "anchor": "3-2-what-is-read",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The verb reads the registered repository's chain through spec 003's chain reader, refuses a chain that is filed elsewhere or does not verify, never reads a torn tail, and appends nothing to the chain."
+      },
+      {
+        "anchor": "3-3-the-allowlist",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A record is a candidate for submission only when its subject is in section 3.3's allowlist; every other record is withheld, and the allowlist is a closed table in the binary that no option widens."
+      },
+      {
+        "anchor": "3-4-what-is-never-sent",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A candidate record whose line bytes contain a known secret value or a known local path prefix outside the allowance of section 3.4 is withheld whole and never altered; the reason is reported locally and never sent."
+      },
+      {
+        "anchor": "3-5-the-submission-profile",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Each submitted record is one artifact of evidence type statecraft-cli/run-record whose bytes are the chain line without its newline, declared with section 3.5's reference, and submitted against the candidate's revision when its subject is a candidate subject and it names a candidate, and against its attempt's base revision otherwise."
+      },
+      {
+        "anchor": "3-6-order-idempotence-and-resume",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "Every revision is registered before any artifact is submitted against it, and the segment artifact is sent only in the last submission of an invocation, after every earlier submission of that invocation was accepted."
+      },
+      {
+        "anchor": "3-6-order-idempotence-and-resume",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "A repeat of an invocation over an unchanged chain sends no record the local ledger already records as accepted by that cell, and a submission that failed by transport or 5xx is retried with the same idempotency key and body; a 4xx stops the invocation."
+      },
+      {
+        "anchor": "3-7-the-local-receipt-of-submission",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "Each accepted submission is recorded, one JSON line, in the product home's submission ledger for the repository, naming the cell, repository id, revision id, idempotency key, response digest and the record hashes it carried; nothing is recorded in the repository, and no token reaches the ledger or any output."
+      },
+      {
+        "anchor": "3-8-the-local-chain-stays-authoritative",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No cell answer, and no failure to submit, changes the local chain, any fold over it, or any local verb's answer; a repository that never submits loses nothing."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/hosted.rs",
+          "crates/statecraft-run/src/record.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a loopback test cell: a fixture chain submits its allowlisted records as exact bytes against base and candidate revisions registered first, with a segment marking each withheld hash; operator-input, question and a record holding a secret value or the product home path are withheld; a repeat sends nothing new; a 5xx mid-invocation resumes with the same key; a 4xx stops before the segment; the chain file is byte-identical afterwards; no output holds a token."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "2c478065620ee59e7fb5f729ab7f685b29c7077fe7c46f1d36531f1ea7e93401",
+      "123-run-record-submission": "655d6dde91537179c1c03ec91f16cb8833377908378f9e628dd7577deb427eae",
+      "2-territory": "1140747f954e4562df99b3eec9ac492e415f8b9a468620eae411312e9eeffbb8",
+      "3-1-the-verb": "8586ec92f544ee5147e3d93a24b86459fba0a0089b48bbbb42ac8fd6a5a14945",
+      "3-2-what-is-read": "582c4fb3635138072173cd95a4050563c91f640d1c8e1898df4bd49dd555290b",
+      "3-3-the-allowlist": "d837525d158dbf1ed82a7cece86fd870c2d521df194b9bec969751a360c5ab33",
+      "3-4-what-is-never-sent": "d23c8e58c2c19e8d8a6b072ed963cb398be472f53b8b81f38d3807708eab03fa",
+      "3-5-the-submission-profile": "3e5ff113d7fc2163aa41fa90c4764b83633a92aa5dc3ec99a080e342f764e150",
+      "3-6-order-idempotence-and-resume": "c6a3822b216c90ef08d56f49a4c321d4b9c8f49e52950138a76345502280d58d",
+      "3-7-the-local-receipt-of-submission": "17907b6ad3da87b05260220118e3233f087e75e38260b825c6c92e47cbbf4a0c",
+      "3-8-the-local-chain-stays-authoritative": "64e04a171193ffb53a3f94eb3a2eaca9189bbab9b17dd78804c039e2b5c9b0fd",
+      "3-9-observable-negative-cases": "d08ba5df038ce77393eb0c47a40015f64deea50489b970cd698af2051ffc2b29",
+      "3-behavior": "894dd061bc70e39dd62c530d3493256556e5b42337b419e368739c77a4e69075",
+      "4-out-of-scope": "6153e80040a68f3f5668356ce33ff1d13fa9c83aed791647217bd80d0bc431ee",
+      "5-resolved-decisions": "9e794bbc7e7db9a60055040861b5f49c90e08e88e51ba6384e3aaa7a166865f0",
+      "6-open-for-the-owner": "683463ae314ba1f24cf744a1d60652dc78eb21dd8adc01399d69b724ab8c539d",
+      "7-surfaces": "e1672a6a540b2585eaa6d4e2a2f115fdf6d65a6214329d2cbf50d6d92bc4d386",
+      "verification": "6fc3b650d843a7971b7a93d1c879fb7b5291c21cf4be724d8f35e2b591854640"
+    },
+    "sectionHeadings": [
+      "123: Run-record submission",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The verb",
+      "3.2 What is read",
+      "3.3 The allowlist",
+      "3.4 What is never sent",
+      "3.5 The submission profile",
+      "3.6 Order, idempotence and resume",
+      "3.7 The local receipt of submission",
+      "3.8 The local chain stays authoritative",
+      "3.9 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "7. Surfaces",
+      "Verification"
+    ],
+    "specPath": "specs/123-run-record-submission/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 038 with the CLI half that platform draft 012 (evidence record kinds) names as missing. `hosted submit-records` reads the repository's run record from the product home, selects records by a fixed allowlist of subjects, withholds any record that holds session text, a known secret value or a local path, registers each revision the records name, and submits each record as one `statecraft-cli/run-record` artifact of its exact line bytes, plus one `statecraft-cli/run-record-segment` artifact naming the chain range, through the platform's existing intake. It is idempotent and resumes after a partial failure from a local submission ledger in the product home. The local chain stays authoritative; nothing is appended to it, and nothing submits except the operator's explicit invocation.\n",
+    "title": "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
+  },
+  "shardHash": "ad40996185aaa5304edf3f271dfcda40b84e826a053bce2e8cb9718c74e946df",
+  "specVersion": "1.11.0"
+}

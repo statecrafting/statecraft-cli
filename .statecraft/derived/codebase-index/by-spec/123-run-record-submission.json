@@ -1,0 +1,24 @@
+{
+  "mapping": {
+    "amends": [
+      "038-hosted-client"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "007-family-envelope",
+      "038-hosted-client",
+      "042-per-run-provider-configuration",
+      "046-secret-type",
+      "053-operator-input-record",
+      "080-work-order-and-questions",
+      "082-judges-and-decision"
+    ],
+    "implementingPaths": [],
+    "specId": "123-run-record-submission",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "ad40996185aaa5304edf3f271dfcda40b84e826a053bce2e8cb9718c74e946df"
+}
