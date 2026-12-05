@@ -78,7 +78,7 @@
       }
     ],
     "sectionDigests": {
-      "091-provider-qualify-writes-the-qualification-record-after-a-passing-comparison": "9b150bd81063f6f4fe3fefa3394ceaee91e5569c3fe1657e21de5e9310fc8c4d",
+      "091-provider-qualify-writes-the-qualification-record-after-a-passing-comparison": "8f917ecb8c66ebed7030cd155e503cf60212675b3940e4a2c3544e544c67492f",
       "1-purpose": "efa896c334c6772b1b149675acfa9f2908183b8945080f096ac1d9aa51f7526b",
       "2-territory": "53991592e5d8a8c1801b1ac1787ed5aa15ff62f4afa5a4a6b26a3a1265fe647d",
       "3-1-the-verb": "e2cf0a24c446d9d4ae9db655485835c856dd7d736b71441fc0a2bb747e20b291",
@@ -90,7 +90,7 @@
       "3-7-the-amended-specs": "7cd82770cbf9de76b63c7a9fdda73f542738d58c8a8971e536cf474dc67bbc6d",
       "3-behavior": "134cc150a4ecf4460cf12e498fcdecf38833c05ff80c627a1c4cd819aa6da9ba",
       "4-out-of-scope": "3d0c104af1202d7bad15167813e35b8d9ae88e6a6c53479700b9f91bf45125e5",
-      "5-resolved-decisions": "c9e29f27f5087cdb23fcd1b88101f0b1b8eba128fe100bfda2754ee7f964310f",
+      "5-resolved-decisions": "b2a291b080ef8748c56698b322bb527bf486fa3695b5eaf7877f8916c674833b",
       "verification": "7cf5d21cb09778d8ec7bf29bc0071cacf143b9f34e1fd913cd436aaa2b49d062"
     },
     "sectionHeadings": [
@@ -114,6 +114,6 @@
     "summary": "Amends specs 002, 004, 006 and 052. A provider version's qualification record is built by the library only from a qualifiable golden comparison, but no verb calls it, so after every provider update the record is written into the product home by hand. This spec adds `provider qualify`: it runs `provider compare`'s comparison and, only when the version is qualifiable, appends one record for it, atomically and under a lock. It runs no suite, launches no provider and reads no credential.\n",
     "title": "provider qualify writes the qualification record for a provider version after a passing golden comparison"
   },
-  "shardHash": "bcc2021996e4ad85c7e15c45b41ccb271803e43c97d41bf9173a90e4829cf181",
+  "shardHash": "5af4a906002281aefb0c3ee146569c9fc256f0d3b25dbfb9e2ce729e025d9bc3",
   "specVersion": "1.11.0"
 }
