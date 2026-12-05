@@ -2,7 +2,7 @@
 id: "105-cross-spec-edit-held"
 title: "A candidate that changes another spec's text is an authority change"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 005 and 082. A builder's candidate changed the text of a spec
@@ -160,10 +160,17 @@ git's default rename detection, under which a renamed spec text appears only
 under its new name. The rule's own comparison turns it off, so moving another
 spec's text is its removal and is held.
 
+**2026-12-04: implementation.** `authority::other_spec_texts` is the path
+rule and `authority::holding_other_spec_texts` makes a verdict with any an
+authority change, keeping its note and adding the paths. `accept` reads
+rule 1's paths with `git diff --no-renames --diff-filter=a` against the
+attempt's base, adds the texts to `authorityPaths` and passes the held
+verdict to `mint`. The verdict's member lists are unchanged: the paths are
+in the record and in the note.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-acceptance --locked --lib authority::tests::cross_spec_

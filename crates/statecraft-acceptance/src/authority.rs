@@ -287,9 +287,125 @@ pub fn evaluate(changed_paths: &[String], declared: &Declared, delta: &dyn Delta
     }
 }
 
+/// Where a spec's text lives: `specs/<directory>/spec.md` (spec 105 section
+/// 3.1 rule 2).
+pub const SPEC_TEXT_ROOT: &str = "specs/";
+const SPEC_TEXT_FILE: &str = "/spec.md";
+
+/// Spec 105 section 3.1: each path of `modified_or_removed` that is the text
+/// of a spec other than `own_spec`.
+///
+/// `modified_or_removed` is what the caller observed: the paths the base
+/// carries that the candidate modified or removed, with rename detection off.
+/// An added spec text is not in it, so a new spec is never another spec's
+/// text. `own_spec` is the work order's spec id, full or a bare ordinal.
+pub fn other_spec_texts(modified_or_removed: &[String], own_spec: &str) -> Vec<String> {
+    let own = |directory: &str| {
+        directory == own_spec
+            || (!own_spec.contains('-')
+                && directory
+                    .strip_prefix(own_spec)
+                    .is_some_and(|rest| rest.starts_with('-')))
+    };
+    let mut texts: Vec<String> = modified_or_removed
+        .iter()
+        .filter(|path| {
+            path.strip_prefix(SPEC_TEXT_ROOT)
+                .and_then(|rest| rest.strip_suffix(SPEC_TEXT_FILE))
+                .is_some_and(|directory| {
+                    !directory.is_empty() && !directory.contains('/') && !own(directory)
+                })
+        })
+        .cloned()
+        .collect();
+    texts.sort();
+    texts.dedup();
+    texts
+}
+
+/// Spec 105 section 3.1: a candidate with other spec texts is an authority
+/// change, whatever `verdict` concluded. The texts are the corpus-side policy
+/// member (spec 005 section 3.3 case 1, "the specs themselves"); the note
+/// names each one. With none, `verdict` is returned unchanged.
+pub fn holding_other_spec_texts(mut verdict: Verdict, texts: &[String]) -> Verdict {
+    if texts.is_empty() {
+        return verdict;
+    }
+    let held = format!(
+        "the candidate changes the text of a spec its work order does not build ({}); a human \
+         decision recorded outside the candidate is required, and the candidate's own suite does \
+         not settle it",
+        texts.join(", ")
+    );
+    verdict.note = if verdict.authority_change || !verdict.may_accept_on_own_suite {
+        format!("{}; and {held}", verdict.note)
+    } else {
+        held
+    };
+    verdict.authority_change = true;
+    verdict.may_accept_on_own_suite = false;
+    verdict
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn paths(list: &[&str]) -> Vec<String> {
+        list.iter().map(|p| (*p).to_string()).collect()
+    }
+
+    #[test]
+    fn cross_spec_another_specs_text_is_held_and_the_own_spec_is_not() {
+        let changed = paths(&[
+            "specs/002-environment-lifecycle/spec.md",
+            "specs/091-provider-qualify/spec.md",
+            ".statecraft/derived/spec-registry/by-spec/002-environment-lifecycle.json",
+            "crates/statecraft-cli/src/main.rs",
+            "specs/002-environment-lifecycle/notes.md",
+            "specs/spec.md",
+            "specs/a/b/spec.md",
+        ]);
+        assert_eq!(
+            other_spec_texts(&changed, "091-provider-qualify"),
+            ["specs/002-environment-lifecycle/spec.md"]
+        );
+    }
+
+    #[test]
+    fn cross_spec_the_own_spec_is_matched_by_full_id_or_bare_ordinal() {
+        let changed = paths(&["specs/091-provider-qualify/spec.md"]);
+        assert!(other_spec_texts(&changed, "091").is_empty());
+        assert!(other_spec_texts(&changed, "091-provider-qualify").is_empty());
+        // A different spec whose id merely starts with the own id is another.
+        assert_eq!(other_spec_texts(&changed, "09"), changed);
+        assert_eq!(other_spec_texts(&changed, "091-provider"), changed);
+    }
+
+    #[test]
+    fn cross_spec_texts_make_any_verdict_an_authority_change_naming_them() {
+        let delta = StaticDeltaReport {
+            members: vec![],
+            version: "spec-spine 0.99.0".into(),
+        };
+        let v = evaluate(&paths(&["specs/002-x/spec.md"]), &declared(), &delta);
+        assert!(v.may_accept_on_own_suite);
+        let held = holding_other_spec_texts(v.clone(), &paths(&["specs/002-x/spec.md"]));
+        assert!(held.authority_change);
+        assert!(!held.may_accept_on_own_suite);
+        assert!(held.note.contains("specs/002-x/spec.md"), "{}", held.note);
+        assert_eq!(
+            held.repository_members_touched,
+            v.repository_members_touched
+        );
+        assert_eq!(holding_other_spec_texts(v.clone(), &[]), v);
+
+        // An existing note is kept, and the texts are added to it.
+        let unknown = evaluate(&paths(&["Makefile"]), &declared(), &no_report());
+        let held = holding_other_spec_texts(unknown.clone(), &paths(&["specs/002-x/spec.md"]));
+        assert!(held.note.starts_with(&unknown.note));
+        assert!(held.note.contains("specs/002-x/spec.md"));
+    }
 
     fn declared() -> Declared {
         Declared::none()

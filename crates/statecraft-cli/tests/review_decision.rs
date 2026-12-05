@@ -333,6 +333,83 @@ fn a_candidate_that_edits_the_declaration_is_held_authority_change() {
     );
 }
 
+/// Spec 105: a base that carries the run's own spec text and another's,
+/// and a builder's session that runs `session`.
+fn with_two_specs(session: &str) -> Fixture {
+    let f = Fixture::new(Some(policy()));
+    let t = f.target.path();
+    for spec in ["001-other", RUN] {
+        std::fs::create_dir_all(t.join("specs").join(spec)).unwrap();
+        std::fs::write(t.join("specs").join(spec).join("spec.md"), "# base\n").unwrap();
+    }
+    std::fs::create_dir_all(t.join(".statecraft/derived")).unwrap();
+    std::fs::write(t.join(".statecraft/derived/001-other.json"), "{}").unwrap();
+    git(t, &["add", "."]);
+    git(t, &["commit", "--quiet", "-m", "two specs"]);
+    std::fs::write(f.bin.path().join("session.sh"), session).unwrap();
+    f.run();
+    f
+}
+
+/// Spec 105 R-1 and R-2: a candidate that changes another spec's text is an
+/// authority change. Acceptance withholds the receipt, the record lists the
+/// path, the account stops for the operator and the policy holds it.
+#[test]
+fn cross_spec_a_candidate_that_edits_another_specs_text_is_held_authority_change() {
+    let f = with_two_specs("printf 'a row\\n' >> specs/001-other/spec.md\n");
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 1, "{answer}");
+    assert!(answer["receipt"].is_null(), "{answer}");
+    let note = answer.to_string();
+    assert!(note.contains("specs/001-other/spec.md"), "{answer}");
+    let fold = review::fold(&f.chain(), RUN);
+    let record = &fold.acceptance(1).unwrap().detail;
+    assert_eq!(record.word, "failed");
+    assert_eq!(record.authority_paths, ["specs/001-other/spec.md"]);
+    assert!(record.authority_change());
+
+    let (_, shown) = f.show();
+    assert_eq!(shown["next"], "operator", "{shown}");
+    assert_eq!(shown["nextReason"], "authority-change", "{shown}");
+
+    let (code, held) = f.verb(&["review", "decide"], &[]);
+    assert_eq!(code, 1, "{held}");
+    assert_eq!(held["decision"]["value"], "hold");
+    assert!(unmet(&held).contains(&"authority-change"), "{held}");
+
+    // Removing another spec's text is held the same way.
+    let f = with_two_specs("/bin/rm specs/001-other/spec.md\n");
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 1, "{answer}");
+    let fold = review::fold(&f.chain(), RUN);
+    assert_eq!(
+        fold.acceptance(1).unwrap().detail.authority_paths,
+        ["specs/001-other/spec.md"]
+    );
+}
+
+/// Spec 105 I-1: the run's own spec text, a spec the candidate adds and a
+/// derived shard are not held.
+#[test]
+fn cross_spec_the_own_spec_a_new_spec_and_derived_shards_are_accepted() {
+    let f = with_two_specs(concat!(
+        "printf 'decision\\n' >> specs/107-x/spec.md\n",
+        "/bin/mkdir -p specs/108-new\n",
+        "printf '# new\\n' > specs/108-new/spec.md\n",
+        "printf changed > .statecraft/derived/001-other.json\n",
+    ));
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 0, "{answer}");
+    let fold = review::fold(&f.chain(), RUN);
+    let record = &fold.acceptance(1).unwrap().detail;
+    assert_eq!(record.word, "accepted");
+    assert!(
+        record.authority_paths.is_empty(),
+        "{:?}",
+        record.authority_paths
+    );
+}
+
 #[test]
 fn a_malformed_policy_at_the_base_refuses_the_decision_naming_the_entry() {
     let f = Fixture::accepted(Some(json!({"decision": {"mode": "policy"}})));

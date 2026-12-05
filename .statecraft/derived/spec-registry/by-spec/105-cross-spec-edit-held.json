@@ -30,7 +30,7 @@
       }
     ],
     "id": "105-cross-spec-edit-held",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-rule",
@@ -63,15 +63,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "36b308fabdad07bc907091dedae9495d60de004dfb0156d25f179fab4253ff37",
-      "105-a-candidate-that-changes-another-spec-s-text-is-an-authority-change": "0143b88198238452f2991a73bf34ae2cf61316d8289c9bc4bb9f7509d40a6a32",
+      "105-a-candidate-that-changes-another-spec-s-text-is-an-authority-change": "0c7efd9f4d5f614515d4c22dad998c3728d7c8500ce6a9cd5e756bd075b9998b",
       "2-territory": "4d54b81fcf3503bed81b4f806043a75937d82c1b67754f03d85c7116d4cae712",
       "3-1-the-rule": "7e807037a7adcfec0134dd087dbb3f295144fb048df78e25752df273a61f50ec",
       "3-2-what-is-recorded": "ec732571ef6453bb16b77f3f8e909d11ac0c4537f24ed50e895d37fe55f70ed9",
       "3-3-the-amended-specs": "2b1cb8c4f01bb7bc1ec5a32174d6ed79dd5512b2f6372c05baa8b2fec26f5a27",
       "3-behavior": "a8376c16fbe567abcf1bdf4157524328071ed6da3ea3733b0c2285bc84d9b644",
       "4-out-of-scope": "9eff2531c07d344e930feb0836e61bac21218d070ad8b0bcf1478a0da9566543",
-      "5-resolved-decisions": "3f66472585872eb2f3a34b8acdff57a91e4c356f3be8121450072b0bda91ca0d",
-      "verification": "0ddcadf70bcfba1646b55d8b499d217cd577140be0e5706cff2c953ae22f9021"
+      "5-resolved-decisions": "c7ce7e08cf67e88ecf31f3e288a582889e07be0aecedfeed2c3ee076392dcc24",
+      "verification": "48e8700ce3038ff22b90f743dc22ef5f4e5091df46292d165a3144475f144a2b"
     },
     "sectionHeadings": [
       "105: A candidate that changes another spec's text is an authority change",
@@ -90,6 +90,6 @@
     "summary": "Amends specs 005 and 082. A builder's candidate changed the text of a spec its work order did not build, and acceptance called it accepted. A candidate that modifies or removes the spec.md of any spec other than its own now reads as an authority change: acceptance withholds the receipt, the acceptance record lists the path, and no policy lands it.\n",
     "title": "A candidate that changes another spec's text is an authority change"
   },
-  "shardHash": "bb55bb43c3648afc94f0258a6b12cf8a3cc24945c601e042f743f570214b4da6",
+  "shardHash": "3b302e1eb698182be38de2c38710ab1125228d147013284d72d46d94be241987",
   "specVersion": "1.11.0"
 }
