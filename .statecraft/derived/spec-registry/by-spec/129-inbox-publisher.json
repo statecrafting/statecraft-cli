@@ -83,11 +83,11 @@
     ],
     "sectionDigests": {
       "1-purpose": "33107b24a5c27c0c0249a0d0fb32f337f8f237ae808c550e56b2322c81d7c782",
-      "129-the-inbox-publisher": "dfa7831010854e0a936ef6514fea6327dfa60e00ab987e87eb14ae539a16a802",
+      "129-the-inbox-publisher": "3802dba0f2b793fbe565bb571fa29203ba42959a48ed8bb0ea42977720a2bc3d",
       "2-territory": "0569b5d71098d0d4c28dcb46c3894f86f9a6f0bec206d36b0dd0536dc8968694",
       "3-1-words": "7769b71bf87e2d322b21db68645cf3c41c6221d8902c642763c211a43a2baadf",
       "3-10-surfaces-that-do-not-exist": "b113f594853517dfdf4dc2306bee0613b5ff31ee540f122f449f477e0b6ca50c",
-      "3-2-where-it-runs": "52f0be279952d621a3341cf0d628561d6be141f77717ec0992dca8bb80305cec",
+      "3-2-where-it-runs": "ae16cebba81bf8e46f674d8b28a7693e9e2464dc9de7b86b6737a3bc1f0242f4",
       "3-3-what-raises-resolves-and-withdraws-an-item": "f7dc1e9f0c302a18412d1400c75140cb70c847c41f1343a125937ae4e86cfdee",
       "3-4-what-leaves-the-host": "958d9874fc8af31bd83f4d5c2ac8bc71544e06fd9b6d65302b9534bddf4d1e9b",
       "3-5-idempotence-outage-and-replay": "864211d4b4cb7a45d3298a65c1ab694802e77cf6e42774ca1fcbc41edf4e2474",
@@ -95,7 +95,7 @@
       "3-7-ordering-and-bounds": "d3e2e84715f73a018ce20b20616cc76006faf3134daa8f3253d11ac6ff43b7b0",
       "3-8-refusals": "05d1cbb3a59ef07efca276995e8aa0c6bad68587c8ef5bb7caea5d28ce82915f",
       "3-9-surfaces-that-exist": "147d49815b74bdc90e80317021271749fd1707f41537365ebb8028b2840886d4",
-      "3-behavior": "92671654b30736a8b69b11bd9624edac7c7c13ac04f5f31284b0863dd7a5f3a7",
+      "3-behavior": "c0a81c62c548c1cc0ba6d6d569e649705aa1bf450749a39987f51e3feb8a5122",
       "4-out-of-scope": "0cbbb962db8d568d019e4f4d71bbe0e4408534c1a8672490d0efe04e5cb1dece",
       "5-resolved-decisions": "39e52cb0dfb5b53dcdadb5bd6695c1ea6a0d28cfe08a54dc84d01710e1c14a38",
       "6-open-for-the-owner": "ecc921956bdd6d30ec52c280f9afca55cf9dca4420ea83991e78f6363246c65d"
@@ -124,6 +124,6 @@
     "summary": "Platform draft 011 (attention inbox) names its publisher as missing: the part of the host worker that turns this product's records into hub items of six kinds and into \"moved\" lines. This spec is that publisher. It runs inside the host-mode worker of cli draft 121, under the hub credential and delivery model of platform draft 008, and calls POST /api/hub/items (open, resolve, withdraw) and POST /api/hub/moves. It fixes which record raises, resolves or withdraws which item, with 011's kinds, keys and subjects; derives the open set from the records on every cycle rather than from remembered events, so an outage loses nothing and the hub can be rebuilt by republishing; sends only identifiers, digests, closed words, times and operator names; and states its ordering, bounds and refusals. It amends no ratified spec: it adds a duty to draft 121's worker, which is not yet in this corpus.\n",
     "title": "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
   },
-  "shardHash": "8bff7bf461d34bb58b8e8841cb4dda9a3918088f502734e3141f02b1b6cdc689",
+  "shardHash": "b11693cc5ff8a6c9d64adbb8ba5bef2ad276b5fd5b2d5600205ae185566b495b",
   "specVersion": "1.11.0"
 }

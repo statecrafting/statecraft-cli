@@ -146,8 +146,9 @@ prose, not declared, because none of them is in this corpus yet (section 5).
   speaks only to the enrolled origin with draft 121's host credential
   (section 3.3 there) and platform draft 008's bearer model (section 3.2
   there). A hub that is unreachable or refuses changes no local verb and no
-  record (constitution XVI as draft 008 section 1 reads it); the next cycle
-  derives again.
+  record (this repository's constitution principle XIII; the platform
+  constitution's principle XVI, as platform draft 008 section 1 reads it);
+  the next cycle derives again.
 
 Halt state does not stop publishing: a halt of any scope (spec 050) stops
 work, and reporting that work stopped is what a person needs. A `logged-out`
