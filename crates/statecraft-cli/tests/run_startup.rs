@@ -3150,3 +3150,217 @@ fn work_order_retry_copies_the_runs_order_and_refuses_another_budget() {
     assert_eq!(two.detail["workOrder"]["budgetSeconds"], 300);
     assert_eq!(two.detail["workOrder"]["operator"], "ada");
 }
+
+// ---------------------------------------------------------------------------
+// Spec 080 sections 3.3 to 3.5: what `run` refuses that would ask, the open
+// question `run show` and `run events` report, and `run answer`.
+// ---------------------------------------------------------------------------
+
+/// When the fixture's questions are raised, in seconds since the Unix epoch.
+const RAISED: i64 = 1_793_000_000;
+
+/// Record a held call of attempt `attempt` as a question, as a supervisor's
+/// desk does, and return its identity.
+fn raise_question(f: &Fixture, attempt: u32) -> String {
+    let call = statecraft_run::question::HeldCall {
+        call: format!("{}.42.1", "a".repeat(64)),
+        call_digest: "a".repeat(64),
+        tool_name: "Bash".into(),
+        tool_use_id: "toolu_01".into(),
+        input_digest: "b".repeat(64),
+        input: r#"{"command":"cargo add serde"}"#.into(),
+        input_truncated: false,
+    };
+    match statecraft_run::question::raise(&mut chain(f), RUN, attempt, &call, RAISED, 1800, "t1")
+        .unwrap()
+    {
+        statecraft_run::question::Raise::Question(id) => id,
+        statecraft_run::question::Raise::Defect(why) => panic!("{why}"),
+    }
+}
+
+/// The CLI with its clock fixed `seconds` after [`RAISED`].
+fn cli_at(f: &Fixture, seconds: i64, args: &[&str]) -> Output {
+    let at = (RAISED + seconds).to_string();
+    f.cli_with(args, &[("STATECRAFT_TEST_CLOCK", at.as_str())])
+}
+
+fn answer_args<'a>(root: &'a str, question: &'a str, decision: &'a str) -> Vec<&'a str> {
+    vec![
+        "run",
+        "answer",
+        root,
+        RUN,
+        question,
+        decision,
+        "ada",
+        "the",
+        "dependency",
+        "is",
+        "approved",
+    ]
+}
+
+/// Commit `ask` as the project's `project.ask` member.
+fn declare_ask(f: &Fixture, ask: serde_json::Value) {
+    let path = f.project().join(".statecraft/environment.json");
+    let mut declaration: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    declaration["project"]["ask"] = ask;
+    std::fs::write(&path, serde_json::to_vec_pretty(&declaration).unwrap()).unwrap();
+    f.git(&["add", "-A"]);
+    f.git(&["commit", "--quiet", "-m", "ask paths"]);
+}
+
+/// Section 3.3: a project that declares ask paths is refused at dispatch,
+/// since no boundary can hold a path read-only and lift it for one call, and
+/// a malformed entry is refused and named. Nothing is recorded or launched.
+#[test]
+fn question_ask_paths_refuse_the_run_at_dispatch_and_record_nothing() {
+    let f = Fixture::new();
+    declare_ask(&f, serde_json::json!(["../Cargo.toml"]));
+    let before = chain_bytes(&f);
+    let out = f.run();
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    let v = answered(&out);
+    assert_eq!(v["reason"], "ask-paths-malformed", "{v}");
+    assert!(
+        v["detail"].as_str().unwrap().contains("../Cargo.toml"),
+        "{v}"
+    );
+
+    declare_ask(&f, serde_json::json!(["Cargo.toml", ".github/**"]));
+    let out = f.run();
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    let v = answered(&out);
+    assert_eq!(v["reason"], "boundary-unavailable", "{v}");
+    assert!(v["detail"].as_str().unwrap().contains(".github/**"), "{v}");
+    assert_eq!(chain_bytes(&f), before);
+    assert!(attempt_intent(&f, 1).is_none());
+    assert_eq!(f.launches(), 0);
+}
+
+/// Section 3.4: an open question is reported by `run show` and `run events`
+/// with its age, as of the clock the verb reads.
+#[test]
+fn question_open_is_reported_by_run_show_and_run_events_with_its_age() {
+    let f = Fixture::new();
+    intent_only(&f);
+    let id = raise_question(&f, 1);
+    let root = f.root();
+
+    let shown = cli_at(&f, 42, &["run", "show", &root, RUN, "--json"]);
+    assert_eq!(code(&shown), 0, "{}", text(&shown));
+    let open = &answered(&shown)["openQuestions"];
+    assert_eq!(open[0]["id"], id.as_str(), "{open}");
+    assert_eq!(open[0]["attempt"], 1);
+    assert_eq!(open[0]["toolName"], "Bash");
+    assert_eq!(open[0]["ageSeconds"], 42);
+    let plain = cli_at(&f, 42, &["run", "show", &root, RUN]);
+    assert!(
+        text(&plain).contains(&format!("attempt 1 question {id} open 42s")),
+        "{}",
+        text(&plain)
+    );
+
+    let events = cli_at(&f, 60, &["run", "events", &root, RUN, "--json"]);
+    assert_eq!(code(&events), 0, "{}", text(&events));
+    let v = answered(&events);
+    assert_eq!(v["openQuestions"][0]["id"], id.as_str(), "{v}");
+    assert_eq!(v["openQuestions"][0]["ageSeconds"], 60);
+
+    // Answered, it is no longer open.
+    let out = cli_at(&f, 61, &answer_args(&root, &id, "allow"));
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let shown = cli_at(&f, 62, &["run", "show", &root, RUN, "--json"]);
+    assert_eq!(answered(&shown)["openQuestions"], serde_json::json!([]));
+}
+
+/// Section 3.5: with no live supervisor, `run answer` records the answer
+/// under the lock, naming the operator, the decision, the reason and the
+/// note; a second answer to the same question, an unknown question and a
+/// malformed command line append nothing.
+#[test]
+fn question_answer_is_recorded_once_and_a_second_is_refused() {
+    use statecraft_run::question::{Decision, State};
+    let f = Fixture::new();
+    intent_only(&f);
+    let id = raise_question(&f, 1);
+    let root = f.root();
+
+    let mut args = answer_args(&root, &id, "deny");
+    args.extend(["--note", "use the vendored copy", "--json"]);
+    let out = cli_at(&f, 5, &args);
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let v = answered(&out);
+    assert_eq!(v["queued"], false, "{v}");
+    assert_eq!(v["answer"]["decision"], "deny");
+    let folded = statecraft_run::question::fold(&chain(&f));
+    let question = folded.get(&id).unwrap();
+    assert_eq!(question.state, State::Denied);
+    let answer = question.answer.as_ref().unwrap();
+    assert_eq!(answer.decision, Decision::Deny);
+    assert_eq!(answer.operator, "ada");
+    assert_eq!(answer.reason, "the dependency is approved");
+    assert_eq!(answer.note.as_deref(), Some("use the vendored copy"));
+
+    let before = chain_bytes(&f);
+    let mut again = answer_args(&root, &id, "allow");
+    again.push("--json");
+    let out = cli_at(&f, 6, &again);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    assert_eq!(answered(&out)["reason"], "question-not-open");
+    let mut unknown = answer_args(&root, "question-000009", "allow");
+    unknown.push("--json");
+    let out = cli_at(&f, 6, &unknown);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    assert_eq!(answered(&out)["reason"], "question-not-open");
+    for args in [
+        vec!["run", "answer", &root, RUN, &id, "maybe", "ada", "why"],
+        vec!["run", "answer", &root, RUN, &id, "allow", "ada"],
+        vec![
+            "run", "answer", &root, RUN, &id, "allow", "ada", "why", "--note",
+        ],
+        vec![
+            "run", "answer", &root, RUN, &id, "allow", "ada", "why", "--note", "a", "b",
+        ],
+    ] {
+        assert_eq!(code(&cli_at(&f, 6, &args)), 3, "{args:?}");
+    }
+    assert_eq!(chain_bytes(&f), before, "a refused answer appended");
+}
+
+/// Section 3.5: an answer naming an attempt that has ended is refused, and
+/// appends nothing.
+#[test]
+fn question_answer_for_an_ended_attempt_is_refused_attempt_ended() {
+    let f = Fixture::new();
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let id = raise_question(&f, 1);
+    let before = chain_bytes(&f);
+    let root = f.root();
+    let mut args = answer_args(&root, &id, "allow");
+    args.push("--json");
+    let out = cli_at(&f, 5, &args);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    assert_eq!(answered(&out)["reason"], "attempt-ended");
+    assert_eq!(chain_bytes(&f), before);
+}
+
+/// Section 3.5: while a live run holds the lock, an answer the record would
+/// refuse is refused at once and nothing is queued for its supervisor.
+#[test]
+fn question_answer_while_a_run_is_live_is_decided_before_it_is_queued() {
+    let f = Fixture::new();
+    let mut guard = run_until_blocked(&f, "block");
+    let root = f.root();
+    let mut args = answer_args(&root, "question-000001", "allow");
+    args.push("--json");
+    let out = f.cli(&args);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    assert_eq!(answered(&out)["reason"], "question-not-open");
+    let queued = statecraft_run::question::pending(&f.home(), &f.project()).unwrap();
+    assert!(queued.requests.is_empty(), "{:?}", queued.requests);
+    release_and_wait(&f, &mut guard);
+}

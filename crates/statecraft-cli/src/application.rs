@@ -1366,13 +1366,139 @@ pub fn run_events(
         Err(e) => return Ok(failed(&e.to_string())),
     };
     let events = statecraft_run::operation::events(&chain, run_id, after);
-    let summary = format!(
+    let mut summary = format!(
         "{} record(s) of run {run_id} after {}; next cursor {}\n",
         events.events.len(),
         after.map_or("the start".to_string(), |c| c.to_string()),
         events.next.map_or("none".to_string(), |c| c.to_string())
     );
-    Ok(Answer::new(events, Exit::Ok, summary).erase())
+    // Spec 080 section 3.4: a question still open, with its age, whatever
+    // the cursor, since its records may all precede it.
+    let open = slice::OpenQuestionView::of_run(&chain, run_id, ctx.clock.now_unix());
+    for q in &open {
+        summary.push_str(&q.describe());
+    }
+    let mut value = match serde_json::to_value(&events) {
+        Ok(value) => value,
+        Err(e) => return Ok(failed(&e.to_string())),
+    };
+    value["openQuestions"] = serde_json::json!(open);
+    Ok(Answer::new(value, Exit::Ok, summary).erase())
+}
+
+// --------------------------------------------------------- operator answers
+
+/// What `run answer` was told (spec 080 section 3.5).
+pub struct AnswerOperands<'a> {
+    /// The target.
+    pub path: &'a Path,
+    /// The run.
+    pub run_id: &'a str,
+    /// The question, `question-NNNNNN`.
+    pub question_id: &'a str,
+    /// `allow` or `deny`.
+    pub decision: &'a str,
+    /// Who decides.
+    pub operator: &'a str,
+    /// Why.
+    pub reason: &'a str,
+    /// What a denied session is shown, if anything.
+    pub note: Option<&'a str>,
+    /// The CLI, or a loopback cockpit session, which needs a live grant.
+    pub origin: statecraft_run::input::Origin,
+}
+
+/// The usage line of `run answer`.
+pub const ANSWER_USAGE: &str = "usage: run answer <path> <run-id> <question-id> <allow|deny> \
+                                <operator> <reason...> [--note <text>]";
+
+/// `run answer <path> <run-id> <question-id> <allow|deny> <operator>
+/// <reason...> [--note <text>]` (spec 080 section 3.5).
+///
+/// With a live run holding the lock, the answer is decided against the record
+/// as it stands and, if the record would take it, queued for that run's
+/// supervisor, which records it and only then writes the file the gate waits
+/// for (I-1); the answer is 0 as queued. With the lock free there is no
+/// supervisor, so the answer is decided and recorded here, under the lock, and
+/// no gate learns of it. A question that is not open, a cockpit session with
+/// no live control grant, an attempt that has ended and an empty operator or
+/// reason are each refused with exit 2, and nothing is appended or queued.
+pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response, Usage> {
+    use statecraft_run::question::{self, Answer as Answered, Decision};
+    let Some(decision) = Decision::parse(op.decision) else {
+        return Err(Usage(ANSWER_USAGE.to_string()));
+    };
+    let now_unix = ctx.clock.now_unix();
+    let answer = Answered {
+        run_id: op.run_id.to_string(),
+        question_id: op.question_id.to_string(),
+        decision,
+        operator: op.operator.to_string(),
+        reason: op.reason.to_string(),
+        note: op.note.map(str::to_string),
+        origin: op.origin.clone(),
+        at: now(ctx.clock),
+    };
+    let refused = |e: &question::AnswerError| match e.reason() {
+        Some(reason) => input_refused(reason, &e.to_string()),
+        None => failed(&e.to_string()),
+    };
+    let (root, _held, mut chain) = match locked_or_busy(ctx, op.path) {
+        Ok(Locked::Held(root, held, chain)) => (root, held, chain),
+        Ok(Locked::Busy(root, busy)) => {
+            // Read, not written: the supervisor holding the lock appends.
+            let chain = match Chain::open(ctx.home, &root) {
+                Ok((chain, _)) => chain,
+                Err(e) => return Ok(failed(&e.to_string())),
+            };
+            if let Err(e) = question::check_answer(&chain, &answer, now_unix) {
+                return Ok(refused(&e));
+            }
+            let file = match question::queue(ctx.home, &root, &answer) {
+                Ok(file) => file,
+                Err(e) => return Ok(failed(&e.to_string())),
+            };
+            let summary = format!(
+                "{} of {} queued for the supervisor of the live run that holds the lock ({busy}); \
+                 it records the answer before the gate learns of it, and `run events` shows it\n",
+                decision.word(),
+                op.question_id
+            );
+            let value = serde_json::json!({
+                "queued": true,
+                "answer": answer,
+                "file": file.display().to_string(),
+            });
+            return Ok(Answer::new(value, Exit::Ok, summary).erase());
+        }
+        Err(answer) => return Ok(answer),
+    };
+    // An answer no supervisor lived to take is taken, or refused in the
+    // record's terms, before this one.
+    match question::apply_pending(&mut chain, ctx.home, &root, now_unix, &answer.at) {
+        Ok(drained) => {
+            for why in drained.unreadable {
+                eprintln!("warning: {why}; it is left in place and was not applied");
+            }
+        }
+        Err(e) => return Ok(failed(&e.to_string())),
+    }
+    let taken = match question::take(&mut chain, &answer, now_unix, &answer.at) {
+        Ok(taken) => taken,
+        Err(e) => return Ok(failed(&e.to_string())),
+    };
+    if let Some(refusal) = &taken.refused {
+        let reason = refusal["reason"].as_str().unwrap_or("invalid-answer");
+        let detail = refusal["detail"].as_str().unwrap_or_default();
+        return Ok(input_refused(reason, detail));
+    }
+    let summary = format!(
+        "{} of {} recorded; no live supervisor holds the lock, so no gate learns of it\n",
+        decision.word(),
+        op.question_id
+    );
+    let value = serde_json::json!({ "queued": false, "answer": answer, "taken": taken });
+    Ok(Answer::new(value, Exit::Ok, summary).erase())
 }
 
 // ---------------------------------------------------------- operator input

@@ -105,6 +105,15 @@ pub trait Watch<E> {
     fn poll(&mut self) -> Control {
         Control::Continue
     }
+
+    /// How long the deadline is moved past the one computed at the spawn:
+    /// time the attempt spent waiting on an operator, which its budget does
+    /// not count (spec 080 section 3.7). Read on every turn, so it may grow
+    /// while the attempt waits. The default is zero, so a watch that does not
+    /// override it is held to the deadline exactly as before.
+    fn paused(&self) -> Duration {
+        Duration::ZERO
+    }
 }
 
 /// The watch a caller that supplies none gets: it confirms every spawn and
@@ -431,7 +440,8 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
     let mut stopped: Option<String> = None;
 
     loop {
-        let remaining = deadline.saturating_duration_since(now());
+        let moved = deadline.checked_add(watch.paused()).unwrap_or(deadline);
+        let remaining = moved.saturating_duration_since(now());
         if remaining.is_zero() {
             timed_out = true;
             // What the reader had already delivered when the deadline fired
@@ -1789,6 +1799,63 @@ mod tests {
         );
         let pid = std::fs::read_to_string(dir.path().join("pid")).unwrap();
         assert!(dead(&pid));
+    }
+
+    /// Spec 080 section 3.7: time a watch reports paused moves the deadline
+    /// by that much, and a watch that reports none is held to it exactly. The
+    /// clock reads past the spawn's deadline from the first turn.
+    #[test]
+    fn a_paused_watch_moves_the_deadline_by_the_time_it_reports() {
+        struct Paused {
+            pause: Duration,
+            polls: usize,
+        }
+        impl Watch<Event> for Paused {
+            fn spawned(&mut self, _pid: u32) -> Result<(), String> {
+                Ok(())
+            }
+            fn event(&mut self, _event: &Event) -> Control {
+                Control::Continue
+            }
+            fn poll(&mut self) -> Control {
+                self.polls += 1;
+                if self.polls >= 3 {
+                    Control::Stop("the operator answered".into())
+                } else {
+                    Control::Continue
+                }
+            }
+            fn paused(&self) -> Duration {
+                self.pause
+            }
+        }
+        for (pause, timed_out) in [(Duration::from_secs(1), false), (Duration::ZERO, true)] {
+            let (child, _dir) = group(HANGS);
+            let (hold, held) = mpsc::channel::<()>();
+            let stdout = Scripted {
+                bytes: format!("{INIT}\n").into_bytes(),
+                offset: 0,
+                then: Then::Hang(held),
+                beyond: Arc::new(AtomicBool::new(false)),
+            };
+            let writer = std::thread::spawn(|| {});
+            let deadline = Instant::now();
+            let mut watch = Paused { pause, polls: 0 };
+            let run = read_supervised(
+                child,
+                stdout,
+                writer,
+                deadline,
+                move || deadline + Duration::from_millis(1),
+                parse_event,
+                |event| matches!(event, Event::Result { .. }),
+                &mut watch,
+            )
+            .unwrap();
+            drop(hold);
+            assert_eq!(run.timed_out, timed_out, "paused {pause:?}");
+            assert_eq!(run.stopped.is_some(), !timed_out, "paused {pause:?}");
+        }
     }
 
     /// Spec 050 section 5, 2026-11-01: a watch's poll stops the group between

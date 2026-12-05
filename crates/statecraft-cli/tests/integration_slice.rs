@@ -458,6 +458,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // 2026-12-03 that an operator's `loop run` is operator-invoked, and
     // otherwise only reads it, by the fetch of its section 3.7 base
     // fast-forward and the reads of `land record`, `land status` and
-    // `land wait`.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 86);
+    // `land wait`; and one more with spec 080's `run answer`, which writes
+    // only the run record, a request file beside it and, through the live
+    // supervisor, the answer file in the attempt's exchange directory, and
+    // publishes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 87);
 }

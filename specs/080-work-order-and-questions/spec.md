@@ -34,6 +34,9 @@ extends:
   # The project block's `ask` member, carried beside `commands` so that a
   # rewrite of the declaration keeps it (section 3.9, spec 002 section 3.16).
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # The supervisor's deadline moved by the time a question was open, so the
+  # budget does not count it (section 3.7, spec 004 section 3.1).
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -440,6 +443,35 @@ supervisor's expiry and not the gate's wait ends an unanswered question.
 revision) is refused before its intent is written. An attempt that cannot
 ask is given no questions directory, and its gate logs and answers what it
 did before this section.
+
+**2026-12-04: implementation, the desk wired into `run`.** The question
+desk is wired into the launch, and `run answer` exists; `implementation`
+stays `in-progress`. *Dispatch* decides what an attempt's gate asks about
+before anything is appended, in this order: `project.ask` is read from the
+committed declaration at the base, and a member that is not a list of strings
+or holds a malformed entry refuses the run as `ask-paths-malformed`, naming
+it; an attempt that can ask needs the adapter's tool classes
+(`capability-undeclared`); declared ask paths are refused
+`boundary-unavailable`, as the entry of 2026-12-03 says; an attempt that can
+ask in a project that declares no environment has no gate to hold a call and
+is refused `work-order-refused` naming `mode`; then the expiry rule of 3.6.
+*The provider version* is not known before the intent, so the expiry rule is
+asked with none and every run that can ask is still refused there, as before
+this change; the change that commits a measured hold must also say which
+version is compared at dispatch. *An expired question* stops the attempt from
+the supervisor's poll, and the outcome is `interrupted` with the guard,
+question and sentence under `questions.expired`; it is not a counted refusal.
+A halt or an abort in the same poll is the operator's stop and is acted on
+first. *The budget's deadline* moves by the time a question was open, read
+from the desk on every turn of the supervision loop. `usedSeconds` is still
+read as the entry of 2026-12-03 says, and `waitingSeconds` is the time a
+question was open, on the monotonic clock the budget is kept on. *`run
+answer`* is decided against the record before anything is queued, so a
+refused answer queues nothing; with no live supervisor it is recorded under
+the lock and no gate learns of it. `--note` takes one argument and comes last,
+and `answer` is reserved after `run` as `events` is. *`run show` and `run
+events`* report each open question of the run under `openQuestions`, aged by
+the clock the verb reads; `run events` reports them whatever its cursor.
 
 ## Verification
 
