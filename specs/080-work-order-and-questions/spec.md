@@ -473,6 +473,28 @@ and `answer` is reserved after `run` as `events` is. *`run show` and `run
 events`* report each open question of the run under `openQuestions`, aged by
 the clock the verb reads; `run events` reports them whatever its cursor.
 
+**2026-12-05: implementation, measuring the hold.** The measured-hold table
+stays empty, so every run that can ask is still refused. *The measurement* is
+`provider capture <out-dir> --hook-hold <seconds>`, a flag on spec 052's verb:
+one session launched as each scenario is, asking for one Bash `echo` of a
+fresh nonce, with one `PreToolUse` hook on `Bash` registered as the run's gate
+is (a timeout of the hold plus 60 seconds) and the `echo` allowed. The hold is
+1 to 86430 seconds, the longest expiry plus the gate's margin. *Delivery is
+attested* by the hook appending `started`, a `beat` each second and `ended` to
+`hook.log` in the directory given, and by stamping each stream line on
+arrival. The call was held when the hook ended and the nonce's tool result
+arrived after; otherwise, once the hook started, the provider gave up, and the
+seconds to its first act without the hook's answer are its measured limit,
+exit 0. A hook never called measured nothing, exit 4. `hook-hold.json` names
+the probed version, the verdict and the entry the table may take: the hold
+asked when honoured, the limit when not. *The version compared* is the one
+the launch's confined `--version` probe reports, the run path's only probe
+(spec 015 rule 32). Dispatch first refuses, appending nothing, an expiry no
+measured version holds; the probed version is then compared in the boundary
+preparation, before the intent and any session, and refused as
+`work-order-refused` naming `questionExpirySeconds`, the comparison under
+`hookHold`. An admitted attempt records it under `questions.hookHold`.
+
 ## Verification
 
 Pending ratification and implementation. Each line is one command, and each

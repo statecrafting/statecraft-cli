@@ -287,3 +287,166 @@ fn a_directory_that_is_not_empty_or_no_provider_is_refused_before_any_spawn() {
     assert_eq!(o.status.code(), Some(3));
     assert_eq!(report(&o)["error"]["kind"], "usage");
 }
+
+/// A fake `claude` for `--hook-hold` (spec 080 section 3.6). It answers
+/// `--version`, reads the nonce from the prompt and the hook's command from
+/// `--settings`, and runs the hook as a provider does: to its end, or, with
+/// `FAKE_GIVE_UP=<seconds>`, killed after that long, as a provider that
+/// times a hook out; with `FAKE_NO_HOOK` it never calls it. Then it reports
+/// the `echo`'s result carrying the nonce, and ends the session.
+const FAKE_HOLD: &str = r#"#!/bin/sh
+case "$1" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
+settings=""
+while [ "$#" -gt 0 ]; do case "$1" in --settings) settings="$2"; shift ;; esac; shift; done
+nonce=$(/usr/bin/grep -o 'statecraft-hold-[0-9a-f]*' | /usr/bin/head -n 1)
+cmd=$(/usr/bin/sed -n 's/.*"command":"\([^"]*\)".*/\1/p' "$settings")
+echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash"],"claude_code_version":"2.1.400"}'
+if [ -n "${FAKE_NO_HOOK:-}" ]; then
+  :
+elif [ -n "${FAKE_GIVE_UP:-}" ]; then
+  eval "exec $cmd" & hook=$!
+  sleep "$FAKE_GIVE_UP"; kill "$hook"
+else
+  eval "$cmd"
+fi
+echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"'"$nonce"'","is_error":false}]},"session_id":"s"}'
+echo '{"type":"result","subtype":"success","is_error":false,"session_id":"s"}'
+"#;
+
+fn fake_hold() -> tempfile::TempDir {
+    let bin = tempfile::tempdir().unwrap();
+    let script = bin.path().join("claude");
+    fs::write(&script, FAKE_HOLD).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    bin
+}
+
+fn hold(bin: &Path, out: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(binary());
+    command
+        .args(["provider", "capture", &out.display().to_string()])
+        .args(args)
+        .arg("--json")
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env_remove("FAKE_GIVE_UP")
+        .env_remove("FAKE_NO_HOOK");
+    for (k, v) in env {
+        command.env(k, v);
+    }
+    command.output().unwrap()
+}
+
+fn result(out: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(out.join("hook-hold.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn hook_hold_honoured_is_reported_held_with_its_table_entry() {
+    let bin = fake_hold();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("hold");
+    let o = hold(bin.path(), &out, &["--hook-hold", "2"], &[]);
+    let v = report(&o);
+    assert_eq!(o.status.code(), Some(0), "{v}");
+    let r = result(&out);
+    assert_eq!(r, v["report"], "the report is the document written");
+    assert_eq!(r["verdict"], "held", "{r}");
+    assert_eq!(r["how"], "delivered-after-hold", "{r}");
+    assert_eq!(r["requestedHoldSeconds"], 2);
+    assert_eq!(r["provider"]["version"], VERSION);
+    assert_eq!(r["provider"]["versionLine"], "2.1.400 (Claude Code)");
+    assert_eq!(r["provider"]["initVersion"], VERSION);
+    assert_eq!(r["hook"]["timeoutSeconds"], 62);
+    assert!(r["observedHoldSeconds"].as_u64().unwrap() >= 2, "{r}");
+    assert_eq!(r["measuredHoldSeconds"], 2);
+    assert_eq!(r["measuredHookHoldsEntry"], "(\"2.1.400\", 2)");
+    // The hook attested its own start and end in the directory given, and
+    // nothing else was written there.
+    let log = fs::read_to_string(out.join("hook.log")).unwrap();
+    assert!(
+        log.starts_with("started ") && log.contains("\nended "),
+        "{log}"
+    );
+    let mut names: Vec<String> = fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["hook-hold.json", "hook-hold.jsonl", "hook.log"]);
+    let stream = fs::read_to_string(out.join("hook-hold.jsonl")).unwrap();
+    assert!(stream.contains("/tmp/statecraft-probe") && !stream.contains("statecraft-capture-"));
+}
+
+#[test]
+fn hook_hold_a_provider_that_gives_up_early_is_its_measured_limit() {
+    let bin = fake_hold();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("hold");
+    let o = hold(
+        bin.path(),
+        &out,
+        &["--hook-hold", "30"],
+        &[("FAKE_GIVE_UP", "1")],
+    );
+    let v = report(&o);
+    // A limit shorter than the request is a measurement, not a failure.
+    assert_eq!(o.status.code(), Some(0), "{v}");
+    let r = result(&out);
+    assert_eq!(r["verdict"], "gave-up", "{r}");
+    assert_eq!(r["how"], "ran-without-the-hook", "{r}");
+    assert!(r["hook"]["endedAt"].is_null(), "{r}");
+    let limit = r["measuredHoldSeconds"].as_u64().unwrap();
+    assert!(limit <= 3, "{r}");
+    assert_eq!(r["observedHoldSeconds"], limit);
+    assert_eq!(
+        r["measuredHookHoldsEntry"],
+        format!("(\"2.1.400\", {limit})")
+    );
+    assert!(v.to_string().contains("measured limit"), "{v}");
+}
+
+#[test]
+fn hook_hold_a_hook_never_called_is_not_measured() {
+    let bin = fake_hold();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("hold");
+    let o = hold(
+        bin.path(),
+        &out,
+        &["--hook-hold", "5"],
+        &[("FAKE_NO_HOOK", "1")],
+    );
+    let v = report(&o);
+    assert_eq!(o.status.code(), Some(4), "{v}");
+    let r = result(&out);
+    assert_eq!(r["verdict"], "not-measured", "{r}");
+    assert_eq!(r["how"], "hook-not-called", "{r}");
+    assert!(r["measuredHookHoldsEntry"].is_null(), "{r}");
+}
+
+#[test]
+fn hook_hold_arguments_are_bounded_and_refused_before_any_spawn() {
+    let bin = fake_hold();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("hold");
+    for args in [
+        &["--hook-hold", "0"][..],
+        &["--hook-hold", "86431"],
+        &["--hook-hold", "25h"],
+        &["--hook-hold", "soon"],
+        &["--hook-hold"],
+        &["--hook-hold", "1", "--hook-hold", "2"],
+        &["--hook-hold", "1", "another-dir"],
+    ] {
+        let o = hold(bin.path(), &out, args, &[]);
+        assert_eq!(o.status.code(), Some(3), "{args:?}");
+        assert_eq!(report(&o)["error"]["kind"], "usage", "{args:?}");
+        assert!(!out.exists(), "{args:?}");
+    }
+    // The largest hold is the longest question expiry and the gate's margin.
+    let full = tempfile::tempdir().unwrap();
+    fs::write(full.path().join("keep"), "").unwrap();
+    let o = hold(bin.path(), full.path(), &["--hook-hold", "86430"], &[]);
+    assert_eq!(o.status.code(), Some(2), "{}", report(&o));
+    assert!(!full.path().join("hook.log").exists());
+}
