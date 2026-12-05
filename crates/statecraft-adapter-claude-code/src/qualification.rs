@@ -188,15 +188,28 @@ pub fn append(
         path: path.display().to_string(),
         reason,
     };
-    let mut records: Vec<PairedRecord> = match std::fs::symlink_metadata(&path) {
-        Ok(m) if m.file_type().is_symlink() => {
-            return Err(unreadable("it is a symbolic link".to_string()));
-        }
-        Ok(_) => {
-            let text = std::fs::read_to_string(&path).map_err(|e| unreadable(e.to_string()))?;
+    // Opened without following a link and read from that handle, so the
+    // refusal of a symbolic link and the read are one act: a link put there
+    // after a separate check could not redirect the read.
+    let opened = {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(&path)
+    };
+    let mut records: Vec<PairedRecord> = match opened {
+        Ok(mut file) => {
+            use std::io::Read;
+            let mut text = String::new();
+            file.read_to_string(&mut text)
+                .map_err(|e| unreadable(e.to_string()))?;
             serde_json::from_str(&text).map_err(|e| unreadable(e.to_string()))?
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) if e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => {
+            return Err(unreadable("it is a symbolic link".to_string()));
+        }
         Err(e) => return Err(unreadable(e.to_string())),
     };
     if let Some(found) = records.iter().find(|r| {
@@ -358,6 +371,28 @@ mod append_tests {
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
             "{\"not\": \"a list\"}"
+        );
+    }
+
+    #[test]
+    fn a_symbolic_link_is_refused_and_its_target_untouched() {
+        let home = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let target = elsewhere.path().join("records.json");
+        std::fs::write(&target, "[]\n").unwrap();
+        let file = home.path().join(QUALIFICATIONS_FILE);
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        let e = append(home.path(), &comparison(true), "025.3.5", "d").unwrap_err();
+        match e {
+            AppendError::Unreadable { reason, .. } => assert_eq!(reason, "it is a symbolic link"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "[]\n");
+        assert!(
+            std::fs::symlink_metadata(&file)
+                .unwrap()
+                .file_type()
+                .is_symlink()
         );
     }
 
