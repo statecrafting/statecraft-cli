@@ -65,11 +65,11 @@
     ],
     "sectionDigests": {
       "1-purpose": "ef0170d293e0e2767e000741d508e8044d783d135e8d384158b384a05b38e283",
-      "122-the-local-cockpit-s-shell-and-its-desk": "b6901be37402a622fd6de3fb6b1c1f2c7ae3f07d5e2d9d14e124866d4440a287",
+      "122-the-local-cockpit-s-shell-and-its-desk": "b6027a09233f9be03fd0b4143836d106645936ff908df4ccfb412ab767f98fb0",
       "2-territory": "d021f3356e6ad995559df7695001f0e6f08668e692eea75a07b6e3f22cddd0f8",
       "3-1-what-the-cockpit-reads-and-never-does": "7678707e4b20ebd3274cf8dde8516ada8b93c0a3620272382cf48f013e11bdfc",
       "3-10-acceptance": "2a18d02b83156b609803c408b0aa0c34b5572324a3d7b247ef8e15e9d2f7b3eb",
-      "3-11-reads-what-exists-and-what-does-not": "c9494c3bc62a819a3af063c572d49e33ecf4f06dd1698f8f5993792e9dc6a519",
+      "3-11-reads-what-exists-and-what-does-not": "19278e5ac4b27bbdabfe02e7add5c25e8a7be52eb062d98267df89038657d8ae",
       "3-2-the-rail": "d3cedb48b4a09040fef7cdf620cbd7233b0576a114eb03c4074f3e873c4a55f4",
       "3-3-the-top-bar": "5fac5e7fed6290bc7bdd5e71e44ea527986fb5c4562c8e8f796981676d583372",
       "3-4-the-command-palette": "df9adc46d7305385ceba6a4683aca3d9fef3506f9b9cbdc784569b9c5ecc819a",
@@ -78,7 +78,7 @@
       "3-7-the-four-counts": "001c04eb52884557b379b9beaeb40ca5469d30fb52ded3463cfeb22b3389e5a1",
       "3-8-needs-you": "0815fee79767790954f09bbc9d80bbe004cee9b991dfde67c41179ad7e87a3c7",
       "3-9-moved-without-you": "560b6b17b7fe61ec68caa06e7432bb7119a5199a738522d27fe035be73df7f21",
-      "3-behavior": "fe49d9e023d56300b2edc33b2ae7655407d392bc61c15b74823d802fe4e1a9cd",
+      "3-behavior": "62bbf6f2d722c0ed01981f37db91139bd77f1afb9a3d4980a996b22a049492ac",
       "4-out-of-scope": "e72c589a1fa302c38b09d256f8d87e3b37dcd5548e5bdb255fdcc19d5748c91c",
       "5-resolved-decisions": "60bc2ff22bde00a9fdc5b862c5ee5d449aa106d297f7b7bdd0e2de7eb0cecf21",
       "open-for-the-owner": "d71175eff05e42c6b2fff0c32842bbf59d07ddacb1155ce85a8ce9cad271f562"
@@ -108,6 +108,6 @@
     "summary": "Specifies the shell of the local cockpit spec 039 permits (a rail of screens, a top bar, a Cmd K command palette whose every entry names one bound verb, and a thread strip) and its first screen, the Desk: pipeline counts, the running, to judge, landing and attested counts, the items that need the operator, and the local half of what moved without them. Every value is a pure fold over answers the CLI's typed operations already give, with its source shown. Nothing here writes. Five reads no verb answers yet are named with the spec that should own each. Team and cross-repository views belong to the hub in the platform cell and are outside 039's exception; whether the cockpit may read the hub, and where the cockpit is built, are put to the owner.\n",
     "title": "The local cockpit's shell and its Desk are read views over the typed operations of one repository"
   },
-  "shardHash": "af9dad5a1a5285de19b18766c514aaa94e228994dfc59d3182ca24bee16f2aaf",
+  "shardHash": "1ebaaf6cbd8d4ea62ba415c2b662abfb24798f57a87f04861b14d09c18fd7bf6",
   "specVersion": "1.11.0"
 }

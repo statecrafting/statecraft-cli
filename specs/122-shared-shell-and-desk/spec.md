@@ -313,6 +313,7 @@ supporting `--json`:
 | Read | Spec | Used for |
 |---|---|---|
 | `work list <path>` | 003 section 3.1, 3.1.1 | `ready`, `ready but excluded`, engine version, spec ids |
+| `work show <path> <spec-id>` | 003 section 3.1.1; exit 1 per 006 section 3.10 | one spec's eligibility and its exclusion reason, from the palette |
 | `run list <path>` | 003, 006; halt from 050 | runs, latest attempt outcome, halt state |
 | `run show <path> <run>` | 003, 005; questions 080 section 3.4 | open question and its age |
 | `run events <path> <run-id> [--after <cursor>]` | 048 section 3.6 | one run's records after a cursor |
@@ -320,6 +321,7 @@ supporting `--json`:
 | `loop show <path>` | 083 sections 3.8, 3.9 | loop state, stops, steps |
 | `land status` | 063 section 3.6 | owner approvals, landing detail |
 | `proposal list <path>` | 027 | open proposals |
+| `proposal show <path> <id>` | 027 section 3.9 | one proposal's causal trace, from the palette |
 | `project list` | 002 | the repository's registration |
 
 Not existing; each is a refusal-shaped `not available` on screen until its
