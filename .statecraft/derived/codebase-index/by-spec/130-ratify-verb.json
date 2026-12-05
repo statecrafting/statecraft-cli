@@ -1,0 +1,22 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "063-land-verbs"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "024-review-budget-and-ratification",
+      "063-land-verbs",
+      "082-judges-and-decision",
+      "085-delivery-completes-the-spec"
+    ],
+    "implementingPaths": [],
+    "specId": "130-ratify-verb",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "2e39a943a091627b3af8d4b6338a881d7be38afd3e7c4e2ad75d73783575e5d7"
+}
