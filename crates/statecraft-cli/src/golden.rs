@@ -131,11 +131,15 @@ fn qualify_answer(
 ///
 /// Spawns nothing, opens no connection and reads no credential; it refuses
 /// inside a run attempt before any other read.
-pub fn qualify_verb(rest: &[String], home: &Path) -> Result<Answer<Value>, String> {
-    if ["STATECRAFT_RUN_ID", "STATECRAFT_ATTEMPT"]
-        .iter()
-        .any(|key| std::env::var_os(key).is_some())
-    {
+///
+/// `inside_attempt` is the caller's reading of the attempt binding: this file
+/// names no environment API (spec 052 R-3, held by `provider_compare.rs`).
+pub fn qualify_verb(
+    rest: &[String],
+    home: &Path,
+    inside_attempt: bool,
+) -> Result<Answer<Value>, String> {
+    if inside_attempt {
         return Ok(qualify_answer(
             "inside-run-attempt",
             Exit::Refused,
