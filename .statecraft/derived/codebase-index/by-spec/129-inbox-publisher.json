@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "038-hosted-client",
+      "048-run-operations",
+      "050-local-halt",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "087-rework-after-failed-delivery",
+      "106-loop-stop-and-operator"
+    ],
+    "implementingPaths": [],
+    "specId": "129-inbox-publisher",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "8bff7bf461d34bb58b8e8841cb4dda9a3918088f502734e3141f02b1b6cdc689"
+}

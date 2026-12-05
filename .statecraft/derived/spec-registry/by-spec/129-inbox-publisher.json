@@ -1,0 +1,129 @@
+{
+  "record": {
+    "created": "2026-12-05",
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "038-hosted-client",
+      "048-run-operations",
+      "050-local-halt",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "087-rework-after-failed-delivery",
+      "106-loop-stop-and-operator"
+    ],
+    "id": "129-inbox-publisher",
+    "implementation": "deferred",
+    "obligations": [
+      {
+        "anchor": "3-2-where-it-runs",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The publisher runs only inside the host-mode worker, as part of its cycle; it reads only through this binary's --json answers, opens no listening socket, invokes no verb that appends a record, and a hub that is unreachable or refuses blocks no local verb."
+      },
+      {
+        "anchor": "3-3-what-raises-resolves-and-withdraws-an-item",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Each cycle the publisher derives, per registered project, the set of needs section 3.3's table places from the records as they now stand, compares it with the publish ledger, and sends open for each need the ledger lacks, and resolve or withdraw, citing the record that ended it, for each ledger item the records no longer place; it never closes an item without citing a record or commit, and never infers one from absence."
+      },
+      {
+        "anchor": "3-3-what-raises-resolves-and-withdraws-an-item",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Every item the publisher opens carries 011's kind, key and subject exactly as section 3.3 fixes them, the subject being a record identity with its record hash, a spec.md blob at a named commit, or a staged update digest; an item whose subject the publisher cannot name by identity and digest is not published."
+      },
+      {
+        "anchor": "3-5-idempotence-outage-and-replay",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Every publish carries a publish id derived only from its kind, key, action and cited digests, so the same need published twice, from any replay, sends the same id; the ledger advances only after the hub acknowledges, and a lost acknowledgement is answered by sending the same publish again."
+      },
+      {
+        "anchor": "3-5-idempotence-outage-and-replay",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "On worker start, on a deleted or unreadable ledger, on a hub store epoch different from the ledger's, and at least every 24 hours, the publisher replays: it republishes every need the records place, every moved line whose source record is within the hub's retention window, and closes, citing a record, every open item the hub holds for this host that the records no longer place."
+      },
+      {
+        "anchor": "3-4-what-leaves-the-host",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No publish carries text a session wrote or an operator typed as a reason or note: only identifiers, digests, counts, times, commit hashes, spec ids, words from closed sets, a bounded tool name and the operator name; a field outside the per-kind allowlist of section 3.4 is never sent, and a value that fails its pattern is replaced by a withheld marker."
+      },
+      {
+        "anchor": "3-6-the-operator-name-and-the-principal",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The publisher sends an item's assignee as the operator name the record holds, and never a cell principal it did not receive from the hub; binding a name to a principal is the hub's."
+      },
+      {
+        "anchor": "3-7-ordering-and-bounds",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "Publishes of one repository are sent in chain order, one call in flight per repository, an item's open before its close, closes ahead of new opens when a bound is reached, and each call holds at most 100 entries and 256 KiB."
+      },
+      {
+        "anchor": "3-8-refusals",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "The refusals of section 3.8 send nothing for the need refused, are reported by host status with their reason word, and are never retried as a different publish; a hub refusal of an entry is recorded against that entry and not retried until the records change it."
+      },
+      {
+        "anchor": "3-8-refusals",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-hosted/src/api.rs",
+          "crates/statecraft-cli/src/commands.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a loopback test hub over fixture chains: each record of section 3.3's table opens, resolves or withdraws the item it names with the cited record; republishing after deleting the ledger, after a hub epoch change and after a hub outage sends the same publish ids and leaves the hub's open set equal to the one the records place; a question's input, a finding summary, an operator's reason and an absolute path never appear in any request body; each refusal of section 3.8 sends nothing for its need."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "33107b24a5c27c0c0249a0d0fb32f337f8f237ae808c550e56b2322c81d7c782",
+      "129-the-inbox-publisher": "dfa7831010854e0a936ef6514fea6327dfa60e00ab987e87eb14ae539a16a802",
+      "2-territory": "0569b5d71098d0d4c28dcb46c3894f86f9a6f0bec206d36b0dd0536dc8968694",
+      "3-1-words": "7769b71bf87e2d322b21db68645cf3c41c6221d8902c642763c211a43a2baadf",
+      "3-10-surfaces-that-do-not-exist": "b113f594853517dfdf4dc2306bee0613b5ff31ee540f122f449f477e0b6ca50c",
+      "3-2-where-it-runs": "52f0be279952d621a3341cf0d628561d6be141f77717ec0992dca8bb80305cec",
+      "3-3-what-raises-resolves-and-withdraws-an-item": "f7dc1e9f0c302a18412d1400c75140cb70c847c41f1343a125937ae4e86cfdee",
+      "3-4-what-leaves-the-host": "958d9874fc8af31bd83f4d5c2ac8bc71544e06fd9b6d65302b9534bddf4d1e9b",
+      "3-5-idempotence-outage-and-replay": "864211d4b4cb7a45d3298a65c1ab694802e77cf6e42774ca1fcbc41edf4e2474",
+      "3-6-the-operator-name-and-the-principal": "f0ceddde3df50f1e2f2ba6cc8e25558caf55b94e1622b4f6e5856d9cee1c5324",
+      "3-7-ordering-and-bounds": "d3e2e84715f73a018ce20b20616cc76006faf3134daa8f3253d11ac6ff43b7b0",
+      "3-8-refusals": "05d1cbb3a59ef07efca276995e8aa0c6bad68587c8ef5bb7caea5d28ce82915f",
+      "3-9-surfaces-that-exist": "147d49815b74bdc90e80317021271749fd1707f41537365ebb8028b2840886d4",
+      "3-behavior": "92671654b30736a8b69b11bd9624edac7c7c13ac04f5f31284b0863dd7a5f3a7",
+      "4-out-of-scope": "0cbbb962db8d568d019e4f4d71bbe0e4408534c1a8672490d0efe04e5cb1dece",
+      "5-resolved-decisions": "39e52cb0dfb5b53dcdadb5bd6695c1ea6a0d28cfe08a54dc84d01710e1c14a38",
+      "6-open-for-the-owner": "ecc921956bdd6d30ec52c280f9afca55cf9dca4420ea83991e78f6363246c65d"
+    },
+    "sectionHeadings": [
+      "129: The inbox publisher",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Words",
+      "3.2 Where it runs",
+      "3.3 What raises, resolves and withdraws an item",
+      "3.4 What leaves the host",
+      "3.5 Idempotence, outage and replay",
+      "3.6 The operator name and the principal",
+      "3.7 Ordering and bounds",
+      "3.8 Refusals",
+      "3.9 Surfaces that exist",
+      "3.10 Surfaces that do not exist",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner"
+    ],
+    "specPath": "specs/129-inbox-publisher/spec.md",
+    "status": "draft",
+    "summary": "Platform draft 011 (attention inbox) names its publisher as missing: the part of the host worker that turns this product's records into hub items of six kinds and into \"moved\" lines. This spec is that publisher. It runs inside the host-mode worker of cli draft 121, under the hub credential and delivery model of platform draft 008, and calls POST /api/hub/items (open, resolve, withdraw) and POST /api/hub/moves. It fixes which record raises, resolves or withdraws which item, with 011's kinds, keys and subjects; derives the open set from the records on every cycle rather than from remembered events, so an outage loses nothing and the hub can be rebuilt by republishing; sends only identifiers, digests, closed words, times and operator names; and states its ordering, bounds and refusals. It amends no ratified spec: it adds a duty to draft 121's worker, which is not yet in this corpus.\n",
+    "title": "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
+  },
+  "shardHash": "8bff7bf461d34bb58b8e8841cb4dda9a3918088f502734e3141f02b1b6cdc689",
+  "specVersion": "1.11.0"
+}
