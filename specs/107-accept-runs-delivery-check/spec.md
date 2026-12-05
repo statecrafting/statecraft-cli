@@ -2,7 +2,7 @@
 id: "107-accept-runs-delivery-check"
 title: "Acceptance also runs the repository's declared delivery check"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 005 and 082. accept ran only the Verification commands of the
@@ -227,6 +227,17 @@ per-attempt cache root, so Cargo builds the whole workspace into a new
 reachable from inside the confinement. Whether a cold build with its tests
 and clippy fits in 600 seconds there is not measured. Declaring it is an
 authority change and waits for that measurement.
+
+**2026-12-05: implementation.** `statecraft_acceptance::delivery::declared`
+reads the member and names each malformation. The outcome type,
+`DeliveryCheck`, lives with the acceptance record in `statecraft-run`,
+which the acceptance crate already depends on, and `SuiteResult` carries it
+beside the checks. `mint` refuses `DeliveryCheckDidNotPass` after
+`SuiteDidNotPass`. `accept` reads the declaration at the base with the
+trusted Git, runs the check through `capture_confined` under the boundary
+the suite admitted, and copies the outcome into the record. The project
+block of `statecraft-environment` carries `acceptance` opaquely, as it
+carries `landing`.
 
 ## Verification
 

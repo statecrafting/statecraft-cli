@@ -118,6 +118,10 @@ pub struct SuiteResult {
     /// Never read as a result. Its only role in any decision is that it is
     /// retained beside one.
     pub agent_claim: Option<String>,
+    /// Spec 107: the repository's declared delivery check, run after every
+    /// check above passed. Absent when none was declared or none was run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_check: Option<statecraft_run::review::DeliveryCheck>,
 }
 
 impl SuiteResult {
@@ -127,6 +131,7 @@ impl SuiteResult {
             checks,
             agent_claim,
             confinement: None,
+            delivery_check: None,
         }
     }
 

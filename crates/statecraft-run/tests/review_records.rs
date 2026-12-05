@@ -49,6 +49,7 @@ impl Fixture {
             receipt_digest: (word == "accepted").then(|| "receipt".into()),
             authority_paths: Vec::new(),
             contract: json!({"word": "current"}),
+            delivery_check: None,
         };
         review::append(
             &mut self.open(),

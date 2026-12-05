@@ -368,6 +368,7 @@ pub fn record_acceptance(
         }),
         authority_paths: formed.authority_paths.clone(),
         contract: answer.value.get("contract").cloned().unwrap_or(Value::Null),
+        delivery_check: formed.delivery_check.clone(),
     };
     match review::append(
         &mut chain,

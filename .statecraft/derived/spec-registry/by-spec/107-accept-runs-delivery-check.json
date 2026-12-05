@@ -48,7 +48,7 @@
       }
     ],
     "id": "107-accept-runs-delivery-check",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-declaration",
@@ -97,7 +97,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6f2783dbf90306c1b5ee62df0a8eb958b2e168eb27c6ed93ebf4ba1cf1e34dfe",
-      "107-acceptance-also-runs-the-repository-s-declared-delivery-check": "1297b7736107817f638581cf84a2ac75719ba73e238f01a692fe175ba13994c0",
+      "107-acceptance-also-runs-the-repository-s-declared-delivery-check": "4be4507f195255ff4a6dc8bdb59bbb62dcf4c9eab11be9c32e56f405526d8209",
       "2-territory": "89cda929bedbc13abfa6ba00fed425b48979e80c0a9037f9c1cc7835029a1cf3",
       "3-1-the-declaration": "3b4c97431d72791b0290350b26488b06d13cae72b536a1b4c4ca3c979b16c482",
       "3-2-how-it-runs": "090a6b4c004c7c4694ce395ff801ea2027666dd5d20f0bc743290fbe483bba8c",
@@ -106,7 +106,7 @@
       "3-5-the-amended-specs": "1c47bd958ffccd828c10ad7192897e6fc81d468679e5f1f520a298cd8941c040",
       "3-behavior": "a059c43d41938e781c994ab8af997231f0f15e55fb62443963c565b667100738",
       "4-out-of-scope": "d8c4b459ac0eb6dddc56ad7c5843c1181586f85ffee9cd103164aca707a240a0",
-      "5-resolved-decisions": "7bf7c6a4676e3d15bf626b730d9ab83e7c7e7b963f458ce69ae8b6a5d147a24d",
+      "5-resolved-decisions": "6142fff1923b9184b9b4ef9eb561ebb254552bd9a3b505702d9c391819bd8253",
       "verification": "6108f498ed3794f514ca91f5ee7e49bc809f054a0a3448363262ecc24be9ea81"
     },
     "sectionHeadings": [
@@ -128,6 +128,6 @@
     "summary": "Amends specs 005 and 082. accept ran only the Verification commands of the spec being built, so a candidate that broke the workspace's own test suite was accepted, delivered, and failed the repository's code job. A repository may now declare its delivery check in the committed project block, as one argument vector; accept runs it after the spec's own Verification passed, inside the same confinement, and a check that fails, times out or cannot be started means not accepted with its own reason. The acceptance record carries the check's outcome. Absent declares nothing and changes nothing.\n",
     "title": "Acceptance also runs the repository's declared delivery check"
   },
-  "shardHash": "58105d54f56acb7e8689fb80ef66d37d534cfdf00d764586cdf10648b4f44d41",
+  "shardHash": "8640f4412cef160ec2d276223d7dccbf50395bd61125c8b8d8f1eb6bec8f791e",
   "specVersion": "1.11.0"
 }
