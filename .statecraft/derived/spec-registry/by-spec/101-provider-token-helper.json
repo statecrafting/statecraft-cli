@@ -53,7 +53,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "9b86442a248a62a8952e1bb3c4cae2b52cf263416fd208fa4a848c098a265645",
-      "101-a-credential-helper-for-the-operator-s-provider-token": "da4648aa4808adb19b0453e1d4bd07084e47ef682cb894edf8a2e93363b91fd8",
+      "101-a-credential-helper-for-the-operator-s-provider-token": "425044492f0d7c9666b78c41c389912363f77581fd407407232c859b1c74e82e",
       "2-territory": "7a4cc9bd689c7ccc1eb227e5ae9e4b9a78e6bad96b86952e49ea06360c9abac2",
       "3-1-the-helper-document": "1423c481b1aea853a75d562533ac23e295f107a1fb802d93b98ea02b6c7b6a62",
       "3-2-running-the-helper": "06ed7f86e95fa09da1c8b79e21a8aa5871eec3ed23ccd0d1a384b8b765f4fb02",
@@ -63,7 +63,7 @@
       "3-behavior": "60b69d15e5173257e68813807696d8d85d3d48287bb3b2452c1b1f1d61bf95b0",
       "4-out-of-scope": "43e924ba4011316a98944c45d5caf586e83f8d48afffbb8a0239f5d5fb9ac91c",
       "5-resolved-decisions": "83b28b8a149a5d1ba951dd93f4f1505ac2750bcf42183bd2b59ef5f4dff6a2c6",
-      "verification": "2c451276bb3719247a3ff21dce8ad28e93e4e7eaa5cac5ec74fcac4ede1a6c4c"
+      "verification": "57a31f6b380d526d56deaa0d348e014f95ea5deaf76932c7e9a30f4aaeb236af"
     },
     "sectionHeadings": [
       "101: A credential helper for the operator's provider token",
@@ -80,10 +80,10 @@
       "Verification"
     ],
     "specPath": "specs/101-provider-token-helper/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 042 and 051. Spec 042's provider token is a file under the product home, written once by `provider token set`, and spec 051's gateway reads it from there. An operator who keeps the token in a password manager or a keychain must copy it into that file and keep the copy current. This spec adds a second backend: a helper command, recorded as an argument vector in an owner-only document beside the token file, which the supervisor runs with no shell and whose standard output is the token. The run has a timeout and an output bound, discards standard error, and may cache the token in memory only. A failure refuses the launch as an absent token does. Only the operator configures a helper, through the product home. A repository's committed declaration, a team policy and a run argument can never name one, because a checked-out repository must not choose a program the supervisor runs with the operator's authority. The token is never written to a file or a record; the record names only the backend class.\n",
     "title": "The operator's provider token may come from a credential helper the operator configures in the product home, and never from one a repository names"
   },
-  "shardHash": "97e498cdf2aeab37d3ef6b465670dc71d16f611c5224b63888d6c0087508be73",
+  "shardHash": "cdfc09a1ec81bb82876a0a52b4c6633a26d2eec3b576b56a0ad3453d58c283db",
   "specVersion": "1.11.0"
 }

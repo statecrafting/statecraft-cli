@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "101-provider-token-helper",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "97e498cdf2aeab37d3ef6b465670dc71d16f611c5224b63888d6c0087508be73"
+  "shardHash": "cdfc09a1ec81bb82876a0a52b4c6633a26d2eec3b576b56a0ad3453d58c283db"
 }
