@@ -18,10 +18,34 @@
       "082-judges-and-decision",
       "083-loop-driver"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-trace",
+        "source": "manifest-metadata"
+      },
+      {
+        "path": "crates/statecraft-trace/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-trace/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-trace/"
+        }
+      }
+    ],
     "specId": "097-records-as-opentelemetry-spans",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0190b0013328097029a6af26bf70f52f827f3bf755948c7ab0d65160cdd72c4f"
+  "shardHash": "e15aea9309cdf18d764c0eee35234aaf2410257e8f0aea6c40d462268e6131da"
 }
