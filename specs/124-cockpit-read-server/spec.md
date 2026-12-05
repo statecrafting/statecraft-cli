@@ -62,7 +62,7 @@ obligations:
     anchor: "3-9-the-ui-bundle"
   - id: "R-7"
     kind: requirement
-    text: "No route writes: the only non-GET route is the session exchange, every other method is refused, the server calls no writing operation, and it writes nothing to the product home, the repository or any log."
+    text: "No route writes: the only non-GET route is the session exchange, every other method is refused, the server calls no writing operation, and it writes no file to the product home, the repository or any log; the one change it may make is the empty `records` directory that opening the chain creates on a home that lacks it (section 3.11's residual)."
     anchor: "3-11-no-write-route"
   - id: "R-8"
     kind: requirement
@@ -74,7 +74,7 @@ obligations:
     anchor: "3-1-what-dev-is-and-what-039-forbids-it-to-become"
   - id: "V-1"
     kind: verification
-    text: "Section 3.14's scenarios, each a named test against a dev process on a fixture home: foreign Host, foreign Origin, cross-site fetch metadata, missing session, reused and expired tokens and a leaked cookie without the request token are refused; a same-origin GET without Origin is served; every query route's body equals the verb's --json bytes; a subscription resumes without loss or repeat and resyncs on a mismatched, ahead or rewritten cursor and on overflow; a tampered bundle refuses startup; no request changes a byte of the home or the repository."
+    text: "Section 3.14's scenarios, each a named test against a dev process on a fixture home: foreign Host, foreign Origin, cross-site fetch metadata, missing session, reused and expired tokens and a leaked cookie without the request token are refused; a same-origin GET without Origin is served; every query route's body equals the verb's --json bytes; a subscription resumes without loss or repeat and resyncs on a mismatched, ahead or rewritten cursor and on overflow; a tampered bundle refuses startup; no request changes a byte of a populated home or the repository, and on a home without a `records` directory the only change is that empty directory."
     anchor: "3-14-acceptance"
     inputs:
       - "crates/statecraft-cli/src/commands.rs"
@@ -425,13 +425,16 @@ Every other method on every path is refused `method-not-allowed`. Section
 decide`, `review land`, `review hold`, `land open`, `land record`, `run
 answer`, `input note`, `halt`, `resume`, `proposal admit` and the rest) is
 reachable, and a test holds the closed list of writing verbs and fails
-when any appears in the table. The server writes nothing to the product home, the repository or a
-log file; its only output is the terminal of section 3.2.
+when any appears in the table. The server writes no file to the product home, the repository or a
+log file; its only output is the terminal of section 3.2. The one
+exception is the directory named in the residual below.
 
 Residual: `Chain::open` creates the home's `records` directory when it is
 absent. On a home that has run anything it exists, and section 3.14's
-no-write test runs on such a home; a home that never recorded anything gains
-an empty directory, and that is stated, not hidden.
+no-write test checks that home byte for byte; a home that never recorded anything gains
+an empty directory, and that is stated, not hidden. This is the only change
+`R-7` admits: no file is created or modified, and section 3.14 checks both
+cases.
 
 Governed commands (spec 039 section 3.3's last slice) add write routes, the
 control grant of spec 053 section 3.4 against the session name, and
@@ -500,7 +503,9 @@ marked:
     answers (12).
 11. With a populated home, every route called: the home and repository
     trees are byte-identical before and after; the process opened one
-    socket.
+    socket. With a home that has no `records` directory, every route
+    called: the only difference after is that empty directory, and no file
+    in either tree is created or changed.
 12. Closing a subscription while the fixture appends: nothing durable
     changes (12: tab closed).
 13. Absent evidence and an unknown outcome reach the page as the envelope
