@@ -1,7 +1,7 @@
 ---
 id: "094-run-dry-run-and-run-path-doctor"
 title: "run --dry-run shows the launch a run would make and writes nothing, and doctor diagnoses the run path"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
