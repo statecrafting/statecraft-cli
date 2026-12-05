@@ -1,7 +1,7 @@
 ---
 id: "097-records-as-opentelemetry-spans"
 title: "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
