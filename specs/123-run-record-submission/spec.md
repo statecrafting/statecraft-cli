@@ -1,0 +1,477 @@
+---
+id: "123-run-record-submission"
+title: "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
+status: draft
+implementation: pending
+created: "2026-12-05"
+summary: >
+  Amends spec 038 with the CLI half that platform draft 012 (evidence record
+  kinds) names as missing. `hosted submit-records` reads the repository's
+  run record from the product home, selects records by a fixed allowlist of
+  subjects, withholds any record that holds session text, a known secret
+  value or a local path, registers each revision the records name, and
+  submits each record as one `statecraft-cli/run-record` artifact of its
+  exact line bytes, plus one `statecraft-cli/run-record-segment` artifact
+  naming the chain range, through the platform's existing intake. It is
+  idempotent and resumes after a partial failure from a local submission
+  ledger in the product home. The local chain stays authoritative; nothing
+  is appended to it, and nothing submits except the operator's explicit
+  invocation.
+amends:
+  - "038-hosted-client"
+depends_on:
+  - "003-work-and-run-semantics"
+  - "005-acceptance-and-evidence"
+  - "006-command-surface"
+  - "007-family-envelope"
+  - "038-hosted-client"
+  - "042-per-run-provider-configuration"
+  - "046-secret-type"
+  - "053-operator-input-record"
+  - "080-work-order-and-questions"
+  - "082-judges-and-decision"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "hosted submit-records sends only on the operator's explicit invocation; no other verb, no loop step and no host-mode worker invokes it, and --plan prints every request it would make and sends nothing."
+    anchor: "3-1-the-verb"
+  - id: "R-2"
+    kind: requirement
+    text: "The verb reads the registered repository's chain through spec 003's chain reader, refuses a chain that is filed elsewhere or does not verify, never reads a torn tail, and appends nothing to the chain."
+    anchor: "3-2-what-is-read"
+  - id: "R-3"
+    kind: requirement
+    text: "A record is a candidate for submission only when its subject is in section 3.3's allowlist; every other record is withheld, and the allowlist is a closed table in the binary that no option widens."
+    anchor: "3-3-the-allowlist"
+  - id: "R-4"
+    kind: requirement
+    text: "A candidate record whose line bytes contain a known secret value or a known local path prefix outside the allowance of section 3.4 is withheld whole and never altered; the reason is reported locally and never sent."
+    anchor: "3-4-what-is-never-sent"
+  - id: "R-5"
+    kind: requirement
+    text: "Each submitted record is one artifact of evidence type statecraft-cli/run-record whose bytes are the chain line without its newline, declared with section 3.5's reference, and submitted against the candidate's revision when its subject is a candidate subject and it names a candidate, and against its attempt's base revision otherwise."
+    anchor: "3-5-the-submission-profile"
+  - id: "R-6"
+    kind: requirement
+    text: "Every revision is registered before any artifact is submitted against it, and the segment artifact is sent only in the last submission of an invocation, after every earlier submission of that invocation was accepted."
+    anchor: "3-6-order-idempotence-and-resume"
+  - id: "R-7"
+    kind: requirement
+    text: "A repeat of an invocation over an unchanged chain sends no record the local ledger already records as accepted by that cell, and a submission that failed by transport or 5xx is retried with the same idempotency key and body; a 4xx stops the invocation."
+    anchor: "3-6-order-idempotence-and-resume"
+  - id: "R-8"
+    kind: requirement
+    text: "Each accepted submission is recorded, one JSON line, in the product home's submission ledger for the repository, naming the cell, repository id, revision id, idempotency key, response digest and the record hashes it carried; nothing is recorded in the repository, and no token reaches the ledger or any output."
+    anchor: "3-7-the-local-receipt-of-submission"
+  - id: "I-1"
+    kind: invariant
+    text: "No cell answer, and no failure to submit, changes the local chain, any fold over it, or any local verb's answer; a repository that never submits loses nothing."
+    anchor: "3-8-the-local-chain-stays-authoritative"
+  - id: "V-1"
+    kind: verification
+    text: "Against a loopback test cell: a fixture chain submits its allowlisted records as exact bytes against base and candidate revisions registered first, with a segment marking each withheld hash; operator-input, question and a record holding a secret value or the product home path are withheld; a repeat sends nothing new; a 5xx mid-invocation resumes with the same key; a 4xx stops before the segment; the chain file is byte-identical afterwards; no output holds a token."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-cli/src/hosted.rs"
+      - "crates/statecraft-run/src/record.rs"
+---
+
+# 123: Run-record submission
+
+## 1. Purpose
+
+Platform draft 012 (evidence record kinds, sections 3.1 to 3.3 and 7) makes
+the cell's Evidence ledger a projection of what its repository scopes hold,
+and says host run records reach the cell only by submission through platform
+spec 003 B-21's intake, one foreign artifact per record, exact bytes. Its
+section 7 names the missing half: "A verb that submits run records and the
+segment (B-3, B-4): statecraft-cli, a new spec amending 038". This is that
+spec.
+
+Spec 038 gives this product one act of evidence submission, `hosted submit
+--receipt`, against one operator-named cell. The founding record's entry of
+2026-10-12 lifted `F-01` for "device-grant login, evidence submission and
+decision retrieval"; submitting run records is evidence submission to the
+same cell under the same credential, so this spec reads it as inside that
+lift and asks the owner to confirm (section 6, item 1).
+
+Constitution XIII holds unchanged: the run record is complete on the host
+without a cell, submission is an operator's act and never a precondition, and
+no local guarantee is deferred to the cell. Owner direction 2026-11-18/19
+keeps execution local on hosts and folds the hub into the cell; this spec
+moves records, not authority.
+
+## 2. Territory
+
+None claimed. The implementation adds the verb to `crates/statecraft-cli/`
+(spec 006) beside spec 038's `hosted` group, reuses
+`crates/statecraft-hosted/` (spec 038) for every request, reads the chain
+through `crates/statecraft-run/` (spec 003), and builds references with
+`crates/statecraft-envelope/` (spec 005). The implementing pull request
+declares those `extends` edges; a draft that carried them would make the
+gate refuse every change to those crates until ratification (precedent spec
+102 section 2).
+
+## 3. Behavior
+
+### 3.1 The verb
+
+```
+hosted submit-records <path> [--run <run-id>] [--cell <origin>] [--plan]
+                             [--include-repository-paths] [--withhold-operator-text]
+```
+
+1. `<path>` resolves to one registered repository as every run verb does
+   (spec 002); the cell, repository id, client id and scopes come from the
+   project's `.statecraft/hosted.json` exactly as spec 038 section 3.1 and
+   O-1 require, and `--cell` overrides the origin only.
+2. Without `--run`, every record of the chain the ledger (section 3.7) does
+   not already record as accepted by this cell is considered; with it, only
+   records whose `run_id` is that run.
+3. `--plan` makes no network request. It prints the revisions it would
+   register, each record it would submit (hash, subject, run, attempt,
+   revision, digest, length), each record it would withhold (hash and local
+   reason), the segment, the count of records carrying operator-typed text,
+   and the residual of section 3.4. The plan is a pure function of the
+   chain, the ledger, the declaration and the known-value set.
+4. Only the operator's explicit invocation sends (spec 038 section 3.5
+   rule 2). No other verb calls it; spec 083's loop driver has no step for
+   it; spec 121's host-mode worker (draft) does not run it; acceptance,
+   review and delivery never submit. Whether that should change is the
+   owner's (section 6, item 2).
+
+### 3.2 What is read
+
+1. The chain is opened through spec 003's reader (`Chain::open`,
+   `crates/statecraft-run/src/record.rs` at `555382e9b`), which refuses a
+   chain filed under another spelling of the path and one whose links do not
+   verify. Either refusal is exit 2 and nothing is sent.
+2. The bytes submitted are the file's lines, read from
+   `<home>/records/<key>.jsonl` (`chain_path`), each without its
+   terminating newline, as stored. A line is used only when its parsed
+   `LedgerRecord` equals the record the reader verified at the same
+   position. A trailing incomplete line is a torn tail, never a record, and
+   is never read for submission.
+3. A record line today is the `attest-ledger-core` 0.2.0 `LedgerRecord`
+   serialized compactly: `id`, `timestamp`, `previous_record_hash`,
+   `record_hash` (`sha256:<hex>` over the canonical key-sorted JSON of the
+   record without `record_hash`) and `payload`, spec 003's `Entry` (`kind`,
+   `run_id`, `attempt`, `subject`, optional `idempotency_key`, `detail`,
+   optional `effectId`). The first record's `previous_record_hash` is
+   `statecraft:<key>`, where `<key>` is the digest of the registered
+   repository's absolute root (`repository::key`): a digest, not a path.
+4. The chain is append-only and is read as a snapshot of its complete lines;
+   records appended during an invocation wait for the next one.
+
+### 3.3 The allowlist
+
+A record is a candidate for submission only when its `subject` is in this
+table. The table matches platform draft 012 section 3.3's record kinds; the
+binary holds it closed and no option widens it.
+
+| Subject | Kinds | Canvas kind (platform draft 012) | Operator-typed text |
+|---|---|---|---|
+| `prepare-workspace` | intent, outcome, reconciliation | work order, run | none |
+| `attempt` | outcome, reconciliation | run | none |
+| `acceptance` | evidence | acceptance | none |
+| `review-verdict` | evidence | judge verdict | none |
+| `review-decision` | evidence | decision | `reason` when `by` is an operator |
+| `delivery`, `delivery-result` | evidence | delivery | none |
+| `question-answer` | evidence | question answer | `reason`, `note` |
+
+Withheld by subject, with the reason:
+
+| Subject | Why |
+|---|---|
+| `question` | holds the held call's content, which is session text (spec 080 section 3.4) |
+| `operator-input`, `operator-input-state` | holds the operator's steering text or command (spec 053) |
+| `judge-session` | a judge's session bracket; its inputs are not the cell's to hold |
+| every other subject (`loop`, `loop-step`, `halt`, `resume`, `stop-confirmed`, `control-grant`, `control-revoke`, `operation*`, `documentation-*`, `context-delivery`, `witness-sidecar`, `wire-evidence-*`, `refusals`, `workspace-preparation`, `fixed-export-*`, `question-state`, `question-defect`, a `provider-stream` evidence record) | not in platform draft 012's table; it would be kind `other` at best, and widening is a change to this spec |
+
+`--withhold-operator-text` also withholds every `review-decision` whose
+decider is an operator and every `question-answer`. Without it they are
+submitted whole, as platform draft 012 open item 1 recommends while platform
+spec 004 B-14 limits the pilot to the operator's own tenants; this spec does
+not decide that item (section 6, item 3).
+
+### 3.4 What is never sent
+
+The bytes of a record are submitted exactly or not at all: platform spec 003
+B-13 keeps exact bytes and platform draft 012 B-3 declares a digest over
+them, so nothing is redacted. A candidate record is withheld whole when its
+line contains:
+
+1. **A known secret value**, collected as spec 102 section 3.5 rule 1 (draft)
+   collects them: the provider token of spec 042's store, every secret in
+   spec 046's store, and this cell's held credential (spec 038 section 3.3),
+   each value of 8 bytes or more. Local reason `secret-value`.
+2. **A known local path prefix**: the product home, the user's home
+   directory, the system temporary directory and the registered repository's
+   root, each in its given and canonical spelling. Local reason
+   `local-path`. With `--include-repository-paths`, an occurrence that begins
+   with the registered repository's root (its workspaces under
+   `.statecraft/state/` included) is allowed; every other prefix still
+   withholds.
+
+On 2026-12-05 every `prepare-workspace` intent carries the workspace's
+absolute path as its `idempotency_key` (`session.rs`), and every `attempt`
+outcome carries `workspaceRetained`, an absolute path. Without
+`--include-repository-paths` those records are therefore withheld, and the
+cell shows neither the work order nor the run kind nor platform draft 012's
+`run` link. That is stated in the plan, and section 6 item 4 puts the lasting
+fix to the owner.
+
+Never sent, by construction: the retained provider stream and every other
+launch record (spec 102 section 3.2, draft; spec 015), prompts, workspace
+files, the product home's paths, environment values, any credential, the
+local reason a record was withheld, and the submission ledger. The residual
+is stated on every invocation, as spec 102 states its own: a secret the
+product was not told about, and a path under no known prefix, are not
+detected. The work order's `host` member (spec 080) is the host's name and
+is sent when its record is; the plan names it.
+
+### 3.5 The submission profile
+
+Each submitted record is one artifact, declared with spec 005's `Reference`
+as platform spec 003 B-14 extends it:
+
+| Member | Value |
+|---|---|
+| `evidence_type` | `statecraft-cli/run-record` |
+| `schema_version` | `"1"`: this spec's line format (section 3.2 item 3); see section 5 |
+| `construction`, `digest`, `bytes` | `file-bytes-sha256` over the line bytes, their length |
+| `producer_digest` | `{ construction: { "canonical-record-sha256": { canonicalization_version: "attest-ledger-link/0.2.0" } }, value }`, `value` the record's `record_hash` without its `sha256:` prefix |
+| `subject` | the Git subject of the revision submitted against: the `origin` remote with userinfo removed, the commit and its tree, each with the repository's object format |
+
+The revision a record is submitted against, as platform draft 012 B-3 says:
+
+1. **Candidate subjects** are `acceptance`, `review-verdict`,
+   `review-decision`, `delivery` and `delivery-result`. Such a record that
+   names a candidate commit (an acceptance's `candidate`, a verdict's or
+   decision's `candidate`, a delivery's `candidate`, a delivery result's
+   delivery's `candidate`) is submitted against that candidate's revision,
+   registered with the attempt's base as `base`.
+2. **Every other record**, and a candidate-subject record that names no
+   candidate, is submitted against its attempt's base revision: the
+   `baseCommit` of the run and attempt's `prepare-workspace` intent,
+   registered with no `base`.
+3. A record whose revision cannot be named (no intent with `baseCommit`), or
+   whose commit is not an object in the repository, is not submitted in this
+   invocation; it is reported with local reason `no-revision` and marked
+   withheld in the segment.
+
+The segment is one artifact of evidence type
+`statecraft-cli/run-record-segment`, `schema_version` `"1"`,
+`file-bytes-sha256`, whose bytes are canonical JSON (sorted keys, no
+insignificant whitespace, no trailing newline):
+
+```
+{ "chain": <record_hash of the chain's first record>,
+  "records": [ { "hash": <record_hash>, "mark": "submitted" | "withheld" }, ... ],
+  "segmentVersion": 1 }
+```
+
+`records` lists every record of the chain, in chain order, from the first
+record this invocation submits to the last it submits. A record is
+`submitted` when this invocation or an earlier one recorded in the ledger
+had it accepted by this cell, and `withheld` otherwise; the local reason is
+never written. The segment is a producer claim (platform draft 012 B-4).
+
+### 3.6 Order, idempotence and resume
+
+1. **Groups.** Candidate records are grouped by the revision they are
+   submitted against. Groups are ordered by the chain position of their
+   first record.
+2. **Register first.** Every group's revision is registered with `POST
+   /api/repositories/{id}/revisions` (platform spec 005 B-1) before any
+   artifact is submitted, exactly as spec 038 section 3.5 rule 3 does; an
+   existing revision is success and is recorded as `existing`.
+3. **Submit.** Each group is one `POST /api/evidence/submissions` (platform
+   spec 003 B-21) carrying its records' bytes in chain order and a manifest
+   in spec 038's form. The last group also carries the segment, and it is
+   sent only after every earlier group of the invocation was accepted, so a
+   segment the cell holds never marks `submitted` a record the cell refused.
+4. **Idempotence.** The `Idempotency-Key` is spec 038 section 5's
+   construction over the repository id, the `RevisionId` and the submission
+   bytes. The same records against the same revision are one artifact
+   attestation at the cell whatever the key (platform spec 003 B-22).
+5. **Resume.** A transport failure or `5xx` stops the invocation with exit 4,
+   names the group, and records nothing for it. The next invocation
+   recomputes the groups from the chain and the ledger; when the failed
+   group is unchanged it is sent with the same key and body, and the cell
+   returns the first outcome if the earlier request had arrived. A group that
+   grew is a new body under a new key, and its earlier records still
+   resolve to one attestation each.
+6. **Refusal.** A `4xx` from the cell (spec 038 section 3.4) stops the
+   invocation with exit 2, sends no later group and no segment, and is
+   recorded in the ledger as refused with the response digest. Repeating it
+   returns the same refusal (platform spec 003 B-22).
+7. **One at a time.** An invocation holds an exclusive lock on the
+   repository's ledger; a second concurrent invocation refuses
+   `submission-in-progress` (exit 2) before reading the chain.
+
+### 3.7 The local receipt of submission
+
+Each submission outcome, accepted or refused, is appended as one JSON line to
+`<home>/hosted/run-records/<key>.jsonl`, where `<key>` is the chain's own
+key: `cell`, `repository`, `revision`, `registered` (`new` or `existing`),
+`idempotencyKey`, `responseDigest`, `outcome` (`accepted` or `refused`),
+`records` (the record hashes carried), `segment` (its digest, when carried)
+and `attestations` (the ids the cell returned). The file is the product
+home's, not the repository's: the run record lives in the product home so
+that a supervised process cannot reach it (`record.rs` module comment), and
+a ledger that decides what is sent next must not be reachable either. Spec
+038's `.statecraft/state/hosted/submissions.jsonl` is unchanged and keeps
+recording `hosted submit --receipt`.
+
+The ledger is a record of what was sent and answered. It is never the
+authority for the chain and never for the cell's state; a ledger lost or
+deleted causes a resend, which platform spec 003 B-22 makes harmless. The
+answer of the verb (spec 007 envelope) carries the same members per group
+and the counts withheld by local reason, and exit 0 means every group was
+accepted; it says nothing about admission, which `hosted decision` reports.
+
+### 3.8 The local chain stays authoritative
+
+No cell answer, and no failure to submit, changes the local chain, any fold
+over it, or any local verb's answer (constitution XIII; platform draft 012
+B-2). The verb appends no record: a record of a submission in the chain would
+itself become a candidate for the next submission and would make the chain's
+content depend on a service. A repository that never submits loses nothing.
+
+### 3.9 Observable negative cases
+
+| Case | Required result |
+|---|---|
+| No declaration, no credential, or `401` | Spec 038 section 3.4: exit 2, "log in to <origin>"; nothing sent |
+| Chain filed elsewhere, or links do not verify | Exit 2; nothing sent |
+| `--run` names no run in the chain | Exit 2 (usage of a value), nothing sent |
+| Nothing new to submit | Exit 0, "nothing to submit"; no request |
+| No `origin` remote | Exit 2: the Git subject cannot be named; nothing sent |
+| A record holds a secret value or the product home path | Withheld whole; marked `withheld` in the segment |
+| An operator-input or question record | Withheld by subject |
+| A candidate commit missing from the repository | That record `no-revision`, withheld; others proceed; exit 1 |
+| `5xx` on the second of three groups | Exit 4; first group recorded; no segment sent; rerun resumes with the same key |
+| `4xx` on a group | Exit 2; refusal recorded; no later group, no segment |
+| Same invocation twice on an unchanged chain | Second sends nothing; exit 0 |
+| Two invocations at once | The second refuses `submission-in-progress` |
+| Any output, ledger line or segment | Contains no token bytes and no withheld reason at the cell |
+
+## 4. Out of scope
+
+- Signing records or segments. `F-03` holds: every submitted record is
+  unsigned, and platform draft 012 B-9 reports it `host-key`, `unsigned`.
+- Changing the run record's format, including making workspace paths
+  relative (section 6, item 4).
+- Reading anything back from the cell beyond the intake's and registration's
+  answers; the cell's ledger routes are platform draft 012 B-13's.
+- Erasure of submitted records (platform spec 004 B-15).
+- Receipts: `hosted submit --receipt` is unchanged.
+- Submission by a host-mode worker or the hub (spec 121, draft; platform
+  draft 008), and more than one cell.
+
+## 5. Resolved decisions
+
+**2026-12-05: a new verb, not a flag on `hosted submit`.** `hosted submit`
+is defined by its `--receipt` precondition and submits one artifact against
+one revision; this verb submits many records across many revisions with a
+segment. Sharing a name would blur two preconditions.
+
+**2026-12-05: `schema_version` is `"1"`.** Platform draft 012 B-3 says "the
+envelope's own version field, verbatim", but the `attest-ledger-core` 0.2.0
+record carries no version field, and spec 003's `Entry` carries none either.
+`"1"` names this spec's line format, as spec 038 writes `"1"` for the
+receipt. Platform draft 012 should read it so; that reconciliation is the
+platform's, and this draft does not edit it.
+
+**2026-12-05: `producer_digest` is the record hash, and citations use a
+different digest.** The record hash is the chain's link identity, which the
+segment needs. But a run-record citation (a verdict's or decision's
+`acceptance`) names the "record digest": SHA-256 over the payload as
+serde_json writes it (`review.rs`, `digest`), not the record hash. Platform
+draft 012 B-12 resolves a citation "by the cited record's
+`producer_digest`", which will not match. The cell can compute the payload
+digest from the held bytes (the line's `payload` member); the platform
+draft should resolve citations that way. Surfaced, not decided here.
+
+**2026-12-05: withhold, never redact.** Exact bytes are what platform spec
+003 keeps and what the digest declares; a redacted line would be a different
+record that no chain holds.
+
+**2026-12-05: known values and known prefixes, not patterns.** As spec 102
+decided for trajectories: exact detection with a stated residual, rather
+than a guess presented as a guarantee.
+
+**2026-12-05: the segment rides in the last submission.** Platform draft 012
+B-4 says the host submits one segment "beside the records of one
+submission". Records of one invocation span several revisions and therefore
+several intake submissions; this spec reads "one submission" as one
+invocation and sends the segment last, so it never vouches for a refused
+record.
+
+**2026-12-05: the ledger lives in the product home.** See section 3.7.
+
+**2026-12-05: no territory, no `extends`.** As spec 102 section 2 records.
+
+**2026-12-05: contradictions with ratified text.** Known contradiction (1),
+signatures: untouched; records go unsigned under `F-03`, and platform spec
+004 A-03 is not engaged. (2), one live attempt and `F-10`: untouched; this
+verb starts nothing. (3), approve and request-changes against land and hold:
+decision records are submitted with the word they carry, and platform draft
+012 B-7 shows it untranslated. (4), memory under `I-08`/`F-08`: untouched.
+
+## 6. Open for the owner
+
+1. **Is run-record submission inside `F-01`'s 2026-10-12 lift?** The lift
+   names "evidence submission" against one operator-named cell.
+   Recommendation: yes, recorded with this spec's ratification as a dated
+   line beside the lift; `F-02` is unaffected for the reason O-3 gave.
+2. **Should submission ever be automatic** (after `land record`, by a loop
+   step, or by spec 121's host-mode worker)? Recommendation: no, not before a
+   host signing key exists (`F-03`) and platform draft 012's chain finding
+   has run against a real chain; revisit then, as its own amendment.
+3. **Operator-typed reasons** (platform draft 012 open item 1).
+   Recommendation: submit them while platform spec 004 B-14 limits the pilot
+   to the operator's own tenants, keep `--withhold-operator-text`, and make
+   withholding the default before any other tenant is enrolled.
+4. **Local paths in work-order and attempt records.** Recommendation: an
+   amendment to spec 003 that writes the workspace path relative to the
+   repository root in new records; until it lands, `--include-repository-paths`
+   is the operator's per-invocation choice, shown in the plan.
+5. **Platform draft 012's `schema_version` and citation digest** (section 5).
+   Recommendation: accept this spec's readings and amend the platform draft
+   before either is ratified.
+
+## 7. Surfaces
+
+Platform routes this verb calls, all existing:
+
+| Route | Spec |
+|---|---|
+| `<origin>/.well-known/oauth-protected-resource`, the issuer's discovery document, its token endpoint (refresh) | spec 038 sections 3.1 to 3.3; Rahi 038 |
+| `POST /api/repositories/{id}/revisions` | platform spec 005 B-1 (section 3.2's thin path) |
+| `POST /api/evidence/submissions`, role `submitter` | platform spec 003 B-21, B-22 (section 3.6) |
+
+Local surfaces it reads: spec 003's chain (`Chain::open`, `chain_path`),
+spec 038's declaration and credential store, spec 042's and spec 046's
+stores for known values.
+
+Missing, and who should own each:
+
+| Surface | Owner |
+|---|---|
+| A read of which run-record hashes a scope holds for one chain, so resume can use the cell's truth rather than the local ledger | platform draft 012 (a filter on its B-13 ledger route) |
+| The cell's validator for `statecraft-cli/run-record` and the segment, and its chain finding | platform draft 012 B-3, B-4 |
+| A serving intake on the deployed cell | platform spec 004 (`issuer-establish` has not run) |
+| A device login that has ever run (`hosted login`), and browser sign-in to approve it | spec 038 (never run); Rahi (identity-provider CSP defect) |
+| A host signature over each record | statecraft-cli, lifting `F-03` |
+| Relative workspace paths in new records | statecraft-cli spec 003, by amendment (section 6, item 4) |
+
+## Verification
+
+Pending implementation. V-1 is proved by a test in `crates/statecraft-cli/`
+against a loopback test cell, as spec 038 section 5 admits plain `http` for
+one, over a fixture chain written through spec 003's `Chain::append`. The
+test also checks that the `payload` member's bytes in each fixture line hash
+to the record digest `review.rs` computes, the property section 5 asks the
+platform to rely on.
