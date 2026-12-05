@@ -1,0 +1,27 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "035-offline-issuer-contract",
+      "036-offline-issuer-verbs"
+    ],
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "007-family-envelope",
+      "035-offline-issuer-contract",
+      "036-offline-issuer-verbs"
+    ],
+    "implementingPaths": [],
+    "specId": "127-host-signing-key",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "ba3367ecf56504220f03b24590a1eb1424ab98de321c7ab3f7539579797b494a"
+}
