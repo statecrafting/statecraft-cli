@@ -1,0 +1,133 @@
+{
+  "record": {
+    "amends": [
+      "083-loop-driver"
+    ],
+    "created": "2026-12-05",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "006-command-surface",
+      "080-work-order-and-questions",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "106-loop-stop-and-operator"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "083-loop-driver",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-loop/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "082-judges-and-decision",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-review/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "109-loop-stop-details",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-attempt-unresolved-is-withdrawn",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "attempt-unresolved is not a nextReason word: review show never answers it and no loop stop carries it; an attempt with an intent and no outcome stops loop run at admission as refused, live-attempt, as spec 083 section 3.3 already says."
+      },
+      {
+        "anchor": "3-2-an-expired-question",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "When loop run stops operator-required, attempt-not-completed, and the run's latest attempt ended interrupted with a question recorded expired because its expiry passed, the stop's detail is question-expired followed by that question's identity; the loop record's ending holds the same detail and loop show prints it."
+      },
+      {
+        "anchor": "3-3-the-acceptance-reason",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "When loop run stops operator-required, not-accepted, the stop's detail is the acceptance in force's word followed by its recorded reason word where the record holds one."
+      },
+      {
+        "anchor": "3-4-the-last-record-of-a-run-step",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The outcome of a run step names as lastRecord the last record about the run that step started, read after the step; it is null only when the step left no run for the spec."
+      },
+      {
+        "anchor": "3-5-what-is-read",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Each detail is read from records specs 080 and 082 already write; no record kind is added, review show's answer is unchanged, and no detail is inferred where the record holds none."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-loop/src/driver.rs",
+          "crates/statecraft-cli/src/loop_run.rs",
+          "crates/statecraft-cli/src/loops.rs"
+        ],
+        "kind": "verification",
+        "text": "A loop over an interrupted attempt stops with no question detail, then with none for a question expired because its attempt ended, then with question-expired naming the question whose expiry passed, and loop show prints it; a failed suite stops not-accepted with the acceptance's word and reason; the run step's outcome names the run's last record; the driver carries the account's detail onto the operator stop and no reason list names attempt-unresolved."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "49e7a16f95c316bfa63a617fda4fbec6bd9f0912e6e88e2975b9702b8e85e60b",
+      "109-a-loop-stop-names-the-expired-question-and-the-acceptance-reason-a-run-step-names-its-last-record-and-attempt-unresolved-is-withdrawn": "4af772905dfc11660926881a2e497eac52f3921526a60a7c2330fd7d53f502b3",
+      "2-territory": "7901f491241e385d76c1d6196e4c4431d771d838868f281bf15654283f804e8f",
+      "3-1-attempt-unresolved-is-withdrawn": "c4bfb4819ad81a9a44a836a6d401dafcf43007bfc08e0e9481687a1dfeafd1a7",
+      "3-2-an-expired-question": "235d2589f8468c26836f0d9f12c08032f8cb50a2dd4529b198a93f6edcbebb41",
+      "3-3-the-acceptance-reason": "37cc0b0620bf2c2480da091d7608ea7dc9f0ae38e430177e74638c08c4bf3105",
+      "3-4-the-last-record-of-a-run-step": "60add8d6179599b86e7a8f78cd925719499e4dd606b944c404350a3f7f08d4a0",
+      "3-5-what-is-read": "6f8e01d23761105b85a37439fe8c47e0cde3258d28f461a9f574f66adbbe55ee",
+      "3-6-the-question-desk-s-description": "f23799ca810bcdcf58fde09b316a427c319e3c9dfc824bfb6ff2ace424221afb",
+      "3-7-the-amended-spec": "002254de9babd58bf196ceab5f2d17705f87b48c912033d2cd23bf834145356b",
+      "3-behavior": "eac4112e80becb10a9ab9529edadd4512de346e9d534046eb63ba6176dde63cd",
+      "4-out-of-scope": "8dbdd65c028240d09a1059502d6efd65aef532d5867e268831d1f49e5e6fb6d7",
+      "5-resolved-decisions": "7e4c39e4d507851606470d926ea0a4ad87bb8384ec3a8a0e90b6f279df29ae1c",
+      "verification": "ef84dd83731c0e694603d8c3954686e4f2977410655041686dde05e8f6dab666"
+    },
+    "sectionHeadings": [
+      "109: A loop stop names the expired question and the acceptance reason, a run step names its last record, and attempt-unresolved is withdrawn",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 `attempt-unresolved` is withdrawn",
+      "3.2 An expired question",
+      "3.3 The acceptance reason",
+      "3.4 The last record of a run step",
+      "3.5 What is read",
+      "3.6 The question desk's description",
+      "3.7 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/109-loop-stop-details/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 083. Spec 106 left four gaps in the loop driver's records. The nextReason word attempt-unresolved is produced by nothing and is withdrawn: an attempt with an intent and no outcome stops loop run at admission as live-attempt, and nowhere else. A stop for an attempt ended by an expired question names question-expired and the question, as spec 083 section 3.15 already requires. A not-accepted stop names the acceptance in force's word and reason. And a run step's outcome names the last record about the run it started, where it named none.\n",
+    "title": "A loop stop names the expired question and the acceptance reason, a run step names its last record, and attempt-unresolved is withdrawn"
+  },
+  "shardHash": "d601b8a1f4b01f195bf72a35df5c88424fbae58276cc6b1917917309749e7b4f",
+  "specVersion": "1.11.0"
+}
