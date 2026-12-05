@@ -3101,26 +3101,37 @@ fn work_order_refuses_a_choice_outside_its_rules_and_records_nothing() {
 }
 
 /// Section 3.2 and spec 089 section 3.2: the adapter declares its tool
-/// classes, so `ask` is held back by section 3.6's expiry rule instead: no
-/// hook hold is measured, so the expiry is refused at dispatch naming both
-/// numbers, and nothing is recorded or launched.
+/// classes, so `ask` is held back by section 3.6's expiry rule instead. One
+/// provider version is measured holding the default expiry, so the rule is
+/// decided after the launch's version probe: this fixture's provider is not
+/// that version, and the run is refused naming the version probed and both
+/// numbers, with no attempt appended and no session started. An expiry no
+/// measured version holds is still refused before anything is recorded.
 #[test]
-fn work_order_mode_ask_is_refused_at_dispatch_by_the_unmeasured_hook_hold() {
+fn work_order_mode_ask_is_refused_for_a_provider_version_with_no_measured_hold() {
     let f = Fixture::new();
     let before = chain_bytes(&f);
+    let over = run_with(&f, &["--mode", "ask", "--question-expiry", "2h"]);
+    assert_eq!(code(&over), 2, "{}", text(&over));
+    let v = answered(&over);
+    assert_eq!(v["reason"], "work-order-refused");
+    assert_eq!(v["member"], "questionExpirySeconds");
+    let detail = v["detail"].as_str().unwrap();
+    assert!(detail.contains("7200 seconds"), "{detail}");
+    assert!(detail.contains("for 1830 seconds"), "{detail}");
+    assert!(!detail.contains("  "), "{detail}");
+    assert_eq!(chain_bytes(&f), before);
+
     let out = run_with(&f, &["--mode", "ask"]);
     assert_eq!(code(&out), 2, "{}", text(&out));
     let v = answered(&out);
     assert_eq!(v["outcome"], "refused");
     assert_eq!(v["reason"], "work-order-refused");
     assert_eq!(v["member"], "questionExpirySeconds");
-    // The detail is one sentence naming both numbers, with no run of spaces
-    // a broken line continuation would leave in it.
-    let detail = v["detail"].as_str().unwrap();
-    assert!(detail.contains("1800 seconds"), "{detail}");
-    assert!(detail.contains("for 0 seconds"), "{detail}");
-    assert!(!detail.contains("  "), "{detail}");
-    assert_eq!(chain_bytes(&f), before);
+    assert_eq!(v["hookHold"]["questionExpirySeconds"], 1800, "{v}");
+    assert!(v["hookHold"]["measuredHoldSeconds"].is_null(), "{v}");
+    assert_ne!(v["hookHold"]["providerVersion"], "2.1.337", "{v}");
+    assert!(attempt_intent(&f, 1).is_none());
     assert_eq!(f.launches(), 0);
 }
 
