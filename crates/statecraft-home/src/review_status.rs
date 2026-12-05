@@ -100,7 +100,8 @@ pub struct Status {
     pub check_run: Option<CheckRun>,
     /// An unfinished review attempt, or the newest ended attempt.
     pub run: Option<Run>,
-    /// Why the review is absent or stale.
+    /// Why the review is absent or stale, or `not-started` for a pending
+    /// review whose head has no run yet (spec 104).
     pub reason: Option<String>,
     /// The exact counting evidence value, with all fields retained.
     pub record: Option<Value>,
@@ -312,8 +313,38 @@ fn runs(
     Ok(latest)
 }
 
-/// Read exactly one snapshot through the operator's host, without mutations.
+/// Spec 104: how long after its head was committed a head with no
+/// statecraft-ci run and no review check run reads as a review that has not
+/// started yet, rather than as one that will not run.
+pub const START_WINDOW_SECONDS: i64 = 600;
+
+/// Whether the head was committed fewer than [`START_WINDOW_SECONDS`]
+/// seconds before `now`, by its committer date as GitHub reports it. A date after `now` is
+/// not trusted, so it never extends the window (spec 104 section 3.1).
+fn within_start_window(host: &dyn Host, repo: &str, head: &str, now: i64) -> Result<bool, Error> {
+    let commit = host.get(&format!("repos/{repo}/commits/{head}"))?;
+    let committed = commit["commit"]["committer"]["date"]
+        .as_str()
+        .and_then(timestamp)
+        .zip(timestamp("1970-01-01T00:00:00Z"))
+        .map(|(at, epoch)| at - epoch)
+        .ok_or_else(malformed)?;
+    let age = now - committed;
+    Ok((0..START_WINDOW_SECONDS).contains(&age))
+}
+
+/// Read exactly one snapshot through the operator's host, without mutations,
+/// at the system clock's time.
 pub fn status(host: &dyn Host, request: Request<'_>) -> Result<Status, Error> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+    status_at(host, request, now)
+}
+
+/// [`status`] at `now`, in seconds since the Unix epoch: the one input the
+/// start window of spec 104 reads besides the host.
+pub fn status_at(host: &dyn Host, request: Request<'_>, now: i64) -> Result<Status, Error> {
     let repo = request
         .repository
         .map(str::to_owned)
@@ -389,22 +420,25 @@ pub fn status(host: &dyn Host, request: Request<'_>) -> Result<Status, Error> {
     } else if pending {
         answer.outcome = Outcome::Pending;
     } else {
-        answer.reason = Some(
-            if checks.iter().any(|c| c["name"] == "statecraft-ai-review") {
-                "mismatched-record"
-            } else if answer
-                .run
-                .as_ref()
-                .is_some_and(|r| r.review_job_conclusion.as_deref() == Some("cancelled"))
-            {
-                "cancelled"
-            } else if answer.run.is_some() {
-                "failed"
-            } else {
-                "no-run"
-            }
-            .into(),
-        );
+        let reason = if checks.iter().any(|c| c["name"] == "statecraft-ai-review") {
+            "mismatched-record"
+        } else if answer
+            .run
+            .as_ref()
+            .is_some_and(|r| r.review_job_conclusion.as_deref() == Some("cancelled"))
+        {
+            "cancelled"
+        } else if answer.run.is_some() {
+            "failed"
+        } else if within_start_window(host, &repo, current, now)? {
+            // Spec 104: nothing at the head yet, and it was committed too
+            // recently for that to mean the review will not run.
+            answer.outcome = Outcome::Pending;
+            "not-started"
+        } else {
+            "no-run"
+        };
+        answer.reason = Some(reason.into());
     }
     Ok(answer)
 }
@@ -430,6 +464,97 @@ mod tests {
             let rows: Vec<Value> = (0..100).map(|i| json!({"id": i})).collect();
             Ok(json!({"total_count": 200, "check_runs": rows}))
         }
+    }
+    /// A head of pull request 7 with no statecraft-ci run, committed at
+    /// `committed`, and the review check runs `checks`.
+    struct Unrun {
+        committed: &'static str,
+        checks: Vec<Value>,
+        reads: std::cell::RefCell<Vec<String>>,
+    }
+    impl Host for Unrun {
+        fn get(&self, path: &str) -> Result<Value, HostError> {
+            self.reads.borrow_mut().push(path.to_string());
+            Ok(if path.ends_with("/pulls/7") {
+                json!({"state":"open","head":{"sha":"abc","repo":{"full_name":"o/r"}}})
+            } else if path.contains("check-runs") {
+                json!({"check_runs": self.checks})
+            } else if path.contains("statecraft-ci.yml/runs") {
+                json!({"workflow_runs":[]})
+            } else if path == "repos/o/r/commits/abc" {
+                json!({"commit":{"committer":{"date":self.committed}}})
+            } else {
+                return Err(HostError::Unreachable(format!("unexpected read {path}")));
+            })
+        }
+    }
+    fn unrun(committed: &'static str, checks: Vec<Value>, now: i64) -> (Status, Vec<String>) {
+        let host = Unrun {
+            committed,
+            checks,
+            reads: std::cell::RefCell::default(),
+        };
+        let request = Request {
+            pull_request: 7,
+            head: Some("abc"),
+            repository: Some("o/r"),
+            directory: Path::new("."),
+        };
+        let status = status_at(&host, request, now).unwrap();
+        (status, host.reads.into_inner())
+    }
+    /// 2026-12-04T12:00:00Z, in seconds since the Unix epoch.
+    const NOON: i64 = 1_796_385_600;
+    #[test]
+    fn start_window_a_head_committed_within_it_with_no_run_is_pending_not_started() {
+        for committed in ["2026-12-04T12:00:00Z", "2026-12-04T11:50:01Z"] {
+            let (status, reads) = unrun(committed, vec![], NOON);
+            assert_eq!(status.outcome, Outcome::Pending, "{committed}");
+            assert_eq!(status.reason.as_deref(), Some("not-started"));
+            assert_eq!(status.outcome.exit_code(), 2);
+            assert_eq!(reads.last().unwrap(), "repos/o/r/commits/abc");
+        }
+    }
+    #[test]
+    fn start_window_spent_or_a_future_date_is_absent_no_run() {
+        for committed in [
+            "2026-12-04T11:50:00Z",
+            "2026-01-01T00:00:00Z",
+            "2026-12-04T12:00:01Z",
+            "2027-01-01T00:00:00Z",
+        ] {
+            let (status, _) = unrun(committed, vec![], NOON);
+            assert_eq!(status.outcome, Outcome::Absent, "{committed}");
+            assert_eq!(status.reason.as_deref(), Some("no-run"));
+        }
+    }
+    #[test]
+    fn start_window_is_not_read_when_a_review_check_run_exists() {
+        let (status, reads) = unrun("2026-12-04T12:00:00Z", vec![check(9, 8, "abc")], NOON);
+        assert_eq!(status.outcome, Outcome::Absent);
+        assert_eq!(status.reason.as_deref(), Some("mismatched-record"));
+        assert!(
+            !reads.iter().any(|r| r.ends_with("/commits/abc")),
+            "{reads:?}"
+        );
+    }
+    #[test]
+    fn start_window_an_unreadable_committer_date_is_a_failed_read() {
+        let host = Unrun {
+            committed: "yesterday",
+            checks: vec![],
+            reads: std::cell::RefCell::default(),
+        };
+        let request = Request {
+            pull_request: 7,
+            head: Some("abc"),
+            repository: Some("o/r"),
+            directory: Path::new("."),
+        };
+        assert!(matches!(
+            status_at(&host, request, NOON),
+            Err(Error::Read(HostError::Unreachable(_)))
+        ));
     }
     #[test]
     fn a_host_answering_full_pages_forever_is_cut_off() {

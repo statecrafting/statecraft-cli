@@ -20,6 +20,7 @@ case "$4" in
   *check-runs*page=2) cat "$here/checks2.json" ;;
   *check-runs*) cat "$here/checks.json" ;;
   *statecraft-ci.yml/runs*) cat "$here/runs.json" ;;
+  repos/o/r/commits/*) cat "$here/commit.json" ;;
   */attempts/*/jobs*) cat "$here/jobs.json" ;;
   *) echo 'unexpected stub read' >&2; exit 96 ;;
 esac
@@ -36,6 +37,9 @@ impl Fixture {
         f.checks(vec![]);
         f.write("runs", json!({"workflow_runs":[]}));
         f.write("jobs", json!({"jobs":[]}));
+        // Spec 104: committed long before any read, so a head with no run
+        // reads as one whose review will not run.
+        f.committed("2026-01-01T00:00:00Z");
         f
     }
     fn write(&self, name: &str, value: Value) {
@@ -44,6 +48,9 @@ impl Fixture {
             value.to_string(),
         )
         .unwrap();
+    }
+    fn committed(&self, date: &str) {
+        self.write("commit", json!({"commit":{"committer":{"date":date}}}));
     }
     fn checks(&self, checks: Vec<Value>) {
         self.write("checks", json!({"check_runs":checks}));
@@ -176,6 +183,27 @@ fn shared_commit_counts_only_the_requested_pull_request() {
     assert_eq!(v["checkRun"]["id"], 10);
     let v = f.assert(&["8", "--repo", "o/r"], 0, "no-findings");
     assert_eq!(v["checkRun"]["id"], 20);
+}
+/// Spec 104: a head with no statecraft-ci run, committed within the start
+/// window, is a review that has not started: `pending`, `not-started`, exit
+/// 2. The same head once the window is spent is `absent`, `no-run`.
+#[test]
+fn not_started_head_is_pending_until_the_start_window_is_spent() {
+    let f = Fixture::new();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let ago = |seconds: u64| {
+        statecraft_environment::time::rfc3339_utc(i64::try_from(now - seconds).unwrap())
+    };
+    f.committed(&ago(30));
+    let v = f.assert(ARGS, 2, "pending");
+    assert_eq!(v["reason"], "not-started");
+    assert!(v["run"].is_null() && v["checkRun"].is_null(), "{v}");
+    assert!(f.calls().contains(&format!("repos/o/r/commits/{HEAD}\n")));
+    f.committed(&ago(3600));
+    assert_eq!(f.assert(ARGS, 2, "absent")["reason"], "no-run");
 }
 #[test]
 fn mismatched_head_without_running_job_is_absent() {

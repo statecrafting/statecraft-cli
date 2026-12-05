@@ -2,7 +2,7 @@
 id: "104-review-not-started"
 title: "A hosted review that has not started yet is pending, not absent, for a bounded window after its head was committed"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends spec 062. The first unattended loop run stopped `delivery-unreviewed`
@@ -200,10 +200,17 @@ long enough to cover a delayed creation and short beside the loop's
 `wait_seconds` (3600 in this repository), and it is a constant because no
 project has a reason to judge a review that never started later or sooner.
 
+**2026-12-04: implementation.** `review_status::status_at` takes the read's
+time; `status` passes the system clock's, so no caller changes.
+`within_start_window` reads the commit only where the answer would be
+`absent`, `no-run`. The CLI tests' scripted `gh` answers the commit read
+with a date long past unless a test sets one, so every earlier test that
+meant "no review ran" still reads `absent`. The live proof is the next
+delivery of an unattended `loop run`.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each names a test the
-implementing change adds.
+Each line is one command.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib review_status::tests::start_window_
