@@ -1,0 +1,10 @@
+{
+  "package": {
+    "kind": "rust-lib",
+    "name": "statecraft-trace",
+    "path": "crates/statecraft-trace",
+    "specRef": "097-records-as-opentelemetry-spans"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "237d577c16e2055ab83b846ca9b115e5bc7011b21744ae5573c3d205f9afc4c7"
+}

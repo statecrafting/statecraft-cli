@@ -24,6 +24,9 @@ amends:
   - "006-command-surface"
   - "080-work-order-and-questions"
   - "083-loop-driver"
+# The crate this spec owns (section 2), claimed by the change that writes it.
+establishes:
+  - { kind: directory, path: "crates/statecraft-trace/" }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -287,6 +290,13 @@ the workspace already resolves `ureq` with rustls for spec 038's client.
 **2026-12-04: a new crate, claimed when written.** The projection and its
 network client are a concern of their own; the gate's
 `--fail-on-unresolved` refuses a draft that claims a crate not yet written.
+
+**2026-12-05: implementation, the order of the changes.** The crate is
+established empty first, then its dependency lines, then its code, because
+spec 044's guard reviews a dependency change apart from the code that needs
+it and classes a new crate's manifest as policy once it names a registry
+package. The `extends` edges of section 2 are declared by the change that
+first touches each unit.
 
 ## Verification
 

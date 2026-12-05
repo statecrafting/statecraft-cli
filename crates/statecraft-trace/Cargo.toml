@@ -1,0 +1,21 @@
+# Spec: specs/097-records-as-opentelemetry-spans/spec.md
+#
+# The one-way projection of the run and loop records as OpenTelemetry spans,
+# their OTLP/HTTP JSON encoding and the send. It reads records and writes
+# none: nothing an endpoint answers reaches a record or a decision.
+[package]
+name = "statecraft-trace"
+description = "Run and loop records projected as OpenTelemetry spans and sent over OTLP/HTTP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[package.metadata.spec-spine]
+spec = "097-records-as-opentelemetry-spans"
+
+[lints]
+workspace = true
