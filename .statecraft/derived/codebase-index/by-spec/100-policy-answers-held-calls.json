@@ -20,8 +20,8 @@
     ],
     "implementingPaths": [],
     "specId": "100-policy-answers-held-calls",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "b5bd2d791bb5cc9c5299b53d39446cc7ca038407363999f2133897010e92487f"
+  "shardHash": "35d31ed22e2df6c63456813601a29df222ab7bab2cbe83cbc763e013fec2abc8"
 }
