@@ -1,0 +1,144 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface"
+    ],
+    "created": "2026-12-05",
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "007-family-envelope",
+      "027-observation-and-proposals",
+      "039-local-cockpit-authority",
+      "040-application-operations",
+      "048-run-operations",
+      "053-operator-input-record",
+      "082-judges-and-decision",
+      "083-loop-driver"
+    ],
+    "id": "124-cockpit-read-server",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-binding-and-lifetime",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "dev <path> serves one registered repository from one listener on 127.0.0.1, on an operating-system-chosen port unless --port names one, in the foreground of the invoking terminal; it opens no other socket, makes no network request, detaches nothing, and ends with its process."
+      },
+      {
+        "anchor": "3-3-host-origin-and-fetch-metadata",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every request whose Host is not exactly 127.0.0.1:<port> is refused; a request carrying an Origin other than http://127.0.0.1:<port>, or a Sec-Fetch-Site other than same-origin or none, is refused; a POST without that exact Origin is refused; no response carries an Access-Control header and OPTIONS is refused."
+      },
+      {
+        "anchor": "3-4-the-launch-token-and-the-session",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Each start mints one launch token, delivered only in the URL fragment, valid for 120 seconds and consumed by the first exchange whether it succeeds or not; the exchange returns an HttpOnly SameSite=Strict session cookie and a request token, both held only in the server's memory; every API request other than the exchange needs the cookie and the request token header of one live session."
+      },
+      {
+        "anchor": "3-6-query-routes",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock; no route accepts a path or a repository."
+      },
+      {
+        "anchor": "3-8-subscriptions",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A subscription streams change notices for records appended to the repository's chain after a cursor of position and record hash, each notice carrying its own cursor; a cursor whose record hash does not match, whose position is past the chain, a chain that shrinks or changes under a subscriber, and a subscriber that falls more than the buffer behind each end the stream with a resync event naming the reason, never a silent gap; a chain that does not open is reported with its error kind, never as empty."
+      },
+      {
+        "anchor": "3-9-the-ui-bundle",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The UI is one bundle embedded in the binary, carrying its own version and its protocol requirement; at startup the server recomputes the SHA-256 and length recorded at build and refuses to start on a mismatch, a malformed entry or an incompatible protocol; it serves bundle files only from memory and serves no file from any other source."
+      },
+      {
+        "anchor": "3-11-no-write-route",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "No route writes: the only non-GET route is the session exchange, every other method is refused, the server calls no writing operation, and it writes no file to the product home, the repository or any log; the one change it may make is the empty `records` directory that opening the chain creates on a home that lacks it (section 3.11's residual)."
+      },
+      {
+        "anchor": "3-12-resource-bounds",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "Requests, responses, connections, concurrent queries, subscriptions and per-session rates are bounded by section 3.12's limits, and each limit refuses with its named transport reason."
+      },
+      {
+        "anchor": "3-1-what-dev-is-and-what-039-forbids-it-to-become",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The server is no hosted control plane, serves no second repository, runs as no background daemon, keeps no persisted read model, and is no second execution owner; every fact it shows comes from a typed operation or the repository's record chain at the moment it is asked."
+      },
+      {
+        "anchor": "3-14-acceptance",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/commands.rs",
+          "crates/statecraft-cli/src/application.rs",
+          "crates/statecraft-cli/src/render.rs",
+          "crates/statecraft-run/src/record.rs"
+        ],
+        "kind": "verification",
+        "text": "Section 3.14's scenarios, each a named test against a dev process on a fixture home: foreign Host, foreign Origin, cross-site fetch metadata, missing session, reused and expired tokens and a leaked cookie without the request token are refused; a same-origin GET without Origin is served; every query route's body equals the verb's --json bytes; a subscription resumes without loss or repeat and resyncs on a mismatched, ahead or rewritten cursor and on overflow; a tampered bundle refuses startup; no request changes a byte of a populated home or the repository, and on a home without a `records` directory the only change is that empty directory."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "57c75f213529218b6d3d09b7f45de377a2f1bf082aa8259c52bbf724ffb4b51b",
+      "124-the-cockpit-s-read-only-server-and-protocol": "076457777708783a69e7adbc973569a50a70d82f12d08a53c052b1a89c83294c",
+      "2-territory": "557e1dd1aa96edb82809a002ac55b4d6706e94d92c271ee87c77abbac5b40404",
+      "3-1-what-dev-is-and-what-039-forbids-it-to-become": "1b1e54d141be8be9718bcef790540ca757fb34254bdd02454f3d7a2f5e8de89a",
+      "3-10-response-headers": "62d849d03192347ad4bbc612e4876bc40e2d1bc84811800b19d0eb62a2694bfd",
+      "3-11-no-write-route": "976d7de83cf0a204eccc0a20979a324ed600223c9664d3739a9510dfda0a4261",
+      "3-12-resource-bounds": "7135b752873c47da5d7518164958fabea480840dfb7f7a2ace4ec9fa27d8c2db",
+      "3-13-refusals": "92cbc5bf660c12f052f597b4b7ff9c982252299cdb2acd4bc66ea502b74eb906",
+      "3-14-acceptance": "c6ab99eaa269a464a517b1ffc52949c6ff2648ca42ee38d38bfebdfde2ca6bbd",
+      "3-2-binding-and-lifetime": "9b47afeb635a2ec2c76b66fd8387ef7179fa938373a8ced677320f5837430813",
+      "3-3-host-origin-and-fetch-metadata": "841870b600e13125ea5d2e96eb1c01e3d647675d920b0e6fc429ffe981cf8b32",
+      "3-4-the-launch-token-and-the-session": "3569775aae25c84a61207099e472e080fee28afdc8a4515bdf1f59f13540da69",
+      "3-5-discovery-and-versions": "1b1429224e864c5df97cb2581812a4421d59f56a8ce1f67a189d10627d8d0ecb",
+      "3-6-query-routes": "fc8f3f50a3388df70e9096f4dc7cd0d9c17a841542fe052f38138383b6edbf34",
+      "3-7-the-read-operations-existing-and-missing": "b2469b585cbdfa1180d415e4e9d8dc832a1dd262fd70e985e8184045ba5e6dd9",
+      "3-8-subscriptions": "e5c953f6d2b111a78ed45d74b81f57210fbfcf6f1514a301439de26129fed4ae",
+      "3-9-the-ui-bundle": "90871f0eb139f6658ab91fe46f8fec62fe7a764c4a0bd205392dc64ce07c61fb",
+      "3-behavior": "37ea7ae95b35e7f4ffbb16501df990e825d7ae4ea6d340e5a05f6f5ec66e24b3",
+      "4-out-of-scope": "f5e0fdfaca5bc1cd910e3afbda7ef7908a9ee98651d31517add5f436919658f6",
+      "5-resolved-decisions": "6d32a4d24abee9f82fc801f76f1e8118ebe49272e2b4a0711f91b51b519be73b",
+      "open-for-the-owner": "a167f9668ac80e5a276c116cc7aa54510903faa90f61ed97694cf82afeae2c56"
+    },
+    "sectionHeadings": [
+      "124: The cockpit's read-only server and protocol",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What `dev` is, and what 039 forbids it to become",
+      "3.2 Binding and lifetime",
+      "3.3 Host, Origin and fetch metadata",
+      "3.4 The launch token and the session",
+      "3.5 Discovery and versions",
+      "3.6 Query routes",
+      "3.7 The read operations: existing and missing",
+      "3.8 Subscriptions",
+      "3.9 The UI bundle",
+      "3.10 Response headers",
+      "3.11 No write route",
+      "3.12 Resource bounds",
+      "3.13 Refusals",
+      "3.14 Acceptance",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Open for the owner"
+    ],
+    "specPath": "specs/124-cockpit-read-server/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 006 with the dev verb. This is the read-only server and protocol slice spec 039 section 3.3 requires before any cockpit screen is built, and the one draft 122 names as missing. It binds 127.0.0.1 only, checks Host exactly against DNS rebinding, refuses cross-site requests by Origin and Fetch Metadata, sends no CORS headers, and opens the browser with a single-use launch token in the URL fragment that is exchanged once for an HttpOnly SameSite=Strict session. Its query routes are a closed, mechanical mapping of the typed read operations, each answering the unchanged 007 envelope byte for byte. Its subscription streams change notices over the repository's record chain with a cursor of position and record hash, resumable, and demands resynchronization on a fork, a truncation or an overflow instead of skipping. The UI bundle is embedded, independently versioned and verified by digest at startup. Nothing here writes; governed commands are a later spec.\n",
+    "title": "The dev verb serves one repository's typed reads on one loopback origin: session, query routes, chain subscriptions and an embedded verified bundle, with no write route"
+  },
+  "shardHash": "c6e2ee67116a3f84d88da6d5ba88d845a99906bfbbbb4b7e82354f3b10a00825",
+  "specVersion": "1.11.0"
+}
