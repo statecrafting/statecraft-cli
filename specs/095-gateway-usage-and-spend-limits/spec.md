@@ -1,7 +1,7 @@
 ---
 id: "095-gateway-usage-and-spend-limits"
 title: "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >
@@ -315,7 +315,7 @@ redirected base URL (NVIDIA NeMo Relay CLI); cited for the idea only.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command, and each
+Pending implementation. Each line is one command, and each
 names a test the implementing change adds.
 
 ```verify:cli
