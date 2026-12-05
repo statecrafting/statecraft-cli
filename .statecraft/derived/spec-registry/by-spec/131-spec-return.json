@@ -44,7 +44,7 @@
         "anchor": "3-6-where-a-returned-draft-shows",
         "id": "R-4",
         "kind": "requirement",
-        "text": "work list and work show name, for each draft with a return in force, the return's id and digest, its finding count, and the state awaiting-revision while HEAD's blob is the returned blob or revised, naming the attempt, when a later blob exists; a return never moves a draft into the eligible set."
+        "text": "work list and work show name, for each draft with a return in force, the return's id and digest, its finding count, and exactly one state: awaiting-revision when HEAD's blob is the returned blob, or revised when HEAD's blob differs from it, with revisedBy naming the revise attempt that produced HEAD's blob or outside; a return never moves a draft into the eligible set."
       },
       {
         "anchor": "3-7-dispatching-a-revision",
@@ -79,7 +79,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "101fda9178c78bc8a61e1b69080cb898f631f0a79d0a01289487510a3fd4c3c0",
-      "131-request-changes-a-draft-spec-returned-with-findings": "4e48aae76c5961a975ebeb0c491d8a2e9cde65a89ad8c86eb49820ec540d763c",
+      "131-request-changes-a-draft-spec-returned-with-findings": "0765e241acd4adfa117ea2d25901db7e93b2193a512712745f1296606b429b7b",
       "2-territory": "20449ed03ce0e9635c964caeedf021aa220668ae24cc7888ccdf9a49adc5a7ed",
       "3-1-the-verb": "eb9153900fac92fda5f5c528b2c780e984e7ee852e9fca8abdb05b2f0457ca77",
       "3-10-surfaces": "b5c88e1ca4c9170877f7f182f92892c49d4f00b068d0cb824d37f8de3e60de29",
@@ -88,10 +88,10 @@
       "3-4-the-return-record": "bac446e99e5197e4d981eae0049d67decbcf47c714ca638cec40819c3599f7a7",
       "3-5-the-return-in-force": "46903f9947eb2ef05f2d64c5bc33dd145e0db53f30b4e1bb602b775ce059786e",
       "3-6-where-a-returned-draft-shows": "0ada1e9342e5271f49d15697d2f54670036f5eb12ba381ea35ba861fd1a8b509",
-      "3-7-dispatching-a-revision": "86afb03b9b86434b14970d40cb9d59011a5578c6ce3f209c3655928210e71556",
+      "3-7-dispatching-a-revision": "a314a6369333bcde22b64b319f15c1d1a5b963c348e9a12e87df0d64e8f2d61e",
       "3-8-acceptance-of-a-revision": "2687d40698a5664468978abc2707fc09d7b7016ff9cc0b135842271ece85f23d",
       "3-9-what-a-return-is-not": "7405151cf052dbbca7bc52b9458979525095a27bd6782b2db157b5768bb00438",
-      "3-behavior": "ecbd0deea8a9ca46138192f9c089163e34e7c566400ca29b7164afd2b6147464",
+      "3-behavior": "1ddbd61a7b0cf3ca0454e8a797bc79e222eaf8338bfce36dd4b4a6256783ba8d",
       "4-out-of-scope": "3ae71ce134925fd9d8a6dfe057119a3d8e69dd8f3e70ec1e427681b00586b7d3",
       "5-resolved-decisions": "6e4a69b0cb6ba42a73f481ac1d2a1ce9e24e48e53d2f2ce0f082ec84149a4d55",
       "open-for-the-owner": "093d88aec7c33e25885a9b4a5614a31952c5154f147f3fda701459538f547665",
@@ -122,6 +122,6 @@
     "summary": "Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a draft spec has no act to record: the refusal lives in a chat or a pull request comment, binds to nothing, and no agent can be sent to address it. This spec adds `spec return`, which records an operator's findings against the exact spec.md blob the operator read, refusing stale when the draft has moved; shows a returned draft in `work list` and `work show`; and lets `run --revise <return-id>` dispatch one agent attempt whose prompt carries the findings in spec 082's rework block, whose candidate may change only that spec.md, and whose acceptance is a spec-spine 165 edit plan guarded by the digest the return recorded.\n",
     "title": "A person who declines to ratify a draft returns it with findings bound to the draft's blob, and an agent revision is dispatched against them"
   },
-  "shardHash": "57d52ede5960449531ddd82a97dcf306295596096c5921875be90f5480f558db",
+  "shardHash": "5d0fc8e19abcf4792887a1e11d521ae48697fe086c5b2f8bd14d3b8b8feb6f02",
   "specVersion": "1.11.0"
 }

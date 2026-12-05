@@ -45,7 +45,7 @@ obligations:
     anchor: "3-4-the-return-record"
   - id: "R-4"
     kind: requirement
-    text: "work list and work show name, for each draft with a return in force, the return's id and digest, its finding count, and the state awaiting-revision while HEAD's blob is the returned blob or revised, naming the attempt, when a later blob exists; a return never moves a draft into the eligible set."
+    text: "work list and work show name, for each draft with a return in force, the return's id and digest, its finding count, and exactly one state: awaiting-revision when HEAD's blob is the returned blob, or revised when HEAD's blob differs from it, with revisedBy naming the revise attempt that produced HEAD's blob or outside; a return never moves a draft into the eligible set."
     anchor: "3-6-where-a-returned-draft-shows"
   - id: "R-5"
     kind: requirement
@@ -281,7 +281,9 @@ admitted only when, under the lock:
 
 | Condition | Refusal |
 |---|---|
-| The return exists and is the return in force for `<spec-id>` | `return-not-in-force`, naming the one in force |
+| The return id names an entry in the repository's return record | `unknown-return`, naming the id given |
+| That entry is for `<spec-id>` | `return-spec-mismatch`, naming the entry's spec |
+| That entry is the return in force for `<spec-id>` (section 3.5) | `return-not-in-force`, naming the return in force for the spec, or `none` when no return is in force (ratified, left the corpus) |
 | HEAD's spec.md blob is the returned blob | error kind `stale`, reason `stale-draft` |
 | The spec is still `draft` | `not-draft` |
 
