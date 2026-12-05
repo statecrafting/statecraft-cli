@@ -1,7 +1,7 @@
 ---
 id: "102-accepted-runs-as-agent-trajectories"
 title: "An accepted attempt is exported as an ATIF agent trajectory, from its records and its retained provider stream, to a file the operator names"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-04"
 summary: >

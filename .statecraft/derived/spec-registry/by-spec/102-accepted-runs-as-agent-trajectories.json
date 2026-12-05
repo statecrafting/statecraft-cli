@@ -93,10 +93,10 @@
       "5. Resolved decisions"
     ],
     "specPath": "specs/102-accepted-runs-as-agent-trajectories/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 003, 004 and 006. An attempt's record says how it ended and what was accepted, but not what the agent did turn by turn, and the provider's event stream is read during supervision and not kept. This spec retains each attempt's stream as a write-once launch record, and adds `run export --trajectory`, which writes one attempt as an Agent Trajectory Interchange Format (ATIF) document, the format of Harbor's RFC 0001 that NeMo Relay also emits. Only an attempt whose acceptance passed is exported by default; others need a flag and are marked. Known secret values and paths outside the workspace are redacted, the same inputs give the same bytes, and the file is written only where the operator names.\n",
     "title": "An accepted attempt is exported as an ATIF agent trajectory, from its records and its retained provider stream, to a file the operator names"
   },
-  "shardHash": "ffd35ccd5ad41b8337f31994ea58d94d7a37688ccf1c70682d9cd3bd8e5f0ec5",
+  "shardHash": "d90067bc98d76ed78ff3ad1ef662845073f8b3d4219e16c3c70e846f991cf7e4",
   "specVersion": "1.11.0"
 }
