@@ -126,8 +126,9 @@ pub struct Loaded {
     pub run_id: String,
     /// The latest attempt.
     pub attempt: statecraft_run::Attempt,
-    /// How many attempts the run has.
-    pub attempts: u32,
+    /// How many of the run's attempts count against `rework.max_attempts`
+    /// (spec 108 section 3.1): not the latest attempt's number.
+    pub counted: u32,
     /// The review records.
     pub fold: Fold,
     /// The review list and judge count.
@@ -156,8 +157,8 @@ pub fn load(ctx: &Context<'_>, path: &Path, run_id: &str, write: bool) -> Result
     let run = statecraft_run::session::runs(&chain)
         .into_iter()
         .find(|r| r.id == run_id);
-    let Some((attempts, attempt)) =
-        run.and_then(|r| Some((r.attempts.len() as u32, r.attempts.last()?.clone())))
+    let Some((counted, attempt)) =
+        run.and_then(|r| Some((r.counted_attempts(), r.attempts.last()?.clone())))
     else {
         return Err(slice::no_such_run_answer(run_id).erase());
     };
@@ -168,7 +169,7 @@ pub fn load(ctx: &Context<'_>, path: &Path, run_id: &str, write: bool) -> Result
         chain,
         run_id: run_id.to_string(),
         attempt,
-        attempts,
+        counted,
         _lock: lock,
     })
 }
@@ -449,7 +450,8 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
                 carries: d.carried().next().is_some(),
             },
         },
-        attempts: l.attempts,
+        // Spec 108 section 3.2: the counted attempts, not the ordinal.
+        attempts: l.counted,
         max_attempts: u32::from(bound),
         delivery,
         // This verb reads no remote, so it never knows a pull request ended
@@ -532,7 +534,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
             Ok(c) => serde_json::to_value(&c.policy).unwrap_or_default(),
             Err(e) => json!({ "malformed": e }),
         },
-        "attempts": { "count": l.attempts, "bound": bound },
+        "attempts": { "count": l.counted, "bound": bound },
         "delivery": {
             "state": match delivery {
                 account::Delivery::None => "none",
@@ -554,7 +556,10 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
     if let Some(reason) = reason {
         value["nextReason"] = serde_json::to_value(reason).unwrap_or_default();
     }
-    let mut summary = format!("run {run_id} attempt {n} of at most {bound}\n");
+    let mut summary = format!(
+        "run {run_id} attempt {n}, {} of at most {bound} counted\n",
+        l.counted
+    );
     summary.push_str(&match acceptance {
         Some(a) => format!(
             "  acceptance  {} ({}){}\n",

@@ -120,6 +120,20 @@ impl Attempt {
     pub fn live(&self) -> bool {
         self.outcome.is_none()
     }
+
+    /// Whether this attempt counts against `rework.max_attempts` (spec 108
+    /// section 3.1): it completed and its outcome records a `committed`
+    /// candidate, or no candidate member at all, as an outcome concluded
+    /// before spec 084 does. A live, failed, refused, interrupted or
+    /// cancelled attempt, and a completed one whose candidate is in any
+    /// other state, produced nothing a review can decide on.
+    pub fn counts_toward_rework_bound(&self) -> bool {
+        self.outcome == Some(Outcome::Completed)
+            && self
+                .candidate
+                .as_ref()
+                .is_none_or(|c| c.state == crate::candidate::State::Committed)
+    }
 }
 
 /// Every attempt at one unit of work, oldest first.
@@ -143,6 +157,15 @@ impl Run {
     /// The live attempt, if one is running.
     pub fn live_attempt(&self) -> Option<&Attempt> {
         self.attempts.iter().find(|a| a.live())
+    }
+
+    /// How many of its attempts count against `rework.max_attempts` (spec
+    /// 108 section 3.1).
+    pub fn counted_attempts(&self) -> u32 {
+        self.attempts
+            .iter()
+            .filter(|a| a.counts_toward_rework_bound())
+            .count() as u32
     }
 
     /// Append a new attempt.
@@ -220,6 +243,50 @@ mod tests {
         assert!(run.conclude(Outcome::Completed));
         assert!(!run.conclude(Outcome::Failed));
         assert_eq!(run.attempts[0].outcome, Some(Outcome::Completed));
+    }
+
+    fn candidate(state: crate::candidate::State) -> crate::candidate::Record {
+        serde_json::from_value(serde_json::json!({
+            "state": state.word(),
+            "parent": "aaa",
+        }))
+        .unwrap()
+    }
+
+    /// Spec 108 section 3.1: only a completed attempt with a committed
+    /// candidate, or with no candidate member, counts.
+    #[test]
+    fn counted_only_completed_attempts_with_a_committed_or_unrecorded_candidate() {
+        use crate::candidate::State;
+        let mut run = Run::new("r1");
+        let mut push = |outcome: Option<Outcome>, state: Option<State>| {
+            run.append_attempt("aaa");
+            let a = run.attempts.last_mut().unwrap();
+            a.outcome = outcome;
+            a.candidate = state.map(candidate);
+            a.counts_toward_rework_bound()
+        };
+        for dead in [
+            Outcome::Failed,
+            Outcome::Refused,
+            Outcome::Interrupted,
+            Outcome::Cancelled,
+        ] {
+            assert!(!push(Some(dead), None), "{dead:?}");
+        }
+        assert!(!push(None, None), "a live attempt");
+        for empty in [
+            State::Empty,
+            State::Unreadable,
+            State::BaseDiffers,
+            State::NotBuilt,
+        ] {
+            assert!(!push(Some(Outcome::Completed), Some(empty)), "{empty:?}");
+        }
+        assert!(push(Some(Outcome::Completed), Some(State::Committed)));
+        assert!(push(Some(Outcome::Completed), None), "predates spec 084");
+        assert_eq!(run.attempts.len(), 11);
+        assert_eq!(run.counted_attempts(), 2);
     }
 
     #[test]

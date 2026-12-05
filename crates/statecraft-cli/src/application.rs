@@ -842,7 +842,7 @@ pub fn run_rework(
         Ok(c) => c.policy.max_attempts.value,
         Err(e) => return Ok(refused("malformed-policy", e)),
     };
-    let rework = match statecraft_run::rework::admit(&l.fold, l.attempt.number, l.attempts, bound) {
+    let rework = match statecraft_run::rework::admit(&l.fold, l.attempt.number, l.counted, bound) {
         Ok(rework) => rework,
         Err(refusal) => return Ok(refused(refusal.word(), refusal.detail())),
     };

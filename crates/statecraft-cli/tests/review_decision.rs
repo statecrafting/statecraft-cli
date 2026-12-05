@@ -519,6 +519,83 @@ fn rework_carries_the_findings_to_a_new_attempt_and_is_refused_at_the_bound() {
     assert_eq!(f.records(), before, "a refused rework appends nothing");
 }
 
+/// Spec 108: run 091's shape. Three attempts produce nothing a review can
+/// decide on (refused, interrupted, completed with an empty candidate) and
+/// spend none of the bound; the fourth, the first with a candidate, is held
+/// and reworked.
+#[test]
+fn counted_three_dead_attempts_spend_none_of_the_bound() {
+    let f = Fixture::new(None);
+    let root = f.root();
+    let stream = |name: &str| {
+        std::fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../statecraft-adapter-claude-code/testdata/stream")
+                .join(name),
+            f.bin.path().join("native.jsonl"),
+        )
+        .unwrap();
+    };
+    let outcome = |n: usize| {
+        statecraft_run::session::runs(&f.chain())
+            .into_iter()
+            .find(|r| r.id == RUN)
+            .unwrap()
+            .attempts[n - 1]
+            .clone()
+    };
+    use statecraft_run::attempt::Outcome;
+    stream("denied.jsonl");
+    f.json(&["run", &root, RUN]);
+    assert_eq!(outcome(1).outcome, Some(Outcome::Refused));
+    stream("api-error.jsonl");
+    f.json(&["run", &root, RUN]);
+    assert_eq!(outcome(2).outcome, Some(Outcome::Interrupted));
+    // The session leaves the workspace as the base had it: an empty
+    // candidate (spec 084 section 3.5).
+    stream("success.jsonl");
+    std::fs::write(
+        f.bin.path().join("session.sh"),
+        "/bin/rm -f session-work.txt\n",
+    )
+    .unwrap();
+    f.run();
+    let third = outcome(3);
+    assert_eq!(third.outcome, Some(Outcome::Completed));
+    assert_eq!(
+        third.candidate.map(|c| c.state),
+        Some(statecraft_run::candidate::State::Empty)
+    );
+    std::fs::remove_file(f.bin.path().join("session.sh")).unwrap();
+    f.run();
+    assert_eq!(f.attempt(), 4);
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 0, "{answer}");
+    f.verdict("spec-conformance", two_findings());
+    let (code, held) = f.verb(&["review", "hold"], &["bart", "fix", "both"]);
+    assert_eq!(code, 0, "{held}");
+
+    let (_, shown) = f.show();
+    assert_eq!(shown["attempt"], 4, "{shown}");
+    assert_eq!(
+        shown["attempts"],
+        json!({"count": 1, "bound": 3}),
+        "{shown}"
+    );
+    assert_eq!(shown["next"], "rework", "{shown}");
+    let text = f.cli(&["review", "show", &root, RUN]);
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(
+        text.contains(&format!("run {RUN} attempt 4, 1 of at most 3 counted")),
+        "{text}"
+    );
+
+    std::fs::remove_file(f.bin.path().join("suite")).unwrap();
+    let (code, answer) = f.json(&["run", &root, RUN, "--rework", RUN]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(f.attempt(), 5);
+}
+
 /// Section 3.13: a hold whose only reason is a missing verdict has nothing a
 /// builder can act on.
 #[test]

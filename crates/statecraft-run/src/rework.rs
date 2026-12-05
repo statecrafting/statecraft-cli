@@ -87,14 +87,14 @@ impl Rework {
 }
 
 /// Whether the record admits a rework of `attempt`, the run's latest, given
-/// how many attempts the run has and the bound in force; and if it does, the
-/// block.
+/// how many of the run's attempts count against the bound (spec 108 section
+/// 3.1) and the bound in force; and if it does, the block.
 ///
 /// # Errors
 ///
 /// [`Refusal`], in the order: `not-held`, `nothing-to-rework`,
 /// `rework-bound`.
-pub fn admit(fold: &Fold, attempt: u32, attempts: u32, bound: u8) -> Result<Rework, Refusal> {
+pub fn admit(fold: &Fold, attempt: u32, counted: u32, bound: u8) -> Result<Rework, Refusal> {
     let Some(decision) = fold.decision(attempt) else {
         return Err(Refusal::NotHeld(format!(
             "attempt {attempt} has no decision in force"
@@ -113,9 +113,9 @@ pub fn admit(fold: &Fold, attempt: u32, attempts: u32, bound: u8) -> Result<Rewo
             decision.id
         )));
     }
-    if attempts >= u32::from(bound) {
+    if counted >= u32::from(bound) {
         return Err(Refusal::ReworkBound(format!(
-            "the run has {attempts} attempt(s) and the bound is {bound}"
+            "the run has {counted} attempt(s) that produced a candidate and the bound is {bound}"
         )));
     }
     // Spec 087 section 3.4: a hold on a failed delivery names the hosted

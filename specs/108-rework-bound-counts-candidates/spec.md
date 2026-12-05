@@ -2,7 +2,7 @@
 id: "108-rework-bound-counts-candidates"
 title: "The rework bound counts the attempts that produced a candidate, not every attempt"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 082 and 087. The first unattended run spent its whole rework bound on
@@ -183,6 +183,16 @@ spending it.
 counted number, because the bound is compared with it; the ordinal stays in
 `attempt` and in the text's `attempt <n>`. Run 091's shape now reads
 `attempt 4, 1 of at most 3 counted`.
+
+**2026-12-05: implementation.** `Attempt::counts_toward_rework_bound` reads
+the rule of section 3.1 from the folded outcome and its `candidate` member,
+and `Run::counted_attempts` counts it. `review show` and `run --rework` load
+that count once (`decision::load`) and pass it to the account and to
+`rework::admit`, whose refusal names it. The regression test replays a
+denied stream, an `api_error` stream and a session that leaves the base
+unchanged, then a held candidate; with the old count it reads
+`{"count": 4, "bound": 3}` and answers `rework-bound`, as the live run did.
+Redelivery and the loop driver are unchanged (sections 3.2 and 3.3).
 
 ## Verification
 

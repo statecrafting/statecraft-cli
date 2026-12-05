@@ -41,7 +41,7 @@
       }
     ],
     "id": "108-rework-bound-counts-candidates",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-which-attempts-count",
@@ -81,7 +81,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "61dfa390312a1f03a228a61e34fcbc8a802934514edd888b94eb619e21e54d9f",
-      "108-the-rework-bound-counts-the-attempts-that-produced-a-candidate-not-every-attempt": "5b8e1b48c1028e6223da1f968b03c6a1b7cee43ce528e7186e5deaec28c77fe4",
+      "108-the-rework-bound-counts-the-attempts-that-produced-a-candidate-not-every-attempt": "b80d7a987dbc6b013f677fe56a883a0f26ac2a501286aceb3a9e4272a70d75f4",
       "2-territory": "a5bdd1dc734dadcd04cff4eba7be7d7ca2af78c5b858152cd24fa21afedff241",
       "3-1-which-attempts-count": "9a9282578708ed8b3904ca158e65206057d9e331d92c6e63b6648c1474255ca6",
       "3-2-every-reader-of-the-count": "0b873644c0b55c47878ab71b18d661baff04171dc341b118d0008aa517e19f37",
@@ -89,7 +89,7 @@
       "3-4-the-amended-specs": "b9722472c3b237815e1e2a96c3aae0d71f0f53a9093bd770327150f15dc9821b",
       "3-behavior": "9aaff36475a136a721687b06616e70c03b1ba26dc0bb3dddb06ef8ca130757df",
       "4-out-of-scope": "a57e97431f6c2c17618161a2ec0e2d7d55be744c88290d96e5f2c4c6e1942d53",
-      "5-resolved-decisions": "721db91a0af05a0fa126d58dd4f816e4dac5b09a5e4794b5fbd64e23da4fa153",
+      "5-resolved-decisions": "5f99abe0275efcf418c2e7b928cd8e29378f92b243c6442afa3daf96269417f3",
       "verification": "2dca4c2ff68034f28a2e46a05898a8535a5fe13f3f8002b98c08065e044a71f3"
     },
     "sectionHeadings": [
@@ -110,6 +110,6 @@
     "summary": "Amends specs 082 and 087. The first unattended run spent its whole rework bound on three attempts that produced nothing to review: one refused, one interrupted and one completed with no candidate. review show then printed attempt 4 of at most 3, and the first real candidate could not be reworked. An attempt now counts against rework.max_attempts only when its outcome records a committed candidate, so the bound limits the candidates a run may put up for review, the first and its reworks, and a dead attempt spends none of it.\n",
     "title": "The rework bound counts the attempts that produced a candidate, not every attempt"
   },
-  "shardHash": "bb84942bb6513782f3ff54db61aed2e494bfd293ed15d8588e8bc01353fc6e48",
+  "shardHash": "97a12d1d1496d57750778aa6245190570b989ce5008aa1f9e7b5d8764b28da89",
   "specVersion": "1.11.0"
 }
