@@ -89,10 +89,10 @@
       "Verification"
     ],
     "specPath": "specs/099-hook-failure-classes/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 008, 015 and 047. Which hook failures refuse and which pass is decided today event by event: spec 008 section 3.23 makes Stop advisory and every operation gate refuse a check that did not run, spec 015 and spec 092 make the startup decision fail closed, and the admission gate script exits 2 on each failure it can see. Nothing states the rule for an event nobody has classed, and nothing covers the failures the gate cannot see: the provider killing a hook at its own timeout, or a hook command that never starts, which a provider may treat as a non-blocking error and let the call run. This spec gives every hook event one of three classes, gate, observation or advisory, with a closed failure rule for each and gate as the default; requires each adapter to declare, from measurement, how its provider treats a hook that fails without answering; and has the supervisor compare the calls the session made with the calls the gate answered, so a call that ran without a gate verdict fails the attempt instead of passing unseen.\n",
     "title": "Every hook event the product delivers or reads declares whether its failure closes, opens or only advises, and a gate the provider skipped is detected"
   },
-  "shardHash": "2ba5a5189e80cabcc74e76c4e0499eb473341a1db8ea1879729c31cef26d09bf",
+  "shardHash": "c41fce4ae8f9ff3755cac77ec6a3f223d992e79d3a549cbbf31f06bd41007b2b",
   "specVersion": "1.11.0"
 }

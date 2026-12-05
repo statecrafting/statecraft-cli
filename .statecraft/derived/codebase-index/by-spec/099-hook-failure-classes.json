@@ -19,8 +19,8 @@
     ],
     "implementingPaths": [],
     "specId": "099-hook-failure-classes",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "2ba5a5189e80cabcc74e76c4e0499eb473341a1db8ea1879729c31cef26d09bf"
+  "shardHash": "c41fce4ae8f9ff3755cac77ec6a3f223d992e79d3a549cbbf31f06bd41007b2b"
 }
