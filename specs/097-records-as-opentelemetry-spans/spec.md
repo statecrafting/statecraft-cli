@@ -382,6 +382,17 @@ flags it is given and needed no change, so this pull request declares no
 edge on it. The session metadata pairs reach each run as
 `--session-metadata` flags on that vector, so the step record names them.
 
+**2026-12-05: implementation, judge spans.** A judge span opens on a
+`judge-session` intent and closes on the `review-verdict` record of the
+same run, attempt, check and slot; a session that was not launched, or is
+still running, has no verdict and is not projected, and an oversized diff
+appends no intent and so opens no span. Its `gen_ai.request.model` is the
+verdict record's `reviewJudge.model`, the judge's own counterpart of the
+attempt's `providerSession.model`, and its `gen_ai.agent.name` is the work
+order's adapter. The judge child's `TRACEPARENT` names the span of the
+intent appended just before it is launched, and `review run` sends the
+spans its verdicts closed after its answer, as `run` does.
+
 ## Verification
 
 V-1 is one end-to-end procedure over the whole projection, not over section

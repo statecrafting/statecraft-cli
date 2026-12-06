@@ -355,3 +355,79 @@ fn a_run_outside_a_loop_is_a_root_or_the_callers_child() {
     assert_eq!(spans[0].parent_span_id.as_deref(), Some(CALLER));
     assert_eq!(attr(&spans[0], "statecraft.outcome"), Some("completed"));
 }
+
+/// Section 3.2 and 3.3: a judge session runs from its `judge-session`
+/// intent to the verdict its check and slot received, is a client span
+/// under the run, and is `OK` for a verdict and `ERROR` for `no-verdict`; a
+/// session with no verdict yet is not projected.
+#[test]
+fn a_judge_session_is_a_child_of_its_run_and_ok_when_it_reached_a_verdict() {
+    let mut payloads: Vec<Value> = chain()
+        .into_iter()
+        .map(|(_, _, p)| p)
+        .filter(|p| p["kind"] != "evidence")
+        .collect();
+    let judge = |kind: &str, subject: &str, check: &str, detail: Value| {
+        let mut detail = detail;
+        detail["check"] = json!(check);
+        detail["slot"] = json!(1);
+        json!({ "kind": kind, "run_id": "run-1", "attempt": 1, "subject": subject, "detail": detail })
+    };
+    payloads.extend([
+        judge(
+            "intent",
+            "judge-session",
+            "obligations",
+            json!({ "prompt": PROMPT }),
+        ),
+        judge(
+            "evidence",
+            "review-verdict",
+            "obligations",
+            json!({ "verdict": "findings", "findings": [{ "summary": PROMPT }],
+                "reviewJudge": { "adapter": "claude-code", "model": "m-1", "session": "s" } }),
+        ),
+        judge(
+            "outcome",
+            "judge-session",
+            "obligations",
+            json!({ "outcome": "completed" }),
+        ),
+        judge("intent", "judge-session", "safety", json!({})),
+        judge(
+            "evidence",
+            "review-verdict",
+            "safety",
+            json!({ "verdict": "no-verdict", "reason": "timed-out" }),
+        ),
+        judge("intent", "judge-session", "style", json!({})),
+    ]);
+    let chain: Vec<_> = payloads
+        .into_iter()
+        .enumerate()
+        .map(|(n, p)| (hash(n), format!("2026-12-05T10:00:{n:02}Z"), p))
+        .collect();
+    let spans = projection::project(&records(&chain));
+    let names: Vec<&str> = spans.iter().map(|s| s.name).collect();
+    assert_eq!(names, ["run", "attempt", "judge", "judge"]);
+    let run = named(&spans, "run");
+    let (found, none) = (&spans[2], &spans[3]);
+    for judge in [found, none] {
+        assert_eq!(judge.parent_span_id.as_deref(), Some(run.span_id.as_str()));
+        assert_eq!(judge.kind, Kind::Client);
+        assert_eq!(judge.trace_id, TRACE);
+        assert_eq!(attr(judge, "gen_ai.operation.name"), Some("invoke_agent"));
+        assert_eq!(attr(judge, "gen_ai.agent.name"), Some("claude-code"));
+    }
+    assert_eq!(found.status, Status::Ok);
+    assert_eq!(attr(found, "statecraft.outcome"), Some("findings"));
+    assert_eq!(attr(found, "gen_ai.request.model"), Some("m-1"));
+    assert_eq!(
+        found.span_id,
+        context::span_id("judge", &chain[2].0).unwrap()
+    );
+    assert_eq!(none.status, Status::Error("no-verdict".into()));
+    let sent =
+        serde_json::to_string(&spans.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>()).unwrap();
+    assert!(!sent.contains(PROMPT));
+}

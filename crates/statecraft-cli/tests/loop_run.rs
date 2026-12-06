@@ -1028,8 +1028,9 @@ fn iteration_arms_the_delivered_head_and_records_the_merge() {
 
 /// Spec 097 sections 3.3, 3.6 and 3.7: `loop run` resolves one trace
 /// context and hands it to the run it starts, passes its session metadata
-/// to that run, and after its answer sends the loop, run, attempt and land
-/// spans under one trace id, nested as section 3.3 says.
+/// to that run, and after its answer sends the loop, run, attempt, judge and
+/// land spans under one trace id, nested as section 3.3 says; each judge
+/// child observed its own span as its TRACEPARENT.
 #[test]
 fn loop_run_hands_its_trace_context_and_session_metadata_to_its_run() {
     let f = Fixture::landing();
@@ -1037,6 +1038,14 @@ fn loop_run_hands_its_trace_context_and_session_metadata_to_its_run() {
     delivery_gh::open(bin, false);
     delivery_gh::review(bin, "no-findings", json!([]));
     delivery_gh::after_arming(bin, &delivery_gh::merged());
+    // A judge's writes are confined to nothing this test reads, so the judge
+    // reports the TRACEPARENT it received as its model, which its verdict
+    // record keeps.
+    std::fs::write(
+        bin.join("judge.sh"),
+        "/usr/bin/sed \"s/judge-model/${TRACEPARENT:-none}/\" \"$here/judge.jsonl\"\n",
+    )
+    .unwrap();
     let (url, bodies) = otlp::receiver(200);
     otlp::configure(f.home.path(), &url);
     let (code, answer) = f.loop_run(&["--session-metadata", "team=infra"]);
@@ -1066,6 +1075,19 @@ fn loop_run_hands_its_trace_context_and_session_metadata_to_its_run() {
     assert_eq!(run["parentSpanId"], iteration["spanId"]);
     assert_eq!(attempt["parentSpanId"], run["spanId"]);
     assert_eq!(land["parentSpanId"], run["spanId"]);
+    let judges: Vec<&Value> = spans.iter().filter(|s| s["name"] == "judge").collect();
+    assert!(!judges.is_empty(), "{spans:?}");
+    for judge in &judges {
+        assert_eq!(judge["parentSpanId"], run["spanId"]);
+        assert_eq!(judge["kind"], 3, "a judge session is a client span");
+        assert_eq!(judge["status"]["code"], 1, "{judge}");
+        let traceparent = format!("00-{trace}-{}-01", judge["spanId"].as_str().unwrap());
+        assert_eq!(
+            otlp::attribute(judge, "gen_ai.request.model"),
+            Some(traceparent.as_str()),
+            "the judge child's TRACEPARENT names its own span"
+        );
+    }
     for span in [run, attempt] {
         assert_eq!(
             otlp::attribute(span, "statecraft.session.metadata.team"),
