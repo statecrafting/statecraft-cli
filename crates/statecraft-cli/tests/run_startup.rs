@@ -3111,19 +3111,14 @@ fn work_order_refuses_a_choice_outside_its_rules_and_records_nothing() {
 }
 
 /// Section 3.2 and spec 089 section 3.2: the adapter declares its tool
-/// classes, so `ask` is held back by what is not yet measured instead, and
-/// always before anything is recorded or launched. An expiry no measured
-/// provider version holds is refused by section 3.6's dispatch rule. An
-/// expiry some version holds passes that rule and is then refused by spec 099
-/// section 3.3, since the shipped declaration measures no treatment of a
-/// failed gate hook; that refusal comes first, so this binary run cannot
-/// reach the launch's comparison of the probed version's hold. That
-/// comparison is exercised, with a declaration that does measure
-/// `hook_failure`, by the unit test in `src/launch.rs`
-/// `hook_hold_dispatch_and_the_probed_version_are_compared_against_an_injected_table`.
+/// classes, so `ask` is held back by section 3.6's expiry rule instead. One
+/// provider version is measured holding the default expiry, so the rule is
+/// decided after the launch's version probe: this fixture's provider is not
+/// that version, and the run is refused naming the version probed and both
+/// numbers, with no attempt appended and no session started. An expiry no
+/// measured version holds is still refused before anything is recorded.
 #[test]
-fn work_order_mode_ask_is_refused_for_an_unmeasured_hold_or_hook_failure_before_anything_is_recorded()
- {
+fn work_order_mode_ask_is_refused_for_a_provider_version_with_no_measured_hold() {
     let f = Fixture::new();
     let before = chain_bytes(&f);
     let over = run_with(&f, &["--mode", "ask", "--question-expiry", "2h"]);
@@ -3137,21 +3132,15 @@ fn work_order_mode_ask_is_refused_for_an_unmeasured_hold_or_hook_failure_before_
     assert!(!detail.contains("  "), "{detail}");
     assert_eq!(chain_bytes(&f), before);
 
-    // Spec 099 section 3.3: an expiry some version holds passes the dispatch
-    // rule, and the run is then refused because the adapter declares no
-    // measured treatment of a failed gate hook, still before anything is
-    // recorded or launched.
     let out = run_with(&f, &["--mode", "ask"]);
     assert_eq!(code(&out), 2, "{}", text(&out));
     let v = answered(&out);
     assert_eq!(v["outcome"], "refused");
-    assert_eq!(v["reason"], "hook-failure-unmeasured", "{v}");
-    assert_eq!(v["member"], "mode");
-    assert!(
-        v["detail"].as_str().unwrap().contains("hook_failure"),
-        "{v}"
-    );
-    assert_eq!(chain_bytes(&f), before);
+    assert_eq!(v["reason"], "work-order-refused");
+    assert_eq!(v["member"], "questionExpirySeconds");
+    assert_eq!(v["hookHold"]["questionExpirySeconds"], 1800, "{v}");
+    assert!(v["hookHold"]["measuredHoldSeconds"].is_null(), "{v}");
+    assert_ne!(v["hookHold"]["providerVersion"], "2.1.337", "{v}");
     assert!(attempt_intent(&f, 1).is_none());
     assert_eq!(f.launches(), 0);
 }

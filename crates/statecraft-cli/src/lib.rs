@@ -71,6 +71,7 @@ pub mod dry_run;
 pub mod exit;
 pub mod fixed_export;
 pub mod golden;
+pub mod hook_failure_capture;
 pub mod hook_hold;
 pub mod hosted;
 pub mod judge;

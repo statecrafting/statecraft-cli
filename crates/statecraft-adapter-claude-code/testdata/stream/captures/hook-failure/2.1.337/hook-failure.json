@@ -1,0 +1,70 @@
+{
+  "captured": "2026-12-06",
+  "cases": [
+    {
+      "answer": "proceeds",
+      "case": "non-blocking-exit",
+      "hookStarted": true,
+      "hookTimeoutSeconds": 60,
+      "initVersion": "2.1.337",
+      "member": "nonBlockingExit",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultAtMs": 1796516884428,
+        "resultSubtype": "success"
+      },
+      "stream": "non-blocking-exit.jsonl",
+      "streamNotRedacted": null,
+      "toolResultAtMs": 1796516883207
+    },
+    {
+      "answer": "proceeds",
+      "case": "timeout",
+      "hookStarted": true,
+      "hookTimeoutSeconds": 5,
+      "initVersion": "2.1.337",
+      "member": "timeout",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultAtMs": 1796516896647,
+        "resultSubtype": "success"
+      },
+      "stream": "timeout.jsonl",
+      "streamNotRedacted": null,
+      "toolResultAtMs": 1796516895773
+    },
+    {
+      "answer": "proceeds",
+      "case": "not-started",
+      "hookStarted": false,
+      "hookTimeoutSeconds": 60,
+      "initVersion": "2.1.337",
+      "member": "notStarted",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultAtMs": 1796516901591,
+        "resultSubtype": "success"
+      },
+      "stream": "not-started.jsonl",
+      "streamNotRedacted": null,
+      "toolResultAtMs": 1796516900516
+    }
+  ],
+  "declaration": {
+    "nonBlockingExit": "proceeds",
+    "notStarted": "proceeds",
+    "providerVersion": "2.1.337",
+    "timeout": "proceeds"
+  },
+  "kind": "hook-failure",
+  "platform": "darwin",
+  "provider": {
+    "name": "claude-code",
+    "program": "claude",
+    "version": "2.1.337",
+    "versionLine": "2.1.337 (Claude Code)"
+  }
+}

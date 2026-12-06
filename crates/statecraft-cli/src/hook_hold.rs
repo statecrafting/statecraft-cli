@@ -82,7 +82,7 @@ pub fn prompt(nonce: &str) -> String {
     )
 }
 
-fn quoted(path: &Path) -> String {
+pub(crate) fn quoted(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
 }
 
@@ -272,7 +272,7 @@ pub fn judge(hold: u64, log: &HookLog, seen: &StreamSeen, killed: bool) -> Verdi
     }
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
@@ -290,7 +290,7 @@ fn kill_group(child: &mut std::process::Child) {
 /// Spawn `program`, give it `input`, and collect its standard output by
 /// line, each stamped as it arrived. `true` when it was killed at
 /// `deadline`.
-fn supervised(
+pub(crate) fn supervised(
     command: &mut Command,
     input: Vec<u8>,
     deadline: Duration,
@@ -338,19 +338,19 @@ fn supervised(
 /// Mark the hook script executable. The hook is a shell script, so the
 /// measurement is a Unix one; elsewhere the file is left as written.
 #[cfg(unix)]
-fn executable(path: &Path) -> std::io::Result<()> {
+pub(crate) fn executable(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
 }
 
 #[cfg(not(unix))]
-fn executable(_path: &Path) -> std::io::Result<()> {
+pub(crate) fn executable(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
 /// A fresh nonce for the held call, or `None` when the system gave no
 /// randomness: a fixed nonce could match a stream it was not made for.
-fn nonce() -> Option<String> {
+pub(crate) fn nonce() -> Option<String> {
     let mut bytes = [0u8; 8];
     getrandom::getrandom(&mut bytes).ok()?;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();

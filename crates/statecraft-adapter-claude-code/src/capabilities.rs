@@ -80,11 +80,11 @@ pub const VERSION_FIELD: &str = "claude_code_version";
 /// - `settings_file_transport`: `--settings <path>` ([`crate::spawn`]).
 /// - `version_field`: [`VERSION_FIELD`] on the init event.
 /// - `tool_classes`: [`tool_classes`], measured (spec 089 section 3.4).
-/// - `hook_failure`: none. Spec 099 section 3.3 takes each answer from a
-///   capture under spec 052's rules, and no capture of what this provider
-///   does with a gate hook that exits non-zero, is ended at its timeout, or
-///   cannot be started has been committed. Until one is, a run that relies on
-///   a gate beyond startup admission is refused naming the measurement.
+/// - `hook_failure`: [`hook_failure`], measured (spec 099 section 3.3): on
+///   [`HOOK_FAILURE_MEASURED_VERSION`] the call proceeds in all three cases,
+///   which is why the admission gate is registered to answer for the first
+///   and third itself and the supervisor compares the calls with the gate
+///   log for the second.
 ///
 /// A struct literal, so a field left out does not compile.
 pub fn declared() -> AdapterCapabilities {
@@ -96,7 +96,30 @@ pub fn declared() -> AdapterCapabilities {
         settings_file_transport: true,
         version_field: Some(VERSION_FIELD.to_string()),
         tool_classes: Some(tool_classes()),
-        hook_failure: None,
+        hook_failure: Some(hook_failure()),
+    }
+}
+
+/// The provider version spec 099 section 3.3's capture was taken on.
+pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.337";
+
+/// The committed capture, relative to this crate's directory.
+pub const HOOK_FAILURE_CAPTURE: &str =
+    "testdata/stream/captures/hook-failure/2.1.337/hook-failure.json";
+
+/// What `provider capture --hook-failure` measured on
+/// [`HOOK_FAILURE_MEASURED_VERSION`]: a `PreToolUse` gate hook that exits 1,
+/// one ended at its 5-second timeout, and one whose program does not exist
+/// each let the call run (the stream's `hook_no_verdict` warning names the
+/// last two).
+pub fn hook_failure() -> statecraft_adapter::capabilities::HookFailure {
+    use statecraft_adapter::capabilities::{HookFailure, HookFailureAnswer};
+    HookFailure {
+        provider_version: HOOK_FAILURE_MEASURED_VERSION.to_string(),
+        capture: HOOK_FAILURE_CAPTURE.to_string(),
+        non_blocking_exit: HookFailureAnswer::Proceeds,
+        timeout: HookFailureAnswer::Proceeds,
+        not_started: HookFailureAnswer::Proceeds,
     }
 }
 
@@ -221,15 +244,34 @@ mod tests {
         use statecraft_adapter::capabilities::{Field, register};
         let value = serde_json::to_value(declared()).unwrap();
         assert_eq!(register(&value), Ok(declared()));
-        // Every field but `hook_failure`, which no capture measures yet (spec
-        // 099 section 5, 2026-12-05).
-        assert!(
-            Field::ALL
-                .iter()
-                .filter(|f| **f != Field::HookFailure)
-                .all(|f| declared().declares(*f))
+        assert!(Field::ALL.iter().all(|f| declared().declares(*f)));
+    }
+
+    /// Spec 099 section 3.3: the declared answers are the committed
+    /// capture's, for the version it was taken on.
+    #[test]
+    fn hook_failure_is_the_committed_capture() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(HOOK_FAILURE_CAPTURE);
+        let capture: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(capture["kind"], "hook-failure");
+        assert_eq!(
+            capture["provider"]["version"],
+            HOOK_FAILURE_MEASURED_VERSION
         );
-        assert!(!declared().declares(Field::HookFailure));
+        let declared = serde_json::to_value(hook_failure()).unwrap();
+        for member in [
+            "providerVersion",
+            "nonBlockingExit",
+            "timeout",
+            "notStarted",
+        ] {
+            assert_eq!(declared[member], capture["declaration"][member], "{member}");
+        }
+        for case in capture["cases"].as_array().unwrap() {
+            assert!(case["notMeasured"].is_null(), "{case}");
+            assert_eq!(case["initVersion"], HOOK_FAILURE_MEASURED_VERSION, "{case}");
+        }
     }
 
     /// Spec 089 section 3.4: the three measured lists, exactly, and the
