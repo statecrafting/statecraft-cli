@@ -356,7 +356,7 @@ fn pretty(value: &Value) -> Vec<u8> {
 
 /// The spec's text at the base revision: the one `<spec-id>/spec.md` the
 /// base's tree holds, wherever its specs directory is.
-fn spec_at(root: &Path, base: &str, spec_id: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn spec_at(root: &Path, base: &str, spec_id: &str) -> Result<Vec<u8>, String> {
     let git = |args: &[&str]| {
         statecraft_run::trusted_git::output(root, args)
             .map(|o| o.stdout)
@@ -627,6 +627,7 @@ impl Launch {
                 deadline_seconds: budget,
                 run_id: &l.run_id,
                 attempt: n,
+                cancel: None,
             });
             let ended = match launched {
                 Ok(ended) => ended,

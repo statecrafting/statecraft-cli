@@ -105,6 +105,7 @@ fn attempt(places: &Places, supports: Vec<Capability>, name: &str) -> Result<(),
         deadline_seconds: 5,
         run_id: "082-x",
         attempt: 1,
+        cancel: None,
     })
     .map(|_| ())
 }

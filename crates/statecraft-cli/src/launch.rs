@@ -261,6 +261,9 @@ pub fn resolve_work_order(
 
 /// Spec 080 sections 3.2, 3.3 and 3.6: [`dispatch_asks`] over the committed
 /// project layer at `base`, as `run` and `run --dry-run` both decide it.
+/// Spec 100 R-1: the question policy is read from the same committed layer
+/// at the same base, and a malformed one refuses first, naming the entry;
+/// `None` when the project declares none.
 ///
 /// # Errors
 ///
@@ -270,18 +273,26 @@ pub fn admit_asks(
     base: &str,
     order: &statecraft_run::work_order::WorkOrder,
     managed: bool,
-) -> Result<statecraft_home::question::Asks, Response> {
-    let ask = match crate::coverage::declaration_at(root, base) {
-        Ok(file) => ask_entries(file.as_deref()),
+) -> Result<
+    (
+        statecraft_home::question::Asks,
+        Option<statecraft_home::question_policy::QuestionPolicy>,
+    ),
+    Response,
+> {
+    let file = match crate::coverage::declaration_at(root, base) {
+        Ok(file) => file,
         Err(why) => return Err(failed(&why)),
     };
-    dispatch_asks(
+    let policy = crate::question_policy::admit(file.as_deref())?;
+    let asks = dispatch_asks(
         order,
         &adapters::capabilities(),
-        ask,
+        ask_entries(file.as_deref()),
         managed,
         statecraft_home::question::refuses_every_version,
-    )
+    )?;
+    Ok((asks, policy))
 }
 
 /// Spec 080 section 3.6: the question expiry exceeds what the provider
@@ -471,13 +482,17 @@ pub fn launch_attempt(
     // known here, so the expiry is refused only when no measured version
     // holds it; the version the launch probes is compared below (section 5,
     // 2026-12-05).
-    let asks = match &work_order {
-        None => statecraft_home::question::Asks::Nothing,
+    let (asks, question_policy) = match &work_order {
+        None => (statecraft_home::question::Asks::Nothing, None),
         Some(order) => match admit_asks(root, &plan.base, order, project_manifest.is_some()) {
-            Ok(asks) => asks,
+            Ok(admitted) => admitted,
             Err(refused) => return refused,
         },
     };
+    // Spec 100 section 3.1: the work order records the policy's digest.
+    let work_order = work_order.map(|order| {
+        order.with_question_policy(question_policy.as_ref().map(|p| p.digest.clone()))
+    });
     let question_expiry = asks
         .can_ask()
         .then(|| work_order.as_ref().map(|o| o.question_expiry_seconds))
@@ -1304,15 +1319,58 @@ pub fn launch_attempt(
     // supervision only. Spec 053 section 5, 2026-11-02: the same poll records
     // queued operator input `pending` and then places it. Spec 080: the same
     // poll keeps the question desk of an attempt that can ask.
+    // Spec 100: the desk consults the committed policy before a question is
+    // left to an operator, and runs its judge as part of this attempt.
+    let judge_binding = prepared
+        .as_ref()
+        .map(|p| {
+            statecraft_home::spec_spine::managed_binding(
+                &p.intent.environment(),
+                supervised_spec_spine.as_deref(),
+            )
+        })
+        .unwrap_or_default();
     let questions = question_expiry.map(|expiry| {
-        statecraft_home::question::Desk::new(
+        let desk = statecraft_home::question::Desk::new(
             &run_id,
             session.attempt,
             asks,
             &session.workspace.path,
             &exchange,
             expiry,
-        )
+        );
+        match question_policy {
+            None => desk,
+            Some(policy) => {
+                let judge = policy.judge.as_ref().map(|spec| {
+                    std::sync::Arc::new(crate::question_policy::Runner {
+                        home: home.to_path_buf(),
+                        target: root.to_path_buf(),
+                        workspace: session.workspace.path.clone(),
+                        base_commit: session.workspace.base_commit.clone(),
+                        exchange: exchange.clone(),
+                        records: places.records.clone(),
+                        spec: crate::judging::spec_at(
+                            root,
+                            &session.workspace.base_commit,
+                            &run_id,
+                        ),
+                        binding: judge_binding.clone(),
+                        program: program.clone(),
+                        path: path.clone(),
+                        probe_executable: probe_executable.clone(),
+                        classes: declared
+                            .require_tool_classes(&spec.adapter)
+                            .cloned()
+                            .map_err(|e| e.to_string()),
+                        run_id: run_id.clone(),
+                        attempt: session.attempt,
+                    })
+                        as std::sync::Arc<dyn statecraft_home::question_policy::QuestionJudge>
+                });
+                desk.with_policy(policy, crate::question_policy::authority(), judge)
+            }
+        }
     });
     let mut poller = HaltPoller::new(
         &mut chain,

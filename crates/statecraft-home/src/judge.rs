@@ -106,6 +106,10 @@ pub struct Judge<'a> {
     pub run_id: &'a str,
     /// The attempt the candidate belongs to.
     pub attempt: u32,
+    /// Set when the session is to stop before its deadline: a question
+    /// judge's question stopped waiting, or its attempt ended (spec 100
+    /// section 3.3). `None` for a review judge.
+    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
 /// Why no session was started: the confinement or the adapter's preflight
@@ -152,15 +156,26 @@ pub struct Ended {
 
 /// The session's init facts and its last message, read as they pass.
 #[derive(Default)]
-struct Reading {
+struct Reading<'a> {
     session: Option<String>,
     model: Option<String>,
     message: Option<String>,
+    cancel: Option<&'a std::sync::atomic::AtomicBool>,
 }
 
-impl Watch<(usize, ProviderEvent)> for Reading {
+impl Watch<(usize, ProviderEvent)> for Reading<'_> {
     fn spawned(&mut self, _pid: u32) -> Result<(), String> {
         Ok(())
+    }
+
+    fn poll(&mut self) -> Control {
+        if self
+            .cancel
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::SeqCst))
+        {
+            return Control::Stop("the question this judge was asked about stopped waiting".into());
+        }
+        Control::Continue
     }
 
     fn event(&mut self, event: &(usize, ProviderEvent)) -> Control {
@@ -283,7 +298,10 @@ pub fn launch(judge: Judge<'_>) -> Result<Ended, NotLaunched> {
         .with_settings_document(settings_document(judge.hooks))
         .map_err(|e| refused("adapter-preflight", e))?;
 
-    let mut reading = Reading::default();
+    let mut reading = Reading {
+        cancel: judge.cancel,
+        ..Reading::default()
+    };
     let supervised = supervise_restricted(
         &invocation,
         &request,
@@ -353,4 +371,26 @@ pub fn launch(judge: Judge<'_>) -> Result<Ended, NotLaunched> {
         }
     }
     Ok(ended)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Spec 100 section 3.3: a question judge whose question stopped
+    /// waiting is stopped at the supervisor's next poll; a review judge,
+    /// given no cancel, never is.
+    #[test]
+    fn a_cancelled_judge_is_stopped_at_the_next_poll() {
+        let cancel = AtomicBool::new(false);
+        let mut reading = Reading {
+            cancel: Some(&cancel),
+            ..Reading::default()
+        };
+        assert_eq!(reading.poll(), Control::Continue);
+        cancel.store(true, Ordering::SeqCst);
+        assert!(matches!(reading.poll(), Control::Stop(_)));
+        assert_eq!(Reading::default().poll(), Control::Continue);
+    }
 }

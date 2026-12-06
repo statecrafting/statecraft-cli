@@ -83,6 +83,7 @@ pub mod manage;
 pub mod observe;
 pub mod pre_hook_capture;
 pub mod provider;
+pub mod question_policy;
 pub mod render;
 pub mod review;
 pub mod run_path;
