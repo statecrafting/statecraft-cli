@@ -30,7 +30,29 @@ pub struct Route {
     /// The preflight the provider sends before its first request, which the
     /// gateway answers itself (spec 051 section 5).
     pub preflight: (&'static str, &'static str),
+    /// The dialect the provider's responses report usage in (spec 095
+    /// section 3.1).
+    pub usage_dialect: &'static str,
+    /// The requests whose responses carry usage, as method and path; a
+    /// request matches with any query. A response to any other request is
+    /// relayed and counted nowhere.
+    pub usage_paths: &'static [(&'static str, &'static str)],
 }
+
+impl Route {
+    /// Whether `method` and `target` name a request whose response carries
+    /// usage: the path exactly, with or without a query.
+    #[must_use]
+    pub fn carries_usage(&self, method: &str, target: &str) -> bool {
+        let path = target.split_once('?').map_or(target, |(path, _)| path);
+        self.usage_paths
+            .iter()
+            .any(|&(m, p)| m == method && p == path)
+    }
+}
+
+/// The usage dialect of the Anthropic Messages API (spec 095 section 3.1).
+pub use statecraft_run::usage::ANTHROPIC_MESSAGES;
 
 /// This adapter's gateway route.
 pub const ROUTE: Route = Route {
@@ -39,6 +61,8 @@ pub const ROUTE: Route = Route {
     host: "api.anthropic.com",
     port: 443,
     preflight: ("HEAD", "/api/hello"),
+    usage_dialect: ANTHROPIC_MESSAGES,
+    usage_paths: &[("POST", "/v1/messages")],
 };
 
 /// The route this adapter declares. `None` would refuse every unwitnessed
@@ -61,5 +85,25 @@ mod tests {
         assert_eq!(route.token_variable, "CLAUDE_CODE_OAUTH_TOKEN");
         assert_eq!((route.host, route.port), ("api.anthropic.com", 443));
         assert_eq!(route.preflight, ("HEAD", "/api/hello"));
+    }
+
+    /// Spec 095 section 3.1: `POST /v1/messages`, with any query, is the one
+    /// request whose response carries usage; the preflight and every other
+    /// path are counted nowhere.
+    #[test]
+    fn the_route_names_its_usage_dialect_and_the_one_usage_path() {
+        let route = route().expect("the adapter declares a route");
+        assert_eq!(route.usage_dialect, "anthropic-messages");
+        assert!(route.carries_usage("POST", "/v1/messages"));
+        assert!(route.carries_usage("POST", "/v1/messages?beta=true"));
+        for (method, target) in [
+            ("GET", "/v1/messages"),
+            ("POST", "/v1/messages/count_tokens"),
+            ("POST", "/v1/messagesx"),
+            ("HEAD", "/api/hello"),
+            ("POST", "/v1/complete"),
+        ] {
+            assert!(!route.carries_usage(method, target), "{method} {target}");
+        }
     }
 }

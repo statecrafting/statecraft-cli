@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rendered by Statecraft from profile github-actions-rust revision 35.
+# Rendered by Statecraft from profile github-actions-rust revision 36.
 # The aggregate gate. It passes only when every job the TRUSTED policy names
 # as required ended the way its event requires:
 #
@@ -498,10 +498,12 @@ failure_summary() (
   annotations=0
   while IFS=$'\t' read -r id name step; do
     lines=""
+    # Revision 36 (spec 113): every reader of the log reads it to the end,
+    # and the annotation's first line is taken without a pipe.
     if gh api "repos/${REPO}/actions/jobs/${id}/logs" > "$work/log" 2> /dev/null; then
       lines="$(sed -e 's/\x1b\[[0-9;]*[A-Za-z]//g' -e 's/^[0-9]\{4\}-[0-9-]*T[0-9:.]*Z //' "$work/log" \
         | grep -E '##\[error\]|error\[|error:|panicked at|FAILED|not ok|BLOCK:' \
-        | cut -c1-300 | head -n 5)"
+        | cut -c1-300 | sed -n '1,5p')"
     else
       lines="(the log could not be read)"
     fi
@@ -512,7 +514,7 @@ failure_summary() (
       printf '\n'
     } >> "$work/report"
     if [ "$annotations" -lt 10 ]; then
-      first="$(printf '%s\n' "$lines" | head -n 1)"
+      first="${lines%%$'\n'*}"
       annotate "$name" "${first:-failed at step: ${step:-(none recorded)}}"
       annotations=$((annotations + 1))
     fi

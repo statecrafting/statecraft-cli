@@ -476,3 +476,244 @@ fn an_order_that_does_not_read_is_refused_and_never_guessed() {
         .expect_err("unreadable");
     assert_eq!(refusal.member, "workOrder");
 }
+
+/// Spec 095 section 3.4: an order that sets no limit has the digest it had,
+/// and records neither member.
+#[test]
+fn budget_absent_limits_leave_the_order_and_its_digest_unchanged() {
+    let order = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    assert_eq!(order.budget_tokens, None);
+    assert_eq!(order.budget_cost_micro_usd, None);
+    assert_eq!(order.price_catalog, None);
+    let canonical = "{\"adapter\":\"claude-code\",\"budgetSeconds\":900,\"judges\":1,\
+                     \"mode\":\"worktree\",\"operator\":\"not-recorded\",\"questionExpirySeconds\":1800,\
+                     \"review\":[\"acceptance\"]}";
+    assert_eq!(
+        order.digest,
+        statecraft_environment::digest::digest_bytes(canonical.as_bytes())
+    );
+    let wire = serde_json::to_value(&order).unwrap();
+    for member in ["budgetTokens", "budgetCostMicroUsd", "priceCatalog"] {
+        assert!(wire.get(member).is_none(), "{member} in {wire}");
+    }
+}
+
+/// Spec 095 section 3.4: each limit is recorded, a cost limit beside the
+/// catalog identity, and the digest covers all three.
+#[test]
+fn budget_limits_are_recorded_with_the_catalog_and_covered_by_the_digest() {
+    let order = work_order::resolve(
+        &Choices {
+            budget_tokens: Some(5000),
+            budget_cost_micro_usd: Some(work_order::parse_usd("2.5").unwrap()),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(order.budget_tokens, Some(5000));
+    assert_eq!(order.budget_cost_micro_usd, Some(2_500_000));
+    assert_eq!(
+        order.price_catalog.as_deref(),
+        Some(statecraft_run::usage::identity())
+    );
+    let wire = serde_json::to_value(&order).unwrap();
+    assert_eq!(wire["budgetTokens"], 5000);
+    assert_eq!(wire["budgetCostMicroUsd"], 2_500_000);
+    assert_eq!(wire["priceCatalog"], statecraft_run::usage::identity());
+    let plain = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    assert_ne!(order.digest, plain.digest);
+    let tokens_only = work_order::resolve(
+        &Choices {
+            budget_tokens: Some(5000),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(tokens_only.price_catalog, None);
+    assert_ne!(tokens_only.digest, plain.digest);
+    assert_ne!(tokens_only.digest, order.digest);
+    assert!(order.describe().contains("token limit 5000"));
+    assert!(order.describe().contains("cost limit 2.500000 USD"));
+    // The order reads back exactly as written.
+    let back: WorkOrder = serde_json::from_value(wire).unwrap();
+    assert_eq!(back, order);
+}
+
+/// Spec 095 section 3.4: the ranges, refused naming the member.
+#[test]
+fn budget_limits_outside_their_ranges_are_refused_naming_the_member() {
+    for (choices, member) in [
+        (
+            Choices {
+                budget_tokens: Some(0),
+                ..Choices::default()
+            },
+            "budgetTokens",
+        ),
+        (
+            Choices {
+                budget_tokens: Some(1_000_000_001),
+                ..Choices::default()
+            },
+            "budgetTokens",
+        ),
+        (
+            Choices {
+                budget_cost_micro_usd: Some(0),
+                ..Choices::default()
+            },
+            "budgetCost",
+        ),
+        (
+            Choices {
+                budget_cost_micro_usd: Some(10_000_000_001),
+                ..Choices::default()
+            },
+            "budgetCost",
+        ),
+    ] {
+        let refused = work_order::resolve(&choices, &ratified(), HOST).unwrap_err();
+        assert_eq!(refused.member, member);
+        assert_eq!(refused.reason(), REFUSED);
+    }
+    for (tokens, cost) in [(1, 1), (1_000_000_000, 10_000_000_000)] {
+        work_order::resolve(
+            &Choices {
+                budget_tokens: Some(tokens),
+                budget_cost_micro_usd: Some(cost),
+                ..Choices::default()
+            },
+            &ratified(),
+            HOST,
+        )
+        .unwrap();
+    }
+}
+
+/// Spec 095 section 3.4: `--budget-cost` is US dollars with at most six
+/// decimal places.
+#[test]
+fn budget_cost_is_read_as_dollars_with_at_most_six_places() {
+    assert_eq!(work_order::parse_usd("0.000001"), Ok(1));
+    assert_eq!(work_order::parse_usd("10000"), Ok(10_000_000_000));
+    assert_eq!(work_order::parse_usd("1.5"), Ok(1_500_000));
+    assert_eq!(work_order::parse_usd("0.25"), Ok(250_000));
+    for bad in [
+        "",
+        ".",
+        "1.",
+        ".5",
+        "1.0000001",
+        "-1",
+        "1e3",
+        "$1",
+        "1,5",
+        " 1",
+        "99999999999999999999",
+    ] {
+        assert!(work_order::parse_usd(bad).is_err(), "{bad}");
+    }
+    assert_eq!(work_order::usd(1_500_000), "1.500000");
+}
+
+/// Spec 095 section 3.4: a retry copies the limits; one that states another
+/// value, or a limit the run did not set, is refused naming the member.
+#[test]
+fn budget_a_retry_copies_the_limits_and_refuses_another_value() {
+    let f = Fixture::new();
+    let first = work_order::resolve(
+        &Choices {
+            budget_tokens: Some(700),
+            budget_cost_micro_usd: Some(3_000_000),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    f.attempt(&first, 0);
+    let chain = f.open();
+    let retry =
+        work_order::for_attempt(&chain, RUN, &Choices::default(), &ratified(), HOST).unwrap();
+    assert_eq!(retry, first);
+    let same = work_order::for_attempt(
+        &chain,
+        RUN,
+        &Choices {
+            budget_tokens: Some(700),
+            budget_cost_micro_usd: Some(3_000_000),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    assert_eq!(same, first);
+    for (choices, member) in [
+        (
+            Choices {
+                budget_tokens: Some(701),
+                ..Choices::default()
+            },
+            "budgetTokens",
+        ),
+        (
+            Choices {
+                budget_cost_micro_usd: Some(1),
+                ..Choices::default()
+            },
+            "budgetCost",
+        ),
+    ] {
+        let refused =
+            work_order::for_attempt(&chain, RUN, &choices, &ratified(), HOST).unwrap_err();
+        assert_eq!(refused.member, member);
+    }
+    drop(chain);
+
+    // A run dispatched without a limit gains none on a retry.
+    let g = Fixture::new();
+    let plain = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    g.attempt(&plain, 0);
+    let chain = g.open();
+    let refused = work_order::for_attempt(
+        &chain,
+        RUN,
+        &Choices {
+            budget_tokens: Some(10),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap_err();
+    assert_eq!(refused.member, "budgetTokens");
+}
+
+/// Section 5, 2026-12-06: a run whose cost limit was counted with another
+/// catalog is not retried under this build's.
+#[test]
+fn budget_a_cost_limit_under_another_catalog_is_refused_on_retry() {
+    let f = Fixture::new();
+    let mut first = work_order::resolve(
+        &Choices {
+            budget_cost_micro_usd: Some(3_000_000),
+            ..Choices::default()
+        },
+        &ratified(),
+        HOST,
+    )
+    .unwrap();
+    first.price_catalog = Some("older:0000".to_string());
+    first.digest = work_order::digest_of(&first);
+    f.attempt(&first, 0);
+    let chain = f.open();
+    let refused =
+        work_order::for_attempt(&chain, RUN, &Choices::default(), &ratified(), HOST).unwrap_err();
+    assert_eq!(refused.member, "priceCatalog");
+    assert!(refused.detail.contains("older:0000"), "{}", refused.detail);
+}

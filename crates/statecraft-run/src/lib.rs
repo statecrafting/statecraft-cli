@@ -103,6 +103,7 @@ pub mod rework;
 pub mod session;
 pub mod stream;
 pub mod tamper;
+pub mod usage;
 pub mod wire;
 pub mod work;
 pub mod work_order;
