@@ -251,6 +251,21 @@ and the supervisor decides outside the confinement.
 recorded unchanged. An answer queued through `run answer` that names an
 answerer is refused, because only the supervisor records a policy's answer.
 
+**2026-12-06: the authority set at question time is read by path.** The
+desk reads it as the repository-artifact members spec 005 section 3.3
+declares, all of `.statecraft/`, and the spec root, compared without regard
+to case and through links. Reading more paths as members only sends more
+questions to a person.
+
+**2026-12-06: an allow needs a target that bounds it.** A file-writing call
+whose target cannot be read (no target member, a truncated input, a path
+outside the workspace), or whose target as written and as its real location
+are decided by different rules, is never allowed or judged; a deny still
+applies. A rule that names neither a tool nor a path also matches executing
+calls, so rule 3 refuses it with `allow` or `judge`. A member this build does
+not read refuses the policy, so no part of it is silently ignored; the
+refusal's reason is `question-policy-malformed`.
+
 **2026-12-06: every judge session's end is recorded.** It is recorded under
 `question-judge`, answer or not. A judge that itself says `no-answer`, in a
 block that reads, carries its reason where it gave one and no reason from

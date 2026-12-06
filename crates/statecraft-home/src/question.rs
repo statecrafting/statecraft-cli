@@ -146,30 +146,44 @@ impl AskPaths {
     /// a link inside the workspace does not hide an ask path.
     #[must_use]
     pub fn matches(&self, workspace: &Path, target: &str) -> bool {
-        let target = Path::new(target);
-        let joined = if target.is_absolute() {
-            target.to_path_buf()
-        } else {
-            workspace.join(target)
-        };
-        let lexical = normalize(&joined);
-        let real = real_location(&lexical);
-        let roots = [
-            normalize(workspace),
-            std::fs::canonicalize(workspace).unwrap_or_else(|_| normalize(workspace)),
-        ];
-        [lexical, real].iter().any(|candidate| {
-            roots.iter().any(|root| {
-                candidate.strip_prefix(root).is_ok_and(|relative| {
-                    let segments: Vec<String> = relative
-                        .components()
-                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                        .collect();
-                    self.matches_relative(&segments)
-                })
-            })
-        })
+        workspace_relative(workspace, target)
+            .iter()
+            .any(|relative| self.matches_relative(relative))
     }
+}
+
+/// A file tool's target as workspace-relative segments, read as written and
+/// as its real location: one entry for each reading that lies inside the
+/// workspace, and none when neither does.
+#[must_use]
+pub fn workspace_relative(workspace: &Path, target: &str) -> Vec<Vec<String>> {
+    let target = Path::new(target);
+    let joined = if target.is_absolute() {
+        target.to_path_buf()
+    } else {
+        workspace.join(target)
+    };
+    let lexical = normalize(&joined);
+    let real = real_location(&lexical);
+    let roots = [
+        normalize(workspace),
+        std::fs::canonicalize(workspace).unwrap_or_else(|_| normalize(workspace)),
+    ];
+    let mut out: Vec<Vec<String>> = Vec::new();
+    for candidate in [lexical, real] {
+        for root in &roots {
+            if let Ok(relative) = candidate.strip_prefix(root) {
+                let segments: Vec<String> = relative
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                if !out.contains(&segments) {
+                    out.push(segments);
+                }
+            }
+        }
+    }
+    out
 }
 
 fn segments_match(glob: &[String], path: &[String]) -> bool {
@@ -316,7 +330,7 @@ pub enum Judged {
 }
 
 /// The members of a tool's input that name the file it writes.
-const TARGET_MEMBERS: [&str; 3] = ["file_path", "notebook_path", "path"];
+pub const TARGET_MEMBERS: [&str; 3] = ["file_path", "notebook_path", "path"];
 
 fn identity_is_bindable(id: &str) -> bool {
     !id.is_empty()
