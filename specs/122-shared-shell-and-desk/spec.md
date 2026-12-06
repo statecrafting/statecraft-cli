@@ -34,7 +34,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "The shell and the Desk read only through the typed operations of spec 040 and their 007 envelopes, for the one repository the cockpit serves; no screen reads a record, a derived shard, spec-spine, GitHub or the hub directly, and no screen writes. Spec-spine and GitHub reach a screen only through the cockpit server's typed operations (draft 124): GitHub through its `land.status` operation, and spec-spine through its `registry.list` census operation only once the owner answers draft 125 open item 1."
+    text: "The shell and the Desk read only through the typed operations of spec 040 and their 007 envelopes, for the one repository the cockpit serves; no screen reads a record, a derived shard, spec-spine, GitHub or the hub directly, and no screen writes. Spec-spine and GitHub reach a screen only through the cockpit server's typed operations (draft 124): GitHub through its `land.status` operation, and spec-spine through its `registry.list` census operation, as the owner decided on 2026-12-06."
     anchor: "3-1-what-the-cockpit-reads-and-never-does"
   - id: "R-2"
     kind: requirement
@@ -125,8 +125,8 @@ in the crate that spec establishes and declares its `extends` edges then.
    typed operations (draft 124): GitHub through `land.status`, which reads
    it with the operator's `gh` and refuses `unavailable` offline, and
    spec-spine through the `registry.list` census (M-1, section 3.11), which
-   is routed only once the owner answers draft 125's open item 1; until
-   then the screen shows the census `not available`. Spec 003
+   draft 124 routes by the owner's decision of 2026-12-06 (section 5); until
+   that route exists the screen shows the census `not available`. Spec 003
    section 3.1's rule holds unchanged: a fact a report does not carry is a
    named missing field, never a local reconstruction.
 3. **Nothing writes.** Every screen of this spec is a query (spec 039
@@ -217,7 +217,7 @@ Three numbers, for the repository's corpus:
 Beside `ready`, `work list: excluded` is shown as its own number, `ready
 but excluded`, with each row's `reason`: a ready draft the lifecycle policy
 excludes (spec 003 section 3.1.1) is not ready to build and is never added
-to `ready`. Until M-1's read is admitted (section 3.11), `draft` and
+to `ready`. Until M-1's read exists (section 3.11), `draft` and
 `approved` show `not available` naming M-1; the screen never derives them
 from `work list`'s ready rows.
 
@@ -342,7 +342,7 @@ sixth below:
 
 | Id | Missing read | Owner and disposition |
 |---|---|---|
-| M-1 | A lifecycle census: every spec's `status` and `implementation` for the repository, through the one resolved judge of spec 029. `work list` reads spec-spine's registry but reports only the ready set. | draft 125, which **drops** it: spec-spine's `registry list --json` already answers it (draft 125 section 3.1). How the cockpit reads that report is draft 125's open item 1; under section 3.1 rule 2 it is read only through the cockpit server's typed operation (draft 124), never by a screen, and stays `not available` until the owner answers. |
+| M-1 | A lifecycle census: every spec's `status` and `implementation` for the repository, through the one resolved judge of spec 029. `work list` reads spec-spine's registry but reports only the ready set. | draft 125, which **drops** it: spec-spine's `registry list --json` already answers it (draft 125 section 3.1). The cockpit server reads that report as its `registry.list` typed operation (draft 124 section 3.6), as the owner decided on 2026-12-06; under section 3.1 rule 2 it is read only through that operation, never by a screen, and stays `not available` until the server exists. |
 | M-2 | Every run's `review show` summary (`next`, `nextReason`, delivery) in one answer. Until it exists the Desk calls `review show` once per run whose latest attempt has an outcome; a pure read, so the fan-out is permitted. | draft 125 |
 | M-3 | Record times on `run list` and `review show`: when an attempt began and ended, when a decision and a merge were recorded. The records are timestamped; no answer carries the times. | draft 125 (`review show` already carries record times; `run list` lacks them) |
 | M-4 | A repository-wide event cursor: records appended to the repository's chain after a cursor, across runs and loop records. `run events` is per run. | draft 125 |
@@ -411,6 +411,13 @@ screen would advertise behaviour no spec grants.
 **2026-12-05: the Desk fans out `review show`.** One call per run is a pure
 read under the same operation; M-2 removes the cost without changing a
 value.
+
+**2026-12-06 (owner's decision): spec-spine reaches the cockpit through the
+server's census route.** Draft 125's open item 1 was decided as option
+(a): draft 124's server reads `registry list --json` through spec 029's
+one resolved judge behind a typed operation, `registry.list`. R-1 and
+section 3.1 rule 2 therefore name that route as the one way spec-spine
+reaches a screen; the `draft` and `approved` counts read it once it exists.
 
 ### Open for the owner
 
