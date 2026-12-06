@@ -81,6 +81,10 @@ spec-spine-core.workspace = true
 # the moment it is read until it is dropped.
 statecraft-secret = { path = "../statecraft-secret" }
 
+# Spec 097 section 3.1: the `telemetry` member of home.json is read into the
+# trace crate's configuration type, which owns its validation.
+statecraft-trace = { path = "../statecraft-trace" }
+
 tempfile = "3.27.0"
 
 [lints]

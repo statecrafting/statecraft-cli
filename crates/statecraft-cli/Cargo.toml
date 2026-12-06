@@ -54,6 +54,8 @@ statecraft-environment = { path = "../statecraft-environment" }
 # it is a binding onto `statecraft_home::service::execute`.
 statecraft-home = { path = "../statecraft-home" }
 statecraft-run = { path = "../statecraft-run" }
+# Spec 097: the projection and the send after a verb that closed a span.
+statecraft-trace = { path = "../statecraft-trace" }
 # Spec 004 section 3.17: the launch reading exports the base commit's tree into
 # a private temporary directory.
 tempfile = "3.27.0"

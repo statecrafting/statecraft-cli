@@ -40,6 +40,9 @@ statecraft-review = { path = "../statecraft-review" }
 # Spec 083's additive edge: the loop records' shapes have one owner, the loop
 # crate, which launches nothing and depends on nothing else of this workspace.
 statecraft-loop = { path = "../statecraft-loop" }
+# Spec 097's additive edge: the trace context recorded beside the work order
+# and the session metadata it carries are the trace crate's types.
+statecraft-trace = { path = "../statecraft-trace" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

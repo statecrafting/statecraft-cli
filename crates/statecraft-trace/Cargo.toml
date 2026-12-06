@@ -17,5 +17,18 @@ publish.workspace = true
 [package.metadata.spec-spine]
 spec = "097-records-as-opentelemetry-spans"
 
+[dependencies]
+# Section 3.6: a generated trace id comes from the operating system's random
+# source, at the version statecraft-cli already takes it.
+getrandom = "0.2.17"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+# Section 3.1: a header value is read from the secret store and held in the
+# one secret type until the request is sent.
+statecraft-secret = { path = "../statecraft-secret" }
+# Section 5, 2026-12-04: OTLP/HTTP JSON over the blocking client with rustls
+# that spec 038's hosted client already resolves, so the lock gains no package.
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
+
 [lints]
 workspace = true

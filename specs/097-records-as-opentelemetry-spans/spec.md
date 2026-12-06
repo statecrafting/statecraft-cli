@@ -24,9 +24,23 @@ amends:
   - "006-command-surface"
   - "080-work-order-and-questions"
   - "083-loop-driver"
+# The dependency lines the implementation changes, each named here beside the
+# change that makes it (spec 044 section 3.3 as spec 072 reads it):
+# "crates/statecraft-trace/Cargo.toml" takes getrandom, serde, serde_json,
+# statecraft-secret and ureq at the versions the lockfile already holds;
+# "crates/statecraft-run/Cargo.toml", "crates/statecraft-cli/Cargo.toml" and
+# "crates/statecraft-home/Cargo.toml" take the trace crate by path;
+# "Cargo.lock" gains those edges and no package.
 # The crate this spec owns (section 2), claimed by the change that writes it.
 establishes:
   - { kind: directory, path: "crates/statecraft-trace/" }
+extends:
+  # The `telemetry` member of home.json.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # `traceContext` beside the work order, and `sessionMetadata` in it.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # `--session-metadata`, and the export after a verb.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -297,6 +311,14 @@ spec 044's guard reviews a dependency change apart from the code that needs
 it and classes a new crate's manifest as policy once it names a registry
 package. The `extends` edges of section 2 are declared by the change that
 first touches each unit.
+
+**2026-12-05: implementation, the dependency lines.** The trace crate takes
+`getrandom`, `serde`, `serde_json`, `statecraft-secret` and `ureq` at the
+versions other crates here already name, so no registry package joins or
+moves in the lockfile. `statecraft-run`, `statecraft-home` and
+`statecraft-cli` take it by path; the trace crate depends on no crate of this
+workspace but the secret type, so each edge is acyclic. The files are named,
+quoted, in a comment of the front matter, as spec 083's are.
 
 ## Verification
 
