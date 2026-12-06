@@ -67,11 +67,11 @@ obligations:
     anchor: "3-3-admission"
   - id: "B-7"
     kind: requirement
-    text: "The host limits in home.json only lower what a project allows, and limits a hub directive sets through draft 121's mapping only lower them further: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
+    text: "The host limits in home.json only lower what a project allows, and the laneLimit and quotaLimits a hub directive sets, read from directives.json in the host directory (draft 121 section 3.4 rule 7), only lower them further: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
     anchor: "3-7-hosts-and-quotas"
   - id: "B-8"
     kind: requirement
-    text: "An engaged host pause, whether appended by host pause or by draft 121's mapping of a hub paused directive, refuses every lane admission on the host, in every registered repository, host-paused, and changes no open lane."
+    text: "The host is paused while either a local host pause record or a hub paused directive in directives.json holds (strictest-wins, draft 121 section 3.4 rule 7); a paused host refuses every lane admission, in every registered repository, host-paused, and changes no open lane; host resume clears only the local record."
     anchor: "3-8-host-pause-and-doctor"
   - id: "B-9"
     kind: requirement
@@ -334,10 +334,15 @@ recorded is not the measure; limits are, because a spend limit is the only
 number always present before the attempt.
 
 A hub directive (platform draft 008 B-10's `laneLimit` and `quotaLimits`)
-reaches these limits only through draft 121's mapping, which this spec
-accepts as defined there: a directive's limit only lowers, and the bound in
-force is the least of the project's, `home.json`'s and the directive's.
-Draft 121 reports the directive generation applied (`appliedGeneration`).
+reaches these limits only as draft 121 section 3.4 rule 7 defines, which
+this spec accepts: the worker keeps the applied generation's directives in
+the host directory as `directives.json`, and admission reads it beside
+`home.json` on each decision. `laneLimit` bounds `live`, and `quotaLimits`
+bounds the meters `lanes.live`, `lanes.by_adapter.<adapter>` and
+`lanes.cost_usd`. A directive only lowers: the bound in force is the least
+of the project's, `home.json`'s and the directive's. An absent
+`directives.json` (a host never logged in to a hub) sets no bound. Draft
+121 reports the generation applied (`appliedGeneration`).
 
 Lanes in different repositories are never compared by territory: each
 repository's collision report covers its own corpus only. The host quota is
@@ -350,24 +355,29 @@ worker and its remote control belong to draft 121.
 
 **Host pause.** `host pause <operator> --reason <text>` appends an entry to
 a hash-linked host record in the host directory, beside the host id;
-`host resume <operator>` lifts it. Draft 121 maps platform draft 008 B-10's
-`paused` directive onto this same record; this spec accepts that mapping as
-draft 121 defines it, and how a directive's pause and a terminal `host
-resume` combine is draft 121's. While engaged, admission condition 1
-refuses in every repository on this host. Open lanes continue; stopping one
+`host resume <operator>` lifts it. A hub pause (platform draft 008 B-10's
+`paused` directive) is not written to this record: draft 121 section 3.4
+rule 7 keeps it in `directives.json` in the host directory, and admission
+reads both. They combine strictest-wins, as draft 121 defines and this spec
+accepts: the host is paused while either the local record or the hub's
+`paused` holds; `host resume` clears only the local record, and the hub
+pause clears only when a later generation sets `paused` false. While the
+host is paused, admission condition 1 refuses in every repository on this
+host. Open lanes continue; stopping one
 is spec 050's halt or spec 048's abort, per repository, as today. A host
 pause is not a repository halt: what platform drafts 010 and 013 and draft
 121 call pause is `halt <path> --scope dispatch` on one repository (spec
 050), which admission condition 2 reads. An unreadable or unverifiable host
-record refuses admission `host-state-unreadable`, as spec 050 treats its
-own.
+record, or a `directives.json` that is present but unreadable, refuses
+admission `host-state-unreadable`, as spec 050 treats its own; an absent
+`directives.json` is no hub pause.
 
 **Doctor.** `doctor` (spec 002 section 3.5) gains a `lanes` section beside
 spec 094's `runPath`, one entry per fact:
 
 | Fact | Present when |
 |---|---|
-| `hostRecord` | The host record reads and verifies; reports paused or not. |
+| `hostRecord` | The host record reads and verifies, and `directives.json` is absent or reads; reports the local pause and the hub pause separately. |
 | `laneLocks` | Every open lane with a live attempt has its lane lock held, and no lane lock is held without an open lane. |
 | `quota` | The host limits parse; reports live lanes against each. |
 | `collisionReport` | The pinned spec-spine answers `registry plan --json` in each registered repository with open lanes. |
@@ -437,7 +447,7 @@ Surfaces that do not exist, and who should own them:
 | The `lane` record subject, `lane list`, `lane show`, `lane release` | this spec |
 | The host id and the host directory | draft 121 section 3.1 |
 | `host pause`, `host resume`, the host record, `doctor`'s `lanes` section | this spec, in the `host` verb group draft 121 opens to it |
-| The mapping of a hub directive onto the host record and the host limits, and `appliedGeneration` | draft 121 |
+| `directives.json`, the strictest-wins combination of a hub pause with the local host pause, and `appliedGeneration` | draft 121 section 3.4 rule 7 |
 | A refusal of a candidate whose changed paths leave its spec's territory (canvas Review, "Scope held") | draft 128, at acceptance |
 | A lane view in the hub | platform draft 008's `lanes`, carried in draft 121's host state; what the phone may do with it is open (section 6, item 6) |
 | Cross-repository ordering | none yet; `F-10` keeps it (section 4) |
