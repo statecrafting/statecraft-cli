@@ -259,8 +259,11 @@ statecraft-cli host run [--json]
    008's directives and their generation (B-10), and the hub's
    `storeEpoch` (B-7). The worker keeps the directives of the generation it
    applies, with the `storeEpoch` they came under, in the host directory as
-   `directives.json`. When an acknowledgement's `storeEpoch` differs from
-   the one kept, the hub restarted or was restored: the worker applies the
+   `directives.json`. With no `directives.json` yet (the first heartbeat,
+   or after it was lost), there is no earlier generation to compare, so the
+   worker applies the directives as served and keeps their `storeEpoch`.
+   When an acknowledgement's `storeEpoch` differs from the one kept, the
+   hub restarted or was restored: the worker applies the
    directives as served and does not compare their `generation` with the
    previous epoch's, and cli draft 129's publisher replays (its R-5).
    Cli draft 120's admission reads `directives.json` beside its own
