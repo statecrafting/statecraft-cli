@@ -2,7 +2,7 @@
 id: "080-work-order-and-questions"
 title: "A run is dispatched under a recorded work order, and a call beyond it becomes a question an operator answers once"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-02"
 summary: >
   Amends specs 002, 003, 004 and 053. Today `run` decides everything about an
@@ -514,8 +514,19 @@ an operator's deny by call identity, takes the outcome without them.
 
 ## Verification
 
-Pending ratification and implementation. Each line is one command, and each
-names a test the implementing change adds.
+Each line is one command, and each names a test the implementing change
+added. What only a live session shows was shown on 2026-12-06 (Claude Code
+2.1.337, macOS): `run --mode ask` on a scratch target's spec `003-motto` held
+four calls as questions (two Bash calls, a ToolSearch and the Write the spec
+asked for) and admitted its reading calls. The operator denied the first Bash
+call with a note and allowed the other three through `run answer`, each
+answer durable before the gate's `answer-delivered`. The attempt concluded
+`completed` with no refusal counted and the denial under `operatorDenials`,
+29 of its 43 seconds spent waiting, and `accept` accepted its candidate. One
+residual stands: the gate writes a question file inside the confinement, so a
+child could fabricate a question naming a call a provider deny rule blocked,
+and only an operator's deliberate deny of it would then keep that call from
+counting as a refusal.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test work_order
