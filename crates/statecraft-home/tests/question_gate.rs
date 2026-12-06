@@ -81,8 +81,15 @@ impl Fixture {
         statecraft_run::record::chain_path(self.home.path(), self.target.path())
     }
 
+    /// The gate log's consultations; spec 099 section 3.4's `call` lines,
+    /// one per answer, are left out, as consultation readers leave them out.
     fn log(&self) -> String {
-        std::fs::read_to_string(self.exchange.path().join("gate.log")).unwrap()
+        std::fs::read_to_string(self.exchange.path().join("gate.log"))
+            .unwrap()
+            .lines()
+            .filter(|l| !statecraft_home::hook_failure::is_call_line(l))
+            .map(|l| format!("{l}\n"))
+            .collect()
     }
 
     fn desk(&self, asks: Asks) -> Desk {

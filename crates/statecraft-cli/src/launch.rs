@@ -115,7 +115,12 @@ pub fn ask_entries(file: Option<&[u8]>) -> Result<Option<Vec<String>>, String> {
 ///    `work-order-refused` naming `questionExpirySeconds`. The version the
 ///    launch will start is not known here; [`launch_attempt`] compares the
 ///    expiry with the measured hold of the version its confined probe
-///    reports, before the attempt's intent ([`hold_refused`]).
+///    reports, before the attempt's intent ([`hold_refused`]);
+/// 6. spec 099 section 3.3: an attempt that can ask relies on a gate beyond
+///    startup admission, so the adapter must declare `hook_failure`, what its
+///    provider does with a gate hook that fails without answering:
+///    `hook-failure-unmeasured` naming `mode`. The launch compares the
+///    measured provider version with the probed one.
 ///
 /// An attempt that asks nothing answers [`Asks::Nothing`] and is refused for
 /// none of these.
@@ -200,6 +205,9 @@ pub fn dispatch_asks(
             detail,
         }));
     }
+    if let Err(unmeasured) = declared.require_hook_failure(adapter, None) {
+        return Err(hook_failure_refused(&unmeasured));
+    }
     Ok(asks)
 }
 
@@ -214,6 +222,26 @@ pub fn hold_refused(compared: &statecraft_home::question::HoldComparison) -> Res
     });
     answer.value["hookHold"] = serde_json::to_value(compared).unwrap_or_default();
     answer
+}
+
+/// Spec 099 section 3.3: the run relies on a gate beyond startup admission
+/// and what the provider does with a failed gate hook is not measured for it.
+/// Refused as the work order's `mode`; nothing was launched.
+pub fn hook_failure_refused(
+    unmeasured: &statecraft_adapter::capabilities::HookFailureUnmeasured,
+) -> Response {
+    let detail = unmeasured.to_string();
+    Answer::new(
+        serde_json::json!({
+            "outcome": "refused",
+            "reason": statecraft_adapter::capabilities::HOOK_FAILURE_UNMEASURED,
+            "member": "mode",
+            "detail": detail,
+        }),
+        Exit::Refused,
+        format!("statecraft: work order refused: {detail}"),
+    )
+    .with_kind(crate::render::ErrorKind::Refused)
 }
 
 /// The confinement could not be established: nothing was launched.
@@ -431,6 +459,9 @@ pub fn launch_attempt(
     // Spec 080 section 3.6: the expiry rule for the version the confined
     // probe reports, compared before the attempt's intent.
     let mut hold_compared: Option<statecraft_home::question::HoldComparison> = None;
+    let mut hook_failure_unmeasured: Option<
+        statecraft_adapter::capabilities::HookFailureUnmeasured,
+    > = None;
     // Spec 013: the producer is located before the child's admission, which
     // reserves the endpoint only when there is a producer to bind it.
     // Spec 047 sections 3.2 and 3.3: what this launch needs is read from the
@@ -571,6 +602,19 @@ pub fn launch_attempt(
                 if let Some(why) = refusal {
                     return Err(format!("questionExpirySeconds: {why}"));
                 }
+                // Spec 099 section 3.3: the measurement must be of the
+                // version this launch starts. This `return` leaves the
+                // `admission` closure, not `launch_attempt`: `begin_checked`
+                // answers its `Err` as `SessionError::Boundary`, and the
+                // `refuse` closure below then reads `hook_failure_unmeasured`
+                // to answer as `hook-failure-unmeasured`, as it reads
+                // `hold_compared` for the hold refusal just above.
+                if let Err(unmeasured) =
+                    declared.require_hook_failure(&manifest_adapter.adapter, probed)
+                {
+                    hook_failure_unmeasured = Some(unmeasured.clone());
+                    return Err(unmeasured.to_string());
+                }
             }
             admitted.retest(&probe_executable)?;
             boundary_admission = Some(admitted);
@@ -606,6 +650,16 @@ pub fn launch_attempt(
                 // An expiry the probed version was not measured holding is
                 // refused as the work order's, naming what was compared.
                 let refuse = |suffix: String| match (&hold_compared, &startup_refusal) {
+                    // Set inside the `admission` closure before it
+                    // returned the `Err` that brought the launch here.
+                    _ if hook_failure_unmeasured.is_some() => {
+                        let unmeasured = hook_failure_unmeasured.as_ref().expect("checked");
+                        let mut refused = hook_failure_refused(unmeasured);
+                        if !suffix.is_empty() {
+                            refused.value["preparation"] = suffix.trim_start_matches("; ").into();
+                        }
+                        refused
+                    }
                     (Some(compared), _) if compared.refusal.is_some() => {
                         let mut refused = hold_refused(compared);
                         if !suffix.is_empty() {
@@ -2127,7 +2181,48 @@ mod tests {
         if !tool_classes {
             declared.tool_classes = None;
         }
+        // Spec 099 section 3.3: these tests dispatch an attempt that can ask,
+        // so the fixture declares a measured treatment of a failed gate hook;
+        // its absence is tested on its own below.
+        declared.hook_failure = Some(statecraft_adapter::capabilities::HookFailure {
+            provider_version: "2.1.337".into(),
+            capture: "fixture".into(),
+            non_blocking_exit: statecraft_adapter::capabilities::HookFailureAnswer::Proceeds,
+            timeout: statecraft_adapter::capabilities::HookFailureAnswer::Proceeds,
+            not_started: statecraft_adapter::capabilities::HookFailureAnswer::Proceeds,
+        });
         declared
+    }
+
+    /// Spec 099 R-3: an attempt that can ask relies on a gate beyond startup
+    /// admission, and an adapter that declares no `hook_failure` is refused
+    /// at dispatch naming the missing measurement; one that asks nothing is
+    /// not.
+    #[test]
+    fn an_attempt_that_can_ask_is_refused_without_a_measured_hook_failure() {
+        use statecraft_run::work_order::Mode;
+        let mut unmeasured = declared(true);
+        unmeasured.hook_failure = None;
+        let v = payload(
+            &dispatch_asks(&order(Mode::Ask), &unmeasured, Ok(None), true, admitted).unwrap_err(),
+        );
+        assert_eq!(
+            v["reason"],
+            statecraft_adapter::capabilities::HOOK_FAILURE_UNMEASURED,
+            "{v}"
+        );
+        assert_eq!(v["member"], "mode");
+        assert!(
+            v["detail"].as_str().unwrap().contains("hook_failure"),
+            "{v}"
+        );
+        // The shipped declaration measures none yet, so it is refused too.
+        assert!(crate::adapters::capabilities().hook_failure.is_none());
+        let worktree = order(Mode::Worktree);
+        assert_eq!(
+            dispatch_asks(&worktree, &unmeasured, Ok(None), true, admitted).ok(),
+            Some(statecraft_home::question::Asks::Nothing)
+        );
     }
 
     fn order(mode: statecraft_run::work_order::Mode) -> statecraft_run::work_order::WorkOrder {

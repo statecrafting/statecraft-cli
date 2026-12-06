@@ -130,9 +130,17 @@ pub mod files {
 /// spawn (section 3.32 rules 25 and 26). Launcher content, not harness
 /// content: no revision's digest covers it.
 ///
-/// It reads and discards the tool call, waits for `admission.json`, and lets
-/// the call run only when the decision is `admitted`. Exit 2 is the provider's
-/// documented blocking code for a `PreToolUse` hook.
+/// It reads the tool call, waits for `admission.json`, and lets the call run
+/// only when the decision is `admitted`. Exit 2 is the provider's documented
+/// blocking code for a `PreToolUse` hook.
+///
+/// Spec 099 section 3.2: it is a gate, so every failure it can see refuses.
+/// An input that is not a JSON object is refused; a signal ends it with the
+/// blocking code; any exit other than its admission is turned into the
+/// blocking code on the way out. Section 3.4: every answer it gives is logged
+/// as one `call <identity> <admitted|refused>` line, the identity being the
+/// `tool_use_id` the provider gave it, or `-` where it gave none or more than
+/// one. An end by a signal is not an answer and logs no such line.
 pub const GATE_SCRIPT: &str = r#"#!/bin/sh
 # Statecraft admission gate for one run attempt: spec 002 section 3.32 rule 26.
 # Written once by the launcher into the attempt's exchange directory
@@ -143,6 +151,21 @@ dir=$(CDPATH='' cd -- "$(dirname -- "$0")" 2>/dev/null && pwd -P) || {
   echo "statecraft: the admission gate cannot find its attempt directory; tool use withheld" >&2
   exit 2
 }
+# Spec 099 section 3.2: a gate refuses on every failure. Whatever ends this
+# script other than its admission leaves with the blocking code, and each
+# answer is logged with the call's identity (section 3.4). A signal, such as
+# the provider ending the hook at its timeout, is not an answer: it is logged
+# as withheld and leaves with the blocking code.
+call=-
+ended=
+trap 'st=$?; trap - EXIT
+if [ -z "$ended" ]; then
+  if [ "$st" -eq 0 ]; then word=admitted; else word=refused; fi
+  printf "call %s %s\n" "$call" "$word" >> "$dir/gate.log" 2>/dev/null
+fi
+[ "$st" -eq 0 ] && exit 0
+exit 2' EXIT
+trap 'ended=signal; [ -n "${held:-}" ] && rm -f "$held"; printf "withheld: ended by a signal\n" >> "$dir/gate.log" 2>/dev/null; exit 2' HUP INT TERM
 # The first argument is how long to wait for a decision, in tenths of a
 # second; the launcher registers the command with it.
 limit=${1:-300}
@@ -171,14 +194,24 @@ if [ -d "$dir/questions" ]; then
     fi
   done
   held="$dir/questions/$$.$n.partial"
-  if ! cat > "$held" 2>/dev/null; then
+  if ! cat > "$held" 2>/dev/null || ! payload=$(cat "$held" 2>/dev/null); then
     rm -f "$held"
     printf 'withheld: the call could not be held\n' >> "$dir/gate.log" 2>/dev/null
     echo "statecraft: the admission gate could not hold this call; tool use withheld" >&2
     exit 2
   fi
-else
-  cat > /dev/null 2>&1
+elif ! payload=$(cat 2>/dev/null); then
+  printf 'withheld: the call could not be read\n' >> "$dir/gate.log" 2>/dev/null
+  echo "statecraft: the admission gate could not read this call; tool use withheld" >&2
+  exit 2
+fi
+# Section 3.4: the identity the provider gave the call, read only from a key
+# outside any string (a quote inside a string is escaped, so it cannot open
+# one), and only when exactly one such key is present.
+keys=$(printf '%s' "$payload" | grep -o '[{,][[:space:]]*"tool_use_id"[[:space:]]*:' 2>/dev/null | wc -l | tr -d '[:space:]')
+if [ "$keys" = 1 ]; then
+  call=$(printf '%s' "$payload" | sed -n 's/.*[{,][[:space:]]*"tool_use_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_.:-]*\)".*/\1/p' 2>/dev/null)
+  [ -n "$call" ] || call=-
 fi
 waited=0
 while [ ! -f "$dir/admission.json" ]; do
@@ -192,6 +225,17 @@ while [ ! -f "$dir/admission.json" ]; do
   waited=$((waited + 1))
 done
 if grep -q '"decision":"admitted"' "$dir/admission.json" 2>/dev/null; then
+  # Spec 099 section 3.2: an input the gate cannot parse refuses. A call is
+  # one JSON object; anything else is not a call this gate can answer for.
+  case "$payload" in
+    '{'*'}') ;;
+    *)
+      [ -n "$held" ] && rm -f "$held"
+      printf 'withheld: the call is not a JSON object\n' >> "$dir/gate.log" 2>/dev/null
+      echo "statecraft: the admission gate could not parse this call; tool use withheld" >&2
+      exit 2
+      ;;
+  esac
   if [ -n "$held" ]; then
     # The call is published under its own digest and waits for the
     # supervisor's answer: `admit` for a call the work order covers, or an
@@ -565,6 +609,7 @@ impl AttemptPaths {
             Ok(Some((bytes, truncated))) => Ok(Some(GateLog {
                 lines: String::from_utf8_lossy(&bytes)
                     .lines()
+                    .filter(|line| !crate::hook_failure::is_call_line(line))
                     .map(str::to_string)
                     .collect(),
                 truncated,
@@ -581,7 +626,8 @@ impl AttemptPaths {
 /// A gate log as a reader found it. Child-attested wherever it was read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GateLog {
-    /// One word per consultation.
+    /// One word per consultation. The `call` lines spec 099 section 3.4 adds,
+    /// one per answer, are not consultations and are left out.
     pub lines: Vec<String>,
     /// Whether the file was longer than [`GATE_LOG_LIMIT`] and only its start
     /// was read.
@@ -1010,16 +1056,28 @@ pub fn prepare(p: &Preparation<'_>) -> Result<Prepared, NotPrepared> {
         // call and its answer through, and a gate registered to wait past
         // the question expiry, so the supervisor's expiry ends an unanswered
         // question and the gate's own wait does not.
+        //
+        // Spec 099 sections 3.2 and 3.3: the hook is registered as the gate
+        // the shared table classes it, so a gate the provider's shell cannot
+        // start, or one that exits non-zero without writing an answer, still
+        // answers with the blocking code.
+        let gate_class = statecraft_adapter::hook_class::class_of(
+            statecraft_adapter::hook_class::Source::Attempt,
+            "PreToolUse",
+        );
+        let registered = |command: String| {
+            statecraft_adapter::hook_class::registered_command(gate_class, &command)
+        };
         let (command, timeout) = match p.question_expiry_seconds {
             None => (
-                format!("{} {GATE_WAIT_TENTHS}", shell_quote(&gate)),
+                registered(format!("{} {GATE_WAIT_TENTHS}", shell_quote(&gate))),
                 GATE_HOOK_TIMEOUT_SECONDS,
             ),
             Some(expiry) => {
                 crate::question::Exchange::create(&p.attempt.exchange_dir(p.places)).map_err(io)?;
                 let hold = expiry.saturating_add(crate::question::HOLD_MARGIN_SECONDS);
                 (
-                    format!("{} {GATE_WAIT_TENTHS} {hold}", shell_quote(&gate)),
+                    registered(format!("{} {GATE_WAIT_TENTHS} {hold}", shell_quote(&gate))),
                     u32::try_from(hold.saturating_add(u64::from(GATE_HOOK_TIMEOUT_SECONDS)))
                         .unwrap_or(u32::MAX),
                 )
@@ -2223,7 +2281,13 @@ pub fn finalize(
     };
 
     let (gate, gate_log) = if intent.gated() {
-        let (words, copy) = copy_gate_log(places, &intent.attempt, &prepared.exchange_reader);
+        let (lines, copy) = copy_gate_log(places, &intent.attempt, &prepared.exchange_reader);
+        // Spec 099 section 3.4's `call` lines, one per answer, are not
+        // consultations, and the record's words leave them out.
+        let words = lines
+            .into_iter()
+            .filter(|line| !crate::hook_failure::is_call_line(line))
+            .collect();
         (Some(words), Some(copy))
     } else {
         (None, None)
@@ -4481,10 +4545,17 @@ mod tests {
         let gate = std::fs::canonicalize(p.intent.attempt.gate_path(&w.places)).unwrap();
         assert_eq!(
             doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
-            format!("'{}' {GATE_WAIT_TENTHS}", gate.display())
+            format!("'{}' {GATE_WAIT_TENTHS} || exit 2", gate.display())
         );
         assert_eq!(doc["hooks"]["PreToolUse"][0]["matcher"], "*");
         assert_eq!(doc["hooks"].as_object().unwrap().len(), 2);
+        // Spec 099 section 3.1: every hook an attempt registers is named in
+        // the shared table, as a gate.
+        for r in &p.intent.registrations {
+            use statecraft_adapter::hook_class::{HookClass, Source, class_of, named};
+            assert!(named(Source::Attempt, &r.event), "{} is unclassed", r.event);
+            assert_eq!(class_of(Source::Attempt, &r.event), HookClass::Gate);
+        }
         assert_eq!(p.intent.payload.digest, digest_bytes(text.as_bytes()));
         assert_eq!(
             p.intent.payload.floor_digest.as_deref(),
@@ -4647,9 +4718,25 @@ mod tests {
         let consulted = std::fs::read_to_string(&log).unwrap();
         let words: Vec<_> = consulted
             .lines()
+            .filter(|l| !crate::hook_failure::is_call_line(l))
             .map(|l| l.split(':').next().unwrap())
             .collect();
         assert_eq!(words, ["withheld", "refused", "refused", "admitted"]);
+        // Spec 099 section 3.4: each answer is also logged as a `call` line;
+        // this consultation's payload carries no identity.
+        let calls: Vec<_> = consulted
+            .lines()
+            .filter(|l| crate::hook_failure::is_call_line(l))
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                "call - refused",
+                "call - refused",
+                "call - refused",
+                "call - admitted"
+            ]
+        );
     }
 
     /// A tool call that arrives before the decision waits for it: it does not

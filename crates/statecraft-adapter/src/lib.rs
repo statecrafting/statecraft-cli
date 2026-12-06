@@ -33,6 +33,10 @@
 //!   adapter the workflow names, the pre-spawn check, the pilot's
 //!   deterministic fake and its denial boundary, and the recording of its
 //!   events. Added by spec 022's additive edge.
+//! - [`hook_class`] is spec 099's closed table of the hook events the
+//!   product delivers or reads, each a gate, an observation or an advisory,
+//!   with gate the class of an event it does not name. Added by spec 099's
+//!   additive edge.
 //! - [`manifest`] is what an adapter declares, and what qualifies one **binary
 //!   version** and no other.
 //! - [`environment`] constructs the child's environment from an allowed set, and
@@ -63,6 +67,7 @@ pub mod documentation;
 pub mod environment;
 pub mod fixed_export;
 pub mod fixture;
+pub mod hook_class;
 pub mod manifest;
 pub mod posture;
 pub mod protocol;

@@ -19,8 +19,50 @@
       "089-adapter-tool-classes",
       "092-startup-hook-progress"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "055-codex-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-codex/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "099-hook-failure-classes",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-three-classes",
@@ -63,7 +105,7 @@
       }
     ],
     "sectionDigests": {
-      "099-hook-failure-classes": "e8d7d87f27dde523f813f81307f156fdebe746e435c125caa0da28a5a11be407",
+      "099-hook-failure-classes": "59dc4f9bb84e588f7928579cd2ef8175a8c94e9e3ed904f03b9b4f3d24d1ac6f",
       "1-purpose": "f2c24cba2641533f83f2f5bee3285cd25aac5645e9b7741bf95b5fe7b6165803",
       "2-territory": "90f76b808f6ebb93777d3a6a0b405b849269839bb0ec3ff26618103055edab0f",
       "3-1-three-classes": "4901fc9cfbaefdbb007139faa6b47692c716fc0f60c9feac4fabc8cf1da122ce",
@@ -72,7 +114,7 @@
       "3-4-a-call-that-ran-without-a-verdict": "9bd0796920d4fa0bce144b4bfc265a74c52bc4c792fb74c867948ef8d54c7e8e",
       "3-behavior": "0c507a7715afae781b198c938216c9431f2adafe4c0012a7906b7c91e94f780e",
       "4-out-of-scope": "8eeb2be03f3a7d7d00e2d5cb4f22e3b71dfa59acd164c31b783e900e510ab999",
-      "5-resolved-decisions": "ca8d261722b582f9acd8fda1074acd8eaf876156879f03fa982517693e3f7b56",
+      "5-resolved-decisions": "8cec14210abbf8e88ddc09838827e0a9c93e78b459cb24b454f5eb3bae697c2c",
       "verification": "d06f59e8b231ae5b27036784ef069c3eb66adf04aa6d0ea28ee39d737637f327"
     },
     "sectionHeadings": [
@@ -93,6 +135,6 @@
     "summary": "Amends specs 008, 015 and 047. Which hook failures refuse and which pass is decided today event by event: spec 008 section 3.23 makes Stop advisory and every operation gate refuse a check that did not run, spec 015 and spec 092 make the startup decision fail closed, and the admission gate script exits 2 on each failure it can see. Nothing states the rule for an event nobody has classed, and nothing covers the failures the gate cannot see: the provider killing a hook at its own timeout, or a hook command that never starts, which a provider may treat as a non-blocking error and let the call run. This spec gives every hook event one of three classes, gate, observation or advisory, with a closed failure rule for each and gate as the default; requires each adapter to declare, from measurement, how its provider treats a hook that fails without answering; and has the supervisor compare the calls the session made with the calls the gate answered, so a call that ran without a gate verdict fails the attempt instead of passing unseen.\n",
     "title": "Every hook event the product delivers or reads declares whether its failure closes, opens or only advises, and a gate the provider skipped is detected"
   },
-  "shardHash": "c41fce4ae8f9ff3755cac77ec6a3f223d992e79d3a549cbbf31f06bd41007b2b",
+  "shardHash": "76ac2f3135b520b3ad0f470e6671a9167a62c37c8bb1f67a58846aded7c259cd",
   "specVersion": "1.11.0"
 }

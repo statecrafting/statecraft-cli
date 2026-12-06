@@ -1,6 +1,29 @@
 #!/bin/sh
-command -v jq >/dev/null 2>&1 || { echo '[hook] jq missing, push gate and PR gate skipped'; exit 0; }
+# Spec 099 section 3.2: this hook is a gate (the push gate and the pull-request
+# gate), and a gate refuses when a program it needs is absent or its input
+# cannot be parsed. Without jq, or with a call jq cannot read as an object, the
+# call is judged on its raw bytes: one that names neither gated verb is not a
+# call this gate stands in front of, and passes. One that names a verb is
+# refused where the repository it acts on could be a Statecraft project: the
+# session's own repository is one, or the command starts with a `cd` this hook
+# cannot resolve without reading it (contract 3). Anywhere else the hook stays
+# inert, which is spec 008 section 3.14 rule 3.
 payload=$(cat)
+unread() {
+  case "$payload" in *'git push'*|*'gh pr create'*) ;; *) exit 0 ;; esac
+  here=$(git rev-parse --show-toplevel 2>/dev/null) || here=$PWD
+  unresolved=
+  case "$payload" in *'"command":"cd '*|*'"command": "cd '*) unresolved=1 ;; esac
+  if [ -f "$here/.statecraft/environment.json" ] || [ -n "$unresolved" ]; then
+    { echo "[hook] BLOCKED: $1, so this gate cannot read the call it stands in front of (a push or a pull request)."
+      echo '[hook] A gate whose check did not run is not green (spec 008 section 3.23 contract 6, spec 099 section 3.2).'; } >&2
+    exit 2
+  fi
+  echo "[hook] $1; outside a Statecraft project this gate is inert"
+  exit 0
+}
+command -v jq >/dev/null 2>&1 || unread 'jq is missing'
+printf '%s' "$payload" | jq -e 'type == "object"' >/dev/null 2>&1 || unread 'the call is not a JSON object jq can read'
 cmd=$(printf '%s' "$payload" | jq -r '.tool_input.command // empty' 2>/dev/null)
 hookcwd=$(printf '%s' "$payload" | jq -r '.cwd // empty' 2>/dev/null)
 # The repo the command acts on, NOT the session's project: a multi-repo session
@@ -269,7 +292,14 @@ spec_spine_check_json() {
 spec_spine_resolve "$root"; rrc=$?
 [ -n "$sc_notice" ] && printf '%s\n' "$sc_notice" | sed 's/^/[pr-gate] /' >&2
 [ -n "$sc_passed" ] && printf '%s' "$sc_passed" | sed 's/^/[pr-gate] /' >&2
-[ "$rrc" = 2 ] && { echo '[pr-gate] spec-spine absent, coupling gate skipped (run /setup)'; exit 0; }
+# Spec 099 section 3.2: a gate refuses when a program it needs is absent. With
+# no spec-spine at all, the freshness read and the coupling gate cannot run,
+# and a gate whose check did not run is not green.
+if [ "$rrc" = 2 ]; then
+  { echo "[pr-gate] BLOCKED: spec-spine is absent, so the freshness read and the coupling gate were NOT PERFORMED in $root."
+    echo '[pr-gate] A gate whose check did not run is not green (spec 008 section 3.23 contract 6, spec 099 section 3.2). Run /setup to install the pinned spec-spine, then retry.'; } >&2
+  exit 2
+fi
 # Contract 2 rules 2 and 3 with contract 6: a binary the repository does not
 # admit is a check that did not run, and a gate whose check did not run is not
 # green.
