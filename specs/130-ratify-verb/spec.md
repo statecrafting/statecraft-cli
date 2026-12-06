@@ -419,8 +419,9 @@ can still record a relayed ratification.
 
 **2026-12-05: bind the Git blob and the file's sha256.** Platform draft 009's
 subject names the blob at a head; platform draft 012's claim names
-`file-bytes-sha256`. The record carries both, so either reader can check it.
-(Superseded in part by the 2026-12-06 entry on the digest binding.)
+`file-bytes-sha256`. The record carried both, so either reader could check
+it. (Superseded by the 2026-12-06 entry on the digest binding: the digest
+alone binds; the blob is recorded for Git readers and never compared.)
 
 **2026-12-05: the head must be on the default branch.** Ratification is of
 text the corpus holds, not of a branch's proposal; a draft still in review
