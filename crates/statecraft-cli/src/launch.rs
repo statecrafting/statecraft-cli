@@ -1350,6 +1350,10 @@ pub fn launch_attempt(
                         base_commit: session.workspace.base_commit.clone(),
                         exchange: exchange.clone(),
                         records: places.records.clone(),
+                        // The run id is the spec id (spec 006 section 3.1:
+                        // the operator names a run by its spec), so this
+                        // reads `<spec-id>/spec.md` at the base, exactly as
+                        // the review judge's inputs do in `judging.rs`.
                         spec: crate::judging::spec_at(
                             root,
                             &session.workspace.base_commit,
