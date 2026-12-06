@@ -37,6 +37,10 @@ extends:
   # The supervisor's deadline moved by the time a question was open, so the
   # budget does not count it (section 3.7, spec 004 section 3.1).
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The Claude Code mapping states when its `refused` rests on the
+  # terminal's denials alone, for the supervisor to reconcile (section 5,
+  # 2026-12-06).
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   # The committed hook-hold measurements the table of section 3.6 cites,
   # beside the adapter's capture sets.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/testdata/stream/captures/hook-hold/" }, nature: additive }
@@ -504,6 +508,9 @@ after the hook began. The table takes `("2.1.337", 1830)`; the result is
 committed under spec 052's fixtures as `captures/hook-hold/2.1.337/`, its
 `program` cut to the file name, which the verb now writes. No question has
 yet been asked in a live run.
+
+**2026-12-06, R-4:** a `refused` resting only on terminal denials, each matching
+an operator's deny by call identity, takes the outcome without them.
 
 ## Verification
 

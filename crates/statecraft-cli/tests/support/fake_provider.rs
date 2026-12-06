@@ -16,7 +16,7 @@ pub fn as_linked(script: &str) -> String {
 /// The fake provider. See `run_startup`'s module comment for what it does
 /// and does not stand in for.
 pub const FAKE_PROVIDER: &str = r#"#!/bin/sh
-if [ "$1" = --version ]; then echo '2.1.267 (Claude Code)'; exit 0; fi
+if [ "$1" = --version ]; then /bin/cat "$(dirname "$0")/version" 2>/dev/null || echo '2.1.267 (Claude Code)'; exit 0; fi
 here="$(dirname "$0")"
 output="$PWD/.fixture-output"
 /bin/mkdir -p "$output"
@@ -130,6 +130,7 @@ if [ "$mode" = block ] || [ "$mode" = tool-then-block ]; then
   log blocked
   while [ ! -f "$here/release" ]; do /bin/sleep 0.05; done
 fi
-tool sentinel-after
+# A session whose only governed call is the write request above makes no other.
+if [ "$mode" != write-request-only ]; then tool sentinel-after; fi
 /usr/bin/sed -n '4,$p' "$here/native.jsonl"
 "#;
