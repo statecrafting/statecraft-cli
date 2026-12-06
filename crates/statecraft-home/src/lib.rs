@@ -81,6 +81,7 @@ pub mod producer;
 pub mod project;
 pub mod provider_token;
 pub mod question;
+pub mod question_policy;
 pub mod refresh;
 pub mod remote_state;
 pub mod required;
