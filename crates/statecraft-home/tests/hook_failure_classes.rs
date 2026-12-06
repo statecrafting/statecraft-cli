@@ -1,14 +1,21 @@
 //! Spec 099 V-1: every hook event the product delivers or reads is classed,
-//! and a gate refuses its call on each of the four failures.
+//! a gate refuses its call on each of the four failures, an observation's
+//! failure lets the call run and is recorded as lost, and a governed call the
+//! gate never answered refuses the attempt as gate-bypassed.
 //!
 //! The gate is the shipped [`GATE_SCRIPT`] and the shipped harness hook, run
-//! as programs. No provider is spawned.
+//! as programs; the stream is a recorded one. No provider is spawned.
 
 use statecraft_adapter::hook_class::{
     BLOCKING_EXIT, HookClass, Source, TABLE, class_of, named, registered_command,
 };
 use statecraft_home::harness::{ADOPTED_HOOKS, shipped};
+use statecraft_home::hook_failure::{
+    GATE_BYPASSED, Governance, OBSERVATION_LOST, Observed, StreamCalls, compare,
+    count_observations, judge, observe, record_bypassed, record_observation_lost,
+};
 use statecraft_home::launch::{GATE_SCRIPT, files};
+use statecraft_run::record::{Chain, Kind};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -130,12 +137,14 @@ impl Exchange {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(payload.as_bytes())
-            .unwrap();
+        // A gate that cannot start, or ends before reading, closes its input
+        // early; the provider's write then fails with a broken pipe, which is
+        // not the test's failure. What the command answers is.
+        match child.stdin.take().unwrap().write_all(payload.as_bytes()) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+            Err(e) => panic!("writing the call to the gate: {e}"),
+        }
         child.wait_with_output().unwrap()
     }
 
@@ -384,6 +393,174 @@ fn the_harness_gate_refuses_when_a_program_it_needs_is_absent() {
         "{}",
         text(&out)
     );
+}
+
+// ---------------------------------------------------------------------------
+// R-2: an observation's failure lets the call run and is recorded as lost.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_failed_observation_lets_the_call_run_and_is_recorded_as_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let observed = dir.path().join("observed.log");
+    // An observation hook whose only effect is a log line, made to fail
+    // before writing it, with the code that would block a call.
+    let hook = dir.path().join("observe.sh");
+    statecraft_adapter::fixture::install_script(
+        &hook,
+        format!(
+            "#!/bin/sh\nexit 2\nprintf 'seen\\n' >> '{}'\n",
+            observed.display()
+        ),
+        0o755,
+    )
+    .unwrap();
+    let command = registered_command(HookClass::Observation, &format!("'{}'", hook.display()));
+    let out = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(&command)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0), "the call is let run");
+
+    let lost = match observe(&observed, 4096) {
+        Observed::Lost(why) => why,
+        Observed::Made(bytes) => panic!("a lost observation read as made: {bytes:?}"),
+    };
+    assert!(lost.contains("absent"), "{lost}");
+
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let mut chain = Chain::open(home.path(), target.path()).unwrap().0;
+    record_observation_lost(&mut chain, "run-1", 1, "PostToolUse", &lost, "t").unwrap();
+    let entries = chain.entries();
+    let entry = entries
+        .iter()
+        .find(|e| e.subject == OBSERVATION_LOST)
+        .expect("an observation-lost record");
+    assert_eq!(entry.kind, Kind::Evidence);
+    assert_eq!(entry.detail["event"], "PostToolUse");
+    assert_eq!(entry.detail["why"], lost.as_str());
+    // A lost observation is reported beside the made ones, never as one.
+    let counted = count_observations(&chain, "run-1", 1, 0);
+    assert_eq!((counted.made, counted.lost), (0, 1));
+
+    // An observation that was made reads as made.
+    std::fs::write(&observed, "seen\n").unwrap();
+    assert_eq!(observe(&observed, 4096), Observed::Made(b"seen\n".to_vec()));
+}
+
+// ---------------------------------------------------------------------------
+// R-4: a governed call with no verdict refuses the attempt.
+// ---------------------------------------------------------------------------
+
+/// A recorded stream holding a governed call, matched against a gate log with
+/// no line for it, ends the attempt refused under `gate-bypassed`, with the
+/// call named in evidence; the same stream with the call answered does not,
+/// whatever the answer was.
+#[test]
+fn a_governed_call_with_no_gate_verdict_refuses_the_attempt_as_gate_bypassed() {
+    let recorded = include_str!(
+        "../../statecraft-adapter-claude-code/testdata/stream/captures/2.1.318/denied.jsonl"
+    );
+    let events = statecraft_adapter_claude_code::stream::read_jsonl(recorded).unwrap();
+    let calls = statecraft_adapter_claude_code::execution::tool_calls(&events).unwrap();
+    assert!(!calls.is_empty(), "the recorded stream holds a call");
+    let classes = statecraft_adapter_claude_code::capabilities::tool_classes();
+    let governance = Governance {
+        classes: Some(&classes),
+        asking: false,
+    };
+    let governed: Vec<_> = calls
+        .iter()
+        .filter(|c| governance.governs(&c.tool))
+        .collect();
+    assert!(!governed.is_empty(), "{calls:?}");
+
+    // The gate log holds consultations, but no verdict for the call.
+    let log: Vec<String> = vec!["admitted".into(), "call - admitted".into()];
+    let bypassed = compare(&calls, governance, &log, false).expect("bypassed");
+    assert_eq!(bypassed.calls.len(), governed.len());
+    assert!(bypassed.reason().starts_with(GATE_BYPASSED));
+    assert!(bypassed.reason().contains(&governed[0].id));
+
+    let mut accounting = statecraft_run::refusal::Accounting::default();
+    accounting.observe(statecraft_run::refusal::RefusalEvent {
+        guard: GATE_BYPASSED.to_string(),
+        detail: bypassed.reason(),
+    });
+    assert_eq!(
+        statecraft_run::refusal::decide(statecraft_run::attempt::Outcome::Completed, &accounting),
+        statecraft_run::attempt::Outcome::Refused
+    );
+
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let mut chain = Chain::open(home.path(), target.path()).unwrap().0;
+    record_bypassed(&mut chain, "run-1", 1, &bypassed, "t").unwrap();
+    let entries = chain.entries();
+    let named: Vec<_> = entries
+        .iter()
+        .filter(|e| e.kind == Kind::Evidence && e.subject == GATE_BYPASSED)
+        .collect();
+    assert_eq!(named.len(), governed.len());
+    assert_eq!(named[0].detail["callId"], governed[0].id.as_str());
+    assert_eq!(named[0].detail["tool"], governed[0].tool.as_str());
+
+    // Answered, either way: never gate-bypassed.
+    for word in ["admitted", "refused"] {
+        let log: Vec<String> = governed
+            .iter()
+            .map(|c| format!("call {} {word}", c.id))
+            .collect();
+        assert_eq!(compare(&calls, governance, &log, false), None, "{word}");
+    }
+
+    // The gate the launcher writes logs the identity the provider gave it,
+    // which is what the comparison reads.
+    let x = Exchange::new(Some("refused"));
+    let out = x.consult(&call(&governed[0].id));
+    assert_eq!(out.status.code(), Some(BLOCKING_EXIT));
+    let lines: Vec<String> = x.log().lines().map(str::to_string).collect();
+    let only: Vec<_> = calls
+        .iter()
+        .filter(|c| c.id == governed[0].id)
+        .cloned()
+        .collect();
+    assert_eq!(compare(&only, governance, &lines, false), None, "{lines:?}");
+}
+
+/// A gated attempt whose stream's tool calls could not be read cannot show
+/// that any governed call had a verdict, so it is refused under
+/// `gate-bypassed` with evidence saying why, even beside a gate log that
+/// answered something: an unread stream is never a comparison that passed.
+#[test]
+fn a_stream_whose_calls_could_not_be_read_refuses_the_attempt() {
+    let log: Vec<String> = vec!["admitted".into(), "call toolu_1 admitted".into()];
+    let bypassed = judge(
+        StreamCalls::Unreadable("a tool use carried no id"),
+        &log,
+        false,
+    )
+    .expect("an unread stream is not a pass");
+    assert!(bypassed.calls.is_empty());
+    let why = bypassed.reason();
+    assert!(why.starts_with(GATE_BYPASSED), "{why}");
+    assert!(why.contains("a tool use carried no id"), "{why}");
+
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let mut chain = Chain::open(home.path(), target.path()).unwrap().0;
+    record_bypassed(&mut chain, "run-1", 1, &bypassed, "t").unwrap();
+    let named: Vec<_> = chain
+        .entries()
+        .iter()
+        .filter(|e| e.kind == Kind::Evidence && e.subject == GATE_BYPASSED)
+        .cloned()
+        .collect();
+    assert_eq!(named.len(), 1);
+    assert_eq!(named[0].detail["unreadable"], "a tool use carried no id");
 }
 
 /// A `tool_use_id` named inside a string, or more than once, is not the

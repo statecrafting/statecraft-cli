@@ -42,6 +42,10 @@ pub struct Execution {
     /// provider's init event reported (spec 078 section 3.3). The attempt's
     /// posture states it; [`Execution::evidence`] does not repeat it.
     pub permission_mode: PermissionMode,
+    /// Every tool call the stream's assistant events request, in stream
+    /// order, by identity and tool (spec 099 section 3.4). `Err` when a tool
+    /// use could not be read or the stream was not mapped.
+    pub tool_calls: Result<Vec<statecraft_adapter::hook_class::Call>, String>,
 }
 
 /// The guard a session that did not run under its granted permission mode is
@@ -120,6 +124,27 @@ pub fn write_requests(
         };
     }
     Ok(requests)
+}
+
+/// Every tool call `events` request, in order, by the identity the stream
+/// gives it and its tool (spec 099 section 3.4). A tool use that cannot be
+/// read is an error rather than skipped: a call dropped here is a call the
+/// gate comparison could not see.
+pub fn tool_calls(
+    events: &[ProviderEvent],
+) -> Result<Vec<statecraft_adapter::hook_class::Call>, String> {
+    let mut calls = Vec::new();
+    for event in events {
+        if let ProviderEvent::Assistant(m) = event {
+            calls.extend(m.tool_uses()?.into_iter().map(|u| {
+                statecraft_adapter::hook_class::Call {
+                    id: u.id,
+                    tool: u.name,
+                }
+            }));
+        }
+    }
+    Ok(calls)
 }
 
 /// One hook's reported response, as the provider streamed it.
@@ -505,6 +530,7 @@ fn map_native(
     let mut terminal = None;
     let reported_mode = crate::stream::reported_permission_mode(&events).map(str::to_string);
     let mut write_requests = write_requests(&events);
+    let mut tool_calls = tool_calls(&events);
     match map_stream_delivered(&events, granted, delivered) {
         Ok(mapped) => {
             supervised.events = mapped.events;
@@ -528,6 +554,7 @@ fn map_native(
         }
         Err(error) => {
             write_requests = Err(format!("the stream was not mapped: {error}"));
+            tool_calls = Err(format!("the stream was not mapped: {error}"));
             // Missing initialization cannot erase independently readable
             // terminal denials (004 section 3.11). Preserve their events for
             // the run supervisor's accounting without inventing an init or
@@ -562,6 +589,7 @@ fn map_native(
             granted: None,
             reported: reported_mode,
         },
+        tool_calls,
     }
 }
 

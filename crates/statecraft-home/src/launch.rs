@@ -2066,6 +2066,12 @@ pub struct LaunchEvidence {
     /// section, and where the attempt was not gated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gate_log: Option<GateLogCopy>,
+    /// Spec 099 section 3.4: the governed tool calls the stream names and the
+    /// gate log holds no verdict for. Absent where every governed call had
+    /// one, where the attempt was not gated, and from a record written before
+    /// that section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate_bypassed: Option<crate::hook_failure::Bypassed>,
 }
 
 /// The supervisor's copy of an attempt's gate log, made when it writes the
@@ -2162,6 +2168,11 @@ pub enum Launch<'a> {
         surviving_processes: Option<String>,
         /// Why this product stopped the process, where it did.
         stopped: Option<String>,
+        /// Spec 099 section 3.4: the tool calls the stream requested and
+        /// which of them the gate governs, or why they could not be read,
+        /// which refuses a gated attempt. `None` only where no provider
+        /// stream was read at all, so there are no calls to compare.
+        calls: Option<crate::hook_failure::StreamCalls<'a>>,
     },
     /// Supervision returned an error: before a spawn, or after one, which the
     /// watch's `spawned` says.
@@ -2238,6 +2249,7 @@ pub fn finalize(
             stream_error,
             surviving_processes,
             stopped,
+            calls: _,
         } => (
             observe(intent, hook_responses, *session_id, layout),
             ProcessEnd {
@@ -2291,17 +2303,25 @@ pub fn finalize(
         },
     };
 
-    let (gate, gate_log) = if intent.gated() {
+    let (gate, gate_log, gate_bypassed) = if intent.gated() {
         let (lines, copy) = copy_gate_log(places, &intent.attempt, &prepared.exchange_reader);
-        // Spec 099 section 3.4's `call` lines, one per answer, are not
-        // consultations, and the record's words leave them out.
+        // Spec 099 section 3.4: every governed call the stream names is
+        // matched to a verdict in the gate log. A log that could not be read
+        // holds no verdict, so its governed calls are bypassed; calls that
+        // could not be read cannot be shown to have verdicts, so they refuse.
+        let bypassed = match launch {
+            Launch::Spawned {
+                calls: Some(calls), ..
+            } => crate::hook_failure::judge(*calls, &lines, copy.truncated),
+            _ => None,
+        };
         let words = lines
             .into_iter()
             .filter(|line| !crate::hook_failure::is_call_line(line))
             .collect();
-        (Some(words), Some(copy))
+        (Some(words), Some(copy), bypassed)
     } else {
-        (None, None)
+        (None, None, None)
     };
     let resolved = harness.digest().map(str::to_string);
     let standing = crate::required::evaluate(layout, manifest, resolved.as_deref());
@@ -2336,6 +2356,7 @@ pub fn finalize(
             admission_error: watched.admission_error.clone(),
             gate,
             gate_log,
+            gate_bypassed,
         })),
     };
     if let Some(why) = record.incomplete() {
@@ -2360,6 +2381,20 @@ pub const RUN_OBSERVATION: &str = "a run session is not one of section 3.29's th
 /// written before it).
 pub fn refuses_the_attempt(record: &StartupRecord) -> Option<(&'static str, String)> {
     let launch = record.launch.as_ref()?;
+    // Spec 099 section 3.4: a governed call that ran without a gate verdict
+    // refuses the attempt, after any refusal of the startup decision.
+    startup_refusal(record, launch).or_else(|| {
+        launch
+            .gate_bypassed
+            .as_ref()
+            .map(|b| (crate::hook_failure::GATE_BYPASSED, b.reason()))
+    })
+}
+
+fn startup_refusal(
+    record: &StartupRecord,
+    launch: &LaunchEvidence,
+) -> Option<(&'static str, String)> {
     match (&launch.admission, &launch.admission_error) {
         (Some(a), _) if a.decision == Decision::Mismatched => {
             Some((HARNESS_IDENTITY_GUARD, a.reason.clone()))
@@ -3434,6 +3469,7 @@ mod tests {
             stream_error: None,
             surviving_processes: None,
             stopped: stop.clone(),
+            calls: None,
         };
         let (record, path) = finalize(
             &w.places,
@@ -4148,6 +4184,7 @@ mod tests {
                 stream_error: None,
                 surviving_processes: execution.supervised.surviving_processes.clone(),
                 stopped: execution.supervised.stopped.clone(),
+                calls: None,
             },
             &watched,
             "t",

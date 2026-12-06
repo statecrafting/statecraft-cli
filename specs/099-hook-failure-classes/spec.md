@@ -257,9 +257,18 @@ at all, the pull-request half refuses instead of skipping.
 so both declare none, and a run whose work order can ask (`ask` mode, or a
 project with ask paths) is refused `hook-failure-unmeasured` at dispatch
 until one is. The launch also compares the declared version with the one
-its confined probe reports. Section 3.4's end-of-attempt comparison, the
-capture kind and the measured declaration are the remaining parts of this
-spec, and `implementation` stays `in-progress` until they land.
+its confined probe reports. The capture kind and the measured declaration
+are the remaining part of this spec, and `implementation` stays
+`in-progress` until they land.
+
+**2026-12-06: what the comparison judges at its edges.** A stream whose
+tool calls could not be read refuses a gated attempt under `gate-bypassed`,
+with evidence saying why. Spec 004's mapping does not read tool-use blocks,
+so a block that cannot be read leaves the stream mapped and the attempt
+able to complete; a comparison that could not be made is not one that
+passed. A gate log longer than the supervisor reads is compared as far as
+it was read, and the refusal says the log was truncated. A bypass refusal
+is reported after any refusal of the startup decision, under its own guard.
 
 ## Verification
 
