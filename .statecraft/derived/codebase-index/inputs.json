@@ -16,10 +16,10 @@
       "contentHash": "eafa127b7b1ceef24840bccaabf37089251f7a38ceb97bf66a97577df2144bdb"
     },
     ".github/workflows/statecraft-ai-review.yml": {
-      "contentHash": "c0a4692a0db178d2948c3c62e42c3a4270e41fd11f92bf6d2db3ce64868f63e2"
+      "contentHash": "d67cebbd21e8661f2729e26e1a6e28746e6158c3354e16420700d938f949f672"
     },
     ".github/workflows/statecraft-ci.yml": {
-      "contentHash": "d44b738f09fe2b276514a3fb6c38f1fdb40b736b040c4c9b7683c360cefbd5cd"
+      "contentHash": "ec5325b8a1e37c4491986939ed8782c51a0eff974fadfb7d33c012ee7bf42804"
     },
     ".gitignore": {
       "contentHash": "5823bcab2aa6a978d056ae2d5da426fde28dc9ed4f6f14e200b4056d98f241f9"
@@ -100,22 +100,22 @@
       "contentHash": "50138ae38377c0ff14f4f37ecdeed3cfd6500b50f91e5f7019232a11883ffdc3"
     },
     "scripts/statecraft/ai-review.sh": {
-      "contentHash": "10c20f37831a6e184ede3d4747c8a8d4498037f517e998ff965bd13fc6c1df35"
+      "contentHash": "6df9d5ca4798b786e192f3c2600c59370c70d6e0eb79da08edab18b63bf3f5c6"
     },
     "scripts/statecraft/ci-gate.sh": {
-      "contentHash": "40ac2cb243358f15341d7bc3be1ac74620849fa802788190cffe60a4a4a7e432"
+      "contentHash": "bbb96048294e56501793274a8e292716188bf95096b83ef70258d1981a37e8b0"
     },
     "scripts/statecraft/gate.sh": {
-      "contentHash": "ae5566f36863f3c3b3cce8f5e6b4d63907f11447f44a816679b28bc2e3ef329f"
+      "contentHash": "60603e7f2d1e47857bf1f52c46d4c93040cfd4e74f56eb47da2210386e39e206"
     },
     "scripts/statecraft/guard-policy-files.sh": {
-      "contentHash": "d31cb063635c74bd8cdf454f3486a6e6946d39e944a0165ff08b6fdeae489f16"
+      "contentHash": "364bf646e72a996935baa65ec939812e992ab7d70df48aa4fabe6776d56c4755"
     },
     "scripts/statecraft/install-spec-spine.sh": {
-      "contentHash": "d73254acb835b040914142c3b139c74580878b3f791661bff6c807ad5208be95"
+      "contentHash": "539e61e8a9b854732367acbeb22ba73a740e6b6293feb9d80bd85def528d09dd"
     },
     "scripts/statecraft/verify-action-pins.sh": {
-      "contentHash": "69924e2b7874bf2bd5b71527f796a32fb5260f6916baa4b09d472c8cbaedf702"
+      "contentHash": "b4bb9eeb86af61c26255dca07c109d7f214581c579868f06bdb08bebf05aedcc"
     },
     "spec-spine.toml": {
       "contentHash": "af59e17ab20a93f015369890a862b58e96577009d2b5a98d5d256c55ef067c42"
