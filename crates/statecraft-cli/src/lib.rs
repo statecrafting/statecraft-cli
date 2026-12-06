@@ -81,6 +81,7 @@ pub mod loop_run;
 pub mod loops;
 pub mod manage;
 pub mod observe;
+pub mod pre_hook_capture;
 pub mod provider;
 pub mod render;
 pub mod review;

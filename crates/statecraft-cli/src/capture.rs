@@ -18,7 +18,10 @@
 //! ([`crate::hook_hold`], spec 080 section 3.6). With `--hook-failure` it
 //! measures, in three sessions, what the provider does with a gate hook that
 //! fails without answering ([`crate::hook_failure_capture`], spec 099
-//! section 3.3).
+//! section 3.3). With `--pre-hook` it measures, in four sessions, what the
+//! provider does with a call it rejects before its `PreToolUse` stage, and
+//! whether a command's output can imitate one ([`crate::pre_hook_capture`],
+//! spec 099 section 5, 2026-12-06).
 
 use serde_json::{Value, json};
 use statecraft_adapter_claude_code::capture::{
@@ -33,7 +36,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::exit::Exit;
 use crate::render::{Answer, ErrorKind};
 
-const USAGE: &str = "usage: provider capture <out-dir> [--hook-hold <seconds> | --hook-failure]   (spends provider usage)";
+const USAGE: &str = "usage: provider capture <out-dir> [--hook-hold <seconds> | --hook-failure | --pre-hook]   (spends provider usage)";
 
 /// How long one scenario may run before its provider is killed.
 pub const DEADLINE: Duration = Duration::from_secs(600);
@@ -45,16 +48,20 @@ enum Measure {
     Hold(u64),
     /// `--hook-failure`.
     Failure,
+    /// `--pre-hook`.
+    PreHook,
 }
 
 /// The directory, and at most one of `--hook-hold`, given once with a value
-/// [`crate::hook_hold::parse_hold`] bounds, and `--hook-failure`.
+/// [`crate::hook_hold::parse_hold`] bounds, `--hook-failure` and
+/// `--pre-hook`.
 fn arguments(rest: &[String]) -> Result<(PathBuf, Option<Measure>), String> {
     let (mut dir, mut hold) = (None, None);
     let mut words = rest.iter().filter(|a| a.as_str() != "--json");
     while let Some(word) = words.next() {
         match word.as_str() {
             "--hook-failure" if hold.is_none() => hold = Some(Measure::Failure),
+            "--pre-hook" if hold.is_none() => hold = Some(Measure::PreHook),
             "--hook-hold" if hold.is_none() => {
                 let value = words.next().ok_or(USAGE)?;
                 hold = Some(Measure::Hold(
@@ -233,6 +240,9 @@ pub fn capture_verb(rest: &[String]) -> Result<Answer<Value>, String> {
             return Ok(crate::hook_failure_capture::measure(
                 &out, &program, &captured,
             ));
+        }
+        Some(Measure::PreHook) => {
+            return Ok(crate::pre_hook_capture::measure(&out, &program, &captured));
         }
         None => {}
     }

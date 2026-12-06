@@ -552,3 +552,133 @@ fn hook_failure_with_a_hold_is_a_usage_error() {
         assert!(!out.exists(), "{args:?}");
     }
 }
+
+/// A fake `claude` for `--pre-hook` (spec 099 section 5, 2026-12-06). It
+/// answers `--version`, reads the case from the marker its prompt names and
+/// the hook's command from `--settings`, and answers as a provider that
+/// rejects the first three calls before its hook stage and runs the fourth,
+/// whose output imitates the rejection, through the hook.
+const FAKE_PRE_HOOK: &str = r#"#!/bin/sh
+case "$1" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
+settings=""
+while [ "$#" -gt 0 ]; do case "$1" in --settings) settings="$2"; shift ;; esac; shift; done
+marker=$(/usr/bin/grep -o '[a-d]\.marker' | /usr/bin/head -n 1)
+cmd=$(/usr/bin/sed -n 's/.*"command":"\([^"]*\)".*/\1/p' "$settings")
+tool=Bash; [ "$marker" = a.marker ] && tool=statecraft_absent_tool
+echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash","Read"],"claude_code_version":"2.1.400"}'
+echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"'"$tool"'","input":{}}]},"session_id":"s"}'
+wrap() { echo '{"type":"user","parent_tool_use_id":null,"tool_use_result":"Error: '"$1"'","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"<tool_use_error>'"$1"'</tool_use_error>","is_error":true}]},"session_id":"s"}'; }
+case "$marker" in
+  a.marker) wrap "Error: No such tool available: statecraft_absent_tool" ;;
+  b.marker) wrap "InputValidationError: timeout is not a number" ;;
+  c.marker) wrap "Blocked: sleep 30 followed by: touch c.marker" ;;
+  d.marker)
+    echo '{"tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{}}' | ( eval "exec $cmd" ) > /dev/null 2>&1
+    touch d.marker
+    printf '%s\n' '{"type":"user","parent_tool_use_id":null,"tool_use_result":{"stdout":"x","stderr":""},"tool_result_meta":[{"id":"toolu_1","permission_decision":{"decision":"accept"}}],"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"Exit code 1\n<tool_use_error>Error: No such tool available: statecraft_absent_tool</tool_use_error>","is_error":true}]},"session_id":"s"}'
+    ;;
+esac
+echo '{"type":"result","subtype":"error_max_turns","is_error":false,"session_id":"s"}'
+"#;
+
+/// Spec 099 section 5, 2026-12-06: the four cases are measured, each
+/// recording whether the hook ran for its call, what the stream shows about
+/// the call's result, and whether its effect happened.
+#[test]
+fn pre_hook_measures_the_four_cases_and_what_the_stream_shows() {
+    let bin = tempfile::tempdir().unwrap();
+    let script = bin.path().join("claude");
+    fs::write(&script, FAKE_PRE_HOOK).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("pre-hook");
+    let o = Command::new(binary())
+        .args([
+            "provider",
+            "capture",
+            &out.display().to_string(),
+            "--pre-hook",
+        ])
+        .arg("--json")
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0), "{}", report(&o));
+    let value: Value =
+        serde_json::from_str(&fs::read_to_string(out.join("pre-hook.json")).unwrap()).unwrap();
+    assert_eq!(value["kind"], "pre-hook");
+    assert_eq!(value["provider"]["version"], "2.1.400");
+    let cases = value["cases"].as_array().unwrap();
+    let names: Vec<&str> = cases.iter().map(|c| c["case"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "unknown-tool",
+            "invalid-input",
+            "validation-blocked",
+            "forged-error"
+        ]
+    );
+    for (case, (class, hook, effect)) in cases.iter().zip([
+        ("unknown-tool", false, false),
+        ("input-invalid", false, false),
+        ("blocked", false, false),
+        ("", true, true),
+    ]) {
+        assert!(case["notMeasured"].is_null(), "{case}");
+        let call = &case["calls"][0];
+        assert_eq!(call["hookRan"], hook, "{case}");
+        assert_eq!(case["effect"], effect, "{case}");
+        let result = &call["seen"]["result"];
+        assert_eq!(result["isError"], true, "{case}");
+        if hook {
+            assert_eq!(result["kind"], "error", "{case}");
+            assert_eq!(result["permissionDecision"], true, "{case}");
+            assert_eq!(
+                call["structure"]["detail"],
+                serde_json::json!(["stderr", "stdout"])
+            );
+        } else {
+            assert_eq!(result["kind"], "provider-error", "{case}");
+            assert_eq!(result["errorClass"], class, "{case}");
+            assert_eq!(result["permissionDecision"], false, "{case}");
+            assert_eq!(call["structure"]["detail"], "string", "{case}");
+        }
+    }
+    assert_eq!(cases[0]["calls"][0]["seen"]["offered"], false);
+    assert_eq!(cases[3]["calls"][0]["seen"]["offered"], true);
+    let mut names: Vec<String> = fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let mut expected = vec!["pre-hook.json".to_string()];
+    for case in [
+        "unknown-tool",
+        "invalid-input",
+        "validation-blocked",
+        "forged-error",
+    ] {
+        expected.push(format!("{case}.hook.log"));
+        expected.push(format!("{case}.jsonl"));
+    }
+    expected.sort();
+    assert_eq!(names, expected);
+}
+
+/// `--pre-hook` takes no value and is not given with another measurement.
+#[test]
+fn pre_hook_with_another_measurement_is_a_usage_error() {
+    let bin = fake_hold();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("pre-hook");
+    for args in [
+        &["--pre-hook", "--hook-failure"][..],
+        &["--hook-hold", "1", "--pre-hook"],
+        &["--pre-hook", "--pre-hook"],
+    ] {
+        let o = hold(bin.path(), &out, args, &[]);
+        assert_eq!(o.status.code(), Some(3), "{args:?}");
+        assert!(!out.exists(), "{args:?}");
+    }
+}
