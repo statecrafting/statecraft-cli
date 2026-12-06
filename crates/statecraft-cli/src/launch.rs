@@ -1582,6 +1582,22 @@ pub fn launch_attempt(
             stream_error: supervised.stream_error.as_ref().map(ToString::to_string),
             surviving_processes: supervised.surviving_processes.clone(),
             stopped: supervised.stopped.clone(),
+            // Spec 099 section 3.4: the calls the stream requested, and which
+            // the gate governs: the declared tool classes, and every call in
+            // `ask` mode.
+            // A stream whose calls could not be read refuses a gated attempt.
+            calls: Some(match &execution.tool_calls {
+                Ok(calls) => statecraft_home::hook_failure::StreamCalls::Read(
+                    calls.as_slice(),
+                    statecraft_home::hook_failure::Governance {
+                        classes: declared.tool_classes.as_ref(),
+                        asking: work_order
+                            .as_ref()
+                            .is_some_and(|o| o.mode == statecraft_run::work_order::Mode::Ask),
+                    },
+                ),
+                Err(why) => statecraft_home::hook_failure::StreamCalls::Unreadable(why),
+            }),
         },
         &watched,
     );
@@ -1589,6 +1605,23 @@ pub fn launch_attempt(
         accounting.observe(statecraft_run::refusal::RefusalEvent {
             guard: (*guard).to_string(),
             detail: why.clone(),
+        });
+    }
+    // Spec 099 section 3.4: each governed call that ran without a gate
+    // verdict is recorded as evidence naming it. A record that cannot be
+    // written is a refusal of its own, never a silent pass.
+    if let Some(bypassed) = &startup.bypassed
+        && let Err(why) = statecraft_home::hook_failure::record_bypassed(
+            &mut chain,
+            &run_id,
+            session.attempt,
+            bypassed,
+            &now(),
+        )
+    {
+        accounting.observe(statecraft_run::refusal::RefusalEvent {
+            guard: statecraft_home::hook_failure::GATE_BYPASSED.to_string(),
+            detail: format!("the gate-bypassed evidence could not be written: {why}"),
         });
     }
 

@@ -259,6 +259,9 @@ pub struct Finalized {
     pub detail: serde_json::Value,
     /// The guard and reason, when the record refuses the attempt.
     pub refusal: Option<(&'static str, String)>,
+    /// Spec 099 section 3.4: the governed calls the record says ran without
+    /// a gate verdict, for the evidence records naming them.
+    pub bypassed: Option<statecraft_home::hook_failure::Bypassed>,
 }
 
 /// Write the attempt's record (spec 002 section 3.31), or say why it was not
@@ -277,6 +280,7 @@ pub fn finalize_startup(
             run: statecraft_home::launch::RunStartup::unmanaged(),
             detail: serde_json::json!({ "managed": false }),
             refusal: None,
+            bypassed: None,
         };
     };
     let launched = watched.spawned.is_some();
@@ -317,6 +321,7 @@ pub fn finalize_startup(
                     error: None,
                 },
                 refusal,
+                bypassed: record.launch.as_ref().and_then(|l| l.gate_bypassed.clone()),
             }
         }
         Err(e) => Finalized {
@@ -338,6 +343,7 @@ pub fn finalize_startup(
                 error: Some(format!("the startup record could not be written: {e}")),
             },
             refusal: None,
+            bypassed: None,
         },
     }
 }

@@ -111,7 +111,17 @@ fi
 /usr/bin/sed -n '1,3p' "$here/native.jsonl" | report_mode
 log "init emitted"
 # Spec 003 section 3.5.1: structured write requests the session reports.
-if [ -f "$here/write-request" ]; then /bin/cat "$here/write-request"; fi
+# Each call they name passes the registered gate first, with its identity, as
+# a provider runs a PreToolUse hook (spec 099 section 3.4).
+if [ -f "$here/write-request" ]; then
+  if [ -n "$gate_cmd" ] && [ "$mode" != ignores-hooks ]; then
+    for id in $(/usr/bin/grep -o '"id":"toolu_[A-Za-z0-9_]*"' "$here/write-request" | /usr/bin/sed 's/^"id":"//; s/"$//'); do
+      printf '{"tool_name":"Write","tool_use_id":"%s","tool_input":{}}' "$id" | /bin/sh -c "$gate_cmd" >> "$output/gate-stdout" 2>> "$output/gate-stderr"
+      log "gate $id exit=$?"
+    done
+  fi
+  /bin/cat "$here/write-request"
+fi
 if [ -n "${early:-}" ]; then wait "$early"; fi
 if [ "$mode" = tool-then-block ]; then
   tool sentinel-released
