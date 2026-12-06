@@ -1,6 +1,6 @@
 ---
 id: "130-ratify-verb"
-title: "spec ratify records the owner's ratification of a spec.md blob at a named head, and land ratify opens the one change that flips it to approved"
+title: "spec ratify records the owner's ratification of a spec.md digest at a named head, and land ratify opens the one change that flips it to approved"
 status: draft
 implementation: pending
 created: "2026-12-05"
@@ -11,13 +11,15 @@ summary: >
   `review-exception` Environment (spec 024 section 3.5). Nothing local
   records which text was ratified, and a phone has no verb to relay a
   ratification to (platform draft 010, missing surface M-7). This spec adds
-  `spec ratify`, which records a ratification bound to the spec file's Git
-  blob at a named head and refuses when the text moved, and `land ratify`,
+  `spec ratify`, which records a ratification bound to the SHA-256 of the
+  spec file's bytes at a named default-branch head and refuses when the text
+  moved, and `land ratify`,
   which delivers that record as one commit, one branch and one pull request
   that change only the status line, one fixed dated entry and the derived
   shards. A desk invocation names its operator as supplied; a relayed
-  invocation carries the owner's signed `spec.ratify` act (platform draft
-  009), which the verb verifies. The review-exception stays the ratification
+  invocation carries the owner's `spec.ratify` act with its issuer-signed
+  record (platform draft 009), which the verb verifies against the issuer
+  root the host pins. The review-exception stays the ratification
   of record until the owner decides that a profile revision accepts the
   signed act. Opening the pull request is publication, so `land ratify`
   needs its own narrowing of founding deferral F-02.
@@ -35,19 +37,19 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "spec ratify binds the ratification to the Git blob of specs/<spec-id>/spec.md at the commit --head names, refuses text-moved when --blob is given and differs from it, refuses not-draft when the file's front matter status at that head is not draft, refuses head-not-on-default-branch when the head is not an ancestor of the remote default branch, and on success appends exactly one ratification record and nothing else."
+    text: "spec ratify binds the ratification to the SHA-256 of the bytes of specs/<spec-id>/spec.md at the commit --head names (construction file-bytes-sha256), refuses with error kind stale and reason stale-draft when --expect-digest is given and differs from it, refuses not-draft when the file's front matter status at that head is not draft, refuses head-not-on-default-branch when the head is not an ancestor of the remote default branch, and on success appends exactly one ratification record and nothing else."
     anchor: "3-2-spec-ratify"
   - id: "R-2"
     kind: requirement
-    text: "The ratification record holds the spec id, the head, the blob identifier, the sha256 of the file's bytes, the operator as supplied, the reason, the time and the act (a verified act's identity and credential, or not-recorded); it is its own record kind in the repository's run record, which the run fold skips."
+    text: "The ratification record holds the spec id, the head, the sha256 of the file's bytes, the file's blob identifier, the operator as supplied, the reason, the time and the act (a verified act's id, its assurance idp or passkey, for passkey the credential id, and the digest of its record, or not-recorded); it is its own record kind in the repository's run record, which the run fold skips."
     anchor: "3-3-the-ratification-record"
   - id: "R-3"
     kind: requirement
-    text: "With --act, spec ratify verifies the human-act signature over the act's bytes against the host's pinned key set, and refuses signature-invalid, signature-unavailable, act-mismatch or act-expired when the signature does not verify, no key set is pinned, the act's kind, decision, repository, spec, blob or head differ from the operands and the repository the remote named origin identifies, or the time of the append is after the act's not_after; a signature that does not verify is never recorded as an unsigned act."
+    text: "With --act, spec ratify verifies the act's issuer-signed statecraft/human-act/v1 record by platform draft 009 section 3.10 against the platform issuer root the host pins, and never against its own clock, and refuses signature-invalid when the record does not verify, signature-unavailable when no record is carried or no issuer root is pinned, and act-mismatch when the act's kind is not spec.ratify, its decision is not approved, its subject.repository is not the RepositoryId the project maps to under cli draft 121 section 3.6 rule 7, or its subject.spec, subject.head or subject.digest (construction file-bytes-sha256) differ from the operands and the computed digest; a record that does not verify is never recorded as an unsigned act."
     anchor: "3-4-a-desk-act-and-a-relayed-act"
   - id: "R-4"
     kind: requirement
-    text: "land ratify delivers only the ratification record in force for the spec, and refuses text-moved when the spec file's blob at the remote default branch tip differs from the recorded blob, and not-draft when its status there is not draft; nothing is committed or pushed on any refusal."
+    text: "land ratify delivers only the ratification record in force for the spec, and refuses with error kind stale and reason stale-draft when the SHA-256 of the spec file's bytes at the remote default branch tip differs from the recorded sha256, and not-draft when its status there is not draft; nothing is committed or pushed on any refusal."
     anchor: "3-5-land-ratify"
   - id: "R-5"
     kind: requirement
@@ -67,7 +69,7 @@ obligations:
     anchor: "3-9-the-transition"
   - id: "V-1"
     kind: verification
-    text: "Against a fixture repository with a draft spec: spec ratify records a binding whose blob and sha256 match the file at the named head; a wrong --blob, an approved spec, a head off the default branch, an act for another blob, an act for another repository and an expired act each refuse and append nothing; land ratify on an unchanged tip produces a commit whose diff against its parent is exactly the status line, the fixed entry and the derived shards, whose body carries no operator name or reason, and which spec-spine reports approved and fresh; after the tip changes the spec's bytes land ratify refuses text-moved and pushes nothing."
+    text: "Against a fixture repository with a draft spec: spec ratify records a binding whose sha256 and blob match the file at the named head; a wrong --expect-digest, an approved spec, a head off the default branch, an act for another digest, an act for another RepositoryId, an act deciding superseded, and an act whose record does not verify under the pinned issuer root each refuse and append nothing; an act whose not_after has passed by the time of the append but whose record verifies is accepted; land ratify on an unchanged tip produces a commit whose diff against its parent is exactly the status line, the fixed entry and the derived shards, whose body carries no operator name or reason, and which spec-spine reports approved and fresh; after the tip changes the spec's bytes land ratify refuses stale-draft and pushes nothing."
     anchor: "3-6-the-ratification-change"
     inputs:
       - "crates/statecraft-land/src/deliver.rs"
@@ -88,12 +90,16 @@ obligations:
 ## 1. Purpose
 
 Platform draft 010 (phone surface) section 3.2 relays each phone act to one
-statecraft-cli verb. Its Ratify row has none, and its section 3.7 names the
-gap as M-7: "a verb that records the owner's ratification of a `spec.md`
+statecraft-cli verb, and its Ratify row relays `spec.ratify` to `spec ratify`
+of this spec. Its section 3.7 names the gap this spec fills as M-7: "a verb that records the owner's ratification of a `spec.md`
 digest and opens the change that flips `status`, and a governance profile
 that accepts the signed act where cli 024 section 3.5 now requires the
 GitHub review-exception". Platform draft 009 defines the signed act,
-`spec.ratify`, whose subject is `{ repository, spec, blob, head }`, and its
+`spec.ratify`, whose subject is `{ repository: RepositoryId, spec, head,
+digest: { construction: "file-bytes-sha256", value } }`, `head` being a
+commit on the repository's default branch and `value` the SHA-256 of the
+`spec.md` bytes there, with the decision `approved`, `superseded` or
+`retired` (draft 012 B-6 `to`); its
 missing surface M-6 asks the CLI to accept a recorded act for the
 ratification exception. Platform draft 012 defines the
 `statecraft/ratification/v1` predicate, and platform draft 013 gives
@@ -133,7 +139,7 @@ declares them for:
 ### 3.1 The verbs
 
 ```
-spec ratify <path> <spec-id> --head <commit> [--blob <oid>] [--act <file>] <operator> <reason...>
+spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>] [--act <file>] <operator> <reason...>
 land ratify <path> <spec-id>
 ```
 
@@ -157,14 +163,20 @@ the first that fails, exit 2, appending nothing:
 | That commit is the remote default branch tip or an ancestor of it. | `head-not-on-default-branch` |
 | `specs/<spec-id>/spec.md` exists at that commit and its front matter `id` is `<spec-id>`. | `unknown-spec` |
 | Its front matter `status` is `draft`. | `not-draft`, naming the status |
-| When `--blob` is given, the file's blob identifier at the head equals it. | `text-moved`, naming both |
+| When `--expect-digest` is given, the SHA-256 of the file's bytes at the head equals it. | error kind `stale`, reason `stale-draft`, naming both |
 | When `--act` is given, the act verifies and matches (section 3.4). | that section's word |
 
-The blob identifier is Git's, in the repository's object format. The file is
-read from the object database, never from a working tree, so an uncommitted
-edit cannot be ratified. `--blob` is optional at the desk, where the verb
-prints the identifier it bound; a relayed invocation always passes it,
-because the act names it.
+The binding is the SHA-256 of the file's bytes, platform draft 012's
+`file-bytes-sha256`, the digest platform draft 009's `spec.ratify` subject
+carries. The file is read from the object database, never from a working
+tree, so an uncommitted edit cannot be ratified. `--expect-digest` follows
+the expected-state operands of cli draft 126 (`--expect-*`, error kind
+`stale`, a `stale-*` reason), as cli draft 131's `spec return` does. It is
+optional at the desk, where the verb prints the digest it bound. A relayed
+invocation (platform draft 010 section 3.2, cli draft 121 section 3.6)
+passes `--head` and `--act` and need not pass it, because the act's
+`subject.digest` is compared with the computed digest (section 3.4); when
+both are given, both must match.
 
 ### 3.3 The ratification record
 
@@ -177,11 +189,11 @@ ratification fold reads it. Members:
 |---|---|
 | `spec` | the spec id |
 | `head` | the commit `--head` resolved to |
-| `blob` | the file's blob identifier at that head |
-| `sha256` | the sha256 of the file's bytes, the `specDigest` construction `file-bytes-sha256` of platform draft 012 |
+| `sha256` | the sha256 of the file's bytes, the `specDigest` construction `file-bytes-sha256` of platform draft 012; the binding |
+| `blob` | the file's Git blob identifier at that head, in the repository's object format, recorded for Git readers and not compared |
 | `operator` | as supplied, and not authenticated (spec 002 section 3.35) |
 | `reason` | as supplied |
-| `act` | `not-recorded`, or the verified act's identity, credential id and the act bytes' digest |
+| `act` | `not-recorded`, or the verified act's id, its assurance (`idp` or `passkey`, platform draft 009 B-7), for `passkey` the credential id, and the digest of the human-act record it verified |
 | `at` | the time of the append |
 
 The record in force for a spec is its latest `ratification` record. A later
@@ -198,28 +210,45 @@ they are.
 
 **From the phone** the path is: the owner confirms a `spec.ratify` act in the
 cell (platform draft 009 sections 3.1 to 3.7, platform draft 010 section
-3.2); the hub relays it to the host (platform draft 008); the host worker of
-cli draft 121 section 3.6 invokes `spec ratify` with `--head` and `--blob`
-from the act's subject, `--act` naming a file in the worker's exchange area
-that holds the act bytes and the assertion, the deciding person as
-`<operator>`, and the reason followed by `relayed <act id> from <origin>`.
-Ratify is a granting act under that section's rule 3. With `--act` the verb:
+3.2); the hub relays it to the host as a `statecraft/relayed-act/v1`
+delivery (platform drafts 008 and 010); the host worker of cli draft 121
+section 3.6 invokes `spec ratify` with `--head` from the act's subject,
+`--act` naming a file in the worker's exchange area that holds the act bytes
+and its issuer-signed `statecraft/human-act/v1` record (entry, signature and
+claim, platform draft 009 B-7), the act's `actor.operator` as `<operator>`,
+and the reason followed by `relayed <act id> from <origin> assurance
+<idp|passkey>`. Ratify is a granting act under that section's rule 4. With
+`--act` the verb:
 
-1. verifies the assertion over the act's challenge against the host's
-   pinned key set for the named person, the check cli draft 121 section 3.6
-   rule 3 defines, and refuses `signature-invalid` when it fails and
-   `signature-unavailable` when no key set is pinned;
+1. verifies the record by platform draft 009 section 3.10, against the
+   platform issuer root the host pins and nothing else (that section's "What
+   a host pins"; the host pins no per-person key): the issuer signature
+   under the root (step 1), `Hash::of(act)` equal to the act id (step 2),
+   and the issuer's `verified_at` within `[issued_at, not_after]` (step 4),
+   and, when the record's assurance is `passkey`, the assertion under the
+   credential key the record carries (step 3), requiring `assertion: pass`.
+   A record at assurance `idp` (attested by the identity provider, as every
+   granting act is until platform draft 009 M-1) has no assertion and is
+   accepted with `assertion: idp`. It refuses `signature-invalid` when the
+   record does not verify, and `signature-unavailable` when the file
+   carries no record or no issuer root is pinned (cli draft 121 section 6
+   item 9);
 2. refuses `act-mismatch` unless the act's `kind` is `spec.ratify`, its
-   `decision` is `ratify`, its `subject.repository` names the repository
-   the remote named `origin` identifies (its `<owner>/<name>` on the host
-   that remote's URL names), and its `subject.spec`, `subject.blob` and
-   `subject.head` equal the operands, so an act signed for one repository
-   cannot be replayed against another that shares the spec id, blob and
-   head;
-3. refuses `act-expired` when the time of the append is after the act's
-   `not_after`.
+   `decision` is `approved` (the one `to` these verbs flip to), its
+   `subject.repository` is the cell `RepositoryId` the project at `<path>`
+   maps to (cli draft 121 section 3.5 `repositoryId`, read from the
+   project's committed `.statecraft/hosted.json` at its base, and section
+   3.6 rule 7; a project with none is a mismatch), its `subject.spec` and
+   `subject.head` equal the operands, and its `subject.digest.construction`
+   is `file-bytes-sha256` with `subject.digest.value` equal to the digest
+   the verb computed, so an act confirmed for one repository or one text
+   cannot be replayed against another.
 
-A signature that is present and fails is never recorded as `not-recorded`.
+The verb never compares the act's window with its own clock (cli draft 121
+section 3.6 rule 4): step 4 judges the issuer's `verified_at`, so an act
+delivered after a slow heartbeat is not refused for its age.
+
+A record that is present and fails is never recorded as `not-recorded`.
 The verb verifies itself rather than trusting the worker, so a record that
 names an act is one this host checked (platform draft 010 open item 4).
 
@@ -233,12 +262,13 @@ nothing committed or pushed:
 | It is not inside a run attempt. | `inside-run-attempt` |
 | `landing.default_branch` is supplied. | naming the key |
 | A `ratification` record is in force for the spec. | `not-ratified` |
-| After a fetch, the spec file's blob at the remote default branch tip equals the recorded `blob`. | `text-moved`, naming both |
+| After a fetch, the SHA-256 of the spec file's bytes at the remote default branch tip equals the recorded `sha256`. | error kind `stale`, reason `stale-draft`, naming both |
 | Its status there is `draft`. | `not-draft` |
 | The base's `.statecraft/` producer configuration and pinned producer resolve, as spec 085 section 3.4 step 3 resolves them. | `producer-unresolved` |
 
-A tip that advanced without touching the spec file is not a refusal: the
-bytes the owner bound are the bytes being flipped.
+A tip that advanced without changing the spec file's bytes is not a
+refusal: the bytes the owner bound are the bytes being flipped. This is
+platform draft 009's staleness rule for `spec.ratify`, judged at the host.
 
 ### 3.6 The ratification change
 
@@ -258,10 +288,10 @@ in the target's Git directory and in no workspace:
    paragraph of the one level-two section whose heading ends `Resolved
    decisions` or `Decisions`; none or more than one is `no-decisions-section`.
    The entry is fixed text, with only the date (the record's `at`, UTC), the
-   blob, the head and the record's digest substituted:
+   sha256, the head and the record's digest substituted:
 
    > **<date>: ratification.** This change flips the spec from `draft` to
-   > `approved` for the text with blob `<blob>` at `<head>` (ratification
+   > `approved` for the text with sha256 `<sha256>` at `<head>` (ratification
    > record `<digest>`). The flip takes effect only through the owner's
    > approval of the `review-exception` Environment on this pull request's
    > run, which the gate enforces and which is the ratification of record.
@@ -278,7 +308,7 @@ in the target's Git directory and in no workspace:
    refuses it as `producer-unresolved`, exit 2.
 4. **The bound.** The scratch tree is read as data and compared with the
    tip's. Only the spec file, whose bytes must be exactly step 2's edit of
-   the recorded blob, and paths under the declared derived directory may
+   the bytes whose SHA-256 is the recorded `sha256`, and paths under the declared derived directory may
    differ; any other path is `out-of-bounds`, exit 2, naming the first.
 
 The commit's parent is the tip. Its author and committer are the operator's
@@ -298,9 +328,9 @@ message, with a body of fixed lines only (spec 082 section 3.10's rule:
 every value an identifier, a digest or a closed word):
 
 ```
-Statecraft-Ratification: <spec-id> blob <blob> sha256 <sha256> head <head>
+Statecraft-Ratification: <spec-id> sha256 <sha256> blob <blob> head <head>
 Statecraft-Ratification-Record: <record digest>
-Statecraft-Ratification-Act: <act id> | not-recorded
+Statecraft-Ratification-Act: <act id> assurance <idp|passkey> | not-recorded
 ```
 
 The operator's name and reason are not in the body: the body is read by
@@ -332,9 +362,11 @@ Spec 024 section 3.5 is unchanged. A pull request that moves a spec to
 `approved` needs the owner exception, and the `review-exception` approval on
 that run is the ratification of record, as the owner endorsed on 2026-10-20
 while calling the GitHub levers transitional. The local record, and for a
-relayed act the signed `spec.ratify` act in the cell, are evidence beside
-it: they say which bytes were ratified and, for a signed act, that the
-owner's passkey consented to exactly those bytes.
+relayed act the `spec.ratify` act and its issuer-signed record in the
+cell, are evidence beside it: they say which bytes were ratified and, for a
+relayed act, that the owner confirmed exactly those bytes at the recorded
+assurance: attested by the identity provider (`idp`) until platform draft
+009 M-1, by the owner's passkey (`passkey`) after it.
 
 A later setup profile revision may accept the signed act in place of the
 Environment approval. That is a change to the gate, reserved to the owner,
@@ -359,9 +391,9 @@ same phone.
 | # | Missing surface | Owner |
 |---|---|---|
 | G-1 | The `spec.ratify` act, its confirmation and its record in the cell | platform draft 009; the `owner` role, platform draft 013 |
-| G-2 | `ratify` in the host worker's closed set of relayed acts, as a granting act, with the pinned key set it verifies against | cli draft 121 section 3.6 (a row its next revision adds; it is a draft and not amended from here) |
-| G-3 | A profile revision whose `ci-gate.sh` accepts, for a ratification, a verified `statecraft/ratification/v1` attestation naming a human act over exactly the pre-flip blob, in place of the Environment approval; it needs a way for CI to verify the act offline (a committed decision bundle under platform 009 section 3.10, or a read from the cell) | a later statecraft-cli spec amending 024 and 002's setup profile, after the owner decides |
-| G-4 | Submitting a desk ratification to the cell as `statecraft/ratification/v1` with `act: not-recorded` | platform draft 012 B-6 for the predicate; cli draft 123 for the submission path |
+| G-2 | `ratify` in the host worker's closed set of relayed acts, as a granting act, with the issuer root it verifies against | cli draft 121 section 3.6, which carries the row (`spec.ratify` to `spec ratify`) and rule 4; the pinned root's source is its section 6 item 9 |
+| G-3 | A profile revision whose `ci-gate.sh` accepts, for a ratification, a verified `statecraft/ratification/v1` attestation naming a human act over exactly the pre-flip digest, in place of the Environment approval; it needs a way for CI to verify the act offline (a committed decision bundle under platform 009 section 3.10, or a read from the cell) | a later statecraft-cli spec amending 024 and 002's setup profile, after the owner decides |
+| G-4 | Submitting a desk ratification to the cell as `statecraft/ratification/v1` with `act: not-recorded`; platform draft 012 B-6 requires `actor: PrincipalRef`, which a desk operator who is not authenticated lacks | open for the owner (section 6 item 5); platform draft 012 B-6 for the predicate, cli draft 123 for any submission path |
 | G-5 | A register line for a repository whose practice records ratification outside the spec (the platform's adoption register) | a later revision of this spec, see section 5 |
 
 ## 4. Out of scope
@@ -388,6 +420,7 @@ can still record a relayed ratification.
 **2026-12-05: bind the Git blob and the file's sha256.** Platform draft 009's
 subject names the blob at a head; platform draft 012's claim names
 `file-bytes-sha256`. The record carries both, so either reader can check it.
+(Superseded in part by the 2026-12-06 entry on the digest binding.)
 
 **2026-12-05: the head must be on the default branch.** Ratification is of
 text the corpus holds, not of a branch's proposal; a draft still in review
@@ -408,6 +441,45 @@ would make the record's `act` member a claim of another process; platform
 draft 010 open item 4 recommends host-side verification from the first
 slice.
 
+**2026-12-06: the binding is the file-bytes digest, guarded by
+`--expect-digest`.** Platform draft 009 now binds `spec.ratify` to `{
+repository: RepositoryId, spec, head, digest: { construction:
+"file-bytes-sha256", value } }` with no blob and no pull request, and judges
+it stale when the bytes at the default branch's current head no longer have
+that digest. The verb, the record and `land ratify` bind the same digest,
+the act's decision is compared as `approved` (draft 012's `to`), and the
+blob stays in the record for Git readers only. The guard follows cli draft
+126's convention, `--expect-digest` refused as error kind `stale` with
+reason `stale-draft`, the same words cli draft 131's `spec return` uses;
+`--blob` and `text-moved` are gone. A relayed call passes `--head` and
+`--act` (platform draft 010 section 3.2, cli draft 121 section 3.6), and
+the act's digest is the guard.
+
+**2026-12-06: a relayed act is verified under the pinned issuer root, not a
+per-person key, and not against the host's clock.** Platform draft 009
+section 3.10 ("What a host pins") and cli draft 121 section 3.6 rule 4 have
+the host pin only the platform issuer root and verify the issuer-signed
+human-act record, with the issuer's `verified_at` inside the act's window.
+The verb applies that procedure, so `act-expired` and the pinned key set are
+removed. Granting acts are `assurance: idp` until platform draft 009 M-1
+(deferred by the owner on 2026-12-05) and `passkey` after; the record keeps
+which, and a credential id only for `passkey`, so nothing here claims a
+passkey consent the record does not carry. Cites of cli draft 121's rule 3
+for granting acts now name rule 4, which is the granting rule there.
+
+**2026-12-06: the repository is the cell `RepositoryId`.** An act names its
+repository by `RepositoryId` (platform draft 009); cli draft 121 section
+3.6 rule 7 maps it to a project through the `repositoryId` its section 3.5
+reads from the project's committed `.statecraft/hosted.json`. The verb
+compares the act's `subject.repository` with that id instead of the
+`origin` remote's `<owner>/<name>`.
+
+**2026-12-06: submitting a desk ratification to the cell is open.**
+Platform draft 012 B-6's `statecraft/ratification/v1` requires `actor:
+PrincipalRef`, which a desk operator who is not authenticated does not
+have, so G-4 is not an assignment but section 6 item 5. Nothing in sections
+3.1 to 3.10 depends on the answer.
+
 ## 6. Open for the owner
 
 1. **F-02 for `land ratify`.** Opening a pull request is publication, and no
@@ -421,7 +493,7 @@ slice.
    verb cannot make a spec approved; the exception still can.
 2. **May a relayed act invoke `land ratify`?** **Recommended: yes, only for a
    record whose act verified**, as a granting act under cli draft 121
-   section 3.6 rule 3; a desk-only `land ratify` would leave every phone
+   section 3.6 rule 4; a desk-only `land ratify` would leave every phone
    ratification waiting for a person at the desk before the exception can
    even be asked for.
 3. **Does a signed act replace the review-exception (G-3)?** **Recommended:
@@ -434,6 +506,16 @@ slice.
    so any name is accepted. **Recommended: accept that for now**, because
    section 3.9 keeps the exception as the authority, and revisit when cli
    draft 121's hub login gives the host an authenticated person.
+5. **How a desk ratification reaches the cell (G-4).** Platform draft 012
+   B-6's `statecraft/ratification/v1` needs `actor: PrincipalRef`; a desk
+   operator is a typed name. Options: (a) a desk ratification stays local,
+   recorded on the host only, and a cell `statecraft/ratification/v1`
+   record requires a relayed act, whose actor the cell already knows;
+   (b) the host submits the desk ratification with an actor taken from its
+   hub login (cli draft 121 section 3.2). **Recommended: (a)**, because (b)
+   would attribute a typed name's claim to whichever person enrolled the
+   host. Neither verb here submits anything to the cell, so this spec's
+   behaviour does not depend on the answer.
 
 ## Verification
 
