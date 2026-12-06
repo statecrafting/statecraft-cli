@@ -256,9 +256,17 @@ statecraft-cli host run [--json]
    capped backoff; nothing is executed from a queue the worker held while
    offline.
 7. **Directives.** Each heartbeat acknowledgement carries platform draft
-   008's directives and their generation (B-10). The worker keeps the
-   directives of the generation it applies in the host directory as
-   `directives.json`, which cli draft 120's admission reads beside its own
+   008's directives and their generation (B-10), and the hub's
+   `storeEpoch` (B-7). The worker keeps the directives of the generation it
+   applies, with the `storeEpoch` they came under, in the host directory as
+   `directives.json`. With no `directives.json` yet (the first heartbeat,
+   or after it was lost), there is no earlier generation to compare, so the
+   worker applies the directives as served and keeps their `storeEpoch`.
+   When an acknowledgement's `storeEpoch` differs from the one kept, the
+   hub restarted or was restored: the worker applies the
+   directives as served and does not compare their `generation` with the
+   previous epoch's, and cli draft 129's publisher replays (its R-5).
+   Cli draft 120's admission reads `directives.json` beside its own
    host record and host limits. `paused` true is a hub pause: while it
    holds, cli draft 120's admission condition 1 refuses `host-paused` as it
    does for a local host pause. The two combine strictest-wins: the host is
@@ -676,6 +684,12 @@ act.
 **2026-12-06: ratify joins the closed set.** Platform draft 010 relays
 Ratify to cli draft 130's `spec ratify`; without a row here it would be
 answered `refused unknown-act`. It is a granting act verified as R-5 says.
+
+**2026-12-06: a new store epoch resets the generation comparison.**
+Platform draft 008 B-7 adds `storeEpoch` to the acknowledgement, minted at
+hub start and never stored, because a restored hub can serve a generation
+lower than one this host applied. Section 3.4 rule 7 applies the directives
+served under a new epoch as they are; within one epoch nothing changes.
 
 **2026-12-05: `F-03` is not touched.** The host verifies signatures made by
 the release workflow and by the person; this product signs nothing.
