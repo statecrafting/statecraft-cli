@@ -12,7 +12,7 @@ summary: >
   need the operator, and the local half of what moved without them. Every
   value is a pure fold over answers the CLI's typed operations already give,
   with its source shown. Nothing here writes. Five reads no verb answers yet
-  are named with the spec that should own each. Team and cross-repository
+  are named and pointed at draft 125, which drops the first. Team and cross-repository
   views belong to the hub in the platform cell and are outside 039's
   exception; whether the cockpit may read the hub, and where the cockpit is
   built, are put to the owner.
@@ -34,7 +34,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "The shell and the Desk read only through the typed operations of spec 040 and their 007 envelopes, for the one repository the cockpit serves; no screen reads a record, a derived shard, spec-spine, GitHub or the hub directly, and no screen writes."
+    text: "The shell and the Desk read only through the typed operations of spec 040 and their 007 envelopes, for the one repository the cockpit serves; no screen reads a record, a derived shard, spec-spine, GitHub or the hub directly, and no screen writes. A spec-spine report reaches a screen only through the cockpit server's typed operation (draft 124), and only if the owner admits that read (draft 125 open item 1)."
     anchor: "3-1-what-the-cockpit-reads-and-never-does"
   - id: "R-2"
     kind: requirement
@@ -91,9 +91,11 @@ screen needs, the gap is named in section 3.11 with the spec that should own
 it, instead of the cockpit computing it from files.
 
 The phone is not served by this cockpit. Its surface is the platform's
-(platform draft 010, served by the hub; where, as the canvas has it and the
-owner has yet to rule, the phone decides, does not author, and dispatch is
-desk-only). The shell here
+(platform draft 010, served by the hub). What the phone may do (whether it
+only decides or may also author, and whether dispatch is desk-only) is the
+owner's deferred canvas-versus-seat question (section 5, open item 4);
+nothing here depends on its answer, because the cockpit writes nothing and
+dispatches nothing. The shell here
 shares with it only vocabulary: the state words of section 3.7 and the
 needs-you sources of section 3.8.
 
@@ -118,7 +120,11 @@ in the crate that spec establishes and declares its `extends` edges then.
    operations (spec 040 `statecraft_cli::application` and the verbs bound in
    `crates/statecraft-cli/src/commands.rs`), answered in the spec 007
    envelope. The cockpit never opens the run record, `.statecraft/derived/`,
-   a spec file, the spec-spine binary, `gh` or the network itself. Spec 003
+   a spec file, the spec-spine binary, `gh` or the network itself. A
+   spec-spine report (M-1's lifecycle census, section 3.11) reaches a screen
+   only through a typed operation of the cockpit server (draft 124), and
+   only once the owner answers draft 125's open item 1 for it; until then
+   the screen shows it `not available`. Spec 003
    section 3.1's rule holds unchanged: a fact a report does not carry is a
    named missing field, never a local reconstruction.
 3. **Nothing writes.** Every screen of this spec is a query (spec 039
@@ -154,7 +160,7 @@ Left to right, each from the read named:
 | Loop | `loop show: invocations`, `openSteps` (spec 083) | `loop running` with the operator while a step is open, else the last invocation's stop word and reason |
 | Engine | `work list: specSpineVersion` | the spec-spine version that answered |
 | Session | the server spec's session | `view only`, always, in this spec |
-| Freshness | the server spec's change notice | `live`, `polling` or `offline`, and the age of the oldest answer on screen |
+| Freshness | the server spec's change notice | `live`, `manual` or `offline`, and the age of the oldest answer on screen |
 
 The repository and session elements are always present; any other element
 whose read refused shows the refusal word in its place.
@@ -209,8 +215,9 @@ Three numbers, for the repository's corpus:
 Beside `ready`, `work list: excluded` is shown as its own number, `ready
 but excluded`, with each row's `reason`: a ready draft the lifecycle policy
 excludes (spec 003 section 3.1.1) is not ready to build and is never added
-to `ready`. Until M-1 exists, `draft` and `approved` show `not available`
-naming M-1; they are never derived from `work list`.
+to `ready`. Until M-1's read is admitted (section 3.11), `draft` and
+`approved` show `not available` naming M-1; the screen never derives them
+from `work list`'s ready rows.
 
 ### 3.7 The four counts
 
@@ -254,9 +261,11 @@ class 3). The sources, in display order:
    `attempt-not-completed` among them). Resolved by the verb the reason
    names.
 3. **Loop stop**: the latest invocation of `loop show`, when its stop is
+   one whose exit is not 0 in spec 083 section 3.8: `waiting`,
    `operator-required`, `delivery-failed`, `halted`, `not-armed`,
-   `not-configured`, `refused` or `failed` (spec 083 section 3.8), and no
-   item of source 2 already names the same run and reason.
+   `not-configured`, `refused` or `failed` (`idle` and `bound` are not
+   items), and no item of source 2 already names the same run and reason.
+   Platform draft 011's `loop-stopped` item uses the same list.
 4. **Owner approvals**: `land status` rows whose next action is `approve`
    (spec 063 section 3.6), with their reason.
 5. **Open proposals**: `proposal list` (spec 027), resolved by `proposal
@@ -325,15 +334,16 @@ supporting `--json`:
 | `project list` | 002 | the repository's registration |
 
 Not existing; each is a refusal-shaped `not available` on screen until its
-owner specifies it:
+owner specifies it. Draft 125 (desk aggregate reads) takes all five and the
+sixth below:
 
-| Id | Missing read | Should be owned by |
+| Id | Missing read | Owner and disposition |
 |---|---|---|
-| M-1 | A lifecycle census: every spec's `status` and `implementation` for the repository, through the one resolved judge of spec 029. `work list` reads spec-spine's registry but reports only the ready set. | an amendment to 003, bound under 006 |
-| M-2 | Every run's `review show` summary (`next`, `nextReason`, delivery) in one answer. Until it exists the Desk calls `review show` once per run whose latest attempt has an outcome; a pure read, so the fan-out is permitted. | an amendment to 082 |
-| M-3 | Record times on `run list` and `review show`: when an attempt began and ended, when a decision and a merge were recorded. The records are timestamped; no answer carries the times. | an amendment to 003, rendered under 006 |
-| M-4 | A repository-wide event cursor: records appended to the repository's chain after a cursor, across runs and loop records. `run events` is per run. | an amendment to 048 |
-| M-5 | Whether a live attempt's supervisor is still running, distinct from a null outcome. | an amendment to 003 section 3.6 |
+| M-1 | A lifecycle census: every spec's `status` and `implementation` for the repository, through the one resolved judge of spec 029. `work list` reads spec-spine's registry but reports only the ready set. | draft 125, which **drops** it: spec-spine's `registry list --json` already answers it (draft 125 section 3.1). How the cockpit reads that report is draft 125's open item 1; under section 3.1 rule 2 it is read only through the cockpit server's typed operation (draft 124), never by a screen, and stays `not available` until the owner answers. |
+| M-2 | Every run's `review show` summary (`next`, `nextReason`, delivery) in one answer. Until it exists the Desk calls `review show` once per run whose latest attempt has an outcome; a pure read, so the fan-out is permitted. | draft 125 |
+| M-3 | Record times on `run list` and `review show`: when an attempt began and ended, when a decision and a merge were recorded. The records are timestamped; no answer carries the times. | draft 125 (`review show` already carries record times; `run list` lacks them) |
+| M-4 | A repository-wide event cursor: records appended to the repository's chain after a cursor, across runs and loop records. `run events` is per run. | draft 125 |
+| M-5 | Whether a live attempt's supervisor is still running, distinct from a null outcome. | draft 125 |
 | (server) | The read-only server and protocol: loopback binding, session, change notice, and the query operations exposed over HTTP. | the server spec spec 039 section 3.3 requires, not yet drafted |
 
 `land status` takes no `<path>` and reads GitHub. Called through the typed
@@ -341,7 +351,8 @@ operation, it receives the cockpit's repository root as its context; when
 the network is unavailable its answer is shown as unavailable and every
 other element keeps working, because no ordinary read may depend on the
 network (spec 039 section 3.2). If the operation cannot take the root as
-context, that is a sixth missing read, owned by an amendment to 063.
+context, that is a sixth missing read, which draft 125 also takes (its
+section 3.1: a repository operand on `land status`).
 
 ## 4. Out of scope
 
@@ -404,3 +415,4 @@ value.
 | 1. May the cockpit read the hub? This is a new `F-04` question: spec 039 forbids cross-origin operational calls and grants nothing hosted. | (a) never; (b) the cockpit links to the hub's own origin by top-level navigation, with no call and no token in the `dev` process; (c) the `dev` process reads the hub with the device login of spec 038 | (b), decided when the hub's spec is ratified and a person can sign in to the cell | The Desk stays local and offline-safe; Mine, Team and the inbox stay the hub's screens; no hub credential enters the cockpit. |
 | 2. Where is the cockpit built? `~/DevWork/statecraft-dashboard` (revision `d65b43c`, MIT, ungoverned) is a working read-only prototype, but it spans four repositories, shells out to `statecraft-cli`, spec-spine and `gh`, and keeps its own snapshot. | (a) in this workspace, behind `statecraft dev`, calling spec 040's operations in process; (b) adopt the dashboard repository as a governed implementation home; (c) both | (a), with the dashboard kept read-only as a donor of its UI contract (keyboard model, provenance hint, source health, fixtures) and of its proposals (`statecraft-cli-027-chain-cursor` informs M-4, `statecraft-cli-003-run-record-facts` M-3) | One caller of the typed operations, one repository, one gate; the dashboard's multi-repository view is not carried over, since 039 does not permit it. |
 | 3. What does `attested` mean on the Desk? | (a) locally merged and recorded with the receipt in force (`done`); (b) admitted as evidence by the platform (platform 003) | (a) now, labelled `attested locally`; (b) when the hub can supply it | The count is exact today and cannot claim a platform admission that did not happen. |
+| 4. Canvas or seat: which surface authors and dispatches? The canvas has the phone decide only and dispatch from the desk only; the seat direction may let a phone or host author or dispatch. The owner deferred this on 2026-12-05. | (a) the canvas: the phone decides and authors nothing, and dispatch is desk-only; (b) the seat: authoring and dispatch are not tied to a desk surface | none: this draft takes no position, and no behaviour here rests on either answer | The cockpit stays read-only either way; whichever surface may write is specified by the spec that grants the write. |
