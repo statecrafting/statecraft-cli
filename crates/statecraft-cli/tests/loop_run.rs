@@ -1026,18 +1026,32 @@ fn iteration_arms_the_delivered_head_and_records_the_merge() {
     assert_eq!(f.next(), "done");
 }
 
-/// Spec 097 sections 3.3, 3.6 and 3.7: `loop run` resolves one trace
-/// context and hands it to the run it starts, passes its session metadata
-/// to that run, and after its answer sends the loop, run, attempt, judge and
-/// land spans under one trace id, nested as section 3.3 says; each judge
-/// child observed its own span as its TRACEPARENT.
+/// Spec 097 V-1, and sections 3.3, 3.6 and 3.7: `loop run` resolves one
+/// trace context and hands it to the run it starts, passes its session
+/// metadata to that run, and after its answer sends the loop, run, attempt,
+/// judge and land spans under one trace id, nested as section 3.3 says, each
+/// carrying the record hash it was projected from; projecting the chain again
+/// yields the same span ids; the attempt child and each judge child observed
+/// TRACEPARENT naming its own span; no exported byte is the prompt or a
+/// token.
 #[test]
-fn loop_run_hands_its_trace_context_and_session_metadata_to_its_run() {
+fn v1_a_loop_iteration_exports_one_trace_the_children_observed() {
     let f = Fixture::landing();
     let bin = f.bin.path();
     delivery_gh::open(bin, false);
     delivery_gh::review(bin, "no-findings", json!([]));
     delivery_gh::after_arming(bin, &delivery_gh::merged());
+    // The attempt's own candidate carries the environment it received, so
+    // the delivered branch shows it.
+    statecraft_adapter::fixture::install_script(
+        &bin.join("claude"),
+        PROVIDER.replace(
+            "printf work > session-work.txt",
+            "printf work > session-work.txt\n/usr/bin/env > attempt-env",
+        ),
+        0o755,
+    )
+    .unwrap();
     // A judge's writes are confined to nothing this test reads, so the judge
     // reports the TRACEPARENT it received as its model, which its verdict
     // record keeps.
@@ -1103,6 +1117,101 @@ fn loop_run_hands_its_trace_context_and_session_metadata_to_its_run() {
         .expect("the run's first intent records the loop's context");
     assert_eq!(recorded["traceId"], trace);
     assert_eq!(recorded["source"], "loop");
+
+    // Each span names the records it was projected from, and projecting the
+    // same records again yields the same span ids.
+    let hashes: Vec<&str> = chain
+        .records()
+        .iter()
+        .map(|r| r.record_hash.as_str())
+        .collect();
+    for span in &spans {
+        for end in ["statecraft.record.open", "statecraft.record.close"] {
+            let hash = otlp::attribute(span, end).unwrap_or_default();
+            assert!(hashes.contains(&hash), "{end} of {span}");
+        }
+    }
+    let again = statecraft_trace::projection::project(
+        &chain
+            .records()
+            .iter()
+            .map(|r| statecraft_trace::projection::Record {
+                record_hash: &r.record_hash,
+                timestamp: &r.timestamp,
+                payload: &r.payload,
+            })
+            .collect::<Vec<_>>(),
+    );
+    for span in &spans {
+        assert!(
+            again.iter().any(|a| a.span_id == span["spanId"]
+                && a.name == span["name"]
+                && a.trace_id == span["traceId"]),
+            "{span} was not projected again"
+        );
+    }
+
+    // The attempt child observed the attempt span.
+    let env = git(
+        &bin.join("origin.git"),
+        &["show", "refs/heads/statecraft/107-x/1:attempt-env"],
+    );
+    let traceparent = format!(
+        "TRACEPARENT=00-{trace}-{}-01",
+        attempt["spanId"].as_str().unwrap()
+    );
+    assert!(env.lines().any(|l| l == traceparent), "{env}");
+
+    // No exported byte is the prompt, the operator's token or a per-attempt
+    // token or nonce the child received.
+    let sent = String::from_utf8_lossy(&body);
+    let prompt = statecraft_cli::attempt::run_prompt(RUN);
+    assert!(!sent.contains(prompt.trim()), "the prompt was exported");
+    assert!(!sent.contains(provider_token::FIXTURE_TOKEN));
+    let mut tokens = 0;
+    for line in env.lines() {
+        let (name, value) = line.split_once('=').unwrap_or((line, ""));
+        if (name.contains("TOKEN") || name.contains("NONCE")) && value.len() >= 8 {
+            tokens += 1;
+            assert!(!sent.contains(value), "{name} was exported");
+        }
+    }
+    assert!(tokens > 0, "the child received no token to look for: {env}");
+}
+
+/// Spec 097 V-1 and I-1: a receiver that refuses every request leaves the
+/// loop's exit code, stop word and records as they are, and the refusal is
+/// one line on standard error.
+#[test]
+fn v1_a_refusing_receiver_leaves_the_loop_unchanged() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    delivery_gh::after_arming(bin, &delivery_gh::merged());
+    let (url, _bodies) = otlp::receiver(503);
+    otlp::configure(f.home.path(), &url);
+    let root = f.root();
+    let out = f.cli(&["loop", "run", &root, "bart", "--json"]);
+    let answer = Fixture::json_of(&out);
+    assert_eq!(
+        (out.status.code(), stop(&answer)),
+        (Some(0), ("idle", None)),
+        "{answer}"
+    );
+    assert_eq!(answer["iterations"][0]["ended"]["word"], "done");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter(|l| l.contains("span export"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{stderr}");
+    assert!(lines[0].contains("refused (HTTP 503)"), "{stderr}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("span export"));
+    for record in f.chain().records() {
+        let text = record.payload.to_string();
+        assert!(!text.contains("span export") && !text.contains("HTTP 503"));
+    }
 }
 
 /// Spec 097 section 3.7: a malformed pair is usage, before admission, and
