@@ -435,10 +435,12 @@ is replaceable, and a retired seed left on disk only widens exposure.
 4. **Receipts.** Recommendation: sign `statecraft-cli/receipt` bytes under a
    third domain in a later amendment of spec 038, once this lands.
 5. **Back-dated signatures after a compromise.** A holder of a stolen key can
-   claim a time before `since`. Recommendation: platform draft 012 reports
-   `issuerTrust: unknown`, reason `received-after-revocation`, for a host
-   record the cell first received after the root-set version carrying the
-   revocation.
+   claim a time before `since`. Taken by platform draft 012 (decision of
+   2026-12-05): the cell reports `issuerTrust: fail`, reason
+   `received-after-revocation`, for a host record it first received after
+   the root-set version carrying the revocation, whatever the record's own
+   `timestamp` claims. The cell's receipt time is the one time the holder
+   does not write, so trust fails rather than reads `unknown`.
 
 ## 7. Surfaces
 
