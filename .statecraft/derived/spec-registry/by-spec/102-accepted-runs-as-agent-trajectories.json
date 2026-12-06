@@ -7,6 +7,7 @@
       "006-command-surface"
     ],
     "created": "2026-12-04",
+    "declaresAcceptance": true,
     "dependsOn": [
       "002-environment-lifecycle",
       "003-work-and-run-semantics",
@@ -77,7 +78,7 @@
       }
     ],
     "id": "102-accepted-runs-as-agent-trajectories",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-the-retained-stream",
@@ -122,7 +123,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6af0f351bf04e489c6145a8414278ef46659678886a880dce7e49a6461ee6345",
-      "102-accepted-runs-exported-as-standard-agent-trajectories": "d54a777ef314cb9dd84688e2c3a2971a0809eca23c1749916724d9a310a2fe5f",
+      "102-accepted-runs-exported-as-standard-agent-trajectories": "a993a7eccd30c61335bb616377ee511cd0f4db984a785feb4c566a1eee601393",
       "2-territory": "19fa91236eadb0877ef8daffc8f24501bf6ec2ac56d85eb26b1beadd19afc1f2",
       "3-1-the-target-format": "b975d22873cb17c69e0a9e367bea145602af57770f0b24c12f6f7195637ac641",
       "3-2-the-retained-stream": "9523c631e4d29648254bd9f29b8ba0da5f273c7278c67ab8f3a1460b8122e87c",
@@ -133,7 +134,8 @@
       "3-7-where-it-is-written": "83f8c2d319458f8807c1cdf1ebfd312f97a3c4ed62511b8b66f1351705eca2bc",
       "3-behavior": "91a8a76d102737d19da7fd49c24e90f7c06e47bfe1f0907f5bc220414fcc0519",
       "4-out-of-scope": "77381f972da2886bfa0d9c9c3217ffa6ae06d507ce4d2421a08d374be18ce11f",
-      "5-resolved-decisions": "cc0cd0b0d91b567a39e8baee397bce188f16c493c4adc179c8e7b68421f1bde3"
+      "5-resolved-decisions": "cc0cd0b0d91b567a39e8baee397bce188f16c493c4adc179c8e7b68421f1bde3",
+      "verification": "d17e2316e77c272bd2016b5c10901333c35731a2435395da2c2fef1dd8b5c07f"
     },
     "sectionHeadings": [
       "102: Accepted runs exported as standard agent trajectories",
@@ -148,6 +150,7 @@
       "3.6 Determinism",
       "3.7 Where it is written",
       "4. Out of scope",
+      "Verification",
       "5. Resolved decisions"
     ],
     "specPath": "specs/102-accepted-runs-as-agent-trajectories/spec.md",
@@ -155,6 +158,6 @@
     "summary": "Amends specs 002, 003, 004 and 006. An attempt's record says how it ended and what was accepted, but not what the agent did turn by turn, and the provider's event stream is read during supervision and not kept. This spec retains each attempt's stream as a write-once launch record, and adds `run export --trajectory`, which writes one attempt as an Agent Trajectory Interchange Format (ATIF) document, the format of Harbor's RFC 0001 that NeMo Relay also emits. Only an attempt whose acceptance passed is exported by default; others need a flag and are marked. Known secret values and paths outside the workspace are redacted, the same inputs give the same bytes, and the file is written only where the operator names.\n",
     "title": "An accepted attempt is exported as an ATIF agent trajectory, from its records and its retained provider stream, to a file the operator names"
   },
-  "shardHash": "aa0b6284c538abee7f8cf3f052c60be6065146d3bb75f0d35833bd236ada3f35",
+  "shardHash": "de5fd759de6d5f52ada570d4f326db211ed2828159e21511f114a06646a7ee0b",
   "specVersion": "1.11.0"
 }

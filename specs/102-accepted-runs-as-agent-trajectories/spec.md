@@ -2,7 +2,7 @@
 id: "102-accepted-runs-as-agent-trajectories"
 title: "An accepted attempt is exported as an ATIF agent trajectory, from its records and its retained provider stream, to a file the operator names"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003, 004 and 006. An attempt's record says how it ended
@@ -248,6 +248,29 @@ state: it is a read, and the file is the operator's.
 - Detecting secrets by pattern.
 - The Codex stream mapping (a later change under spec 055).
 - Deleting or expiring retained streams.
+
+## Verification
+
+V-1 runs through the built binary: an attempt whose fixture provider replays
+a recorded Claude Code stream is launched, retained, accepted by the product
+and exported. The reference validator is a Python package no check runner
+has, so each document is checked against its rules by
+`statecraft_adapter::trajectory::check`; with `STATECRAFT_ATIF_EVIDENCE` set
+to a directory the suite keeps every document it exported, for the reference
+validator to be run over the same bytes.
+
+```verify:cli
+cargo test -p statecraft-adapter --locked --lib trajectory::
+cargo test -p statecraft-adapter --locked --lib supervisor::tests::r1_
+cargo test -p statecraft-adapter-claude-code --locked --lib trajectory::
+cargo test -p statecraft-run --locked --lib stream::
+cargo test -p statecraft-home --locked --lib r1_
+cargo test -p statecraft-hosted --locked --test hosted held_
+cargo test -p statecraft-cli --locked --lib trajectory::
+cargo test -p statecraft-cli --locked --lib r1_
+cargo test -p statecraft-cli --locked --test run_startup r1_
+cargo test -p statecraft-cli --locked --test trajectory_export
+```
 
 ## 5. Resolved decisions
 
