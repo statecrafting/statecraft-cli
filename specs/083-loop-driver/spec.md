@@ -910,15 +910,12 @@ pull request, as section 3.8 has every stop carry its verb's; the driver
 had dropped it. `implementation` stays `pending`: the Verification section
 has the implementing change record a live run, and none is recorded yet.
 
-**2026-12-06: why `implementation` stays `pending`.** Verification names
-four things only a live run proves. The unattended runs so far have shown
-the first, that a real provider session yields a candidate the judges and
-the policy land, and part of the delivery stage; they have not shown a wait
-that runs its real duration, a `review-exception` read as `approve`, or a
-`land record` that reads `merged`. The move to `complete` therefore waits on
-a `loop run` that carries a pull request from `land open` through the hosted
-review, the required checks and the merge queue to `merged`, and on one that
-stops at `approve`.
+**2026-12-06: `implementation` stays `pending` until the live conditions
+are met.** Verification's four live-run conditions are the completion bar,
+and a partial live run does not lower it: the move to `complete` waits on a
+`loop run` that carries a pull request from `land open` through the hosted
+review, the required checks and the merge queue to a `land record` that
+reads `merged`, and on one that stops at `approve`.
 
 ## Verification
 
