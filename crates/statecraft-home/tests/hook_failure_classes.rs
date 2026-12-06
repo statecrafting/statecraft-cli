@@ -137,12 +137,14 @@ impl Exchange {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(payload.as_bytes())
-            .unwrap();
+        // A gate that cannot start, or ends before reading, closes its input
+        // early; the provider's write then fails with a broken pipe, which is
+        // not the test's failure. What the command answers is.
+        match child.stdin.take().unwrap().write_all(payload.as_bytes()) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => {}
+            Err(e) => panic!("writing the call to the gate: {e}"),
+        }
         child.wait_with_output().unwrap()
     }
 
