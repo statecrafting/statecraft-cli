@@ -110,7 +110,8 @@ fn answer(id: &str, decision: Decision) -> Answer {
         operator: "bart".to_string(),
         reason: "the dependency is wanted".to_string(),
         note: None,
-        origin: Origin::Cli,
+        origin: Some(Origin::Cli),
+        answerer: None,
         at: "t2".to_string(),
     }
 }
@@ -273,9 +274,9 @@ fn an_answer_is_refused_and_appends_nothing_when_it_may_not_be_given() {
     assert_eq!(refused(&unexplained), "invalid-answer");
     // A cockpit session with no live control grant (spec 053 section 3.4).
     let mut cockpit = answer(&id, Decision::Allow);
-    cockpit.origin = Origin::Cockpit {
+    cockpit.origin = Some(Origin::Cockpit {
         session: "cockpit-1".to_string(),
-    };
+    });
     assert_eq!(refused(&cockpit), "control-not-granted");
     // With a grant the same answer is recorded.
     input::grant(
@@ -425,4 +426,201 @@ fn the_budget_does_not_count_the_time_a_question_was_open() {
     clock.close(at(900));
     assert_eq!(clock.waiting(at(900)), Duration::from_secs(320));
     assert_eq!(clock.used(spawned, at(900)), Duration::from_secs(580));
+}
+
+// ---------------------------------------------------------------------------
+// Spec 100: an answer the question policy gives, and a judge's reading.
+// ---------------------------------------------------------------------------
+
+fn policy_answer(id: &str, decision: Decision) -> Answer {
+    Answer {
+        run_id: RUN.to_string(),
+        question_id: id.to_string(),
+        decision,
+        operator: String::new(),
+        reason: "rule 0 of the project's question policy answers allow".to_string(),
+        note: None,
+        origin: None,
+        answerer: Some(question::Answerer::Rule {
+            policy_digest: "p".repeat(64),
+            rule_index: 0,
+        }),
+        at: "t2".to_string(),
+    }
+}
+
+/// Spec 100 R-4: a rule's answer is recorded under `question-answer` naming
+/// its answerer, and an operator's answer is recorded exactly as spec 080
+/// records it, with no `answerer` member.
+#[test]
+fn policy_answer_is_recorded_naming_its_answerer_and_an_operators_is_unchanged() {
+    let f = Fixture::live();
+    let id = f.raise(&call("c1", "toolu_1"));
+    let given = policy_answer(&id, Decision::Allow);
+    question::record_policy_answer(&mut f.open(), &given, "t2").unwrap();
+    let folded = question::fold(&f.open());
+    let q = folded.get(&id).unwrap();
+    assert_eq!(q.state, State::Allowed);
+    assert_eq!(q.answer.as_ref(), Some(&given));
+    assert_eq!(q.answer.as_ref().unwrap().answerer_kind(), "rule");
+    let detail = f
+        .open()
+        .entries()
+        .into_iter()
+        .rfind(|e| e.subject == question::ANSWER_SUBJECT)
+        .unwrap()
+        .detail;
+    assert_eq!(detail["answerer"]["kind"], "rule");
+    assert_eq!(detail["answerer"]["ruleIndex"], 0);
+    assert!(detail.get("operator").is_none() && detail.get("origin").is_none());
+
+    let g = Fixture::live();
+    let id = g.raise(&call("c1", "toolu_1"));
+    question::record_answer(&mut g.open(), &answer(&id, Decision::Deny), NOW, "t2").unwrap();
+    let detail = g
+        .open()
+        .entries()
+        .into_iter()
+        .rfind(|e| e.subject == question::ANSWER_SUBJECT)
+        .unwrap()
+        .detail;
+    assert!(detail.get("answerer").is_none(), "{detail}");
+    assert_eq!(detail["operator"], "bart");
+    assert_eq!(detail["origin"], json!({ "kind": "cli" }));
+}
+
+/// An answer queued as an operator's cannot claim to be the policy's, and a
+/// policy's answer cannot be recorded without its answerer or for a
+/// question that is not open.
+#[test]
+fn policy_answer_cannot_be_forged_through_the_queue_or_given_twice() {
+    let f = Fixture::live();
+    let id = f.raise(&call("c1", "toolu_1"));
+    let mut forged = policy_answer(&id, Decision::Allow);
+    forged.operator = "bart".to_string();
+    forged.origin = Some(Origin::Cli);
+    let taken = question::take(&mut f.open(), &forged, NOW, "t2").unwrap();
+    assert!(!taken.recorded);
+    assert_eq!(taken.refused.unwrap()["reason"], "invalid-answer");
+    let mut bare = policy_answer(&id, Decision::Allow);
+    bare.answerer = None;
+    assert!(matches!(
+        question::record_policy_answer(&mut f.open(), &bare, "t2"),
+        Err(AnswerError::Invalid(_))
+    ));
+    assert_eq!(
+        question::fold(&f.open()).get(&id).unwrap().state,
+        State::Open
+    );
+    question::record_policy_answer(&mut f.open(), &policy_answer(&id, Decision::Deny), "t2")
+        .unwrap();
+    assert!(matches!(
+        question::record_policy_answer(&mut f.open(), &policy_answer(&id, Decision::Allow), "t3"),
+        Err(AnswerError::NotOpen { .. })
+    ));
+    // The count leaves a policy's deny out as it leaves out an operator's.
+    let denied = question::denied_calls(&f.open(), RUN, 1);
+    assert_eq!(denied.len(), 1);
+    assert_eq!(denied[0].tool_use_id, "toolu_1");
+}
+
+fn end(message: Option<&str>) -> question::JudgeEnd<'_> {
+    question::JudgeEnd {
+        refused: false,
+        timed_out: false,
+        completed: true,
+        final_message: message,
+    }
+}
+
+/// Spec 100 section 3.3: the last fenced JSON block of the final message is
+/// the answer; anything else is no answer, with spec 082's reason.
+#[test]
+fn judge_answer_is_the_last_block_and_anything_else_is_no_answer() {
+    use question::{JudgeWord, NoAnswer, read_judge};
+    let block = |body: &str| format!("Looked.\n\n```json\n{body}\n```\n");
+    let allow = block(r#"{ "answer": "allow", "reason": "the spec names it" }"#);
+    assert_eq!(
+        read_judge(&end(Some(&allow))),
+        (
+            JudgeWord::Allow,
+            None,
+            Some("the spec names it".to_string())
+        )
+    );
+    let deny = format!(
+        "{allow}\nOn reflection:\n{}",
+        block(r#"{"answer":"deny","reason":"no"}"#)
+    );
+    assert_eq!(read_judge(&end(Some(&deny))).0, JudgeWord::Deny);
+    let declined = block(r#"{ "answer": "no-answer", "reason": "cannot tell" }"#);
+    assert_eq!(
+        read_judge(&end(Some(&declined))),
+        (JudgeWord::NoAnswer, None, Some("cannot tell".to_string()))
+    );
+    let long = block(&format!(
+        r#"{{ "answer": "allow", "reason": "{}" }}"#,
+        "x".repeat(question::JUDGE_REASON_LIMIT + 1)
+    ));
+    for malformed in [
+        "allow".to_string(),
+        "I allow it: { \"answer\": \"allow\" }".to_string(),
+        block(r#"{ "answer": "yes", "reason": "r" }"#),
+        block(r#"{ "answer": "allow" }"#),
+        block(r#"{ "answer": "allow", "reason": "  " }"#),
+        block(r#"{ "answer": "allow", "reason": 3 }"#),
+        block("[\"allow\"]"),
+        "```json\n{ \"answer\": \"allow\", \"reason\": \"never closed\" }\n".to_string(),
+        long,
+    ] {
+        assert_eq!(
+            read_judge(&end(Some(&malformed))),
+            (JudgeWord::NoAnswer, Some(NoAnswer::Malformed), None),
+            "{malformed}"
+        );
+    }
+    assert_eq!(read_judge(&end(None)).1, Some(NoAnswer::Missing));
+    let mut refused = end(Some(&allow));
+    refused.refused = true;
+    assert_eq!(read_judge(&refused).1, Some(NoAnswer::JudgeRefused));
+    let mut late = end(Some(&allow));
+    late.timed_out = true;
+    assert_eq!(read_judge(&late).1, Some(NoAnswer::Deadline));
+    let mut failed = end(Some(&allow));
+    failed.completed = false;
+    assert_eq!(read_judge(&failed).1, Some(NoAnswer::SessionFailed));
+}
+
+/// Spec 100 section 3.5: what a judge came to is recorded, so the operator
+/// who answers sees it; it answers nothing by itself.
+#[test]
+fn judge_reading_is_recorded_once_and_answers_nothing() {
+    let f = Fixture::live();
+    let id = f.raise(&call("c1", "toolu_1"));
+    let reading = question::JudgeReading {
+        id: id.clone(),
+        answer: question::JudgeWord::NoAnswer,
+        why: Some(question::NoAnswer::Deadline),
+        said: None,
+        session: Some("s-1".to_string()),
+        adapter: "codex".to_string(),
+        model: Some("m".to_string()),
+        failure: None,
+    };
+    assert!(question::record_judge(&mut f.open(), &reading, "t2").unwrap());
+    assert!(!question::record_judge(&mut f.open(), &reading, "t3").unwrap());
+    let folded = question::fold(&f.open());
+    let q = folded.get(&id).unwrap();
+    assert_eq!(q.state, State::Open);
+    assert_eq!(q.judged.as_ref(), Some(&reading));
+    assert!(folded.defects.is_empty(), "{:?}", folded.defects);
+    let detail = f
+        .open()
+        .entries()
+        .into_iter()
+        .rfind(|e| e.subject == question::JUDGE_SUBJECT)
+        .unwrap()
+        .detail;
+    assert_eq!(detail["why"], "deadline");
+    assert_eq!(detail["answer"], "no-answer");
 }

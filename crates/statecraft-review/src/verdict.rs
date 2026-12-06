@@ -143,8 +143,10 @@ impl Verdict {
 }
 
 /// The last fenced JSON block of a message: `None` when there is no block, or
-/// when the last one opened is never closed.
-fn last_block(message: &str) -> Option<String> {
+/// when the last one opened is never closed. A question judge's answer is read
+/// by the same rule (spec 100 section 3.3).
+#[must_use]
+pub fn last_block(message: &str) -> Option<String> {
     let mut last = None;
     let mut lines = message.lines();
     while let Some(line) = lines.next() {

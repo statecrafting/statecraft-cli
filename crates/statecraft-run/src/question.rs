@@ -46,6 +46,17 @@ pub const ANSWER_SUBJECT: &str = "question-answer";
 pub const STATE_SUBJECT: &str = "question-state";
 /// The subject of a held call that could not become a question.
 pub const DEFECT_SUBJECT: &str = "question-defect";
+/// The subject of what a question judge's session came to (spec 100 section
+/// 3.5): recorded whether or not it answered, so an operator who answers
+/// sees what the judge said and why it did not count.
+pub const JUDGE_SUBJECT: &str = "question-judge";
+
+/// The most bytes a question judge's reason may hold; a longer one is no
+/// answer (spec 100 section 3.3).
+pub const JUDGE_REASON_LIMIT: usize = 500;
+
+/// Why a question judge gave no answer: spec 082 section 3.4's closed set.
+pub use statecraft_review::verdict::Reason as NoAnswer;
 
 /// The attestation a held call's content and an answer's delivery carry: both
 /// are the gate's testimony from inside the confinement (spec 004 section
@@ -148,8 +159,13 @@ impl Decision {
     }
 }
 
-/// An operator's answer, recorded whole (section 3.5). Also the request
-/// `run answer` queues: its identity is its whole content.
+/// An answer, recorded whole (section 3.5). Also the request `run answer`
+/// queues: its identity is its whole content.
+///
+/// An operator's answer names the operator and its origin and no
+/// `answerer`, exactly as spec 080 records it. An answer the supervisor gives
+/// under the project's question policy (spec 100 section 3.4) names no
+/// operator and no origin, and its `answerer` says what gave it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Answer {
@@ -159,17 +175,70 @@ pub struct Answer {
     pub question_id: String,
     /// Allow or deny.
     pub decision: Decision,
-    /// Who decided.
+    /// Who decided: an operator's name, and empty for a policy's answer.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub operator: String,
     /// Why.
     pub reason: String,
     /// What a denied session is shown, if anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// Where it was submitted from; spec 053 section 3.5 has no third.
-    pub origin: Origin,
+    /// Where an operator's answer was submitted from; spec 053 section 3.5
+    /// has no third. `None` for a policy's answer, which nobody submitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
     /// When it was asked to be recorded, RFC 3339 UTC.
     pub at: String,
+    /// What gave a policy's answer (spec 100 section 3.4); `None` for an
+    /// operator's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answerer: Option<Answerer>,
+}
+
+impl Answer {
+    /// The answerer's kind as spec 100 section 3.4's table names it:
+    /// `operator`, `rule` or `judge`.
+    #[must_use]
+    pub fn answerer_kind(&self) -> &'static str {
+        match &self.answerer {
+            None => "operator",
+            Some(Answerer::Rule { .. }) => "rule",
+            Some(Answerer::Judge { .. }) => "judge",
+        }
+    }
+}
+
+/// What gave an answer that is not an operator's (spec 100 section 3.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Answerer {
+    /// A rule of the committed question policy.
+    Rule {
+        /// The digest of the policy the run read at its base.
+        policy_digest: String,
+        /// The rule's position in `rules`, from 0.
+        rule_index: usize,
+    },
+    /// A judge session the policy named.
+    Judge {
+        /// The digest of the policy the run read at its base.
+        policy_digest: String,
+        /// The rule's position in `rules`, from 0.
+        rule_index: usize,
+        /// The session identity its init event reported.
+        session: Option<String>,
+        /// The adapter the policy named.
+        adapter: String,
+        /// The model its init event reported.
+        model: Option<String>,
+        /// The reason its answer gave.
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,6 +299,10 @@ pub struct Question {
     /// When and why it expired, where it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expired: Option<Expired>,
+    /// What a question judge's session came to, where one ran (spec 100
+    /// section 3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub judged: Option<JudgeReading>,
 }
 
 /// A question's expiry, as the record holds it.
@@ -315,6 +388,7 @@ pub fn fold(chain: &Chain) -> Fold {
                     answer: None,
                     answer_delivered_at: None,
                     expired: None,
+                    judged: None,
                 }),
                 Ok(r) => out
                     .defects
@@ -380,6 +454,22 @@ pub fn fold(chain: &Chain) -> Fold {
                     )),
                 }
             }
+            JUDGE_SUBJECT => match serde_json::from_value::<JudgeReading>(entry.detail.clone()) {
+                Ok(r) => match out.questions.iter_mut().find(|q| q.id == r.id) {
+                    Some(q) if q.judged.is_none() => q.judged = Some(r),
+                    Some(q) => out.defects.push(format!(
+                        "record {position} records a second judge for question {}",
+                        q.id
+                    )),
+                    None => out.defects.push(format!(
+                        "record {position} judges question {}, which is not recorded",
+                        r.id
+                    )),
+                },
+                Err(e) => out
+                    .defects
+                    .push(format!("record {position} is not a judge reading: {e}")),
+            },
             DEFECT_SUBJECT => out.defects.push(format!(
                 "record {position}: {}",
                 entry
@@ -560,18 +650,40 @@ pub fn check_answer(chain: &Chain, answer: &Answer, now: i64) -> Result<(), Answ
 /// The attempt of the open question `answer` may be recorded against, or the
 /// reason it may not be.
 fn answerable(chain: &Chain, answer: &Answer, now: i64) -> Result<u32, AnswerError> {
-    if let Origin::Cockpit { session } = &answer.origin
-        && crate::input::live_grant(chain, session, now).is_none()
-    {
-        return Err(AnswerError::ControlNotGranted {
-            session: session.clone(),
-        });
+    // Spec 100 section 3.4: only the supervisor records a policy's answer,
+    // through [`record_policy_answer`]; an answer submitted as an operator's
+    // that claims another answerer is refused, not recorded as that one.
+    if answer.answerer.is_some() {
+        return Err(AnswerError::Invalid(
+            "an operator's answer names no other answerer".to_string(),
+        ));
+    }
+    match &answer.origin {
+        None => {
+            return Err(AnswerError::Invalid(
+                "an answer needs an origin".to_string(),
+            ));
+        }
+        Some(Origin::Cockpit { session })
+            if crate::input::live_grant(chain, session, now).is_none() =>
+        {
+            return Err(AnswerError::ControlNotGranted {
+                session: session.clone(),
+            });
+        }
+        Some(_) => {}
     }
     for (field, value) in [("operator", &answer.operator), ("reason", &answer.reason)] {
         if value.trim().is_empty() {
             return Err(AnswerError::Invalid(format!("an answer needs a {field}")));
         }
     }
+    open_attempt(chain, answer)
+}
+
+/// The attempt of the open question `answer` names, while that attempt is
+/// live, or why it may not be answered.
+fn open_attempt(chain: &Chain, answer: &Answer) -> Result<u32, AnswerError> {
     let not_open = |why: String| AnswerError::NotOpen {
         id: answer.question_id.clone(),
         run_id: answer.run_id.clone(),
@@ -625,6 +737,177 @@ pub fn record_answer(
         timestamp,
     )?;
     Ok(())
+}
+
+/// Record an answer the question policy gave, by a rule or by a judge (spec
+/// 100 section 3.4), durable before this returns: only then may the caller
+/// write the file the gate waits for. The question must be open and its
+/// attempt live, as for an operator's answer; the answer names no operator
+/// and no origin, and its `answerer` must be present.
+///
+/// # Errors
+///
+/// [`AnswerError`]; nothing was appended.
+pub fn record_policy_answer(
+    chain: &mut Chain,
+    answer: &Answer,
+    timestamp: &str,
+) -> Result<(), AnswerError> {
+    if answer.answerer.is_none() || !answer.operator.is_empty() || answer.origin.is_some() {
+        return Err(AnswerError::Invalid(
+            "a policy's answer names its answerer and no operator".to_string(),
+        ));
+    }
+    if answer.reason.trim().is_empty() {
+        return Err(AnswerError::Invalid("an answer needs a reason".to_string()));
+    }
+    let attempt = open_attempt(chain, answer)?;
+    let detail = serde_json::to_value(answer).map_err(|e| AnswerError::Invalid(e.to_string()))?;
+    append(
+        chain,
+        &answer.run_id,
+        attempt,
+        ANSWER_SUBJECT,
+        detail,
+        timestamp,
+    )?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// A question judge's reading (spec 100 sections 3.3 and 3.5).
+// ---------------------------------------------------------------------------
+
+/// What a question judge's answer reads as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum JudgeWord {
+    /// Admit the held call, and no other.
+    Allow,
+    /// Refuse the held call.
+    Deny,
+    /// Not an answer: the question stays an operator's.
+    NoAnswer,
+}
+
+impl JudgeWord {
+    /// The decision it is, where it is one.
+    #[must_use]
+    pub fn decision(self) -> Option<Decision> {
+        match self {
+            JudgeWord::Allow => Some(Decision::Allow),
+            JudgeWord::Deny => Some(Decision::Deny),
+            JudgeWord::NoAnswer => None,
+        }
+    }
+}
+
+/// What one question judge's session came to, recorded under
+/// [`JUDGE_SUBJECT`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct JudgeReading {
+    /// The question it was asked about.
+    pub id: String,
+    /// What its answer reads as.
+    pub answer: JudgeWord,
+    /// Why it is no answer, from spec 082's closed set; `None` for an answer,
+    /// and for a judge that itself said `no-answer`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<NoAnswer>,
+    /// The reason its block gave, where it gave one that reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    /// The session identity its init event reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+    /// The adapter the policy named.
+    pub adapter: String,
+    /// The model its init event reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Why the session failed to launch or was stopped, where it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<String>,
+}
+
+/// How a question judge's session ended, as its supervisor observed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JudgeEnd<'a> {
+    /// The supervisor counted a refusal, or a tamper finding, for it.
+    pub refused: bool,
+    /// Its deadline ended it.
+    pub timed_out: bool,
+    /// It ended with a completed turn.
+    pub completed: bool,
+    /// The text of its final message, where it sent one.
+    pub final_message: Option<&'a str>,
+}
+
+/// Read a question judge's end (spec 100 section 3.3), as spec 082 section
+/// 3.4 reads a verdict: the supervisor's observations come first and each
+/// makes it no answer, whatever the session said; only then is the last
+/// fenced JSON block of the final message read. `allow` and `deny` with a
+/// reason of at most [`JUDGE_REASON_LIMIT`] bytes are answers; anything else
+/// is no answer, `malformed`.
+#[must_use]
+pub fn read_judge(end: &JudgeEnd<'_>) -> (JudgeWord, Option<NoAnswer>, Option<String>) {
+    let none = |why: NoAnswer| (JudgeWord::NoAnswer, Some(why), None);
+    if end.refused {
+        return none(NoAnswer::JudgeRefused);
+    }
+    if end.timed_out {
+        return none(NoAnswer::Deadline);
+    }
+    if !end.completed {
+        return none(NoAnswer::SessionFailed);
+    }
+    let Some(message) = end.final_message else {
+        return none(NoAnswer::Missing);
+    };
+    let Some(block) = statecraft_review::verdict::last_block(message)
+        .and_then(|block| serde_json::from_str::<Value>(&block).ok())
+        .filter(Value::is_object)
+    else {
+        return none(NoAnswer::Malformed);
+    };
+    let reason = match block.get("reason") {
+        Some(Value::String(r)) if r.len() <= JUDGE_REASON_LIMIT => Some(r.trim().to_string()),
+        None | Some(Value::Null) => None,
+        Some(_) => return none(NoAnswer::Malformed),
+    };
+    let word = match block.get("answer").and_then(Value::as_str) {
+        Some("allow") => JudgeWord::Allow,
+        Some("deny") => JudgeWord::Deny,
+        Some("no-answer") => return (JudgeWord::NoAnswer, None, reason),
+        _ => return none(NoAnswer::Malformed),
+    };
+    match reason {
+        Some(reason) if !reason.is_empty() => (word, None, Some(reason)),
+        _ => none(NoAnswer::Malformed),
+    }
+}
+
+/// Record what a question judge's session came to. Answers `false`,
+/// appending nothing, for a question that is not recorded or already has a
+/// judge reading.
+///
+/// # Errors
+///
+/// [`RecordError`]; nothing was recorded.
+pub fn record_judge(
+    chain: &mut Chain,
+    reading: &JudgeReading,
+    timestamp: &str,
+) -> Result<bool, RecordError> {
+    let folded = fold(chain);
+    let Some(q) = folded.get(&reading.id).filter(|q| q.judged.is_none()) else {
+        return Ok(false);
+    };
+    let detail = serde_json::to_value(reading).unwrap_or(Value::Null);
+    let (run_id, attempt) = (q.run_id.clone(), q.attempt);
+    append(chain, &run_id, attempt, JUDGE_SUBJECT, detail, timestamp)?;
+    Ok(true)
 }
 
 fn moved(

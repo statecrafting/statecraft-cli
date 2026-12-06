@@ -21,6 +21,22 @@ amends:
   - "003-work-and-run-semantics"
   - "080-work-order-and-questions"
   - "082-judges-and-decision"
+extends:
+  # The project block's `questions` member, carried beside `ask` so that a
+  # rewrite of the declaration keeps it (section 3.1, spec 002 section 3.16).
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # The policy's evaluation, the authority-set reading at question time and
+  # the judge's launch, in the supervisor's question desk (sections 3.2, 3.3).
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The answer record's `answerer` member and the judge's reading (section
+  # 3.4), and the work order's policy digest (section 3.1).
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The last fenced JSON block, read for a question judge as for a verdict
+  # (section 3.3).
+  - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
+  # The policy read at dispatch, its refusal, and the desk given the policy
+  # and its judge for a launched attempt (sections 3.1 and 3.5).
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -229,6 +245,32 @@ judged question a deadlock with the attempt that raised it.
 LLM-judge guardrails at tool pre-use under a 30-second hook timeout. This
 spec keeps a judge out of the hook itself: the hook only holds the call,
 and the supervisor decides outside the confinement.
+
+**2026-12-06: a policy's answer is spec 080's answer record with an
+`answerer`.** It names no operator and no origin, and an operator's answer is
+recorded unchanged. An answer queued through `run answer` that names an
+answerer is refused, because only the supervisor records a policy's answer.
+
+**2026-12-06: the authority set at question time is read by path.** The
+desk reads it as the repository-artifact members spec 005 section 3.3
+declares, all of `.statecraft/`, and the spec root, compared without regard
+to case and through links. Reading more paths as members only sends more
+questions to a person.
+
+**2026-12-06: an allow needs a target that bounds it.** A file-writing call
+whose target cannot be read (no target member, a truncated input, a path
+outside the workspace), or whose target as written and as its real location
+are decided by different rules, is never allowed or judged; a deny still
+applies. A rule that names neither a tool nor a path also matches executing
+calls, so rule 3 refuses it with `allow` or `judge`. A member this build does
+not read refuses the policy, so no part of it is silently ignored; the
+refusal's reason is `question-policy-malformed`.
+
+**2026-12-06: every judge session's end is recorded.** It is recorded under
+`question-judge`, answer or not. A judge that itself says `no-answer` carries
+its reason and no reason from spec 082's set; an `allow` or `deny` without a
+reason is malformed. The judge runs beside the desk's poll, is stopped when
+its question stops waiting, and is waited for when the attempt ends.
 
 ## Verification
 
