@@ -34,7 +34,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "The shell and the Desk read only through the typed operations of spec 040 and their 007 envelopes, for the one repository the cockpit serves; no screen reads a record, a derived shard, spec-spine, GitHub or the hub directly, and no screen writes. A spec-spine report reaches a screen only through the cockpit server's typed operation (draft 124), and only if the owner admits that read (draft 125 open item 1)."
+    text: "The shell and the Desk read only through the typed operations of spec 040 and their 007 envelopes, for the one repository the cockpit serves; no screen reads a record, a derived shard, spec-spine, GitHub or the hub directly, and no screen writes. Spec-spine and GitHub reach a screen only through the cockpit server's typed operations (draft 124): GitHub through its `land.status` operation, and spec-spine through its `registry.list` census operation only once the owner answers draft 125 open item 1."
     anchor: "3-1-what-the-cockpit-reads-and-never-does"
   - id: "R-2"
     kind: requirement
@@ -120,11 +120,13 @@ in the crate that spec establishes and declares its `extends` edges then.
    operations (spec 040 `statecraft_cli::application` and the verbs bound in
    `crates/statecraft-cli/src/commands.rs`), answered in the spec 007
    envelope. The cockpit never opens the run record, `.statecraft/derived/`,
-   a spec file, the spec-spine binary, `gh` or the network itself. A
-   spec-spine report (M-1's lifecycle census, section 3.11) reaches a screen
-   only through a typed operation of the cockpit server (draft 124), and
-   only once the owner answers draft 125's open item 1 for it; until then
-   the screen shows it `not available`. Spec 003
+   a spec file, the spec-spine binary, `gh` or the network itself.
+   Spec-spine and GitHub reach a screen only through the cockpit server's
+   typed operations (draft 124): GitHub through `land.status`, which reads
+   it with the operator's `gh` and refuses `unavailable` offline, and
+   spec-spine through the `registry.list` census (M-1, section 3.11), which
+   is routed only once the owner answers draft 125's open item 1; until
+   then the screen shows the census `not available`. Spec 003
    section 3.1's rule holds unchanged: a fact a report does not carry is a
    named missing field, never a local reconstruction.
 3. **Nothing writes.** Every screen of this spec is a query (spec 039
@@ -344,10 +346,11 @@ sixth below:
 | M-3 | Record times on `run list` and `review show`: when an attempt began and ended, when a decision and a merge were recorded. The records are timestamped; no answer carries the times. | draft 125 (`review show` already carries record times; `run list` lacks them) |
 | M-4 | A repository-wide event cursor: records appended to the repository's chain after a cursor, across runs and loop records. `run events` is per run. | draft 125 |
 | M-5 | Whether a live attempt's supervisor is still running, distinct from a null outcome. | draft 125 |
-| (server) | The read-only server and protocol: loopback binding, session, change notice, and the query operations exposed over HTTP. | the server spec spec 039 section 3.3 requires, not yet drafted |
+| (server) | The read-only server and protocol: loopback binding, session, change notice, and the query operations exposed over HTTP. | draft 124 (cockpit read server), the server spec spec 039 section 3.3 requires |
 
-`land status` takes no `<path>` and reads GitHub. Called through the typed
-operation, it receives the cockpit's repository root as its context; when
+`land status` takes no `<path>` and reads GitHub. Called through draft
+124's `land.status` operation, a network-dependent read refused
+`unavailable` offline, it receives the cockpit's repository root as its context; when
 the network is unavailable its answer is shown as unavailable and every
 other element keeps working, because no ordinary read may depend on the
 network (spec 039 section 3.2). If the operation cannot take the root as
