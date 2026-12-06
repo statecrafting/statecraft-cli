@@ -1586,6 +1586,10 @@ fn review_verb(
         reason: &words.get(3..).unwrap_or_default().join(" "),
         findings: &findings,
     };
+    // Spec 097 section 3.2: a delivery outside a loop closes land spans,
+    // sent once after the answer.
+    let watch = matches!(verb, Verb::LandOpen | Verb::LandRecord)
+        .then(|| statecraft_cli::trace::watch_typed(home, registry, &path, &mut std::io::stderr()));
     let answer = match verb {
         Verb::ReviewShow => decision::show(&ctx, &path, run_id),
         Verb::ReviewDecide => decision::decide(&ctx, &path, run_id),
@@ -1594,10 +1598,14 @@ fn review_verb(
         Verb::LandRecord => statecraft_cli::delivery::record(&ctx, &path, run_id),
         _ => decision::hold(&ctx, &operands),
     };
-    match answer {
+    let code = match answer {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
+    };
+    if let Some(watch) = watch {
+        watch.send(&mut std::io::stderr());
     }
+    code
 }
 
 /// `accept <path> <run-id>`

@@ -431,3 +431,69 @@ fn a_judge_session_is_a_child_of_its_run_and_ok_when_it_reached_a_verdict() {
         serde_json::to_string(&spans.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>()).unwrap();
     assert!(!sent.contains(PROMPT));
 }
+
+fn delivery(effect: &str, state: &str) -> Value {
+    json!({ "kind": "evidence", "run_id": "run-1", "attempt": 1, "subject": "delivery",
+        "detail": { "effect": effect, "state": state, "candidate": "cafe01",
+            "facts": { "url": "https://example.com/o/r/pull/7?token=x", "reason": PROMPT } } })
+}
+
+fn stamped(payloads: Vec<Value>) -> Vec<(String, String, Value)> {
+    payloads
+        .into_iter()
+        .enumerate()
+        .map(|(n, p)| (hash(n), format!("2026-12-05T10:00:{n:02}Z"), p))
+        .collect()
+}
+
+/// Section 3.2's land row outside a loop: each delivery intent to its
+/// outcome is a land span under the run, `OK` when `done` and `ERROR` when
+/// `failed`; an intent with no outcome yet is not projected. Inside a loop
+/// the land stage alone is the land span.
+#[test]
+fn a_delivery_outside_a_loop_is_a_land_span_per_intent_and_outcome() {
+    let mut payloads: Vec<Value> = chain()
+        .into_iter()
+        .map(|(_, _, p)| p)
+        .filter(|p| p["kind"] != "evidence")
+        .collect();
+    payloads.extend([
+        delivery("commit", "intent"),
+        delivery("commit", "done"),
+        delivery("push", "intent"),
+        delivery("push", "failed"),
+        delivery("pull-request", "intent"),
+    ]);
+    let delivered = stamped(payloads);
+    let spans = projection::project(&records(&delivered));
+    let names: Vec<&str> = spans.iter().map(|s| s.name).collect();
+    assert_eq!(names, ["run", "attempt", "land", "land"]);
+    let run = named(&spans, "run");
+    let (commit, push) = (&spans[2], &spans[3]);
+    for land in [commit, push] {
+        assert_eq!(land.parent_span_id.as_deref(), Some(run.span_id.as_str()));
+        assert_eq!(land.kind, Kind::Internal);
+    }
+    assert_eq!(commit.status, Status::Ok);
+    assert_eq!(
+        attr(commit, "statecraft.record.open"),
+        Some(delivered[2].0.as_str())
+    );
+    assert_eq!(
+        attr(commit, "statecraft.record.close"),
+        Some(delivered[3].0.as_str())
+    );
+    assert_eq!(push.status, Status::Error("failed".into()));
+    let sent = format!("{spans:?}");
+    assert!(!sent.contains(PROMPT) && !sent.contains("token=x"));
+
+    // Inside a loop the delivery records add no land span.
+    let mut looped: Vec<Value> = chain().into_iter().map(|(_, _, p)| p).collect();
+    let at = looped.len() - 1;
+    looped.splice(
+        at..at,
+        [delivery("commit", "intent"), delivery("commit", "done")],
+    );
+    let spans = projection::project(&records(&stamped(looped)));
+    assert_eq!(spans.iter().filter(|s| s.name == "land").count(), 1);
+}

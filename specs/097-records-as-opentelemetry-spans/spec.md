@@ -393,6 +393,21 @@ order's adapter. The judge child's `TRACEPARENT` names the span of the
 intent appended just before it is launched, and `review run` sends the
 spans its verdicts closed after its answer, as `run` does.
 
+**2026-12-05: implementation, land spans outside a loop.** Section 3.2's
+land row names "the delivery intent outside a loop" and "its outcome".
+Spec 082 records a delivery as one `delivery` record per effect (commit,
+push, pull request, disarm) in state `intent`, then one in `done` or
+`failed`; so each such intent, closed by the next record of the same
+attempt and effect in `done` or `failed`, is a land span under the run, and
+`done` and `failed` meet section 3.2's status rule as written. The `end`
+record `land record` appends has no intent and opens no span. Inside a
+loop the land stage's steps are the land span, as the row says, and the
+delivery records add none. `land open` and `land record` send what they
+closed after their answer. A run outside a loop closes on its last record,
+so each of these verbs also re-sends the run span with its later end and
+the same span id; a verb that appends to a run and closes no span of its
+own (`accept`, `review decide`) sends nothing.
+
 ## Verification
 
 V-1 is one end-to-end procedure over the whole projection, not over section

@@ -25,6 +25,9 @@ pub const LAND_STEP_PREFIX: &str = "land-";
 pub const JUDGE_SESSION: &str = "judge-session";
 /// The subject of the verdict record that closes a judge session (spec 082).
 pub const REVIEW_VERDICT: &str = "review-verdict";
+/// The subject of a delivery record, written by `land open` and `land
+/// record` (spec 082).
+pub const DELIVERY: &str = "delivery";
 /// The run a loop record names before one exists.
 pub const NO_RUN: &str = "none";
 
@@ -420,6 +423,42 @@ fn judges<'a>(
     out
 }
 
+/// The land spans of a run delivered outside a loop, each a child of
+/// `parent`: a `delivery` record in state `intent` to the next one of the
+/// same attempt and effect in state `done` or `failed`.
+fn deliveries<'a>(views: &'a [View<'a>], facts: &RunFacts<'a>, parent: &str) -> Vec<Span> {
+    let run = facts.first_intent.run;
+    let is_delivery = |v: &View<'_>| v.kind == "evidence" && v.subject == DELIVERY && v.run == run;
+    let mut out = Vec::new();
+    for open in views
+        .iter()
+        .filter(|v| is_delivery(v) && v.str(&["state"]) == Some("intent"))
+    {
+        let Some(close) = views[open.at + 1..].iter().find(|v| {
+            is_delivery(v)
+                && v.attempt == open.attempt
+                && v.str(&["effect"]) == open.str(&["effect"])
+                && matches!(v.str(&["state"]), Some("done" | "failed"))
+        }) else {
+            continue;
+        };
+        out.extend(finish(
+            Draft {
+                name: "land",
+                kind: Kind::Internal,
+                open,
+                close,
+                parent: Some(parent.to_string()),
+                outcome: close.str(&["state"]),
+                attributes: BTreeMap::new(),
+            },
+            facts,
+            None,
+        ));
+    }
+    out
+}
+
 /// The latest attempt outcome word of `run` at or before `close`.
 fn run_outcome<'a>(views: &'a [View<'a>], run: &str, close: usize) -> Option<&'a str> {
     views[..=close]
@@ -624,6 +663,7 @@ pub fn project(records: &[Record<'_>]) -> Vec<Span> {
             spans.push(run_span);
             spans.extend(attempts(&views, &facts, &run_id, None));
             spans.extend(judges(&views, &facts, &run_id, None));
+            spans.extend(deliveries(&views, &facts, &run_id));
         }
     }
     spans
