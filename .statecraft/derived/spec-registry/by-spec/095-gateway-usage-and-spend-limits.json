@@ -16,6 +16,24 @@
       "051-host-held-provider-credentials",
       "080-work-order-and-questions"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
     "id": "095-gateway-usage-and-spend-limits",
     "implementation": "pending",
     "obligations": [
@@ -61,7 +79,7 @@
       }
     ],
     "sectionDigests": {
-      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "2d284fa3e332b3226c79a4b35ebe0b753afaf558202f51aa7e590522a4c2f4ae",
+      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "064a066da91c2ed11f98375ff945c9ef4c254bbf976f4a98becf95c4de7125b7",
       "1-purpose": "2db830cbd6240552eafde8d505c2b9542d3b8965826bf2a63b3aa7ed0e89e152",
       "2-territory": "b49feb63b6b1b3132b19936854575fecfe241a3985e7206ba779213ee0437e7a",
       "3-1-what-the-gateway-reads": "6f97b8ed0908f7aa41f44ced407d50f645c1d7898eae33be88ef0cc6d42a010b",
@@ -72,7 +90,7 @@
       "3-6-the-amended-specs": "195f374fda775284dc3ee68ee11d183411b25b59ae49893a6bb230687e5e142b",
       "3-behavior": "3339d030a8ae1c121ba9c35bc9a2d5ba2b45da8791deb3f21f348cc492c55f90",
       "4-out-of-scope": "c1f88691310cda89f4332d43b92047b5f3c348557319cd7c10f10a22ae192ce1",
-      "5-resolved-decisions": "372143494c8e83a96d7162bc9e0c95cc661dbdff7ad969edcf840be12c37f1b4",
+      "5-resolved-decisions": "40ad58b8302632770db69fc343717606cb1f1bcb4e553a3048fdb7f877f2bfac",
       "verification": "5538fccf484f45846acaf1a1a2ca37a4d0acad08b042861e39e100135e036aaa"
     },
     "sectionHeadings": [
@@ -95,6 +113,6 @@
     "summary": "Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every provider response an unwitnessed authenticated attempt receives and reads nothing in it, and spec 080's budget is wall-clock seconds only. The one cost this product records is the provider's own `total_cost_usd` claim on the child's event stream, which is child-attested. This spec has the gateway read the usage fields of each provider response as it relays it, keeping no body, and fold them per model into the attempt's outcome as the supervisor's own observation. A pinned, versioned price catalog compiled into the binary derives a cost from those tokens; a model the catalog does not name is `unpriced`, never guessed. The work order gains an optional token limit and an optional cost limit, and a spent limit ends the attempt `interrupted` exactly as a spent time budget does.\n",
     "title": "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
   },
-  "shardHash": "ebcff5f8ac61ffbae22dd8014810a1e3327cf95cc75c941f43aaa851d2600597",
+  "shardHash": "d36ae6bbc00a229908ba52ef609ff1eb986c2c70b9f036ad2e318646fb409381",
   "specVersion": "1.11.0"
 }
