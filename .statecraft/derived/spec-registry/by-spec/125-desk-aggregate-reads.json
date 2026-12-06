@@ -75,9 +75,9 @@
     ],
     "sectionDigests": {
       "1-purpose": "6d991c19e30965eeb37dcb667008063c856c0da362164b13c8fc8f7d34e2f9cb",
-      "125-the-reads-the-desk-lacks": "b1eea4f9a58a801a57595e56e4036fbec8c20b437ca1d9a34bc0a3f34baa529a",
+      "125-the-reads-the-desk-lacks": "56eccaf9a52fc0ab1e8a540bc0b95c5a22b6ed686984a849a283f5e1eba81efa",
       "2-territory": "e340bae254b0bbcc193291750ae52045541638e7b8de7c6a8f7832012a8fad0f",
-      "3-1-what-already-answers-and-m-1": "0f4425d411931bf1208f70a3ccbd2306e8935764f2dc236d988cac8ed6c54cc2",
+      "3-1-what-already-answers-and-m-1": "a2553bd6c0a9a62184f3cf86821c09b51f20e12ce80c848da852b291df69b32a",
       "3-2-rules-every-read-here-keeps": "4481a3b9d73568981bd010bafd5bb6398721b476937ec7796c3607ae4929c858",
       "3-3-every-run-s-review-summary": "abdfe6f4afb43a9432b55836c703396366f29f6cd2b828410f1bb03e8b9eff47",
       "3-4-attempt-times-on-run-list": "2e896b82032ebfb65b8c6addaac912b232667ea5fd7692cbf32be49a21dc8489",
@@ -86,10 +86,10 @@
       "3-7-land-status-for-a-named-repository": "d2a5a92cbc73bb04d92aa72c52191e9c3a9e4ffc86446d0ac53964aa1376a6d8",
       "3-8-the-amended-specs": "87cbd6488358874287f994795e7acba0371cb85d12018a510687eb2f28a866aa",
       "3-9-acceptance": "ca8b736e1413109b4e71b9ba882c5c6ae891156bcd5704da94660d40eeeb10e0",
-      "3-behavior": "4863afe55312fbbe7547b7dd793a970d162b66da553748ba5206b14d43652118",
+      "3-behavior": "5ae65a6332f8a76487cfee7ab68d0fdf35d9ed24458e0ba8676702b7bf51700f",
       "4-out-of-scope": "8876556ed20d407679a26df6011cfa62f372427f98cac844b78259b57f2aa07b",
-      "5-resolved-decisions": "d0c4f492d8f219fa5997a8f64f04eb4a35a932034f44dc07ca3b15873984286f",
-      "open-for-the-owner": "20ca960201029183eb4005fa356070be970be34234f63bd8197d93991e034f10"
+      "5-resolved-decisions": "77ea7536e1edd069af7b0f015286ab1f9869952c4f61e1c5df3e4a5664c75c01",
+      "open-for-the-owner": "16dcb8445b751aa398737d6b4752ff35b447d76e22ebcd14aa71c1dc7d140a30"
     },
     "sectionHeadings": [
       "125: The reads the Desk lacks",
@@ -114,6 +114,6 @@
     "summary": "Amends specs 003, 006, 048, 063 and 082. Draft 122 (shared shell and desk) names five reads no verb answers (its section 3.11, M-1 to M-5) and a possible sixth. M-1, a lifecycle census, is already answered by spec-spine's own registry report and is dropped. The rest become verbs or members a script, a host's reporter and the cockpit can call without a server: `review list`, one row per run with what `review show` answers; `startedAt` and `endedAt` on every `run list` attempt; `record events`, the repository's whole chain after a cursor of position and record hash; `run supervision`, whether a live attempt's supervising process still holds a per-attempt lock, distinct from its having no outcome; and `land status <path>`. Each is a query: it appends no record and creates or changes no file.\n",
     "title": "The reads the Desk lacks, each a --json answer of a verb that writes nothing: every run's review summary, attempt times, a repository-wide record cursor, live-attempt supervision, and land status for a named repository"
   },
-  "shardHash": "b721e0a4c85718de23ef851a77070c179c8be668d4e5bc94e2c27afb43191075",
+  "shardHash": "6f78ab39ac12ed429e4ef3ea58e08909b16996f976e6b07a723c6843626c0f49",
   "specVersion": "1.11.0"
 }

@@ -112,9 +112,11 @@ status. Measured on this corpus on 2026-12-05: 108 rows, each with both
 fields. The CLI already reads `registry list --json` in `work list`
 (spec 003 section 3.1.2, `CorpusReport::lifecycle`) and keeps only the
 ready rows. Draft 122's `draft` and `approved` counts are a count over that
-report. Whether the cockpit reads it directly is a question about draft
-122's rule that the cockpit reads only CLI operations, put to the owner
-below; no census verb is specified here.
+report. The cockpit gets them as the owner decided on 2026-12-06 (section
+5): draft 124's server reads `registry list --json` through spec 029's one
+resolved judge, as `work list` does, behind a typed operation it routes as
+`registry.list`, and draft 122 cites that route; no census verb is
+specified here.
 
 **M-3 is half answered.** `review show --json` already carries a record
 time on every record it renders: `acceptance.at`, `decision.at`,
@@ -437,6 +439,14 @@ operating-system observation in it would break that.
 063 verb consults the registration, and the cockpit's repository is
 registered anyway.
 
+**2026-12-06 (owner's decision): the cockpit server reads the census.**
+Former open item 1, option (a). The lifecycle counts come from
+`registry list --json`, the specification authority spec 039 section 3.2
+names, read by draft 124's server through spec 029's one resolved judge as
+`work list` reads it, and served as a typed operation (draft 124 section
+3.6, `registry.list`). `work list --json` is not widened to echo the rows
+(option (b)), so spec 003 is not amended and no CLI member is added.
+
 **2026-12-05: the corpus's known contradictions.** Only founding deferral
 `F-10` touches this spec: nothing here assumes one live attempt per
 repository, and nothing relaxes spec 003 section 3.7.
@@ -445,5 +455,5 @@ repository, and nothing relaxes spec 003 section 3.7.
 
 | Item | Options | Recommended | Consequence of the recommendation |
 |---|---|---|---|
-| 1. How does the cockpit get the lifecycle counts M-1 asked for? Draft 122 R-1 lets the cockpit read only CLI operations. | (a) the cockpit server (draft 124) reads `registry list --json` through the one resolved judge of spec 029, as `work list` does, and draft 122 cites it; (b) `work list --json` echoes the `registry list` rows it already reads, an amendment to spec 003 | (a) | No new CLI member; the Desk's counts come from the specification authority spec 039 names, through the same producer resolution as `work list`. |
+| 1. How does the cockpit get the lifecycle counts M-1 asked for? | Closed by the owner on 2026-12-06 (section 5): option (a), the cockpit server reads `registry list --json` through a typed operation | (a) | Kept as a numbered row so later references stay stable. |
 | 2. Ratify this before the cockpit server exists? | (a) ratify on its own; (b) hold until draft 124 is ratified | (a) | Scripts and a host's heartbeat (draft 121) gain the reads now; draft 124 serves them unchanged later. |
