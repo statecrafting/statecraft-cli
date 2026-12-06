@@ -1,5 +1,5 @@
-# Rendered by Statecraft from profile github-actions-rust revision 35
-# (identity 0bb1963c44580713941feb0384a3d56a80108afdff25cd7592cdc3b5614cf3c4). A managed file and a member of this
+# Rendered by Statecraft from profile github-actions-rust revision 36
+# (identity ffcbe0c9e7b7b46ae7c680e1ad471ced04f87f9f7eca1e71d55721d81ca84819). A managed file and a member of this
 # repository's authority set: an edit here changes the gate that judges every
 # pull request, and `statecraft doctor` names it. The policy the aggregate gate
 # enforces is .statecraft/setup/github-actions-rust.json, read at the base.

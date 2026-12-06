@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rendered by Statecraft from profile github-actions-rust revision 35.
+# Rendered by Statecraft from profile github-actions-rust revision 36.
 # The policy-isolation guard (spec 044 section 3.3): a pull request that
 # changes a dependency or supply-chain policy file and anything else must be
 # split, so a dependency change is never reviewed inside a feature.
@@ -94,6 +94,28 @@ undecided() {
   leave 2
 }
 
+# Revision 36 (spec 113): no pipe here has a reader that stops before its
+# writer has written everything, so no writer meets a closed pipe and none
+# reports a write error, whatever the caller's SIGPIPE disposition. A reader
+# that answers early, an awk program that exits at its first match, runs
+# under drained, which then reads the rest of its input; a membership test is
+# listed, which reads no pipe at all.
+drained() {
+  drained_rc=0
+  "$@" || drained_rc=$?
+  cat > /dev/null
+  return "$drained_rc"
+}
+nl='
+'
+# listed <line> <text>: whether one line of text is exactly line.
+listed() {
+  case "$nl$2$nl" in
+    *"$nl$1$nl"*) return 0 ;;
+  esac
+  return 1
+}
+
 [ "$#" -eq 2 ] || undecided "usage: guard-policy-files.sh <base> <head>"
 for rev in "$1" "$2"; do
   case "$rev" in
@@ -120,7 +142,8 @@ unsupported() {
   leave 2
 }
 if git cat-file -e "$merge_base:spec-spine.toml" 2> /dev/null; then
-  declared=$(git show "$merge_base:spec-spine.toml" | awk '
+  # shellcheck disable=SC2016 # run under drained (spec 113)
+  declared=$(git show "$merge_base:spec-spine.toml" | drained awk '
     /^[ \t]*\[/ { t = $0; gsub(/[ \t]/, "", t); sub(/#.*/, "", t); table = t; next }
     table == "[layout]" && /^[ \t]*derived_dir[ \t]*=[ \t]*"[^"]*"[ \t]*(#.*)?$/ {
       v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print "=" v; exit
@@ -202,7 +225,8 @@ done)
 # head's root Cargo.toml declares in [workspace.package] or [package]. A
 # consumer's pin moves to another tool's version, so it stays policy.
 workspace_version() {
-  git show "$head:Cargo.toml" 2> /dev/null | awk '
+  # shellcheck disable=SC2016 # run under drained (spec 113)
+  git show "$head:Cargo.toml" 2> /dev/null | drained awk '
     /^[ \t]*\[/ { t = $0; gsub(/[ \t]/, "", t); sub(/#.*/, "", t); table = t; next }
     (table == "[workspace.package]" || table == "[package]") && /^[ \t]*version[ \t]*=[ \t]*"[^"]*"[ \t]*$/ {
       v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print v; exit
@@ -212,16 +236,17 @@ workspace_version() {
 mask_pin() {
   awk '{ l = $0; if (l ~ /^[ \t]*required_version[ \t]*=[ \t]*"[^"]*"[ \t]*$/) sub(/"[^"]*"/, "\"*\"", l); print l }'
 }
+# shellcheck disable=SC2329 # run under drained (spec 113)
 pinned_version() {
   awk '/^[ \t]*required_version[ \t]*=[ \t]*"[^"]*"[ \t]*$/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); sub(/^=/, "", v); print v; exit }'
 }
-if printf '%s\n' "$changed" | grep -qx 'spec-spine.toml' \
+if listed 'spec-spine.toml' "$changed" \
   && git cat-file -e "$merge_base:spec-spine.toml" 2> /dev/null \
   && git cat-file -e "$head:spec-spine.toml" 2> /dev/null; then
   was=$(git show "$merge_base:spec-spine.toml" | mask_pin)
   now=$(git show "$head:spec-spine.toml" | mask_pin)
   own=$(workspace_version)
-  pin=$(git show "$head:spec-spine.toml" | pinned_version)
+  pin=$(git show "$head:spec-spine.toml" | drained pinned_version)
   if [ "$was" = "$now" ] && [ -n "$own" ] && [ "$pin" = "$own" ]; then
     version_only=$(printf '%s\nspec-spine.toml' "$version_only")
   fi
@@ -237,6 +262,7 @@ fi
 # added block is sourceless and named by a new-crate manifest (section 3.2).
 # Anything else keeps the file policy; the comparison is textual and never
 # runs cargo.
+# shellcheck disable=SC2329 # run under drained (spec 113)
 check_manifest() {
   # Prints "name <package>" and one "path <directory>" per path dependency;
   # exits 1 when a table, a key or a dependency line is not admitted.
@@ -367,13 +393,13 @@ candidates=$(printf '%s\n' "$changed" | while IFS= read -r p; do
 done)
 if [ -n "$candidates" ]; then
   while IFS= read -r p; do
-    out=$(git show "$head:$p" | check_manifest "${p%/Cargo.toml}") || continue
+    out=$(git show "$head:$p" | drained check_manifest "${p%/Cargo.toml}") || continue
     ok=1
     deps=$(printf '%s\n' "$out" | sed -n 's/^path //p')
     while IFS= read -r d; do
       [ -n "$d" ] || continue
       t="$d/Cargo.toml"
-      if printf '%s\n' "$candidates" | grep -qxF "$t"; then continue; fi
+      if listed "$t" "$candidates"; then continue; fi
       was=$(git rev-parse --verify --quiet "$merge_base:$t") || { ok=0; break; }
       now=$(git rev-parse --verify --quiet "$head:$t") || { ok=0; break; }
       [ "$was" = "$now" ] || { ok=0; break; }
@@ -443,14 +469,16 @@ policy_paths=$(printf '%s\n' "$changed" | VERSION_ONLY="$version_only" NEW_CRATE
     name == "Cargo.lock" || $0 == "spec-spine.toml" || $0 == "docs/adoption/spec-spine.md" { print }
 ')
 owning_specs=$(printf '%s\n' "$changed" | while IFS= read -r p; do
-  [ -n "$policy_paths" ] || break
+  # Every line is read, so the writer never meets a closed pipe (spec 113).
+  [ -n "$policy_paths" ] || continue
   case "$p" in
     (\"*) continue ;;
     (spec.md | */spec.md) ;;
     (*) continue ;;
   esac
   git cat-file -e "$head:$p" 2> /dev/null || continue
-  if git show "$head:$p" | POLICY="$policy_paths" awk '
+  # shellcheck disable=SC2016 # run under drained (spec 113)
+  if git show "$head:$p" | drained env POLICY="$policy_paths" awk '
       BEGIN { k = split(ENVIRON["POLICY"], q, "\n") }
       NR == 1 { if ($0 != "---") exit; next }
       $0 == "---" { closed = 1; exit }
@@ -482,7 +510,8 @@ if [ -n "$policy_paths" ]; then
       (spec.md | */spec.md) ;;
       (*) continue ;;
     esac
-    git show "$merge_base:$p" | SPEC="$p" POLICY="$policy_paths" awk '
+    # shellcheck disable=SC2016 # run under drained (spec 113)
+    git show "$merge_base:$p" | drained env SPEC="$p" POLICY="$policy_paths" awk '
       function value(l) {
         sub(/^[^:]*:/, "", l); sub(/[ \t]+#.*$/, "", l); gsub(/^[ \t]+|[ \t]+$/, "", l)
         if (l ~ /^".*"$/ || l ~ /^\047.*\047$/) l = substr(l, 2, length(l) - 2)
