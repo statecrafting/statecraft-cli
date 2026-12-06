@@ -479,6 +479,13 @@ summary. The suite masks the summary, those ids and the block's digest, and
 requires every other byte of the outer result, the hold, the rework's
 admission, its block and the attempt's intent to be equal.
 
+**2026-12-06: the live-run condition needs a real check run and real
+findings.** Verification's live-run condition is met only by a live
+`delivery-result` that carries a real check run's identity and real
+findings. A live result of the `unreviewed` row does not meet it, because
+that row carries neither, so the scripted tests remain the evidence for the
+`failed` and `passed` rows.
+
 ## Verification
 
 Each line is one command, and each names a test the implementing change
