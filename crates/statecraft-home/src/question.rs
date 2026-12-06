@@ -32,12 +32,19 @@
 //! call the provider routes through it and cannot hold one it does not.
 
 use crate::launch::{GATE_LOG_LIMIT, files, read_child_file, write_once};
+use crate::question_policy::{
+    AuthorityPaths, Decided, JudgeEnded, JudgeRequest, QuestionJudge, QuestionPolicy,
+};
 use statecraft_adapter::capabilities::{AdapterCapabilities, ToolClass, Undeclared};
 use statecraft_environment::digest::digest_bytes;
-use statecraft_run::question::{self as record, BudgetClock, Decision, HeldCall, Raise, State};
+use statecraft_run::question::{
+    self as record, Answerer, BudgetClock, Decision, HeldCall, JudgeEnd, JudgeReading, Raise, State,
+};
 use statecraft_run::record::{Chain, RecordError};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// The exchange directory's subdirectory the gate publishes held calls in:
@@ -617,7 +624,6 @@ pub struct Tick {
 }
 
 /// The supervisor's desk for one live attempt's questions.
-#[derive(Debug)]
 pub struct Desk {
     run_id: String,
     attempt: u32,
@@ -627,20 +633,62 @@ pub struct Desk {
     exchange: Exchange,
     clock: BudgetClock,
     placed: BTreeSet<String>,
+    policy: Option<Policy>,
+    judging: Option<Judging>,
+}
+
+impl std::fmt::Debug for Desk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Desk")
+            .field("run_id", &self.run_id)
+            .field("attempt", &self.attempt)
+            .field("asks", &self.asks)
+            .field("policy", &self.policy.as_ref().map(|p| &p.policy))
+            .field(
+                "judging",
+                &self.judging.as_ref().map(|j| &j.request.question_id),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+/// The question policy a desk consults (spec 100), what it reads as the
+/// authority set, and what runs its judge.
+struct Policy {
+    policy: QuestionPolicy,
+    authority: AuthorityPaths,
+    judge: Option<Arc<dyn QuestionJudge>>,
+}
+
+/// A question judge session in progress, on a thread of its own.
+struct Judging {
+    request: JudgeRequest,
+    rule_index: usize,
+    cancel: Arc<AtomicBool>,
+    handle: std::thread::JoinHandle<JudgeEnded>,
 }
 
 fn denial_shown(question: &record::Question) -> String {
-    let note = question
-        .answer
-        .as_ref()
-        .and_then(|a| a.note.as_deref())
-        .filter(|n| !n.trim().is_empty());
-    match note {
-        Some(note) => format!(
-            "statecraft: an operator denied this call ({}): {note}",
+    let Some(answer) = question.answer.as_ref() else {
+        return format!("statecraft: an operator denied this call ({})", question.id);
+    };
+    match &answer.answerer {
+        Some(Answerer::Rule { rule_index, .. }) => format!(
+            "statecraft: rule {rule_index} of the project's question policy denied this call \
+             ({})",
             question.id
         ),
-        None => format!("statecraft: an operator denied this call ({})", question.id),
+        Some(Answerer::Judge { reason, .. }) => format!(
+            "statecraft: the project's question judge denied this call ({}): {reason}",
+            question.id
+        ),
+        None => match answer.note.as_deref().filter(|n| !n.trim().is_empty()) {
+            Some(note) => format!(
+                "statecraft: an operator denied this call ({}): {note}",
+                question.id
+            ),
+            None => format!("statecraft: an operator denied this call ({})", question.id),
+        },
     }
 }
 
@@ -666,7 +714,29 @@ impl Desk {
             exchange: Exchange::new(exchange),
             clock: BudgetClock::new(),
             placed: BTreeSet::new(),
+            policy: None,
+            judging: None,
         }
+    }
+
+    /// Consult a committed question policy before a question is left to an
+    /// operator (spec 100 section 3.2): `authority` is the authority set as
+    /// the desk reads it, and `judge` runs the policy's judge, where one is
+    /// named. With no runner, a question a rule sends to the judge stays an
+    /// operator's.
+    #[must_use]
+    pub fn with_policy(
+        mut self,
+        policy: QuestionPolicy,
+        authority: AuthorityPaths,
+        judge: Option<Arc<dyn QuestionJudge>>,
+    ) -> Self {
+        self.policy = Some(Policy {
+            policy,
+            authority,
+            judge,
+        });
+        self
     }
 
     /// Whether a pass has anything to do: a held call waiting, an answer
@@ -680,6 +750,7 @@ impl Desk {
     pub fn has_work(&self, home: &Path, target: &Path) -> bool {
         self.asks.can_ask()
             && (self.clock.is_open()
+                || self.judging.is_some()
                 || self.exchange.waiting()
                 || record::pending(home, target)
                     .is_ok_and(|p| !p.requests.is_empty() || !p.unreadable.is_empty()))
@@ -724,6 +795,7 @@ impl Desk {
             // A file left behind once taken: taking it again appends nothing.
             Err(e) => tick.failures.push(e.to_string()),
         }
+        self.collect_judge(chain, timestamp, false, &mut tick)?;
         self.place(chain, instant, &mut tick);
         self.deliveries(chain, timestamp, &mut tick)?;
         let folded = record::fold(chain);
@@ -732,6 +804,11 @@ impl Desk {
         {
             if record::expire(chain, &open.id, record::EXPIRY_PASSED, timestamp)? {
                 tick.recorded += 1;
+            }
+            // Spec 100 section 3.3: the judge is part of the wait it was
+            // asked to shorten, and stops with it.
+            if let Some(judging) = &self.judging {
+                judging.cancel.store(true, Ordering::SeqCst);
             }
             self.clock.close(instant);
             tick.expired = Some((
@@ -781,16 +858,240 @@ impl Desk {
                         self.expiry_seconds,
                         timestamp,
                     )? {
-                        Raise::Question(_) => self.clock.open(instant),
+                        Raise::Question(id) => {
+                            self.clock.open(instant);
+                            tick.recorded += 1;
+                            self.consult(chain, &id, &call, timestamp, &mut tick)?;
+                            self.place(chain, instant, &mut tick);
+                        }
                         Raise::Defect(why) => {
+                            tick.recorded += 1;
                             self.deny_defect(&held, &call.tool_use_id, &why, &mut tick);
                         }
                     }
-                    tick.recorded += 1;
                 }
             }
         }
         Ok(tick)
+    }
+
+    /// The question policy's turn at a question just recorded (spec 100
+    /// section 3.2), before it is reported open to anyone: a rule's allow or
+    /// deny is recorded, a judge is started, and anything else leaves it to
+    /// an operator. Nothing here answers without a durable record (R-4).
+    fn consult(
+        &mut self,
+        chain: &mut Chain,
+        id: &str,
+        call: &HeldCall,
+        timestamp: &str,
+        tick: &mut Tick,
+    ) -> Result<(), RecordError> {
+        let Some(policy) = &self.policy else {
+            return Ok(());
+        };
+        let class = match &self.asks {
+            Asks::Changing(classes) => classes.class_of(&call.tool_name),
+            Asks::Paths { .. } => ToolClass::Writing,
+            Asks::Nothing => return Ok(()),
+        };
+        let decided = policy
+            .policy
+            .evaluate(call, class, &self.workspace, &policy.authority);
+        let (decision, index) = match decided {
+            Decided::Operator(_) => return Ok(()),
+            Decided::Allow(index) => (Decision::Allow, index),
+            Decided::Deny(index) => (Decision::Deny, index),
+            Decided::Judge(index) => {
+                let (Some(spec), Some(judge)) = (&policy.policy.judge, &policy.judge) else {
+                    return Ok(());
+                };
+                let request = JudgeRequest {
+                    question_id: id.to_string(),
+                    call: call.clone(),
+                    adapter: spec.adapter.clone(),
+                    budget_seconds: spec.budget_seconds,
+                };
+                let cancel = Arc::new(AtomicBool::new(false));
+                let (runner, asked, stop) =
+                    (Arc::clone(judge), request.clone(), Arc::clone(&cancel));
+                let spawned = std::thread::Builder::new()
+                    .name("question-judge".to_string())
+                    .spawn(move || runner.judge(&asked, &stop));
+                match spawned {
+                    Ok(handle) => {
+                        self.judging = Some(Judging {
+                            request,
+                            rule_index: index,
+                            cancel,
+                            handle,
+                        });
+                    }
+                    Err(e) => {
+                        let ended = JudgeEnded {
+                            failure: Some(format!("the judge's thread could not start: {e}")),
+                            ..JudgeEnded::default()
+                        };
+                        self.judged(chain, &request, index, &ended, timestamp, false, tick)?;
+                    }
+                }
+                return Ok(());
+            }
+        };
+        let answer = record::Answer {
+            run_id: self.run_id.clone(),
+            question_id: id.to_string(),
+            decision,
+            operator: String::new(),
+            reason: format!(
+                "rule {index} of the project's question policy answers {}",
+                decision.word()
+            ),
+            note: None,
+            origin: None,
+            at: timestamp.to_string(),
+            answerer: Some(Answerer::Rule {
+                policy_digest: policy.policy.digest.clone(),
+                rule_index: index,
+            }),
+        };
+        self.record_policy(chain, &answer, timestamp, tick)
+    }
+
+    fn record_policy(
+        &self,
+        chain: &mut Chain,
+        answer: &record::Answer,
+        timestamp: &str,
+        tick: &mut Tick,
+    ) -> Result<(), RecordError> {
+        match record::record_policy_answer(chain, answer, timestamp) {
+            Ok(()) => {
+                tick.recorded += 1;
+                Ok(())
+            }
+            Err(record::AnswerError::Record(e)) => Err(e),
+            // The question is no longer open: an operator answered first, or
+            // it expired. Nothing is answered.
+            Err(record::AnswerError::NotOpen { .. } | record::AnswerError::AttemptEnded { .. }) => {
+                Ok(())
+            }
+            Err(e) => {
+                tick.failures.push(format!(
+                    "the question policy's answer to {} was not recorded: {e}",
+                    answer.question_id
+                ));
+                Ok(())
+            }
+        }
+    }
+
+    /// Take a judge session that has ended, or, when `wait`, stop it and
+    /// wait for it: its reading is recorded, and, unless `wait`, an allow or
+    /// deny it gave is recorded as the question's answer while the question
+    /// is still open (spec 100 sections 3.3 to 3.5).
+    fn collect_judge(
+        &mut self,
+        chain: &mut Chain,
+        timestamp: &str,
+        wait: bool,
+        tick: &mut Tick,
+    ) -> Result<(), RecordError> {
+        let finished = self
+            .judging
+            .as_ref()
+            .is_some_and(|j| j.handle.is_finished());
+        if !(finished || wait && self.judging.is_some()) {
+            return Ok(());
+        }
+        let Some(judging) = self.judging.take() else {
+            return Ok(());
+        };
+        judging.cancel.store(true, Ordering::SeqCst);
+        let ended = judging.handle.join().unwrap_or_else(|_| JudgeEnded {
+            failure: Some("the judge's thread panicked".to_string()),
+            ..JudgeEnded::default()
+        });
+        self.judged(
+            chain,
+            &judging.request,
+            judging.rule_index,
+            &ended,
+            timestamp,
+            !wait,
+            tick,
+        )
+    }
+
+    /// Record what a judge came to, and its answer where `answer` and it gave
+    /// one. A failure, a malformed block and `no-answer` answer nothing
+    /// (I-1): the question stays open for an operator.
+    #[allow(clippy::too_many_arguments)]
+    fn judged(
+        &self,
+        chain: &mut Chain,
+        request: &JudgeRequest,
+        rule_index: usize,
+        ended: &JudgeEnded,
+        timestamp: &str,
+        answer: bool,
+        tick: &mut Tick,
+    ) -> Result<(), RecordError> {
+        let (word, why, said) = if ended.failure.is_some() && !ended.timed_out {
+            (
+                record::JudgeWord::NoAnswer,
+                Some(if ended.refused {
+                    record::NoAnswer::JudgeRefused
+                } else {
+                    record::NoAnswer::SessionFailed
+                }),
+                None,
+            )
+        } else {
+            record::read_judge(&JudgeEnd {
+                refused: ended.refused,
+                timed_out: ended.timed_out,
+                completed: ended.completed,
+                final_message: ended.final_message.as_deref(),
+            })
+        };
+        let reading = JudgeReading {
+            id: request.question_id.clone(),
+            answer: word,
+            why,
+            said: said.clone(),
+            session: ended.session.clone(),
+            adapter: request.adapter.clone(),
+            model: ended.model.clone(),
+            failure: ended.failure.clone(),
+        };
+        if record::record_judge(chain, &reading, timestamp)? {
+            tick.recorded += 1;
+        }
+        let (Some(decision), true, Some(reason), Some(policy)) =
+            (word.decision(), answer, said, &self.policy)
+        else {
+            return Ok(());
+        };
+        let answer = record::Answer {
+            run_id: self.run_id.clone(),
+            question_id: request.question_id.clone(),
+            decision,
+            operator: String::new(),
+            reason: reason.clone(),
+            note: None,
+            origin: None,
+            at: timestamp.to_string(),
+            answerer: Some(Answerer::Judge {
+                policy_digest: policy.policy.digest.clone(),
+                rule_index,
+                session: ended.session.clone(),
+                adapter: request.adapter.clone(),
+                model: ended.model.clone(),
+                reason,
+            }),
+        };
+        self.record_policy(chain, &answer, timestamp, tick)
     }
 
     /// The last pass, once the attempt's process has ended: what the gate log
@@ -807,6 +1108,10 @@ impl Desk {
         timestamp: &str,
     ) -> Result<Tick, RecordError> {
         let mut tick = Tick::default();
+        // Spec 100 section 3.3: a judge cannot outlive its attempt. It is
+        // stopped and waited for, and what it came to is recorded; it
+        // answers nothing, since the attempt has ended.
+        self.collect_judge(chain, timestamp, true, &mut tick)?;
         self.deliveries(chain, timestamp, &mut tick)?;
         let open: Vec<String> = record::fold(chain)
             .for_attempt(&self.run_id, self.attempt)
@@ -912,6 +1217,17 @@ impl Desk {
             }
         }
         Ok(())
+    }
+}
+
+impl Drop for Desk {
+    /// A desk dropped without [`Desk::close`] still stops its judge and
+    /// waits for it, so no judge session outlives the attempt.
+    fn drop(&mut self) {
+        if let Some(judging) = self.judging.take() {
+            judging.cancel.store(true, Ordering::SeqCst);
+            let _ = judging.handle.join();
+        }
     }
 }
 
