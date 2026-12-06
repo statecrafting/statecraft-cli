@@ -280,14 +280,24 @@ impl QuestionPolicy {
         authority: &AuthorityPaths,
     ) -> Decided {
         let writing = class == ToolClass::Writing;
-        let targets = if writing {
-            target_of(call)
-                .map(|t| workspace_relative(workspace, &t))
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        if targets.iter().any(|t| authority.contains(t)) {
+        let target = if writing { target_of(call) } else { None };
+        // The authority set is read through every reading of the target that
+        // lies inside the workspace, the lenient ones included: a reading
+        // that only might be the target still makes it a person's.
+        let lenient = target
+            .as_deref()
+            .map(|t| workspace_relative(workspace, t))
+            .unwrap_or_default();
+        // A rule decides only by readings that bound where the write lands.
+        let targets = target
+            .as_deref()
+            .and_then(|t| bounded_readings(workspace, t))
+            .unwrap_or_default();
+        if lenient
+            .iter()
+            .chain(&targets)
+            .any(|t| authority.contains(t))
+        {
             return Decided::Operator(
                 "its target is in the authority set, whose questions are a person's".to_string(),
             );
@@ -359,6 +369,85 @@ fn target_of(call: &HeldCall) -> Option<String> {
         .iter()
         .find_map(|member| input.get(member).and_then(|v| v.as_str()))
         .map(str::to_string)
+}
+
+/// A file-writing call's target as workspace-relative segments, read as
+/// written and as its real location, for a rule to decide by. `None`, so that
+/// no rule may allow it or send it to the judge, when a write to it could land
+/// somewhere neither reading names:
+///
+/// - either reading lies outside the workspace, a link out of it included
+///   (the reading as written alone would bound nothing the write reaches);
+/// - the path names a parent directory, which the filesystem resolves after
+///   any link before it and a lexical reading resolves before;
+/// - an entry on the path exists and cannot be resolved, a dangling link
+///   above all, whose write creates the file the link names;
+/// - the workspace itself cannot be resolved.
+///
+/// What is left is a target whose every existing entry resolves and whose
+/// missing tail is plain names, inside the workspace both ways. A link
+/// changed between this reading and the write is outside what a reading can
+/// bound; the confinement bounds the attempt's writes, not this policy.
+fn bounded_readings(workspace: &Path, target: &str) -> Option<Vec<Vec<String>>> {
+    use std::path::{Component, PathBuf};
+    let target = Path::new(target);
+    if target.components().any(|c| c == Component::ParentDir) {
+        return None;
+    }
+    let joined = if target.is_absolute() {
+        target.to_path_buf()
+    } else {
+        workspace.join(target)
+    };
+    let lexical: PathBuf = joined
+        .components()
+        .filter(|c| *c != Component::CurDir)
+        .collect();
+    let real = strict_real_location(&lexical)?;
+    let roots = [
+        workspace.to_path_buf(),
+        std::fs::canonicalize(workspace).ok()?,
+    ];
+    let relative = |candidate: &Path| {
+        roots.iter().find_map(|root| {
+            candidate.strip_prefix(root).ok().map(|relative| {
+                relative
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<String>>()
+            })
+        })
+    };
+    let mut out = vec![relative(&lexical)?];
+    let real = relative(&real)?;
+    if !out.contains(&real) {
+        out.push(real);
+    }
+    Some(out)
+}
+
+/// The real location of a path whose missing tail is plain names: the
+/// deepest existing entry resolved, then the missing names. `None` when an
+/// existing entry cannot be resolved or cannot be examined.
+fn strict_real_location(path: &Path) -> Option<std::path::PathBuf> {
+    let mut missing = Vec::new();
+    let mut existing = path.to_path_buf();
+    loop {
+        match std::fs::symlink_metadata(&existing) {
+            Ok(_) => {
+                let mut out = std::fs::canonicalize(&existing).ok()?;
+                for name in missing.iter().rev() {
+                    out.push(name);
+                }
+                return Some(out);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                missing.push(existing.file_name()?.to_os_string());
+                existing = existing.parent()?.to_path_buf();
+            }
+            Err(_) => return None,
+        }
+    }
 }
 
 /// What the policy made of one question.
@@ -634,7 +723,9 @@ mod tests {
             ],
             "judge": { "adapter": "codex" }
         }));
-        let ws = Path::new("/nonexistent-workspace");
+        // A workspace that resolves: one that does not bounds no target.
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
         let write = |path: &str| held("Write", json!({ "file_path": path, "content": "x" }));
         let decide = |call: &HeldCall, class| p.evaluate(call, class, ws, &authority());
         assert_eq!(
@@ -750,6 +841,61 @@ mod tests {
         assert!(matches!(
             p.evaluate(&into, ToolClass::Writing, ws, &authority()),
             Decided::Operator(why) if why.contains("authority set")
+        ));
+    }
+
+    /// A write that could land outside the workspace, or somewhere neither
+    /// reading of its target names, is never allowed or sent to the judge:
+    /// a link out of the workspace, a dangling link, a parent directory
+    /// reached through a link, and a workspace that does not resolve.
+    #[test]
+    fn a_target_that_could_land_outside_what_it_names_is_never_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        std::fs::create_dir_all(ws.join("src")).unwrap();
+        std::fs::create_dir_all(outside.path().join("a/b")).unwrap();
+        std::fs::write(outside.path().join("victim"), "x").unwrap();
+        // A file link out of the workspace, and a directory link out of it.
+        std::os::unix::fs::symlink(outside.path().join("victim"), ws.join("src/out.rs")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("a/b"), ws.join("src/deep")).unwrap();
+        // A dangling link: a write through it creates the file it names.
+        std::os::unix::fs::symlink(outside.path().join("new"), ws.join("src/dangling.rs")).unwrap();
+        let p = policy(json!({ "rules": [
+            { "tool": "write", "path": "src/**", "answer": "allow" },
+            { "tool": "write", "path": "**", "answer": "judge" }
+        ], "judge": { "adapter": "claude-code" } }));
+        for target in [
+            "src/out.rs",
+            "src/deep/x.rs",
+            "src/dangling.rs",
+            // Lexically `src/x.rs`; the filesystem resolves `deep` first.
+            "src/deep/../../x.rs",
+        ] {
+            let call = held("Write", json!({ "file_path": target }));
+            assert!(
+                matches!(
+                    p.evaluate(&call, ToolClass::Writing, ws, &authority()),
+                    Decided::Operator(_)
+                ),
+                "{target}"
+            );
+        }
+        // A plain target still reads, a missing tail of plain names included.
+        let plain = held("Write", json!({ "file_path": "src/new/dir/a.rs" }));
+        assert_eq!(
+            p.evaluate(&plain, ToolClass::Writing, ws, &authority()),
+            Decided::Allow(0)
+        );
+        // A workspace that cannot be resolved bounds nothing.
+        assert!(matches!(
+            p.evaluate(
+                &plain,
+                ToolClass::Writing,
+                Path::new("/nonexistent-workspace"),
+                &authority()
+            ),
+            Decided::Operator(_)
         ));
     }
 
