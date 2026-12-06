@@ -275,6 +275,11 @@ bytes, or is not a string, is `malformed` as an `allow` with one is: the
 record then says the judge did not keep the form, which a kept word would
 hide. An `allow` or `deny` without a reason is malformed.
 
+**2026-12-06: the judge runs beside the desk's poll.** It is stopped when
+its question stops waiting, for any reason, and is waited for when the
+attempt ends: a judge whose question no longer waits can answer nothing, and
+section 3.3 has no judge outlive its attempt.
+
 ## Verification
 
 Each line is one command. The test file is written by the implementation.
