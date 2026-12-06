@@ -36,7 +36,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "host login --hub <origin> obtains a credential through spec 038's device grant and discovery rules, against one named cell, and stores it owner-only under the host directory, separate from any project's spec 038 credential; no token reaches any output, record or repository."
+    text: "host login --hub <origin> obtains a credential through spec 038's device grant and discovery rules, against one named cell, and stores it owner-only under the host directory, separate from any project's spec 038 credential; no token reaches any output, record or repository. The issuer root the host pins comes only from a public pin file the person names with --issuer-root, never from the cell's discovery answer, a hub reply or a relayed body."
     anchor: "3-2-logging-in-to-the-hub"
   - id: "R-2"
     kind: requirement
@@ -152,7 +152,7 @@ question that brings them.
 ### 3.2 Logging in to the hub
 
 ```
-statecraft-cli host login --hub <origin>
+statecraft-cli host login --hub <origin> [--issuer-root <file>]
 statecraft-cli host logout
 statecraft-cli host status [--json]
 ```
@@ -183,9 +183,25 @@ statecraft-cli host status [--json]
    running worker sees the credential gone at its next request and stops
    with `logged-out`.
 6. `host status` reads only the host directory and answers: the enrolled
-   origin, the person, the host id, whether a worker runs, its last contact,
-   the last directive generation applied, the staged update and the last
-   update result. It sends no request.
+   origin, the person, the host id, the pinned issuer root's digest or
+   `none`, whether a worker runs, its last contact, the last directive
+   generation applied, the staged update and the last update result. It
+   sends no request.
+7. **The issuer root pin.** `--issuer-root <file>` names a public pin file
+   holding the platform issuer's root set in platform spec 004 B-4's file
+   form, which the person obtained independently of the cell (owner's
+   decision of 2026-12-06, section 5). It is read under spec 036's
+   independent-pin rule: the root a host pins never comes from the cell's
+   discovery answer, a hub reply or a relayed body, and is not compiled
+   into the release. Login reads the file before it sends anything; a
+   symbolic link, a file that is not regular, one over 1 MiB, or one that
+   does not parse as a root set is refused `issuer-root-invalid`, exit 2,
+   and nothing is sent or stored. A valid file is copied into the host
+   directory as `issuer-root.json`, and section 3.6 rule 4 verifies
+   granting acts under it. Without `--issuer-root` the host still enrols,
+   reports and executes withdrawing acts, and every granting act is
+   refused `signature-unavailable` until the person logs in again naming
+   one; `host logout` deletes the copy with the credential.
 
 The person who completes the grant needs a principal record holding
 `submitter` in a tenant (platform draft 008 B-3; platform draft 013 section
@@ -326,15 +342,17 @@ set is closed, and each act kind is platform draft 009's:
 | apply update | `host.update` (`approve`) | grants | section 3.8 |
 
 Platform draft 009 splits hold out of `run.decide` as `review.hold`, in
-the withdrawing class; whether hold needs a passkey stays the owner's open
-question there (recommendation: no, hold only withdraws). This spec executes hold as a
-withdrawing act; were the owner to rule otherwise, hold moves to the
-granting class and rule 3 applies to it unchanged. Hold carries no
-`--finding`, so every finding is carried, as platform draft 010 says.
+the withdrawing class, and the owner decided on 2026-12-06 that hold needs
+no passkey (platform draft 009 section 5). This spec executes hold as a
+withdrawing act. Hold carries no `--finding`, so every finding is carried,
+as platform draft 010 says.
 
 1. **The operator.** `<operator>` is platform draft 009's `actor.operator`
    (the Rahi session's email, verbatim), read from the act bytes and passed
-   unchanged. It is never the
+   unchanged, as one argument vector element and never through a shell. An
+   `actor.operator` outside platform draft 009's set (1 to 254 bytes of
+   printable ASCII, 0x21 to 0x7E; owner's decision of 2026-12-06) is
+   refused `operator-invalid` and nothing is invoked. It is never the
    enrolled person unless that person decided. The reason is the person's
    reason followed by `relayed <act id> from <origin>` (and, for a granting
    act, `assurance <idp|passkey>`, rule 4), so the record alone shows the act
@@ -374,7 +392,7 @@ granting class and rule 3 applies to it unchanged. Hold carries no
    `signature-invalid`, never executed as if unsigned. A granting act is
    refused `signature-unavailable` when it carries no issuer-signed record,
    while platform draft 009 is not built, and while no issuer root is pinned
-   (section 6 item 9). A withdrawing act is executed on its
+   (section 3.2 rule 7). A withdrawing act is executed on its
    session-confirmed record (`assurance: session`) over the hub's
    authenticated channel alone: a compromised hub can then only stop work,
    never start, allow, land or install anything. Because the host does not
@@ -552,6 +570,8 @@ dispatches:
 | Host directory or `credentials/` readable by group or others | The worker refuses to start. |
 | A second worker for the same user | Refused `worker-running`. |
 | Any output of any `host` verb | Contains no token bytes. |
+| `--issuer-root` naming a symbolic link, a non-regular file, a file over 1 MiB, or a file that is not a root set | Refused `issuer-root-invalid`, exit 2; nothing sent or stored. |
+| A relayed act whose `actor.operator` is empty, longer than 254 bytes, or holds a byte outside 0x21 to 0x7E | `refused operator-invalid`; nothing invoked. |
 | A relayed act whose act id the host has already answered (section 3.6 rule 4) | `refused act-replayed`; nothing invoked. |
 | A relayed act outside section 3.6's set | Answered `refused unknown-act`; nothing invoked. |
 | A relayed act whose `RepositoryId` no registered project maps to | `refused project-unknown`; nothing invoked. |
@@ -660,6 +680,20 @@ answered `refused unknown-act`. It is a granting act verified as R-5 says.
 **2026-12-05: `F-03` is not touched.** The host verifies signatures made by
 the release workflow and by the person; this product signs nothing.
 
+**2026-12-06 (owner's decision): the issuer root pin is a public file named
+at `host login`.** Former section 6 item 9. Section 3.2 rule 7 takes the
+platform issuer's root set from a file the person names with
+`--issuer-root`, under spec 036's independent-pin rule, so a hub or a cell
+that lies cannot choose the root its own acts are checked under. Compiling
+the root into the release was the alternative; it would tie every cell to
+one build and make a root rotation a release.
+
+**2026-12-06 (owner's decisions, platform draft 009 section 5): hold needs
+no passkey, and the operator string is printable ASCII only.** Hold stays a
+withdrawing act here (section 3.6). The host applies platform draft 009's
+operator bound to a relayed act before it invokes anything (rule 1), as
+that draft requires of a host.
+
 ## 6. Open for the owner
 
 These questions are not decided. Each is answered by the owner at
@@ -711,14 +745,9 @@ spec.
    here, and this spec's behaviour does not depend on the answer: every
    relayed dispatch is refused `dispatch-not-admitted` (section 3.7) until a
    later spec admits one.
-9. **Where the host's issuer root pin comes from.** Section 3.6 rule 4
-   checks granting acts under the platform issuer root a host pins (platform
-   draft 009 section 3.10). Recommendation: `host login` takes it from a
-   public pin file the person names, under spec 036's independent-pin rule,
-   and never from the cell's discovery answer, a hub reply or a relayed body;
-   the alternative is compiling the root into the release. Until a pin
-   exists every granting act is refused `signature-unavailable`, so
-   behaviour does not depend on the answer.
+9. **Where the host's issuer root pin comes from.** Closed by the owner on
+   2026-12-06 (section 5): a public pin file named at `host login` (section
+   3.2 rule 7). Kept as a numbered entry so later references stay stable.
 10. **How a host learns a project's `RepositoryId`.** Section 3.5 reads it
    from the project's committed `.statecraft/hosted.json` (spec 038), which
    only a project declared for the enrolled cell has. Recommendation: keep
