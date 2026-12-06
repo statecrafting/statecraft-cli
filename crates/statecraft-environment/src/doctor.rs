@@ -237,12 +237,86 @@ pub struct Report {
     pub findings: Vec<Finding>,
     /// Information that is not a finding: it never changes the exit code.
     pub notes: Vec<String>,
+    /// The host facts a run depends on (spec 094 section 3.5), when the
+    /// caller checked them. This crate cannot see an adapter, a product home
+    /// or a boundary, so the caller supplies each fact and the report carries
+    /// and judges them beside everything else.
+    pub run_path: Option<RunPath>,
+}
+
+/// The run-path section of `doctor` (spec 094 section 3.5): one entry per
+/// fact, in the order the section's table names them.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunPath {
+    /// The facts, each named.
+    pub facts: Vec<RunPathFact>,
+}
+
+/// The seven facts of spec 094 section 3.5, by the names its table gives.
+pub const RUN_PATH_FACTS: [&str; 7] = [
+    "adapterExecutable",
+    "adapterVersion",
+    "qualification",
+    "providerToken",
+    "productHome",
+    "loopbackBind",
+    "boundarySelfTest",
+];
+
+/// One run-path fact and what its check found.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunPathFact {
+    /// One of [`RUN_PATH_FACTS`].
+    pub fact: String,
+    /// What the check found.
+    pub state: FactState,
+    /// What is present (a path, a version), or the reason the check gave,
+    /// or why it could not be checked.
+    pub detail: String,
+}
+
+/// What one run-path check found. Only `present` is not a finding; `unknown`
+/// is never reported as present.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FactState {
+    /// The fact holds.
+    Present,
+    /// The fact does not hold.
+    Absent,
+    /// The check refused, with the reason it gave.
+    Refused,
+    /// The check could not be made.
+    Unknown,
+}
+
+impl FactState {
+    /// The word this state is reported as.
+    pub fn word(self) -> &'static str {
+        match self {
+            FactState::Present => "present",
+            FactState::Absent => "absent",
+            FactState::Refused => "refused",
+            FactState::Unknown => "unknown",
+        }
+    }
+}
+
+impl RunPath {
+    /// Whether any fact is a finding: anything other than `present`.
+    pub fn has_findings(&self) -> bool {
+        self.facts.iter().any(|f| f.state != FactState::Present)
+    }
 }
 
 impl Report {
     /// True when anything is wrong.
     pub fn has_findings(&self) -> bool {
-        !self.findings.is_empty() || self.entries.iter().any(|e| e.state.is_finding())
+        !self.findings.is_empty()
+            || self.entries.iter().any(|e| e.state.is_finding())
+            || self.run_path.as_ref().is_some_and(RunPath::has_findings)
     }
 
     /// The process exit code this report implies.
@@ -275,6 +349,19 @@ impl Report {
         }
         for f in &self.findings {
             out.push_str(&format!("finding   {}\n", f.describe()));
+        }
+        for f in self.run_path.iter().flat_map(|r| &r.facts) {
+            let label = if f.state == FactState::Present {
+                "run-path "
+            } else {
+                "finding   run-path"
+            };
+            out.push_str(&format!(
+                "{label} {} {}: {}\n",
+                f.fact,
+                f.state.word(),
+                f.detail
+            ));
         }
         for n in &self.notes {
             out.push_str(&format!("info      {n}\n"));
@@ -492,4 +579,46 @@ pub fn doctor(
 
     report.entries.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(report)
+}
+
+#[cfg(test)]
+mod run_path_tests {
+    use super::*;
+
+    fn fact(state: FactState) -> RunPathFact {
+        RunPathFact {
+            fact: "loopbackBind".into(),
+            state,
+            detail: "127.0.0.1:0".into(),
+        }
+    }
+
+    /// Spec 094 section 3.5: any fact other than present is a finding and
+    /// exits 1; unknown is never present.
+    #[test]
+    fn every_run_path_state_but_present_is_a_finding() {
+        let mut report = Report::default();
+        assert!(!report.has_findings());
+        report.run_path = Some(RunPath {
+            facts: vec![fact(FactState::Present)],
+        });
+        assert!(!report.has_findings());
+        assert!(
+            report
+                .render()
+                .starts_with("run-path  loopbackBind present")
+        );
+        for state in [FactState::Absent, FactState::Refused, FactState::Unknown] {
+            report.run_path = Some(RunPath {
+                facts: vec![fact(FactState::Present), fact(state)],
+            });
+            assert!(report.has_findings(), "{state:?}");
+            assert_eq!(report.exit_code(), 1);
+            assert!(
+                report
+                    .render()
+                    .contains(&format!("finding   run-path loopbackBind {}", state.word()))
+            );
+        }
+    }
 }

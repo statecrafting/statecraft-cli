@@ -21,6 +21,24 @@
       "080-work-order-and-questions",
       "091-provider-qualify"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "094-run-dry-run-and-run-path-doctor",
     "implementation": "pending",
     "obligations": [
@@ -72,7 +90,7 @@
       }
     ],
     "sectionDigests": {
-      "094-run-dry-run-and-the-run-path-in-doctor": "f5beb0d6dd69ddac96d9aef89c7bbb79dc571c240acef0c786da1a7ce9d89a87",
+      "094-run-dry-run-and-the-run-path-in-doctor": "aa555673cd3c167377ac2b21a5f07f4538ab2f8904ab1ce5eeee313383bf2893",
       "1-purpose": "e473cc53158e53e93ae074ef3faa7e2aea4cc8048157f4aed2e7b99348be2375",
       "2-territory": "4c00eacde51df04f66a167bc0c438f38eba9228af3d3d84b170540a8bbb3ca1f",
       "3-1-what-the-dry-run-forms": "61f228f61e68214b014c7bc940ae0bbcc37b17dc35ed558f7f89ca23a60c8676",
@@ -82,7 +100,7 @@
       "3-5-the-run-path-section-of-doctor": "f39b47853534c7ee75a93b34a71ca4654d96bff4de6f9fdfaa40f1cbc1777359",
       "3-behavior": "6fa077b2a2bc3534488086744d8025402b71ca93fcb410fe3a69d9f7594f05f4",
       "4-out-of-scope": "3f7ed6151f219f85a7499059672237f2c713a4d5583a15928620f2d4df9a6632",
-      "5-resolved-decisions": "c747e65c5da448ed801602dfd663095c4c915e14b5ae6ce31b91f15094c095a9",
+      "5-resolved-decisions": "bb1ae16e2e198b6c1994e3d9904d6b9cb5920788027dfee827175a434aeec745",
       "verification": "7926902b777bcadf45fca018a9acee7ca8e37ca21d4b41b40a11f6727be3436a"
     },
     "sectionHeadings": [
@@ -104,6 +122,6 @@
     "summary": "Amends specs 002, 003 and 006. Today the only way to learn what a run would launch is to launch it: the work order, the constructed child environment, the per-run configuration and the admission verdicts are formed inside `run`, interleaved with the writes that record them, and a refusal is learned by spending a launch. Spec 049's dry run evaluates an admission policy over a hosted bundle, which is a different thing. This spec adds `run <id> --dry-run`: it forms what `run` would form, from the same library entry points, evaluates every admission step that reads, reports every step that would write as what it would write, and writes, spawns and binds nothing. It also gives `doctor` a run-path section, the host facts a run depends on and no spec reads today in one place: the adapter executable and its version against the recorded qualification, whether the operator's provider token is present (never its value), the product home, a loopback bind, and the boundary self-test.\n",
     "title": "run --dry-run shows the launch a run would make and writes nothing, and doctor diagnoses the run path"
   },
-  "shardHash": "72ffcea8c0ac3edce893e7cb36f7f3e94310a7fbb76105d5da6a62daced24ac8",
+  "shardHash": "d233bca053616fa02b76aadf41a07144f14f3cbae032019038f205b52e6ad1e0",
   "specVersion": "1.11.0"
 }
