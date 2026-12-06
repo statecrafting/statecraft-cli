@@ -1353,6 +1353,8 @@ fn run_verb(
     let mut rework = None;
     // Spec 094: form what `run` would form and write, spawn and bind nothing.
     let mut dry_run = false;
+    // Spec 097 section 3.7: each `--session-metadata <key>=<value>`.
+    let mut metadata: Vec<String> = Vec::new();
     let mut flags = 0;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
@@ -1412,6 +1414,7 @@ fn run_verb(
                 dry_run = true;
                 Ok(())
             }
+            "--session-metadata" => value("--session-metadata").map(|pair| metadata.push(pair)),
             flag if flag.starts_with("--") => Err(format!("{RUN_USAGE}; unknown {flag}")),
             operand if spec_id.is_none() => {
                 spec_id = Some(operand);
@@ -1422,6 +1425,10 @@ fn run_verb(
         if let Err(detail) = parsed {
             return usage(format, detail);
         }
+    }
+    match statecraft_trace::metadata::parse(&metadata) {
+        Ok(pairs) => choices.session_metadata = pairs,
+        Err(refusal) => return usage(format, format!("{RUN_USAGE}; {refusal}")),
     }
     if rework.is_some() && flags > 1 {
         return usage(
@@ -1435,6 +1442,10 @@ fn run_verb(
         registry,
         clock: clock.as_ref(),
     };
+    // Spec 097 section 3.2: the spans the records this verb appends close
+    // are sent once, after it returns; nothing about the send changes its
+    // answer (section 3.8).
+    let watch = statecraft_cli::trace::watch_typed(home, registry, path, &mut std::io::stderr());
     let answer = match &rework {
         Some(run_id) => statecraft_cli::application::run_rework(&ctx, path, spec_id, run_id),
         None if dry_run => statecraft_cli::dry_run::dry_run(
@@ -1449,10 +1460,12 @@ fn run_verb(
         ),
         None => run_ordered(&ctx, path, spec_id, witness, context.as_deref(), &choices),
     };
-    match answer {
+    let code = match answer {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
-    }
+    };
+    watch.send(&mut std::io::stderr());
+    code
 }
 
 /// `startup trial <path> (--provider-session | --synthetic) [--deadline <s>]`

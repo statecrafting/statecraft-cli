@@ -64,6 +64,9 @@ fn chain() -> Vec<(String, String, Value)> {
                 "workOrder": { "adapter": "claude-code", "digest": "sha256:order",
                     "sessionMetadata": { "team": "infra" } },
                 "contract": { "request": { "specs": ["097-x"] } },
+                // Spec 029's spec-spine resolution, which every managed
+                // attempt's intent carries under this name.
+                "judge": { "selected": "spec-spine" },
                 "traceContext": serde_json::to_value(&ctx).unwrap(),
             } }),
         json!({ "kind": "outcome", "run_id": "run-1", "attempt": 1, "subject": "attempt",

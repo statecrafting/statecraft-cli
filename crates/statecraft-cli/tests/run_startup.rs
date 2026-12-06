@@ -3375,3 +3375,183 @@ fn question_answer_while_a_run_is_live_is_decided_before_it_is_queued() {
     assert!(queued.requests.is_empty(), "{:?}", queued.requests);
     release_and_wait(&f, &mut guard);
 }
+
+/// Spec 097: a local OTLP/HTTP receiver that answers every request with
+/// `status` and hands back each request's body.
+fn otlp_receiver(status: u16) -> (String, std::sync::mpsc::Receiver<Vec<u8>>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let mut reader = BufReader::new(stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                    break;
+                }
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap_or(0);
+                }
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            let mut stream = reader.into_inner();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            if tx.send(body).is_err() {
+                return;
+            }
+        }
+    });
+    (url, rx)
+}
+
+/// Spec 097 section 3.1: the operator's layer names the endpoint.
+fn configure_otlp(f: &Fixture, endpoint: &str) {
+    let file = f.home().join("home.json");
+    let mut personal: serde_json::Value = std::fs::read(&file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_else(|| serde_json::json!({ "version": 1 }));
+    personal["telemetry"] = serde_json::json!({ "otlp": { "endpoint": endpoint, "encoding": "json", "timeoutMs": 5000 } });
+    std::fs::write(&file, serde_json::to_vec(&personal).unwrap()).unwrap();
+}
+
+const CALLER_TRACE: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+const CALLER_SPAN: &str = "00f067aa0ba902b7";
+
+fn spans(body: &[u8]) -> Vec<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_slice(body).unwrap();
+    v["resourceSpans"][0]["scopeSpans"][0]["spans"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn attribute<'a>(span: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    span["attributes"]
+        .as_array()?
+        .iter()
+        .find(|a| a["key"] == key)?["value"]["stringValue"]
+        .as_str()
+}
+
+/// Spec 097 R-4, R-5 and V-1 through the binary: a run started with a
+/// caller's context and session metadata exports its run and attempt spans
+/// under the caller's trace, the child observed the attempt span as its
+/// TRACEPARENT, and no exported byte is the prompt or a token.
+#[test]
+fn a_configured_run_exports_its_spans_and_the_child_sees_the_attempt_span() {
+    let f = Fixture::new();
+    let (url, bodies) = otlp_receiver(200);
+    configure_otlp(&f, &url);
+    let out = f.cli_with(
+        &[
+            "run",
+            &f.root(),
+            RUN,
+            "--session-metadata",
+            "team=infra",
+            "--json",
+        ],
+        &[
+            (
+                "TRACEPARENT",
+                &format!("00-{CALLER_TRACE}-{CALLER_SPAN}-01"),
+            ),
+            ("TRACESTATE", "vendor=x"),
+        ],
+    );
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let body = bodies
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap_or_else(|_| {
+            panic!(
+                "the run's spans were not sent: {}; chain: {}",
+                text(&out),
+                String::from_utf8_lossy(&chain_bytes(&f))
+                    .lines()
+                    .filter(|l| l.contains("prepare-workspace") || l.contains("\"attempt\""))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        });
+    let spans = spans(&body);
+    let run = spans.iter().find(|s| s["name"] == "run").unwrap();
+    let attempt = spans.iter().find(|s| s["name"] == "attempt").unwrap();
+    assert!(
+        spans.iter().all(|s| s["traceId"] == CALLER_TRACE),
+        "{spans:?}"
+    );
+    assert_eq!(run["parentSpanId"], CALLER_SPAN);
+    assert_eq!(attempt["parentSpanId"], run["spanId"]);
+    assert_ne!(attempt["spanId"], run["spanId"]);
+    assert_eq!(
+        attribute(attempt, "statecraft.session.metadata.team"),
+        Some("infra")
+    );
+    assert_eq!(attribute(attempt, "statecraft.run.id"), Some(RUN));
+
+    let env = String::from_utf8(f.received("received-env")).unwrap();
+    let traceparent = format!(
+        "TRACEPARENT=00-{CALLER_TRACE}-{}-01",
+        attempt["spanId"].as_str().unwrap()
+    );
+    assert!(env.lines().any(|l| l == traceparent), "{env}");
+    assert!(env.lines().any(|l| l == "TRACESTATE=vendor=x"), "{env}");
+
+    let sent = String::from_utf8_lossy(&body);
+    let prompt = String::from_utf8(f.received("received-prompt")).unwrap();
+    assert!(!prompt.trim().is_empty());
+    assert!(!sent.contains(prompt.trim()), "the prompt was exported");
+    assert!(!sent.contains(provider_token::FIXTURE_TOKEN));
+    for line in env.lines() {
+        let (name, value) = line.split_once('=').unwrap_or((line, ""));
+        if (name.contains("TOKEN") || name.contains("NONCE")) && value.len() >= 8 {
+            assert!(!sent.contains(value), "{name} was exported");
+        }
+    }
+}
+
+/// Spec 097 R-1: with no endpoint configured and no caller context, the
+/// child receives no TRACEPARENT and the intent records no traceContext.
+#[test]
+fn an_unconfigured_run_has_no_trace_context() {
+    let f = Fixture::new();
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let env = String::from_utf8(f.received("received-env")).unwrap();
+    assert!(!env.lines().any(|l| l.starts_with("TRACEPARENT=")), "{env}");
+    assert!(!String::from_utf8_lossy(&chain_bytes(&f)).contains("traceContext"));
+}
+
+/// Spec 097 I-1 and V-1: a receiver that refuses every request changes no
+/// exit code and no record, and the refusal is one line on standard error.
+#[test]
+fn a_refused_export_changes_nothing_but_standard_error() {
+    let f = Fixture::new();
+    let (url, _bodies) = otlp_receiver(503);
+    configure_otlp(&f, &url);
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter(|l| l.contains("span export"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{stderr}");
+    assert!(lines[0].contains("127.0.0.1") && lines[0].contains("refused (HTTP 503)"));
+    let chain = String::from_utf8_lossy(&chain_bytes(&f)).to_string();
+    assert!(!chain.contains("HTTP 503") && !chain.contains("span export"));
+    // The answer on standard output is JSON that does not mention the send.
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("span export"));
+}

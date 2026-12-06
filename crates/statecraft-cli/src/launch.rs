@@ -661,6 +661,18 @@ pub fn launch_attempt(
             boundary_admission = Some(admitted);
             Ok(())
         };
+    // Spec 097 section 3.6: the trace context, decided under the lock before
+    // the intent. A run's first intent records it; a later attempt continues
+    // the one recorded. A trial is not a run and has none.
+    let (trace_recorded, trace_context) = if plan.choices.is_some() {
+        let export_configured = matches!(crate::trace::configured(home, root), Ok(Some(_)));
+        match crate::trace::for_attempt(&chain, &run_id, export_configured, None) {
+            Ok(pair) => pair,
+            Err(why) => return failed(&why),
+        }
+    } else {
+        (None, None)
+    };
     let session = match statecraft_run::session::begin_checked(
         &mut chain,
         root,
@@ -680,8 +692,7 @@ pub fn launch_attempt(
             documentation_task: None,
             work_order: work_order.as_ref(),
             rework: plan.rework.as_ref(),
-            // Spec 097 section 3.6: no context is resolved here yet.
-            trace_context: None,
+            trace_context: trace_recorded.as_ref(),
         },
         Some(&mut admission),
     ) {
@@ -999,6 +1010,16 @@ pub fn launch_attempt(
         .variables
         .extend(boundary_admission.variables.clone());
     environment.variables.extend(git_variables);
+    // Spec 097 section 3.6: the attempt span's context, beside the rest of
+    // what the child receives and recorded with it.
+    if let Some(ctx) = &trace_context {
+        environment.variables.extend(crate::trace::child_variables(
+            &chain,
+            &run_id,
+            session.attempt,
+            ctx,
+        ));
+    }
     environment.confinement = Some(std::sync::Arc::clone(&boundary_admission.boundary));
     posture = posture.with_confinement(boundary_admission.boundary.record().clone());
 
