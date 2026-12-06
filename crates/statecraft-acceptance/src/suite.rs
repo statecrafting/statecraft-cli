@@ -28,7 +28,9 @@ use crate::dimensions::{
 };
 use crate::independence::{Check, SuiteResult};
 use crate::judged::NotAttemptedReason;
-use crate::outcome::{Acceptance, ReviewableOutcome, Sourced};
+use crate::outcome::{
+    Acceptance, AcceptanceInForce, RecordedAcceptanceInForce, ReviewableOutcome, Sourced,
+};
 use serde::Deserialize;
 use statecraft_run::attempt::Outcome;
 use statecraft_run::record::{Entry, Kind};
@@ -151,7 +153,25 @@ pub fn fold(run_id: &str, entries: &[Entry]) -> ReviewableOutcome {
         .iter()
         .filter(|e| e.run_id == run_id && !statecraft_run::operation::is_operation_record(e))
         .collect();
-    let outcome_entry = mine.iter().rev().find(|e| e.kind == Kind::Outcome).copied();
+    // Spec 111 section 3.1: the attempt's own outcome record (spec 003
+    // section 3.3, subject `attempt`), the first one of the latest attempt
+    // that has one, as `session::runs` reads it. A judge session's outcome
+    // (spec 082 section 3.3), a preparation's or a witness's is another
+    // effect's, never the run's.
+    let is_attempt_outcome = |e: &&&Entry| {
+        e.kind == Kind::Outcome && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+    };
+    let outcome_entry = mine
+        .iter()
+        .rev()
+        .find(is_attempt_outcome)
+        .map(|latest| latest.attempt)
+        .and_then(|n| {
+            mine.iter()
+                .filter(is_attempt_outcome)
+                .find(|e| e.attempt == n)
+        })
+        .copied();
     let accounting_entry = mine
         .iter()
         .rev()
@@ -254,6 +274,7 @@ pub fn fold(run_id: &str, entries: &[Entry]) -> ReviewableOutcome {
         admission: Sourced::new(unrecorded_admission(), &record_name(None)),
         authority: Sourced::new(unrecorded_authority(), &record_name(None)),
         acceptance: Sourced::new(acceptance, &outcome_record),
+        acceptance_in_force: acceptance_in_force(run_id, &mine, outcome_entry),
         receipt_freshness: Recorded::Absent(Absence::NotRecorded),
         // The accounting record's bounded sample, as spec 003 section 3.5
         // writes it: one object per refusal, each naming its guard.
@@ -272,6 +293,56 @@ pub fn fold(run_id: &str, entries: &[Entry]) -> ReviewableOutcome {
             &record_name(accounting_entry),
         ),
     }
+}
+
+/// The acceptance `accept` recorded for the current candidate (spec 111
+/// sections 3.2 and 3.3): the latest readable acceptance record of the
+/// attempt whose outcome the account reads, `stale` when it names another
+/// candidate than the attempt recorded or only an earlier attempt has one,
+/// and `not-recorded` when there is none.
+fn acceptance_in_force(
+    run_id: &str,
+    mine: &[&Entry],
+    outcome_entry: Option<&Entry>,
+) -> RecordedAcceptanceInForce {
+    use statecraft_run::review::{ACCEPTANCE_SUBJECT, Acceptance as Recorded082};
+    // A record that does not decode counts toward nothing, as in
+    // `review::fold`.
+    let readable: Vec<(u32, String, Recorded082)> = mine
+        .iter()
+        .filter(|e| e.kind == Kind::Evidence && e.subject == ACCEPTANCE_SUBJECT)
+        .filter_map(|e| {
+            let id = e.detail.get("id")?.as_str()?.to_string();
+            let detail = serde_json::from_value(e.detail.clone()).ok()?;
+            Some((e.attempt, id, detail))
+        })
+        .collect();
+    if readable.is_empty() {
+        return Recorded::Absent(Absence::NotRecorded);
+    }
+    let Some(outcome) = outcome_entry else {
+        return Recorded::Absent(Absence::Stale);
+    };
+    let Some((attempt, id, recorded)) = readable.into_iter().rfind(|(a, ..)| *a == outcome.attempt)
+    else {
+        return Recorded::Absent(Absence::Stale);
+    };
+    let current = statecraft_run::candidate::Record::from_detail(&outcome.detail)
+        .and_then(|candidate| candidate.commit);
+    if current.is_some() && recorded.candidate != current {
+        return Recorded::Absent(Absence::Stale);
+    }
+    Recorded::Present(Sourced::new(
+        AcceptanceInForce {
+            id: id.clone(),
+            attempt,
+            acceptance: recorded.word,
+            reason: recorded.reason,
+            candidate: recorded.candidate,
+            receipt_digest: recorded.receipt_digest,
+        },
+        &format!("{id}#{run_id}/{attempt}"),
+    ))
 }
 
 fn word_to_outcome(word: &str) -> Option<Outcome> {
@@ -553,6 +624,234 @@ mod tests {
         ];
         assert_eq!(fold("r1", &entries).independent_result.value, "completed");
         assert_eq!(fold("r2", &entries).independent_result.value, "failed");
+    }
+
+    // Spec 111: what `accept` appends (spec 082 section 3.5), as an entry.
+    fn acceptance(attempt: u32, id: &str, word: &str, candidate: &str) -> Entry {
+        entry(
+            Kind::Evidence,
+            "r1",
+            attempt,
+            statecraft_run::review::ACCEPTANCE_SUBJECT,
+            json!({
+                "id": id, "word": word, "candidate": candidate, "tree": "t",
+                "base": "b", "policyDigest": "p", "receiptDigest": "d-".to_string() + id,
+                "authorityPaths": [], "contract": {}
+            }),
+        )
+    }
+
+    // A judge session's bracket (spec 082 section 3.3), appended after the
+    // attempt concluded: its outcome carries the judge's tools and no
+    // attempt outcome word.
+    fn judge_session(attempt: u32) -> Vec<Entry> {
+        let subject = statecraft_run::review::JUDGE_INTENT_SUBJECT;
+        vec![
+            entry(
+                Kind::Intent,
+                "r1",
+                attempt,
+                subject,
+                json!({"check": "acceptance", "slot": 1}),
+            ),
+            entry(
+                Kind::Outcome,
+                "r1",
+                attempt,
+                subject,
+                json!({"verdict": "verdict-000001", "applied": ["Glob", "Grep", "Read"], "outcome": null}),
+            ),
+        ]
+    }
+
+    fn completed(attempt: u32, candidate: Option<&str>) -> Entry {
+        let mut detail = json!({
+            "outcome": "completed",
+            "requested": ["turn-limit"],
+            "applied": ["Bash", "Edit"],
+            "agentClaim": "done"
+        });
+        if let Some(c) = candidate {
+            detail["candidate"] =
+                json!({"state": "committed", "commit": c, "tree": "t", "parent": "b"});
+        }
+        entry(Kind::Outcome, "r1", attempt, "attempt", detail)
+    }
+
+    #[test]
+    fn run_show_reads_the_attempts_outcome_and_never_a_judge_sessions() {
+        // R-1: attempt outcome, acceptance, then two judge sessions.
+        let mut entries = vec![
+            completed(1, Some("c1")),
+            acceptance(1, "acceptance-000001", "accepted", "c1"),
+        ];
+        entries.extend(judge_session(1));
+        entries.extend(judge_session(1));
+        let account = fold("r1", &entries);
+        assert_eq!(account.independent_result.value, "completed");
+        assert_eq!(account.independent_result.from_record, "attempt#r1/1");
+        assert_eq!(account.applied.value, ["Bash", "Edit"]);
+        assert_eq!(account.applied.from_record, "attempt#r1/1");
+        assert!(matches!(account.claim, Recorded::Present(_)));
+        assert_eq!(account.acceptance.value.word(), "no-acceptance");
+        assert_eq!(account.acceptance.from_record, "attempt#r1/1");
+        // The attempt record alone still answers no-acceptance by name, and
+        // never candidate-unidentified.
+        assert!(matches!(
+            account.acceptance.value,
+            Acceptance::None {
+                reason: crate::judged::NoAcceptance::SuiteDidNotRun { .. }
+            }
+        ));
+    }
+
+    #[test]
+    fn run_show_reads_the_first_attempt_outcome_of_the_latest_attempt() {
+        // R-1: a second outcome for a concluded attempt does not rewrite it,
+        // as `session::runs` reads it, and a later attempt's is the one read.
+        let refused = entry(
+            Kind::Outcome,
+            "r1",
+            1,
+            "attempt",
+            json!({"outcome": "refused"}),
+        );
+        let again = entry(
+            Kind::Outcome,
+            "r1",
+            2,
+            "attempt",
+            json!({"outcome": "failed"}),
+        );
+        let entries = vec![refused, completed(2, None), again];
+        let account = fold("r1", &entries);
+        assert_eq!(account.independent_result.value, "completed");
+        assert_eq!(account.independent_result.from_record, "attempt#r1/2");
+    }
+
+    #[test]
+    fn run_show_shows_the_acceptance_in_force_naming_its_record() {
+        // R-2: the latest acceptance of the attempt, named by its identity.
+        let mut entries = vec![
+            completed(4, Some("c4")),
+            acceptance(4, "acceptance-000004", "failed", "c4"),
+            acceptance(4, "acceptance-000005", "accepted", "c4"),
+        ];
+        entries.extend(judge_session(4));
+        let account = fold("r1", &entries);
+        let Recorded::Present(in_force) = &account.acceptance_in_force else {
+            panic!(
+                "expected an acceptance in force, got {:?}",
+                account.acceptance_in_force
+            );
+        };
+        assert_eq!(in_force.from_record, "acceptance-000005#r1/4");
+        assert_eq!(in_force.value.acceptance, "accepted");
+        assert_eq!(in_force.value.attempt, 4);
+        assert_eq!(in_force.value.candidate.as_deref(), Some("c4"));
+        assert_eq!(
+            in_force.value.receipt_digest.as_deref(),
+            Some("d-acceptance-000005")
+        );
+        let wire = serde_json::to_value(&account).unwrap();
+        assert_eq!(wire["acceptanceInForce"]["value"]["acceptance"], "accepted");
+        assert_eq!(
+            wire["acceptanceInForce"]["from_record"],
+            "acceptance-000005#r1/4"
+        );
+        assert!(account.render().contains(
+            "acceptance in force (acceptance-000005#r1/4): accepted, candidate c4, receipt d-acceptance-000005"
+        ));
+        assert!(
+            account
+                .render()
+                .contains("independent result (attempt#r1/4): completed")
+        );
+    }
+
+    #[test]
+    fn run_show_carries_the_acceptance_reason_word() {
+        // R-2: a reason word recorded by `accept` is shown with its word.
+        let mut not = acceptance(1, "acceptance-000001", "no-acceptance", "c1");
+        not.detail["reason"] = json!("authority-change");
+        let account = fold("r1", &[completed(1, Some("c1")), not]);
+        assert!(account.render().contains(
+            "acceptance in force (acceptance-000001#r1/1): no-acceptance: authority-change, candidate c1"
+        ));
+    }
+
+    #[test]
+    fn run_show_names_an_acceptance_for_another_candidate_or_attempt_stale() {
+        // R-3: another candidate's acceptance is stale.
+        let other = fold(
+            "r1",
+            &[
+                completed(1, Some("c1")),
+                acceptance(1, "acceptance-000001", "accepted", "c0"),
+            ],
+        );
+        assert_eq!(other.acceptance_in_force, Recorded::Absent(Absence::Stale));
+        // An earlier attempt's acceptance is stale for the latest attempt.
+        let earlier = fold(
+            "r1",
+            &[
+                completed(1, Some("c1")),
+                acceptance(1, "acceptance-000001", "accepted", "c1"),
+                completed(2, Some("c2")),
+            ],
+        );
+        assert_eq!(
+            earlier.acceptance_in_force,
+            Recorded::Absent(Absence::Stale)
+        );
+        assert!(earlier.render().contains("acceptance in force: stale"));
+        // An attempt that recorded no candidate shows the acceptance's own.
+        let unrecorded = fold(
+            "r1",
+            &[
+                completed(1, None),
+                acceptance(1, "acceptance-000001", "accepted", "c9"),
+            ],
+        );
+        assert!(matches!(
+            unrecorded.acceptance_in_force,
+            Recorded::Present(_)
+        ));
+    }
+
+    #[test]
+    fn run_show_says_not_recorded_for_a_run_nobody_accepted() {
+        // I-1: the honest answers stand.
+        let mut entries = vec![completed(1, Some("c1"))];
+        entries.extend(judge_session(1));
+        let account = fold("r1", &entries);
+        assert_eq!(account.acceptance.value.word(), "no-acceptance");
+        assert_eq!(
+            account.acceptance_in_force,
+            Recorded::Absent(Absence::NotRecorded)
+        );
+        assert!(
+            account
+                .render()
+                .contains("acceptance in force: not-recorded")
+        );
+        assert_eq!(
+            serde_json::to_value(&account).unwrap()["acceptanceInForce"],
+            "not-recorded"
+        );
+        // An unreadable acceptance record counts toward nothing.
+        let broken = entry(
+            Kind::Evidence,
+            "r1",
+            1,
+            statecraft_run::review::ACCEPTANCE_SUBJECT,
+            json!({"id": "acceptance-000001"}),
+        );
+        let account = fold("r1", &[completed(1, Some("c1")), broken]);
+        assert_eq!(
+            account.acceptance_in_force,
+            Recorded::Absent(Absence::NotRecorded)
+        );
     }
 
     #[test]

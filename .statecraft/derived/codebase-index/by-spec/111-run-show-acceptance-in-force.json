@@ -1,0 +1,39 @@
+{
+  "mapping": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-acceptance/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-acceptance/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      }
+    ],
+    "specId": "111-run-show-acceptance-in-force",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "7cc04713f5baefa62d5ed472c2fbcb63b43374f81e77bfd15cd8573c82242d35"
+}

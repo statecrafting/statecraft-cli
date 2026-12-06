@@ -103,6 +103,34 @@ pub fn render_posture(posture: &RecordedPosture) -> String {
     }
 }
 
+/// What `accept` recorded for the attempt the account reads (spec 111
+/// section 3.2): the acceptance record in force, as spec 082 section 3.5
+/// names it, never a receipt reconstructed from its digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptanceInForce {
+    /// The record's identity, for example `acceptance-000005`.
+    pub id: String,
+    /// The attempt it was recorded for.
+    pub attempt: u32,
+    /// Its word: `accepted`, `failed`, `not-attempted` or `no-acceptance`.
+    pub acceptance: String,
+    /// Its reason word, where it records one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The candidate commit it names.
+    pub candidate: Option<String>,
+    /// The receipt's digest, where one was minted.
+    pub receipt_digest: Option<String>,
+}
+
+/// The acceptance in force with its record, `stale`, or `not-recorded`.
+pub type RecordedAcceptanceInForce = Recorded<Sourced<AcceptanceInForce>>;
+
+fn unrecorded_acceptance_in_force() -> RecordedAcceptanceInForce {
+    Recorded::Absent(Absence::NotRecorded)
+}
+
 impl<T> Sourced<T> {
     /// A value and its record.
     pub fn new(value: T, from_record: &str) -> Self {
@@ -137,6 +165,14 @@ pub struct ReviewableOutcome {
     pub authority: Sourced<AuthorityVerdict>,
     /// Acceptance, including the receipt or its absence by name.
     pub acceptance: Sourced<Acceptance>,
+    /// What `accept` recorded for the current candidate (spec 111): the
+    /// acceptance record in force, `stale` when it is another candidate's or
+    /// an earlier attempt's, `not-recorded` when there is none.
+    #[serde(
+        rename = "acceptanceInForce",
+        default = "unrecorded_acceptance_in_force"
+    )]
+    pub acceptance_in_force: RecordedAcceptanceInForce,
     /// Whether the receipt, if any, is stale.
     pub receipt_freshness: Recorded<String>,
     /// Every refusal recorded during the run.
@@ -179,6 +215,23 @@ impl ReviewableOutcome {
         out.push_str(&format!("admission {:?}\n", self.admission.value));
         out.push_str(&format!("authority: {}\n", self.authority.value.note));
         out.push_str(&format!("acceptance {}\n", self.acceptance.value.word()));
+        out.push_str(&match &self.acceptance_in_force {
+            Recorded::Present(sourced) => {
+                let a = &sourced.value;
+                format!(
+                    "acceptance in force ({}): {}{}, candidate {}, receipt {}\n",
+                    sourced.from_record,
+                    a.acceptance,
+                    a.reason
+                        .as_ref()
+                        .map(|r| format!(": {r}"))
+                        .unwrap_or_default(),
+                    a.candidate.as_deref().unwrap_or("none"),
+                    a.receipt_digest.as_deref().unwrap_or("none"),
+                )
+            }
+            Recorded::Absent(absence) => format!("acceptance in force: {}\n", absence.word()),
+        });
         out.push_str(&match &self.receipt_freshness {
             Recorded::Present(s) => format!("receipt {s}\n"),
             Recorded::Absent(a) => format!("receipt {}\n", a.word()),
@@ -236,6 +289,7 @@ mod tests {
                 "authority",
             ),
             acceptance: Sourced::new(acceptance, "acceptance"),
+            acceptance_in_force: unrecorded_acceptance_in_force(),
             receipt_freshness: freshness,
             refusals: Sourced::new(vec!["a guard refused a write".into()], "accounting"),
         }

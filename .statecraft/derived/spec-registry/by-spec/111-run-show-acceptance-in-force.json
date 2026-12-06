@@ -1,0 +1,96 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "created": "2026-12-06",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      }
+    ],
+    "id": "111-run-show-acceptance-in-force",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-attempt-s-own-outcome",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The account's outcome record is the run's latest attempt that has an outcome record of subject attempt, and of that attempt the first such record, as the run fold of spec 003 reads it; an outcome record of any other subject (a judge session's, an operation's, a preparation's, a witness's) is never read as the run's outcome, posture, claim, requested or applied tools, or acceptance eligibility."
+      },
+      {
+        "anchor": "3-2-the-acceptance-in-force",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The account carries acceptanceInForce: the latest acceptance record of the attempt whose outcome the account reads, with its id, attempt, word, reason word where recorded, candidate and receipt digest, naming the record it came from as <id>#<run>/<attempt>; the text rendering prints it on its own line."
+      },
+      {
+        "anchor": "3-3-stale-and-not-recorded",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "acceptanceInForce is stale when that attempt recorded a candidate commit and the acceptance names another, or when only an earlier attempt has an acceptance record; it is not-recorded when the run has no acceptance record."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The account is still folded from the run record alone; every existing member keeps its name and its meaning, acceptance stays the attempt record's own answer, and a run nobody accepted still says no-acceptance and acceptanceInForce not-recorded."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-acceptance/src/suite.rs",
+          "crates/statecraft-acceptance/src/outcome.rs"
+        ],
+        "kind": "verification",
+        "text": "A record holding an attempt's completed outcome, an accepted acceptance and then a judge session's intent and outcome folds to the attempt's outcome and the acceptance, each naming its record; an acceptance for another candidate or an earlier attempt folds stale; a run with none folds not-recorded; and the existing fold tests pass unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "1afbf362586635b5963547cac15500491845959dd5ff2cf6bbd4cb478a61bc42",
+      "111-run-show-reads-the-attempt-s-own-outcome-record-and-shows-the-acceptance-accept-recorded-for-the-current-candidate": "af8473697297d45d816fbea703696460a3fbe284ab35e98c45dc54b563603238",
+      "2-territory": "4ac321d8776f5ba88fa8b84d883f7f1cc88836cdac71cc65b717d3b9371d168a",
+      "3-1-the-attempt-s-own-outcome": "974473cca8e309c759cc75d75f38287cebb3d5cb12d75e73cc1418d3903740b8",
+      "3-2-the-acceptance-in-force": "0333c0a0e514f7f46ece8c26c0d6e807fbd9af3f4d730a6bdedcb55f3d25dc03",
+      "3-3-stale-and-not-recorded": "de9fa2048746ce6b068e3ee77d041b7886ec0f320255a99cc23f9f3660d3e210",
+      "3-4-what-does-not-change": "cf4fae89c97c66a3216fed67dccaa5e6c42faf8e41ac40782e5d80cf07c1c06a",
+      "3-behavior": "d8d2968cc4eafb544c6aace0ba892cb22860c074bcb428c6e51244d8a78528aa",
+      "4-out-of-scope": "4519e952aba16a4b79850d526a9365ee6409c26e3f104134adbf5bf9ad5f63d5",
+      "5-resolved-decisions": "e5de32d3cb7cce859c25994c4a4c4b0251981b696a717e08e6441a7e562d652d",
+      "verification": "e08f29e525a8848191916b7cb864e4e16ccce6cfd95cad8c556f43abe005dbe7"
+    },
+    "sectionHeadings": [
+      "111: run show reads the attempt's own outcome record and shows the acceptance accept recorded for the current candidate",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The attempt's own outcome",
+      "3.2 The acceptance in force",
+      "3.3 Stale and not recorded",
+      "3.4 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/111-run-show-acceptance-in-force/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 005. The reviewable account that run show prints took the last outcome record of any subject as the run's outcome. Since spec 082 a judge session appends its own outcome records after the attempt's, so a run that completed, was accepted, judged, decided and delivered was shown with no outcome, its independent result not-recorded, its applied tools the judge's and its acceptance candidate-unidentified. The account now reads only the attempt's own outcome record. And the account never showed what accept recorded, because accept's answer was not in the run record when spec 005 was written; spec 082 section 3.5 put it there. The account gains one member, acceptanceInForce: the acceptance record in force for the attempt whose outcome it reads, naming that record, stale when it is for another candidate or an earlier attempt, and not-recorded when there is none.\n",
+    "title": "run show reads the attempt's own outcome record and shows the acceptance accept recorded for the current candidate"
+  },
+  "shardHash": "7cc04713f5baefa62d5ed472c2fbcb63b43374f81e77bfd15cd8573c82242d35",
+  "specVersion": "1.11.0"
+}
