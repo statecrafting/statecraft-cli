@@ -193,6 +193,8 @@ pub enum Verb {
     LoopRun,
     /// `run answer <path> <run-id> <question-id> <allow|deny> <operator> <reason...> [--note <text>]`
     RunAnswer,
+    /// `run export --trajectory <path> <run-id> --attempt <n> --out <file> [--include-unaccepted]`
+    RunExport,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -303,6 +305,7 @@ impl Verb {
             Verb::LandRecord => "land record",
             Verb::LoopRun => "loop run",
             Verb::RunAnswer => "run answer",
+            Verb::RunExport => "run export",
             Verb::Help => "--help",
         }
     }
@@ -433,6 +436,9 @@ impl Verb {
             // records are the run crate's and the exchange the home crate's,
             // reached through 080's edge on this crate.
             Verb::RunAnswer => "080-work-order-and-questions",
+            // Spec 102: one attempt as an ATIF trajectory, read from the
+            // run crate's records and the home crate's retained stream.
+            Verb::RunExport => "102-accepted-runs-as-agent-trajectories",
             Verb::Help => "006-command-surface",
         }
     }
@@ -531,6 +537,7 @@ impl Verb {
             Verb::LandRecord,
             Verb::LoopRun,
             Verb::RunAnswer,
+            Verb::RunExport,
         ]
     }
 
@@ -615,6 +622,7 @@ impl Verb {
             ("run", Some("op")) => Some((Verb::RunOp, 2)),
             ("run", Some("events")) => Some((Verb::RunEvents, 2)),
             ("run", Some("answer")) => Some((Verb::RunAnswer, 2)),
+            ("run", Some("export")) => Some((Verb::RunExport, 2)),
             ("run", Some("show")) => Some((Verb::RunShow, 2)),
             ("run", Some("reconcile")) => Some((Verb::RunReconcile, 2)),
             ("run", _) => Some((Verb::Run, 1)),

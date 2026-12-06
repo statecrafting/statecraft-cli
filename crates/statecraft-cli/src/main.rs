@@ -631,6 +631,8 @@ fn run(args: &[String]) -> i32 {
         // spec 040's callable operation. The CLI's operator is the local
         // user, so no control grant is asked of it.
         Verb::RunAnswer => answer_verb(&invocation.rest, &registry, &home, format),
+        // Spec 102: one attempt as an ATIF trajectory, to the file named.
+        Verb::RunExport => export_verb(&invocation.rest, &registry, &home, format),
         // Spec 006 section 3.11.7: the transfer verbs of 002 section 3.35. A
         // registered target, as for the environment verbs whose manifest they
         // change; usage is 3, everything else is the library's answer.
@@ -1333,6 +1335,29 @@ fn answer_verb(
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
     }
+}
+
+/// `run export --trajectory <path> <run-id> --attempt <n> --out <file>
+/// [--include-unaccepted]` (spec 102 section 3.3): one attempt as an ATIF
+/// trajectory. Reads the record and the retained stream, writes only `--out`.
+fn export_verb(
+    rest: &[String],
+    registry: &Registry,
+    home: &std::path::Path,
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::Context;
+    let operands = match statecraft_cli::trajectory::parse(rest, absolute) {
+        Ok(operands) => operands,
+        Err(u) => return usage(format, u.0),
+    };
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    emit(&statecraft_cli::trajectory::export(&ctx, &operands), format)
 }
 
 /// The controller a lease names is the process that ran this one (spec 048

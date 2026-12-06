@@ -153,6 +153,41 @@ impl Store {
         Ok(Some(c))
     }
 
+    /// Every credential held, in origin order, each read as [`Store::load`]
+    /// reads it (spec 102 section 3.5: an export redacts every token this
+    /// process can obtain). A file that would not load refuses the whole.
+    pub fn held(&self) -> Result<Vec<Credential>, Error> {
+        #[derive(Deserialize)]
+        struct Named {
+            origin: String,
+        }
+        let refused =
+            |e: std::io::Error| Error::Refused(format!("the credentials cannot be listed: {e}"));
+        let entries = match std::fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(refused(e)),
+        };
+        let mut held = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(refused)?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            // A save's temporary file starts with a dot.
+            if name.starts_with('.') || !name.ends_with(".json") {
+                continue;
+            }
+            let bytes = std::fs::read(entry.path()).map_err(refused)?;
+            let named: Named = serde_json::from_slice(&bytes)
+                .map_err(|_| Error::Refused(format!("the credential file {name} is malformed")))?;
+            if let Some(credential) = self.load(&Origin::parse(&named.origin)?)? {
+                held.push(credential);
+            }
+        }
+        held.sort_by(|a, b| a.origin.cmp(&b.origin));
+        Ok(held)
+    }
+
     /// Remove `origin`'s credential. Whether there was one.
     pub fn delete(&self, origin: &Origin) -> Result<bool, Error> {
         match std::fs::remove_file(self.path(origin)) {

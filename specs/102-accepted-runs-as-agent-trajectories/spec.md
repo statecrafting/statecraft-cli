@@ -32,7 +32,9 @@ extends:
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   # The Codex mapping carries the kept bytes through; it maps no stream yet.
   - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
-  # Retention in the launch path.
+  # Listing every held hosted credential, whose tokens an export redacts.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # `run export --trajectory`, and retention in the launch path.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
@@ -276,3 +278,18 @@ launch records are (a temporary file renamed with no-replace) and created
 128 MiB is not kept at all and is recorded `not-retained`: a prefix is not the
 stream verbatim. A supervision that fails after the spawn loses the stream
 with it and is recorded `not-retained` too.
+
+**2026-12-06: which secrets an export can obtain.** The provider token from
+its configured backend (the file is read, or the helper is run, as a launch
+does); the access and refresh tokens of every hosted credential, which are
+the other values held as spec 046's type; and not the per-attempt token,
+which lives only in its gateway and the per-run directory removed with it.
+A value that cannot be obtained is listed `unobtainable` in
+`extra.statecraft.redaction`, never silently left out.
+
+**2026-12-06: the verb's other words.** Refusals, exit 2: `not-accepted`,
+`no-such-attempt`, `stream-unreadable` (naming the line, or a stream that
+reports no provider version, since `agent.version` is required and is never
+invented), `out-exists`, `out-in-workspace`, `out-parent-missing`. The file
+is created `0600`. A provider message is one step with `llm_call_count` 1; a
+subagent's step names its parent call in `extra.statecraft.parentCallId`.

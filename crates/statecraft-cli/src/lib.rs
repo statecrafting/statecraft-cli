@@ -88,6 +88,7 @@ pub mod review;
 pub mod run_path;
 pub mod slice;
 pub mod trace;
+pub mod trajectory;
 pub mod transfer;
 pub mod trust;
 pub mod witness;
