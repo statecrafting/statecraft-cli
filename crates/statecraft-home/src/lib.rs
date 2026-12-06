@@ -94,6 +94,7 @@ pub mod setup_input;
 pub mod spec_spine;
 pub mod startup;
 pub mod team;
+pub mod telemetry;
 pub mod trial;
 pub mod witness;
 

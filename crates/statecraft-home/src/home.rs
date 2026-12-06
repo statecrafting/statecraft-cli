@@ -200,6 +200,12 @@ pub struct Personal {
     /// Defaults, keyed the same way a project's overrides are.
     #[serde(default)]
     pub defaults: BTreeMap<String, String>,
+    /// Spec 097 section 3.1: where spans are exported, the operator's consent
+    /// alone. Kept as written; [`crate::telemetry::configured`] validates it.
+    /// Absent stays absent on write, so a file written before it existed is
+    /// byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telemetry: Option<serde_json::Value>,
 }
 
 impl Default for Personal {
@@ -208,6 +214,7 @@ impl Default for Personal {
             version: HOME_VERSION,
             operator: None,
             defaults: BTreeMap::new(),
+            telemetry: None,
         }
     }
 }
