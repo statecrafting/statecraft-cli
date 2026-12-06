@@ -28,7 +28,7 @@ extends:
   # The supervisor keeps the bytes it read; the step type, the ATIF writer,
   # redaction and canonical encoding.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
-  # The Claude Code mapping carries the kept bytes through.
+  # Mapping Claude Code's stream to steps.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   # The Codex mapping carries the kept bytes through; it maps no stream yet.
   - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
