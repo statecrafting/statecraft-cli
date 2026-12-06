@@ -1043,10 +1043,21 @@ pub fn prepare(p: &Preparation<'_>) -> Result<Prepared, NotPrepared> {
         let gate = std::fs::canonicalize(&gate).map_err(io)?;
         let hook = hook.display().to_string();
         let gate = gate.display().to_string();
+        // Spec 099 section 3.1: the attempt's `SessionStart` is a gate, the
+        // startup decision, and is registered as one, so a hook the shell
+        // cannot start answers with the blocking code. The decision already
+        // fails closed without it: it rests on the acknowledgment the hook
+        // prints, and a response that exits non-zero is `HookFailed`.
         registrations.push(Registration {
             event: "SessionStart".into(),
             matcher: "startup".into(),
-            command: shell_quote(&hook),
+            command: statecraft_adapter::hook_class::registered_command(
+                statecraft_adapter::hook_class::class_of(
+                    statecraft_adapter::hook_class::Source::Attempt,
+                    "SessionStart",
+                ),
+                &shell_quote(&hook),
+            ),
             script: hook,
             script_digest: digest_bytes(&hook_bytes),
             timeout: None,
@@ -4539,7 +4550,7 @@ mod tests {
         let hook = required_root(&w).join("hooks/statecraft-session-start.sh");
         assert_eq!(
             doc["hooks"]["SessionStart"][0]["hooks"][0]["command"],
-            format!("'{}'", hook.display())
+            format!("'{}' || exit 2", hook.display())
         );
         assert_eq!(doc["hooks"]["SessionStart"][0]["matcher"], "startup");
         let gate = std::fs::canonicalize(p.intent.attempt.gate_path(&w.places)).unwrap();
