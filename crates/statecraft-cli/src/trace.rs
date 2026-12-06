@@ -86,6 +86,32 @@ pub fn child_variables(
         .collect()
 }
 
+/// `TRACEPARENT`, naming the span of the judge session whose intent is the
+/// chain's last record, and `TRACESTATE` when one was given (section 3.6, "A
+/// judge session gets the same with its own span id"). Empty when the run
+/// recorded no context or the last record is not that intent.
+#[must_use]
+pub fn judge_variables(chain: &Chain, run_id: &str) -> Vec<(String, String)> {
+    let Some(ctx) = statecraft_run::session::trace_context(chain, run_id) else {
+        return Vec::new();
+    };
+    let Some(intent) = chain.records().last().filter(|r| {
+        let p = &r.payload;
+        p["kind"] == "intent"
+            && p["subject"] == statecraft_run::review::JUDGE_INTENT_SUBJECT
+            && p["run_id"] == run_id
+    }) else {
+        return Vec::new();
+    };
+    let Some(span) = context::span_id("judge", &intent.record_hash) else {
+        return Vec::new();
+    };
+    ctx.child_environment(&span)
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect()
+}
+
 /// What a verb notes before it runs, so that afterwards it sends exactly the
 /// spans the records it appended closed (section 3.2, "When the export
 /// runs").

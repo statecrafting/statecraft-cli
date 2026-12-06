@@ -110,7 +110,7 @@
       }
     ],
     "sectionDigests": {
-      "097-run-and-loop-records-projected-as-opentelemetry-spans": "f14207620bed1196d28dc4abf531dce22522b09bb3cf21ff26799e9d59bc4e05",
+      "097-run-and-loop-records-projected-as-opentelemetry-spans": "222d9c571182ceea58b8588426479dbdd9d5d82f51bf0d3bd2a51176b9383649",
       "1-purpose": "13a740969cc0f01e7eabfa1bc05b02abd4267410b70a6cb741d81edfeece8fec",
       "2-territory": "6da04f3761e48bacb94a2755ac09b0612087e5acddc63b24a1594bc6c180cd02",
       "3-1-opt-in-in-the-operator-layer": "a97d309064a1c754385e51f2a582dd8d8da054e1a978605e0e6ea4d5ccdc4a61",
@@ -123,7 +123,7 @@
       "3-8-export-failure": "2af641fb541e024c35e9205a73be4a6be6b5b7524400891f0e42cb1d99178ae0",
       "3-behavior": "86551fde19ccbb5327ad8cc4037e67e25d06ee0116d78c075d0251ab73df65ea",
       "4-out-of-scope": "26d6bced0b6afb56c78b1bc6336e47b38013c948d1792b7e81bdd4b047cf2109",
-      "5-resolved-decisions": "fd661881ab9611dd11ee19b21e00953e7ce3acec7c5479f715065c421bf4bd29",
+      "5-resolved-decisions": "dce61919f09a68c6442bd61f72ad4bdc3fe535bf41abba880c76c010c5940a41",
       "verification": "802400c6ba9f9e07760d8edef7ca33f00bb723bc62dc3b2ccf55049159872999"
     },
     "sectionHeadings": [
@@ -148,6 +148,6 @@
     "summary": "Amends specs 002, 003, 004, 006, 080 and 083. The run and loop records are hash-chained and are the authority on what happened; nothing outside the product can watch them. This spec adds an opt-in, one-way projection: where the operator configures an OTLP endpoint in the product home, each loop iteration, run, attempt, judge session and land stage is exported as a span over OTLP/HTTP, with gen_ai semantic-convention attributes where they apply and statecraft attributes that name the record each span was projected from. The supervisor gives the child a W3C TRACEPARENT so a provider that honors it can continue the trace, and a caller's TRACEPARENT is continued. Export is lossy, carries no prompt, content, path or secret, and never fails or changes a run. An operator may attach session metadata at run or loop run, recorded in the work order and copied to the spans.\n",
     "title": "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
   },
-  "shardHash": "dc0329ff11fd0b1f3db096c6fe78265091f10f40fcfdabaebe33cfa9240205a4",
+  "shardHash": "381b8188982e86ce521035132fc3a0ed6b907b8b685dcd73de1207cec0af312d",
   "specVersion": "1.11.0"
 }

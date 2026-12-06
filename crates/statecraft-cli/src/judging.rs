@@ -596,6 +596,12 @@ impl Launch {
             detail["check"] = Value::from(owed.check.clone());
             detail["slot"] = Value::from(owed.slot);
             append_entry(l, Kind::Intent, detail, &decision::now(ctx))?;
+            // Spec 097 section 3.6: the judge session's own span, beside the
+            // rest of what the child receives.
+            let mut environment = adapters::child_environment_with(&self.binding, None);
+            environment
+                .variables
+                .extend(crate::trace::judge_variables(&l.chain, &l.run_id));
             let name = format!("{}.{}.{}", owed.check, owed.slot, l.chain.records().len());
             let directory =
                 statecraft_home::judge::session_directory(&self.attempt_exchange, &name);
@@ -611,7 +617,7 @@ impl Launch {
                 prompt: Inputs::prompt(&directory.display().to_string()),
                 hooks: self.hooks.clone(),
                 gate: self.gate.as_deref(),
-                environment: adapters::child_environment_with(&self.binding, None),
+                environment,
                 program: &self.program,
                 path: &self.path,
                 probe_executable: &self.probe_executable,

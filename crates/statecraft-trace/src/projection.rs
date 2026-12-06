@@ -21,6 +21,10 @@ pub const LOOP_STEP: &str = "loop-step";
 pub const LOOP: &str = "loop";
 /// The step words of a loop's land stage share this prefix (spec 083).
 pub const LAND_STEP_PREFIX: &str = "land-";
+/// The subject of a judge session's intent and outcome (spec 082).
+pub const JUDGE_SESSION: &str = "judge-session";
+/// The subject of the verdict record that closes a judge session (spec 082).
+pub const REVIEW_VERDICT: &str = "review-verdict";
 /// The run a loop record names before one exists.
 pub const NO_RUN: &str = "none";
 
@@ -245,11 +249,14 @@ fn run_facts<'a>(views: &'a [View<'a>], run: &str) -> Option<RunFacts<'a>> {
     })
 }
 
-fn status(word: Option<&str>) -> Status {
-    match word {
-        None => Status::Unset,
-        Some("completed" | "done") => Status::Ok,
-        Some(other) => Status::Error(other.to_string()),
+fn status(name: &str, word: Option<&str>) -> Status {
+    match (name, word) {
+        (_, None) => Status::Unset,
+        (_, Some("completed" | "done")) => Status::Ok,
+        // Section 3.2: a judge that reached a verdict completed its work;
+        // the verdict is an attribute, and only `no-verdict` is an error.
+        ("judge", Some("findings" | "no-findings")) => Status::Ok,
+        (_, Some(other)) => Status::Error(other.to_string()),
     }
 }
 
@@ -292,7 +299,7 @@ fn finish(draft: Draft<'_>, facts: &RunFacts<'_>, spec: Option<&str>) -> Option<
         start_unix_nano: unix_nanos(draft.open.record.timestamp)?,
         end_unix_nano: unix_nanos(draft.close.record.timestamp)?,
         attributes,
-        status: status(draft.outcome),
+        status: status(draft.name, draft.outcome),
     })
 }
 
@@ -351,6 +358,59 @@ fn attempts<'a>(
                 close,
                 parent: Some(parent.to_string()),
                 outcome: close.str(&["outcome"]),
+                attributes,
+            },
+            facts,
+            spec,
+        ));
+    }
+    out
+}
+
+/// The judge session spans of `run`, each a child of `parent`: a
+/// `judge-session` intent to the verdict its check and slot received.
+fn judges<'a>(
+    views: &'a [View<'a>],
+    facts: &RunFacts<'a>,
+    parent: &str,
+    spec: Option<&str>,
+) -> Vec<Span> {
+    let run = facts.first_intent.run;
+    let slot = |v: &View<'a>| -> (Option<&'a str>, Option<u64>) {
+        (
+            v.str(&["check"]),
+            v.detail.get("slot").and_then(Value::as_u64),
+        )
+    };
+    let mut out = Vec::new();
+    for open in views
+        .iter()
+        .filter(|v| v.run == run && v.kind == "intent" && v.subject == JUDGE_SESSION)
+    {
+        let Some(close) = views[open.at + 1..].iter().find(|v| {
+            v.kind == "evidence"
+                && v.subject == REVIEW_VERDICT
+                && v.run == run
+                && v.attempt == open.attempt
+                && slot(v) == slot(open)
+        }) else {
+            continue;
+        };
+        let mut attributes = operation("invoke_agent");
+        if let Some(adapter) = facts.adapter {
+            attributes.insert("gen_ai.agent.name".into(), AttrValue::Str(adapter.into()));
+        }
+        if let Some(model) = close.str(&["reviewJudge", "model"]) {
+            attributes.insert("gen_ai.request.model".into(), AttrValue::Str(model.into()));
+        }
+        out.extend(finish(
+            Draft {
+                name: "judge",
+                kind: Kind::Client,
+                open,
+                close,
+                parent: Some(parent.to_string()),
+                outcome: close.str(&["verdict"]),
                 attributes,
             },
             facts,
@@ -496,6 +556,7 @@ pub fn project(records: &[Record<'_>]) -> Vec<Span> {
                 let run_id = run_span.span_id.clone();
                 spans.push(run_span);
                 spans.extend(attempts(&views, &facts, &run_id, spec));
+                spans.extend(judges(&views, &facts, &run_id, spec));
             }
         }
         if let (Some((open, close, word)), Some(run_id)) = (
@@ -562,6 +623,7 @@ pub fn project(records: &[Record<'_>]) -> Vec<Span> {
             let run_id = run_span.span_id.clone();
             spans.push(run_span);
             spans.extend(attempts(&views, &facts, &run_id, None));
+            spans.extend(judges(&views, &facts, &run_id, None));
         }
     }
     spans
@@ -596,10 +658,23 @@ mod tests {
     }
 
     #[test]
-    fn status_is_ok_only_for_completed_and_done() {
-        assert_eq!(status(Some("completed")), Status::Ok);
-        assert_eq!(status(Some("done")), Status::Ok);
-        assert_eq!(status(Some("failed")), Status::Error("failed".into()));
-        assert_eq!(status(None), Status::Unset);
+    fn status_is_ok_for_completed_and_done_and_for_a_judge_verdict() {
+        assert_eq!(status("attempt", Some("completed")), Status::Ok);
+        assert_eq!(status("land", Some("done")), Status::Ok);
+        assert_eq!(
+            status("attempt", Some("failed")),
+            Status::Error("failed".into())
+        );
+        assert_eq!(status("attempt", None), Status::Unset);
+        assert_eq!(status("judge", Some("findings")), Status::Ok);
+        assert_eq!(status("judge", Some("no-findings")), Status::Ok);
+        assert_eq!(
+            status("judge", Some("no-verdict")),
+            Status::Error("no-verdict".into())
+        );
+        assert_eq!(
+            status("attempt", Some("findings")),
+            Status::Error("findings".into())
+        );
     }
 }
