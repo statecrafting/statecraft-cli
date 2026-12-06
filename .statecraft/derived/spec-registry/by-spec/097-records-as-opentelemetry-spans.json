@@ -9,6 +9,7 @@
       "083-loop-driver"
     ],
     "created": "2026-12-04",
+    "declaresAcceptance": true,
     "dependsOn": [
       "002-environment-lifecycle",
       "003-work-and-run-semantics",
@@ -60,7 +61,7 @@
       }
     ],
     "id": "097-records-as-opentelemetry-spans",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-opt-in-in-the-operator-layer",
@@ -110,7 +111,7 @@
       }
     ],
     "sectionDigests": {
-      "097-run-and-loop-records-projected-as-opentelemetry-spans": "53a9b08af814003152a2b03d9d0fd13d315235fbf8a6bf6847c55f10b2c20e0a",
+      "097-run-and-loop-records-projected-as-opentelemetry-spans": "0a2fb16693d308ce026b24ecdb0c11625bd238f3f1d676884ecf2ceb7158003e",
       "1-purpose": "13a740969cc0f01e7eabfa1bc05b02abd4267410b70a6cb741d81edfeece8fec",
       "2-territory": "6da04f3761e48bacb94a2755ac09b0612087e5acddc63b24a1594bc6c180cd02",
       "3-1-opt-in-in-the-operator-layer": "a97d309064a1c754385e51f2a582dd8d8da054e1a978605e0e6ea4d5ccdc4a61",
@@ -124,7 +125,7 @@
       "3-behavior": "86551fde19ccbb5327ad8cc4037e67e25d06ee0116d78c075d0251ab73df65ea",
       "4-out-of-scope": "26d6bced0b6afb56c78b1bc6336e47b38013c948d1792b7e81bdd4b047cf2109",
       "5-resolved-decisions": "f92e170608849f040bd538d170ab301a34ca8b55b612f688a58eb5970414195b",
-      "verification": "802400c6ba9f9e07760d8edef7ca33f00bb723bc62dc3b2ccf55049159872999"
+      "verification": "065d032420ac1ad69cb94b5309836c2ffdee494d59c0410c815204bab175b687"
     },
     "sectionHeadings": [
       "097: Run and loop records projected as OpenTelemetry spans",
@@ -148,6 +149,6 @@
     "summary": "Amends specs 002, 003, 004, 006, 080 and 083. The run and loop records are hash-chained and are the authority on what happened; nothing outside the product can watch them. This spec adds an opt-in, one-way projection: where the operator configures an OTLP endpoint in the product home, each loop iteration, run, attempt, judge session and land stage is exported as a span over OTLP/HTTP, with gen_ai semantic-convention attributes where they apply and statecraft attributes that name the record each span was projected from. The supervisor gives the child a W3C TRACEPARENT so a provider that honors it can continue the trace, and a caller's TRACEPARENT is continued. Export is lossy, carries no prompt, content, path or secret, and never fails or changes a run. An operator may attach session metadata at run or loop run, recorded in the work order and copied to the spans.\n",
     "title": "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
   },
-  "shardHash": "50fe38f7789d092191a8258e9aee8083c5bf7c7182570b08502970a80f98f376",
+  "shardHash": "197e342b8513af1013c44198e3697c6fb8c6ab2c8f7481d4a8014b2494a1227a",
   "specVersion": "1.11.0"
 }

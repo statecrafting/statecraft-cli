@@ -2,7 +2,7 @@
 id: "097-records-as-opentelemetry-spans"
 title: "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003, 004, 006, 080 and 083. The run and loop records are
@@ -419,3 +419,15 @@ failure, with a receiver that refuses every request; and section 3.5, by
 searching every exported byte for the prompt and the per-attempt token. The
 commands are written with the implementation, which claims the crate that
 holds them.
+
+```verify:cli
+cargo test -p statecraft-trace --locked
+cargo test -p statecraft-home --locked --lib telemetry::
+cargo test -p statecraft-run --locked --test trace_records
+cargo test -p statecraft-cli --locked --test loop_run v1_
+cargo test -p statecraft-cli --locked --test loop_run loop_run_refuses_a_malformed_session_metadata_pair
+cargo test -p statecraft-cli --locked --test run_startup a_configured_run_exports_its_spans_and_the_child_sees_the_attempt_span
+cargo test -p statecraft-cli --locked --test run_startup an_unconfigured_run_has_no_trace_context
+cargo test -p statecraft-cli --locked --test run_startup a_refused_export_changes_nothing_but_standard_error
+cargo test -p statecraft-cli --locked --test land land_open_outside_a_loop_sends_its_land_spans
+```
