@@ -38,31 +38,31 @@
         "anchor": "3-5-what-the-host-reports",
         "id": "R-3",
         "kind": "requirement",
-        "text": "Each heartbeat reports the host id, the binary version, the registered projects, live attempts, open questions, halt state and the staged update, read only through the verbs' --json answers; a fact the host cannot read is reported absent with the reason, never inferred."
+        "text": "Each heartbeat carries the host id, the binary version, the applied directive generation, each delivery outcome, and one statecraft-cli/host-state/v1 value (registered projects, lanes, live attempts, open questions by id, tool name and input digest only, halt state with its halt head, staged update, loop state, provider versions), read only through the verbs' --json answers; a fact the host cannot read is reported absent with the reason, never inferred."
       },
       {
         "anchor": "3-6-relayed-decisions",
         "id": "R-4",
         "kind": "requirement",
-        "text": "The host executes only the closed set of relayed acts in section 3.6, each mapped to one existing verb invoked with the deciding person as operator and the relayed act's identity in the reason; anything outside the set, or an act the local verb refuses, is answered refused with the verb's own reason."
+        "text": "The host executes only the closed set of relayed acts in section 3.6, each mapped to one existing verb invoked with the operator platform draft 009 derives from the act's actor, the relayed act's identity in the reason, and spec 126's expected-state operands where the verb takes them; anything outside the set, or an act the local verb refuses, is answered refused with the verb's own reason, and every delivery is answered exactly once with an outcome of ok, refused or failed and a reason word."
       },
       {
         "anchor": "3-6-relayed-decisions",
         "id": "R-5",
         "kind": "requirement",
-        "text": "A relayed act that grants authority (allow, land, resume, dispatch, apply update) is executed only when it carries a human-act signature the host verifies against a pinned key set; an act that only withdraws authority (deny, hold, pause, stop) is executed on the hub's authenticated channel alone; a signature the host cannot verify is refused, never downgraded."
+        "text": "A relayed act of a granting kind of platform draft 009 (call.allow, run.decide land, repository.resume, host.update) is executed only when it carries a recorded passkey assertion the host verifies by platform draft 009 section 3.10 steps 1 to 4 against the platform issuer root it pins, including that verified_at lies in [issued_at, not_after]; an act of a withdrawing kind (call.deny, repository.halt, review.hold) is executed on its session-confirmed record over the hub's authenticated channel alone; a signature the host cannot verify is refused, never downgraded."
       },
       {
-        "anchor": "3-7-dispatch-from-the-desk",
+        "anchor": "3-7-dispatch-is-not-admitted",
         "id": "R-6",
         "kind": "requirement",
-        "text": "Dispatch is pulled only when authored at a desk, never from the phone; it is refused while spec 050's dispatch scope is halted, and spec 003 section 3.7's one live attempt per repository is unchanged."
+        "text": "A relayed dispatch (platform draft 009's run.dispatch, or any delivery that would start work) is refused dispatch-not-admitted and nothing is invoked; dispatch stays at the local run and loop run verbs, and spec 003 section 3.7's one live attempt per repository is unchanged."
       },
       {
         "anchor": "3-8-the-signed-update",
         "id": "R-7",
         "kind": "requirement",
-        "text": "An update is applied only when the host itself verified the staged archive (updater signature, Developer ID team and identifiers, notarization, a strictly newer non-pre-release version), the relayed approval names exactly that version and digest, and no question is open; the swap is two renames on one volume and the previous bundle is kept."
+        "text": "An update is applied only when the host itself verified the staged archive (updater signature, Developer ID team and identifiers, notarization, a strictly newer non-pre-release version), the relayed host.update approval names exactly that version and the release revision the verified manifest names, and lists this host or all hosts, and no question is open; the swap is two renames on one volume and the previous bundle is kept."
       },
       {
         "anchor": "3-13-observable-negative-cases",
@@ -73,30 +73,30 @@
           "crates/statecraft-cli/src/commands.rs"
         ],
         "kind": "verification",
-        "text": "Against a loopback test cell: login stores a credential no output contains; the worker answers each relayed act by invoking the mapped verb with the named operator; an unsigned grant is refused and an unsigned hold or pause is executed; a dispatch while dispatch is halted, a dispatch from the phone and an act outside the set are refused; an update with a wrong digest, a wrong team, an older version or an open question is refused and nothing is swapped."
+        "text": "Against a loopback test cell: login stores a credential no output contains; the worker answers each relayed act by invoking the mapped verb with the named operator; an unsigned grant is refused and a session-confirmed hold or pause is executed with its expected-state operands; a relayed dispatch and an act outside the set are refused; each outcome reaches the hub in the next heartbeat's acked; a paused directive refuses admission host-paused, a local host resume leaves it paused, and the next heartbeat reports its generation; an update with a wrong release revision, a host list without this host, a wrong team, an older version or an open question is refused and nothing is swapped."
       }
     ],
     "sectionDigests": {
-      "1-purpose": "c845ceb73d52c56cdf01d346d1714b362f6346895b406961468e0bde47678cdc",
-      "121-host-mode-and-hub-login": "211a6f502ef6f6269cd99ceeba561f15cffaedaa9e9d53ad34f3fe6e6061ef06",
+      "1-purpose": "136e4a5088b3677c3ff48abb3d2b343e305441629893ded954fbfc159bd8ee6f",
+      "121-host-mode-and-hub-login": "d1d353dccd83f70c00b29f4f54b77fa4379dc6793aa85500dba715326973236b",
       "2-territory": "4c994fc5c1fd1a9423e7f2edf438ff38b1c64e4a2c20dff1e175f2f2b2fe3fdf",
-      "3-1-words-and-names": "c87aca32eec5282308a7f31f1d509b4557f6b12d5e7d53ba5a17df6b29aebd03",
+      "3-1-words-and-names": "3a43b158602f0c27d30f060e23ef7fb1a302884c58d5f960ac94638567fb3105",
       "3-10-surfaces-that-exist-today": "be70ffc1b24efbc7b7065b33b38cea32b509fb27e06ad7d577b7c303ecf983d5",
-      "3-11-surfaces-that-do-not-exist": "f22fba767c924a97425bcb5a0f3582c67d2d3c93546b925d15e539d330d9c775",
-      "3-12-the-amended-specs": "82688bdf0e79983caae19453f37c35b9f154e3c9a344cea870994b4d442160a3",
-      "3-13-observable-negative-cases": "7dceac5f8f2e0d48e8c3aeb2d6ed0a9731040c1e468a35ee2915f15386d90613",
-      "3-2-logging-in-to-the-hub": "52020123a7798660d4ca500f4588a47d952629b71273ee8176a4cde9dbbf1646",
+      "3-11-surfaces-that-do-not-exist": "7d839292a604c5eeca80849b6a0b30ac1d4b3e70f9489db62bb1e63736b3dad8",
+      "3-12-the-amended-specs": "ae9331e73329064f831546e543fa06a663efa3bb1e6498069234d568ce84528c",
+      "3-13-observable-negative-cases": "95d1a12943866982461064e2c9d77ab30c5597eab79216a41493a89f4bb87b17",
+      "3-2-logging-in-to-the-hub": "87e0c69fe2b316ed5a48af0f79dee901298a1bc6558a1d829ce1688ff2811685",
       "3-3-holding-the-host-credential": "09bc197962a186012b72006eb6296959ffe4fc2b85f85f2acae2a728ac259244",
-      "3-4-the-worker": "6131be3fba00b667c5bc88d6ebf18bdf016ef3b3b86178e4d472eae902e4be57",
-      "3-5-what-the-host-reports": "751d2da650b0e6069ff4f8b37952da8421b953aaa7e2c25fa54999eabf40d23a",
-      "3-6-relayed-decisions": "3b946e5dc1d5227fb0d3b3644d1071521ccc6b801919507a397d63cfa73d220b",
-      "3-7-dispatch-from-the-desk": "2685137d350c4f06c7376cce2b3ae9cfbc8cd5ccd734d9524c3a273300760293",
-      "3-8-the-signed-update": "bcd21efcf92bd7d99d4d966f21f5b7cf8e19e65a4d755ed221865fca9d5e6ad6",
+      "3-4-the-worker": "66c5cfbb01bbff1cb1b5b2275882502b22a40aa88e314c5b7867a93df5415e20",
+      "3-5-what-the-host-reports": "5cc71ea4aacf39dfc7af30a6cf28115bcfdfc6e4f04f1833afeae777c61e9c2b",
+      "3-6-relayed-decisions": "de1ab145e3ebbfff5e6a0573909157b8c08689dfaadbb478868b93d18afd16c0",
+      "3-7-dispatch-is-not-admitted": "a2b078a2daf0ddf0dcab01976c17cfb1801427eeccc2899b119996b2235b92e0",
+      "3-8-the-signed-update": "5f242fdaff77dfdb8168bb53a591b59320546f5f4b4e4fc7e230b759b72bd7be",
       "3-9-interactive-panes-and-judged-runs": "e1fed36de95d41cc96dd902d99aacae407caf617d8ec49baea9c0d8f38faf8a3",
-      "3-behavior": "2173d2fd65a039fd6799581d76e6b44c26951b09295ba06e1b34b836f4484328",
-      "4-out-of-scope": "b7f2a35f03af3ae8a479364610f185b07f33c93af8688780249994afa66edfb1",
-      "5-resolved-decisions": "9899e2c8c6636f4c260976e0e9b61c7168f20caf538aa85b575ada61a8d6bba4",
-      "6-open-for-the-owner": "08b02a22479ed9e126735ee581f2b2fa3d6dea8f91e3bcfb7346400af8ceb18c"
+      "3-behavior": "568f2e4f276c6ffe6db6e26be20a126378e4cad07e915f6b3023914d01895b8a",
+      "4-out-of-scope": "efcb1c2a87e50660f6c46a96eea741660393247548d9abf571b4c63161c28b5a",
+      "5-resolved-decisions": "0e88e1c88ec23e0a410d9d9fb2d17bd4c708f0245efd899f1e5a64015e6c6215",
+      "6-open-for-the-owner": "6fe68101d32950734aa4b3a7c390bcae5632f5e5b7edbee3e9381f232743fe5f"
     },
     "sectionHeadings": [
       "121: Host mode and hub login",
@@ -109,7 +109,7 @@
       "3.4 The worker",
       "3.5 What the host reports",
       "3.6 Relayed decisions",
-      "3.7 Dispatch from the desk",
+      "3.7 Dispatch is not admitted",
       "3.8 The signed update",
       "3.9 Interactive panes and judged runs",
       "3.10 Surfaces that exist today",
@@ -122,9 +122,9 @@
     ],
     "specPath": "specs/121-host-mode-and-hub-login/spec.md",
     "status": "draft",
-    "summary": "Amends specs 006 and 039. A host enrols with the hub in the platform cell through spec 038's device grant and, in host mode, runs one worker that heartbeats, reports runs, questions and versions, pulls desk-authored dispatch, and executes a closed set of relayed decisions through the existing verbs as the person who decided. Granting acts need a verified human-act signature; withdrawing acts do not. The worker is a per-user login item listening on no port, which spec 039 section 3.1 excluded and this spec amends for it alone. A signed update is verified on the host and applied only after an approval the host can check.\n",
+    "summary": "Amends specs 006 and 039. A host enrols with the hub in the platform cell through spec 038's device grant and, in host mode, runs one worker that registers by its first heartbeat, reports its state as one statecraft-cli/host-state/v1 value, applies the hub's directives, and executes a closed set of relayed decisions through the existing verbs as the person who decided. Granting acts need a verified passkey assertion; withdrawing acts need only the cell's session-confirmed record. A relayed dispatch is not admitted. The worker is a per-user login item listening on no port, which spec 039 section 3.1 excluded and this spec amends for it alone. A signed update is verified on the host and applied only after an approval the host can check.\n",
     "title": "A host logs in to the hub in the platform cell, and in host mode reports itself, executes relayed decisions through the existing verbs, and applies an update the owner approved"
   },
-  "shardHash": "c05f8fbd8a147b6717d03faa004d48424d951444c2323dc544750b385545d50f",
+  "shardHash": "5161b048c35cf073bbfb53a75ec2e80183dcc0e84592ba19198997504f2d50a8",
   "specVersion": "1.11.0"
 }
