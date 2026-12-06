@@ -156,6 +156,10 @@ impl QuestionJudge for Runner {
             program: &self.program,
             path: &self.path,
             probe_executable: &self.probe_executable,
+            // The one manifest the review judge of spec 082 launches
+            // through (`judging.rs`): the adapter the policy names is
+            // recorded with the answer and does not yet choose the session
+            // (spec 100 section 5).
             manifest: &statecraft_adapter_claude_code::manifest(),
             classes,
             per_run_config_dir: adapters::capabilities().per_run_config_dir,

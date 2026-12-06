@@ -280,6 +280,20 @@ its question stops waiting, for any reason, and is waited for when the
 attempt ends: a judge whose question no longer waits can answer nothing, and
 section 3.3 has no judge outlive its attempt.
 
+**2026-12-06: the work order's digest covers the policy's digest only when
+a policy is declared.** Section 3.1 has the work order record the policy's
+digest and is silent on an order without one. Such an order writes no
+member and keeps the digest it had, so the orders of a project that declares
+no policy read and verify as they did before this spec.
+
+**2026-12-06: the judge is launched as spec 082's review judge is.** It
+reads only, holds no grant, and its calls do not pass through the builder's
+gate, which is holding the very question it answers. It launches through
+the one manifest the review judge launches through, so the adapter a policy
+names is recorded with the answer and does not yet choose the session; that
+limit is spec 082's launch path and is lifted there, for both judges at
+once, and not by a second launch path here.
+
 ## Verification
 
 Each line is one command. The test file is written by the implementation.
