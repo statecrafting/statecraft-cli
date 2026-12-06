@@ -10,8 +10,9 @@ summary: >
   registers by its first heartbeat, reports its state as one
   statecraft-cli/host-state/v1 value, applies the hub's directives, and
   executes a closed set of relayed decisions through the existing verbs as
-  the person who decided. Granting acts need a verified passkey assertion;
-  withdrawing acts need only the cell's session-confirmed record. A relayed
+  the person who decided. Granting acts need an issuer-signed human-act
+  record the host verifies under its pinned root, at assurance idp or
+  passkey; withdrawing acts need only the cell's session-confirmed record. A relayed
   dispatch is not admitted. The worker is a per-user
   login item listening on no port, which spec 039 section 3.1 excluded and
   this spec amends for it alone. A signed update is verified on the host
@@ -43,7 +44,7 @@ obligations:
     anchor: "3-4-the-worker"
   - id: "R-3"
     kind: requirement
-    text: "Each heartbeat carries the host id, the binary version, the applied directive generation, each delivery outcome, and one statecraft-cli/host-state/v1 value (registered projects, lanes, live attempts, open questions by id, tool name and input digest only, halt state with its halt head, staged update, loop state, provider versions), read only through the verbs' --json answers; a fact the host cannot read is reported absent with the reason, never inferred."
+    text: "Each heartbeat carries the host id, the binary version, the applied directive generation, each delivery outcome, and one statecraft-cli/host-state/v1 value (registered projects with the cell RepositoryId where known, lanes, live attempts, open questions by id, tool name and input digest only, halt state with its halt head, staged update, loop state, provider versions), read only through the verbs' --json answers; a fact the host cannot read is reported absent with the reason, never inferred."
     anchor: "3-5-what-the-host-reports"
   - id: "R-4"
     kind: requirement
@@ -51,7 +52,7 @@ obligations:
     anchor: "3-6-relayed-decisions"
   - id: "R-5"
     kind: requirement
-    text: "A relayed act of a granting kind of platform draft 009 (call.allow, run.decide land, repository.resume, host.update) is executed only when it carries a recorded passkey assertion the host verifies by platform draft 009 section 3.10 steps 1 to 4 against the platform issuer root it pins, including that verified_at lies in [issued_at, not_after]; an act of a withdrawing kind (call.deny, repository.halt, review.hold) is executed on its session-confirmed record over the hub's authenticated channel alone; a signature the host cannot verify is refused, never downgraded."
+    text: "A relayed act of a granting kind of platform draft 009 (call.allow, run.decide land, repository.resume, host.update) is executed only when it carries an issuer-signed human-act record the host verifies by platform draft 009 section 3.10 against the platform issuer root it pins, including that verified_at lies in [issued_at, not_after], at assurance idp (identity-provider attested, until platform draft 009 M-1) or passkey, and the host records which; an act of a withdrawing kind (call.deny, repository.halt, review.hold) is executed on its session-confirmed record over the hub's authenticated channel alone; a signature the host cannot verify is refused, never downgraded."
     anchor: "3-6-relayed-decisions"
   - id: "R-6"
     kind: requirement
@@ -166,7 +167,9 @@ statecraft-cli host status [--json]
    uses. The scope is the host scope platform draft 008 declares in its
    manifest section, `hub:host`; the binary carries it as a constant and
    requests exactly it (section 5, 2026-12-05). Spec 038's
-   `.statecraft/hosted.json` is not read: a host is not a project.
+   `.statecraft/hosted.json` is not read for the host's client, scopes or
+   origin: a host is not a project. Section 3.5 reads only a project's
+   repository id from it.
 4. Login sends the hub nothing beyond the grant. The host is registered by
    the first heartbeat of `host run` (platform draft 008 B-6), which binds the
    host id to the tenant and subject of the person who completed the grant;
@@ -272,7 +275,7 @@ draft 008 section 9 item 4 asked for a cli owner). Its members:
 | Member | Content | Read from |
 |---|---|---|
 | `schema` | `"statecraft-cli/host-state/v1"` | constant |
-| `projects` | per registered project: its name, never a path | `project list --json` (spec 002) |
+| `projects` | per registered project: its name, never a path, and `repositoryId`, the cell `RepositoryId` when known, else absent | `project list --json` (spec 002); the id from the project's committed `.statecraft/hosted.json` (spec 038 section 3.1), read at the project's base and used only when its origin is the enrolled origin |
 | `lanes` | per lane, cli draft 120's members: `repository` (the project name), `lane` (ordinal), `spec`, `run`, `live`, `scope`; before draft 120 lands, a project's live run reads as lane 1 | `lane list --json` (cli draft 120), else `run list --json` |
 | `attempts` | per live attempt: project, run, attempt number, spec, start time | `run list --json` and `run show --json` (spec 003) per project |
 | `questions` | per open question: id, project, run, tool name, input digest; nothing else | `run show --json`, the open question records of spec 080 section 3.4 |
@@ -299,12 +302,11 @@ reaches a chosen host through the hub (section 3.7).
 The worker receives acts addressed to its host id as deliveries on each
 heartbeat acknowledgement (platform draft 008 section 3.5), of the kind
 `statecraft/relayed-act/v1` that platform draft 010 registers under platform
-draft 008 B-11. Its body is the act id, the act bytes, the confirmation (the
-recorded passkey assertion of a granting act, or the session confirmation
-of a withdrawing one) and the expected-state operands of cli draft 126; a
-granting act's body also carries its issuer-signed human-act record (entry,
-signature and claim). The
-worker answers each delivery exactly once with `{ deliveryId, outcome,
+draft 008 B-11. Its body is the act id, the act bytes, the confirmation (for
+a granting act its issuer-signed human-act record, entry, signature and
+claim, at assurance `idp` or `passkey`; for a withdrawing act its session
+confirmation) and the expected-state operands of cli draft 126. The worker
+answers each delivery exactly once with `{ deliveryId, outcome,
 reason }`, `outcome` being `ok`, `refused` or `failed` and `reason` a word,
 in the next heartbeat's `acked` or on platform draft 008's ack route. The
 set is closed, and each act kind is platform draft 009's:
@@ -333,8 +335,9 @@ granting class and rule 3 applies to it unchanged. Hold carries no
    (the Rahi session's email, verbatim), read from the act bytes and passed
    unchanged. It is never the
    enrolled person unless that person decided. The reason is the person's
-   reason followed by `relayed <act id> from <origin>`, so the record alone
-   shows the act was relayed.
+   reason followed by `relayed <act id> from <origin>` (and, for a granting
+   act, `assurance <idp|passkey>`, rule 4), so the record alone shows the act
+   was relayed.
 2. **The local verb decides.** The worker re-validates nothing the verb
    validates; it passes the verb's refusal back as the answer. `review land`
    still requires an acceptance in force, `run answer` still requires an
@@ -346,26 +349,31 @@ granting class and rule 3 applies to it unchanged. Hold carries no
    halt head), else from the relayed body. They are always passed; an act
    for `land`, `hold`, `pause`, `stop` or `resume` that carries none is
    refused `expectation-missing` and nothing is invoked.
-4. **Grants need a verified signature.** A granting act is executed only
+4. **Grants need a verified record.** A granting act is executed only
    when its relayed body carries the issuer-signed human-act record (entry,
-   signature and claim; platform draft 009 B-7) and the host checks it by platform draft 009
-   section 3.10 steps 1 to 4: the issuer signature under the platform issuer
-   root the host pins (step 1), `Hash::of(act)` equal to the act id (step
-   2), the passkey assertion under the credential key the record carries
-   (step 3), and the issuer's `verified_at` within `[issued_at, not_after]`
-   (step 4). The host never compares the window with its own clock, so an
-   act delivered after a slow heartbeat is not refused for its age. It
-   requires `assertion: pass` and accepts `binding: cell-attested` and
-   `authority: cell-attested`, which is what a host can know: the credential
-   key is attested by the cell under the pinned root. The platform issuer
-   root is the only thing a host pins; it pins no per-person key.
-   The act's `cell` must be the enrolled origin. A signature that is present
-   and does not verify is refused `signature-invalid`, never executed as if
-   unsigned. Every granting act is refused `signature-unavailable` while
-   platform draft 009 is not built, while no issuer root is pinned (section 6
-   item 9), and while an act is attested by the identity provider only and
-   carries no passkey assertion (platform draft 009 O-1 and M-1, deferred by
-   the owner on 2026-12-05). A withdrawing act is executed on its
+   signature and claim; platform draft 009 B-7) and the host checks it by
+   platform draft 009 section 3.10: the issuer signature under the platform
+   issuer root the host pins (step 1), `Hash::of(act)` equal to the act id
+   (step 2), and the issuer's `verified_at` within `[issued_at, not_after]`
+   (step 4). The record's assurance is `idp` (attested by the identity
+   provider, as every granting act is until platform draft 009 M-1, deferred
+   by the owner on 2026-12-05) or `passkey`; for `passkey` the host also
+   repeats step 3 (the assertion under the credential key the record
+   carries) and requires `assertion: pass`. Both assurances are executed,
+   with `binding: cell-attested` and `authority: cell-attested` accepted,
+   which is what a host can know. The host records which assurance it
+   executed in the act's reason (`relayed <act id> from <origin> assurance
+   <idp|passkey>`). The owner may later require `passkey` for some kinds;
+   the host then refuses such a kind at `idp` with `assurance-insufficient`,
+   and nothing else here changes. The host never compares the window with
+   its own clock, so an act delivered after a slow heartbeat is not refused
+   for its age. The platform issuer root is the only thing a host pins; it
+   pins no per-person key. The act's `cell` must be the enrolled origin. A
+   record that is present and does not verify is refused
+   `signature-invalid`, never executed as if unsigned. A granting act is
+   refused `signature-unavailable` when it carries no issuer-signed record,
+   while platform draft 009 is not built, and while no issuer root is pinned
+   (section 6 item 9). A withdrawing act is executed on its
    session-confirmed record (`assurance: session`) over the hub's
    authenticated channel alone: a compromised hub can then only stop work,
    never start, allow, land or install anything. Platform 004 A-03 (one
@@ -383,10 +391,12 @@ granting class and rule 3 applies to it unchanged. Hold carries no
    that only a dispatched `loop run` invokes, under `F-02` as read on
    2026-12-03).
 7. **The project.** Every act except `check update` and `apply update`,
-   which are host-wide, names a registered project by the name the
-   heartbeat reported (section 3.5). The worker resolves `<path>` against
-   `project list`; an unknown name is refused `unknown-project` and nothing
-   is invoked. Run, question and
+   which are host-wide, names its repository by the cell `RepositoryId` in
+   its platform draft 009 subject. The worker maps it to the registered
+   project whose `repositoryId` the host state reports (section 3.5) and
+   resolves `<path>` from `project list`; an id that no registered project
+   maps to, or that two map to, is refused `project-unknown` and nothing is
+   invoked. Run, question and
    finding ids are passed to the verb as relayed, so an id that does not
    belong to that project is the verb's own refusal.
 
@@ -534,9 +544,10 @@ dispatches:
 | A second worker for the same user | Refused `worker-running`. |
 | Any output of any `host` verb | Contains no token bytes. |
 | A relayed act outside section 3.6's set | Answered `refused unknown-act`; nothing invoked. |
-| A relayed act naming a project not in `project list` | `refused unknown-project`; nothing invoked. |
+| A relayed act whose `RepositoryId` no registered project maps to | `refused project-unknown`; nothing invoked. |
 | A relayed `land`, `hold` or `allow once` naming a run or question id the project does not hold | The verb's own refusal, passed back. |
-| A granting act with no signature, or attested by the identity provider only | `refused signature-unavailable`. |
+| A granting act with no issuer-signed record | `refused signature-unavailable`. |
+| A granting act whose record verifies at assurance `idp` | Executed; the reason records `assurance idp`. |
 | A granting act whose signature does not verify | `refused signature-invalid`. |
 | A granting act delivered after `not_after` whose `verified_at` lies in the window | Executed; the host's clock is not compared. |
 | `hold`, `deny` or `pause` with a session confirmation and no passkey assertion | Executed; the record names the relay. |
@@ -641,13 +652,14 @@ spec.
    answering the relayed acts of section 3.6, against one named cell, and
    for nothing that dispatches. Recommendation: lift it, recorded in the
    founding record as on 2026-10-12.
-2. **Granting acts before platform 009 exists, and before its M-1.**
-   Recommendation: refuse them (`signature-unavailable`), including acts the
-   identity provider alone attests while M-1 is deferred (owner ruling R5),
-   so host mode first ships able to report, pause, stop, hold and deny only.
-   The alternative is to accept an identity-provider attestation, or the
-   prototype's hub-enforced approval, which owner ruling 3 of step 5
-   accepted only until graduation.
+2. **Granting acts before platform 009 exists.** Recommendation: refuse
+   them (`signature-unavailable`), so host mode first ships able to report,
+   pause, stop, hold and deny only. The alternative is the prototype's
+   hub-enforced approval, which owner ruling 3 of step 5 accepted only until
+   graduation. Once 009 is built, an act at assurance `idp` runs (owner
+   ruling R5: identity-provider attestation until M-1); whether some kinds
+   (for example `host.update`) should require `passkey` is the owner's to
+   decide, and section 3.6 rule 4 states the refusal that would follow.
 3. **Whose credential the worker holds.** Recommendation: the enrolling
    person's device-grant token, bound to the host id, as here. Spec 038
    section 4 left runner identities and service principals open (platform
@@ -687,3 +699,12 @@ spec.
    the alternative is compiling the root into the release. Until a pin
    exists every granting act is refused `signature-unavailable`, so
    behaviour does not depend on the answer.
+10. **How a host learns a project's `RepositoryId`.** Section 3.5 reads it
+   from the project's committed `.statecraft/hosted.json` (spec 038), which
+   only a project declared for the enrolled cell has. Recommendation: keep
+   that, and give spec 038 a `--json` read of the declaration so the worker
+   parses no file; the alternative is to learn it from the cell at
+   registration (spec 123's submission ledger names it after a first
+   submission). A project with no known id reports it absent and every act
+   for it is refused `project-unknown`, so behaviour does not depend on the
+   answer.
