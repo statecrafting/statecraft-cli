@@ -37,6 +37,9 @@ establishes:
 extends:
   # The `telemetry` member of home.json.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The project declaration keeps a `telemetry` member so that it can be
+  # refused naming the layer.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
   # `traceContext` beside the work order, and `sessionMetadata` in it.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
   # `--session-metadata`, and the export after a verb.

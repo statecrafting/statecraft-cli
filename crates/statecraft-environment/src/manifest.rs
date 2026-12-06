@@ -306,6 +306,16 @@ pub struct Project {
         deserialize_with = "present_landing"
     )]
     pub acceptance: Option<serde_json::Value>,
+    /// A `telemetry` member, which spec 097 section 3.1 refuses in this
+    /// layer: where a repository's records are sent is the operator's choice.
+    /// Kept only so the refusal can see it, rather than dropping it unread;
+    /// `statecraft_home::telemetry` refuses it naming the layer.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_landing"
+    )]
+    pub telemetry: Option<serde_json::Value>,
 }
 
 // Preserve explicit null as a supplied value for the policy validator.
