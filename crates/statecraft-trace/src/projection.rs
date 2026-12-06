@@ -193,10 +193,11 @@ impl<'a> View<'a> {
         v.as_str()
     }
 
+    /// Every `prepare-workspace` intent opens an attempt. Its `judge` member
+    /// is spec 029's spec-spine resolution, not a review judge: a judge
+    /// session opens on its own `judge-session` intent.
     fn is_attempt_intent(&self) -> bool {
-        self.kind == "intent"
-            && self.subject == ATTEMPT_INTENT
-            && self.detail.get("judge").is_none()
+        self.kind == "intent" && self.subject == ATTEMPT_INTENT
     }
 
     fn is_step(&self, phase: &str) -> bool {

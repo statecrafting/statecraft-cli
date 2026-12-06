@@ -357,6 +357,19 @@ copies the recorded ones; a retry given other pairs is refused under
 `sessionMetadata`, as a changed adapter is, because the pairs are a member of
 the order a retry copies.
 
+**2026-12-05: implementation, the export at the verb.** A verb notes the
+chain's length when it starts and, after its answer is written, sends the
+spans whose closing record it appended. A `telemetry` member the operator's
+layer cannot use, or one the project declaration carries, turns export off
+for that invocation with one line on standard error, as a failed send does;
+it refuses no run, because nothing about export changes one (section 3.8).
+Section 3.1 names a header value by a secret in spec 046's store, and spec
+046 defines a type and no store: until one exists, an endpoint with headers
+is sent nothing and the invocation prints why, rather than sending without
+them. Every `prepare-workspace` intent opens an attempt span; its `judge`
+member is spec 029's resolution, and a judge session opens on its own
+intent.
+
 ## Verification
 
 V-1 is one end-to-end procedure over the whole projection, not over section
