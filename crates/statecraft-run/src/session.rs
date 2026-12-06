@@ -490,6 +490,7 @@ pub fn begin_admitted(
             documentation_task: None,
             work_order: None,
             rework: None,
+            trace_context: None,
         },
     )
 }
@@ -530,6 +531,33 @@ pub struct IntentDetail<'a> {
     /// ids and the digest of the block its prompt carries. Written under
     /// `rework`; an intent without it is no rework.
     pub rework: Option<&'a serde_json::Value>,
+    /// Spec 097 section 3.6: the trace context in effect, written under
+    /// `traceContext` beside the work order in the run's first intent only.
+    /// It is not a member of the order or of its digest; an intent without
+    /// it had no context in effect.
+    pub trace_context: Option<&'a statecraft_trace::context::TraceContext>,
+}
+
+/// The trace context `run_id`'s first attempt intent recorded (spec 097
+/// section 3.6), or `None` when it recorded none or the run has no intent.
+/// A context that does not read is none: the projection exports nothing for
+/// it, and nothing else reads it.
+#[must_use]
+pub fn trace_context(
+    chain: &Chain,
+    run_id: &str,
+) -> Option<statecraft_trace::context::TraceContext> {
+    let first = chain
+        .entries()
+        .into_iter()
+        .find(|e| e.kind == Kind::Intent && e.subject == INTENT_SUBJECT && e.run_id == run_id)?;
+    serde_json::from_value(
+        first
+            .detail
+            .get(statecraft_trace::context::INTENT_KEY)?
+            .clone(),
+    )
+    .ok()
 }
 
 /// [`begin_admitted`], with every part of the intent's detail named.
@@ -570,6 +598,7 @@ pub fn begin_checked(
         documentation_task,
         work_order,
         rework,
+        trace_context,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
     // opened under the lock, every time, before anything is appended. A halted
@@ -707,6 +736,12 @@ pub fn begin_checked(
                 // before any effect.
                 if let Some(order) = work_order {
                     detail[crate::work_order::INTENT_KEY] = serde_json::to_value(order)
+                        .unwrap_or_else(|e| serde_json::json!({ "unserializable": e.to_string() }));
+                }
+                // Spec 097 section 3.6: the trace context, beside the order
+                // and not in it.
+                if let Some(context) = trace_context {
+                    detail[statecraft_trace::context::INTENT_KEY] = serde_json::to_value(context)
                         .unwrap_or_else(|e| serde_json::json!({ "unserializable": e.to_string() }));
                 }
                 // Spec 082 section 3.8: what the rework carries, with the

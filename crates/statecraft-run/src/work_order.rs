@@ -15,6 +15,7 @@
 use crate::record::{Chain, Kind};
 use serde::{Deserialize, Serialize};
 use statecraft_environment::digest::digest_bytes;
+use std::collections::BTreeMap;
 
 /// The intent member the order is written under.
 pub const INTENT_KEY: &str = "workOrder";
@@ -44,6 +45,8 @@ pub const MAX_JUDGES: u8 = 3;
 pub const NOT_RECORDED: &str = "not-recorded";
 /// The closed reason of every refusal this module decides.
 pub const REFUSED: &str = "work-order-refused";
+/// The member `--session-metadata` is recorded as (spec 097 section 3.7).
+pub const SESSION_METADATA: &str = statecraft_trace::metadata::MEMBER;
 
 /// What the admission gate does with a governed call once the startup
 /// decision is `admitted` (section 3.2).
@@ -95,9 +98,15 @@ pub struct WorkOrder {
     /// An order recorded before that spec has none, and asked for one.
     #[serde(default = "default_judges")]
     pub judges: u8,
+    /// The operator's `--session-metadata` pairs (spec 097 section 3.7),
+    /// copied to every span of the run. Empty, and then absent on write, for
+    /// a run given none, which is every run before that spec.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub session_metadata: BTreeMap<String, String>,
     /// The host's name as the product home reports it.
     pub host: String,
-    /// One digest over the seven members above `host`.
+    /// One digest over the seven members above `host`, and
+    /// `sessionMetadata` when it holds a pair.
     pub digest: String,
 }
 
@@ -123,6 +132,9 @@ pub struct Choices {
     pub operator: Option<String>,
     /// `--judges <n>`.
     pub judges: Option<u8>,
+    /// Each `--session-metadata <key>=<value>`, already read by
+    /// `statecraft_trace::metadata::parse`; empty when none was given.
+    pub session_metadata: BTreeMap<String, String>,
     /// The check names the project declares at the base (spec 082 section
     /// 3.2), which `--check` may name beside the defined ones. Filled by the
     /// caller from the committed declaration, never from what `run` was told.
@@ -185,7 +197,7 @@ pub fn parse_duration(text: &str) -> Result<u64, String> {
 pub fn digest_of(order: &WorkOrder) -> String {
     // A sorted map of the six members, so the bytes digested do not depend
     // on how `serde_json` happens to order an object's keys.
-    let members: std::collections::BTreeMap<&str, serde_json::Value> = [
+    let mut members: std::collections::BTreeMap<&str, serde_json::Value> = [
         ("adapter", serde_json::json!(order.adapter)),
         ("budgetSeconds", serde_json::json!(order.budget_seconds)),
         ("judges", serde_json::json!(order.judges)),
@@ -199,6 +211,14 @@ pub fn digest_of(order: &WorkOrder) -> String {
     ]
     .into_iter()
     .collect();
+    // Spec 097 section 5, 2026-12-05: only when it holds a pair, so every
+    // order without metadata keeps the digest it had.
+    if !order.session_metadata.is_empty() {
+        members.insert(
+            crate::work_order::SESSION_METADATA,
+            serde_json::json!(order.session_metadata),
+        );
+    }
     let canonical = serde_json::to_vec(&members).unwrap_or_default();
     digest_bytes(&canonical)
 }
@@ -224,6 +244,19 @@ fn judges(given: Option<u8>, recorded: u8) -> Result<u8, Refusal> {
         Some(n) => Ok(n.max(recorded)),
         None => Ok(recorded),
     }
+}
+
+/// The pairs, as `statecraft_trace::metadata::parse` would accept them.
+fn session_metadata(given: &BTreeMap<String, String>) -> Result<BTreeMap<String, String>, Refusal> {
+    if !statecraft_trace::metadata::is_valid(given) {
+        return Err(refuse(
+            SESSION_METADATA,
+            "a key is not 1 to 64 characters of [a-z0-9_.-], a value is not 1 to 256 bytes \
+             without a control character, or there are more than 16 pairs"
+                .to_string(),
+        ));
+    }
+    Ok(given.clone())
 }
 
 fn add_checks(
@@ -312,6 +345,7 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
         review,
         operator,
         judges: judges(choices.judges, DEFAULT_JUDGES)?,
+        session_metadata: session_metadata(&choices.session_metadata)?,
         host: host.to_string(),
         digest: String::new(),
     };
@@ -427,6 +461,9 @@ pub fn for_attempt(
         &first.question_expiry_seconds,
     )?;
     unchanged("operator", choices.operator.as_ref(), &first.operator)?;
+    // Section 3.7: a retry copies the pairs as it copies the order.
+    let given = (!choices.session_metadata.is_empty()).then_some(&choices.session_metadata);
+    unchanged(SESSION_METADATA, given, &first.session_metadata)?;
     let mut order = first.clone();
     order.review = review_of(&orders);
     add_checks(&mut order.review, &choices.checks, &choices.declared)?;
@@ -452,7 +489,19 @@ impl WorkOrder {
             self.operator,
             self.host,
             self.digest
-        )
+        ) + &self.describe_metadata()
+    }
+
+    fn describe_metadata(&self) -> String {
+        if self.session_metadata.is_empty() {
+            return String::new();
+        }
+        let pairs: Vec<String> = self
+            .session_metadata
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        format!(", session metadata [{}]", pairs.join(", "))
     }
 }
 
