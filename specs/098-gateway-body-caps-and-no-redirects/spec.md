@@ -2,7 +2,7 @@
 id: "098-gateway-body-caps-and-no-redirects"
 title: "The provider gateway caps a request body and follows no redirect, and every hook payload the supervisor reads has a stated bound"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 015, 051 and 080. Spec 051's gateway bounds a request's head
@@ -11,7 +11,7 @@ summary: >
   supervisor reads from inside the confinement are bounded in code, but only
   one bound is stated in a spec, and only as "a fixed bound". This spec
   states each bound as a requirement. The gateway refuses a request body
-  over 32 MiB with 413 and forwards none of it. It relays a provider's 3xx
+  over 128 MiB with 413 and forwards none of it. It relays a provider's 3xx
   to the child unchanged and never follows one itself, which the code
   already does. The held call, the recorded input and the gate log keep the
   bounds the code already holds, now as requirements.
@@ -23,10 +23,12 @@ depends_on:
   - "015-managed-session-evidence"
   - "051-host-held-provider-credentials"
   - "080-work-order-and-questions"
+extends:
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "The gateway refuses a request whose declared Content-Length exceeds 32 MiB with 413 before it opens a provider connection, and ends a chunked body that passes 32 MiB without forwarding its last chunk, answering 413; in neither case does the provider receive a complete request."
+    text: "The gateway refuses a request whose declared Content-Length exceeds 128 MiB with 413 before it opens a provider connection, and ends a chunked body that passes 128 MiB without forwarding its last chunk, answering 413; in neither case does the provider receive a complete request."
     anchor: "3-1-the-request-body"
   - id: "I-1"
     kind: invariant
@@ -83,8 +85,8 @@ ratification, declares one additive edge on that directory.
 
 ### 3.1 The request body
 
-The gateway's body cap is **32 MiB**, counted in body bytes after chunk
-framing is removed.
+The gateway's body cap is **128 MiB** (134,217,728 bytes), counted in body
+bytes after chunk framing is removed.
 
 - **Declared length.** A request whose `Content-Length` exceeds the cap is
   answered `413 Content Too Large`, with `Content-Length: 0` and
@@ -177,16 +179,16 @@ declares no `amends_verification`.
 
 ## 5. Resolved decisions
 
-**2026-12-04: 32 MiB.** The cap guards against an unbounded upload under the
+**2026-12-04: the cap is above the provider's limit.** The cap guards against an unbounded upload under the
 operator's token, not against large prompts, so it is set above what the
-provider accepts and never below. The figure is a round number above the
-provider request limit the drafting remembered. The limit itself is not
-measured in this repository, so section 3.1 makes the implementing change
-confirm it.
+provider accepts and never below. The figure the drafting chose, 32 MiB,
+was a round number above the provider request limit it remembered; the limit
+was not measured in this repository, so section 3.1 makes the implementing
+change confirm it. The 2026-12-05 entry replaces the figure.
 
 **2026-12-04: a chunked overflow ends the upstream request incomplete.**
 Buffering the whole body before forwarding would bound it cleanly, but it
-would hold up to 32 MiB per connection in memory and delay every request.
+would hold up to 128 MiB per connection in memory and delay every request.
 Withholding the terminating chunk means the provider never acts on a
 truncated request.
 
@@ -195,12 +197,25 @@ is a security property of the gateway, not an accident of
 `relay_response`. Stating it makes a change that adds following an
 amendment instead of a refactor.
 
+**2026-12-05: 128 MiB, measured.** The provider's errors page ("Request size
+limits", https://platform.claude.com/docs/en/api/errors, fetched
+2026-12-05) gives the Messages API a maximum request size of 128 MB, which
+is the endpoint the gateway's route serves. The 2026-12-04 figure of 32 MiB
+came from memory and is below that limit, which section 3.1 of this spec
+calls a defect while requiring the implementing change to check the limit
+and record it here. The cap is therefore 128 MiB (134,217,728 bytes), at or
+above the published 128 MB whichever unit it is read in. A body of exactly
+the cap is forwarded; only a body over it is refused. The correction was
+decided under the owner's delegation; nothing else this spec requires
+changed.
+
 ## Verification
 
-Pending implementation. Each line is one command, and each
-names a test the implementing change adds.
+Each line is one command, and each names a test the implementing
+change added.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib provider_token::gateway::tests::a_body_over_the_cap
 cargo test -p statecraft-home --locked --lib provider_token::gateway::tests::a_redirect_is_relayed
+cargo test -p statecraft-home --locked --lib question::tests::each_hook_payload_has_its_stated_bound
 ```

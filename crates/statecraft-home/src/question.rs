@@ -1282,6 +1282,40 @@ mod tests {
         );
     }
 
+    /// Spec 098 R-2: each hook payload the supervisor reads has its stated
+    /// bound. A held call is read up to 4 MiB and a longer one is a defect;
+    /// the recorded input is 64 KiB; the gate log is read up to 64 KiB.
+    #[test]
+    fn each_hook_payload_has_its_stated_bound_and_a_call_past_it_is_a_defect() {
+        assert_eq!(CALL_LIMIT, 4 * 1024 * 1024);
+        assert_eq!(record::INPUT_LIMIT, 64 * 1024);
+        assert_eq!(GATE_LOG_LIMIT, 64 * 1024);
+
+        let dir = tempfile::tempdir().unwrap();
+        Exchange::create(dir.path()).unwrap();
+        let mut exchange = Exchange::new(dir.path());
+        let publish = |bytes: &[u8], counter: u32| {
+            let name = format!("{}.1.{counter}", digest_bytes(bytes));
+            std::fs::write(
+                dir.path()
+                    .join(QUESTIONS)
+                    .join(format!("{name}{CALL_SUFFIX}")),
+                bytes,
+            )
+            .unwrap();
+            name
+        };
+        let at = vec![b' '; usize::try_from(CALL_LIMIT).unwrap()];
+        let over = vec![b' '; usize::try_from(CALL_LIMIT).unwrap() + 1];
+        let at_name = publish(&at, 1);
+        let over_name = publish(&over, 2);
+        let taken = exchange.take();
+        let find = |name: &str| taken.iter().find(|h| h.name == name).unwrap();
+        assert_eq!(find(&at_name).payload.as_deref(), Ok(at.as_slice()));
+        let refused = find(&over_name).payload.as_ref().unwrap_err();
+        assert!(refused.contains("cannot be judged"), "{refused}");
+    }
+
     #[test]
     fn a_long_input_is_recorded_up_to_the_bound_and_digested_whole() {
         let asks = Asks::Changing(classes());
