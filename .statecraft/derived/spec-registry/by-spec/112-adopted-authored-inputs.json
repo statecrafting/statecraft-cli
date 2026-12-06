@@ -1,0 +1,110 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle"
+    ],
+    "created": "2026-12-06",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "006-command-surface",
+      "009-governance-producer",
+      "018-governed-bootstrap-inputs",
+      "033-consented-spine-pin"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-environment/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "112-adopted-authored-inputs",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-rule",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "For a manifest entry of class adopted whose path is on the closed authored-input list (spec-spine.toml, the 000-bootstrap spec, the constitution and the contract), present on disk with a digest other than the recorded one, doctor reports the state customized, naming the digest recorded at adoption and the digest found; the state is not a finding, does not change the exit code, and doctor rewrites neither the file nor the manifest."
+      },
+      {
+        "anchor": "3-1-the-rule",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "When any entry is reported customized under R-1, doctor carries one note, information that never changes the exit code, saying that adopted authored inputs are compared with the digest observed at adoption for information only and that the control for authored text is spec-spine's check, the coupling gate and review."
+      },
+      {
+        "anchor": "3-2-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A managed entry with the reference role whose digest differs is drifted and a finding, exit 1, whatever its path, including a path on the closed list; a managed authored input keeps seeded and customized as spec 002 section 5 has them."
+      },
+      {
+        "anchor": "3-2-what-does-not-change",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "An adopted entry off the closed list whose digest differs is drifted and a finding; an adopted authored input absent on disk is missing and a finding; one whose digest matches is present, foreign or shadowed exactly as before."
+      },
+      {
+        "anchor": "3-2-what-does-not-change",
+        "id": "I-3",
+        "kind": "invariant",
+        "text": "No other verb changes what it does with an adopted entry: env plan, env apply and env upgrade withhold it whatever its bytes, env remove leaves it, init plan reports it adopted and never rewritten, transfer is unchanged, and the digest recorded at adoption is never rewritten."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-environment/src/doctor.rs",
+          "crates/statecraft-environment/tests/adopted_authored_inputs.rs",
+          "crates/statecraft-cli/src/main.rs",
+          "crates/statecraft-cli/tests/provenance.rs"
+        ],
+        "kind": "verification",
+        "text": "Library tests: an edited adopted configuration and constitution are customized with both digests, exit 0, one note, no byte written; a managed reference edited at a listed path and off it is drifted, exit 1; an adopted template or script edited is drifted, an adopted authored input deleted is missing, exit 1; with no list supplied the edited adopted configuration is drifted; env plan withholds the edited adopted path as adopted and env remove leaves it. A binary test on a declaration shaped like this repository's shows the same states through doctor's JSON and human answers."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "95a5cf82a3551674303a823e9db24e5d6a995861f666645aebd2a4e1cd4dd280",
+      "112-an-edited-adopted-authored-input-is-customized-not-drifted": "cd1415e3cc71f35f6355e52023101d3204244dd4dcc30dae2b87739c76f0dccd",
+      "2-territory": "574da5db747cad47132a0177e7429910d3830fd801eeca1543c355725b53bad5",
+      "3-1-the-rule": "f0d9eb7585fa32f1e863a64b454c9161f6d9c7a73fa60debc5989b5f76d2cdf2",
+      "3-2-what-does-not-change": "f0341c0e491c8a59c95ebad4d68261d598ecd602d8a5fe92eb4e65fcfe13cce3",
+      "3-3-the-amended-spec": "b15fa8a7ac90c7b4f29684eb26171c97120fa8f196cb004f7744a6475c26383b",
+      "3-behavior": "82b07aa30a3ed1f6820d99d1b36b9573c0c482fe0425f64d9fb83cb876db095a",
+      "4-out-of-scope": "49fb384364267d23ae33528ff6bdffc97aec855fc72702c583c15045ab88c96e",
+      "5-resolved-decisions": "d5fa29307222176a85526ab568bdc8d3e15c0c7e5a6b82cec6ebfd97ec02f139",
+      "verification": "8bb1b6fc8fe4cfd91e704d21894c57806451b07e57b0a40ab5eca0362e8000f0"
+    },
+    "sectionHeadings": [
+      "112: An edited adopted authored input is customized, not drifted",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The rule",
+      "3.2 What does not change",
+      "3.3 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/112-adopted-authored-inputs/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 002 section 3.5. An adopted file is one the product depends on and does not own, recorded with the digest observed at adoption. Spec 002 reports any digest difference on an adopted entry as drifted, a finding, so an owner's own edit to an adopted spec-spine.toml (every pin move specs 018 and 033 expect of them) makes doctor exit non-zero for good. An adopted entry whose path is on the closed authored-input list now reads customized when its bytes differ: information, both digests named, exit unchanged, nothing repaired. Every other digest difference, managed or adopted, is still drifted, and missing, foreign and shadowed are still findings.\n",
+    "title": "An adopted authored input the project has edited is customized, information and not a doctor finding"
+  },
+  "shardHash": "bdd992fcab4455891a1c5717c8ddce2e28fa4e7e793e30f85ccaa4824a2328e7",
+  "specVersion": "1.11.0"
+}
