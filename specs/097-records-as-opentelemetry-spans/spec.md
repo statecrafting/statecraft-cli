@@ -2,7 +2,7 @@
 id: "097-records-as-opentelemetry-spans"
 title: "Run and loop records are projected as OpenTelemetry spans under one propagated trace context, and the projection is never read back"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003, 004, 006, 080 and 083. The run and loop records are
@@ -157,18 +157,22 @@ closing record:
 | Land | the `loop-step` intent of the land stage, or the delivery intent outside a loop | its outcome | internal |
 
 - **Ids.** The trace id comes from `traceContext` (section 3.6). A span id is
-  the first 16 hex digits of the opening record's `record_hash`. The parent
+  derived from the span's kind and the opening record's `record_hash`: 16 hex
+  digits of that hash, the first 16 for every kind but the run, and the next
+  16 for a run, which opens on the same record as its first attempt. The parent
   span id is the enclosing span's, as the table nests: loop, run, then
   attempt, judge and land under the run.
 - **Times.** Start and end are the opening and closing records' `timestamp`
   values. A span with no closing record yet is not exported.
-- **Status.** `OK` for `completed` and `done`; `ERROR` with the outcome or
-  stop word as its description otherwise. The description is the closed
-  word only.
+- **Status.** `OK` for `completed` and `done`, and for a judge span whose
+  verdict is `findings` or `no-findings`, since the judge completed its work
+  and the verdict is an attribute; `ERROR` with the outcome, verdict or stop
+  word as its description otherwise, `no-verdict` included. The description
+  is the closed word only.
 
 Projecting the same records again yields the same spans byte for byte, so a
-receiver that deduplicates by span id sees one span per record however often
-it is sent.
+receiver that deduplicates by span id sees one span per opening record and
+kind however often it is sent.
 
 When the export runs: after a verb that appended a closing record returns,
 the verb projects the spans that record closed and sends them once. It does
@@ -312,6 +316,17 @@ it and classes a new crate's manifest as policy once it names a registry
 package. The `extends` edges of section 2 are declared by the change that
 first touches each unit.
 
+**2026-12-05: a span id carries its kind; a judge with a verdict is OK.**
+Found while building: the run and its first attempt both open on the
+attempt's intent, so under the first-16-digits rule they shared a span id and
+that attempt named itself as its parent; and every judge span read `ERROR`,
+since a verdict is neither `completed` nor `done`. Section 3.2 now takes a
+run's id from the next 16 digits of the same hash, a window of the same
+SHA-256 output, so the projection stays a pure function of the records and
+needs no further dependency; and a judge span that reached `findings` or
+`no-findings` is `OK`. Decided by the orchestrator under the owner's
+delegation.
+
 **2026-12-05: implementation, the dependency lines.** The trace crate takes
 `getrandom`, `serde`, `serde_json`, `statecraft-secret` and `ureq` at the
 versions other crates here already name, so no registry package joins or
@@ -319,6 +334,17 @@ moves in the lockfile. `statecraft-run`, `statecraft-home` and
 `statecraft-cli` take it by path; the trace crate depends on no crate of this
 workspace but the secret type, so each edge is acyclic. The files are named,
 quoted, in a comment of the front matter, as spec 083's are.
+
+**2026-12-05: implementation, the projection's open choices.** Section 3.2
+names the records and leaves these to the projection, which the trace crate
+fixes: a run's last record inside an iteration leaves out the loop's own
+`loop-step` records, as spec 083's run version does; a run named by several
+iterations is projected once, under the first; a land span runs from the
+iteration's first `land-*` step intent to the outcome of its last, whose word
+is `done` for exit 0, `abandoned` for an abandoned step, and otherwise its
+reason or `failed`; a run's outcome is its latest attempt outcome; span names
+are `loop`, `run`, `attempt` and `land`; and a record whose timestamp is not
+RFC 3339 opens or closes no span.
 
 ## Verification
 
