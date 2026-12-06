@@ -92,21 +92,21 @@
     ],
     "sectionDigests": {
       "1-purpose": "2c478065620ee59e7fb5f729ab7f685b29c7077fe7c46f1d36531f1ea7e93401",
-      "123-run-record-submission": "32f56fede155f643a95b5bdc10b09b208e3a30748fd289ba544932c98f573225",
+      "123-run-record-submission": "b6f5c1c336ee2f34065f4025a87bcb692e88a70277773c9e14d99f85ee49f6c7",
       "2-territory": "1140747f954e4562df99b3eec9ac492e415f8b9a468620eae411312e9eeffbb8",
       "3-1-the-verb": "8586ec92f544ee5147e3d93a24b86459fba0a0089b48bbbb42ac8fd6a5a14945",
       "3-2-what-is-read": "582c4fb3635138072173cd95a4050563c91f640d1c8e1898df4bd49dd555290b",
       "3-3-the-allowlist": "d407ef4a1cd4b854b5a87367cd34abe3375aace2a018910369600a1f488645c2",
-      "3-4-what-is-never-sent": "befbb404559cdcc3948eb79f292f0a8b57fe59e9372d5ef9bf9e4a2dab1fdcc6",
+      "3-4-what-is-never-sent": "9b6dc9537faea2206ef678f7183db7562fd5d7bb1e9b888ff72d54bc2bb67d0d",
       "3-5-the-submission-profile": "d24cd509035b3cc94336ea47a3d42945e0d3506df87aaa6aa03c4543de8cd73e",
       "3-6-order-idempotence-and-resume": "c6a3822b216c90ef08d56f49a4c321d4b9c8f49e52950138a76345502280d58d",
       "3-7-the-local-receipt-of-submission": "17907b6ad3da87b05260220118e3233f087e75e38260b825c6c92e47cbbf4a0c",
       "3-8-the-local-chain-stays-authoritative": "64e04a171193ffb53a3f94eb3a2eaca9189bbab9b17dd78804c039e2b5c9b0fd",
       "3-9-observable-negative-cases": "d08ba5df038ce77393eb0c47a40015f64deea50489b970cd698af2051ffc2b29",
-      "3-behavior": "b050904987472c4acfc69b301e9fbdb8b74bd68b4bddceb852b95a9c48ac0717",
+      "3-behavior": "1c1f339193785efb76ed15fabb8dc9d15656d4dd05bb131ea591d586a387fc27",
       "4-out-of-scope": "1f4f1ef451739e1981e3c4b0813ff28a6f2f18c8a7ecd95e3c19a2857f0cf29f",
-      "5-resolved-decisions": "deba6b026e1fe0f433563ce0b84d9bea72ad772e9b6bca703a6b577b031bd5fe",
-      "6-open-for-the-owner": "802d2f82d30f60b768da496f520e96880bc69e815dd9bd9ca5793294570daf4e",
+      "5-resolved-decisions": "3f028b16a0d82787a2f622db2f7311932843d39bf1fa0f9c5230cbdeef52dffe",
+      "6-open-for-the-owner": "953cf0016a15a4c52010997b0a90dc85f3bfc6baa34dcd07f4aa0e14bef18be3",
       "7-surfaces": "7550568b89a687b400d94e2cae18f0590273104ba908c5e8a89794f8e2084648",
       "verification": "6fc3b650d843a7971b7a93d1c879fb7b5291c21cf4be724d8f35e2b591854640"
     },
@@ -135,6 +135,6 @@
     "summary": "Amends spec 038 with the CLI half that platform draft 012 (evidence record kinds) names as missing. `hosted submit-records` reads the repository's run record from the product home, selects records by a fixed allowlist of subjects, withholds any record that holds session text, a known secret value or a local path, registers each revision the records name, and submits each record as one `statecraft-cli/run-record` artifact of its exact line bytes, plus one `statecraft-cli/run-record-segment` artifact naming the chain range, through the platform's existing intake. It is idempotent and resumes after a partial failure from a local submission ledger in the product home. The local chain stays authoritative; nothing is appended to it, and nothing submits except the operator's explicit invocation.\n",
     "title": "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
   },
-  "shardHash": "4d5f6e9ab49dd571e15eacce4cff5cd7064b6585f10e3d91d618170ea0239df8",
+  "shardHash": "3ea634da122dcf7432a8ed346bd71cc6ddfa174345a1c4573139b978f6d53dbe",
   "specVersion": "1.11.0"
 }

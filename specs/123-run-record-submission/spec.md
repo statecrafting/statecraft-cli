@@ -230,9 +230,13 @@ absolute path as its `idempotency_key` (`session.rs`), and every `attempt`
 outcome carries `workspaceRetained`, an absolute path. Without
 `--include-repository-paths` those records are therefore withheld, and the
 cell shows neither the work order nor the run kind nor platform draft 012's
-`run` link. That is stated in the plan, and section 6 item 4 puts the lasting
-fix to the owner. A run-record fixture that platform draft 012 V-1 and V-3
-read is therefore produced with `--include-repository-paths`, whose
+`run` link. That is stated in the plan. The lasting fix is the owner's
+decision of 2026-12-06 (section 5): an amendment of spec 003 makes new
+records write the workspace path relative to the repository root, after
+which a new intent and attempt outcome pass rule 2 without the option and
+are submitted whole by default; a record written before that amendment
+lands keeps needing `--include-repository-paths`. A run-record fixture
+that platform draft 012 V-1 and V-3 read is therefore produced with `--include-repository-paths`, whose
 allowance covers the default workspace under the repository root; this
 draft's V-1 does the same.
 
@@ -457,6 +461,17 @@ record.
 
 **2026-12-05: no territory, no `extends`.** As spec 102 section 2 records.
 
+**2026-12-06 (owner's decision): relative workspace paths in new
+records.** Former section 6 item 4, option (a). Stripping the path from a
+line is not possible (the cell keeps and digests the exact bytes, and the
+segment's chain finding needs the record as the chain holds it), and a
+separate path-free artifact (option (b)) would add a link source to
+platform draft 012 B-10. Instead spec 003 is to be amended so new
+work-order and attempt records write the workspace path relative to the
+repository root; the amendment is its own spec, and until it lands
+`--include-repository-paths` stays the operator's per-invocation choice,
+shown in the plan. Platform draft 012 B-10 is unchanged by it.
+
 **2026-12-05: contradictions with ratified text.** Known contradiction (1),
 signatures: untouched; records go unsigned under `F-03` until cli draft 127
 lifts it for host keys, after which this verb carries host signatures
@@ -480,26 +495,10 @@ decision records are submitted with the word they carry, and platform draft
    Recommendation: submit them while platform spec 004 B-14 limits the pilot
    to the operator's own tenants, keep `--withhold-operator-text`, and make
    withholding the default before any other tenant is enrolled.
-4. **Local paths in work-order and attempt records.** Recommendation: an
-   amendment to spec 003 that writes the workspace path relative to the
-   repository root in new records; until it lands, `--include-repository-paths`
-   is the operator's per-invocation choice, shown in the plan.
-   This item decides whether platform draft 012 B-10's `run` link reaches
-   the cell by default. The link is the attempt's intent's
-   `detail.contract.request.specs`, and that intent (subject
-   `prepare-workspace`, section 3.3) holds the workspace's absolute path as
-   its top-level `idempotency_key`. Submitting the intent with only its
-   path-bearing members stripped is not possible under this spec: the cell
-   keeps and digests the exact line bytes (platform spec 003 B-13, platform
-   draft 012 B-2 and B-3), `producer_digest` is the record hash, which a
-   stripped line no longer matches, and the segment's chain finding needs
-   the record as the chain holds it (section 5, "withhold, never redact").
-   Options: (a) the spec 003 amendment above, after which new intents carry
-   no absolute path and are submitted whole by default; (b) a separate,
-   path-free artifact carrying the contract's request beside the records,
-   which platform draft 012 B-10 would have to name as a link source.
-   Recommendation: (a); records written before it lands keep needing
-   `--include-repository-paths`.
+4. **Local paths in work-order and attempt records.** Closed by the owner
+   on 2026-12-06 (section 5): option (a), an amendment of spec 003 writes
+   the workspace path relative to the repository root in new records. Kept
+   as a numbered entry so later references stay stable.
 5. **Platform draft 012's `schema_version` and citation digest** (section 5).
    Closed 2026-12-05: platform draft 012 B-3 and B-12 now read as this spec
    asked; nothing remains for the owner.
