@@ -377,7 +377,15 @@ granting class and rule 3 applies to it unchanged. Hold carries no
    (section 6 item 9). A withdrawing act is executed on its
    session-confirmed record (`assurance: session`) over the hub's
    authenticated channel alone: a compromised hub can then only stop work,
-   never start, allow, land or install anything. Platform 004 A-03 (one
+   never start, allow, land or install anything. Because the host does not
+   judge the window by its clock, it judges replay by the act id: the
+   worker keeps every act id it has answered, whatever the outcome, in the
+   host directory as `acts-answered`, append-only and never pruned while
+   the host is enrolled, and checks and appends under one lock before it
+   invokes any verb. An act id already there is answered `refused
+   act-replayed` and nothing is invoked, so a hub that kept an old granting
+   record cannot spend it twice. The expected-state operands of cli draft
+   126 still refuse an act whose subject has moved. Platform 004 A-03 (one
    issuer key, reviewers hold none) is unchanged: this signature is separate
    from it, and this spec only consumes it.
 5. **No text is relayed.** Spec 053's `input note` and `input command` are
@@ -544,6 +552,7 @@ dispatches:
 | Host directory or `credentials/` readable by group or others | The worker refuses to start. |
 | A second worker for the same user | Refused `worker-running`. |
 | Any output of any `host` verb | Contains no token bytes. |
+| A relayed act whose act id the host has already answered (section 3.6 rule 4) | `refused act-replayed`; nothing invoked. |
 | A relayed act outside section 3.6's set | Answered `refused unknown-act`; nothing invoked. |
 | A relayed act whose `RepositoryId` no registered project maps to | `refused project-unknown`; nothing invoked. |
 | A relayed `land`, `hold` or `allow once` naming a run or question id the project does not hold | The verb's own refusal, passed back. |
@@ -637,6 +646,12 @@ deciding person made the act, and the record must say who.
 **2026-12-05: the seam between panes and runs** (section 3.9) is settled
 as the owner's recommended split, because it decides what a relayed act may
 reach.
+
+**2026-12-06: the host refuses a replayed act by its id.** The host waives
+the clock check of the act window, so a hub holding an old issuer-signed
+granting record could otherwise deliver it again. Keeping every answered
+act id closes that without a clock; the list grows by one short line per
+act.
 
 **2026-12-06: ratify joins the closed set.** Platform draft 010 relays
 Ratify to cli draft 130's `spec ratify`; without a row here it would be
