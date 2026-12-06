@@ -149,6 +149,78 @@ pub fn decide(adapter_said: Outcome, accounting: &Accounting) -> Outcome {
     adapter_said
 }
 
+/// An adapter's `refused` reading that rests on the denial entries of the
+/// provider's own terminal record and on nothing else (spec 080 section 3.5).
+///
+/// The adapter reads a terminal that reports any denial as `refused`, and it
+/// cannot know which denials were an operator's answer to a question: that is
+/// the run record's to say. So it states what it read the denials as, by the
+/// tool call identity of each, and the outcome its mapping gives the same
+/// terminal without them; [`decide_with_denials`] reconciles the two against
+/// the operator denials the accounting recorded. An adapter whose `refused`
+/// reading rests on anything else gives none of this.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderDenials {
+    /// The tool call identity of each denial the terminal reported, in its
+    /// order. An entry that named no identity is an empty string, which
+    /// matches nothing.
+    pub tool_use_ids: Vec<String>,
+    /// The outcome the adapter's mapping gives the terminal without them.
+    pub otherwise: Outcome,
+}
+
+impl ProviderDenials {
+    /// Whether every denial is an operator's denial of a question, by the
+    /// tool call identity the accounting recorded for it under
+    /// `operatorDenials`. Strict, and closed on anything it cannot match: no
+    /// denial at all, an empty identity, or one identity that no operator
+    /// denial names is `false`.
+    #[must_use]
+    pub fn all_operators(&self, accounting: &Accounting) -> bool {
+        !self.tool_use_ids.is_empty()
+            && self.tool_use_ids.iter().all(|id| {
+                !id.is_empty()
+                    && accounting
+                        .operator_denials
+                        .iter()
+                        .any(|d| d.tool_use_id == *id)
+            })
+    }
+}
+
+/// Decide an attempt's outcome as [`decide`] does, and then reconcile an
+/// adapter's `refused` that rests only on the provider's denials (spec 080
+/// section 3.5 and R-4: an attempt whose only blocked calls were denied by
+/// its operator is not `refused` on their account).
+///
+/// The reconciliation applies only when all of these hold, and the attempt
+/// is `refused` otherwise, exactly as [`decide`] would make it:
+///
+/// - the supervisor counted no refusal, so no guard, confinement, floor or
+///   other refusal stands beside the denials;
+/// - the adapter read `refused` and said that reading rests on the
+///   provider's denials alone ([`ProviderDenials`]);
+/// - every one of those denials is an operator's denial of a question,
+///   matched by its tool call identity ([`ProviderDenials::all_operators`]).
+///
+/// The outcome is then the one the adapter's mapping gives without the
+/// denials: what the attempt would have been had they not been reported.
+#[must_use]
+pub fn decide_with_denials(
+    adapter_said: Outcome,
+    denials: Option<&ProviderDenials>,
+    accounting: &Accounting,
+) -> Outcome {
+    let decided = decide(adapter_said, accounting);
+    if decided != Outcome::Refused || accounting.any() || adapter_said != Outcome::Refused {
+        return decided;
+    }
+    match denials {
+        Some(d) if d.otherwise != Outcome::Refused && d.all_operators(accounting) => d.otherwise,
+        _ => decided,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +266,139 @@ mod tests {
         a.observe_stream(refusal(1), &denied);
         assert_eq!(a.count, 2);
         assert_eq!(decide(Outcome::Completed, &a), Outcome::Refused);
+    }
+
+    /// The accounting a supervisor keeps for a terminal whose denials are
+    /// `ids`, `denied` being the calls whose questions an operator denied.
+    fn observed(ids: &[&str], denied: &[(&str, &str)]) -> Accounting {
+        let denied: Vec<DeniedCall> = denied
+            .iter()
+            .map(|(question, id)| DeniedCall {
+                question_id: (*question).into(),
+                tool_use_id: (*id).into(),
+            })
+            .collect();
+        let mut a = Accounting::default();
+        for id in ids {
+            a.observe_stream(
+                RefusalEvent {
+                    guard: "permission-denial/Write".into(),
+                    detail: format!(
+                        r#"{{"tool_name":"Write","tool_use_id":"{id}","tool_input":{{}}}}"#
+                    ),
+                },
+                &denied,
+            );
+        }
+        a
+    }
+
+    fn denials(ids: &[&str], otherwise: Outcome) -> ProviderDenials {
+        ProviderDenials {
+            tool_use_ids: ids.iter().map(|id| (*id).to_string()).collect(),
+            otherwise,
+        }
+    }
+
+    /// Spec 080 R-4: a terminal whose every denial is an operator's denial of
+    /// a question is what it would be without them, the completion and the
+    /// interruption alike.
+    #[test]
+    fn a_refused_reading_resting_only_on_operator_denials_is_what_it_would_be_without_them() {
+        let denied = [
+            ("question-000001", "toolu_a"),
+            ("question-000002", "toolu_b"),
+        ];
+        let a = observed(&["toolu_a", "toolu_b"], &denied);
+        assert_eq!(a.count, 0);
+        for otherwise in [Outcome::Completed, Outcome::Interrupted] {
+            let d = denials(&["toolu_a", "toolu_b"], otherwise);
+            assert!(d.all_operators(&a));
+            assert_eq!(
+                decide_with_denials(Outcome::Refused, Some(&d), &a),
+                otherwise
+            );
+        }
+    }
+
+    /// One denial no operator answered, among operator denials, keeps the
+    /// attempt refused: it is counted, and the reconciliation never applies
+    /// beside a counted refusal.
+    #[test]
+    fn one_unmatched_denial_among_operator_denials_is_refused() {
+        let denied = [("question-000001", "toolu_a")];
+        let a = observed(&["toolu_a", "toolu_guard"], &denied);
+        assert_eq!(a.count, 1);
+        let d = denials(&["toolu_a", "toolu_guard"], Outcome::Completed);
+        assert!(!d.all_operators(&a));
+        assert_eq!(
+            decide_with_denials(Outcome::Refused, Some(&d), &a),
+            Outcome::Refused
+        );
+    }
+
+    /// Closed on anything that cannot be matched, even with nothing counted:
+    /// a terminal denial the accounting never saw as an operator's, a denial
+    /// with no identity, no denial at all, an adapter that did not say its
+    /// refusal rests on denials, and a reading whose outcome without them is
+    /// itself a refusal.
+    #[test]
+    fn a_denial_that_cannot_be_matched_to_an_operators_answer_stays_refused() {
+        let denied = [("question-000001", "toolu_a")];
+        let a = observed(&["toolu_a"], &denied);
+        assert_eq!(a.count, 0);
+        for d in [
+            denials(&["toolu_a", "toolu_unseen"], Outcome::Completed),
+            denials(&["toolu_a", ""], Outcome::Completed),
+            denials(&[], Outcome::Completed),
+            denials(&["toolu_a"], Outcome::Refused),
+        ] {
+            assert_eq!(
+                decide_with_denials(Outcome::Refused, Some(&d), &a),
+                Outcome::Refused,
+                "{d:?}"
+            );
+        }
+        assert_eq!(
+            decide_with_denials(Outcome::Refused, None, &a),
+            Outcome::Refused
+        );
+        // An operator denial recorded for another call does not match.
+        let elsewhere = observed(&["toolu_b"], &denied);
+        assert_eq!(
+            decide_with_denials(
+                Outcome::Refused,
+                Some(&denials(&["toolu_b"], Outcome::Completed)),
+                &elsewhere
+            ),
+            Outcome::Refused
+        );
+    }
+
+    /// With no denials the decision is [`decide`]'s, unchanged, and a
+    /// reading other than `refused` is never moved by the reconciliation.
+    #[test]
+    fn with_no_denials_the_decision_is_unchanged() {
+        let none = Accounting::default();
+        for said in [
+            Outcome::Completed,
+            Outcome::Failed,
+            Outcome::Interrupted,
+            Outcome::Cancelled,
+            Outcome::Refused,
+        ] {
+            assert_eq!(decide_with_denials(said, None, &none), decide(said, &none));
+        }
+        let a = observed(&["toolu_a"], &[("question-000001", "toolu_a")]);
+        let d = denials(&["toolu_a"], Outcome::Completed);
+        assert_eq!(
+            decide_with_denials(Outcome::Interrupted, Some(&d), &a),
+            Outcome::Interrupted
+        );
+        assert_eq!(
+            decide_with_denials(Outcome::Cancelled, Some(&d), &a),
+            Outcome::Cancelled
+        );
     }
 
     #[test]

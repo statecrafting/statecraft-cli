@@ -3386,6 +3386,178 @@ fn question_answer_while_a_run_is_live_is_decided_before_it_is_queued() {
     release_and_wait(&f, &mut guard);
 }
 
+/// The provider version measured holding the default question expiry, so
+/// that `--mode ask` is dispatched (section 3.6).
+const MEASURED_HOLD_VERSION: &str = "2.1.337 (Claude Code)";
+
+/// An `ask` run whose session makes one governed call, a `Write` with tool
+/// call identity `asked`, and whose terminal reports the denials `reported`
+/// beside it. The call is held as a question; it is answered `deny` by an
+/// operator through `run answer` while the run is live, and the run's answer
+/// is returned once the attempt has ended, with the question's identity.
+fn run_asking_with_one_denied_question(
+    f: &Fixture,
+    asked: &str,
+    reported: &[&str],
+) -> (Output, String) {
+    std::fs::write(f.bin().join("version"), MEASURED_HOLD_VERSION).unwrap();
+    f.mode("write-request-only");
+    let request = serde_json::json!({
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "id": asked, "name": "Write",
+            "input": {"file_path": "Cargo.toml", "content": "x"}}]}
+    });
+    std::fs::write(f.bin().join("write-request"), format!("{request}\n")).unwrap();
+    // The recorded success, whose terminal reports the denials given.
+    let native = f.bin().join("native.jsonl");
+    let recorded = std::fs::read_to_string(&native).unwrap();
+    let mut lines: Vec<String> = recorded.lines().map(str::to_string).collect();
+    let mut terminal: serde_json::Value = serde_json::from_str(lines.last().unwrap()).unwrap();
+    terminal["permission_denials"] = reported
+        .iter()
+        .map(|id| {
+            serde_json::json!({"tool_name": "Write", "tool_use_id": id,
+            "tool_input": {"file_path": "Cargo.toml", "content": "x"}})
+        })
+        .collect();
+    *lines.last_mut().unwrap() = terminal.to_string();
+    std::fs::write(&native, format!("{}\n", lines.join("\n"))).unwrap();
+
+    let launcher = Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+        .args(["run", &f.root(), RUN, "--mode", "ask", "--json"])
+        .env_clear()
+        .env("STATECRAFT_HOME", provider_token::with_token(f.home()))
+        .env("STATECRAFT_NATIVE_ROOT", f.dir.path().join("native"))
+        .env("HOME", f.dir.path())
+        .env("PATH", format!("{}:/usr/bin:/bin", f.bin().display()))
+        .env("USER", "fixture-operator")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Kills the launcher and the session's group if the test fails first.
+    let mut guard = Unblock::new(f, Some(launcher));
+    let started = std::time::Instant::now();
+    let id = loop {
+        let folded = statecraft_run::question::fold(&chain(f));
+        if let Some(q) = folded
+            .for_attempt(RUN, 1)
+            .find(|q| q.state == statecraft_run::question::State::Open)
+        {
+            assert_eq!(q.call.tool_use_id, asked);
+            break q.id.clone();
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(60),
+            "the call was never held as a question: {:?}",
+            f.order()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let root = f.root();
+    let mut args = answer_args(&root, &id, "deny");
+    args.extend(["--note", "not this dependency", "--json"]);
+    let answer = f.cli(&args);
+    assert_eq!(code(&answer), 0, "{}", text(&answer));
+    let launcher = guard.launcher.take().expect("the launcher");
+    let out = launcher.wait_with_output().unwrap();
+    // The session has ended: nothing is left for the guard to stop.
+    std::fs::write(f.bin().join("release"), "").unwrap();
+    (out, id)
+}
+
+/// The record's entry of `kind` and `subject` for attempt 1 of the run.
+fn attempt_entry(f: &Fixture, kind: statecraft_run::Kind, subject: &str) -> statecraft_run::Entry {
+    chain(f)
+        .entries()
+        .into_iter()
+        .find(|e| e.kind == kind && e.subject == subject && e.run_id == RUN && e.attempt == 1)
+        .unwrap_or_else(|| panic!("no {subject} record for attempt 1"))
+}
+
+/// Section 3.5 and R-4 through the binary: a held call an operator denied
+/// does not run, the session continues and completes, and the provider's
+/// terminal reporting that one denial does not make the attempt `refused`.
+/// The accounting lists the denial under `operatorDenials` and counts
+/// nothing, the outcome record is `completed` beside the provider's denial,
+/// and `accept` reads the attempt as completed, not refused.
+#[test]
+fn question_denied_by_its_operator_is_not_a_refusal_in_the_outcome_or_in_accept() {
+    let f = Fixture::new();
+    let (out, id) = run_asking_with_one_denied_question(&f, "toolu_denied", &["toolu_denied"]);
+    assert!(code(&out) <= 1, "{}", text(&out));
+    assert!(
+        f.order().iter().any(|l| l == "gate toolu_denied exit=2"),
+        "the denied call was not refused at the gate: {:?}",
+        f.order()
+    );
+
+    let folded = statecraft_run::question::fold(&chain(&f));
+    assert_eq!(
+        folded.get(&id).unwrap().state,
+        statecraft_run::question::State::Denied
+    );
+    let accounting = attempt_entry(
+        &f,
+        statecraft_run::Kind::Accounting,
+        statecraft_run::session::ACCOUNTING_SUBJECT,
+    );
+    assert_eq!(accounting.detail["count"], 0, "{}", accounting.detail);
+    let denials = &accounting.detail["operatorDenials"];
+    assert_eq!(denials[0]["questionId"], id.as_str(), "{denials}");
+    assert_eq!(denials[0]["toolUseId"], "toolu_denied", "{denials}");
+    let outcome = attempt_entry(
+        &f,
+        statecraft_run::Kind::Outcome,
+        statecraft_run::session::OUTCOME_SUBJECT,
+    );
+    let detail = &outcome.detail;
+    assert_eq!(detail["outcome"], "completed", "{detail}");
+    assert_eq!(detail["adapterClaimed"], "completed", "{detail}");
+    assert_eq!(detail["refusals"], 0, "{detail}");
+    assert_eq!(
+        detail["execution"]["providerTerminal"]["permission_denials"][0]["tool_use_id"],
+        "toolu_denied",
+        "{detail}"
+    );
+
+    let accepted = f.cli(&["accept", &f.root(), RUN, "--json"]);
+    let reading = answered(&accepted);
+    // Read as a completed attempt: its candidate was built, and acceptance
+    // went on to the suite, which this fixture's producer cannot run.
+    assert_ne!(reading["reason"], "attempt-refused", "{reading}");
+    assert_eq!(reading["candidate"]["state"], "committed", "{reading}");
+    assert_eq!(
+        reading["reason"]["reason"], "suite-did-not-run",
+        "{reading}"
+    );
+}
+
+/// Section 3.5, closed: a denial the provider reports that no operator
+/// answered, beside one that an operator denied, is a refusal, and the
+/// attempt is `refused` as it always was.
+#[test]
+fn question_denial_beside_a_denial_no_operator_answered_is_still_refused() {
+    let f = Fixture::new();
+    let (out, _) =
+        run_asking_with_one_denied_question(&f, "toolu_denied", &["toolu_denied", "toolu_guard"]);
+    assert!(code(&out) <= 1, "{}", text(&out));
+    let accounting = attempt_entry(
+        &f,
+        statecraft_run::Kind::Accounting,
+        statecraft_run::session::ACCOUNTING_SUBJECT,
+    );
+    assert_eq!(accounting.detail["count"], 1, "{}", accounting.detail);
+    let outcome = attempt_entry(
+        &f,
+        statecraft_run::Kind::Outcome,
+        statecraft_run::session::OUTCOME_SUBJECT,
+    );
+    assert_eq!(outcome.detail["outcome"], "refused", "{}", outcome.detail);
+    let accepted = f.cli(&["accept", &f.root(), RUN, "--json"]);
+    assert_eq!(answered(&accepted)["reason"], "attempt-refused");
+}
+
 /// Spec 097 R-4, R-5 and V-1 through the binary: a run started with a
 /// caller's context and session metadata exports its run and attempt spans
 /// under the caller's trace, the child observed the attempt span as its

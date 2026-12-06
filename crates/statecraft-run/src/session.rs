@@ -32,7 +32,7 @@
 
 use crate::attempt::{Attempt, Outcome, Run};
 use crate::record::{Chain, Entry, Identity, Kind};
-use crate::refusal::{Accounting, decide};
+use crate::refusal::{Accounting, decide_with_denials};
 use crate::workspace::{self, Workspace, WorkspaceError};
 use serde::{Deserialize, Serialize};
 use statecraft_environment::time::{Clock, rfc3339_utc};
@@ -831,12 +831,19 @@ pub struct Concluded {
 ///
 /// These are distinct inputs: a provider's error flag need not mean the work
 /// failed, and a completed claim need not survive the supervisor's accounting.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Termination {
     /// The termination observed through the adapter's protocol mapping.
     pub observed: Outcome,
     /// The adapter's claim, retained in the existing `adapterClaimed` field.
     pub adapter_claimed: Outcome,
+    /// Where `observed` is `refused` only because the provider's terminal
+    /// reported denials, what they were and the outcome without them (spec
+    /// 080 section 3.5), reconciled against the accounting's operator
+    /// denials by [`crate::refusal::decide_with_denials`]. `None` for every
+    /// other termination, which is decided as [`crate::refusal::decide`]
+    /// decides it.
+    pub denials: Option<crate::refusal::ProviderDenials>,
 }
 
 impl From<Outcome> for Termination {
@@ -844,6 +851,7 @@ impl From<Outcome> for Termination {
         Self {
             observed: outcome,
             adapter_claimed: outcome,
+            denials: None,
         }
     }
 }
@@ -943,7 +951,13 @@ pub fn conclude_with_candidate(
     let decided = if moved {
         Outcome::Interrupted
     } else {
-        decide(termination.observed, accounting)
+        // Spec 080 section 3.5: a refusal resting only on denials an
+        // operator answered is not a refusal; any other stands.
+        decide_with_denials(
+            termination.observed,
+            termination.denials.as_ref(),
+            accounting,
+        )
     };
     // The candidate goes on the outcome record itself, not into `detail`:
     // a caller's `detail` that is not an object would otherwise drop it,

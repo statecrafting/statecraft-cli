@@ -46,6 +46,12 @@ pub struct Execution {
     /// order, by identity and tool (spec 099 section 3.4). `Err` when a tool
     /// use could not be read or the stream was not mapped.
     pub tool_calls: Result<Vec<statecraft_adapter::hook_class::Call>, String>,
+    /// Where the outcome is `refused` because the terminal's denial entries
+    /// made it so and nothing else did, each denial's call identity and the
+    /// outcome without them (spec 080 section 3.5). Handed to the run
+    /// supervisor through [`Execution::termination`]; cleared when anything
+    /// else refuses or interrupts the session.
+    pub denials_only: Option<statecraft_run::refusal::ProviderDenials>,
 }
 
 /// The guard a session that did not run under its granted permission mode is
@@ -235,6 +241,11 @@ impl Execution {
         statecraft_run::session::Termination {
             observed: self.supervised.outcome,
             adapter_claimed,
+            denials: if self.supervised.outcome == Outcome::Refused {
+                self.denials_only.clone()
+            } else {
+                None
+            },
         }
     }
 
@@ -279,6 +290,9 @@ impl Execution {
         let Some(detail) = self.permission_mode.mismatch() else {
             return;
         };
+        // A refusal other than the provider's denials: nothing about this
+        // session's outcome rests on its denials alone any longer.
+        self.denials_only = None;
         let refusal = statecraft_adapter::protocol::Event::Refusal {
             guard: PERMISSION_MODE_GUARD.to_string(),
             detail,
@@ -528,6 +542,7 @@ fn map_native(
         _ => None,
     });
     let mut terminal = None;
+    let mut denials_only = None;
     let reported_mode = crate::stream::reported_permission_mode(&events).map(str::to_string);
     let mut write_requests = write_requests(&events);
     let mut tool_calls = tool_calls(&events);
@@ -540,6 +555,7 @@ fn map_native(
                     Ok(reading) => {
                         if supervised.outcome == Outcome::Completed {
                             supervised.outcome = reading.outcome;
+                            denials_only = reading.denials_only(r);
                         }
                         terminal = Some(reading);
                     }
@@ -575,6 +591,7 @@ fn map_native(
     }
     if supervised.stream_error.is_some() {
         supervised.outcome = Outcome::Interrupted;
+        denials_only = None;
     }
     Execution {
         supervised,
@@ -590,6 +607,7 @@ fn map_native(
             reported: reported_mode,
         },
         tool_calls,
+        denials_only,
     }
 }
 
@@ -953,6 +971,47 @@ mod tests {
             stopped: None,
             timed_out: false,
         }
+    }
+
+    /// Spec 080 section 3.5: a session the terminal's denials alone made
+    /// `refused` hands the supervisor each denial's call identity and the
+    /// outcome without them, and still reads `refused` itself. A session
+    /// also refused for another reason, or interrupted, hands nothing over.
+    #[test]
+    fn a_refusal_resting_on_denials_alone_is_handed_to_the_supervisor_to_reconcile() {
+        let granted = crate::spawn::GRANTED_PERMISSION_MODE;
+        let denied = |reported: &str, outcome: Outcome| {
+            let init = serde_json::json!({"type":"system","subtype":"init",
+                "claude_code_version":"fixture","session_id":"s","permissionMode":reported});
+            let result = serde_json::json!({"type":"result","subtype":"success",
+                "is_error":false,"num_turns":3,"session_id":"s","permission_denials":[
+                    {"tool_name":"Bash","tool_use_id":"toolu_denied","tool_input":{}}]});
+            let mut native = replayed(&[init, result]);
+            native.outcome = outcome;
+            let mut execution = map_native(native, &[], None, None);
+            execution.observe_grant(Some(granted), true);
+            execution
+        };
+
+        let execution = denied(granted, Outcome::Completed);
+        let termination = execution.termination();
+        assert_eq!(termination.observed, Outcome::Refused);
+        assert_eq!(
+            termination.denials,
+            Some(statecraft_run::refusal::ProviderDenials {
+                tool_use_ids: vec!["toolu_denied".into()],
+                otherwise: Outcome::Completed,
+            })
+        );
+
+        // Refused under another mode as well: the denials are not alone.
+        let execution = denied("default", Outcome::Completed);
+        assert_eq!(execution.termination().observed, Outcome::Refused);
+        assert_eq!(execution.termination().denials, None);
+        // Interrupted by the supervisor: nothing is refused to reconcile.
+        let execution = denied(granted, Outcome::Interrupted);
+        assert_eq!(execution.termination().observed, Outcome::Interrupted);
+        assert_eq!(execution.termination().denials, None);
     }
 
     fn granted_session(reported: Option<&str>, granted: Option<&str>) -> Execution {
