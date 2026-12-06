@@ -276,6 +276,20 @@ fn every_held_credential_is_listed_in_origin_order() {
     assert_eq!(held[0].access_token.expose(), "access-secret-value");
 }
 
+/// Spec 102 section 3.5: a held file another user could read is refused
+/// before it is read, as `load` refuses it.
+#[test]
+fn a_held_file_that_is_not_owner_only_refuses_the_listing() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let store = Store::new(home.path());
+    let origin = Origin::parse("https://a.example").unwrap();
+    store.save(&origin, &credential(&origin, 5)).unwrap();
+    let path = store.path(&origin);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(store.held().is_err());
+}
+
 #[test]
 fn the_credential_is_owner_only_under_the_home_and_never_rendered() {
     use std::os::unix::fs::PermissionsExt;

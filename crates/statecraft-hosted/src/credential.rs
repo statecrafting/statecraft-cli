@@ -157,6 +157,7 @@ impl Store {
     /// reads it (spec 102 section 3.5: an export redacts every token this
     /// process can obtain). A file that would not load refuses the whole.
     pub fn held(&self) -> Result<Vec<Credential>, Error> {
+        use std::os::unix::fs::PermissionsExt;
         #[derive(Deserialize)]
         struct Named {
             origin: String,
@@ -177,8 +178,17 @@ impl Store {
             if name.starts_with('.') || !name.ends_with(".json") {
                 continue;
             }
-            let bytes = std::fs::read(entry.path()).map_err(refused)?;
-            let named: Named = serde_json::from_slice(&bytes)
+            // Checked as `load` checks before anything is read, and read for
+            // its origin alone: the tokens are read once, by `load`, into
+            // their secret type, never into a plain buffer here.
+            let meta = std::fs::symlink_metadata(entry.path()).map_err(refused)?;
+            if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
+                return Err(Error::Refused(format!(
+                    "the credential file {name} is not an owner-only regular file; log in again"
+                )));
+            }
+            let file = std::fs::File::open(entry.path()).map_err(refused)?;
+            let named: Named = serde_json::from_reader(std::io::BufReader::new(file))
                 .map_err(|_| Error::Refused(format!("the credential file {name} is malformed")))?;
             if let Some(credential) = self.load(&Origin::parse(&named.origin)?)? {
                 held.push(credential);
