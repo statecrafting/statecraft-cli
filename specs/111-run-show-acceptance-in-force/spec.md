@@ -2,7 +2,7 @@
 id: "111-run-show-acceptance-in-force"
 title: "run show reads the attempt's own outcome record and shows the acceptance accept recorded for the current candidate"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-06"
 summary: >
   Amends spec 005. The reviewable account that run show prints took the

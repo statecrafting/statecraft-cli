@@ -23,7 +23,7 @@
       }
     ],
     "id": "111-run-show-acceptance-in-force",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-attempt-s-own-outcome",
@@ -91,6 +91,6 @@
     "summary": "Amends spec 005. The reviewable account that run show prints took the last outcome record of any subject as the run's outcome. Since spec 082 a judge session appends its own outcome records after the attempt's, so a run that completed, was accepted, judged, decided and delivered was shown with no outcome, its independent result not-recorded, its applied tools the judge's and its acceptance candidate-unidentified. The account now reads only the attempt's own outcome record. And the account never showed what accept recorded, because accept's answer was not in the run record when spec 005 was written; spec 082 section 3.5 put it there. The account gains one member, acceptanceInForce: the acceptance record in force for the attempt whose outcome it reads, naming that record, stale when it is for another candidate or an earlier attempt, and not-recorded when there is none.\n",
     "title": "run show reads the attempt's own outcome record and shows the acceptance accept recorded for the current candidate"
   },
-  "shardHash": "3ce108a6ca2e5044138f392226811b782ba29fef25dc291f842003621dee9716",
+  "shardHash": "7cc04713f5baefa62d5ed472c2fbcb63b43374f81e77bfd15cd8573c82242d35",
   "specVersion": "1.11.0"
 }
