@@ -189,6 +189,16 @@ pub struct MessageEvent {
     /// ran and failed carries the same flag.
     #[serde(default)]
     pub tool_result_meta: Vec<ToolResultMeta>,
+    /// The tool call this event belongs to, when a subagent's call produced
+    /// it; `null` or absent in the session's own events.
+    #[serde(default)]
+    pub parent_tool_use_id: Option<String>,
+    /// The harness's structured detail of the tool result this event
+    /// carries: an object for a tool that ran and answered, a string for an
+    /// error the harness wrote (spec 099 section 5, 2026-12-06). Read for its
+    /// shape only.
+    #[serde(default)]
+    pub tool_use_result: Option<serde_json::Value>,
 }
 
 /// One entry of a user event's `tool_result_meta`.
@@ -199,6 +209,10 @@ pub struct ToolResultMeta {
     /// Why the tool did not execute, when it did not.
     #[serde(default)]
     pub non_execution_kind: Option<String>,
+    /// The permission decision the harness made for the call, recorded on
+    /// 2.1.337 beside a call it ran. Read for its presence only.
+    #[serde(default)]
+    pub permission_decision: Option<serde_json::Value>,
 }
 
 /// An assistant's request to run a tool. A request, not an execution.
@@ -715,7 +729,8 @@ mod tests {
             meta,
             [ToolResultMeta {
                 id: id.clone(),
-                non_execution_kind: Some("permission-rule".into())
+                non_execution_kind: Some("permission-rule".into()),
+                permission_decision: None,
             }]
         );
         assert_eq!(

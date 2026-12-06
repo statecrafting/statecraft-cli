@@ -171,6 +171,143 @@ pub struct Call {
     pub id: String,
     /// The tool it calls.
     pub tool: String,
+    /// What the stream shows about the call besides its request, where the
+    /// adapter read it (spec 099 section 5, 2026-12-06). Evidence only: the
+    /// comparison of section 3.4 never reads it, so nothing here exempts a
+    /// call from needing a verdict.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<CallSeen>,
+}
+
+/// What the provider stream shows about one call besides its request.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallSeen {
+    /// The first tool result the stream carries for the call's identity, or
+    /// `None` when it carries none.
+    pub result: Option<CallResult>,
+    /// Whether the event that requested the call names a parent tool call,
+    /// which is how the provider marks a subagent's call.
+    pub subagent: bool,
+    /// Whether the session's init event offered the tool, or `None` when the
+    /// stream carried no init event with a tool list.
+    pub offered: Option<bool>,
+}
+
+/// One tool result, as far as its shape says what it is. Never its content:
+/// a result carries what the tool read or printed.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallResult {
+    /// The result's error flag.
+    pub is_error: bool,
+    /// What kind of result it is, as far as its shape says.
+    pub kind: ResultKind,
+    /// For [`ResultKind::ProviderError`], which of the provider's own errors
+    /// it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_class: Option<ErrorClass>,
+    /// For [`ResultKind::ProviderError`], the first line of the error as
+    /// [`error_line`] leaves it: capped, with paths and token-like words
+    /// replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_line: Option<String>,
+    /// The shape of the provider's structured detail beside the result.
+    pub detail: DetailShape,
+    /// Whether the provider recorded a permission decision for the call.
+    pub permission_decision: bool,
+}
+
+/// What kind of result a tool result is, from its shape (spec 099 section 5,
+/// 2026-12-06). A closed list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ResultKind {
+    /// Not flagged as an error.
+    Output,
+    /// Flagged as an error, and not in the provider's own error wrapper.
+    Error,
+    /// Flagged as an error, and the whole content is the provider's own error
+    /// wrapper, as the adapter recognises it. The shape alone does not
+    /// show who wrote the text inside it.
+    ProviderError,
+}
+
+/// Which of the provider's own errors a [`ResultKind::ProviderError`] is, by
+/// how its text begins. A closed list; anything else is `other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ErrorClass {
+    /// The provider has no tool of that name.
+    UnknownTool,
+    /// The input did not match the tool's schema, or the tool was not loaded.
+    InputInvalid,
+    /// The tool's own validation blocked the input.
+    Blocked,
+    /// The tool did not start the command.
+    NotStarted,
+    /// Any other text.
+    Other,
+}
+
+/// The shape of the provider's structured detail beside a result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DetailShape {
+    /// A string.
+    Text,
+    /// An object.
+    Structured,
+    /// Absent, or not attributable to one result.
+    Absent,
+}
+
+/// The most characters [`error_line`] keeps.
+pub const ERROR_LINE_CHARS: usize = 160;
+
+/// A word [`error_line`] at least this long that holds a digit is replaced.
+pub const TOKEN_LIKE_CHARS: usize = 16;
+
+/// What an evidence record may carry of a provider's error text: its first
+/// non-empty line, cut at [`ERROR_LINE_CHARS`], with every word that names a
+/// path (begins with `/` or `~`, or holds `://`) replaced by `<path>` and
+/// every word of [`TOKEN_LIKE_CHARS`] or more that holds a digit replaced by
+/// `<redacted>`. So no home path, no address and no token-like value
+/// survives, and a later line, where a tool would put what it read, is never
+/// kept.
+#[must_use]
+pub fn error_line(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty());
+    let line: String = line
+        .unwrap_or_default()
+        .chars()
+        .take(ERROR_LINE_CHARS)
+        .collect();
+    let bare = |w: &str| {
+        w.trim_matches(|c: char| {
+            matches!(
+                c,
+                '`' | '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';' | ':'
+            )
+        })
+        .to_string()
+    };
+    line.split(' ')
+        .map(|word| {
+            let b = bare(word);
+            if b.is_empty() {
+                word.to_string()
+            } else if b.starts_with('/') || b.starts_with('~') || word.contains("://") {
+                word.replace(&b, "<path>")
+            } else if b.chars().count() >= TOKEN_LIKE_CHARS && b.chars().any(|c| c.is_ascii_digit())
+            {
+                word.replace(&b, "<redacted>")
+            } else {
+                word.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -199,5 +336,71 @@ mod tests {
                 row.source
             );
         }
+    }
+
+    /// Spec 099 section 5, 2026-12-06: an evidence record keeps one capped
+    /// line of a provider's error, with no path and no token-like word.
+    #[test]
+    fn an_error_line_keeps_no_path_no_token_and_no_later_line() {
+        assert_eq!(
+            error_line("\n  Error: No such tool available: bash_placeholder\nsecond"),
+            "Error: No such tool available: bash_placeholder"
+        );
+        // The token-like word is assembled at run time so that the secret
+        // scanner does not read this fixture as a committed key.
+        let token = ["sk", "x", "0123456789abcdef"].join("-");
+        let got = error_line(&format!(
+            "Blocked: sleep 30 followed by: cat /Users/someone/.ssh/id (`~/x`) \
+             key={token} https://host/a"
+        ));
+        assert!(!got.contains("someone") && !got.contains("~/x"), "{got}");
+        assert!(
+            !got.contains("0123456789") && !got.contains("host"),
+            "{got}"
+        );
+        assert!(
+            got.contains("<path>") && got.contains("<redacted>"),
+            "{got}"
+        );
+        assert!(
+            got.starts_with("Blocked: sleep 30 followed by: cat"),
+            "{got}"
+        );
+        let long = "x".repeat(ERROR_LINE_CHARS * 2);
+        assert_eq!(error_line(&long).chars().count(), ERROR_LINE_CHARS);
+        assert_eq!(error_line(""), "");
+        assert_eq!(error_line("a `` b"), "a `` b");
+    }
+
+    /// A call recorded before the member reads as one with nothing seen, and
+    /// one without it writes no member.
+    #[test]
+    fn a_call_without_stream_facts_round_trips_without_the_member() {
+        let old: Call = serde_json::from_str(r#"{"id":"t1","tool":"Bash"}"#).unwrap();
+        assert_eq!(old.seen, None);
+        assert_eq!(
+            serde_json::to_value(&old).unwrap(),
+            serde_json::json!({"id": "t1", "tool": "Bash"})
+        );
+        let seen = Call {
+            seen: Some(CallSeen {
+                result: Some(CallResult {
+                    is_error: true,
+                    kind: ResultKind::ProviderError,
+                    error_class: Some(ErrorClass::UnknownTool),
+                    error_line: Some("Error: No such tool available: x".into()),
+                    detail: DetailShape::Text,
+                    permission_decision: false,
+                }),
+                subagent: false,
+                offered: Some(false),
+            }),
+            ..old
+        };
+        let json = serde_json::to_value(&seen).unwrap();
+        assert_eq!(json["seen"]["result"]["kind"], "provider-error");
+        assert_eq!(json["seen"]["result"]["errorClass"], "unknown-tool");
+        assert_eq!(json["seen"]["result"]["detail"], "text");
+        assert_eq!(serde_json::from_value::<Call>(json).unwrap(), seen);
     }
 }

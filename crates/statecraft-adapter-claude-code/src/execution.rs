@@ -136,21 +136,116 @@ pub fn write_requests(
 /// gives it and its tool (spec 099 section 3.4). A tool use that cannot be
 /// read is an error rather than skipped: a call dropped here is a call the
 /// gate comparison could not see.
+///
+/// Each call also carries what the stream shows about it (spec 099 section
+/// 5, 2026-12-06): its first tool result's shape, whether a subagent made
+/// it, and whether the init event offered its tool. That is evidence for the
+/// record and is never read by the comparison.
 pub fn tool_calls(
     events: &[ProviderEvent],
 ) -> Result<Vec<statecraft_adapter::hook_class::Call>, String> {
+    use statecraft_adapter::hook_class::{Call, CallSeen};
+    let offered: Option<&Vec<String>> = events.iter().find_map(|e| match e {
+        ProviderEvent::System(s) if s.is_init() => s.tools.as_ref(),
+        _ => None,
+    });
+    let results = call_results(events);
     let mut calls = Vec::new();
     for event in events {
         if let ProviderEvent::Assistant(m) = event {
-            calls.extend(m.tool_uses()?.into_iter().map(|u| {
-                statecraft_adapter::hook_class::Call {
-                    id: u.id,
-                    tool: u.name,
-                }
+            let subagent = m.parent_tool_use_id.is_some();
+            calls.extend(m.tool_uses()?.into_iter().map(|u| Call {
+                seen: Some(CallSeen {
+                    result: results.get(&u.id).cloned(),
+                    subagent,
+                    offered: offered.map(|tools| tools.contains(&u.name)),
+                }),
+                id: u.id,
+                tool: u.name,
             }));
         }
     }
     Ok(calls)
+}
+
+/// The provider's own error wrapper around a result's text.
+pub const TOOL_USE_ERROR: (&str, &str) = ("<tool_use_error>", "</tool_use_error>");
+
+/// How the text inside the wrapper begins, for each closed error class, as
+/// the 2.1.337 executor writes it.
+pub const ERROR_PREFIXES: [(&str, statecraft_adapter::hook_class::ErrorClass); 4] = {
+    use statecraft_adapter::hook_class::ErrorClass;
+    [
+        ("Error: No such tool available:", ErrorClass::UnknownTool),
+        ("InputValidationError:", ErrorClass::InputInvalid),
+        ("Blocked:", ErrorClass::Blocked),
+        ("Not started:", ErrorClass::NotStarted),
+    ]
+};
+
+/// The first tool result each call identity has in `events`, read for its
+/// shape. An event whose result blocks cannot be read is passed over, so its
+/// calls show no result: this reading is evidence, and it must not change
+/// which streams [`tool_calls`] can read.
+fn call_results(
+    events: &[ProviderEvent],
+) -> std::collections::BTreeMap<String, statecraft_adapter::hook_class::CallResult> {
+    use statecraft_adapter::hook_class::{CallResult, DetailShape, ErrorClass, ResultKind};
+    let mut out = std::collections::BTreeMap::new();
+    for event in events {
+        let ProviderEvent::User(m) = event else {
+            continue;
+        };
+        let Ok(results) = m.tool_results() else {
+            continue;
+        };
+        // The event's detail belongs to its result only when it has one.
+        let detail = match (&m.tool_use_result, results.len()) {
+            (Some(serde_json::Value::String(_)), 1) => DetailShape::Text,
+            (Some(serde_json::Value::Object(_)), 1) => DetailShape::Structured,
+            _ => DetailShape::Absent,
+        };
+        for r in results {
+            if out.contains_key(&r.tool_use_id) {
+                continue;
+            }
+            let wrapped = r.text().and_then(|t| {
+                t.trim()
+                    .strip_prefix(TOOL_USE_ERROR.0)
+                    .and_then(|t| t.strip_suffix(TOOL_USE_ERROR.1))
+                    .map(str::to_string)
+            });
+            let kind = match (&wrapped, r.is_error) {
+                (_, false) => ResultKind::Output,
+                (Some(_), true) => ResultKind::ProviderError,
+                (None, true) => ResultKind::Error,
+            };
+            let inner = wrapped.filter(|_| kind == ResultKind::ProviderError);
+            let permission_decision = m
+                .tool_result_meta
+                .iter()
+                .any(|n| n.id == r.tool_use_id && n.permission_decision.is_some());
+            out.insert(
+                r.tool_use_id.clone(),
+                CallResult {
+                    is_error: r.is_error,
+                    kind,
+                    error_class: inner.as_deref().map(|t| {
+                        ERROR_PREFIXES
+                            .iter()
+                            .find(|(p, _)| t.trim_start().starts_with(p))
+                            .map_or(ErrorClass::Other, |(_, c)| *c)
+                    }),
+                    error_line: inner
+                        .as_deref()
+                        .map(statecraft_adapter::hook_class::error_line),
+                    detail,
+                    permission_decision,
+                },
+            );
+        }
+    }
+    out
 }
 
 /// One hook's reported response, as the provider streamed it.
@@ -1326,5 +1421,153 @@ mod tests {
         assert_eq!(execution.session_id.as_deref(), Some("s"));
         assert_eq!(execution.hook_responses.len(), 1);
         assert_eq!(execution.hook_responses[0].stdout.as_deref(), Some("ack"));
+    }
+
+    /// Spec 099 section 5, 2026-12-06: each call carries what the stream
+    /// shows about it: its result's shape, a subagent's mark and whether the
+    /// init event offered its tool. Never the result's content.
+    #[test]
+    fn each_call_carries_what_the_stream_shows_about_its_result() {
+        use serde_json::json;
+        use statecraft_adapter::hook_class::{DetailShape, ErrorClass, ResultKind};
+        let use_ =
+            |id: &str, name: &str| json!({"type": "tool_use", "id": id, "name": name, "input": {}});
+        let result = |id: &str, content: serde_json::Value, is_error: bool| json!({"type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error});
+        let user =
+            |block: serde_json::Value, detail: serde_json::Value, meta: serde_json::Value| {
+                json!({"type": "user", "message": {"content": [block]}, "tool_use_result": detail,
+                "tool_result_meta": meta})
+            };
+        let lines = [
+            json!({"type": "system", "subtype": "init", "claude_code_version": "2.1.337",
+                "tools": ["Bash", "Read"]}),
+            json!({"type": "assistant", "parent_tool_use_id": null, "message": {"content": [
+                use_("t1", "bash_placeholder"), use_("t2", "Bash"), use_("t3", "Monitor"),
+                use_("t5", "Bash"), use_("t6", "Bash")]}}),
+            json!({"type": "assistant", "parent_tool_use_id": "t0",
+                "message": {"content": [use_("t4", "Read")]}}),
+            user(
+                result(
+                    "t1",
+                    json!(
+                        "<tool_use_error>Error: No such tool available: bash_placeholder</tool_use_error>"
+                    ),
+                    true,
+                ),
+                json!("Error: No such tool available: bash_placeholder"),
+                json!([]),
+            ),
+            user(
+                result(
+                    "t2",
+                    json!(
+                        "<tool_use_error>Blocked: sleep 30 followed by: cat /Users/x/secret</tool_use_error>"
+                    ),
+                    true,
+                ),
+                json!("Error: Blocked"),
+                json!([]),
+            ),
+            user(
+                result(
+                    "t3",
+                    json!([{"type": "text", "text": "<tool_use_error>InputValidationError: Monitor did not run</tool_use_error>"}]),
+                    true,
+                ),
+                json!("Error: x"),
+                json!([]),
+            ),
+            user(
+                result("t4", json!("one\n"), false),
+                json!({"file": {}}),
+                json!([{"id": "t4", "permission_decision": {"decision": "accept"}}]),
+            ),
+            // A command's own output that imitates the wrapper is not the
+            // whole content once the harness adds its own lines.
+            user(
+                result(
+                    "t5",
+                    json!(
+                        "Exit code 1\n<tool_use_error>Error: No such tool available: x</tool_use_error>"
+                    ),
+                    true,
+                ),
+                json!("Error: Exit code 1"),
+                json!([{"id": "t5", "permission_decision": {"decision": "accept"}}]),
+            ),
+            // A second result for the same identity does not replace the first.
+            user(result("t1", json!("later"), false), json!(null), json!([])),
+        ];
+        let events: Vec<ProviderEvent> = lines
+            .iter()
+            .map(|l| serde_json::from_value(l.clone()).unwrap())
+            .collect();
+        let calls = tool_calls(&events).unwrap();
+        let by = |id: &str| {
+            calls
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap()
+                .seen
+                .clone()
+                .unwrap()
+        };
+
+        let t1 = by("t1");
+        assert_eq!(t1.offered, Some(false));
+        assert!(!t1.subagent);
+        let r = t1.result.unwrap();
+        assert!(r.is_error);
+        assert_eq!(r.kind, ResultKind::ProviderError);
+        assert_eq!(r.error_class, Some(ErrorClass::UnknownTool));
+        assert_eq!(
+            r.error_line.as_deref(),
+            Some("Error: No such tool available: bash_placeholder")
+        );
+        assert_eq!(r.detail, DetailShape::Text);
+        assert!(!r.permission_decision);
+
+        let r = by("t2").result.unwrap();
+        assert_eq!(r.error_class, Some(ErrorClass::Blocked));
+        let line = r.error_line.unwrap();
+        assert!(
+            !line.contains("/Users") && line.contains("<path>"),
+            "{line}"
+        );
+        assert_eq!(by("t2").offered, Some(true));
+
+        let t3 = by("t3");
+        assert_eq!(t3.offered, Some(false));
+        assert_eq!(
+            t3.result.unwrap().error_class,
+            Some(ErrorClass::InputInvalid)
+        );
+
+        let t4 = by("t4");
+        assert!(t4.subagent);
+        let r = t4.result.unwrap();
+        assert_eq!(
+            (r.kind, r.detail, r.error_line),
+            (ResultKind::Output, DetailShape::Structured, None)
+        );
+        assert!(r.permission_decision);
+
+        let r = by("t5").result.unwrap();
+        assert_eq!((r.kind, r.error_class), (ResultKind::Error, None));
+        assert!(
+            r.error_line.is_none(),
+            "a command's own output is never kept"
+        );
+        assert!(r.permission_decision);
+
+        assert_eq!(by("t6").result, None);
+
+        // Without an init tool list, whether a tool was offered is unknown.
+        let calls = tool_calls(&events[1..]).unwrap();
+        assert!(
+            calls
+                .iter()
+                .all(|c| c.seen.as_ref().unwrap().offered.is_none())
+        );
     }
 }

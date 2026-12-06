@@ -1607,7 +1607,7 @@ pub fn launch_attempt(
             detail: why.clone(),
         });
     }
-    // Spec 099 section 3.4: each governed call that ran without a gate
+    // Spec 099 section 3.4: each governed call that has no gate
     // verdict is recorded as evidence naming it. A record that cannot be
     // written is a refusal of its own, never a silent pass.
     if let Some(bypassed) = &startup.bypassed

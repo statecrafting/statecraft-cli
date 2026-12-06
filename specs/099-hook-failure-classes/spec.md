@@ -288,6 +288,23 @@ passed. A gate log longer than the supervisor reads is compared as far as
 it was read, and the refusal says the log was truncated. A bypass refusal
 is reported after any refusal of the startup decision, under its own guard.
 
+**2026-12-06: a bypass record says what the stream showed.** A call the
+provider answers before its `PreToolUse` stage (a tool name the session did
+not offer, or input its own validation rejects) also has no gate verdict,
+and a record that names only the call cannot tell it from one that ran.
+Each `gate-bypassed` record now also carries, per call: whether the stream
+holds a result for it (`none` when not), its error flag, its kind (`output`,
+`error`, or `provider-error` when the whole content is the provider's own
+error wrapper) and, for that kind only, a closed error class and the
+error's first line, capped, with paths and token-like words replaced; the
+shape of the provider's detail beside it; whether the provider recorded a
+permission decision for it; whether a subagent made it; and whether the
+init event offered its tool. Where the adapter read none of this the record
+says `not-recorded`. The refusal says the calls have no gate verdict, not
+that they ran. No call is exempted: section 3.4 counts every governed call
+the stream names, and these members are evidence the comparison never
+reads.
+
 ## Verification
 
 Each line is one command. The test file is written by the implementation.
