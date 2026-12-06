@@ -479,13 +479,12 @@ summary. The suite masks the summary, those ids and the block's digest, and
 requires every other byte of the outer result, the hold, the rework's
 admission, its block and the attempt's intent to be equal.
 
-**2026-12-06: what a live run has and has not shown of section 3.2.** A
-live delivery has written a `delivery-result` of the shape item 4 lists, and
-the `unreviewed` row applied to an `absent` review as the table says. No
-live run has yet written a `failed` or `passed` result that carries a real
-check run's identity and real findings, so the scripted tests remain the
-only evidence for those rows, and Verification's live-run condition is not
-yet met.
+**2026-12-06: the scripted tests stand in for the `failed` and `passed`
+rows.** Verification's live-run condition is read as met only by a live
+`delivery-result` that carries a real check run's identity and real
+findings. The `unreviewed` row applied to an `absent` review is the one
+case a live delivery has covered, so the scripted tests remain the evidence
+for the other rows until such a result is written.
 
 ## Verification
 
