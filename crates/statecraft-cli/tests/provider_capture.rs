@@ -450,3 +450,105 @@ fn hook_hold_arguments_are_bounded_and_refused_before_any_spawn() {
     assert_eq!(o.status.code(), Some(2), "{}", report(&o));
     assert!(!full.path().join("hook.log").exists());
 }
+
+/// A fake `claude` for `--hook-failure` (spec 099 section 3.3). It answers
+/// `--version`, reads the nonce from the prompt and the hook's command and
+/// timeout from `--settings`, and runs the hook as a provider does, ending it
+/// at the registered timeout. Then, unless `FAKE_BLOCKS` is set, it reports
+/// the `echo`'s result carrying the nonce, as a provider that lets a call run
+/// past a failed hook; and it ends the session.
+const FAKE_FAILURE: &str = r#"#!/bin/sh
+case "$1" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
+settings=""
+while [ "$#" -gt 0 ]; do case "$1" in --settings) settings="$2"; shift ;; esac; shift; done
+nonce=$(/usr/bin/grep -o 'statecraft-hold-[0-9a-f]*' | /usr/bin/head -n 1)
+cmd=$(/usr/bin/sed -n 's/.*"command":"\([^"]*\)".*/\1/p' "$settings")
+limit=$(/usr/bin/sed -n 's/.*"timeout":\([0-9]*\).*/\1/p' "$settings")
+echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash"],"claude_code_version":"2.1.400"}'
+( eval "exec $cmd" ) < /dev/null > /dev/null 2>&1 & hook=$!
+waited=0
+while kill -0 "$hook" 2>/dev/null && [ "$waited" -lt "$limit" ]; do sleep 1; waited=$((waited + 1)); done
+kill "$hook" 2>/dev/null
+if [ -z "${FAKE_BLOCKS:-}" ]; then
+  echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"'"$nonce"'","is_error":false}]},"session_id":"s"}'
+fi
+echo '{"type":"result","subtype":"success","is_error":false,"session_id":"s"}'
+"#;
+
+/// Spec 099 section 3.3: the three cases are measured, each judged from the
+/// stream and, where the hook could start, its log; the result carries the
+/// declaration the answers make.
+#[test]
+fn hook_failure_measures_the_three_cases_and_states_the_declaration() {
+    let bin = tempfile::tempdir().unwrap();
+    let script = bin.path().join("claude");
+    fs::write(&script, FAKE_FAILURE).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    for (blocks, answer) in [(false, "proceeds"), (true, "blocks")] {
+        let parent = tempfile::tempdir().unwrap();
+        let out = parent.path().join("failure");
+        let env: &[(&str, &str)] = if blocks { &[("FAKE_BLOCKS", "1")] } else { &[] };
+        let mut command = Command::new(binary());
+        command
+            .args([
+                "provider",
+                "capture",
+                &out.display().to_string(),
+                "--hook-failure",
+            ])
+            .arg("--json")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
+            .env_remove("FAKE_BLOCKS");
+        for (k, v) in env {
+            command.env(k, v);
+        }
+        let o = command.output().unwrap();
+        assert_eq!(o.status.code(), Some(0), "{}", report(&o));
+        let value: Value =
+            serde_json::from_str(&fs::read_to_string(out.join("hook-failure.json")).unwrap())
+                .unwrap();
+        assert_eq!(value["kind"], "hook-failure");
+        let d = &value["declaration"];
+        assert_eq!(d["providerVersion"], "2.1.400", "{value}");
+        for member in ["nonBlockingExit", "timeout", "notStarted"] {
+            assert_eq!(d[member], answer, "{member}: {value}");
+        }
+        let cases = value["cases"].as_array().unwrap();
+        assert_eq!(cases[0]["hookStarted"], true);
+        assert_eq!(cases[1]["hookStarted"], true);
+        assert_eq!(cases[2]["hookStarted"], false);
+        let mut names: Vec<String> = fs::read_dir(&out)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "hook-failure.json",
+                "non-blocking-exit.hook.log",
+                "non-blocking-exit.jsonl",
+                "not-started.jsonl",
+                "timeout.hook.log",
+                "timeout.jsonl",
+            ]
+        );
+    }
+}
+
+/// `--hook-failure` takes no value and is not given with `--hook-hold`.
+#[test]
+fn hook_failure_with_a_hold_is_a_usage_error() {
+    let bin = fake_hold();
+    let parent = tempfile::tempdir().unwrap();
+    let out = parent.path().join("failure");
+    for args in [
+        &["--hook-failure", "--hook-hold", "1"][..],
+        &["--hook-hold", "1", "--hook-failure"],
+        &["--hook-failure", "--hook-failure"],
+    ] {
+        let o = hold(bin.path(), &out, args, &[]);
+        assert_eq!(o.status.code(), Some(3), "{args:?}");
+        assert!(!out.exists(), "{args:?}");
+    }
+}

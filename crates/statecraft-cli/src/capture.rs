@@ -15,7 +15,10 @@
 //!
 //! With `--hook-hold <seconds>` it runs no scenario: it measures, in one
 //! session, whether the provider holds a `PreToolUse` hook that long
-//! ([`crate::hook_hold`], spec 080 section 3.6).
+//! ([`crate::hook_hold`], spec 080 section 3.6). With `--hook-failure` it
+//! measures, in three sessions, what the provider does with a gate hook that
+//! fails without answering ([`crate::hook_failure_capture`], spec 099
+//! section 3.3).
 
 use serde_json::{Value, json};
 use statecraft_adapter_claude_code::capture::{
@@ -30,24 +33,33 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::exit::Exit;
 use crate::render::{Answer, ErrorKind};
 
-const USAGE: &str =
-    "usage: provider capture <out-dir> [--hook-hold <seconds>]   (spends provider usage)";
+const USAGE: &str = "usage: provider capture <out-dir> [--hook-hold <seconds> | --hook-failure]   (spends provider usage)";
 
 /// How long one scenario may run before its provider is killed.
 pub const DEADLINE: Duration = Duration::from_secs(600);
 
-/// The directory, and the hold when `--hook-hold` is given: once, with a
-/// value, which [`crate::hook_hold::parse_hold`] bounds.
-fn arguments(rest: &[String]) -> Result<(PathBuf, Option<u64>), String> {
+/// What `provider capture` measures besides its scenarios.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Measure {
+    /// `--hook-hold <seconds>`.
+    Hold(u64),
+    /// `--hook-failure`.
+    Failure,
+}
+
+/// The directory, and at most one of `--hook-hold`, given once with a value
+/// [`crate::hook_hold::parse_hold`] bounds, and `--hook-failure`.
+fn arguments(rest: &[String]) -> Result<(PathBuf, Option<Measure>), String> {
     let (mut dir, mut hold) = (None, None);
     let mut words = rest.iter().filter(|a| a.as_str() != "--json");
     while let Some(word) = words.next() {
         match word.as_str() {
+            "--hook-failure" if hold.is_none() => hold = Some(Measure::Failure),
             "--hook-hold" if hold.is_none() => {
                 let value = words.next().ok_or(USAGE)?;
-                hold = Some(
+                hold = Some(Measure::Hold(
                     crate::hook_hold::parse_hold(value).map_err(|why| format!("{why}\n{USAGE}"))?,
-                );
+                ));
             }
             w if !w.starts_with('-') && dir.is_none() => dir = Some(PathBuf::from(w)),
             _ => return Err(USAGE.to_string()),
@@ -213,8 +225,16 @@ pub fn capture_verb(rest: &[String]) -> Result<Answer<Value>, String> {
         return Ok(failed(format!("{} could not be made: {e}", out.display())));
     }
     let captured = today();
-    if let Some(hold) = hold {
-        return Ok(crate::hook_hold::measure(&out, hold, &program, &captured));
+    match hold {
+        Some(Measure::Hold(hold)) => {
+            return Ok(crate::hook_hold::measure(&out, hold, &program, &captured));
+        }
+        Some(Measure::Failure) => {
+            return Ok(crate::hook_failure_capture::measure(
+                &out, &program, &captured,
+            ));
+        }
+        None => {}
     }
     let platform = platform(std::env::consts::OS);
     let mut entries = Vec::new();

@@ -2,7 +2,7 @@
 id: "099-hook-failure-classes"
 title: "Every hook event the product delivers or reads declares whether its failure closes, opens or only advises, and a gate the provider skipped is detected"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 008, 015 and 047. Which hook failures refuse and which pass
@@ -24,7 +24,8 @@ extends:
   # The class table, the declaration's `hookFailure` member and its refusal,
   # and the tool-call identity type.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
-  # The declaration's explicit none, and the tool calls read from the stream.
+  # The measured declaration and its capture, and the tool calls read from
+  # the stream.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
   # The harness gate's failure rule, the admission gate's, the end-of-attempt
@@ -252,14 +253,31 @@ command starts with a `cd` that cannot be resolved unread); elsewhere the
 hook stays inert under spec 008 section 3.14 rule 3. With no `spec-spine`
 at all, the pull-request half refuses instead of skipping.
 
-**2026-12-05: no adapter declares `hookFailure` yet.** No capture under spec
-052 of what Claude Code or Codex does with a failed gate hook is committed,
-so both declare none, and a run whose work order can ask (`ask` mode, or a
-project with ask paths) is refused `hook-failure-unmeasured` at dispatch
-until one is. The launch also compares the declared version with the one
-its confined probe reports. The capture kind and the measured declaration
-are the remaining part of this spec, and `implementation` stays
-`in-progress` until they land.
+**2026-12-05: where the declaration is checked.** A run whose work order
+can ask (`ask` mode, or a project with ask paths) is refused
+`hook-failure-unmeasured` at dispatch when the adapter declares no
+`hookFailure`, and at launch when the version its confined probe reports is
+not the one the declaration was captured on. The launch's check follows
+spec 080 section 3.6's hold comparison, so an expiry the probed version was
+not measured holding is still refused as that. Codex declares none, since
+no capture of it was taken, so a Codex run that can ask is refused.
+
+**2026-12-05: Claude Code 2.1.337 proceeds in all three cases.**
+`provider capture <out-dir> --hook-failure` runs three print-mode sessions,
+each with one `PreToolUse` hook on `Bash` registered bare, without the
+admission gate's `|| exit 2`, and one prompt asking for one `echo` the
+settings allow: a hook that logs its start and exits 1; one that logs its
+start and outlives a 5-second registered timeout; and one whose program
+does not exist. Each answer is `proceeds` when the `echo`'s result carrying a
+fresh nonce arrives, and `blocks` when the session ends without it. On
+2.1.337 every call ran: after the exit, silently; after the timeout and the
+missing program, with an `informational` event tagged `hook_no_verdict`
+(`timed_out` true and false). The capture, its three redacted streams and
+the two hook logs are committed under the Claude Code adapter's
+`testdata/stream/captures/hook-failure/2.1.337/`, and the declaration is
+tested against it. The first and third failures cannot arise at the
+admission gate as registered, and the second is what section 3.4's
+comparison refuses.
 
 **2026-12-06: what the comparison judges at its edges.** A stream whose
 tool calls could not be read refuses a gated attempt under `gate-bypassed`,

@@ -2328,8 +2328,19 @@ mod tests {
             v["detail"].as_str().unwrap().contains("hook_failure"),
             "{v}"
         );
-        // The shipped declaration measures none yet, so it is refused too.
-        assert!(crate::adapters::capabilities().hook_failure.is_none());
+        // The shipped declaration is measured for one version, and a launch
+        // that probes another is refused naming both.
+        let shipped = crate::adapters::capabilities();
+        assert!(shipped.require_hook_failure("claude-code", None).is_ok());
+        assert!(
+            shipped
+                .require_hook_failure("claude-code", Some("2.1.337 (Claude Code)"))
+                .is_ok()
+        );
+        let other = shipped
+            .require_hook_failure("claude-code", Some("2.1.338"))
+            .unwrap_err();
+        assert_eq!(other.measured.as_deref(), Some("2.1.337"));
         let worktree = order(Mode::Worktree);
         assert_eq!(
             dispatch_asks(&worktree, &unmeasured, Ok(None), true, admitted).ok(),
