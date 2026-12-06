@@ -267,9 +267,13 @@ not read refuses the policy, so no part of it is silently ignored; the
 refusal's reason is `question-policy-malformed`.
 
 **2026-12-06: every judge session's end is recorded.** It is recorded under
-`question-judge`, answer or not. A judge that itself says `no-answer` carries
-its reason and no reason from spec 082's set; an `allow` or `deny` without a
-reason is malformed. The judge runs beside the desk's poll, is stopped when
+`question-judge`, answer or not. A judge that itself says `no-answer`, in a
+block that reads, carries its reason where it gave one and no reason from
+spec 082's set. Section 3.3 makes a block that does not read malformed
+whatever word it carries, so a `no-answer` whose reason is longer than 500
+bytes, or is not a string, is `malformed` as an `allow` with one is: the
+record then says the judge did not keep the form, which a kept word would
+hide. An `allow` or `deny` without a reason is malformed. The judge runs beside the desk's poll, is stopped when
 its question stops waiting, and is waited for when the attempt ends.
 
 ## Verification

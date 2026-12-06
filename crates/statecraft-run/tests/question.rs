@@ -575,7 +575,16 @@ fn judge_answer_is_the_last_block_and_anything_else_is_no_answer() {
         r#"{{ "answer": "allow", "reason": "{}" }}"#,
         "x".repeat(question::JUDGE_REASON_LIMIT + 1)
     ));
+    // Section 3.3: a block that does not read is malformed whatever its
+    // word, so an oversized or non-string reason is malformed on `no-answer`
+    // as it is on `allow`.
+    let long_no_answer = block(&format!(
+        r#"{{ "answer": "no-answer", "reason": "{}" }}"#,
+        "x".repeat(question::JUDGE_REASON_LIMIT + 1)
+    ));
     for malformed in [
+        long_no_answer,
+        block(r#"{ "answer": "no-answer", "reason": 3 }"#),
         "allow".to_string(),
         "I allow it: { \"answer\": \"allow\" }".to_string(),
         block(r#"{ "answer": "yes", "reason": "r" }"#),

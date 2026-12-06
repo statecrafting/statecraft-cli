@@ -113,7 +113,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "93bdf5edf30d7f15a8e88088efc9489c6c3e6825fe700e8998359cf8789075de",
-      "100-a-committed-policy-answers-held-calls": "a7b6ea99f89cf11bdb37a9252e164eb98546a7c23c93a2a6436fd271097ccc18",
+      "100-a-committed-policy-answers-held-calls": "5dc2adb465b7658db98a658b22dad5333c315f4421284a9343446150971ce901",
       "2-territory": "ee8fc4bf69bcd0f0f66d31dc576342197a61341825c475daa599223fd4018cd6",
       "3-1-the-policy": "4debcd79c7170e886f55cf08e8478ad70c73036fdbe9200dde4a6ced3aae134f",
       "3-2-rules": "d6e2b8674d6f9c0139ed12fb89cc829c87a9714a7cd6387d75d27670eeb23b58",
@@ -122,7 +122,7 @@
       "3-5-what-a-failure-does": "6e716ddede292810d27d19cf89e1416dc9256d4493adf5eea5376aeea5020d32",
       "3-behavior": "0c84d9c7badd2294cccda0533b2d0b78cf157e91842bc649d57cdc717ce3af7f",
       "4-out-of-scope": "2cdd483125d69097836e893978b8450f1ec70a5945238242a09df9cf17c8cf15",
-      "5-resolved-decisions": "829cf054ee839323bf26f5a350ba39dcf4a8437f3c2f920820986096f51a7709",
+      "5-resolved-decisions": "8cc39d9ea60aa89e4b4c9d3cf2bc1be5972d6c6d690c0a1cec31f027db2e2228",
       "verification": "44c4406b0eabd395719251bed149fae3b2d217f4d09bd22310631590d31178ed"
     },
     "sectionHeadings": [
@@ -144,6 +144,6 @@
     "summary": "Amends specs 002, 003, 080 and 082. Spec 080 section 3.6 says nothing in the product answers a question for an operator and no default answer exists, so every held call in an unattended run waits for a person or expires and interrupts the run. This spec lets a project commit a question policy: ordered rules that allow or deny a held call by its tool class and target path, and, for a call no rule decides, an optional judge session that may only read and answers through a fixed JSON block. A question about an authority-set path is never answered by policy or judge. Any failure of the policy or the judge leaves the question open for a person under spec 080's expiry, so the policy can shorten a wait and can never widen what an operator would have had to allow. Every answer records who or what gave it.\n",
     "title": "A committed policy answers a held call, by a rule or by a read-only judge, and a question it cannot answer stays a person's"
   },
-  "shardHash": "75b94e0ee2605e9b203c51a44a6a096d7062ac53007ede0db13bfbaf8faa1a20",
+  "shardHash": "c478d36e0511508aa39a3ca5f7577e1303f6de9f755bf413a241083f813b10b9",
   "specVersion": "1.11.0"
 }

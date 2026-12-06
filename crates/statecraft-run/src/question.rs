@@ -871,6 +871,12 @@ pub fn read_judge(end: &JudgeEnd<'_>) -> (JudgeWord, Option<NoAnswer>, Option<St
     else {
         return none(NoAnswer::Malformed);
     };
+    // The reason is read before the word, on purpose: section 3.3 makes a
+    // reason longer than the limit, or one that is not a string, a block that
+    // does not read, whatever word it carries. So a `no-answer` with such a
+    // reason is `malformed`, exactly as an `allow` with one is; section 5's
+    // "carries its reason and no reason from spec 082's set" is about a
+    // `no-answer` in a block that reads.
     // A reason that is empty once trimmed is no reason, for every word: an
     // `allow` or `deny` without one is malformed, and a `no-answer` without
     // one is still the judge's own `no-answer`, carrying none.
