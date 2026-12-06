@@ -305,6 +305,17 @@ that they ran. No call is exempted: section 3.4 counts every governed call
 the stream names, and these members are evidence the comparison never
 reads.
 
+**2026-12-06: a call the provider rejects before its hooks is measured, not
+exempted.** `provider capture <out-dir> --pre-hook` records, for a tool name
+not offered, an input that does not parse, an input the tool's own
+validation blocks, and an admitted control call, whether the `PreToolUse`
+hook ran, whether the call's effect happened, and what the stream shows
+about its result. The capture for Claude Code 2.1.337 is committed under
+the adapter's `testdata/stream/captures/pre-hook/2.1.337/` and read by a
+test. Nothing is declared from it and section 3.4 does not use it: whether
+such a call may be exempted is a separate decision, which this evidence
+informs and does not make.
+
 ## Verification
 
 Each line is one command. The test file is written by the implementation.

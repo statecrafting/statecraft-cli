@@ -138,7 +138,8 @@ pub fn judge(
     Ok("blocks")
 }
 
-fn scratch_tree() -> Result<tempfile::TempDir, String> {
+/// A scratch git work tree holding the scenario files.
+pub(crate) fn scratch_tree() -> Result<tempfile::TempDir, String> {
     let tree = tempfile::Builder::new()
         .prefix("statecraft-capture-")
         .tempdir()
