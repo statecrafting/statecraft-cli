@@ -159,14 +159,28 @@ pub struct Unreadable {
 
 /// The known secret values and the paths a document is redacted by (spec 102
 /// section 3.5). Values are borrowed from their holder for as long as the
-/// redaction lasts and never copied.
-#[derive(Debug, Clone, Default)]
+/// redaction lasts and never copied. Its `Debug` names the secrets and never
+/// shows a value, so a redactor that reaches a log leaks nothing.
+#[derive(Clone, Default)]
 pub struct Redactor<'a> {
     secrets: Vec<(String, &'a str)>,
     skipped: BTreeSet<String>,
     unobtainable: BTreeSet<String>,
     workspaces: Vec<String>,
     homes: Vec<String>,
+}
+
+impl std::fmt::Debug for Redactor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.secrets.iter().map(|(n, _)| n.as_str()).collect();
+        f.debug_struct("Redactor")
+            .field("secrets", &names)
+            .field("skipped", &self.skipped)
+            .field("unobtainable", &self.unobtainable)
+            .field("workspaces", &self.workspaces)
+            .field("homes", &self.homes)
+            .finish()
+    }
 }
 
 /// What a redaction did, as a document records it. Names and counts only.
@@ -897,6 +911,14 @@ mod tests {
         assert_eq!(applied.applied, ["provider-token"]);
         assert_eq!(applied.skipped, ["short"]);
         assert_eq!(applied.unobtainable, ["attempt-token"]);
+    }
+
+    /// R-3: a redactor's debug form names its secrets and never shows one.
+    #[test]
+    fn r3_a_redactors_debug_form_names_secrets_and_shows_no_value() {
+        let shown = format!("{:?}", redactor());
+        assert!(shown.contains("provider-token"), "{shown}");
+        assert!(!shown.contains(TOKEN), "{shown}");
     }
 
     /// R-3: every absolute path is relative to the workspace, the home
