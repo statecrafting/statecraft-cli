@@ -396,6 +396,88 @@ fn a_declaration_recorded_before_provenance_is_read_without_guessed_values() {
     assert_eq!(state_of(&report, "notes.md"), "drifted", "{report}");
 }
 
+/// Spec 112 through the binary, on a declaration shaped as this repository's
+/// is: the configuration and the constitution recorded `adopted`, with no
+/// role, and a template recorded as a managed reference. Edited adopted
+/// authored inputs read `customized` and add no finding (R-1, R-2); an edited
+/// managed reference is still `drifted`, exit 1 (I-1); a missing adopted
+/// authored input is still a finding (I-2).
+#[test]
+fn adopted_authored_inputs_edited_are_customized_and_drift_and_absence_still_count() {
+    use statecraft_environment::manifest::{Class, Manifest, Role};
+    let f = Fixture::new(statecraft_home::producer::PRODUCER_VERSION);
+    assert_eq!(f.init().0, 0);
+    let mut m = Manifest::read(&f.project()).unwrap().unwrap();
+    for path in [CONFIG, CONSTITUTION] {
+        let mut e = m.entry(path).unwrap().clone();
+        e.class = Class::Adopted;
+        e.role = Role::Reference;
+        m.upsert(e);
+    }
+    m.write(&f.project()).unwrap();
+    let (before_exit, before) = f.doctor();
+    assert_eq!(state_of(&before, CONFIG), "present", "{before}");
+    // The fixture home has no harness, so the baseline carries its own
+    // findings; what this test compares is what the edits add. The exit
+    // codes themselves are the library tests' (`adopted_authored_inputs`).
+
+    f.edit(CONFIG, |t| format!("{t}\n# the owner moved something\n"));
+    f.edit(CONSTITUTION, |t| format!("{t}\nAmended 2026-12-06.\n"));
+    let declaration = std::fs::read(f.at(".statecraft/environment.json")).unwrap();
+    let config = std::fs::read(f.at(CONFIG)).unwrap();
+    let (exit, report) = f.doctor();
+    assert_eq!(exit, before_exit, "{report}");
+    assert_eq!(
+        lines(&report, "findings"),
+        lines(&before, "findings"),
+        "{report}"
+    );
+    assert_eq!(state_of(&report, CONFIG), "customized", "{report}");
+    assert_eq!(state_of(&report, CONSTITUTION), "customized", "{report}");
+    assert!(
+        lines(&report, "notes")
+            .iter()
+            .any(|l| l.contains("observed at adoption")),
+        "{report}"
+    );
+    // The human answer names both digests.
+    let out = f.cli(&["doctor", &f.root()]);
+    let human = String::from_utf8_lossy(&out.stdout).to_string();
+    let adopted = entry(&f.declaration(), CONFIG)["digest"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        human.contains(&format!(
+            "customized {CONFIG} (adopted {adopted}, found {})",
+            statecraft_environment::digest::digest_bytes(&config)
+        )),
+        "{human}"
+    );
+    // Diagnosis writes nothing.
+    assert_eq!(
+        std::fs::read(f.at(".statecraft/environment.json")).unwrap(),
+        declaration
+    );
+    assert_eq!(std::fs::read(f.at(CONFIG)).unwrap(), config);
+
+    // A managed reference that differs is still a finding.
+    let template = std::fs::read(f.at(TEMPLATE)).unwrap();
+    f.edit(TEMPLATE, |t| format!("{t}\nlocal edit\n"));
+    let (exit, report) = f.doctor();
+    assert_eq!(state_of(&report, TEMPLATE), "drifted", "{report}");
+    assert_eq!(exit, 1);
+
+    // An adopted authored input that is gone is still a finding.
+    // Alone: the reference is restored first.
+    std::fs::write(f.at(TEMPLATE), template).unwrap();
+    assert_eq!(f.doctor().0, before_exit);
+    std::fs::remove_file(f.at(CONSTITUTION)).unwrap();
+    let (exit, report) = f.doctor();
+    assert_eq!(state_of(&report, CONSTITUTION), "missing", "{report}");
+    assert_eq!(exit, 1);
+}
+
 /// A second `spec-spine`, off `PATH`, that records every invocation.
 fn alternative(f: &Fixture) -> PathBuf {
     let alt = f.dir.path().join("alt/spec-spine");

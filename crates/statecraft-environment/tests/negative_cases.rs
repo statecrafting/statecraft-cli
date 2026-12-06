@@ -497,6 +497,7 @@ fn doctor_reports_a_declared_path_present_on_disk_and_absent_from_the_manifest_a
         &ForeignClaims::none(),
         &UnobservedShadows,
         &Observed::default(),
+        &|_| false,
     )
     .unwrap();
 
@@ -530,6 +531,7 @@ fn doctor_reports_a_declared_path_holding_the_users_bytes_as_foreign_naming_the_
         &ForeignClaims::none(),
         &UnobservedShadows,
         &Observed::default(),
+        &|_| false,
     )
     .unwrap();
 
@@ -594,6 +596,7 @@ fn a_package_claimant_is_named_by_its_identity_in_the_plan_and_in_doctor() {
         &foreign,
         &UnobservedShadows,
         &Observed::default(),
+        &|_| false,
     )
     .unwrap();
     assert!(
@@ -640,6 +643,7 @@ fn doctor_reports_a_digest_matching_but_shadowed_path_as_shadowed_and_names_the_
         &ForeignClaims::none(),
         &shadows,
         &Observed::default(),
+        &|_| false,
     )
     .unwrap();
 
@@ -692,6 +696,7 @@ fn doctor_reports_every_state_exits_non_zero_and_repairs_nothing() {
         &ForeignClaims::none(),
         &UnobservedShadows,
         &Observed::default(),
+        &|_| false,
     )
     .unwrap();
 

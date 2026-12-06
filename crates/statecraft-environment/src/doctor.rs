@@ -50,6 +50,16 @@ pub enum State {
         /// What is on disk.
         found: String,
     },
+    /// An adopted authored input the project has edited (spec 112 R-1).
+    /// Information, not a finding: the product never owned the file, and the
+    /// digest it recorded was an observation at adoption, not a control.
+    /// Its word is `customized`, as for an edited managed authored input.
+    AdoptedCustomized {
+        /// The digest the manifest recorded when the file was adopted.
+        adopted: String,
+        /// What is on disk.
+        found: String,
+    },
 }
 
 impl State {
@@ -60,7 +70,10 @@ impl State {
     pub fn is_finding(&self) -> bool {
         !matches!(
             self,
-            State::Present | State::Seeded | State::Customized { .. }
+            State::Present
+                | State::Seeded
+                | State::Customized { .. }
+                | State::AdoptedCustomized { .. }
         )
     }
 
@@ -73,7 +86,7 @@ impl State {
             State::Foreign { .. } => "foreign",
             State::Shadowed { .. } => "shadowed",
             State::Seeded => "seeded",
-            State::Customized { .. } => "customized",
+            State::Customized { .. } | State::AdoptedCustomized { .. } => "customized",
         }
     }
 }
@@ -340,6 +353,9 @@ impl Report {
                 State::Customized { seed, found } => {
                     out.push_str(&format!(" (seed {seed}, found {found})"));
                 }
+                State::AdoptedCustomized { adopted, found } => {
+                    out.push_str(&format!(" (adopted {adopted}, found {found})"));
+                }
                 State::Foreign { claimant } | State::Shadowed { claimant } => {
                     out.push_str(&format!(" ({})", claimant.describe()));
                 }
@@ -384,6 +400,12 @@ pub struct Observed {
 }
 
 /// Diagnose a target. Reads only; repairs nothing.
+///
+/// `authored_inputs` answers whether a repository-relative path is on the
+/// closed authored-input list (spec 002 section 5, 2026-09-24, item 1). The
+/// list is spelled by the layout the governance producer is called with,
+/// which this crate does not own, so the caller supplies it; a caller that
+/// answers `false` for every path gets the behavior before spec 112.
 #[allow(clippy::too_many_arguments)]
 pub fn doctor(
     root: &Path,
@@ -393,14 +415,24 @@ pub fn doctor(
     foreign: &ForeignClaims,
     shadows: &dyn ShadowResolver,
     observed: &Observed,
+    authored_inputs: &dyn Fn(&str) -> bool,
 ) -> std::io::Result<Report> {
     let mut report = Report::default();
 
     for entry in &manifest.entries {
         let on_disk = digest_file(&resolve(root, &entry.path))?;
         let authored = entry.class == Class::Managed && entry.role == Role::AuthoredInput;
+        // Spec 112 R-1: only an adopted entry on the closed list. Every other
+        // adopted entry, and every managed reference, still drifts.
+        let adopted_authored = entry.class == Class::Adopted && authored_inputs(&entry.path);
         let state = match on_disk {
             None => State::Missing,
+            Some((found, _)) if adopted_authored && found != entry.digest => {
+                State::AdoptedCustomized {
+                    adopted: entry.digest.clone(),
+                    found,
+                }
+            }
             Some((found, _)) if authored && found != entry.digest => State::Customized {
                 seed: entry.digest.clone(),
                 found,
@@ -562,6 +594,18 @@ pub fn doctor(
         report.notes.push(
             "authored inputs are compared with their seed for information only; \
              the control for authored text is spec-spine's check, the coupling gate and review"
+                .to_string(),
+        );
+    }
+    if report
+        .entries
+        .iter()
+        .any(|e| matches!(e.state, State::AdoptedCustomized { .. }))
+    {
+        report.notes.push(
+            "adopted authored inputs are compared with the digest observed at adoption for \
+             information only; the product does not own them, and the control for authored text \
+             is spec-spine's check, the coupling gate and review"
                 .to_string(),
         );
     }
