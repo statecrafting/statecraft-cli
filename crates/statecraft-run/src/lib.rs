@@ -101,6 +101,7 @@ pub mod repository;
 pub mod review;
 pub mod rework;
 pub mod session;
+pub mod stream;
 pub mod tamper;
 pub mod wire;
 pub mod work;

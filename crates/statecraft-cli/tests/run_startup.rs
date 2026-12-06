@@ -910,6 +910,67 @@ fn the_posture_states_the_mode_granted_and_the_mode_reported() {
     );
 }
 
+/// Spec 102 R-1: an attempt that spawned a provider keeps its stream verbatim
+/// and its prompt, owner-only, beside its launch records, and the
+/// `provider-stream` evidence names their lengths and digests.
+#[test]
+fn r1_a_launched_attempt_retains_its_stream_and_prompt_and_records_their_digests() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let dir = f.attempt_dir(1);
+    let stream = std::fs::read(dir.join("stream.jsonl")).unwrap();
+    let prompt = std::fs::read(dir.join("prompt.txt")).unwrap();
+    assert_eq!(
+        prompt,
+        f.received("received-prompt"),
+        "the prompt as written"
+    );
+    let first: serde_json::Value =
+        serde_json::from_slice(stream.split(|b| *b == b'\n').next().unwrap()).unwrap();
+    assert_eq!(
+        first["type"], "system",
+        "the stream starts as the provider wrote it"
+    );
+    for name in ["stream.jsonl", "prompt.txt"] {
+        let mode = std::fs::metadata(dir.join(name))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "{name}");
+    }
+    let chain = statecraft_run::record::Chain::read(&f.home(), &f.project())
+        .unwrap()
+        .0;
+    match statecraft_run::stream::fold(&chain, RUN, 1).unwrap() {
+        Some(statecraft_run::stream::Retention::Retained {
+            length,
+            digest,
+            lines,
+            prompt_length,
+            prompt_digest,
+            ..
+        }) => {
+            assert_eq!(length, stream.len() as u64);
+            assert_eq!(
+                digest,
+                statecraft_environment::digest::digest_bytes(&stream)
+            );
+            assert_eq!(
+                lines,
+                stream.split_inclusive(|b| *b == b'\n').count() as u64
+            );
+            assert_eq!(prompt_length, prompt.len() as u64);
+            assert_eq!(
+                prompt_digest,
+                statecraft_environment::digest::digest_bytes(&prompt)
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
 /// Spec 078 section 3.3: a session whose init event reports another mode than
 /// the one its settings document granted is refused, whatever it went on to
 /// do. This one was admitted, ran its tool call and claimed completion.
