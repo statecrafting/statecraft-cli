@@ -36,6 +36,10 @@ pub const OBSERVATION_LOST: &str = "observation-lost";
 /// <admitted|refused>`.
 pub const CALL_LINE: &str = "call ";
 
+/// What a `gate-bypassed` record says of a call whose result the stream
+/// does not carry: somebody looked, and there was none.
+pub const NO_RESULT: &str = "none";
+
 /// The identity a gate logs when the provider gave it none it could read.
 pub const NO_IDENTITY: &str = "-";
 
@@ -117,8 +121,8 @@ impl Bypassed {
             .map(|c| format!("{} ({})", c.id, c.tool))
             .collect();
         let mut why = format!(
-            "{GATE_BYPASSED}: {} governed tool call(s) ran without a gate verdict: {}; the run \
-             cannot show that its gate saw them (spec 099 section 3.4)",
+            "{GATE_BYPASSED}: {} governed tool call(s) have no gate verdict: {}; the run cannot \
+             show that its gate saw them (spec 099 section 3.4)",
             self.calls.len(),
             named.join(", ")
         );
@@ -203,8 +207,28 @@ fn append(chain: &mut Chain, timestamp: &str, entry: &Entry, key: &str) -> Resul
     )
 }
 
+/// What a `gate-bypassed` record says the stream showed about a call (spec
+/// 099 section 5, 2026-12-06): its result, whether a subagent made it, and
+/// whether the session offered its tool. `not-recorded` where the adapter
+/// read none of it, or the stream carried no tool list; a result of `none`
+/// where the stream carries no result for the call.
+fn seen_detail(call: &Call) -> (serde_json::Value, serde_json::Value, serde_json::Value) {
+    let not_recorded = || serde_json::Value::from(crate::home::NOT_RECORDED);
+    let Some(seen) = &call.seen else {
+        return (not_recorded(), not_recorded(), not_recorded());
+    };
+    let result = seen.result.as_ref().map_or_else(
+        || serde_json::Value::from(NO_RESULT),
+        |r| serde_json::to_value(r).unwrap_or_else(|_| not_recorded()),
+    );
+    let offered = seen
+        .offered
+        .map_or_else(not_recorded, serde_json::Value::from);
+    (result, serde_json::Value::from(seen.subagent), offered)
+}
+
 /// Append one `gate-bypassed` evidence record per call, naming its identity
-/// and its tool.
+/// and its tool, and what the stream showed about it ([`seen_detail`]).
 ///
 /// # Errors
 ///
@@ -230,10 +254,14 @@ pub fn record_bypassed(
         )?;
     }
     for call in &bypassed.calls {
+        let (result, subagent, offered) = seen_detail(call);
         let detail = serde_json::json!({
             "callId": call.id,
             "tool": call.tool,
             "logTruncated": bypassed.log_truncated,
+            "result": result,
+            "subagent": subagent,
+            "offered": offered,
         });
         append(
             chain,
@@ -336,6 +364,7 @@ mod tests {
         Call {
             id: id.into(),
             tool: tool.into(),
+            seen: None,
         }
     }
 

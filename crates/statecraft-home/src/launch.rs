@@ -2381,7 +2381,7 @@ pub const RUN_OBSERVATION: &str = "a run session is not one of section 3.29's th
 /// written before it).
 pub fn refuses_the_attempt(record: &StartupRecord) -> Option<(&'static str, String)> {
     let launch = record.launch.as_ref()?;
-    // Spec 099 section 3.4: a governed call that ran without a gate verdict
+    // Spec 099 section 3.4: a governed call that has no gate verdict
     // refuses the attempt, after any refusal of the startup decision.
     startup_refusal(record, launch).or_else(|| {
         launch

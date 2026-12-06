@@ -531,6 +531,111 @@ fn a_governed_call_with_no_gate_verdict_refuses_the_attempt_as_gate_bypassed() {
     assert_eq!(compare(&only, governance, &lines, false), None, "{lines:?}");
 }
 
+/// Spec 099 section 5, 2026-12-06: each `gate-bypassed` record carries
+/// what the stream shows about its call (whether a result exists, its error
+/// flag and kind, the provider's error line redacted, a subagent's mark, and
+/// whether the tool was offered), and the refusal says the calls have no
+/// verdict rather than that they ran. What the record carries exempts
+/// nothing: the comparison refuses the same calls with or without it.
+#[test]
+fn a_gate_bypassed_record_carries_what_the_stream_shows_about_its_call() {
+    use serde_json::json;
+    let lines = [
+        json!({"type": "system", "subtype": "init", "claude_code_version": "2.1.337",
+            "tools": ["Bash", "Read"]}),
+        json!({"type": "assistant", "parent_tool_use_id": null, "message": {"content": [
+            {"type": "tool_use", "id": "t1", "name": "bash_placeholder", "input": {}},
+            {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "sleep 30"}}]}}),
+        json!({"type": "assistant", "parent_tool_use_id": "t0", "message": {"content": [
+            {"type": "tool_use", "id": "t3", "name": "Bash", "input": {"command": "true"}}]}}),
+        json!({"type": "user", "tool_use_result": "Error: No such tool available: bash_placeholder",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": true,
+            "content": "<tool_use_error>Error: No such tool available: bash_placeholder</tool_use_error>"}]}}),
+        json!({"type": "user", "tool_use_result": {"stdout": ""},
+            "tool_result_meta": [{"id": "t3", "permission_decision": {"decision": "accept"}}],
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "is_error": false,
+            "content": "/Users/someone/.ssh/id_rsa contents"}]}}),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    let events = statecraft_adapter_claude_code::stream::read_jsonl(&text).unwrap();
+    let calls = statecraft_adapter_claude_code::execution::tool_calls(&events).unwrap();
+    let classes = statecraft_adapter_claude_code::capabilities::tool_classes();
+    let governance = Governance {
+        classes: Some(&classes),
+        asking: false,
+    };
+    let bypassed = compare(&calls, governance, &[], false).expect("bypassed");
+    // Every governed call is refused, whatever the stream shows about it.
+    let bare: Vec<_> = calls
+        .iter()
+        .cloned()
+        .map(|mut c| {
+            c.seen = None;
+            c
+        })
+        .collect();
+    let without = compare(&bare, governance, &[], false).unwrap();
+    let ids = |b: &statecraft_home::hook_failure::Bypassed| -> Vec<String> {
+        b.calls.iter().map(|c| c.id.clone()).collect()
+    };
+    assert_eq!(ids(&bypassed), ["t1", "t2", "t3"]);
+    assert_eq!(ids(&bypassed), ids(&without));
+    let why = bypassed.reason();
+    assert!(why.contains("have no gate verdict"), "{why}");
+    assert!(!why.contains("ran without"), "{why}");
+
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let mut chain = Chain::open(home.path(), target.path()).unwrap().0;
+    record_bypassed(&mut chain, "run-1", 1, &bypassed, "t").unwrap();
+    record_bypassed(&mut chain, "run-2", 1, &without, "t").unwrap();
+    let detail = |run: &str, id: &str| {
+        chain
+            .entries()
+            .iter()
+            .find(|e| e.subject == GATE_BYPASSED && e.run_id == run && e.detail["callId"] == id)
+            .unwrap()
+            .detail
+            .clone()
+    };
+
+    // Not offered, answered by the provider's own wrapper before any tool ran.
+    let d = detail("run-1", "t1");
+    assert_eq!(d["tool"], "bash_placeholder");
+    assert_eq!(d["offered"], false);
+    assert_eq!(d["subagent"], false);
+    assert_eq!(d["result"]["isError"], true);
+    assert_eq!(d["result"]["kind"], "provider-error");
+    assert_eq!(d["result"]["errorClass"], "unknown-tool");
+    assert_eq!(
+        d["result"]["errorLine"],
+        "Error: No such tool available: bash_placeholder"
+    );
+    assert_eq!(d["result"]["detail"], "text");
+    assert_eq!(d["result"]["permissionDecision"], false);
+
+    // Offered, and no result in the stream at all.
+    let d = detail("run-1", "t2");
+    assert_eq!(
+        (d["offered"].clone(), d["result"].clone()),
+        (json!(true), json!("none"))
+    );
+
+    // A subagent's call that ran: its output is never carried.
+    let d = detail("run-1", "t3");
+    assert_eq!(d["subagent"], true);
+    assert_eq!(d["result"]["kind"], "output");
+    assert_eq!(d["result"]["permissionDecision"], true);
+    assert!(d["result"].get("errorLine").is_none(), "{d}");
+    assert!(!d.to_string().contains("someone"), "{d}");
+
+    // An adapter that read nothing about its calls says so.
+    let d = detail("run-2", "t1");
+    for member in ["result", "subagent", "offered"] {
+        assert_eq!(d[member], "not-recorded", "{member}");
+    }
+}
+
 /// A gated attempt whose stream's tool calls could not be read cannot show
 /// that any governed call had a verdict, so it is refused under
 /// `gate-bypassed` with evidence saying why, even beside a gate log that
