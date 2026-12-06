@@ -910,22 +910,15 @@ pull request, as section 3.8 has every stop carry its verb's; the driver
 had dropped it. `implementation` stays `pending`: the Verification section
 has the implementing change record a live run, and none is recorded yet.
 
-**2026-12-06: what the live runs have shown, and why `implementation`
-stays `pending`.** Verification names four things only a live run proves.
-The first unattended run (spec 091) showed the first: a real provider
-session produced a candidate, a judge returned no findings, the policy
-decided `land`, and `land open` delivered a pull request. It showed none of
-the other three. The driver stopped `operator-required`,
-`delivery-unreviewed` at its first `land record`, because the hosted review
-of the delivered head had not started (the case spec 104 has since made
-`pending`); the pull request was then corrected by hand, so its head was no
-longer the delivered head and the land stage of section 3.6 never ran
-against it. No wait ran its real duration, and no review-exception was read
-as `approve`. The second unattended run (spec 102) ended before a
-candidate: its attempt was refused `gate-bypassed`. The move to `complete`
-therefore waits on a `loop run` that carries a pull request from `land
-open` through the hosted review, the required checks and the merge queue to
-a `land record` that reads `merged`, and on one that stops at `approve`.
+**2026-12-06: why `implementation` stays `pending`.** Verification names
+four things only a live run proves. The unattended runs so far have shown
+the first, that a real provider session yields a candidate the judges and
+the policy land, and part of the delivery stage; they have not shown a wait
+that runs its real duration, a `review-exception` read as `approve`, or a
+`land record` that reads `merged`. The move to `complete` therefore waits on
+a `loop run` that carries a pull request from `land open` through the hosted
+review, the required checks and the merge queue to `merged`, and on one that
+stops at `approve`.
 
 ## Verification
 

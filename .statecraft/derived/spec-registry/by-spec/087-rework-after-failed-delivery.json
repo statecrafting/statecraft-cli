@@ -124,7 +124,7 @@
       }
     ],
     "sectionDigests": {
-      "087-rework-after-a-failed-delivered-pull-request": "9880dad5c89cce8dec7e2b563b925798749b2d7bc80da15116427b78be2549bc",
+      "087-rework-after-a-failed-delivered-pull-request": "e5958f437c22a2faabb5a86437de21722620b1e2a8b08c43ea52d46963c1cde6",
       "1-purpose": "f24e9b3b081ff1506793e67d2358548a27a4b379bc7ef2027de50b33e9f267a4",
       "2-territory": "0e393b55bd1578d76cc002297d58ef60d76f851c9a45aa94043c2fba3790e036",
       "3-1-the-policy": "357a8e37226cb26d84f2a2916cfb564242192034624eb10a41ee713c3c1eaf5c",
@@ -138,7 +138,7 @@
       "3-9-observable-negative-cases": "0a0f5715dbe4a7cd4effe6b29033c235722524ca7adb62c4826baebb16c0f043",
       "3-behavior": "7a087a3c7c9abdd235d4ddd5e73a3d785c2a34a296fe78897a50efac72d0a5a6",
       "4-out-of-scope": "ced81bec5e5706cd9a8f27dd985a7726463b0e75376653e8e13815ca3e8675e3",
-      "5-resolved-decisions": "a190ae3821e54358c48ef2d7507f6a41709e657712f63e825f24424be98cfa0a",
+      "5-resolved-decisions": "7d1e53256c241eeaca78e92efb922e765c0e4b7458a7848dbc9015b2e60a634e",
       "verification": "e04dea3505a1036862e1cb053ccd2da1eabf7dbbc0ae4119e51a45ec2b31f3c3"
     },
     "sectionHeadings": [
@@ -164,6 +164,6 @@
     "summary": "Amends specs 002, 003, 006, 063, 082 and 083. Spec 082 ends a candidate's local life at delivery: once `land open` has begun, every decision verb refuses, nothing local records what the hosted review or a required check said of the delivered head, and a rework could only be delivered as a second pull request. So a pull request the outer gate fails waits for a person. This spec adds the three missing parts. `land record` appends what the outer gate said of the delivered head. Under a committed policy, `review decide` holds a delivered candidate on that record and carries the hosted review's findings, and an operator may hold it under any policy. `land open` then delivers the reworked attempt as a new commit on the delivered branch, whose parent is the delivered head, so nothing is forced and the run keeps its one pull request. The attempt bound of spec 082 bounds all of it.\n",
     "title": "A delivered pull request the hosted review fails is recorded, held and reworked onto the same branch, and a run keeps one pull request"
   },
-  "shardHash": "61529a84507f99c5efb9a4a355bfda8de2d6869f71eb91ba96b2a6ef3aeacf0c",
+  "shardHash": "811c2b2e6479b1539ad18f91316365f227014eb9411691b38965f73f28f9cb7d",
   "specVersion": "1.11.0"
 }

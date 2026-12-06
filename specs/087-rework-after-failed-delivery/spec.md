@@ -479,22 +479,13 @@ summary. The suite masks the summary, those ids and the block's digest, and
 requires every other byte of the outer result, the hold, the rework's
 admission, its block and the attempt's intent to be equal.
 
-**2026-12-06: the live record, read against section 3.2.** Verification
-leaves one thing to a live run: that a real hosted review's record reads as
-section 3.2 expects. The first unattended run (spec 091) wrote one
-`delivery-result` for the pull request `land open` made. It holds what item
-4 lists and nothing else: the delivery's identity, the delivered head (the
-completion commit), the pull request, the review's outcome word, a null
-check-run identity, no findings, no failed checks, no waiting exception,
-and `unreviewed`. That is the table's third row applied to an `absent`
-review, as written. What the run exposed was not in the record's shape: the
-review was absent only because it had not started, which spec 104 now reads
-as `pending` within a window. The hosted review later ended in `findings`,
-but the branch had by then been corrected by hand, so `land record` would
-read `head-moved` and no second result was appended. A `failed` or `passed`
-result carrying a real check run's identity and real findings has therefore
-not been written by a live run; the scripted tests remain its only
-evidence.
+**2026-12-06: what a live run has and has not shown of section 3.2.** A
+live delivery has written a `delivery-result` of the shape item 4 lists, and
+the `unreviewed` row applied to an `absent` review as the table says. No
+live run has yet written a `failed` or `passed` result that carries a real
+check run's identity and real findings, so the scripted tests remain the
+only evidence for those rows, and Verification's live-run condition is not
+yet met.
 
 ## Verification
 
