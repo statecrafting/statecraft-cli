@@ -1445,6 +1445,18 @@ fn run_verb(
                     .map(|seconds| choices.question_expiry_seconds = Some(seconds))
                     .map_err(|why| format!("{RUN_USAGE}; --question-expiry: {why}"))
             }),
+            // Spec 095 section 3.4: a value that is not a whole number or an
+            // amount is usage; one outside its range is the work order's.
+            "--budget-tokens" => value("--budget-tokens").and_then(|n| {
+                n.parse::<u64>()
+                    .map(|n| choices.budget_tokens = Some(n))
+                    .map_err(|_| format!("{RUN_USAGE}; --budget-tokens is a count, not `{n}`"))
+            }),
+            "--budget-cost" => value("--budget-cost").and_then(|text| {
+                statecraft_run::work_order::parse_usd(&text)
+                    .map(|micro| choices.budget_cost_micro_usd = Some(micro))
+                    .map_err(|why| format!("{RUN_USAGE}; --budget-cost: {why}"))
+            }),
             "--check" => value("--check").map(|name| choices.checks.push(name)),
             "--operator" => value("--operator").map(|name| choices.operator = Some(name)),
             // Spec 082 section 3.2: a count that is not a number is usage;

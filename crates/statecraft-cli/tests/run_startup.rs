@@ -3729,3 +3729,292 @@ fn a_refused_export_changes_nothing_but_standard_error() {
     // The answer on standard output is JSON that does not mention the send.
     assert!(!String::from_utf8_lossy(&out.stdout).contains("span export"));
 }
+
+/// A stand-in provider for spec 095: the supervisor's gateway forwards to it
+/// in a debug build (`STATECRAFT_TEST_GATEWAY_UPSTREAM`), and it answers each
+/// request with a streamed message whose usage totals 110 tokens.
+fn spend_limit_provider() -> (std::net::SocketAddr, std::sync::mpsc::Receiver<String>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (sender, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            let Ok(mut connection) = connection else {
+                return;
+            };
+            let mut head = Vec::new();
+            let mut one = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                if connection.read(&mut one).unwrap_or(0) == 0 {
+                    break;
+                }
+                head.push(one[0]);
+            }
+            let text = String::from_utf8_lossy(&head).into_owned();
+            let length = text
+                .to_ascii_lowercase()
+                .lines()
+                .find_map(|l| {
+                    l.strip_prefix("content-length:")
+                        .map(str::trim)
+                        .map(String::from)
+                })
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(0);
+            let mut body = vec![0u8; length];
+            let _ = connection.read_exact(&mut body);
+            let events = concat!(
+                "event: message_start\n",
+                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-opus-5-5\",",
+                "\"usage\":{\"input_tokens\":60,\"cache_creation_input_tokens\":0,",
+                "\"cache_read_input_tokens\":0,\"output_tokens\":1}}}\n\n",
+                "event: message_delta\n",
+                "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":50}}\n\n",
+                "event: message_stop\n",
+                "data: {\"type\":\"message_stop\"}\n\n",
+            );
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{events}",
+                events.len()
+            );
+            let _ = connection.write_all(answer.as_bytes());
+            if sender.send(text).is_err() {
+                return;
+            }
+        }
+    });
+    (address, received)
+}
+
+/// The child's side: two requests to the gateway it was given, each status
+/// written to its report, before the fake emits its session and blocks.
+/// They are sent once the fake has emitted its init event, as a provider
+/// makes its first API request inside its session, so the startup decision
+/// is not what a spent limit cuts short.
+const SPEND_LIMIT_CHILD: &str = r#"#!/bin/sh
+(
+  while ! /usr/bin/grep -q 'init emitted' "$PWD/.fixture-output/order" 2>/dev/null; do
+    /bin/sleep 0.05
+  done
+  /bin/sleep 1
+  for n in 1 2; do
+    /usr/bin/curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+      -H "Authorization: Bearer $CLAUDE_CODE_OAUTH_TOKEN" \
+      -H 'Content-Type: application/json' --data '{}' \
+      "$ANTHROPIC_BASE_URL/v1/messages?beta=true"
+  done
+) &
+"#;
+
+/// Spec 095 R-3 and V-1, through the built binary: the first response spends
+/// a token limit of 100, so the gateway refuses the second request with 429
+/// and forwards nothing more, and the supervisor stops the session, which
+/// would otherwise never end, as `interrupted` under `budget-tokens`.
+#[test]
+fn spend_limit_a_spent_token_limit_refuses_the_next_forward_and_interrupts() {
+    if !Path::new("/usr/bin/curl").is_file() {
+        eprintln!("skipped: /usr/bin/curl is absent");
+        return;
+    }
+    let f = Fixture::new();
+    f.mode("block");
+    executable(&f.bin().join("hostile"), SPEND_LIMIT_CHILD);
+    let (provider, received) = spend_limit_provider();
+    let began = std::time::Instant::now();
+    let root = f.root();
+    let out = f.cli_with(
+        &[
+            "run",
+            &root,
+            RUN,
+            "--budget-tokens",
+            "100",
+            "--budget-cost",
+            "500",
+            "--budget",
+            "60",
+            "--json",
+        ],
+        &[(
+            "STATECRAFT_TEST_GATEWAY_UPSTREAM",
+            provider.to_string().as_str(),
+        )],
+    );
+    // The child saw its first request answered, and its second, if the
+    // supervisor's stop had not already ended the child, refused: the stop
+    // follows the limit at the next poll, so which comes first is a race.
+    let report = String::from_utf8_lossy(&f.received("hostile-report")).into_owned();
+    assert!(
+        report == "200\n" || report == "200\n429\n",
+        "{report:?} {} {:?} {}",
+        String::from_utf8_lossy(&f.received("hostile-errors")),
+        f.order(),
+        text(&out)
+    );
+    // A one-minute time budget is the backstop: the token limit stopped it.
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(50),
+        "the time budget, not the token limit, stopped the session"
+    );
+    assert_eq!(answered(&out)["outcome"], "interrupted", "{}", text(&out));
+    // The provider received exactly one request, with the operator's token
+    // in place of the attempt's and an unencoded response asked for.
+    let forwarded = received.recv().unwrap();
+    assert!(
+        forwarded.starts_with("POST /v1/messages?beta=true "),
+        "{forwarded}"
+    );
+    assert!(
+        forwarded.contains("Accept-Encoding: identity\r\n"),
+        "{forwarded}"
+    );
+    assert!(
+        forwarded.contains(&format!("Bearer {}", provider_token::FIXTURE_TOKEN)),
+        "the operator's token was not forwarded"
+    );
+    assert!(
+        received
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err(),
+        "a request reached the provider after the limit was spent"
+    );
+
+    let (_, intent) = attempt_intent(&f, 1).unwrap();
+    assert_eq!(intent.detail["workOrder"]["budgetTokens"], 100);
+    assert_eq!(
+        intent.detail["workOrder"]["budgetCostMicroUsd"],
+        500_000_000
+    );
+    assert_eq!(
+        intent.detail["workOrder"]["priceCatalog"],
+        statecraft_run::usage::identity()
+    );
+    let outcome = chain(&f)
+        .entries()
+        .into_iter()
+        .find(|e| {
+            e.kind == statecraft_run::Kind::Outcome
+                && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+                && e.attempt == 1
+        })
+        .unwrap();
+    assert_eq!(outcome.detail["outcome"], "interrupted");
+    let usage = &outcome.detail["usage"];
+    assert_eq!(usage["source"], "gateway", "{usage}");
+    let model = &usage["models"]["claude-opus-5-5"];
+    assert_eq!(model["requests"], 1, "{usage}");
+    assert_eq!(model["inputTokens"], 60);
+    assert_eq!(model["outputTokens"], 50);
+    // Every request the child made after the limit was refused, unforwarded.
+    assert_eq!(
+        usage["refusedRequests"],
+        report.lines().filter(|l| *l == "429").count()
+    );
+    assert_eq!(usage["incompleteRequests"], 0);
+    assert_eq!(usage["cost"]["catalog"], statecraft_run::usage::identity());
+    assert!(usage["cost"]["microUsd"].as_u64().unwrap() > 0, "{usage}");
+    let limits = &outcome.detail["spendLimits"];
+    assert_eq!(limits["budgetTokens"], 100, "{limits}");
+    assert_eq!(limits["stop"]["guard"], "budget-tokens", "{limits}");
+    assert_eq!(limits["stop"]["tokensAtLimit"], 110);
+    assert_eq!(limits["stop"]["tokensAtStop"], 110);
+    assert_eq!(limits["final"]["tokens"], 110);
+    // The request in flight when the limit was reached is the overshoot.
+    assert_eq!(limits["exceededBy"]["tokens"], 10);
+    assert_eq!(f.launches(), 1);
+}
+
+/// Spec 095 R-4: a limit on an attempt that would not pass through the
+/// gateway is refused at dispatch naming the member; one that would is not.
+#[test]
+fn spend_limit_a_witnessed_or_route_less_attempt_with_a_limit_is_refused_at_dispatch() {
+    use statecraft_cli::launch::spend_limits_refused;
+    let order = |tokens: Option<u64>, cost: Option<u64>| {
+        statecraft_run::work_order::resolve(
+            &statecraft_run::work_order::Choices {
+                budget_tokens: tokens,
+                budget_cost_micro_usd: cost,
+                ..statecraft_run::work_order::Choices::default()
+            },
+            &[ratified_adapter()],
+            "host",
+        )
+        .unwrap()
+    };
+    for (o, member) in [
+        (order(Some(10), None), "budgetTokens"),
+        (order(None, Some(10)), "budgetCost"),
+        (order(Some(10), Some(10)), "budgetTokens"),
+    ] {
+        for (witnessed, routed, configured, why) in [
+            (true, true, true, "witnessed"),
+            (false, false, true, "no gateway route"),
+            (false, true, false, "no per-run provider configuration"),
+        ] {
+            let refused = spend_limits_refused(&o, witnessed, routed, configured)
+                .unwrap_or_else(|| panic!("{member} {why}"));
+            assert_eq!(refused.value["reason"], "work-order-refused");
+            assert_eq!(refused.value["member"], member);
+            let detail = refused.value["detail"].as_str().unwrap();
+            assert!(detail.contains(why), "{detail}");
+            assert!(detail.contains("cannot be counted"), "{detail}");
+        }
+        assert!(spend_limits_refused(&o, false, true, true).is_none());
+    }
+    // An order with no limit is never refused for its path.
+    let plain = order(None, None);
+    assert!(spend_limits_refused(&plain, true, false, false).is_none());
+}
+
+/// Spec 095 sections 3.4 and 3.5, through the built binary: a limit the
+/// rules refuse, or an amount that does not read, refuses before anything
+/// is recorded; and an attempt run with no limit records the gateway's
+/// observation of its (here, absent) provider traffic.
+#[test]
+fn spend_limit_flags_are_read_and_refused_before_anything_is_recorded() {
+    let f = Fixture::new();
+    let before = chain_bytes(&f);
+    for (flags, member) in [
+        (&["--budget-tokens", "0"][..], "budgetTokens"),
+        (&["--budget-tokens", "1000000001"][..], "budgetTokens"),
+        (&["--budget-cost", "10000.000001"][..], "budgetCost"),
+        (&["--budget-cost", "0"][..], "budgetCost"),
+    ] {
+        let out = run_with(&f, flags);
+        assert_eq!(code(&out), 2, "{flags:?}: {}", text(&out));
+        let v = answered(&out);
+        assert_eq!(v["reason"], "work-order-refused", "{flags:?}");
+        assert_eq!(v["member"], member, "{flags:?}");
+    }
+    for flags in [
+        &["--budget-tokens", "many"][..],
+        &["--budget-cost", "1.2345678"][..],
+        &["--budget-cost", "-1"][..],
+    ] {
+        let out = run_with(&f, flags);
+        assert_eq!(code(&out), 3, "{flags:?}: {}", text(&out));
+    }
+    assert_eq!(
+        chain_bytes(&f),
+        before,
+        "a refused limit recorded something"
+    );
+    assert_eq!(f.launches(), 0);
+
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let outcome = chain(&f)
+        .entries()
+        .into_iter()
+        .find(|e| {
+            e.kind == statecraft_run::Kind::Outcome
+                && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+                && e.attempt == 1
+        })
+        .unwrap();
+    let usage = &outcome.detail["usage"];
+    assert_eq!(usage["source"], "gateway", "{usage}");
+    assert_eq!(usage["models"], serde_json::json!({}));
+    assert!(outcome.detail.get("spendLimits").is_none());
+}

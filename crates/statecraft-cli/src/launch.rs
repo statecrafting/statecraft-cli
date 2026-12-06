@@ -57,6 +57,46 @@ pub fn work_order_refused(refusal: &statecraft_run::work_order::Refusal) -> Resp
     .with_kind(crate::render::ErrorKind::Refused)
 }
 
+/// Spec 095 section 3.5 (R-4): a work order that sets a token or cost limit
+/// is refused at dispatch when its attempt would not be delivered through
+/// the provider gateway, which is the one place its usage is counted: a
+/// witnessed attempt, an adapter that declares no gateway route, or one
+/// given no per-run provider configuration. `None` when the order sets no
+/// limit or the attempt takes the gateway.
+#[must_use]
+pub fn spend_limits_refused(
+    order: &statecraft_run::work_order::WorkOrder,
+    witnessed: bool,
+    routed: bool,
+    configured: bool,
+) -> Option<Response> {
+    use statecraft_run::work_order::{BUDGET_COST, BUDGET_TOKENS};
+    let member = if order.budget_tokens.is_some() {
+        BUDGET_TOKENS
+    } else if order.budget_cost_micro_usd.is_some() {
+        BUDGET_COST
+    } else {
+        return None;
+    };
+    let path = if witnessed {
+        "the attempt is witnessed, and a witnessed attempt keeps spec 042's delivery and \
+         passes through no gateway"
+    } else if !routed {
+        "the adapter declares no gateway route"
+    } else if !configured {
+        "the adapter is given no per-run provider configuration, so no gateway is opened"
+    } else {
+        return None;
+    };
+    Some(work_order_refused(&statecraft_run::work_order::Refusal {
+        member,
+        detail: format!(
+            "{path}; its usage cannot be counted, and a ceiling that cannot be counted is not a \
+             ceiling"
+        ),
+    }))
+}
+
 /// Spec 080 section 3.3: the reason a malformed `project.ask` refuses the run
 /// with (section 5, 2026-12-04).
 pub const ASK_PATHS_MALFORMED: &str = "ask-paths-malformed";
@@ -578,6 +618,18 @@ pub fn launch_attempt(
             .degraded(&fitted.degraded);
     let reserves_witness = witness.reserves();
     let per_run_config_dir = declared.per_run_config_dir;
+    // Spec 095 section 3.5: a limit that cannot be counted refuses before
+    // anything is appended.
+    if let Some(order) = &work_order
+        && let Some(refused) = spend_limits_refused(
+            order,
+            reserves_witness,
+            statecraft_adapter_claude_code::gateway::route().is_some(),
+            per_run_config_dir,
+        )
+    {
+        return refused;
+    }
     let mut admission =
         |workspace: &statecraft_run::workspace::Workspace, number: u32| -> Result<(), String> {
             let identity = statecraft_home::launch::AttemptIdentity {
@@ -1009,6 +1061,45 @@ pub fn launch_attempt(
         t.probed_version = probed_version;
     }
     posture.qualification = probe.qualification();
+    // Spec 095 section 3.4: the order's limits are the gateway's to count,
+    // set before the child starts. An admission that opened no gateway for
+    // an order with a limit is refused rather than run without a ceiling.
+    let provider_usage = boundary_admission.provider_usage();
+    let limits = work_order
+        .as_ref()
+        .map(|order| statecraft_home::provider_token::gateway::Limits {
+            tokens: order.budget_tokens,
+            cost_micro_usd: order.budget_cost_micro_usd,
+        })
+        .unwrap_or_default();
+    match &provider_usage {
+        Some(meter) => meter.set_limits(limits),
+        None if limits.any() => {
+            let detail = "the attempt's admission opened no provider gateway, so a token or \
+                          cost limit cannot be counted"
+                .to_string();
+            let mut accounting = statecraft_run::refusal::Accounting::without_process();
+            accounting.observe(statecraft_run::refusal::RefusalEvent {
+                guard: statecraft_run::work_order::REFUSED.to_string(),
+                detail: detail.clone(),
+            });
+            return crate::attempt::conclude(
+                clock,
+                &mut chain,
+                &places,
+                &session,
+                Some(&boundary_admission),
+                statecraft_run::attempt::Outcome::Refused,
+                &accounting,
+                witness
+                    .marked(serde_json::json!({ "preflightRefusal": detail, "posture": posture })),
+                unlaunched(project_manifest.is_some(), None),
+                &contract,
+                trial,
+            );
+        }
+        None => {}
+    }
 
     // Spec 002 section 5, 2026-09-25: the supervisor selects the spec-spine
     // binary a managed session's hooks use, by the convention candidates
@@ -1386,6 +1477,7 @@ pub fn launch_attempt(
         session.attempt,
         questions,
     );
+    poller.meter.clone_from(&provider_usage);
     let supervision_began_unix = clock.now_unix();
     let supervised = match (watch.as_mut(), &sentinel) {
         // Spec 002 section 3.33 rule 34: the trial keeps a timeline beside
@@ -1749,8 +1841,9 @@ pub fn launch_attempt(
     let mut termination = execution.termination();
     if halted.stop.is_some() || halted.abort.is_some() {
         termination.observed = statecraft_run::attempt::Outcome::Cancelled;
-    } else if halted.question_expired.is_some() {
-        // Spec 080 section 3.6: nothing about the work was judged.
+    } else if halted.question_expired.is_some() || halted.spent.is_some() {
+        // Spec 080 section 3.6 and spec 095 section 3.4: nothing about the
+        // work was judged.
         termination.observed = statecraft_run::attempt::Outcome::Interrupted;
     }
     let mut detail = serde_json::json!({
@@ -1798,6 +1891,21 @@ pub fn launch_attempt(
             "waitingSeconds": halted.waiting.as_secs(),
         });
     }
+    // Spec 095 sections 3.1 and 3.5: the gateway's observation, or `unknown`
+    // where no gateway carried the attempt; and each limit with what the
+    // stop found.
+    detail["usage"] = provider_usage.as_ref().map_or_else(
+        || serde_json::json!(statecraft_run::usage::UNKNOWN),
+        |meter| serde_json::to_value(meter.usage()).unwrap_or_default(),
+    );
+    if limits.any() {
+        detail["spendLimits"] = spend_evidence(
+            limits,
+            work_order.as_ref().and_then(|o| o.price_catalog.as_deref()),
+            halted.spent.as_ref(),
+            provider_usage.as_deref(),
+        );
+    }
     crate::attempt::conclude(
         clock,
         &mut chain,
@@ -1811,6 +1919,56 @@ pub fn launch_attempt(
         &contract,
         trial,
     )
+}
+
+/// What the supervisor found when a spent limit stopped the attempt (spec 095
+/// section 3.4).
+#[derive(Debug, Clone)]
+struct SpendStop {
+    /// The limit reached, as it stood then.
+    spent: statecraft_home::provider_token::gateway::Spent,
+    /// Every token counted when the supervisor stopped the attempt.
+    tokens: u64,
+    /// The cost counted then, in micro-USD.
+    cost_micro_usd: u64,
+    /// Requests still being relayed then.
+    in_flight: u64,
+}
+
+/// The outcome's `spendLimits` (spec 095 section 3.4): each limit, the
+/// catalog a cost limit is counted with, the stop if a limit stopped the
+/// attempt, and by how much the final totals exceed each limit.
+fn spend_evidence(
+    limits: statecraft_home::provider_token::gateway::Limits,
+    catalog: Option<&str>,
+    stop: Option<&SpendStop>,
+    meter: Option<&statecraft_home::provider_token::gateway::Meter>,
+) -> serde_json::Value {
+    let usage = meter.map(statecraft_home::provider_token::gateway::Meter::usage);
+    let tokens = usage.as_ref().map(statecraft_run::usage::Usage::tokens);
+    let cost = usage.as_ref().map(|u| u.cost.micro_usd);
+    let over =
+        |total: Option<u64>, limit: Option<u64>| total.zip(limit).map(|(t, l)| t.saturating_sub(l));
+    serde_json::json!({
+        "budgetTokens": limits.tokens,
+        "budgetCostMicroUsd": limits.cost_micro_usd,
+        "priceCatalog": catalog,
+        "stop": stop.map(|s| serde_json::json!({
+            "guard": s.spent.guard,
+            "detail": s.spent.detail,
+            "tokensAtLimit": s.spent.tokens,
+            "costMicroUsdAtLimit": s.spent.cost_micro_usd,
+            "requestsInFlightAtLimit": s.spent.in_flight,
+            "tokensAtStop": s.tokens,
+            "costMicroUsdAtStop": s.cost_micro_usd,
+            "requestsInFlightAtStop": s.in_flight,
+        })),
+        "final": { "tokens": tokens, "costMicroUsd": cost },
+        "exceededBy": {
+            "tokens": over(tokens, limits.tokens),
+            "costMicroUsd": over(cost, limits.cost_micro_usd),
+        },
+    })
 }
 
 /// Keep one attempt's provider stream and prompt in its launch records and
@@ -1912,6 +2070,8 @@ struct HaltPolled {
     /// Spec 080 section 3.7: the time a question was open, which the budget
     /// did not count.
     waiting: std::time::Duration,
+    /// Spec 095 section 3.4: the limit that stopped the attempt.
+    spent: Option<SpendStop>,
 }
 
 impl HaltPolled {
@@ -1985,6 +2145,9 @@ struct HaltPoller<'c> {
     /// Spec 080 sections 3.4 to 3.7: the attempt's question desk, where it
     /// can ask; `None` for one that asks nothing.
     questions: Option<statecraft_home::question::Desk>,
+    /// Spec 095: the attempt's usage meter, where its provider requests
+    /// pass through the gateway.
+    meter: Option<std::sync::Arc<statecraft_home::provider_token::gateway::Meter>>,
 }
 
 impl<'c> HaltPoller<'c> {
@@ -2016,6 +2179,7 @@ impl<'c> HaltPoller<'c> {
             placement: statecraft_home::input::ExchangePlacement::new(exchange),
             model: None,
             questions,
+            meter: None,
         }
     }
 
@@ -2093,7 +2257,9 @@ impl<'c> HaltPoller<'c> {
             && !self.desk.is_open()
             && !self.questions_have_work()
         {
-            return Control::Continue;
+            // Nothing queued for an operator: a spent limit is all there is
+            // to act on.
+            return self.spend_stop().unwrap_or(Control::Continue);
         }
         let chain_path = statecraft_run::record::chain_path(self.home, self.root);
         if std::fs::read(&chain_path).ok() != self.expected {
@@ -2250,6 +2416,12 @@ impl<'c> HaltPoller<'c> {
             self.polled.question_expired = Some((id, why.clone()));
             return Control::Stop(why);
         }
+        // Spec 095 section 3.4: a spent token or cost limit stops the process
+        // group, and the attempt ends `interrupted`, as a spent time budget
+        // does. An operator's halt in the same poll is acted on first.
+        if let Some(stop) = self.spend_stop() {
+            return stop;
+        }
         // Spec 048 section 3.1: an accepted abort of this attempt stops it,
         // and it ends `cancelled`; its `stop-confirmed` follows that outcome.
         let Some(abort) =
@@ -2266,6 +2438,23 @@ impl<'c> HaltPoller<'c> {
         );
         self.polled.abort = Some(abort);
         Control::Stop(why)
+    }
+
+    /// Spec 095 section 3.4: the stop a spent token or cost limit asks for,
+    /// with the totals the supervisor found when it acted.
+    fn spend_stop(&mut self) -> Option<statecraft_adapter::supervisor::Control> {
+        let meter = self.meter.as_ref()?;
+        let spent = meter.spent()?;
+        self.done = true;
+        let usage = meter.usage();
+        let why = format!("{}; the attempt is interrupted", spent.detail);
+        self.polled.spent = Some(SpendStop {
+            tokens: usage.tokens(),
+            cost_micro_usd: usage.cost.micro_usd,
+            in_flight: meter.in_flight(),
+            spent,
+        });
+        Some(statecraft_adapter::supervisor::Control::Stop(why))
     }
 
     /// Record the chain's bytes as this supervisor's appends left them, for
