@@ -281,6 +281,24 @@ impl Chain {
     /// incomplete record is reported rather than repaired silently, and the next
     /// append lands after the last complete one.
     pub fn open(home: &Path, target: &Path) -> Result<(Self, OpenReport), RecordError> {
+        Self::open_as(home, target, true)
+    }
+
+    /// Read the chain for a target as [`Chain::open`] does, creating nothing.
+    ///
+    /// Spec 094 section 3.4: `run --dry-run` reads the record `run` would
+    /// read and writes nothing, so the records directory is not created when
+    /// it is absent; an absent chain reads as an empty one. The value is for
+    /// reading: an append through it would create the file as `open` does.
+    pub fn read(home: &Path, target: &Path) -> Result<(Self, OpenReport), RecordError> {
+        Self::open_as(home, target, false)
+    }
+
+    fn open_as(
+        home: &Path,
+        target: &Path,
+        create: bool,
+    ) -> Result<(Self, OpenReport), RecordError> {
         let path = chain_path(home, target);
         // A chain filed under another spelling of this path is this
         // repository's history. Reading this one as empty beside it would say
@@ -294,7 +312,7 @@ impl Chain {
                 });
             }
         }
-        if let Some(parent) = path.parent() {
+        if create && let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|source| RecordError::Io {
                 path: path.display().to_string(),
                 source,
@@ -482,5 +500,45 @@ impl Chain {
                     .map(|e| (i, e))
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec 094 section 3.4: a read creates nothing, and reads what an
+    /// open would.
+    #[test]
+    fn a_read_creates_no_records_directory_and_reads_an_absent_chain_as_empty() {
+        let home = tempfile::tempdir().unwrap();
+        let target = Path::new("/fixture/read");
+        let (chain, report) = Chain::read(home.path(), target).unwrap();
+        assert!(chain.records().is_empty());
+        assert_eq!(report.records, 0);
+        assert!(!home.path().join("records").exists());
+        let (mut opened, _) = Chain::open(home.path(), target).unwrap();
+        opened
+            .append(
+                "k",
+                "2026-12-05T00:00:00Z",
+                &Entry {
+                    kind: Kind::Intent,
+                    run_id: "r".into(),
+                    attempt: 1,
+                    subject: "s".into(),
+                    effect_id: Identity::Absent,
+                    idempotency_key: None,
+                    detail: serde_json::Value::Null,
+                },
+            )
+            .unwrap();
+        let before = std::fs::read(chain_path(home.path(), target)).unwrap();
+        let (read, _) = Chain::read(home.path(), target).unwrap();
+        assert_eq!(read.records().len(), 1);
+        assert_eq!(
+            std::fs::read(chain_path(home.path(), target)).unwrap(),
+            before
+        );
     }
 }

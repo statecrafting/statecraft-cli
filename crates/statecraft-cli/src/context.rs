@@ -77,6 +77,55 @@ fn read_json<T: serde::de::DeserializeOwned>(file: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", file.display()))
 }
 
+/// A task file, read and its policy schema checked: the first thing
+/// [`prepare`] does, and all [`composition`] does.
+fn read_task(file: &Path) -> Result<TaskFile, String> {
+    let task: TaskFile = read_json(file)?;
+    if task.policy.schema != statecraft_run::context::POLICY_SCHEMA {
+        return Err(format!("unsupported policy schema {}", task.policy.schema));
+    }
+    Ok(task)
+}
+
+/// One packet [`prepare`] would assemble, named by kind and source path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PacketSource {
+    /// The repository id the task file gives it.
+    pub id: String,
+    /// Its kind: the role the task file gives it.
+    pub kind: String,
+    /// The checkout it would be exported from, resolved as [`prepare`]
+    /// resolves it.
+    pub source: PathBuf,
+    /// The revision to export; absent is the clean working tree at `HEAD`.
+    pub revision: Option<String>,
+}
+
+/// Which packets [`prepare`] would assemble for a task file, without
+/// assembling them (spec 094 section 3.1 item 5): assembly retains every
+/// page in the product home, so the composition is read from the task file
+/// alone.
+///
+/// # Errors
+///
+/// The task file does not read, or names a policy schema this build does
+/// not read: [`prepare`] refuses it the same way.
+pub fn composition(file: &Path) -> Result<Vec<PacketSource>, String> {
+    let task = read_task(file)?;
+    let base = file.parent().unwrap_or(Path::new("."));
+    Ok(task
+        .repositories
+        .iter()
+        .map(|r| PacketSource {
+            id: r.id.clone(),
+            kind: r.role.clone(),
+            source: statecraft_home::context::operator_path(base, &r.path),
+            revision: r.revision.clone(),
+        })
+        .collect())
+}
+
 /// Assemble, retain and compose the manifest a task file names, for
 /// `attempt`, and refuse one that may not execute (section 3.2). Nothing is
 /// recorded in the run's chain here; every page's bytes are retained in the
@@ -88,10 +137,7 @@ pub fn prepare(
     attempt: u32,
     file: &Path,
 ) -> Result<Prepared, String> {
-    let task: TaskFile = read_json(file)?;
-    if task.policy.schema != statecraft_run::context::POLICY_SCHEMA {
-        return Err(format!("unsupported policy schema {}", task.policy.schema));
-    }
+    let task = read_task(file)?;
     let program = PathBuf::from(crate::judge::program(root)?);
     let version = crate::judge::selection(root)
         .judge()

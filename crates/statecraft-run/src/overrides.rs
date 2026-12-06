@@ -863,6 +863,18 @@ pub fn read_held(
     journal_of(&inspect(home, target)?, false)
 }
 
+/// Read as [`read_held`] reads, without taking the lock: what `run` would
+/// find once it held it. Spec 094 section 3.4: a dry run creates no lock
+/// file, so it reads the journal the way `run` does under the lock, and
+/// nothing it reads is cached for that `run`.
+///
+/// # Errors
+///
+/// As [`read_held`].
+pub fn read_unlocked(home: &Path, target: &Path) -> Result<Journal, JournalError> {
+    journal_of(&inspect(home, target)?, false)
+}
+
 /// Whether a trimmed value is present.
 fn required(what: &str, value: &str) -> Result<String, JournalError> {
     let v = value.trim();

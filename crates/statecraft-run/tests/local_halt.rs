@@ -487,3 +487,38 @@ fn a_request_appended_but_not_removed_is_removed_and_never_appended_again() {
     assert!(!halted.exists() && !resumed.exists());
     assert!(halt::fold(&chain).unwrap().halted.is_empty());
 }
+
+/// Spec 094 section 3.2: the dry run's reading of the halt state lays the
+/// queued requests over the record as `run` would append them, and appends,
+/// removes and creates nothing.
+#[test]
+fn queued_requests_are_read_as_applied_without_being_applied() {
+    let home = tempfile::tempdir().unwrap();
+    let target = repo();
+    let (chain, _) = Chain::open(home.path(), target.path()).unwrap();
+    assert!(halt::admit_unapplied(&chain, home.path(), target.path()).is_ok());
+    let queued = halt::queue(
+        home.path(),
+        target.path(),
+        "halt",
+        &request(&[Scope::RunAdmission], "t1"),
+    )
+    .unwrap();
+    let bytes = std::fs::read(chain_path(home.path(), target.path())).unwrap_or_default();
+    match halt::admit_unapplied(&chain, home.path(), target.path()) {
+        Err(Refusal::Halted(h)) => assert_eq!(h.scope, Scope::RunAdmission),
+        other => panic!("{other:?}"),
+    }
+    assert!(queued.is_file(), "the request is left for run to apply");
+    assert_eq!(
+        std::fs::read(chain_path(home.path(), target.path())).unwrap_or_default(),
+        bytes,
+        "nothing was appended"
+    );
+    halt::queue(home.path(), target.path(), "resume", &request(&[], "t2")).unwrap();
+    assert!(halt::admit_unapplied(&chain, home.path(), target.path()).is_ok());
+    // What `run` then does agrees with what was read.
+    let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+    halt::apply_pending(&mut chain, home.path(), target.path()).unwrap();
+    assert!(halt::admit(&chain).is_ok());
+}

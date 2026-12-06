@@ -27,6 +27,10 @@
       {
         "path": "crates/statecraft-environment/",
         "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
@@ -55,11 +59,24 @@
           "kind": "directory",
           "path": "crates/statecraft-environment/"
         }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
       }
     ],
     "specId": "094-run-dry-run-and-run-path-doctor",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "78ab7913313f8349f0ea42730928cdf0f04965842cb813d91a2e7ccc575d1c57"
+  "shardHash": "a14d500d307b02f92b79a6670ee518a115e2b71e43ee2ffdb74cd8f1e49988d2"
 }

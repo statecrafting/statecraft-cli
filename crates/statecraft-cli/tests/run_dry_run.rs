@@ -1,0 +1,283 @@
+//! Spec 094: `run <id> --dry-run`, through the built binary.
+//!
+//! V-1: on a fixture target, a dry run of an approved spec answers
+//! `would-launch` with the work order `run` then records, digest for digest;
+//! with an unarmed project, a live attempt and a held halt each, it answers
+//! the refusal `run` gives, by the same code, kind and details; the target and
+//! the product home are the same tree before and after every dry run (I-1);
+//! and the operator's token appears in no answer (R-3). No provider is
+//! spawned: the fake one is the `run_startup` suite's.
+
+#![cfg(unix)]
+
+#[path = "support/json_naming.rs"]
+mod json_naming;
+
+#[path = "support/provider_token.rs"]
+mod provider_token;
+
+#[path = "support/fake_provider.rs"]
+mod fake_provider;
+
+#[path = "support/run_path_fixture.rs"]
+mod run_path_fixture;
+
+use run_path_fixture::{Fixture, RUN, code, json, snapshot, text};
+
+/// Put a recorder in front of the fake provider: every invocation of the
+/// adapter's executable, a version query included, appends its arguments to
+/// `invocations` beside it. The real launch's sandbox may refuse that write;
+/// the recorder then runs the provider anyway.
+fn record_provider(f: &Fixture) {
+    std::fs::rename(f.bin().join("claude"), f.bin().join("claude-real")).unwrap();
+    statecraft_adapter::fixture::install_script(
+        &f.bin().join("claude"),
+        "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/invocations\" 2>/dev/null\n\
+         exec \"$(dirname \"$0\")/claude-real\" \"$@\"\n",
+        0o755,
+    )
+    .unwrap();
+}
+
+fn invocations(f: &Fixture) -> String {
+    std::fs::read_to_string(f.bin().join("invocations")).unwrap_or_default()
+}
+
+/// A dry run, in both renderings, checked against I-1 as far as a test can
+/// see it: neither tree changed (no record, lock, workspace, exchange
+/// directory, gateway token or per-run directory, which is where a bound
+/// gateway or witness endpoint would leave its trace), no provider process
+/// started, and no token printed; its JSON answer.
+fn dry(f: &Fixture, extra: &[&str]) -> (i32, serde_json::Value) {
+    let root = f.root();
+    let launched = invocations(f);
+    let before = (snapshot(&f.project()), snapshot(&f.home()));
+    let mut args = vec!["run", root.as_str(), RUN, "--dry-run"];
+    args.extend_from_slice(extra);
+    let human = f.cli(&args);
+    args.push("--json");
+    let out = f.cli(&args);
+    let after = (snapshot(&f.project()), snapshot(&f.home()));
+    // I-1: nothing written under the target or the product home.
+    assert_eq!(before.0, after.0, "the dry run changed the target");
+    assert_eq!(before.1, after.1, "the dry run changed the product home");
+    // No provider was launched: the adapter's executable was not run at all.
+    assert_eq!(invocations(f), launched, "the dry run started the provider");
+    // R-3: the operator's token is never read, so never printed.
+    for o in [&human, &out] {
+        assert!(
+            !text(o).contains(provider_token::FIXTURE_TOKEN),
+            "{}",
+            text(o)
+        );
+    }
+    assert_eq!(code(&human), code(&out), "{}", text(&human));
+    let v = json(&out);
+    assert_eq!(v["verb"], "run", "{v}");
+    (code(&out), v["report"].clone())
+}
+
+/// What `run` itself answered: its exit, its kind and its details.
+fn ran(f: &Fixture) -> (i32, serde_json::Value, serde_json::Value) {
+    let out = f.cli(&["run", &f.root(), RUN, "--json"]);
+    let v = json(&out);
+    let details = v["error"]
+        .get("details")
+        .cloned()
+        .unwrap_or_else(|| v["error"]["message"].clone());
+    (code(&out), v["error"]["kind"].clone(), details)
+}
+
+#[test]
+fn would_launch_names_the_work_order_run_then_records_and_writes_nothing() {
+    let f = Fixture::new();
+    record_provider(&f);
+    // The recorder records: a version query, run here, is one invocation.
+    let out = std::process::Command::new(f.bin().join("claude"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(invocations(&f), "--version\n");
+    let (exit, report) = dry(&f, &["--budget", "20m", "--judges", "2"]);
+    assert_eq!(exit, 0, "{report:#}");
+    assert_eq!(report["outcome"], "would-launch", "{report:#}");
+    // I-2: an answer is not an admission.
+    assert_eq!(report["admits"], false);
+    assert_eq!(report["refusal"], serde_json::Value::Null);
+    let steps = report["steps"].as_array().unwrap();
+    for s in steps {
+        assert!(
+            ["admitted", "deferred-to-launch"].contains(&s["verdict"].as_str().unwrap()),
+            "{s}"
+        );
+    }
+    // R-2: the steps that spawn or write are deferred, never evaluated.
+    let deferred: Vec<&str> = steps
+        .iter()
+        .filter(|s| s["verdict"] == "deferred-to-launch")
+        .map(|s| s["step"].as_str().unwrap())
+        .collect();
+    for step in ["boundarySelfTest", "startupAcknowledgment"] {
+        assert!(deferred.contains(&step), "{deferred:?}");
+    }
+    // R-1: the five forms, from the entry points `run` uses.
+    let order = &report["workOrder"];
+    assert_eq!(order["budgetSeconds"], 1200, "{order}");
+    assert_eq!(order["judges"], 2, "{order}");
+    let digest = order["digest"].as_str().unwrap().to_string();
+    let names: Vec<&str> = report["environment"]["variables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"PATH") && names.contains(&"USER"),
+        "{names:?}"
+    );
+    // R-3: the per-attempt token is named, never valued.
+    let token = report["environment"]["variables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "CLAUDE_CODE_OAUTH_TOKEN")
+        .unwrap_or_else(|| panic!("{names:?}"));
+    assert_eq!(token["secret"], true);
+    assert_eq!(token.get("value"), None, "{token}");
+    let plan = &report["launchPlan"];
+    assert_eq!(
+        plan["executable"],
+        f.bin().join("claude").display().to_string()
+    );
+    assert_eq!(plan["gatewayBound"], true);
+    assert_eq!(plan["gatewayAddress"], "loopback, port assigned at launch");
+    assert!(
+        plan["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a == "--settings"),
+        "{plan}"
+    );
+    let configuration = &report["configuration"];
+    assert!(
+        configuration["harness"].as_str().is_some(),
+        "a managed session names its harness by identity: {configuration}"
+    );
+    // A second dry run forms the same order: nothing was cached or recorded.
+    let (_, again) = dry(&f, &["--budget", "20m", "--judges", "2"]);
+    assert_eq!(again["workOrder"]["digest"], digest.as_str());
+
+    // `run` then records the order the dry run formed, digest for digest.
+    let out = f.cli(&[
+        "run",
+        &f.root(),
+        RUN,
+        "--budget",
+        "20m",
+        "--judges",
+        "2",
+        "--json",
+    ]);
+    assert!(code(&out) <= 1, "{}", text(&out));
+    let (chain, _) = statecraft_run::record::Chain::open(&f.home(), &f.project()).unwrap();
+    let recorded = statecraft_run::work_order::recorded(&chain, RUN).unwrap();
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert_eq!(recorded[0].1.digest, digest);
+}
+
+/// Every step's refusal, against what `run` gives.
+fn refused_as_run(f: &Fixture, step: &str) -> serde_json::Value {
+    record_provider(f);
+    let (exit, report) = dry(f, &[]);
+    assert_eq!(exit, 1, "a would-refuse answer is a finding: {report:#}");
+    assert_eq!(report["outcome"], "would-refuse", "{report:#}");
+    let first = &report["refusal"];
+    let at = report["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["verdict"] == "refused")
+        .unwrap();
+    assert_eq!(at["step"], step, "{report:#}");
+    assert_eq!(&at["refusal"], first);
+    let (run_exit, kind, details) = ran(f);
+    assert_eq!(first["exitCode"], run_exit, "{report:#}");
+    assert_eq!(first["kind"], kind, "{report:#}");
+    assert_eq!(first["details"], details, "{report:#}");
+    report
+}
+
+#[test]
+fn an_unarmed_project_is_refused_as_run_refuses_it() {
+    let f = Fixture::new();
+    let out = f.cli(&["project", "disarm", &f.root()]);
+    assert!(code(&out) <= 1, "{}", text(&out));
+    let report = refused_as_run(&f, "armed");
+    // R-2: the first refusal does not end the dry run.
+    let later = report["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "workOrder")
+        .unwrap();
+    assert_eq!(later["verdict"], "admitted", "{report:#}");
+}
+
+#[test]
+fn a_held_halt_is_refused_as_run_refuses_it() {
+    let f = Fixture::new();
+    let out = f.cli(&["halt", &f.root(), "bart", "incident"]);
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let report = refused_as_run(&f, "halt");
+    assert_eq!(report["refusal"]["details"]["reason"], "halted");
+}
+
+#[test]
+fn a_live_attempt_is_refused_as_run_refuses_it() {
+    let f = Fixture::new();
+    let (mut chain, _) = statecraft_run::record::Chain::open(&f.home(), &f.project()).unwrap();
+    statecraft_run::session::begin(
+        &mut chain,
+        &f.project(),
+        RUN,
+        "HEAD",
+        &statecraft_environment::time::FixedClock(0),
+    )
+    .unwrap();
+    drop(chain);
+    refused_as_run(&f, "liveAttempt");
+}
+
+#[test]
+fn an_unregistered_target_evaluates_nothing_that_depends_on_it() {
+    let f = Fixture::new();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let out = f.cli(&[
+        "run",
+        elsewhere.path().to_str().unwrap(),
+        RUN,
+        "--dry-run",
+        "--json",
+    ]);
+    assert_eq!(code(&out), 1, "{}", text(&out));
+    let report = json(&out)["report"].clone();
+    for s in report["steps"].as_array().unwrap() {
+        match s["step"].as_str().unwrap() {
+            "registered" => assert_eq!(s["verdict"], "refused"),
+            "armed" | "runRecord" | "workOrder" | "liveAttempt" => {
+                assert_eq!(s["verdict"], "not-evaluated", "{s}");
+                assert!(s["dependsOn"].is_string(), "{s}");
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn rework_takes_no_other_flag_so_a_dry_rework_is_usage() {
+    let f = Fixture::new();
+    let out = f.cli(&["run", &f.root(), RUN, "--rework", RUN, "--dry-run"]);
+    assert_eq!(code(&out), 3, "{}", text(&out));
+}

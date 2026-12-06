@@ -67,6 +67,7 @@ pub mod coverage;
 pub mod decision;
 pub mod delivery;
 pub mod documentation;
+pub mod dry_run;
 pub mod exit;
 pub mod fixed_export;
 pub mod golden;

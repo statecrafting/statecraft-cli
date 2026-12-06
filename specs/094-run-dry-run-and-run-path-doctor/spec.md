@@ -2,7 +2,7 @@
 id: "094-run-dry-run-and-run-path-doctor"
 title: "run --dry-run shows the launch a run would make and writes nothing, and doctor diagnoses the run path"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003 and 006. Today the only way to learn what a run
@@ -24,9 +24,13 @@ amends:
   - "003-work-and-run-semantics"
   - "006-command-surface"
 extends:
+  # The readings `run` makes under the lock, made without it and creating
+  # nothing: the chain read, the journal read and the halt check over the
+  # queued requests.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
   # `doctor`'s report carries and judges the run-path section.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
-  # `doctor`'s run-path facts and their binding.
+  # The `--dry-run` binding, its answer, and `doctor`'s run-path facts.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
@@ -250,6 +254,23 @@ them; `run` answers each through the spec-spine CLI or a read-only `git`
 query. I-1 and section 3.4 now admit those read-only queries, made through
 `run`'s own entry points, and still forbid any write, any bind and any
 provider launch. Decided under the owner's delegation.
+
+**2026-12-05: the dry run's own exit.** The spec names each step's code
+and word, not the verb's. A `would-launch` answer exits 0 and a
+`would-refuse` answer exits 1, a finding, under `report`: the dry run
+itself was not refused. The first refusal in `run`'s order is repeated as
+`refusal`, with `run`'s exit code, `error.kind`, message and details.
+
+**2026-12-05: `--rework` and `--dry-run`.** Spec 082 section 3.8 has
+`--rework` take no other flag, and `--dry-run` is a flag, so the two
+together are usage, as any other flag beside `--rework` already is.
+
+**2026-12-05: what is formed at the launch.** A value the launch assigns
+from the attempt's own paths, ports or minted token (the boundary's
+temporary area, the Git roots, the gateway's address and token, a managed
+session's settings document and the compiled boundary profile's digest) is
+named and marked as assigned at the launch, never invented. A secret's
+length class is `empty` at 0 bytes, `short` up to 16 and `long` beyond.
 
 **2026-12-05: a failed self-test is a fact, not a refused `doctor`.**
 `doctor` used to refuse whole when its confined version observation could

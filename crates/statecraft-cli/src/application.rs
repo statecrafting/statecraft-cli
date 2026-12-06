@@ -699,7 +699,7 @@ pub fn run_witnessed(
 pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-witness] \
      [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
      [--question-expiry <duration>] [--check <name>]... [--judges <n>] [--operator <name>] \
-     | run <path> <spec-id> --rework <run-id>";
+     [--dry-run] | run <path> <spec-id> --rework <run-id>";
 
 /// What `run` was told about its work order (spec 080 section 3.1).
 pub use statecraft_run::work_order::Choices as WorkOrderChoices;
