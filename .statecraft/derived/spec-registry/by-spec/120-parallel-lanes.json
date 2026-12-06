@@ -54,7 +54,7 @@
         "anchor": "3-6-scope-compare",
         "id": "B-5",
         "kind": "requirement",
-        "text": "Scope compare classifies every path a lane touched against its base as own, shared-output, other-spec, other-lane or unclaimed using spec-spine index owner at a named commit, and gives the lane one verdict, held, strayed, collides or unknown; it writes nothing."
+        "text": "Scope compare classifies every path a lane touched against its base as other-lane or, by draft 128 section 3.4's shared table, own, shared-output, other-spec or unclaimed, using the owners spec-spine scope evaluate gives over an export of the run's base, and gives the lane one verdict, held, strayed, collides or unknown; it writes nothing."
       },
       {
         "anchor": "3-3-admission",
@@ -66,13 +66,13 @@
         "anchor": "3-7-hosts-and-quotas",
         "id": "B-7",
         "kind": "requirement",
-        "text": "The host limits in home.json only lower what a project allows: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
+        "text": "The host limits in home.json only lower what a project allows, and limits a hub directive sets through draft 121's mapping only lower them further: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
       },
       {
         "anchor": "3-8-host-pause-and-doctor",
         "id": "B-8",
         "kind": "requirement",
-        "text": "An engaged host pause refuses every lane admission on the host, in every registered repository, host-paused, and changes no open lane."
+        "text": "An engaged host pause, whether appended by host pause or by draft 121's mapping of a hub paused directive, refuses every lane admission on the host, in every registered repository, host-paused, and changes no open lane."
       },
       {
         "anchor": "3-9-the-loop-driver",
@@ -99,25 +99,25 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "95a88460e9f44a8eba056977b714b21f1dfdd823629ab357b49a707b363147a9",
-      "120-parallel-lanes": "7eb0389550516ac72c2aa8ed341c9afad88169203885a67a8f61b46675c671b8",
+      "1-purpose": "d8c71544931209eade52d90e3b7b3d57a016be0644131f89adae019fa82e8cf0",
+      "120-parallel-lanes": "ba629c368161e7b59dc4917d8d7799cac2629fbfd6cc3c09c8cbb7c06b6f0a90",
       "2-territory": "fc301e0424c9f47f0d3e3676c16e84b1c808f001c2948678e87c494aad1513b8",
-      "3-1-a-lane": "f6e59f97b3803fd507f85580bafb358450362aa22448032530681be9b095fde9",
+      "3-1-a-lane": "80833956c36b1cb7175d6f9d204f4b45ac0001a5ccda7ad6f33c79e1ba29734b",
       "3-10-one-lane-is-today": "345b0d0ad1677070f6d40588198ba1fae4aa0eab8f6418ef02faff48039ba8a5",
-      "3-11-surfaces": "3afd20d949811c328f358e2da3535bd45ee5937b4ad1862753453c4e2452d2fb",
-      "3-12-verbs": "2b3bf2ee08bdd86806f00f1cc10844fbedcc1e677300f44d3cca90c570e45d83",
+      "3-11-surfaces": "f3c9b31a5ff0c3188a5c626231d90c52ad03bf2bd260332f95c47ddb3b36ba54",
+      "3-12-verbs": "e4a4d6fade15be345d7ceb61e5a1095f2d724ce76c04e08ebd8083967738e6d8",
       "3-2-locks": "9b0fdb406139bcf06b4c36df9e00dc7708d1f46a64951f9a58ffa2a3dba23640",
       "3-3-admission": "efd7f5d4f25d34e40f018fe420b2d543e0bcf4a3c596e49f0de5a0e8b91deb0b",
       "3-4-the-collision-report": "0d87d1479e227689b9f4056de100620f26a22cc98d91e6ddd8857e05d7885b4f",
       "3-5-unknown-scope": "abbc1691c608caea9370735e6c06a47e00805e6e502d618eae1ef63dc8f7964e",
-      "3-6-scope-compare": "964313a65877beb1fde20862bd22021174f78e35a1204aadf233c5b59ecebefe",
-      "3-7-hosts-and-quotas": "f0c32e70b9442e6a24a17226329322c125f5f1e096557ae6f8a24f77184a2514",
-      "3-8-host-pause-and-doctor": "1a9271489570fb1dc5cd103e6734bc2b7633053f22b9bd045bfd73c6baa2e6c0",
-      "3-9-the-loop-driver": "910c03833ef20d37324f53e018b60c093d5bdc909fc307377229e690db697e11",
-      "3-behavior": "ff12e04c8b063c8a865dfb4d3159e879161b319e2eb5a58384163c855b83102d",
-      "4-out-of-scope": "35b1961ad7c55a5cfd494045a71b867d8130ad3fc89c07fb0ef458e53a03660e",
-      "5-resolved-decisions": "f21b205f8b549049c135f6a5d564d9328edaf4041916b7d125d2e63df46e910f",
-      "6-open-for-the-owner": "9c533b3da978f27e3eeece245bad7531a90c6d5b9e9b15aed9a73e101eda7e92"
+      "3-6-scope-compare": "9425194cd2cce1e11c6538861e85d295fc2e3c6e332a4b996b72671e85be8d6f",
+      "3-7-hosts-and-quotas": "13a208c1c19a29d7236424e9a60db969eff97a266e36ca9c1a7f0702eefabe68",
+      "3-8-host-pause-and-doctor": "b2a3bbf805c9928254cba15bf1ed5ff67331c9f929630365e8b0f2948cab651b",
+      "3-9-the-loop-driver": "e7d789465ba009e7a61cac128c3f53dc73864e8ff3f39abbf376d4d7dd2dfdc8",
+      "3-behavior": "9b7824f2d66c703ce6e1545124f60f65b67df19a3e05bfcfe570a1bf812fdf0f",
+      "4-out-of-scope": "9c65e96cef90be74973f9852efc4f92599e4fada62971f6435ec621564fcdffd",
+      "5-resolved-decisions": "078372a64b34db9c1e12b69a3e0c594b6ec4f8082731c7b4f8a3b90cb77b009f",
+      "6-open-for-the-owner": "356b527a93b000fc656c559f0a6ff20c030e4d7e8c073db43f74c870c858b773"
     },
     "sectionHeadings": [
       "120: Parallel lanes",
@@ -142,9 +142,9 @@
     ],
     "specPath": "specs/120-parallel-lanes/spec.md",
     "status": "draft",
-    "summary": "Amends specs 002, 003, 006, 048, 050 and 083, and proposes how founding deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live attempt per registered repository. This spec replaces that bound with lanes: a lane is one in-flight run in one repository on one host, with its own workspace, work order budget and adapter. A second lane in a repository is admitted only when spec-spine's collision report (`registry plan --json`, member `overlaps`, spec-spine spec 072) pairs its spec with no open lane's spec, both specs declare a path territory, and no open lane has touched the candidate's territory. Unknown scope admits a lane only alone. A scope compare classifies each lane's touched paths against its spec's owned units and the other lanes. A host quota bounds live lanes across repositories, and a host pause stops new admissions. This draft cannot be ratified until the owner records F-10's condition \"a single-repository loop that works\" as met.\n",
+    "summary": "Amends specs 002, 003, 006, 048, 050 and 083, and proposes how founding deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live attempt per registered repository. This spec replaces that bound with lanes: a lane is one in-flight run in one repository on one host, with its own workspace, work order budget and adapter. A second lane in a repository is admitted only when spec-spine's collision report (`registry plan --json`, member `overlaps`, spec-spine spec 072) pairs its spec with no open lane's spec, both specs declare a path territory, and no open lane has touched the candidate's territory. Unknown scope admits a lane only alone. A scope compare classifies each lane's touched paths against its spec's owned units and the other lanes. A host quota bounds live lanes across repositories, and a host pause stops new admissions. This draft needs the F-10 lift, decided at its own ratification: it cannot be ratified until the owner records F-10's condition \"a single-repository loop that works\" as met.\n",
     "title": "Several attempts run at once, each in its own lane, admitted only when spec-spine's collision report and the lanes' touched paths say their footprints do not meet"
   },
-  "shardHash": "e9c9a896da8d41cea63eb657984c26148316f67dabe3ec79d4db6af26f8ea3c3",
+  "shardHash": "429dcf6f124b0e47f55813e9950f8d7308ceb2e2a4e67abc4b53f9834608bca4",
   "specVersion": "1.11.0"
 }
