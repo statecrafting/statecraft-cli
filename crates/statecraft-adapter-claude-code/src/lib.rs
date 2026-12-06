@@ -65,6 +65,7 @@ pub mod probe;
 pub mod qualification;
 pub mod spawn;
 pub mod stream;
+pub mod trajectory;
 pub mod witness;
 
 pub use capabilities::{
