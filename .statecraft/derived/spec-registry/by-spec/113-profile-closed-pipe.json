@@ -1,0 +1,97 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile",
+      "060-ci-failure-summary"
+    ],
+    "created": "2026-12-06",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile",
+      "060-ci-failure-summary",
+      "110-profile-tool-arch"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "113-profile-closed-pipe",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-guard",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The policy-isolation guard's standard output and exit are revision 35's for every pair of revisions it is given, and its standard error is revision 35's apart from the write errors this revision removes."
+      },
+      {
+        "anchor": "3-2-the-rule",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "No pipe in a rendered script has a reader that stops before its writer has written everything: no grep -q, no head, no grep whose output is discarded, no while loop that breaks, and no awk program that exits before its END rule, unless it runs under the guard's drained, which then reads the rest; so no writer meets a closed pipe and standard error carries no write error, whether the caller's SIGPIPE disposition is the default or ignored."
+      },
+      {
+        "anchor": "3-3-the-other-scripts",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The AI review's refusal, transient and network tests, its skip-notice test, the CI gate's failure summary and the pin check read here-strings, a here-document or their input to the end; each gives the answer its text calls for however long that text is, where revision 35 could, under pipefail, read a matching text as not matching; gate.sh and install-spec-spine.sh were checked and have no such pipe."
+      },
+      {
+        "anchor": "3-4-the-plan-and-the-upgrade",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 36 line among its obligations; a revision 35 project upgrades in one ordinary plan in which the four scripts are the only templates that change beyond the revision and identity they name; no required remote check and no branch-protection authority changes."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/guard-policy-files.sh"
+        ],
+        "kind": "verification",
+        "text": "On a change whose path list is more than a pipe holds, revision 35's guard prints a write error with SIGPIPE ignored and revision 36's prints none under either disposition, with revision 35's output and exit; the guard answers as revision 35's on every branch shape and refusal; a long provider error is classified by its first line; a long job log yields its first five lines; an unreadable workflow ends the pin check with 4 alone; no rendered script pipes into an early reader; a revision 35 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "3cb429be17c54cf82be8239b7069d8fcfb0b3f3d6536129aeba92394283bda15",
+      "113-setup-profile-revision-36-no-rendered-script-writes-into-a-pipe-its-reader-has-closed": "e20a793c6a7e79fc22b86e1ce326c30454b5e5d0569d9dae84a4fe56e0040fa5",
+      "2-territory": "88c5c46f24e1174542a9b343c42c015e78088b9c2192543b870442ceda3d195e",
+      "3-1-the-guard": "02aa66fff416f3eedc98848d8f410afee1a6e57082cfd2add77610643f435317",
+      "3-2-the-rule": "3e6ba95bfd38be84f814e875e7b4469e3063583886b0c44b76aabb91f198acfd",
+      "3-3-the-other-scripts": "a54168f0b475aad4b8dae31c2845d6bab1c1280ed7405aec5b42857a3b9d38ef",
+      "3-4-the-plan-and-the-upgrade": "9ec13e2e3cabefde216b68861e4bbdfcd1f3fcc860bc2d103b425cfeecdb0bc8",
+      "3-behavior": "ee4ecf96468a12e8b782f589db55a9d741453fb3bea8252165ed15d2954151e8",
+      "4-out-of-scope": "3ea1fa8880858bacc8755abc032e1d5da7c0acb09d044aa729b4760c49877a65",
+      "5-resolved-decisions": "b4de3bca1d2d4b37a709cab61bf83b65b7cc4868e411d0199e9048d07935b555",
+      "verification": "f0775fc0c357d8b2daa2c42ea354e4b4d5e2eb90a4291c79c286c23cb0eeb656"
+    },
+    "sectionHeadings": [
+      "113: Setup profile revision 36: no rendered script writes into a pipe its reader has closed",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The guard",
+      "3.2 The rule",
+      "3.3 The other scripts",
+      "3.4 The plan and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/113-profile-closed-pipe/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 044 and 060. The policy-isolation guard pipes the changed paths into readers that stop early: `grep -q` at its first match, a while loop that breaks at its first line. When the list outlasts the reader, the shell's `printf` meets a closed pipe and prints `printf: write error: Broken pipe` (dash: `I/O error`) on standard error. The guard's answer is unchanged, but its output is not, and the suite compares whole outputs, so it flakes. The AI review, the CI gate's failure summary and the pin check have the same shape. Revision 36 gives every such reader its whole input or no pipe at all, with every answer unchanged.\n",
+    "title": "Setup profile revision 36: no rendered script writes into a pipe its reader has closed"
+  },
+  "shardHash": "048c6fa8156b7b4fed94482a33401ba1474c72eacde2d1814923e820ccedfe06",
+  "specVersion": "1.11.0"
+}

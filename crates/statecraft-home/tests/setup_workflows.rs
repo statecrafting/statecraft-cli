@@ -27,6 +27,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "support/profile_r35.rs"]
+mod profile_r35;
+
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -565,6 +568,16 @@ case "$mode" in
     exit 1 ;;
   refusal-and-transient)
     echo 'API Error: 529 overloaded_error; also: your organization does not have access to Claude' >&2
+    exit 1 ;;
+  refusal-long | transient-long)
+    # Revision 36 (spec 113): the signal on the first line, then more than
+    # a pipe holds.
+    if [ "$mode" = refusal-long ]; then
+      echo 'API Error: 403 {"type":"error","error":{"type":"permission_error","message":"Your organization does not have access to Claude."}}' >&2
+    else
+      echo 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}' >&2
+    fi
+    awk 'BEGIN { for (i = 0; i < 4000; i++) print "provider trace line " i ": volume and nothing else" }' >&2
     exit 1 ;;
   unclassified)
     echo 'something went wrong' >&2
@@ -5985,7 +5998,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 35, "the registered profile is revision 35");
+    assert_eq!(p.revision, 36, "the registered profile is revision 36");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -7533,9 +7546,25 @@ fn run_retained_guard(root: &Path, revision: &str, args: &[&str]) -> (i32, Strin
     let text = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
+        without_write_errors(&String::from_utf8_lossy(&out.stderr))
     );
     (out.status.code().unwrap_or(-1), text)
+}
+
+/// `stderr` without the write errors a retained guard can print when one of
+/// its pipes is closed early (spec 113 section 5): the defect revision 36
+/// removed, and never part of a retained guard's answer, which is its exit
+/// and the rest of its output. bash words the error `printf: write error:
+/// Broken pipe`, dash `printf: printf: I/O error`.
+fn without_write_errors(stderr: &str) -> String {
+    stderr
+        .split_inclusive('\n')
+        .filter(|l| {
+            let l = l.trim_end_matches('\n');
+            !(l.contains(": printf: ")
+                && (l.ends_with("write error: Broken pipe") || l.ends_with("I/O error")))
+        })
+        .collect()
 }
 
 /// Spec 077 section 3.1: the generated class is every path under the derived
@@ -10330,12 +10359,25 @@ fn the_pinned_fetch_is_the_only_download_of_every_job() {
 
 const MANAGED_WORKFLOWS: [&str; 2] = ["statecraft-ci.yml", "statecraft-ai-review.yml"];
 
+/// The revision-35 profile: the four scripts revision 36 changed (spec 113),
+/// each as revision 35 held it, byte for byte (`profile_r35`).
+fn revision_thirty_five() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 36, "the registered profile is revision 36");
+    p.revision = 35;
+    for (path, _) in profile_r35::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r35::before(path, &t.body);
+    }
+    p
+}
+
 /// The revision-34 profile: the one template revision 35 changed (spec 110),
 /// the CI workflow, as the product retains it, captured byte for byte from
 /// main at a3958255.
 fn revision_thirty_four() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 35, "the registered profile is revision 35");
+    let mut p = revision_thirty_five();
+    assert_eq!(p.revision, 35);
     p.revision = 34;
     let path = ".github/workflows/statecraft-ci.yml";
     let old = setup::CI_WORKFLOW_BEFORE_ARCH;
@@ -11592,4 +11634,518 @@ fn the_pinned_tools_are_the_build_for_the_runner() {
 /// suffix.
 fn tmp_tools_suffix() -> &'static str {
     "temp/statecraft-tools"
+}
+
+// ------------------------------------------------- revision 36 (spec 113)
+
+const GUARD: &str = "scripts/statecraft/guard-policy-files.sh";
+
+/// Revision 35's guard, written once per test process from the registered
+/// template with revision 36's edits undone (`profile_r35`).
+fn revision_thirty_five_guard() -> &'static Path {
+    static FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    FILE.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let path = dir.join("guard-policy-files.sh");
+        let now = std::fs::read_to_string(profile_script("guard-policy-files.sh")).unwrap();
+        std::fs::write(&path, profile_r35::before(GUARD, &now)).unwrap();
+        path
+    })
+}
+
+/// Run `script` with `args` in `root` under `/bin/sh`: its exit, its standard
+/// output and its standard error. With `ignore_sigpipe` the shell starts with
+/// SIGPIPE ignored, as under a parent that ignores it; without, with the
+/// default disposition a Rust parent restores.
+fn run_split(
+    root: &Path,
+    script: &Path,
+    args: &[&str],
+    ignore_sigpipe: bool,
+) -> (i32, String, String) {
+    let mut cmd = Command::new("/bin/sh");
+    if ignore_sigpipe {
+        cmd.args(["-c", "trap '' PIPE; exec /bin/sh \"$@\"", "sh"]);
+    }
+    let out = cmd
+        .arg(script)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// `n` changed paths, each long, so that the list is far more than a pipe
+/// holds: a writer of it blocks until its reader has read nearly all of it.
+fn long_paths(dir: &str, n: usize) -> Vec<(String, String)> {
+    let stem = "p".repeat(180);
+    (0..n)
+        .map(|i| (format!("{dir}/{stem}-{i:04}"), format!("{i}\n")))
+        .collect()
+}
+
+/// The guard repository the pipe cases need: `main` holds a self-pinned
+/// `spec-spine.toml` and a workspace at 0.5.0; `pin` changes only a comment
+/// of `spec-spine.toml` beside 1500 long paths, so revision 35's membership
+/// test for `spec-spine.toml` stops at its first line; `feature` changes 1500
+/// long paths and no policy path, so revision 35's owning-spec loop stops at
+/// its first line.
+fn pipe_repo() -> tempfile::TempDir {
+    let repo = guard_repo();
+    let root = repo.path();
+    let pinned = "[meta]\nrequired_version = \"=0.5.0\"\n";
+    let mut base: Vec<(String, String)> = workspace_files("0.5.0", "1.0.200")
+        .into_iter()
+        .map(|(p, t)| (p.to_string(), t))
+        .collect();
+    base.push(("spec-spine.toml".into(), pinned.into()));
+    let refs = |all: &[(String, String)]| -> Vec<(String, String)> { all.to_vec() };
+    let commit = |root: &Path, all: &[(String, String)]| {
+        let v: Vec<(&str, &str)> = all.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
+        commit_files(root, &v);
+    };
+    commit(root, &refs(&base));
+    git(root, &["checkout", "--quiet", "-b", "pin", "main"]);
+    let mut pin = long_paths("zz", 1500);
+    pin.push(("spec-spine.toml".into(), format!("{pinned}# a comment\n")));
+    commit(root, &pin);
+    git(root, &["checkout", "--quiet", "-b", "feature", "main"]);
+    commit(root, &long_paths("zz", 1500));
+    git(root, &["checkout", "--quiet", "main"]);
+    repo
+}
+
+/// Spec 113 R-2 and V-1, the regression: on a change whose path list is more
+/// than a pipe holds, revision 35's guard reports a write error on standard
+/// error when SIGPIPE is ignored, because a reader stopped at its first match
+/// or its first line; revision 36's guard writes nothing to standard error
+/// under either disposition, and its output and exit are revision 35's.
+#[test]
+fn the_policy_guard_writes_no_write_error_whatever_the_sigpipe_disposition() {
+    let repo = pipe_repo();
+    let root = repo.path();
+    let now = profile_script("guard-policy-files.sh");
+    let was = revision_thirty_five_guard();
+    for (branch, exit) in [("pin", 1), ("feature", 0)] {
+        let args = ["main", branch];
+        let (old_exit, old_out, old_err) = run_split(root, was, &args, true);
+        assert_eq!(old_exit, exit, "{branch}: {old_out}{old_err}");
+        assert!(
+            old_err.contains("printf"),
+            "{branch}: revision 35 reproduces: {old_err}"
+        );
+        for ignore in [false, true] {
+            let (code, out, err) = run_split(root, &now, &args, ignore);
+            assert_eq!(err, "", "{branch} ignore={ignore}");
+            assert_eq!(
+                (code, out.as_str()),
+                (old_exit, old_out.as_str()),
+                "{branch} ignore={ignore}"
+            );
+        }
+    }
+}
+
+/// Spec 113 R-1 and V-1: the guard's exit, output and errors are revision
+/// 35's on every branch shape the guard classifies and on each refusal; a
+/// write error revision 35 printed is the one difference allowed, and is
+/// asserted absent from revision 36 by the regression above.
+#[test]
+fn the_policy_guard_answers_as_revision_thirty_five_on_every_branch_shape() {
+    let repo = guard_repo();
+    let root = repo.path();
+    let mut base: Vec<(&str, String)> = workspace_files("0.5.0", "1.0.200").into_iter().collect();
+    base.push((
+        "spec-spine.toml",
+        layout_toml("derived_dir = \".statecraft/derived\""),
+    ));
+    base.push(("specs/075-x/spec.md", move_spec(RATIFIED, MOVE_UNITS)));
+    let commit = |root: &Path, all: &[(&str, String)]| {
+        let refs: Vec<(&str, &str)> = all.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        commit_files(root, &refs);
+    };
+    commit(root, &base);
+    let shard = ".statecraft/derived/spec-registry/by-spec/x.json";
+    type Files = Vec<(&'static str, String)>;
+    let branches: Vec<(&str, Files)> = vec![
+        (
+            "mixed",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("src/lib.rs", "\n".into()),
+            ],
+        ),
+        (
+            "shards",
+            vec![("deny.toml", "[bans]\n".into()), (shard, "{}\n".into())],
+        ),
+        (
+            "owning",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("specs/010-x/spec.md", DENY_SPEC.into()),
+            ],
+        ),
+        (
+            "territory",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("crates/a/src/lib.rs", "\n".into()),
+            ],
+        ),
+        (
+            "quoted",
+            vec![
+                ("deny.toml", "[bans]\n".into()),
+                ("caf\u{e9}.rs", "\n".into()),
+            ],
+        ),
+        (
+            "bump",
+            workspace_files("0.6.0", "1.0.200")
+                .into_iter()
+                .chain([("CHANGELOG.md", "0.6.0\n".to_string())])
+                .collect(),
+        ),
+        (
+            "dependency",
+            workspace_files("0.5.0", "1.0.201")
+                .into_iter()
+                .chain([("src/lib.rs", "\n".to_string())])
+                .collect(),
+        ),
+        (
+            "crate",
+            vec![
+                (
+                    "crates/b/Cargo.toml",
+                    "[package]\nname = \"b\"\n\n[dependencies]\na = { path = \"../a\" }\n".into(),
+                ),
+                (
+                    "crates/c/Cargo.toml",
+                    "[package]\nname = \"c\"\n\n[dependencies]\nb = { path = \"../b\" }\n".into(),
+                ),
+                ("crates/b/src/lib.rs", "\n".into()),
+            ],
+        ),
+        (
+            "layout",
+            vec![
+                ("spec-spine.toml", layout_toml("derived_dir = \"/abs\"")),
+                ("src/lib.rs", "\n".into()),
+            ],
+        ),
+        ("feature", vec![("src/main.rs", "fn main() {}\n".into())]),
+    ];
+    let was = revision_thirty_five_guard();
+    let now = profile_script("guard-policy-files.sh");
+    let same = |args: &[&str]| {
+        let (code, out, err) = run_split(root, &now, args, false);
+        let (old_code, old_out, old_err) = run_split(root, was, args, false);
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (
+                old_code,
+                old_out.as_str(),
+                without_write_errors(&old_err).as_str()
+            ),
+            "{args:?}"
+        );
+        assert!(
+            out.contains("policy-isolation: ") || code == 2,
+            "{args:?}: {out}{err}"
+        );
+        code
+    };
+    let mut exits = BTreeMap::new();
+    for (branch, files) in &branches {
+        git(root, &["checkout", "--quiet", "-b", branch, "main"]);
+        commit(root, files);
+        exits.insert(*branch, same(&["main", branch]));
+    }
+    // Every exit the guard has is among the shapes.
+    for (branch, exit) in [
+        ("mixed", 1),
+        ("territory", 0),
+        ("crate", 0),
+        ("layout", 1),
+        ("feature", 0),
+    ] {
+        assert_eq!(exits[branch], exit, "{branch}");
+    }
+    let unknown = "0123456789abcdef0123456789abcdef01234567";
+    for args in [
+        &["main"][..],
+        &[unknown, "feature"],
+        &["main", unknown],
+        &["-p", "main"],
+    ] {
+        assert_eq!(same(args), 2, "{args:?}");
+    }
+    git(root, &["checkout", "--quiet", "--orphan", "orphan"]);
+    commit_files(root, &[("other.txt", "\n")]);
+    assert_eq!(same(&["main", "orphan"]), 2);
+}
+
+/// Spec 113 R-3 and V-1: the AI review classifies a provider error by its
+/// signal however long the error is, under either SIGPIPE disposition: a
+/// refusal on the first of thousands of lines is a refusal, a transient
+/// signal there is a transient skip, and no write error is reported.
+#[test]
+fn ai_review_classifies_a_long_provider_error_by_its_signal() {
+    for (mode, from, exit, result, says) in [
+        (
+            "refusal-long",
+            "an explicit refusal",
+            2,
+            "",
+            "the provider refused",
+        ),
+        (
+            "transient-long",
+            "a recognized transient failure",
+            0,
+            "skipped:transient",
+            "transient",
+        ),
+    ] {
+        for ignore in [false, true] {
+            let repo = Repo::new(&["scripts/statecraft/ai-review.sh"], &[]);
+            let mut case = review_cases()
+                .into_iter()
+                .find(|c| c.label == from)
+                .unwrap();
+            case.mode = mode;
+            let wf = workflow(repo.root(), "statecraft-ai-review.yml");
+            let (run, env) = step(&wf, "review", "Review");
+            let run = if ignore {
+                format!("trap '' PIPE\n{run}")
+            } else {
+                run
+            };
+            let extra: Vec<(&str, &str)> =
+                case.extra.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            let ran = run_step(
+                repo.root(),
+                &run,
+                &env,
+                &review_ctx(&repo),
+                &extra,
+                |stubs| {
+                    std::fs::write(stubs.join("claude-mode"), case.mode).unwrap();
+                    std::fs::write(stubs.join("gh-comment-exit"), case.comment_exit).unwrap();
+                    std::fs::write(stubs.join("gh-head"), format!("{}\n", repo.head)).unwrap();
+                    std::fs::write(stubs.join("npm-exit"), case.npm_exit).unwrap();
+                },
+            );
+            let what = format!("{mode} ignore={ignore}");
+            assert_eq!(ran.exit, exit, "{what}: {}", ran.text);
+            assert_eq!(ran.output("result"), result, "{what}");
+            assert!(ran.text.contains(says), "{what}");
+            assert!(!ran.text.contains("Broken pipe"), "{what}");
+            assert!(!ran.text.contains("I/O error"), "{what}");
+        }
+    }
+}
+
+/// Spec 113 R-3 and V-1: the CI gate's failure summary reads each job log to
+/// the end, so a log of thousands of matching lines still yields its first
+/// five, and no write error, under either SIGPIPE disposition.
+#[test]
+fn the_failure_summary_reads_a_long_log_to_the_end() {
+    let repo = Repo::new(&[POLICY, "scripts/statecraft/ci-gate.sh"], &[]);
+    let jobs = serde_json::json!({"jobs": [
+        {"id": 1, "name": "ci-gate", "conclusion": "failure"},
+        {"id": 3, "name": "code", "conclusion": "failure",
+         "steps": [{"name": "test", "conclusion": "failure"}]}
+    ]});
+    write(repo.root(), "jobs.json", &jobs.to_string());
+    let log: String = (0..8000)
+        .map(|i| format!("2026-12-06T12:00:00.000Z error: failure number {i} of many\n"))
+        .collect();
+    write(repo.root(), "job.log", &log);
+    let results = needs(
+        &as_refs(&with(("code", "failure"))),
+        Some("no-findings"),
+        false,
+    );
+    let bin = tempfile::tempdir().unwrap();
+    statecraft_adapter::fixture::install_script(&bin.path().join("gh"), SUMMARY_GH, 0o755).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, "ci-gate", "Aggregate");
+    for ignore in [false, true] {
+        let run = if ignore {
+            format!("trap '' PIPE\n{run}")
+        } else {
+            run.clone()
+        };
+        let ran = run_step(
+            repo.root(),
+            &run,
+            &env,
+            &gate_ctx(&repo, "pull_request", &results, "topic"),
+            &[
+                ("PATH", path.as_str()),
+                ("GITHUB_RUN_ID", "123"),
+                ("GITHUB_RUN_ATTEMPT", "2"),
+                ("REPO", "owner/fixture"),
+                ("GH_TOKEN", "fixture-token"),
+            ],
+            |_| {},
+        );
+        assert_eq!(ran.exit, 1, "ignore={ignore}: {}", ran.text);
+        let summary = std::fs::read_to_string(ran.runner.path().join("summary")).unwrap();
+        for i in 0..5 {
+            assert!(
+                summary.contains(&format!("  error: failure number {i} of many\n")),
+                "{summary}"
+            );
+        }
+        assert!(!summary.contains("failure number 5 of many"), "{summary}");
+        let annotations: Vec<&str> = ran
+            .text
+            .lines()
+            .filter(|l| l.starts_with("::error title="))
+            .collect();
+        assert_eq!(
+            annotations,
+            ["::error title=code::error: failure number 0 of many"],
+            "ignore={ignore}"
+        );
+        assert!(
+            !ran.text.contains("Broken pipe"),
+            "ignore={ignore}: {}",
+            ran.text
+        );
+        assert!(!ran.text.contains("write error"), "ignore={ignore}");
+    }
+}
+
+/// Spec 113 R-3 and V-1: the pin check reads its file list from a
+/// here-document, so a file it cannot read ends the check with 4 and that
+/// refusal alone, however long the list and under either SIGPIPE
+/// disposition.
+#[test]
+fn the_pin_check_stops_on_an_unreadable_file_with_no_write_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let stem = "w".repeat(180);
+    for i in 0..600 {
+        write(
+            root,
+            &format!(".github/workflows/{stem}-{i:04}.yml"),
+            "jobs: {}\n",
+        );
+    }
+    let first = root.join(format!(".github/workflows/{stem}-0000.yml"));
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&first, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&first).is_ok() {
+        // A superuser reads it anyway; there is nothing to refuse.
+        return;
+    }
+    let script = profile_script("verify-action-pins.sh");
+    for ignore in [false, true] {
+        let (code, out, err) = run_split(root, &script, &[], ignore);
+        assert_eq!(code, 4, "ignore={ignore}: {out}{err}");
+        assert_eq!(out, "", "ignore={ignore}");
+        // awk words its own complaint about the file; the script's is fixed.
+        let mine: Vec<&str> = err
+            .lines()
+            .filter(|l| l.starts_with("verify-action-pins.sh:"))
+            .collect();
+        assert_eq!(
+            mine,
+            [
+                "verify-action-pins.sh: reading the workflows failed (exit 4); reported as failed (4)"
+            ],
+            "ignore={ignore}: {err}"
+        );
+        for word in ["Broken pipe", "I/O error", "write error"] {
+            assert!(!err.contains(word), "ignore={ignore}: {err}");
+        }
+    }
+}
+
+/// The commands a line pipes into: each text after a `|` that is not half
+/// of a `||`.
+fn pipe_readers(line: &str) -> Vec<&str> {
+    let b = line.as_bytes();
+    let mut at = Vec::new();
+    for i in 0..b.len() {
+        let single =
+            b[i] == b'|' && (i == 0 || b[i - 1] != b'|') && (i + 1 == b.len() || b[i + 1] != b'|');
+        if single {
+            at.push(i);
+        }
+    }
+    at.iter()
+        .enumerate()
+        .map(|(k, &i)| &line[i + 1..at.get(k + 1).copied().unwrap_or(line.len())])
+        .collect()
+}
+
+/// Spec 113 R-2: no rendered script pipes into a reader that answers before
+/// its input ends: no `grep -q`, no `head`, no grep whose output is discarded
+/// (GNU grep stops at its first match then), and no awk program fed by a pipe
+/// that exits outside its END block unless it runs under `drained`.
+#[test]
+fn no_rendered_script_pipes_into_a_reader_that_stops_early() {
+    let p = Profile::registered();
+    let mut awk_programs = 0;
+    for t in p.templates.iter().filter(|t| t.path.ends_with(".sh")) {
+        let lines: Vec<&str> = t.body.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim_start().starts_with('#') {
+                continue;
+            }
+            for reader in pipe_readers(line) {
+                let at = format!("{}:{}: {line}", t.path, i + 1);
+                let words: Vec<&str> = reader.split_whitespace().collect();
+                let command = words
+                    .iter()
+                    .find(|w| !w.contains('=') && **w != "env")
+                    .copied();
+                if command == Some("grep") {
+                    let quiet = words
+                        .iter()
+                        .any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains('q'));
+                    assert!(!quiet, "{at}");
+                    assert!(!reader.contains("/dev/null"), "{at}");
+                }
+                assert_ne!(command, Some("head"), "{at}");
+                if command != Some("awk") {
+                    continue;
+                }
+                awk_programs += 1;
+                // The program: inline, or the lines up to its closing quote.
+                let program: Vec<&str> = if reader.trim_end().ends_with('\'') {
+                    lines[i + 1..]
+                        .iter()
+                        .take_while(|l| !l.trim_start().starts_with('\''))
+                        .copied()
+                        .collect()
+                } else {
+                    vec![reader]
+                };
+                let joined = program.join("\n");
+                let early = joined.split("END").next().unwrap_or("").contains("exit");
+                assert!(!early, "{at}: an awk program fed by a pipe exits early");
+            }
+        }
+    }
+    assert!(
+        awk_programs > 5,
+        "the census saw {awk_programs} piped awk programs"
+    );
 }
