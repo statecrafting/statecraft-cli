@@ -31,7 +31,7 @@
       }
     ],
     "id": "112-adopted-authored-inputs",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-rule",
@@ -105,6 +105,6 @@
     "summary": "Amends spec 002 section 3.5. An adopted file is one the product depends on and does not own, recorded with the digest observed at adoption. Spec 002 reports any digest difference on an adopted entry as drifted, a finding, so an owner's own edit to an adopted spec-spine.toml (every pin move specs 018 and 033 expect of them) makes doctor exit non-zero for good. An adopted entry whose path is on the closed authored-input list now reads customized when its bytes differ: information, both digests named, exit unchanged, nothing repaired. Every other digest difference, managed or adopted, is still drifted, and missing, foreign and shadowed are still findings.\n",
     "title": "An adopted authored input the project has edited is customized, information and not a doctor finding"
   },
-  "shardHash": "bdd992fcab4455891a1c5717c8ddce2e28fa4e7e793e30f85ccaa4824a2328e7",
+  "shardHash": "7edc4362d7380cb9f819b51b39ab4535e88fdf99264ab82489b87ee8ce2898e0",
   "specVersion": "1.11.0"
 }

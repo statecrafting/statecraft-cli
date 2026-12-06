@@ -2,7 +2,7 @@
 id: "112-adopted-authored-inputs"
 title: "An adopted authored input the project has edited is customized, information and not a doctor finding"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-06"
 summary: >
   Amends spec 002 section 3.5. An adopted file is one the product depends on

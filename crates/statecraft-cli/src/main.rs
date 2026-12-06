@@ -1792,6 +1792,9 @@ fn environment_verb(
                 &foreign,
                 &UnobservedShadows,
                 &adapters::observed(root),
+                // Spec 112: an adopted file on the closed authored-input list
+                // is the project's to edit, so an edit is information.
+                &statecraft_home::producer::is_authored_input,
             ) {
                 Ok(mut report) => {
                     report.run_path = run_path;

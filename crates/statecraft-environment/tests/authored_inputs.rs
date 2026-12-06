@@ -46,6 +46,7 @@ fn state(root: &std::path::Path, m: &Manifest, path: &str) -> State {
         &ForeignClaims::none(),
         &UnobservedShadows,
         &Observed::default(),
+        &|_| false,
     )
     .unwrap();
     assert!(
