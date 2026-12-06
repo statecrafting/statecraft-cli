@@ -3734,6 +3734,25 @@ fn a_refused_export_changes_nothing_but_standard_error() {
 /// in a debug build (`STATECRAFT_TEST_GATEWAY_UPSTREAM`), and it answers each
 /// request with a streamed message whose usage totals 110 tokens.
 fn spend_limit_provider() -> (std::net::SocketAddr, std::sync::mpsc::Receiver<String>) {
+    let events = concat!(
+        "event: message_start\n",
+        "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-opus-5-5\",",
+        "\"usage\":{\"input_tokens\":60,\"cache_creation_input_tokens\":0,",
+        "\"cache_read_input_tokens\":0,\"output_tokens\":1}}}\n\n",
+        "event: message_delta\n",
+        "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":50}}\n\n",
+        "event: message_stop\n",
+        "data: {\"type\":\"message_stop\"}\n\n",
+    );
+    stand_in_provider(format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{events}",
+        events.len()
+    ))
+}
+
+/// A stand-in provider that answers every request with `answer` and sends
+/// each request's head on the channel.
+fn stand_in_provider(answer: String) -> (std::net::SocketAddr, std::sync::mpsc::Receiver<String>) {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -3764,20 +3783,6 @@ fn spend_limit_provider() -> (std::net::SocketAddr, std::sync::mpsc::Receiver<St
                 .unwrap_or(0);
             let mut body = vec![0u8; length];
             let _ = connection.read_exact(&mut body);
-            let events = concat!(
-                "event: message_start\n",
-                "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-opus-5-5\",",
-                "\"usage\":{\"input_tokens\":60,\"cache_creation_input_tokens\":0,",
-                "\"cache_read_input_tokens\":0,\"output_tokens\":1}}}\n\n",
-                "event: message_delta\n",
-                "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":50}}\n\n",
-                "event: message_stop\n",
-                "data: {\"type\":\"message_stop\"}\n\n",
-            );
-            let answer = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{events}",
-                events.len()
-            );
             let _ = connection.write_all(answer.as_bytes());
             if sender.send(text).is_err() {
                 return;
@@ -4017,4 +4022,107 @@ fn spend_limit_flags_are_read_and_refused_before_anything_is_recorded() {
     assert_eq!(usage["source"], "gateway", "{usage}");
     assert_eq!(usage["models"], serde_json::json!({}));
     assert!(outcome.detail.get("spendLimits").is_none());
+}
+
+/// Spec 114 R-1, R-2 and V-1, through the built binary: under a token limit
+/// the child's request to a path the gateway cannot count is answered 403
+/// and never forwarded, and its usage-path request, answered with a
+/// content-encoded body the gateway cannot read, spends the limit: the
+/// next request is refused 429, and the supervisor stops the session, which
+/// would otherwise never end, as `interrupted` under `budget-unreadable`.
+#[test]
+fn fail_closed_an_unreadable_response_under_a_token_limit_interrupts() {
+    if !Path::new("/usr/bin/curl").is_file() {
+        eprintln!("skipped: /usr/bin/curl is absent");
+        return;
+    }
+    const CHILD: &str = r#"#!/bin/sh
+(
+  while ! /usr/bin/grep -q 'init emitted' "$PWD/.fixture-output/order" 2>/dev/null; do
+    /bin/sleep 0.05
+  done
+  /bin/sleep 1
+  for path in /v1/messages/batches '/v1/messages?beta=true' '/v1/messages?beta=true'; do
+    /usr/bin/curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+      -H "Authorization: Bearer $CLAUDE_CODE_OAUTH_TOKEN" \
+      -H 'Content-Type: application/json' --data '{}' \
+      "$ANTHROPIC_BASE_URL$path"
+  done
+) &
+"#;
+    let f = Fixture::new();
+    f.mode("block");
+    executable(&f.bin().join("hostile"), CHILD);
+    let (provider, received) = stand_in_provider(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Encoding: gzip\r\nContent-Length: 4\r\n\r\nzzzz"
+            .to_string(),
+    );
+    let began = std::time::Instant::now();
+    let root = f.root();
+    let out = f.cli_with(
+        &[
+            "run",
+            &root,
+            RUN,
+            "--budget-tokens",
+            "1000000",
+            "--budget",
+            "60",
+            "--json",
+        ],
+        &[(
+            "STATECRAFT_TEST_GATEWAY_UPSTREAM",
+            provider.to_string().as_str(),
+        )],
+    );
+    let report = String::from_utf8_lossy(&f.received("hostile-report")).into_owned();
+    assert!(
+        report == "403\n200\n" || report == "403\n200\n429\n",
+        "{report:?} {}",
+        text(&out)
+    );
+    assert!(
+        began.elapsed() < std::time::Duration::from_secs(50),
+        "the time budget, not the unreadable response, stopped the session"
+    );
+    assert_eq!(answered(&out)["outcome"], "interrupted", "{}", text(&out));
+    // The provider received the one countable request and nothing else.
+    let forwarded = received.recv().unwrap();
+    assert!(
+        forwarded.starts_with("POST /v1/messages?beta=true "),
+        "{forwarded}"
+    );
+    assert!(
+        received
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err(),
+        "a request reached the provider that the limit should have refused"
+    );
+    let outcome = chain(&f)
+        .entries()
+        .into_iter()
+        .find(|e| {
+            e.kind == statecraft_run::Kind::Outcome
+                && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+                && e.attempt == 1
+        })
+        .unwrap();
+    assert_eq!(outcome.detail["outcome"], "interrupted");
+    let usage = &outcome.detail["usage"];
+    assert_eq!(usage["unreadableRequests"], 1, "{usage}");
+    assert_eq!(
+        usage["uncountedRequests"]["POST /v1/messages/batches"], 1,
+        "{usage}"
+    );
+    assert_eq!(
+        usage["refusedRequests"],
+        report.lines().filter(|l| *l == "429").count()
+    );
+    let limits = &outcome.detail["spendLimits"];
+    assert_eq!(limits["stop"]["guard"], "budget-unreadable", "{limits}");
+    // No token reaches the record.
+    let record = outcome.detail.to_string();
+    assert!(!record.contains(provider_token::FIXTURE_TOKEN), "{record}");
+    assert!(!record.contains("statecraft-attempt-"), "{record}");
+    assert_eq!(f.launches(), 1);
 }

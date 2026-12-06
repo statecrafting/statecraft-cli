@@ -2,7 +2,7 @@
 id: "114-spend-limits-fail-closed"
 title: "Under a token or cost limit the gateway forwards only what it can count, an unreadable response stops the attempt, and the overshoot is the requests in flight"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-06"
 summary: >
   Amends spec 095. Under a token or cost limit, spec 095's gateway forwards

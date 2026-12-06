@@ -40,7 +40,7 @@
       }
     ],
     "id": "114-spend-limits-fail-closed",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-closed-forwarding-under-a-limit",
@@ -118,6 +118,6 @@
     "summary": "Amends spec 095. Under a token or cost limit, spec 095's gateway forwards every request and counts only `POST /v1/messages`, so a child can spend through another billed endpoint or a spelling of the usage path the provider accepts; and a response the gateway cannot read adds no tokens and stops nothing, so a token limit may never be reached. While the work order sets a limit, the gateway now forwards only the byte-exact usage path, answers everything else locally with 403 and counts it under `uncountedRequests`, and the first unreadable usage-bearing request stops the attempt `interrupted` under `budget-unreadable`. Spec 095's claim that a limit is overshot by at most one request is corrected: the bound is the requests in flight when the limit is reached, counted from admission. An attempt with no limit is forwarded and recorded exactly as before.\n",
     "title": "Under a token or cost limit the gateway forwards only what it can count, an unreadable response stops the attempt, and the overshoot is the requests in flight"
   },
-  "shardHash": "c06feef3f1cb01d0cc937834e0adb9305c152cd7a3ba36e95805339b9e3d0d7c",
+  "shardHash": "18df344734e9c3d9a8167a0131fc39e19176855c3efa8a59030160c8449852d8",
   "specVersion": "1.11.0"
 }

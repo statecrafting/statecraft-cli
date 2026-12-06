@@ -480,3 +480,309 @@ fn a_forwarded_request_whose_response_never_arrives_is_counted_unreadable() {
     post(&gateway, "/v1/messages/count_tokens");
     assert_eq!(gateway.meter().usage().unreadable_requests, 0);
 }
+
+/// Send `request`, with the attempt's token added after its request line,
+/// and read the answer.
+fn send(gateway: &Gateway, method: &str, target: &str) -> String {
+    let mut client = TcpStream::connect(gateway.address()).unwrap();
+    client
+        .write_all(
+            format!(
+                "{method} {target} HTTP/1.1\r\nAuthorization: Bearer {}\r\nContent-Length: 2\r\n\r\n{{}}",
+                gateway.attempt_token()
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    let mut answer = Vec::new();
+    let _ = client.read_to_end(&mut answer);
+    String::from_utf8_lossy(&answer).into_owned()
+}
+
+fn token_limit(tokens: u64) -> Limits {
+    Limits {
+        tokens: Some(tokens),
+        cost_micro_usd: None,
+    }
+}
+
+/// The billed paths and the spellings of the usage path a limited attempt
+/// must not forward (spec 114 section 3.5).
+const UNCOUNTABLE: &[(&str, &str)] = &[
+    ("POST", "/v1/messages/batches"),
+    ("POST", "/v1/messages/count_tokens?beta=true"),
+    ("GET", "/v1/models"),
+    ("GET", "/v1/messages"),
+    ("POST", "/v1/messages/"),
+    ("POST", "/v1//messages"),
+    ("POST", "/v1/%6Dessages"),
+    ("POST", "/V1/messages"),
+    ("POST", "/v1/./messages"),
+    ("POST", "/v1/messages#x"),
+];
+
+/// Spec 114 R-1 and I-2: under a limit, a billed path other than the usage
+/// path, and every spelling of the usage path but the exact one, is answered
+/// 403 with the named body, never reaches the provider, and is counted by
+/// its path shape; the preflight is still answered locally and the exact
+/// usage path, with a query, is forwarded and counted.
+#[test]
+fn fail_closed_under_a_limit_only_the_usage_path_is_forwarded() {
+    let answer = streamed(
+        &format!("{}{}{}", start(OPUS, 3, 0, 0, 1), delta(2), stop()),
+        true,
+    );
+    let (upstream, received) = recording(vec![answer]);
+    let (_dir, gateway) = open(upstream);
+    gateway.meter().set_limits(token_limit(1_000));
+    for &(method, target) in UNCOUNTABLE {
+        let refused = send(&gateway, method, target);
+        assert!(
+            refused.starts_with("HTTP/1.1 403 Forbidden\r\n"),
+            "{method} {target}: {refused}"
+        );
+        assert!(
+            refused.contains("Content-Type: application/json\r\n"),
+            "{refused}"
+        );
+        assert!(refused.ends_with(super::super::UNCOUNTED_BODY), "{refused}");
+    }
+    assert!(
+        received.recv_timeout(Duration::from_millis(300)).is_err(),
+        "an uncountable request reached the provider"
+    );
+    let preflight = send(&gateway, "HEAD", "/api/hello");
+    assert!(preflight.starts_with("HTTP/1.1 200 OK"), "{preflight}");
+    let counted = send(&gateway, "POST", "/v1/messages?beta=true");
+    assert!(counted.starts_with("HTTP/1.1 200 OK"), "{counted}");
+    let forwarded = String::from_utf8(received.recv().unwrap()).unwrap();
+    assert!(
+        forwarded.starts_with("POST /v1/messages?beta=true HTTP/1.1\r\n"),
+        "{forwarded}"
+    );
+    assert!(received.recv_timeout(Duration::from_millis(200)).is_err());
+
+    let usage = gateway.meter().usage();
+    assert_eq!(usage.models[OPUS].requests, 1);
+    assert_eq!(usage.tokens(), 5);
+    assert_eq!(usage.refused_requests, 0);
+    assert_eq!(gateway.meter().spent(), None);
+    let uncounted = &usage.uncounted_requests;
+    for (key, n) in [
+        ("POST /v1/messages/batches", 1),
+        ("POST /v1/messages/count_tokens", 1),
+        ("GET /v1/models", 1),
+        ("GET /v1/messages", 1),
+        // Every spelling that is not a plain shape is keyed `other`.
+        ("POST other", 6),
+    ] {
+        assert_eq!(uncounted.get(key), Some(&n), "{key}: {uncounted:?}");
+    }
+    assert_eq!(uncounted.values().sum::<u64>(), UNCOUNTABLE.len() as u64);
+    // The record member, as the outcome carries it.
+    let json = serde_json::to_value(&usage).unwrap();
+    assert_eq!(json["uncountedRequests"]["POST other"], 6, "{json}");
+}
+
+/// Spec 114 I-2: a key holds a method and a path shape and nothing else;
+/// a token-shaped, long or deep path is `other`, and past 16 keys every new
+/// one is `other`. No record member, error or Debug output carries either
+/// token.
+#[test]
+fn fail_closed_an_uncounted_key_carries_no_query_token_or_unbounded_text() {
+    let (upstream, _received) = recording(Vec::new());
+    let (_dir, gateway) = open(upstream);
+    let meter = gateway.meter();
+    meter.set_limits(token_limit(1_000));
+    let attempt = gateway.attempt_token().to_string();
+    let hex = attempt
+        .trim_start_matches("statecraft-attempt-")
+        .to_string();
+    for target in [
+        format!("/v1/{attempt}"),
+        format!("/v1/{hex}"),
+        format!("/v1/models?key={attempt}"),
+        format!("/{}", "a".repeat(33)),
+        "/a/b/c/d/e/f".to_string(),
+        format!("/v1/{}", operator()),
+    ] {
+        assert!(
+            send(&gateway, "POST", &target).starts_with("HTTP/1.1 403 "),
+            "{target}"
+        );
+    }
+    // A query is never part of a key.
+    assert!(
+        send(&gateway, "POST", "/api/event_logging/batch?t=secret").starts_with("HTTP/1.1 403 ")
+    );
+    for n in 0..20 {
+        let path = format!("/v1/{}", "x".repeat(n + 1));
+        send(&gateway, "PUT", &path);
+    }
+    let usage = meter.usage();
+    let keys: Vec<&String> = usage.uncounted_requests.keys().collect();
+    assert!(
+        usage.uncounted_requests.len() <= MAX_UNCOUNTED_KEYS + 1,
+        "{keys:?}"
+    );
+    assert_eq!(
+        usage
+            .uncounted_requests
+            .get("POST /api/event_logging/batch"),
+        Some(&1)
+    );
+    assert!(
+        usage.uncounted_requests.contains_key(UNCOUNTED_OTHER),
+        "{keys:?}"
+    );
+    let shown = format!(
+        "{}{usage:?}{meter:?}{gateway:?}",
+        serde_json::to_string(&usage).unwrap()
+    );
+    for secret in [
+        attempt.as_str(),
+        hex.as_str(),
+        operator().as_str(),
+        "secret",
+    ] {
+        assert!(!shown.contains(secret), "{secret} appears in {shown}");
+    }
+}
+
+/// Spec 114 R-2: under a token limit, an encoded, undecodable or
+/// never-arriving response spends the limit under `budget-unreadable`, and
+/// the next request, the usage path included, is refused 429 unforwarded.
+#[test]
+fn fail_closed_an_unreadable_response_under_a_limit_spends_it() {
+    let encoded =
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Encoding: gzip\r\nContent-Length: 4\r\n\r\nzzzz"
+            .to_vec();
+    let undecodable = streamed(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"m\",\"usage\":{\"input_tokens\":-3}}}\n\n",
+        true,
+    );
+    for (name, answer) in [
+        ("encoded", encoded),
+        ("undecodable", undecodable),
+        ("never arrived", Vec::new()),
+        ("no model", streamed(&stop(), true)),
+    ] {
+        let (upstream, received) = recording(vec![answer]);
+        let (_dir, gateway) = open(upstream);
+        let meter = gateway.meter();
+        meter.set_limits(token_limit(1_000_000));
+        send(&gateway, "POST", "/v1/messages");
+        received.recv().unwrap();
+        let spent = meter.spent().unwrap_or_else(|| panic!("{name}: not spent"));
+        assert_eq!(spent.guard, GUARD_UNREADABLE, "{name}");
+        assert!(spent.detail.contains("could not be read"), "{name}");
+        let refused = send(&gateway, "POST", "/v1/messages");
+        assert!(refused.starts_with("HTTP/1.1 429 "), "{name}: {refused}");
+        assert!(
+            received.recv_timeout(Duration::from_millis(300)).is_err(),
+            "{name}: a request reached the provider after the limit was unreadable"
+        );
+        let usage = meter.usage();
+        assert_eq!(usage.unreadable_requests, 1, "{name}");
+        assert_eq!(usage.refused_requests, 1, "{name}");
+    }
+}
+
+/// Spec 114 I-1: with no limit, the same requests are forwarded byte for
+/// byte as before, an unreadable response stops nothing, and the record
+/// gains no member.
+#[test]
+fn fail_closed_with_no_limit_every_request_is_forwarded_as_before() {
+    let encoded =
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Encoding: gzip\r\nContent-Length: 4\r\n\r\nzzzz"
+            .to_vec();
+    let mut answers = vec![encoded.clone(), Vec::new()];
+    answers.extend(UNCOUNTABLE.iter().map(|_| unstreamed("{}")));
+    let (upstream, received) = recording(answers);
+    let (_dir, gateway) = open(upstream);
+    let relayed = send(&gateway, "POST", "/v1/messages");
+    assert!(relayed.ends_with("\r\n\r\nzzzz"), "{relayed}");
+    send(&gateway, "POST", "/v1/messages");
+    for _ in 0..2 {
+        received.recv().unwrap();
+    }
+    for &(method, target) in UNCOUNTABLE {
+        let answer = send(&gateway, method, target);
+        assert!(
+            answer.starts_with("HTTP/1.1 200 OK"),
+            "{method} {target}: {answer}"
+        );
+        let forwarded = received.recv().unwrap();
+        // Byte for byte: the request line and body as the child sent them,
+        // the head as spec 051 and 095 build it.
+        let expected = format!(
+            "{method} {target} HTTP/1.1\r\nHost: provider.invalid\r\nAuthorization: Bearer {}\r\nAccept-Encoding: identity\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}",
+            operator()
+        );
+        assert_eq!(String::from_utf8(forwarded).unwrap(), expected);
+    }
+    let usage = gateway.meter().usage();
+    assert_eq!(gateway.meter().spent(), None);
+    assert_eq!(usage.unreadable_requests, 2);
+    assert!(usage.uncounted_requests.is_empty());
+    let json = serde_json::to_value(&usage).unwrap();
+    assert!(json.get("uncountedRequests").is_none(), "{json}");
+}
+
+/// Spec 114 R-3: a usage-bearing request is in flight from admission, so one
+/// still awaiting its response head when another spends the limit is in the
+/// count, and leaves it once its reading ends.
+#[test]
+fn fail_closed_a_request_awaiting_its_head_is_counted_in_flight() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (release, hold) = mpsc::channel::<()>();
+    let (seen, requests) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let spender = streamed(
+            &format!("{}{}{}", start(OPUS, 60, 0, 0, 1), delta(50), stop()),
+            true,
+        );
+        let mut slow = listener.incoming();
+        // The first request is held without a head until released.
+        let mut first = slow.next().unwrap().unwrap();
+        read_request(&mut first);
+        seen.send(()).unwrap();
+        let mut second = slow.next().unwrap().unwrap();
+        read_request(&mut second);
+        second.write_all(&spender).unwrap();
+        drop(second);
+        hold.recv().unwrap();
+        first
+            .write_all(&streamed(
+                &format!("{}{}", start(OPUS, 1, 0, 0, 1), stop()),
+                true,
+            ))
+            .unwrap();
+    });
+    let (_dir, gateway) = open(Arc::new(Recording { address }));
+    let meter = gateway.meter();
+    meter.set_limits(token_limit(100));
+    let gateway = Arc::new(gateway);
+    let waiting = {
+        let gateway = Arc::clone(&gateway);
+        std::thread::spawn(move || send(&gateway, "POST", "/v1/messages"))
+    };
+    requests.recv().unwrap();
+    assert_eq!(
+        meter.in_flight(),
+        1,
+        "a request awaiting its head is in flight"
+    );
+    send(&gateway, "POST", "/v1/messages");
+    let spent = meter.spent().expect("the second request spent the limit");
+    assert_eq!(spent.guard, GUARD_TOKENS);
+    assert_eq!(spent.tokens, 110);
+    // The spender and the request still awaiting its head.
+    assert_eq!(spent.in_flight, 2);
+    release.send(()).unwrap();
+    assert!(waiting.join().unwrap().starts_with("HTTP/1.1 200 "));
+    assert_eq!(meter.in_flight(), 0);
+    // The held request was relayed to its end: the overshoot.
+    assert_eq!(meter.usage().tokens(), 112);
+}

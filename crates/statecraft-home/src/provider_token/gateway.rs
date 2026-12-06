@@ -22,6 +22,9 @@
 //! Spec 095: as it relays a response to a usage-bearing request, the gateway
 //! reads the usage the provider reported into the attempt's [`Meter`], and
 //! once a limit of the work order is spent it forwards nothing further.
+//!
+//! Spec 114: while a limit is set, it forwards only a request it can count,
+//! and a usage-bearing response it cannot read spends the limit.
 
 pub mod usage;
 pub use usage::{Limits, Meter, Spent};
@@ -631,6 +634,25 @@ fn respond(client: &mut TcpStream, status: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// The body of the `403` a request gets when a limit is set and the gateway
+/// cannot count it (spec 114 section 3.1), in the Messages API's error form.
+pub const UNCOUNTED_BODY: &str = "{\"type\":\"error\",\"error\":{\"type\":\"permission_error\",\"message\":\"statecraft: this attempt has a token or cost limit, and the gateway forwards only requests it can count; this one was not forwarded\"}}";
+
+/// Spec 114 section 3.1: answer a request the limit's gateway cannot count,
+/// without forwarding it.
+fn refuse_uncounted(client: &mut TcpStream) -> io::Result<()> {
+    client.write_all(
+        format!(
+            "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{UNCOUNTED_BODY}",
+            UNCOUNTED_BODY.len()
+        )
+        .as_bytes(),
+    )?;
+    client.flush()?;
+    let _ = client.shutdown(Shutdown::Write);
+    Ok(())
+}
+
 fn copy_exact(from: &mut impl Read, to: &mut impl Write, n: u64) -> io::Result<()> {
     if io::copy(&mut from.take(n), to)? != n {
         return Err(io::ErrorKind::UnexpectedEof.into());
@@ -702,10 +724,13 @@ fn relay_body(from: &mut impl BufRead, to: &mut impl Write, framing: &Framing) -
 /// place of any connection header, then every byte until it closes. When
 /// `meter` is given the request carries usage, and a tap reads it from the
 /// bytes after each is written to the child (spec 095 section 3.1).
+/// `in_flight` counts the request as in flight until its tap is open (spec
+/// 114 section 3.3).
 fn relay_response(
     upstream: Box<dyn Stream>,
     client: &mut TcpStream,
     meter: Option<&Meter>,
+    in_flight: Option<usage::InFlight<'_>>,
 ) -> io::Result<()> {
     let mut upstream = BufReader::new(upstream);
     let head = match read_head(&mut upstream) {
@@ -730,6 +755,8 @@ fn relay_response(
             None
         }
     });
+    // The tap, if any, now counts the request in flight.
+    drop(in_flight);
     let mut lines = text.split("\r\n");
     let mut rewritten = format!("{}\r\n", lines.next().unwrap_or_default());
     for line in lines {
@@ -777,11 +804,16 @@ fn serve(mut client: TcpStream, state: &State) -> io::Result<()> {
         // Section 5: the preflight is answered here, and nothing is forwarded.
         return respond(&mut client, "200 OK");
     }
-    if state.meter.refuses() {
+    let carries = state.route.carries_usage(&request.method, &request.target);
+    let in_flight = match state.meter.admit(&request.method, &request.target, carries) {
         // Spec 095 section 3.4: a limit is spent, so nothing further of the
         // attempt is forwarded.
-        return respond(&mut client, "429 Too Many Requests");
-    }
+        usage::Admission::Spent => return respond(&mut client, "429 Too Many Requests"),
+        // Spec 114 section 3.1: under a limit, only what can be counted is
+        // forwarded.
+        usage::Admission::Uncounted => return refuse_uncounted(&mut client),
+        usage::Admission::Forward(in_flight) => in_flight,
+    };
     if matches!(request.framing, Framing::Length(n) if n > MAX_BODY) {
         // Spec 098 R-1: refused before a provider connection is opened, and
         // the body is not read.
@@ -800,12 +832,12 @@ fn serve(mut client: TcpStream, state: &State) -> io::Result<()> {
         return respond(&mut client, "413 Content Too Large");
     }
     upstream.flush()?;
-    // Spec 095 section 3.1 names the usage-bearing requests by exact method
-    // and path. Any other request is relayed as before and counted nowhere,
-    // under a limit too: that is the spec as written, a known limit the owner
-    // holds, and not closed here.
-    let carries = state.route.carries_usage(&request.method, &request.target);
-    relay_response(upstream, &mut client, carries.then_some(&*state.meter))
+    relay_response(
+        upstream,
+        &mut client,
+        carries.then_some(&*state.meter),
+        in_flight,
+    )
 }
 
 #[cfg(test)]

@@ -255,6 +255,11 @@ pub struct Usage {
     /// `2xx`, by status class (section 5, 2026-12-06).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub rejected_requests: BTreeMap<String, u64>,
+    /// Requests the gateway answered `403` unforwarded because a limit is set
+    /// and it cannot count them, by `"<method> <path shape>"` (spec 114
+    /// section 3.1). Absent when none was.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub uncounted_requests: BTreeMap<String, u64>,
     /// The cost derived from the tokens above.
     pub cost: Cost,
 }
