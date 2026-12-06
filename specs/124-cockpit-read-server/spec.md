@@ -29,16 +29,18 @@ depends_on:
   - "006-command-surface"
   - "007-family-envelope"
   - "027-observation-and-proposals"
+  - "029-one-resolved-judge"
   - "039-local-cockpit-authority"
   - "040-application-operations"
   - "048-run-operations"
   - "053-operator-input-record"
+  - "063-land-verbs"
   - "082-judges-and-decision"
   - "083-loop-driver"
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "dev <path> serves one registered repository from one listener on 127.0.0.1, on an operating-system-chosen port unless --port names one, in the foreground of the invoking terminal; it opens no other socket, makes no network request, detaches nothing, and ends with its process."
+    text: "dev <path> serves one registered repository from one listener on 127.0.0.1, on an operating-system-chosen port unless --port names one, in the foreground of the invoking terminal; it opens no other socket, makes no network request of its own, detaches nothing, and ends with its process; the one route whose operation reads the network is `land.status` (section 3.6), which reaches GitHub only through that operation's `gh` and under --offline is refused `unavailable` without being called."
     anchor: "3-2-binding-and-lifetime"
   - id: "R-2"
     kind: requirement
@@ -50,7 +52,7 @@ obligations:
     anchor: "3-4-the-launch-token-and-the-session"
   - id: "R-4"
     kind: requirement
-    text: "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock; no route accepts a path or a repository."
+    text: "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock (the census row section 3.6 admits only on the owner's answer compares its `report` with spec-spine's `registry list --json` instead); no route accepts a path or a repository."
     anchor: "3-6-query-routes"
   - id: "R-5"
     kind: requirement
@@ -74,7 +76,7 @@ obligations:
     anchor: "3-1-what-dev-is-and-what-039-forbids-it-to-become"
   - id: "V-1"
     kind: verification
-    text: "Section 3.14's scenarios, each a named test against a dev process on a fixture home: foreign Host, foreign Origin, cross-site fetch metadata, missing session, reused and expired tokens and a leaked cookie without the request token are refused; a same-origin GET without Origin is served; every query route's body equals the verb's --json bytes; a subscription resumes without loss or repeat and resyncs on a mismatched, ahead or rewritten cursor and on overflow; a tampered bundle refuses startup; no request changes a byte of a populated home or the repository, and on a home without a `records` directory the only change is that empty directory."
+    text: "Section 3.14's scenarios, each a named test against a dev process on a fixture home: foreign Host, foreign Origin, cross-site fetch metadata, missing session, reused and expired tokens and a leaked cookie without the request token are refused; a same-origin GET without Origin is served; every query route's body equals the verb's --json bytes; a subscription resumes without loss or repeat and resyncs on a mismatched, ahead or rewritten cursor and on overflow; a tampered bundle refuses startup; under --offline `land.status` is refused `unavailable` while every other route answers; no request changes a byte of a populated home or the repository, and on a home without a `records` directory the only change is that empty directory."
     anchor: "3-14-acceptance"
     inputs:
       - "crates/statecraft-cli/src/commands.rs"
@@ -118,7 +120,7 @@ claimed the missing crate would make the gate refuse (`index check
 
 ### 3.1 What `dev` is, and what 039 forbids it to become
 
-`dev <path> [--port <n>] [--no-open]` is a verb of `statecraft-cli` (spec 006
+`dev <path> [--port <n>] [--no-open] [--offline]` is a verb of `statecraft-cli` (spec 006
 section 3.5's binary; spec 039 writes it `statecraft dev`). `<path>` must be a
 registered repository, resolved as every verb resolves it; an unregistered
 path is refused before any socket is opened, with the `not-found` envelope
@@ -144,8 +146,10 @@ synchronization. This spec stays inside that:
   decides, lands, halts or answers (section 3.11). A run started at the
   terminal is observed through the chain only; closing a tab or a
   subscription changes no durable state.
-- **Nothing hosted.** The server and the page make no request off the
-  loopback origin. Whether the cockpit may ever read the hub is draft 122's
+- **Nothing hosted.** The page makes no request off the loopback origin,
+  and the server makes none of its own. The one route whose operation
+  reads the network is `land.status`, through the operator's `gh` as spec
+  063 section 3.6 reads it (section 3.2 rule 3). Whether the cockpit may ever read the hub is draft 122's
   open item 1 and is not decided here.
 
 ### 3.2 Binding and lifetime
@@ -161,10 +165,16 @@ synchronization. This spec stays inside that:
    system browser at `http://127.0.0.1:<port>/#launch=<token>`; with
    `--no-open` it prints that URL on the same stream instead. The token
    appears nowhere else.
-3. It opens no other socket and resolves no name. The design record's
-   `--offline` flag is unnecessary here: this spec has no network path at
-   all (the embedded bundle needs none, and `land status`, which reads
-   GitHub, is not routed; section 3.7).
+3. It opens no other socket and resolves no name of its own. The embedded
+   bundle needs no network. The one network-dependent route is
+   `land.status` (section 3.6), whose operation reads GitHub through the
+   operator's `gh`; no other route's answer depends on the network (spec
+   039 section 3.2). The design record's `--offline` flag is kept for that
+   route alone: with it, `land.status` is refused `unavailable` (503)
+   without its operation being called; without it, an unreachable network
+   is that operation's own failure envelope (spec 063, exit 4), returned
+   byte for byte like any other answer. Either way every other route keeps
+   working.
 4. On SIGINT, SIGTERM or SIGHUP it stops accepting, ends every subscription
    with a `closing` event, and exits 0. With `--json` it then writes one
    envelope, verb `dev`, whose report counts requests served and refused by
@@ -248,7 +258,8 @@ the CLI version, the protocol version (`1.0`), the bundle version and
 digest, the repository's root and its record key (spec 003's
 `repository::key`), the session name, and the capability list: one entry
 per routed query verb, plus `subscribe` exactly when section 3.8's
-operation exists. Capabilities describe; they grant nothing (spec 039
+operation exists. The `land.status` entry is marked `network`, and under
+`--offline` it is marked `unavailable`. Capabilities describe; they grant nothing (spec 039
 section 3.2). Three version numbers stay apart: CLI, protocol (MAJOR on a
 breaking change, MINOR on an additive one) and bundle.
 
@@ -268,6 +279,7 @@ dotted name. The table is closed; a verb not in it is `unknown-route`.
 | `loop.show` | `loop show <path>` | none |
 | `proposal.list` | `proposal list <path>` | none |
 | `proposal.show` | `proposal show <path> <id>` | `id` |
+| `land.status` | `land status <path>` (draft 125 section 3.7) | none |
 
 The mapping is mechanical:
 
@@ -287,6 +299,23 @@ The mapping is mechanical:
 5. `run.events`'s `after` is spec 048 section 3.6's cursor, passed
    unchanged. It carries a position and no hash; continuity across a fork
    is the subscription's job (section 3.8), not this route's.
+6. `land.status` is the one network-dependent route (section 3.2 rule 3).
+   It needs draft 125 section 3.7's `<path>` operand, so it is
+   `capability-absent` until that operation exists; then it receives the
+   root like every other route. Under `--offline` it is refused
+   `unavailable` and its operation is not called.
+
+**The census row, conditional.** A lifecycle census (M-1) has no CLI verb:
+draft 125 section 3.1 drops it because spec-spine's `registry list --json`
+answers it, and draft 125's open item 1 asks the owner how the cockpit
+reads it. Under option (a) the table gains `registry.list`, no named
+parameters: a typed read in `statecraft_cli::application` that reads
+`registry list --json` through spec 029's one resolved judge, as `work
+list` reads it, answering a 007 envelope whose `report` is that output
+unchanged. Under option (b) `work list --json` carries the rows and no row
+is added. Until the owner answers, `registry.list` is not in the table and
+answers `unknown-route`; no other route depends on the answer (open item
+5).
 
 A transport refusal (section 3.13) is never an envelope: its body is
 `{"transport":{"status":<n>,"reason":"<word>"}}`, with no `schemaVersion`,
@@ -304,7 +333,7 @@ Verified against `main` at `555382e`:
 | `proposal list`, `proposal show` | yes, argument-shaped | `observe::proposal_list`, `observe::proposal_show` (spec 027) |
 | `work list`, `work show` | no | assembled in `main.rs` (`work_verb`): report source, policy, override journal and selection |
 | `run list`, `run show` | no | assembled in `main.rs`: chain open, halt fold, tamper view, work order |
-| `land status` | no | `land::act` prints and returns an exit code; reads GitHub |
+| `land status` | no | `land::act` prints and returns an exit code; reads GitHub; draft 125 section 3.7 adds the `<path>` operand and the operation |
 
 The implementing change moves `work list`, `work show`, `run list` and `run
 show` into `statecraft_cli::application` as spec 040 moved the writing
@@ -318,13 +347,13 @@ its owner specifies it:
 
 | Id | Missing read | Owner |
 |---|---|---|
-| M-1 | lifecycle census of every spec | draft 125 desk aggregate reads (draft 122 M-1) |
+| M-1 | lifecycle census of every spec | unowned: draft 125 section 3.1 drops it; routed here as `registry.list` only on the owner's answer to draft 125's open item 1 (section 3.6, open item 5) |
 | M-2 | every run's `review show` summary in one answer | draft 125 (draft 122 M-2) |
 | M-3 | record times on run answers | draft 125 (draft 122 M-3) |
-| M-4 | repository-wide change notices after a cursor of position and record hash | draft 125 (draft 122 M-4); section 3.8 needs it |
+| M-4 | repository-wide change notices after a cursor of position and record hash | draft 125 section 3.5, `record events` (draft 122 M-4); section 3.8 needs it |
 | M-5 | whether a live attempt's supervisor is running | draft 125 (draft 122 M-5) |
 | N-1 | specification-state notices: spec-spine's closure and index digests, so a view of specs knows it is stale (spec 039 section 3.2 keeps them apart from the chain cursor) | named here; recommended draft 125 or an amendment to 003 |
-| N-2 | `land status` as a typed operation taking the root as context | an amendment to 063, as draft 122 section 3.11 says |
+| N-2 | `land status` as a typed operation taking the root as context | draft 125 section 3.7 (`land status <path>`), which amends 063; routed as `land.status` |
 
 ### 3.8 Subscriptions
 
@@ -332,12 +361,13 @@ its owner specifies it:
 `fetch` and a streaming body, not `EventSource`, because `EventSource`
 cannot send section 3.4's request token header (decision below).
 
-1. **Cursor.** `<position>.<hash>`: the zero-based position of a complete
-   record in the repository's chain and the hash attest-ledger links that
-   record by. It is chain state only, never a Git revision or a spec-spine
+1. **Cursor.** `<position>:<record-hash>`, draft 125 section 3.5's
+   syntax: the zero-based position of a complete record in the
+   repository's chain and that record's `record_hash`, the hash
+   attest-ledger links it by. It is chain state only, never a Git revision or a spec-spine
    digest (spec 039 section 3.2).
 2. **Source.** The stream is the mechanical mapping of M-4's typed
-   operation, called with the server's root and the cursor. The server opens
+   operation (`record events`, draft 125 section 3.5), called with the server's root and the cursor. The server opens
    no chain itself. Until M-4 exists the route answers `capability-absent`,
    `subscribe` is absent from the capability list, and the page refreshes
    only when the operator asks; there is no polling of queries (design
@@ -348,8 +378,11 @@ cannot send section 3.4's request token header (decision below).
    records. A page subscribes, then queries; any later notice means its
    answers may be stale, and it asks again.
 4. **Notice.** Each appended record yields one event `record` with `id:`
-   its cursor and data `{position, hash, kind, subject, runId}`, the members this server
-   needs M-4 to answer. A notice says something changed; it is not the record and
+   its cursor and data `{"position", "recordHash", "entry": {"kind",
+   "subject", "run_id"}}`, each member copied unchanged from the `record
+   events` event of the same name; a record `record events` returns with
+   `entry: null` and `undecodable: true` yields a notice with those two
+   members. A notice says something changed; it is not the record and
    not the authority on it (design record section 6). Facts are re-read
    through section 3.6's routes.
 5. **Observation.** The server learns of appends by re-asking M-4 at most
@@ -464,7 +497,8 @@ section 3.1).
 Transport refusals, each with section 3.6's transport body: `host-mismatch`
 (403), `origin-mismatch` (403), `origin-required` (403), `cross-site` (403),
 `no-session` (401), `unknown-route` (404), `unknown-parameter` (400),
-`method-not-allowed` (405), `capability-absent` (404) and section 3.12's.
+`method-not-allowed` (405), `capability-absent` (404), `unavailable` (503,
+`land.status` under `--offline` only) and section 3.12's.
 Startup refusals, as `dev`'s envelope, exit 2: `port-in-use`,
 `bundle-digest-mismatch`, `bundle-malformed`, `bundle-incompatible`; an
 unregistered path is `not-found`. A domain refusal is always the
@@ -511,6 +545,10 @@ marked:
 13. Absent evidence and an unknown outcome reach the page as the envelope
     says them (12): the bundle's envelope view renders `report` and
     `error` unchanged.
+14. Under `--offline`, `land.status` is refused `unavailable` and its stub
+    `gh` is never invoked, while every other route answers; without it, a
+    stub `gh` that fails for the network yields the verb's own exit 4
+    envelope, byte for byte.
 
 ## 4. Out of scope
 
@@ -519,7 +557,8 @@ marked:
 - Bundle distribution, signing, the asset host, `dev ui` verbs and the 035
   ceremony (the distribution slice).
 - The screens: draft 122 and its successors.
-- M-1 to M-5 (draft 125 desk aggregate reads), N-1 and N-2.
+- M-2 to M-5 (draft 125 desk aggregate reads), N-1, N-2's operation
+  (draft 125 section 3.7), and M-1 except as section 3.6's conditional row.
 - The hub, the phone, team and cross-repository views; the platform panel
   of design record section 9.
 - Parallel lanes (draft 120): the server observes whatever the chain
@@ -566,6 +605,21 @@ an operation's refusal and the server's apart.
 freshness word. This spec gives no poller (design record section 13); until
 `subscribe` exists the word is `manual`, and draft 122 should read it so.
 
+**2026-12-05: `land.status` is routed as the one network-dependent read.**
+Draft 122's Desk shows owner approvals from `land status` and already
+shows it unavailable offline; leaving it unrouted would make the screen
+invent a transport. The server still opens no socket of its own; the read
+goes through spec 063's `gh` as at the terminal, and `--offline` refuses
+it `unavailable` so an operator can keep the cockpit fully local. Writer's
+choice in the reconciliation of the screen drafts: a transport refusal under
+`--offline`, and the operation's own failure envelope otherwise, so that
+section 3.6 rule 4's byte equality is never broken.
+
+**2026-12-05: the cursor and notice members are draft 125's.** Draft 125
+section 3.5 defines `record events`; the notice copies its members
+(`recordHash`, `entry.run_id`) and its cursor syntax rather than renaming
+them, so "mechanical" means literally that.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence |
@@ -574,3 +628,4 @@ freshness word. This spec gives no poller (design record section 13); until
 | 2. Where the server lives | (a) a new crate `crates/statecraft-dev/` owned by this spec, linked only by the `dev` verb; (b) a module in `statecraft-cli` | (a), the design record's placement | Core crates and the CLI crate gain no HTTP dependency; `D-02`'s one owner per crate holds. |
 | 3. Where the bundle's sources and build live | (a) in this repository, built by a pinned JavaScript toolchain in its own CI job, the built tar committed beside a reproducibility check; (b) built elsewhere and vendored as bytes | (a), decided together with draft 122's open item 2 | The bytes the binary embeds are reviewable and reproducible here; `cargo build` needs no JavaScript toolchain. |
 | 4. Ship before M-4 | (a) ship queries first, `subscribe` arriving with draft 125's M-4; (b) wait for M-4 | (a) | The protocol and its security are proven on reads before any live view; no poller is built in the meantime. |
+| 5. The lifecycle census (draft 125's open item 1) | (a) the server reads `registry list --json` through spec 029's resolved judge and routes it as `registry.list` (section 3.6); (b) `work list --json` echoes the registry rows, an amendment to spec 003, and no route is added | (a), as draft 125 recommends | Under either answer nothing else here changes; until it is answered the census is `unknown-route` and draft 122 shows its counts as `not available`. Draft 122 R-1 then says whether spec-spine is read through this server. |
