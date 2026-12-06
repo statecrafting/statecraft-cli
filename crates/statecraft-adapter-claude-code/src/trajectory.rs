@@ -59,8 +59,12 @@ pub fn map(stream: &[u8]) -> Result<Mapped, Unreadable> {
         match event["type"].as_str() {
             Some("system") => match event["subtype"].as_str() {
                 Some("init") => {
+                    // An empty version is no version: the export refuses
+                    // it rather than write one (spec 102 section 5).
                     mapped.agent_version = event[crate::capabilities::VERSION_FIELD]
                         .as_str()
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
                         .map(String::from);
                     mapped.model = event["model"].as_str().map(String::from);
                 }
@@ -335,6 +339,26 @@ mod tests {
             "\n"
         );
         assert_eq!(map(stream.as_bytes()).unwrap_err().line, 2);
+    }
+
+    /// Spec 102 section 5: `agent.version` is never invented; an init event
+    /// with no version, or an empty one, maps to none.
+    #[test]
+    fn an_init_event_without_a_version_gives_none() {
+        for init in [
+            r#"{"type":"system","subtype":"init","model":"m"}"#,
+            &format!(
+                r#"{{"type":"system","subtype":"init","model":"m","{}":" "}}"#,
+                crate::capabilities::VERSION_FIELD
+            ),
+        ] {
+            let stream = format!("{init}\n{{\"type\":\"result\"}}\n");
+            assert_eq!(
+                map(stream.as_bytes()).unwrap().agent_version,
+                None,
+                "{init}"
+            );
+        }
     }
 
     #[test]
