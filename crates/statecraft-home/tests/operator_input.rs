@@ -77,8 +77,16 @@ fn call(dir: &Path) -> (i32, String) {
     )
 }
 
+/// The gate log's consultations. Spec 099 section 3.4's `call` lines, one
+/// per answer, are left out, as every reader that counts consultations
+/// leaves them out.
 fn log(dir: &Path) -> String {
-    std::fs::read_to_string(dir.join(files::GATE_LOG)).unwrap()
+    std::fs::read_to_string(dir.join(files::GATE_LOG))
+        .unwrap()
+        .lines()
+        .filter(|l| !statecraft_home::hook_failure::is_call_line(l))
+        .map(|l| format!("{l}\n"))
+        .collect()
 }
 
 #[test]
@@ -87,6 +95,8 @@ fn with_no_note_the_gate_admits_exactly_as_before() {
     assert_eq!(call(dir.path()), (0, String::new()));
     assert_eq!(log(dir.path()), "admitted\n");
     assert!(!dir.path().join(NOTES).exists(), "nothing is created early");
+    let raw = std::fs::read_to_string(dir.path().join(files::GATE_LOG)).unwrap();
+    assert_eq!(raw, "admitted\ncall - admitted\n");
 }
 
 #[test]

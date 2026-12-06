@@ -63,6 +63,10 @@ pub fn declared() -> AdapterCapabilities {
         settings_file_transport: true,
         version_field: None,
         tool_classes: None,
+        // Spec 099 section 3.3: no capture measures what Codex does with a
+        // gate hook that fails without answering, so none is declared and a
+        // run that relies on a gate is refused.
+        hook_failure: None,
     }
 }
 

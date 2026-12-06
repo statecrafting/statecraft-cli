@@ -71,6 +71,7 @@ pub mod derived;
 pub mod flow;
 pub mod harness;
 pub mod home;
+pub mod hook_failure;
 pub mod ignore;
 pub mod input;
 pub mod judge;

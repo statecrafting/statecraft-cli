@@ -27,6 +27,7 @@ fn fixture() -> AdapterCapabilities {
             "writing": ["put"],
             "executing": ["exec"],
         },
+        "hookFailure": null,
     }))
     .expect("the fixture sets every field")
 }

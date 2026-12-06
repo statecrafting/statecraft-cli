@@ -80,6 +80,11 @@ pub const VERSION_FIELD: &str = "claude_code_version";
 /// - `settings_file_transport`: `--settings <path>` ([`crate::spawn`]).
 /// - `version_field`: [`VERSION_FIELD`] on the init event.
 /// - `tool_classes`: [`tool_classes`], measured (spec 089 section 3.4).
+/// - `hook_failure`: none. Spec 099 section 3.3 takes each answer from a
+///   capture under spec 052's rules, and no capture of what this provider
+///   does with a gate hook that exits non-zero, is ended at its timeout, or
+///   cannot be started has been committed. Until one is, a run that relies on
+///   a gate beyond startup admission is refused naming the measurement.
 ///
 /// A struct literal, so a field left out does not compile.
 pub fn declared() -> AdapterCapabilities {
@@ -91,6 +96,7 @@ pub fn declared() -> AdapterCapabilities {
         settings_file_transport: true,
         version_field: Some(VERSION_FIELD.to_string()),
         tool_classes: Some(tool_classes()),
+        hook_failure: None,
     }
 }
 
@@ -215,7 +221,15 @@ mod tests {
         use statecraft_adapter::capabilities::{Field, register};
         let value = serde_json::to_value(declared()).unwrap();
         assert_eq!(register(&value), Ok(declared()));
-        assert!(Field::ALL.iter().all(|f| declared().declares(*f)));
+        // Every field but `hook_failure`, which no capture measures yet (spec
+        // 099 section 5, 2026-12-05).
+        assert!(
+            Field::ALL
+                .iter()
+                .filter(|f| **f != Field::HookFailure)
+                .all(|f| declared().declares(*f))
+        );
+        assert!(!declared().declares(Field::HookFailure));
     }
 
     /// Spec 089 section 3.4: the three measured lists, exactly, and the

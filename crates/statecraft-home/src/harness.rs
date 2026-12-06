@@ -268,6 +268,18 @@ pub struct AdoptedHook {
     pub enforcing: bool,
 }
 
+impl AdoptedHook {
+    /// Its class in spec 099's shared table: an enforcing hook is a gate and
+    /// refuses on every failure; the others report and never block.
+    #[must_use]
+    pub fn class(&self) -> statecraft_adapter::hook_class::HookClass {
+        statecraft_adapter::hook_class::class_of(
+            statecraft_adapter::hook_class::Source::Harness,
+            self.event,
+        )
+    }
+}
+
 /// The four event behaviors the owner adopted on 2026-09-21.
 pub const ADOPTED_HOOKS: [AdoptedHook; 4] = [
     AdoptedHook {

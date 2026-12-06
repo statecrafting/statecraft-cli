@@ -2,7 +2,7 @@
 id: "099-hook-failure-classes"
 title: "Every hook event the product delivers or reads declares whether its failure closes, opens or only advises, and a gate the provider skipped is detected"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-04"
 summary: >
   Amends specs 008, 015 and 047. Which hook failures refuse and which pass
@@ -20,6 +20,18 @@ summary: >
   compare the calls the session made with the calls the gate answered, so a
   call that ran without a gate verdict fails the attempt instead of passing
   unseen.
+extends:
+  # The class table, the declaration's `hookFailure` member and its refusal,
+  # and the tool-call identity type.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The declaration's explicit none, and the tool calls read from the stream.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
+  # The harness gate's failure rule, the admission gate's, the end-of-attempt
+  # comparison and the lost-observation record.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The dispatch and launch refusals, and the evidence the run appends.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 amends:
   - "008-harness-delivery"
   - "015-managed-session-evidence"
@@ -201,6 +213,53 @@ the bypass a recorded refusal rather than an invisible pass.
 closed and observability events open by default, with a global override.
 This spec keeps the split and declines the override: a gate that an
 operator can open by an environment variable is not a gate.
+
+**2026-12-05: the table is keyed by who writes the hook.** The same
+provider event is a gate in one place and not in another: the harness's
+`SessionStart` reports state to the session, and the launcher's
+`SessionStart` carries the startup acknowledgment the startup decision
+rests on. Each row therefore names its source, `harness` or `attempt`, and
+the unnamed-is-gate default applies per source. The harness's `SessionStart`
+and `PostToolUse` are `advisory`: each reports to the session and neither
+stands in front of an operation. No hook delivered today is an
+`observation`; the class, its record and its count exist for the first one.
+
+**2026-12-05: the gate log names a call on its own line.** Every answer the
+admission gate gives is one appended line, `call <identity> admitted` or
+`call <identity> refused`, written as it exits. The identity is the
+`tool_use_id` of the call, read only from a key outside any string and only
+when exactly one is present; otherwise it is `-`, which matches no call. An
+end by a signal is not an answer and writes no such line, so a call whose
+gate was ended is never counted as one the gate answered. The consultation
+words the log already held are unchanged, and every reader that counts
+consultations leaves the `call` lines out.
+
+**2026-12-05: the registered command carries the class.** A gate is
+registered as `<command> || exit 2`, so a gate the provider's shell cannot
+start (126, 127), or one that exits non-zero without an answer, still answers
+with the blocking code; an observation or an advisory hook is registered as
+`<command> || exit 0`. This narrows section 3.3's first and third failures
+to a provider that does not run the command through a shell, which the
+measurement still has to establish.
+
+**2026-12-05: the harness gate without its programs.** The push and
+pull-request gate needs `jq` to read the call and `spec-spine` for the
+pull-request half. Without `jq`, or with a call `jq` cannot read as an
+object, the call is judged on its raw bytes: one that names neither gated
+verb passes, and one that does is refused where the repository it acts on
+could be a Statecraft project (the session's own repository is one, or the
+command starts with a `cd` that cannot be resolved unread); elsewhere the
+hook stays inert under spec 008 section 3.14 rule 3. With no `spec-spine`
+at all, the pull-request half refuses instead of skipping.
+
+**2026-12-05: no adapter declares `hookFailure` yet.** No capture under spec
+052 of what Claude Code or Codex does with a failed gate hook is committed,
+so both declare none, and a run whose work order can ask (`ask` mode, or a
+project with ask paths) is refused `hook-failure-unmeasured` at dispatch
+until one is. The launch also compares the declared version with the one
+its confined probe reports. Section 3.4's end-of-attempt comparison, the
+capture kind and the measured declaration are the remaining parts of this
+spec, and `implementation` stays `in-progress` until they land.
 
 ## Verification
 

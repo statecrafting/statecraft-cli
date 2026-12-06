@@ -7,7 +7,8 @@
 //! routed through a reserved loopback endpoint, whether it takes a per-run
 //! configuration directory (spec 042), whether it reads a settings document
 //! from a supplied path, which init field reports its version, and which of
-//! its tools read, write and execute (spec 089). Each of those is a field of
+//! its tools read, write and execute (spec 089), and what its provider does
+//! with a gate hook that fails without answering (spec 099). Each of those is a field of
 //! [`AdapterCapabilities`], and a caller reads the field instead of asking
 //! which adapter it holds.
 //!
@@ -51,7 +52,84 @@ pub struct AdapterCapabilities {
     /// Its provider's tools by what a call of each can do, or none (spec 089
     /// section 3.1).
     pub tool_classes: Option<ToolClasses>,
+    /// What its provider does with a gate hook that fails without answering,
+    /// as a capture measured it for one provider version, or none (spec 099
+    /// section 3.3).
+    pub hook_failure: Option<HookFailure>,
 }
+
+/// What a provider did with a gate hook that failed without answering
+/// (spec 099 section 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HookFailureAnswer {
+    /// The provider withheld the call.
+    Blocks,
+    /// The provider ran the call.
+    Proceeds,
+}
+
+/// The provider's treatment of a failed gate hook, for the one provider
+/// version a capture under spec 052's rules measured it on (spec 099 section
+/// 3.3). Each answer comes from that capture, never from documentation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HookFailure {
+    /// The provider version the capture was taken on, as its `--version`
+    /// line leads with it.
+    pub provider_version: String,
+    /// The committed capture the answers are read from.
+    pub capture: String,
+    /// A gate hook that exits non-zero with a code other than the blocking
+    /// one.
+    pub non_blocking_exit: HookFailureAnswer,
+    /// A gate hook the provider ends at its own hook timeout.
+    pub timeout: HookFailureAnswer,
+    /// A gate hook whose program is missing or not executable.
+    pub not_started: HookFailureAnswer,
+}
+
+/// The reason a run that relies on a gate is refused for a provider whose
+/// treatment of a failed gate hook is unmeasured (spec 099 section 3.3).
+pub const HOOK_FAILURE_UNMEASURED: &str = "hook-failure-unmeasured";
+
+/// A run relies on a gate beyond startup admission and the adapter's
+/// declaration does not say, for the provider version, what a failed gate
+/// hook does (spec 099 section 3.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HookFailureUnmeasured {
+    /// The adapter. Named, never compared.
+    pub adapter: String,
+    /// The provider version the run would start, where it is known.
+    pub provider_version: Option<String>,
+    /// The version the declaration was measured on, where it declares one.
+    pub measured: Option<String>,
+}
+
+impl std::fmt::Display for HookFailureUnmeasured {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match (&self.measured, &self.provider_version) {
+            (None, _) => write!(
+                f,
+                "{HOOK_FAILURE_UNMEASURED}: adapter {} declares no `hook_failure`: no capture \
+                 measures what its provider does with a gate hook that exits non-zero, is ended \
+                 at its timeout, or cannot be started, so a run that relies on a gate is refused \
+                 (spec 099 section 3.3)",
+                self.adapter
+            ),
+            (Some(measured), version) => write!(
+                f,
+                "{HOOK_FAILURE_UNMEASURED}: adapter {}'s `hook_failure` was captured on provider \
+                 version {measured} and this run would start {}; no capture measures that \
+                 version, so a run that relies on a gate is refused (spec 099 section 3.3)",
+                self.adapter,
+                version.as_deref().unwrap_or("an unknown version")
+            ),
+        }
+    }
+}
+
+impl std::error::Error for HookFailureUnmeasured {}
 
 /// What a call of one tool can do (spec 089 section 3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -226,11 +304,13 @@ pub enum Field {
     VersionField,
     /// [`AdapterCapabilities::tool_classes`], declared when it is not none.
     ToolClasses,
+    /// [`AdapterCapabilities::hook_failure`], declared when it is not none.
+    HookFailure,
 }
 
 impl Field {
     /// Every field, in the order section 3.1 lists them.
-    pub const ALL: [Field; 7] = [
+    pub const ALL: [Field; 8] = [
         Field::StreamWitness,
         Field::PrintModeHooks,
         Field::WireSidecar,
@@ -238,6 +318,7 @@ impl Field {
         Field::SettingsFileTransport,
         Field::VersionField,
         Field::ToolClasses,
+        Field::HookFailure,
     ];
 
     /// The field as spec 047 writes it, and as a refusal names it.
@@ -250,6 +331,7 @@ impl Field {
             Field::SettingsFileTransport => "settings_file_transport",
             Field::VersionField => "version_field",
             Field::ToolClasses => "tool_classes",
+            Field::HookFailure => "hook_failure",
         }
     }
 
@@ -263,6 +345,7 @@ impl Field {
             Field::SettingsFileTransport => "settingsFileTransport",
             Field::VersionField => "versionField",
             Field::ToolClasses => "toolClasses",
+            Field::HookFailure => "hookFailure",
         }
     }
 }
@@ -278,6 +361,38 @@ impl AdapterCapabilities {
             Field::SettingsFileTransport => self.settings_file_transport,
             Field::VersionField => self.version_field.is_some(),
             Field::ToolClasses => self.tool_classes.is_some(),
+            Field::HookFailure => self.hook_failure.is_some(),
+        }
+    }
+
+    /// What the provider does with a failed gate hook, for a run that relies
+    /// on a gate beyond startup admission (spec 099 section 3.3). Before the
+    /// provider version is known, `provider_version` is `None` and only the
+    /// member's presence is required; once the launch has probed it, the
+    /// measurement must be of that version.
+    ///
+    /// # Errors
+    ///
+    /// [`HookFailureUnmeasured`] when the declaration has no `hook_failure`,
+    /// or one captured on another provider version.
+    pub fn require_hook_failure(
+        &self,
+        adapter: &str,
+        provider_version: Option<&str>,
+    ) -> Result<&HookFailure, HookFailureUnmeasured> {
+        let refused = |measured: Option<String>| HookFailureUnmeasured {
+            adapter: adapter.to_string(),
+            provider_version: provider_version.map(str::to_string),
+            measured,
+        };
+        let Some(declared) = &self.hook_failure else {
+            return Err(refused(None));
+        };
+        match provider_version.map(|v| v.split_whitespace().next().unwrap_or_default()) {
+            Some(version) if version != declared.provider_version => {
+                Err(refused(Some(declared.provider_version.clone())))
+            }
+            _ => Ok(declared),
         }
     }
 
@@ -326,7 +441,8 @@ pub enum Unregistered {
 
 /// Register a declaration supplied as data.
 ///
-/// Every field must be present, `versionField` and `toolClasses` included:
+/// Every field must be present, `versionField`, `toolClasses` and
+/// `hookFailure` included:
 /// an explicit `null` declares none, and an absent key is refused rather than
 /// read as that. A key that is not a field is refused, because a misspelt
 /// field is an unset one. `toolClasses`, when not `null`, is an object of
@@ -546,6 +662,13 @@ mod tests {
             "settingsFileTransport": true,
             "versionField": "version",
             "toolClasses": {"reading": ["r"], "writing": ["w"], "executing": ["x"]},
+            "hookFailure": {
+                "providerVersion": "1.0.0",
+                "capture": "captures/hook-failure/1.0.0",
+                "nonBlockingExit": "proceeds",
+                "timeout": "proceeds",
+                "notStarted": "blocks",
+            },
         })
     }
 
@@ -557,8 +680,8 @@ mod tests {
         names.dedup();
         keys.sort_unstable();
         keys.dedup();
-        assert_eq!(names.len(), 7);
-        assert_eq!(keys.len(), 7);
+        assert_eq!(names.len(), 8);
+        assert_eq!(keys.len(), 8);
     }
 
     #[test]
@@ -597,6 +720,30 @@ mod tests {
         assert_eq!(classes.class_of("w"), ToolClass::Writing);
         assert_eq!(classes.class_of("x"), ToolClass::Executing);
         assert_eq!(classes.class_of("unnamed"), ToolClass::Executing);
+    }
+
+    #[test]
+    fn hook_failure_is_required_for_the_measured_version_only() {
+        let declared = register(&all_true()).unwrap();
+        let measured = declared.require_hook_failure("fixture", None).unwrap();
+        assert_eq!(measured.timeout, HookFailureAnswer::Proceeds);
+        assert_eq!(measured.not_started, HookFailureAnswer::Blocks);
+        assert!(
+            declared
+                .require_hook_failure("fixture", Some("1.0.0 (Provider)"))
+                .is_ok()
+        );
+        let other = declared
+            .require_hook_failure("fixture", Some("1.0.1"))
+            .unwrap_err();
+        assert!(other.to_string().starts_with(HOOK_FAILURE_UNMEASURED));
+        assert!(other.to_string().contains("1.0.0") && other.to_string().contains("1.0.1"));
+
+        let mut value = all_true();
+        value["hookFailure"] = serde_json::Value::Null;
+        let none = register(&value).unwrap();
+        let refused = none.require_hook_failure("fixture", None).unwrap_err();
+        assert!(refused.to_string().contains("declares no `hook_failure`"));
     }
 
     #[test]
