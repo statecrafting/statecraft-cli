@@ -72,6 +72,7 @@ pub mod manifest;
 pub mod posture;
 pub mod protocol;
 pub mod supervisor;
+pub mod trajectory;
 pub mod witness;
 
 pub use capability::{Capability, Negotiation, Requested, negotiate};
