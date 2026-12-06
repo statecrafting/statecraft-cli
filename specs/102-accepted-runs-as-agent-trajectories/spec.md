@@ -25,7 +25,8 @@ extends:
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   # The `provider-stream` evidence record.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # The supervisor keeps the bytes it read.
+  # The supervisor keeps the bytes it read; the step type, the ATIF writer,
+  # redaction and canonical encoding.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
   # The Claude Code mapping carries the kept bytes through.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
