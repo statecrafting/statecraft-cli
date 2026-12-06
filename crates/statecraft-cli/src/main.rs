@@ -311,7 +311,17 @@ fn run(args: &[String]) -> i32 {
                     registry: &registry,
                     clock: clock.as_ref(),
                 };
-                emit(&statecraft_cli::loop_run::run(&ctx, &operands), format)
+                // Spec 097 section 3.2: the spans the invocation closed are
+                // sent once, after its answer.
+                let watch = statecraft_cli::trace::watch_typed(
+                    &home,
+                    &registry,
+                    &operands.path,
+                    &mut std::io::stderr(),
+                );
+                let code = emit(&statecraft_cli::loop_run::run(&ctx, &operands), format);
+                watch.send(&mut std::io::stderr());
+                code
             }
             Err(detail) => usage(format, detail),
         },

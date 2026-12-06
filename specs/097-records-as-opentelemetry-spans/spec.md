@@ -370,6 +370,18 @@ them. Every `prepare-workspace` intent opens an attempt span; its `judge`
 member is spec 029's resolution, and a judge session opens on its own
 intent.
 
+**2026-12-05: implementation, the loop's context.** `loop run` resolves its
+context once, after admission, by rules 1 and 3 of section 3.6, and hands
+it to every run it starts; that run records it with `source: loop` unless
+the caller's `TRACEPARENT` decides first, as rule 1 orders. The projection
+derives the iteration's span from the run's recorded context, so the loop
+appends nothing new. The hand-off is in the command binding's world over
+the driver (`crates/statecraft-cli/`), which calls `run`'s entry point;
+`crates/statecraft-loop/` builds the run step's argument vector from the
+flags it is given and needed no change, so this pull request declares no
+edge on it. The session metadata pairs reach each run as
+`--session-metadata` flags on that vector, so the step record names them.
+
 ## Verification
 
 V-1 is one end-to-end procedure over the whole projection, not over section
