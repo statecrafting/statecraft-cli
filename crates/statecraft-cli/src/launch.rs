@@ -2807,8 +2807,9 @@ mod tests {
             operator: "ada".into(),
             reason: "the dependency is approved".into(),
             note: None,
-            origin: statecraft_run::input::Origin::Cli,
+            origin: Some(statecraft_run::input::Origin::Cli),
             at: "t2".into(),
+            answerer: None,
         };
         statecraft_run::question::queue(f.home.path(), f.target.path(), &answer).unwrap();
         clock.0.set(NOW + 5);

@@ -1468,8 +1468,9 @@ pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response
         operator: op.operator.to_string(),
         reason: op.reason.to_string(),
         note: op.note.map(str::to_string),
-        origin: op.origin.clone(),
+        origin: Some(op.origin.clone()),
         at: now(ctx.clock),
+        answerer: None,
     };
     let refused = |e: &question::AnswerError| match e.reason() {
         Some(reason) => input_refused(reason, &e.to_string()),

@@ -172,7 +172,8 @@ impl Fixture {
                 operator: "bart".to_string(),
                 reason: "decided at the desk".to_string(),
                 note: note.map(str::to_string),
-                origin: Origin::Cli,
+                origin: Some(Origin::Cli),
+                answerer: None,
                 at: "t".to_string(),
             },
         )

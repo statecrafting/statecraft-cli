@@ -21,6 +21,22 @@ amends:
   - "003-work-and-run-semantics"
   - "080-work-order-and-questions"
   - "082-judges-and-decision"
+extends:
+  # The project block's `questions` member, carried beside `ask` so that a
+  # rewrite of the declaration keeps it (section 3.1, spec 002 section 3.16).
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # The policy's evaluation, the authority-set reading at question time and
+  # the judge's launch, in the supervisor's question desk (sections 3.2, 3.3).
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The answer record's `answerer` member and the judge's reading (section
+  # 3.4), and the work order's policy digest (section 3.1).
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The last fenced JSON block, read for a question judge as for a verdict
+  # (section 3.3).
+  - { spec: "082-judges-and-decision", unit: { kind: directory, path: "crates/statecraft-review/" }, nature: additive }
+  # The policy read at dispatch, its refusal, and the desk given the policy
+  # and its judge for a launched attempt (sections 3.1 and 3.5).
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -229,6 +245,20 @@ judged question a deadlock with the attempt that raised it.
 LLM-judge guardrails at tool pre-use under a 30-second hook timeout. This
 spec keeps a judge out of the hook itself: the hook only holds the call,
 and the supervisor decides outside the confinement.
+
+**2026-12-06: a policy's answer is spec 080's answer record with an
+`answerer`.** It names no operator and no origin, and an operator's answer is
+recorded unchanged. An answer queued through `run answer` that names an
+answerer is refused, because only the supervisor records a policy's answer.
+
+**2026-12-06: every judge session's end is recorded.** It is recorded under
+`question-judge`, answer or not. A judge that itself says `no-answer`, in a
+block that reads, carries its reason where it gave one and no reason from
+spec 082's set. Section 3.3 makes a block that does not read malformed
+whatever word it carries, so a `no-answer` whose reason is longer than 500
+bytes, or is not a string, is `malformed` as an `allow` with one is: the
+record then says the judge did not keep the form, which a kept word would
+hide. An `allow` or `deny` without a reason is malformed.
 
 ## Verification
 
