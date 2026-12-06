@@ -470,7 +470,13 @@ platform draft 012 B-10. Instead spec 003 is to be amended so new
 work-order and attempt records write the workspace path relative to the
 repository root; the amendment is its own spec, and until it lands
 `--include-repository-paths` stays the operator's per-invocation choice,
-shown in the plan. Platform draft 012 B-10 is unchanged by it.
+shown in the plan. Platform draft 012 B-10 is unchanged by it. Source:
+the owner's answer of 2026-12-06 to the screen drafts' decision table
+(decision 4, "relative workspace paths in new records", taken as
+recommended), relayed by the orchestrating session; platform draft 012
+section 5 records the same decision. Amending a draft's open item is an
+agent's act under AGENTS.md "Approval semantics"; this entry ratifies
+nothing, and the draft stays `draft`.
 
 **2026-12-05: contradictions with ratified text.** Known contradiction (1),
 signatures: untouched; records go unsigned under `F-03` until cli draft 127
