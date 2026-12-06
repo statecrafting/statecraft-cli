@@ -231,8 +231,8 @@ and the reason followed by `relayed <act id> from <origin> assurance
    granting act is until platform draft 009 M-1) has no assertion and is
    accepted with `assertion: idp`. It refuses `signature-invalid` when the
    record does not verify, and `signature-unavailable` when the file
-   carries no record or no issuer root is pinned (cli draft 121 section 6
-   item 9);
+   carries no record or no issuer root is pinned (cli draft 121 section 3.2
+   rule 7);
 2. refuses `act-mismatch` unless the act's `kind` is `spec.ratify`, its
    `decision` is `approved` (the one `to` these verbs flip to), its
    `subject.repository` is the cell `RepositoryId` the project at `<path>`
@@ -391,9 +391,9 @@ same phone.
 | # | Missing surface | Owner |
 |---|---|---|
 | G-1 | The `spec.ratify` act, its confirmation and its record in the cell | platform draft 009; the `owner` role, platform draft 013 |
-| G-2 | `ratify` in the host worker's closed set of relayed acts, as a granting act, with the issuer root it verifies against | cli draft 121 section 3.6, which carries the row (`spec.ratify` to `spec ratify`) and rule 4; the pinned root's source is its section 6 item 9 |
+| G-2 | `ratify` in the host worker's closed set of relayed acts, as a granting act, with the issuer root it verifies against | cli draft 121 section 3.6, which carries the row (`spec.ratify` to `spec ratify`) and rule 4; the pinned root's source is its section 3.2 rule 7, a public pin file named at `host login` |
 | G-3 | A profile revision whose `ci-gate.sh` accepts, for a ratification, a verified `statecraft/ratification/v1` attestation naming a human act over exactly the pre-flip digest, in place of the Environment approval; it needs a way for CI to verify the act offline (a committed decision bundle under platform 009 section 3.10, or a read from the cell) | a later statecraft-cli spec amending 024 and 002's setup profile, after the owner decides |
-| G-4 | Submitting a desk ratification to the cell as `statecraft/ratification/v1` with `act: not-recorded`; platform draft 012 B-6 requires `actor: PrincipalRef`, which a desk operator who is not authenticated lacks | open for the owner (section 6 item 5); platform draft 012 B-6 for the predicate, cli draft 123 for any submission path |
+| G-4 | Submitting a desk ratification to the cell as `statecraft/ratification/v1` with `act: not-recorded`; platform draft 012 B-6 requires `actor: PrincipalRef`, which a desk operator who is not authenticated lacks | none: not to be built, by the owner's decision of 2026-12-06 (section 5); a desk ratification stays on the host, and a cell `statecraft/ratification/v1` record comes only from a relayed act (platform draft 009, draft 012 B-6) |
 | G-5 | A register line for a repository whose practice records ratification outside the spec (the platform's adoption register) | a later revision of this spec, see section 5 |
 
 ## 4. Out of scope
@@ -475,11 +475,17 @@ reads from the project's committed `.statecraft/hosted.json`. The verb
 compares the act's `subject.repository` with that id instead of the
 `origin` remote's `<owner>/<name>`.
 
-**2026-12-06: submitting a desk ratification to the cell is open.**
-Platform draft 012 B-6's `statecraft/ratification/v1` requires `actor:
-PrincipalRef`, which a desk operator who is not authenticated does not
-have, so G-4 is not an assignment but section 6 item 5. Nothing in sections
-3.1 to 3.10 depends on the answer.
+**2026-12-06 (owner's decision): a desk ratification stays on the host.**
+Former section 6 item 5, option (a). Platform draft 012 B-6's
+`statecraft/ratification/v1` requires `actor: PrincipalRef`, which a desk
+operator who is not authenticated does not have. A ratification recorded
+at the desk is therefore recorded on the host only, and a cell
+`statecraft/ratification/v1` record requires a relayed act, whose actor
+the cell already knows. Submitting the desk record with an actor taken
+from the host's hub login (option (b)) would attribute a typed name's claim
+to whichever person enrolled the host, so it is not taken, and G-4 has no
+owner. Neither verb here submits anything to the cell, so sections 3.1 to
+3.10 are unchanged.
 
 ## 6. Open for the owner
 
@@ -507,16 +513,9 @@ have, so G-4 is not an assignment but section 6 item 5. Nothing in sections
    so any name is accepted. **Recommended: accept that for now**, because
    section 3.9 keeps the exception as the authority, and revisit when cli
    draft 121's hub login gives the host an authenticated person.
-5. **How a desk ratification reaches the cell (G-4).** Platform draft 012
-   B-6's `statecraft/ratification/v1` needs `actor: PrincipalRef`; a desk
-   operator is a typed name. Options: (a) a desk ratification stays local,
-   recorded on the host only, and a cell `statecraft/ratification/v1`
-   record requires a relayed act, whose actor the cell already knows;
-   (b) the host submits the desk ratification with an actor taken from its
-   hub login (cli draft 121 section 3.2). **Recommended: (a)**, because (b)
-   would attribute a typed name's claim to whichever person enrolled the
-   host. Neither verb here submits anything to the cell, so this spec's
-   behaviour does not depend on the answer.
+5. **How a desk ratification reaches the cell (G-4).** Closed by the owner
+   on 2026-12-06 (section 5): option (a), host-only. Kept as a numbered
+   entry so later references stay stable.
 
 ## Verification
 
