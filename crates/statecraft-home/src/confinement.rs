@@ -112,6 +112,16 @@ impl Admission {
             .map(crate::provider_token::gateway::Gateway::address)
     }
 
+    /// The attempt's usage meter, when its provider requests pass through
+    /// the gateway (spec 095 section 3.1). `None` for a witnessed attempt
+    /// and one without a gateway: then its usage is unknown.
+    #[must_use]
+    pub fn provider_usage(&self) -> Option<Arc<crate::provider_token::gateway::Meter>> {
+        self.gateway
+            .as_ref()
+            .map(crate::provider_token::gateway::Gateway::meter)
+    }
+
     /// The attempt has an outcome: the gateway refuses its token from now
     /// on (spec 051 section 3.2). Dropping the admission does the same.
     pub fn revoke_provider_gateway(&self) {
@@ -331,12 +341,12 @@ fn admit_as(
                 // attempt. No route, or no gateway, refuses; nothing falls
                 // back to the environment delivery.
                 Some(token) => {
-                    use crate::provider_token::gateway::{Gateway, provider_upstream};
+                    use crate::provider_token::gateway::{Gateway, attempt_upstream};
                     let route = statecraft_adapter_claude_code::gateway::route().ok_or(
                         "the provider adapter declares no gateway route (spec 051 section 3.4)",
                     )?;
                     let opened =
-                        Gateway::open(&route, token, &configuration, provider_upstream(&route))?;
+                        Gateway::open(&route, token, &configuration, attempt_upstream(&route))?;
                     provider_variables
                         .push((route.base_url_variable.to_string(), opened.base_url()));
                     provider_variables.push((

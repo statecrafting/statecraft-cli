@@ -24,6 +24,9 @@ amends:
   - "051-host-held-provider-credentials"
   - "080-work-order-and-questions"
 extends:
+  # The usage tap in the gateway, the per-attempt totals and the refusal of
+  # a forward once a limit is spent.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   # The route names its usage dialect and the paths whose responses carry
   # usage.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
@@ -338,6 +341,12 @@ a member is.
 3.1 counts a usage-bearing request the provider answered outside `2xx` with
 no usage and no model. It is recorded under `rejectedRequests`, keyed `4xx`
 or `5xx`, beside the other counts, so no model's request count is guessed.
+
+**2026-12-06: an unreadable request keeps what it already carried.** A
+stream can pass a bound or fail to decode after its `message_start` named the
+model. It is counted under `unreadableRequests`, and the classes it reported
+before then stay in that model's totals: they were spent, and dropping them
+would lower a running total a limit is counted against.
 
 Prior art: a local gateway that wraps coding agents and accounts usage at the
 redirected base URL (NVIDIA NeMo Relay CLI); cited for the idea only.
