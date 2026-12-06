@@ -9,7 +9,7 @@ use statecraft_run::attempt::Outcome;
 use statecraft_run::record::Chain;
 use statecraft_run::refusal::Accounting;
 use statecraft_run::session::{self, IntentDetail};
-use statecraft_run::work_order::{self, Choices, SESSION_METADATA, WorkOrder};
+use statecraft_run::work_order::{self, Choices, REFUSED, SESSION_METADATA, WorkOrder};
 use statecraft_trace::context::{Source, TraceContext};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -158,6 +158,8 @@ fn r5_a_pair_the_flag_would_refuse_is_refused_naming_the_member() {
     let refusal =
         work_order::resolve(&with_metadata(&[("Team", "x")]), &ratified(), HOST).unwrap_err();
     assert_eq!(refusal.member, SESSION_METADATA);
+    assert_eq!(refusal.reason(), REFUSED);
+    assert_eq!(refusal.reason(), "work-order-refused");
 }
 
 /// R-5: a retry copies the pairs; a retry that names other pairs is refused,
@@ -182,6 +184,8 @@ fn r5_a_retry_copies_the_pairs_and_refuses_others() {
     )
     .unwrap_err();
     assert_eq!(refusal.member, SESSION_METADATA);
+    assert_eq!(refusal.reason(), REFUSED);
+    assert_eq!(refusal.reason(), "work-order-refused");
 }
 
 /// R-4 and section 3.6: the context is beside the order in the first intent,
