@@ -213,9 +213,9 @@ Rules for the table:
    open item's host list and opens nothing new (011 B-2). That host list is
    what the single draft 009 `host.update` act over `{ release, version,
    hosts }` approves. The publisher sends its own host id with the entry and
-   no `repository`. Whether a `withdraw` from one host of several withdraws
-   the item for all, or only drops that host from the list, is the hub's
-   (section 6 item 5).
+   no `repository`. A `withdraw` from one host of several drops only that
+   host from the item's list, and the hub withdraws the item when its list
+   is empty (draft 011 B-2; the owner's decision of 2026-12-06, section 5).
 7. `ratify` and ready-set lines read this binary's `work list --json`,
    which reports the registry's `status` of each spec at the checkout;
    draft 011 names the same source as `spec-spine registry list --json` and
@@ -470,6 +470,14 @@ outage carries its record's time; whether draft 011 places it by that time
 or by receipt decides whether a person who acknowledged during the outage
 ever sees it. Recommended to draft 011: by receipt, showing both.
 
+**2026-12-06 (owner's decision): one host's withdraw of a shared
+`host-update` item drops that host.** Former section 6 item 5, option A.
+One host's refusal or newer staged version says nothing about another
+host's staged archive, so the hub removes that host from the item's list
+and withdraws the item only when the list is empty (draft 011 B-2). The
+publisher sends the same `withdraw` entry, with its own host id, whatever
+the hub does with it.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform
@@ -489,11 +497,7 @@ ever sees it. Recommended to draft 011: by receipt, showing both.
    publisher then needs only its table changed.
 4. **Publishing while a halt stands.** Recommendation: as here, publish;
    a halted host that goes quiet is the case open ends exists for.
-5. **One host's close of a shared `host-update` item.** Draft 011 resolves
-   the item when every listed host reports the version applied, but does not
-   say what a `withdraw` from one host of several does (that host staged a
-   newer version, or its re-verification refused). Option A: the hub drops
-   that host from the item's list and withdraws the item only when the list
-   is empty. Option B: any listed host's withdraw withdraws the item.
-   Recommendation: A, since one host's refusal says nothing about another's
-   staged archive. The publisher sends the same entry either way.
+5. **One host's close of a shared `host-update` item.** Closed by the
+   owner on 2026-12-06 (section 5): option A, the hub drops that host and
+   withdraws the item when its list is empty. Kept as a numbered entry so
+   later references stay stable.
