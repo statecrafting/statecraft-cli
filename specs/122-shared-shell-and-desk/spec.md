@@ -263,11 +263,12 @@ class 3). The sources, in display order:
    `attempt-not-completed` among them). Resolved by the verb the reason
    names.
 3. **Loop stop**: the latest invocation of `loop show`, when its stop is
-   one whose exit is not 0 in spec 083 section 3.8: `waiting`,
-   `operator-required`, `delivery-failed`, `halted`, `not-armed`,
-   `not-configured`, `refused` or `failed` (`idle` and `bound` are not
-   items), and no item of source 2 already names the same run and reason.
-   Platform draft 011's `loop-stopped` item uses the same list.
+   one of these spec 083 section 3.8 stops: `waiting`,
+   `operator-required`, `delivery-failed`, `halted`, `refused` or `failed`
+   (`idle`, `bound`, `not-armed` and `not-configured` are not items; the
+   last two are admission refusals that append no `loop` record), and no
+   item of source 2 already names the same run and reason. Platform draft
+   011's `loop-stopped` item and cli draft 129's trigger use the same list.
 4. **Owner approvals**: `land status` rows whose next action is `approve`
    (spec 063 section 3.6), with their reason.
 5. **Open proposals**: `proposal list` (spec 027), resolved by `proposal

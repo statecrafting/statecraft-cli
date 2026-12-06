@@ -65,7 +65,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "7fda2801252129d1cc9c59f810acf92b1c28faaa83a3efe289a55462fc147ce1",
-      "122-the-local-cockpit-s-shell-and-its-desk": "9dadc20e77b6c42460516ea25af07a09682a6c9ab5f1d6bd1e216235e11d69c0",
+      "122-the-local-cockpit-s-shell-and-its-desk": "c19139820eb259bf1d11190c4aa05fec30998ba940d7ed2f44a5b57065c14db2",
       "2-territory": "d021f3356e6ad995559df7695001f0e6f08668e692eea75a07b6e3f22cddd0f8",
       "3-1-what-the-cockpit-reads-and-never-does": "974d26bd6c7124107bd0064905aa49f558f9d84449fa24ad3a5e34da396d55d8",
       "3-10-acceptance": "2a18d02b83156b609803c408b0aa0c34b5572324a3d7b247ef8e15e9d2f7b3eb",
@@ -76,9 +76,9 @@
       "3-5-the-thread-strip": "9c1fca3f49b1065e575005664ddbcb9f63bf6df6738f13cb06b506511bf3ab73",
       "3-6-pipeline-counts": "2e8dec935541b8c13f83249645de297d29c8b0d1b5db1a66d8188230d483512d",
       "3-7-the-four-counts": "001c04eb52884557b379b9beaeb40ca5469d30fb52ded3463cfeb22b3389e5a1",
-      "3-8-needs-you": "900843a5be6a1e5919c7feaecce92e746d7ce658bf647d0787cbe66a1280a7f4",
+      "3-8-needs-you": "5523287bc135dc4c6ce43c7a260b918151a70549cbc17725f81decea850cddf8",
       "3-9-moved-without-you": "560b6b17b7fe61ec68caa06e7432bb7119a5199a738522d27fe035be73df7f21",
-      "3-behavior": "49d5e592b2a4be4bb05ecca33eabb8a3287adbada61e11e997cbae3a1abb514d",
+      "3-behavior": "52f78d87009b56d695cd5e6be8b0f5382f892783accbd793d0cb1a61f36e1874",
       "4-out-of-scope": "e72c589a1fa302c38b09d256f8d87e3b37dcd5548e5bdb255fdcc19d5748c91c",
       "5-resolved-decisions": "5c5d8485fa63b98dbf5f5ab9de8caa22a8da1a333cbddb158b46f8d3eb2ae27b",
       "open-for-the-owner": "8e7bb5ba7bd88c3e4b100797cae681a79fb09d9de31a76da107a4a1f15d560f9"
@@ -108,6 +108,6 @@
     "summary": "Specifies the shell of the local cockpit spec 039 permits (a rail of screens, a top bar, a Cmd K command palette whose every entry names one bound verb, and a thread strip) and its first screen, the Desk: pipeline counts, the running, to judge, landing and attested counts, the items that need the operator, and the local half of what moved without them. Every value is a pure fold over answers the CLI's typed operations already give, with its source shown. Nothing here writes. Five reads no verb answers yet are named and pointed at draft 125, which drops the first. Team and cross-repository views belong to the hub in the platform cell and are outside 039's exception; whether the cockpit may read the hub, and where the cockpit is built, are put to the owner.\n",
     "title": "The local cockpit's shell and its Desk are read views over the typed operations of one repository"
   },
-  "shardHash": "3f2895d16dbb476d86a9aa82053cf1d66f34fa5cecdabdd022700fd1997ab9bb",
+  "shardHash": "97eb6f70dc0baab1939aeb162888fe9e95755f8f9df7d9d20e407cbf1f2d94d9",
   "specVersion": "1.11.0"
 }
