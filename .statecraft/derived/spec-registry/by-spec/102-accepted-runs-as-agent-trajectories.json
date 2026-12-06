@@ -18,6 +18,56 @@
       "046-secret-type",
       "082-judges-and-decision"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "055-codex-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-codex/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "102-accepted-runs-as-agent-trajectories",
     "implementation": "pending",
     "obligations": [
@@ -64,7 +114,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6af0f351bf04e489c6145a8414278ef46659678886a880dce7e49a6461ee6345",
-      "102-accepted-runs-exported-as-standard-agent-trajectories": "cbaf9da3b12056fb01cefa5087bf8e36dd15fc8dc957a3002d8fb898477e1f31",
+      "102-accepted-runs-exported-as-standard-agent-trajectories": "bda767b989ce0d8cd318fcf3bded0e1dd1e29a75eacaea3ac62b6043b58287b1",
       "2-territory": "19fa91236eadb0877ef8daffc8f24501bf6ec2ac56d85eb26b1beadd19afc1f2",
       "3-1-the-target-format": "b975d22873cb17c69e0a9e367bea145602af57770f0b24c12f6f7195637ac641",
       "3-2-the-retained-stream": "9523c631e4d29648254bd9f29b8ba0da5f273c7278c67ab8f3a1460b8122e87c",
@@ -75,7 +125,7 @@
       "3-7-where-it-is-written": "83f8c2d319458f8807c1cdf1ebfd312f97a3c4ed62511b8b66f1351705eca2bc",
       "3-behavior": "91a8a76d102737d19da7fd49c24e90f7c06e47bfe1f0907f5bc220414fcc0519",
       "4-out-of-scope": "77381f972da2886bfa0d9c9c3217ffa6ae06d507ce4d2421a08d374be18ce11f",
-      "5-resolved-decisions": "4f45a5edf2fc31818d12e2728822295040c01eed678b88674ed15efcdd9e806c"
+      "5-resolved-decisions": "6b5ad74de99a69e3d92c78cffa5ab54a0fcc21d949b2079bf070a45c7493c95e"
     },
     "sectionHeadings": [
       "102: Accepted runs exported as standard agent trajectories",
@@ -97,6 +147,6 @@
     "summary": "Amends specs 002, 003, 004 and 006. An attempt's record says how it ended and what was accepted, but not what the agent did turn by turn, and the provider's event stream is read during supervision and not kept. This spec retains each attempt's stream as a write-once launch record, and adds `run export --trajectory`, which writes one attempt as an Agent Trajectory Interchange Format (ATIF) document, the format of Harbor's RFC 0001 that NeMo Relay also emits. Only an attempt whose acceptance passed is exported by default; others need a flag and are marked. Known secret values and paths outside the workspace are redacted, the same inputs give the same bytes, and the file is written only where the operator names.\n",
     "title": "An accepted attempt is exported as an ATIF agent trajectory, from its records and its retained provider stream, to a file the operator names"
   },
-  "shardHash": "d90067bc98d76ed78ff3ad1ef662845073f8b3d4219e16c3c70e846f991cf7e4",
+  "shardHash": "4045bb5d94276d6916e16d81bda32d19ab785faade0ca551257aa1e54a5ce64c",
   "specVersion": "1.11.0"
 }

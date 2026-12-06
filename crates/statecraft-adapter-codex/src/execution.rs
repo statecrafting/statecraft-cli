@@ -72,6 +72,7 @@ pub fn map(native: Supervised<CodexEvent>, provider_version: &str) -> Execution 
         surviving_processes: native.surviving_processes,
         stopped: native.stopped,
         timed_out: native.timed_out,
+        raw: native.raw.clone(),
     };
     let reading = read_to_end.then(|| read(&native.events));
     if let Some(reading) = &reading {

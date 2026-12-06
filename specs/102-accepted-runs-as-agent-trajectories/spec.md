@@ -20,6 +20,19 @@ amends:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
   - "006-command-surface"
+extends:
+  # `stream.jsonl` and `prompt.txt` among an attempt's launch records.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The `provider-stream` evidence record.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The supervisor keeps the bytes it read.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The Claude Code mapping carries the kept bytes through.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # The Codex mapping carries the kept bytes through; it maps no stream yet.
+  - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
+  # Retention in the launch path.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -249,3 +262,16 @@ example, so it is exportable when asked for and is marked.
 **2026-12-04: redaction by known value.** Pattern detection would be a
 guess presented as a guarantee; known values are exact, and the residual is
 stated.
+
+**2026-12-06: the prompt is retained beside the stream.** Section 3.4 left
+open where step 1's prompt is held. The launch path writes the bytes it gave
+the provider's standard input to `prompt.txt` in the same directory, under
+section 3.2's rule, and the `provider-stream` record names its length and
+digest beside the stream's; an export refuses `stream-changed` for either.
+
+**2026-12-06: how a stream is kept.** Both files are written once as the
+launch records are (a temporary file renamed with no-replace) and created
+`0600`, because the stream holds file contents and tool output. A stream over
+128 MiB is not kept at all and is recorded `not-retained`: a prefix is not the
+stream verbatim. A supervision that fails after the spawn loses the stream
+with it and is recorded `not-retained` too.

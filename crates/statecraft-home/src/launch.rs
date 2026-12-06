@@ -124,6 +124,59 @@ pub mod files {
     /// directory, and the supervisor's bounded copy of them in the launch
     /// records.
     pub const GATE_LOG: &str = "gate.log";
+    /// The provider's output as the supervisor read it (spec 102 section
+    /// 3.2).
+    pub const STREAM: &str = "stream.jsonl";
+    /// The prompt the supervisor wrote to the provider's standard input, kept
+    /// beside the stream (spec 102 section 5, 2026-12-06).
+    pub const PROMPT: &str = "prompt.txt";
+}
+
+/// What [`retain_stream`] wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamRetained {
+    /// The stream file's length in bytes.
+    pub length: u64,
+    /// Its SHA-256, lowercase hex.
+    pub digest: String,
+    /// The prompt file's length in bytes.
+    pub prompt_length: u64,
+    /// Its SHA-256, lowercase hex.
+    pub prompt_digest: String,
+}
+
+/// Write an attempt's provider stream and prompt to its launch-record
+/// directory (spec 102 section 3.2), each written once as the launch records
+/// are, by [`write_once`], and owner-only: the stream holds whatever the
+/// session saw, file contents and tool output included.
+///
+/// # Errors
+///
+/// Why a file could not be written, naming it. A file already there is an
+/// error: the stream is written once. A stream written before the prompt
+/// failed stays where it is; the caller records the attempt `not-retained`,
+/// so nothing reads it.
+pub fn retain_stream(
+    places: &Places,
+    attempt: &AttemptIdentity,
+    stream: &[u8],
+    prompt: &[u8],
+) -> Result<StreamRetained, String> {
+    let dir = attempt.records_dir(places);
+    let write = |name: &str, bytes: &[u8]| {
+        let path = dir.join(name);
+        write_once_private(&path, bytes)
+            .and_then(|()| sync_parent(&path))
+            .map_err(|e| format!("{}: {e}", path.display()))
+    };
+    write(files::STREAM, stream)?;
+    write(files::PROMPT, prompt)?;
+    Ok(StreamRetained {
+        length: stream.len() as u64,
+        digest: digest_bytes(stream),
+        prompt_length: prompt.len() as u64,
+        prompt_digest: digest_bytes(prompt),
+    })
 }
 
 /// The admission gate, written once into an attempt's directory before its
@@ -587,6 +640,14 @@ impl AttemptPaths {
     /// The record.
     pub fn record(&self) -> PathBuf {
         self.records.join(files::RECORD)
+    }
+    /// The retained provider stream (spec 102 section 3.2).
+    pub fn stream(&self) -> PathBuf {
+        self.records.join(files::STREAM)
+    }
+    /// The retained prompt.
+    pub fn prompt(&self) -> PathBuf {
+        self.records.join(files::PROMPT)
     }
 
     /// Read the gate log a decision or a judgement rests on (spec 003 section
@@ -1234,6 +1295,15 @@ pub(crate) fn seeded_name(prefix: &str) -> Option<String> {
 /// another's launch. The link remains only for a filesystem that refuses
 /// the flag.
 pub(crate) fn write_once(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    write_once_as(path, contents.as_ref(), None)
+}
+
+/// [`write_once`], with the file created mode `0600` (spec 102 section 3.2).
+fn write_once_private(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    write_once_as(path, contents, Some(0o600))
+}
+
+fn write_once_as(path: &Path, contents: &[u8], mode: Option<u32>) -> std::io::Result<()> {
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "a record needs a parent")
     })?;
@@ -1245,11 +1315,17 @@ pub(crate) fn write_once(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Re
     ));
     let written = (|| {
         use std::io::Write;
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)?;
-        file.write_all(contents.as_ref())?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(mode);
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+        let mut file = options.open(&temporary)?;
+        file.write_all(contents)?;
         file.sync_all()?;
         publish_exclusively(&temporary, path)
     })();
@@ -3286,6 +3362,47 @@ mod tests {
 
     use super::*;
     use crate::harness;
+
+    /// Spec 102 R-1: the stream and the prompt are written once, verbatim,
+    /// and a second write over them is refused.
+    #[test]
+    fn r1_a_stream_is_retained_verbatim_owner_only_once_and_never_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let places = Places::of(home.path(), target.path());
+        let attempt = AttemptIdentity {
+            run_id: "r-1".into(),
+            attempt: 1,
+        };
+        let stream = b"{\"a\":1}\n\nnot json\n";
+        let kept = retain_stream(&places, &attempt, stream, b"prompt").unwrap();
+        assert_eq!(kept.length, stream.len() as u64);
+        assert_eq!(kept.digest, digest_bytes(stream));
+        let dir = attempt.records_dir(&places);
+        assert_eq!(std::fs::read(dir.join(files::STREAM)).unwrap(), stream);
+        assert_eq!(std::fs::read(dir.join(files::PROMPT)).unwrap(), b"prompt");
+        for name in [files::STREAM, files::PROMPT] {
+            let mode = std::fs::metadata(dir.join(name))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{name}");
+        }
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".statecraft-partial")
+            })
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        let again = retain_stream(&places, &attempt, b"other", b"other").unwrap_err();
+        assert!(again.contains(files::STREAM), "{again}");
+        assert_eq!(std::fs::read(dir.join(files::STREAM)).unwrap(), stream);
+    }
 
     fn adapter() -> AdapterIdentity {
         AdapterIdentity {

@@ -71,6 +71,95 @@ pub struct Supervised<E = Event> {
     /// stream error of its own (no init event, say), and that error must not
     /// hide that the deadline is what stopped the process.
     pub timed_out: bool,
+    /// Every byte the supervisor read from the child's standard output, as
+    /// read (spec 102 section 3.2).
+    pub raw: RawStream,
+}
+
+/// The bytes of a child's standard output, kept as read (spec 102 section
+/// 3.2): decoded lines, lines drained and not decoded, and the output after
+/// the terminal event.
+///
+/// A stream longer than [`RETAINED_LIMIT`] is not kept at all: the bytes
+/// already held are dropped and [`RawStream::exceeded`] is set, because a
+/// prefix is not the stream verbatim and must never be retained as if it
+/// were (spec 102 section 5, 2026-12-06).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawStream {
+    /// The bytes, in order; empty once [`RawStream::exceeded`] is set.
+    pub bytes: Vec<u8>,
+    /// Whether the child wrote more than [`RETAINED_LIMIT`] bytes.
+    pub exceeded: bool,
+    /// How many non-blank lines were handed to the decoder.
+    pub decoded_lines: usize,
+    /// Whether a spawned child's output was read at all: false only where no
+    /// child was supervised.
+    pub read: bool,
+    /// Whether keeping failed part way (a reader that panicked while it held
+    /// the buffer): what was held is dropped, as for [`RawStream::exceeded`],
+    /// and the stream is recorded not retained rather than kept short.
+    pub lost: bool,
+    limit: usize,
+}
+
+/// The most output one supervision keeps for retention.
+pub const RETAINED_LIMIT: usize = 128 * 1024 * 1024;
+
+impl Default for RawStream {
+    fn default() -> Self {
+        Self::with_limit(RETAINED_LIMIT)
+    }
+}
+
+impl RawStream {
+    fn with_limit(limit: usize) -> Self {
+        Self {
+            bytes: Vec::new(),
+            exceeded: false,
+            decoded_lines: 0,
+            read: false,
+            lost: false,
+            limit,
+        }
+    }
+
+    fn keep(&mut self, bytes: &[u8]) {
+        if self.exceeded || self.lost {
+            return;
+        }
+        if self.bytes.len().saturating_add(bytes.len()) > self.limit {
+            self.exceeded = true;
+            self.bytes = Vec::new();
+            return;
+        }
+        self.bytes.extend_from_slice(bytes);
+    }
+}
+
+/// The retained buffer, locked. A lock poisoned by a panicking holder is
+/// recovered and the buffer marked [`RawStream::lost`], so a stream kept
+/// short is never retained as if it were whole.
+fn kept(raw: &std::sync::Mutex<RawStream>) -> std::sync::MutexGuard<'_, RawStream> {
+    raw.lock().unwrap_or_else(|poisoned| {
+        let mut kept = poisoned.into_inner();
+        kept.lost = true;
+        kept.bytes = Vec::new();
+        kept
+    })
+}
+
+/// A writer that keeps what is copied through it, for the drain after the
+/// trusted prefix.
+struct Tee(std::sync::Arc<std::sync::Mutex<RawStream>>);
+
+impl std::io::Write for Tee {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        kept(&self.0).keep(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// What a [`Watch`] asks of the supervisor after it has seen an event.
@@ -229,6 +318,7 @@ pub fn supervise_watched<E: Send + 'static>(
                 surviving_processes,
                 stopped: Some(reason),
                 timed_out: false,
+                raw: RawStream::default(),
             });
         }
     };
@@ -369,7 +459,13 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
     watch: &mut dyn Watch<E>,
 ) -> std::io::Result<Supervised<E>> {
     let (tx, rx) = mpsc::sync_channel(16);
+    let raw = std::sync::Arc::new(std::sync::Mutex::new(RawStream {
+        read: true,
+        ..RawStream::default()
+    }));
+    let reader_raw = std::sync::Arc::clone(&raw);
     let reader = std::thread::spawn(move || {
+        let raw = reader_raw;
         let mut stdout = BufReader::new(stdout);
         let mut failure = None;
         'read: {
@@ -392,6 +488,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
                 };
                 total += length;
                 i += 1;
+                kept(&raw).keep(&bytes);
                 if length > LINE_LIMIT || total > STREAM_LIMIT {
                     failure = Some("event stream exceeds its size bound".into());
                     break;
@@ -406,6 +503,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
                 if line.trim().is_empty() {
                     continue;
                 }
+                kept(&raw).decoded_lines += 1;
                 let event = decode(&line, i);
                 let stop_parsing = event.as_ref().map_or(true, is_terminal);
                 let item = match event {
@@ -423,7 +521,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
             // raw bytes after it, keeping the channel open until the pipe
             // closes. A failure here is still a failure to read the stream to
             // its end, so it is reported rather than discarded.
-            if let Err(e) = std::io::copy(&mut stdout, &mut std::io::sink()) {
+            if let Err(e) = std::io::copy(&mut stdout, &mut Tee(std::sync::Arc::clone(&raw))) {
                 failure = Some(format!(
                     "while draining output after the trusted prefix: {e}"
                 ));
@@ -569,6 +667,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         Outcome::Completed
     };
 
+    let raw = kept(&raw).clone();
     Ok(Supervised {
         events,
         outcome,
@@ -576,6 +675,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         surviving_processes: surviving,
         stopped,
         timed_out,
+        raw,
     })
 }
 
@@ -1624,6 +1724,48 @@ mod tests {
         let s = seam(&lines, false, EXITS, false, None);
         assert_eq!(s.run.outcome, Outcome::Completed);
         assert_eq!(s.run.events.len(), 2, "the trusted prefix only");
+        // Spec 102 section 3.2: what was drained is retained as read.
+        let kept = String::from_utf8(s.run.raw.bytes.clone()).unwrap();
+        assert_eq!(kept.lines().count(), 66);
+        assert!(kept.starts_with(INIT));
+        assert!(kept.ends_with("discard this trailing output\n"));
+        assert_eq!(s.run.raw.decoded_lines, 2);
+        assert!(!s.run.raw.exceeded);
+        assert!(s.run.raw.read);
+    }
+
+    /// Spec 102 R-1: a stream over the retention bound is not kept as a
+    /// prefix; it is dropped whole and marked, so it is never retained as if
+    /// it were verbatim.
+    #[test]
+    fn r1_a_stream_over_the_retention_bound_is_dropped_whole_and_marked() {
+        let mut raw = RawStream::with_limit(8);
+        raw.keep(b"1234\n");
+        assert_eq!(raw.bytes, b"1234\n");
+        raw.keep(b"5678\n");
+        assert!(raw.exceeded);
+        assert!(raw.bytes.is_empty());
+        raw.keep(b"9\n");
+        assert!(raw.bytes.is_empty(), "nothing is kept after the bound");
+    }
+
+    /// Spec 102 R-1: a buffer whose holder panicked is not read back short;
+    /// it is dropped and marked lost, so the stream is recorded not retained.
+    #[test]
+    fn r1_a_buffer_poisoned_by_a_panicking_reader_is_dropped_and_marked_lost() {
+        let raw = std::sync::Arc::new(std::sync::Mutex::new(RawStream::with_limit(64)));
+        kept(&raw).keep(b"half a stream\n");
+        let holder = std::sync::Arc::clone(&raw);
+        let _ = std::thread::spawn(move || {
+            let _guard = holder.lock().unwrap();
+            panic!("a reader that panics while it holds the buffer");
+        })
+        .join();
+        assert!(raw.is_poisoned());
+        kept(&raw).keep(b"the rest\n");
+        let after = kept(&raw).clone();
+        assert!(after.lost);
+        assert!(after.bytes.is_empty(), "nothing short is kept");
     }
 
     #[test]

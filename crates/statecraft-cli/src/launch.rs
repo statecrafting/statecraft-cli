@@ -1468,6 +1468,19 @@ pub fn launch_attempt(
     let execution = match supervised {
         Ok(s) => s,
         Err(e) => {
+            // Spec 102 section 3.2: a process ran and its stream was lost
+            // with the supervision, which is recorded and changes nothing.
+            if watched.spawned.is_some() {
+                let _ = statecraft_run::stream::record(
+                    &mut chain,
+                    &run_id,
+                    session.attempt,
+                    &statecraft_run::stream::Retention::NotRetained {
+                        reason: format!("the supervision failed: {e}"),
+                    },
+                    &now(),
+                );
+            }
             let mut accounting = statecraft_run::refusal::Accounting::default();
             accounting.observe(statecraft_run::refusal::RefusalEvent {
                 guard: "supervisor".to_string(),
@@ -1527,6 +1540,22 @@ pub fn launch_attempt(
     // endpoint the sidecar still holds.
     witness.close();
     let supervised = &execution.supervised;
+    // Spec 102 section 3.2: the stream is kept and the keeping is recorded.
+    // Retention is evidence: a failure of either step is recorded where it
+    // can be and changes nothing about the attempt's outcome.
+    // A managed launch confirms its spawn; an unmanaged one has no watch,
+    // and the supervisor having read a child's output says it spawned.
+    if watched.spawned.is_some() || supervised.raw.read {
+        retain_stream(
+            &mut chain,
+            &places,
+            &run_id,
+            session.attempt,
+            &supervised.raw,
+            &plan.prompt,
+            &now(),
+        );
+    }
     // Spec 078 section 3.3: the posture states the mode granted and the mode
     // the provider's init event reported.
     let posture = posture
@@ -1720,6 +1749,57 @@ pub fn launch_attempt(
         &contract,
         trial,
     )
+}
+
+/// Keep one attempt's provider stream and prompt in its launch records and
+/// append the `provider-stream` evidence naming them (spec 102 section 3.2).
+///
+/// Nothing is returned and nothing is refused: a stream that cannot be kept
+/// is recorded `not-retained` with the reason, and a record that cannot be
+/// appended leaves the attempt without one, which an export reports as
+/// `stream-not-retained`.
+fn retain_stream(
+    chain: &mut Chain,
+    places: &statecraft_home::launch::Places,
+    run_id: &str,
+    attempt: u32,
+    raw: &statecraft_adapter::supervisor::RawStream,
+    prompt: &[u8],
+    timestamp: &str,
+) {
+    use statecraft_run::stream::Retention;
+    let retention = if raw.exceeded {
+        Retention::NotRetained {
+            reason: format!(
+                "the stream exceeded the retention bound of {} bytes",
+                statecraft_adapter::supervisor::RETAINED_LIMIT
+            ),
+        }
+    } else if raw.lost {
+        Retention::NotRetained {
+            reason: "the stream was lost while it was read".to_string(),
+        }
+    } else {
+        let identity = statecraft_home::launch::AttemptIdentity {
+            run_id: run_id.to_string(),
+            attempt,
+        };
+        match statecraft_home::launch::retain_stream(places, &identity, &raw.bytes, prompt) {
+            Ok(kept) => {
+                let lines = raw.bytes.split_inclusive(|b| *b == b'\n').count() as u64;
+                Retention::Retained {
+                    length: kept.length,
+                    digest: kept.digest,
+                    lines,
+                    undecoded_lines: lines.saturating_sub(raw.decoded_lines as u64),
+                    prompt_length: kept.prompt_length,
+                    prompt_digest: kept.prompt_digest,
+                }
+            }
+            Err(reason) => Retention::NotRetained { reason },
+        }
+    };
+    let _ = statecraft_run::stream::record(chain, run_id, attempt, &retention, timestamp);
 }
 
 /// How often a supervisor reads the halt requests queued for it (spec 050
@@ -2286,6 +2366,89 @@ mod tests {
 
     fn payload(response: &Response) -> serde_json::Value {
         response.value.clone()
+    }
+
+    /// Spec 102 R-1: a stream that cannot be written, or is over the bound,
+    /// is recorded `not-retained` with the reason; nothing already there is
+    /// replaced.
+    #[test]
+    fn r1_a_stream_that_cannot_be_kept_is_recorded_not_retained() {
+        use statecraft_run::stream::{Retention, fold};
+        let home = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let places = statecraft_home::launch::Places::of(home.path(), target.path());
+        let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+        let identity = statecraft_home::launch::AttemptIdentity {
+            run_id: "r".into(),
+            attempt: 1,
+        };
+        let dir = identity.records_dir(&places);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("stream.jsonl"), b"before").unwrap();
+        let mut raw = statecraft_adapter::supervisor::RawStream::default();
+        raw.bytes = b"{}\n".to_vec();
+        retain_stream(
+            &mut chain,
+            &places,
+            "r",
+            1,
+            &raw,
+            b"p",
+            "2026-12-06T00:00:00Z",
+        );
+        match fold(&chain, "r", 1).unwrap() {
+            Some(Retention::NotRetained { reason }) => {
+                assert!(reason.contains("stream.jsonl"), "{reason}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(std::fs::read(dir.join("stream.jsonl")).unwrap(), b"before");
+
+        raw.exceeded = true;
+        raw.bytes.clear();
+        retain_stream(
+            &mut chain,
+            &places,
+            "r",
+            2,
+            &raw,
+            b"p",
+            "2026-12-06T00:00:00Z",
+        );
+        match fold(&chain, "r", 2).unwrap() {
+            Some(Retention::NotRetained { reason }) => {
+                assert!(reason.contains("retention bound"), "{reason}");
+            }
+            other => panic!("{other:?}"),
+        }
+        let second = statecraft_home::launch::AttemptIdentity {
+            run_id: "r".into(),
+            attempt: 2,
+        };
+        assert!(!second.records_dir(&places).join("stream.jsonl").exists());
+
+        raw.exceeded = false;
+        raw.lost = true;
+        retain_stream(
+            &mut chain,
+            &places,
+            "r",
+            3,
+            &raw,
+            b"p",
+            "2026-12-06T00:00:00Z",
+        );
+        match fold(&chain, "r", 3).unwrap() {
+            Some(Retention::NotRetained { reason }) => {
+                assert!(reason.contains("lost"), "{reason}");
+            }
+            other => panic!("{other:?}"),
+        }
+        let third = statecraft_home::launch::AttemptIdentity {
+            run_id: "r".into(),
+            attempt: 3,
+        };
+        assert!(!third.records_dir(&places).join("stream.jsonl").exists());
     }
 
     fn declared(tool_classes: bool) -> AdapterCapabilities {
