@@ -1775,6 +1775,10 @@ fn retain_stream(
                 statecraft_adapter::supervisor::RETAINED_LIMIT
             ),
         }
+    } else if raw.lost {
+        Retention::NotRetained {
+            reason: "the stream was lost while it was read".to_string(),
+        }
     } else {
         let identity = statecraft_home::launch::AttemptIdentity {
             run_id: run_id.to_string(),
@@ -2422,6 +2426,29 @@ mod tests {
             attempt: 2,
         };
         assert!(!second.records_dir(&places).join("stream.jsonl").exists());
+
+        raw.exceeded = false;
+        raw.lost = true;
+        retain_stream(
+            &mut chain,
+            &places,
+            "r",
+            3,
+            &raw,
+            b"p",
+            "2026-12-06T00:00:00Z",
+        );
+        match fold(&chain, "r", 3).unwrap() {
+            Some(Retention::NotRetained { reason }) => {
+                assert!(reason.contains("lost"), "{reason}");
+            }
+            other => panic!("{other:?}"),
+        }
+        let third = statecraft_home::launch::AttemptIdentity {
+            run_id: "r".into(),
+            attempt: 3,
+        };
+        assert!(!third.records_dir(&places).join("stream.jsonl").exists());
     }
 
     fn declared(tool_classes: bool) -> AdapterCapabilities {

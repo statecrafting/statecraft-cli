@@ -95,6 +95,10 @@ pub struct RawStream {
     /// Whether a spawned child's output was read at all: false only where no
     /// child was supervised.
     pub read: bool,
+    /// Whether keeping failed part way (a reader that panicked while it held
+    /// the buffer): what was held is dropped, as for [`RawStream::exceeded`],
+    /// and the stream is recorded not retained rather than kept short.
+    pub lost: bool,
     limit: usize,
 }
 
@@ -114,12 +118,13 @@ impl RawStream {
             exceeded: false,
             decoded_lines: 0,
             read: false,
+            lost: false,
             limit,
         }
     }
 
     fn keep(&mut self, bytes: &[u8]) {
-        if self.exceeded {
+        if self.exceeded || self.lost {
             return;
         }
         if self.bytes.len().saturating_add(bytes.len()) > self.limit {
@@ -131,15 +136,25 @@ impl RawStream {
     }
 }
 
+/// The retained buffer, locked. A lock poisoned by a panicking holder is
+/// recovered and the buffer marked [`RawStream::lost`], so a stream kept
+/// short is never retained as if it were whole.
+fn kept(raw: &std::sync::Mutex<RawStream>) -> std::sync::MutexGuard<'_, RawStream> {
+    raw.lock().unwrap_or_else(|poisoned| {
+        let mut kept = poisoned.into_inner();
+        kept.lost = true;
+        kept.bytes = Vec::new();
+        kept
+    })
+}
+
 /// A writer that keeps what is copied through it, for the drain after the
 /// trusted prefix.
 struct Tee(std::sync::Arc<std::sync::Mutex<RawStream>>);
 
 impl std::io::Write for Tee {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if let Ok(mut raw) = self.0.lock() {
-            raw.keep(buf);
-        }
+        kept(&self.0).keep(buf);
         Ok(buf.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -473,9 +488,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
                 };
                 total += length;
                 i += 1;
-                if let Ok(mut kept) = raw.lock() {
-                    kept.keep(&bytes);
-                }
+                kept(&raw).keep(&bytes);
                 if length > LINE_LIMIT || total > STREAM_LIMIT {
                     failure = Some("event stream exceeds its size bound".into());
                     break;
@@ -490,9 +503,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
                 if line.trim().is_empty() {
                     continue;
                 }
-                if let Ok(mut kept) = raw.lock() {
-                    kept.decoded_lines += 1;
-                }
+                kept(&raw).decoded_lines += 1;
                 let event = decode(&line, i);
                 let stop_parsing = event.as_ref().map_or(true, is_terminal);
                 let item = match event {
@@ -656,7 +667,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         Outcome::Completed
     };
 
-    let raw = raw.lock().map(|kept| kept.clone()).unwrap_or_default();
+    let raw = kept(&raw).clone();
     Ok(Supervised {
         events,
         outcome,
@@ -1736,6 +1747,25 @@ mod tests {
         assert!(raw.bytes.is_empty());
         raw.keep(b"9\n");
         assert!(raw.bytes.is_empty(), "nothing is kept after the bound");
+    }
+
+    /// Spec 102 R-1: a buffer whose holder panicked is not read back short;
+    /// it is dropped and marked lost, so the stream is recorded not retained.
+    #[test]
+    fn r1_a_buffer_poisoned_by_a_panicking_reader_is_dropped_and_marked_lost() {
+        let raw = std::sync::Arc::new(std::sync::Mutex::new(RawStream::with_limit(64)));
+        kept(&raw).keep(b"half a stream\n");
+        let holder = std::sync::Arc::clone(&raw);
+        let _ = std::thread::spawn(move || {
+            let _guard = holder.lock().unwrap();
+            panic!("a reader that panics while it holds the buffer");
+        })
+        .join();
+        assert!(raw.is_poisoned());
+        kept(&raw).keep(b"the rest\n");
+        let after = kept(&raw).clone();
+        assert!(after.lost);
+        assert!(after.bytes.is_empty(), "nothing short is kept");
     }
 
     #[test]

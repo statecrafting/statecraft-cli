@@ -1315,12 +1315,15 @@ fn write_once_as(path: &Path, contents: &[u8], mode: Option<u32>) -> std::io::Re
     ));
     let written = (|| {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
+        #[cfg(unix)]
         if let Some(mode) = mode {
+            use std::os::unix::fs::OpenOptionsExt;
             options.mode(mode);
         }
+        #[cfg(not(unix))]
+        let _ = mode;
         let mut file = options.open(&temporary)?;
         file.write_all(contents)?;
         file.sync_all()?;
