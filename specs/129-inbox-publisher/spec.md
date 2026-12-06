@@ -48,7 +48,7 @@ obligations:
     anchor: "3-5-idempotence-outage-and-replay"
   - id: "R-5"
     kind: requirement
-    text: "On worker start, on a deleted or unreadable ledger, on a hub store epoch different from the ledger's, and at least every 24 hours, the publisher replays: it republishes every need the records place, every moved line whose source record is within the hub's retention window, and closes, citing a record, every open item the hub holds for this host that the records no longer place."
+    text: "On worker start, on a deleted or unreadable ledger, on a hub store epoch (platform draft 008's storeEpoch) different from the ledger's, and at least every 24 hours, the publisher replays: it republishes every need the records place, every moved line whose source record is within the hub's retention window, and closes, citing a record, every open item the hub holds for this host that the records no longer place."
     anchor: "3-5-idempotence-outage-and-replay"
   - id: "I-1"
     kind: invariant
@@ -130,7 +130,8 @@ prose, not declared, because none of them is in this corpus yet (section 5).
 - **Publish ledger**: the publisher's file of what the hub acknowledged:
   per repository, the chain cursor, the open items with their subject
   digests, the last published ready set and lifecycle snapshot with their
-  commit, and the hub's store epoch. It lives in the host directory of draft
+  commit, and the hub's store epoch (`storeEpoch`, platform draft 008
+  B-7). It lives in the host directory of draft
   121 (`~/.statecraft-host/publish/<origin digest>/<project>.json`, mode
   `0600`). It is a cache: it is never evidence, never authority for a
   record, and deleting it costs one replay (section 3.5).
@@ -289,8 +290,9 @@ session's stream. A value that fails its field's pattern is replaced by
   from records the chain keeps; a line is sent with its `recordedAt`, and
   draft 011 places it (section 5, last entry).
 - **R-5. Replay.** The publisher replays on worker start, when the ledger is
-  absent or unreadable, when the hub reports a store epoch different from
-  the ledger's, and at least every 24 hours. A replay:
+  absent or unreadable, when the heartbeat acknowledgement's `storeEpoch`
+  (platform draft 008 B-7) differs from the ledger's, and at least every 24
+  hours. A replay:
   1. reads every run whose `next` is not `done` or `closed` (cli draft
      125's `review list`, or `run list` and `review show` per run before it
      lands), every live attempt's open question, and the latest `loop`
@@ -298,7 +300,9 @@ session's stream. A value that fails its field's pattern is replaced by
   2. republishes the moved lines whose source record is younger than the
      hub's retention of resolved items (30 days, draft 011 section 3.3) and
      the current ready-set and lifecycle snapshots;
-  3. reads the open items the hub holds as published by this host, and
+  3. reads the open items the hub holds as published by this host, through
+     `GET /api/hub/items/published?state=open&host=<hostId>` (platform
+     draft 011 B-13, every page by its cursor), and
      closes each one the records no longer place, citing the record that
      ended it. One whose ending the records cannot show (an unregistered
      project, a chain that no longer verifies) is left open and reported
@@ -397,8 +401,8 @@ request.
 | `record events` (chain after a cursor, with record hash), `review list` | cli draft 125 |
 | `POST /api/hub/items`, `POST /api/hub/moves`, and their entry shape; this spec's section 3.4 is the publisher's proposal and yields to 011 where they differ | platform draft 011 |
 | A hub answer to a repeated close of a closed item as already closed, and de-duplication of moved lines by `publishId` | platform draft 011 |
-| A read of the open items the hub holds as published by one host (replay step 3) | platform draft 011 |
-| A hub store epoch, returned on the heartbeat acknowledgement | platform draft 008 |
+| A read of the open items the hub holds as published by one host (replay step 3): `GET /api/hub/items/published?state=open&host=<hostId>` | platform draft 011 B-13 |
+| A hub store epoch, `storeEpoch`, returned on the heartbeat acknowledgement | platform draft 008 B-7 |
 | The operator string a principal is known by in CLI records, `actor.operator` | platform draft 009 section 3.1 (draft 011 section 3.4 matches by it) |
 | A `--json` answer naming a checkout's head commit, its branch, its default branch's remote-tracking head and whether its tracked tree is clean | spec 002's `project` verbs, by a later cli spec |
 | The draft specs `work list` does not list (a draft whose `implementation` is `deferred` is not ready) | spec 003, by a later cli spec |
@@ -477,6 +481,12 @@ host's staged archive, so the hub removes that host from the item's list
 and withdraws the item only when the list is empty (draft 011 B-2). The
 publisher sends the same `withdraw` entry, with its own host id, whatever
 the hub does with it.
+
+**2026-12-06: the epoch and the read-back are named.** Platform draft 008
+B-7 now returns the hub's store epoch as `storeEpoch`, minted at hub start
+and never stored, and platform draft 011 B-13 defines the read of one
+host's open published items. R-5 and section 3.10 use those names; the
+replay itself is unchanged.
 
 ## 6. Open for the owner
 
