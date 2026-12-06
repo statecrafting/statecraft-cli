@@ -13,6 +13,9 @@ use statecraft_home::setup_input;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+#[path = "support/profile_r35.rs"]
+mod profile_r35;
+
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
 fn project() -> tempfile::TempDir {
@@ -285,13 +288,29 @@ const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
 const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
 
-/// Revision 34 of the registered profile: revision 35 (spec 110) changed one
-/// template, the CI workflow, so revision 34 is the registered profile with
-/// it as the product retains it, captured byte for byte from main at
-/// a3958255.
-fn revision_thirty_four() -> Profile {
+/// Revision 35 of the registered profile: revision 36 (spec 113) changed
+/// four scripts, so revision 35 is the registered profile with each of them
+/// as revision 35 held it, byte for byte (`profile_r35`).
+fn revision_thirty_five() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 35, "the registered profile is revision 35");
+    assert_eq!(p.revision, 36, "the registered profile is revision 36");
+    p.revision = 35;
+    for (path, _) in profile_r35::CHANGED {
+        let now = body(&mut p, path);
+        *now = profile_r35::before(path, now);
+    }
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 113"), "{}", t.path);
+    }
+    p
+}
+
+/// Revision 34 of the registered profile: revision 35 (spec 110) changed one
+/// template, the CI workflow, so revision 34 is revision 35 with it as the
+/// product retains it, captured byte for byte from main at a3958255.
+fn revision_thirty_four() -> Profile {
+    let mut p = revision_thirty_five();
+    assert_eq!(p.revision, 35);
     p.revision = 34;
     let old = setup::CI_WORKFLOW_BEFORE_ARCH;
     let now = body(&mut p, CI_WORKFLOW);
@@ -2034,8 +2053,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 35 change no installer byte.
-    assert_eq!(next.revision, 35);
+    // Revisions 16 through 36 change no installer byte.
+    assert_eq!(next.revision, 36);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3457,9 +3476,9 @@ fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
         let dir = project();
         let root = dir.path();
         let old = revision_thirty_four();
-        let next = Profile::registered();
+        let next = revision_thirty_five();
         assert_eq!(next.revision, setup::RUNNER_ARCH_SINCE);
-        assert_eq!(next.revision, setup::REVISION);
+        assert_eq!(next.revision + 1, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         let mut block = BTreeMap::new();
@@ -3548,6 +3567,69 @@ fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
             "revision 35: each step of the managed workflow that downloads a pinned tool"
         )
     );
+}
+
+/// Spec 113 R-4 and V-1: a revision-35 project upgrades to revision 36 in one
+/// ordinary plan. The four scripts revision 36 changed are replaced, and no
+/// other managed file changes beyond the revision and identity it names; a
+/// recorded runner is kept, every plan carries the revision 36 line, and a
+/// second identical plan writes nothing.
+#[test]
+fn a_revision_thirty_five_project_upgrades_to_revision_thirty_six() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_thirty_five();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::DRAINED_PIPES_SINCE);
+    assert_eq!(next.revision, setup::REVISION);
+    assert_ne!(old.identity(), next.identity());
+    let runner = serde_json::json!(["self-hosted", "Linux"]);
+    let mut manifest = fresh_manifest();
+    let block = BTreeMap::from([("ci.runner".to_string(), runner.clone())]);
+    assert!(plan_and_apply_with(root, &old, &mut manifest, &block).whole());
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    for (path, _) in profile_r35::CHANGED {
+        assert!(before.contains_key(path), "{path}");
+    }
+
+    let block = recorded_block(&manifest);
+    let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(upgraded.whole(), "{:?}", upgraded.shortfall());
+    assert_eq!(upgraded.recovered_runner, None);
+    for (path, was) in &before {
+        let now = read(path);
+        let named = now
+            .replace("revision 36", "revision 35")
+            .replace(&next.identity(), &old.identity());
+        if profile_r35::CHANGED.iter().any(|(p, _)| p == path) {
+            let file = upgraded.files.iter().find(|f| f.path == *path).unwrap();
+            assert_eq!(file.action, Action::Replace, "{path}");
+            assert_ne!(named, *was, "{path}: revision 36 changed it");
+            assert!(now.contains("(spec 113)"), "{path}");
+        } else {
+            assert_eq!(named, *was, "{path}");
+        }
+    }
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 36);
+    assert_eq!(recorded_block(&manifest).get("ci.runner"), Some(&runner));
+    assert_eq!(runner_obligations(&upgraded).len(), 1);
+    assert_eq!(
+        upgraded
+            .remote
+            .iter()
+            .filter(|o| o.starts_with("revision 36: no pipe in a rendered script"))
+            .count(),
+        1
+    );
+    let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
 }
 
 /// A project at `old`, applied, whose two managed workflows are then edited
@@ -3710,7 +3792,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 35"), "{what} {path}");
+            assert!(now.contains("revision 36"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root

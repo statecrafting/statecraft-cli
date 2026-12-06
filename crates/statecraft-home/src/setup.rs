@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 35;
+pub const REVISION: u32 = 36;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -203,6 +203,9 @@ const SPINE_DEFAULT_DERIVED: &str = ".derived";
 /// The revision whose pinned tools are the build for the runner's machine,
 /// Linux x86_64 or aarch64 (spec 110).
 pub const RUNNER_ARCH_SINCE: u32 = 35;
+/// The revision whose rendered scripts have no pipe whose reader stops before
+/// its writer is done, so none reports a write error (spec 113).
+pub const DRAINED_PIPES_SINCE: u32 = 36;
 /// The one selection of the runner's machine (spec 110 section 3.1): read
 /// once in each step that downloads a pinned tool, after [`PINNED_FETCH`]
 /// and before the first download, it sets `arch` or fails the step naming the
@@ -592,6 +595,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision 33: the setup parameter ci.runner, one runner name or a list of one to {MAX_RUNNER_LABELS} runner labels, each 1 to {MAX_RUNNER_ENTRY} characters of ASCII letters, digits, '.', '_' and '-', is rendered into every runs-on of the two managed workflows, the same value in every job, a list in flow form; absent, it is {DEFAULT_RUNNER} and both workflows are revision 32's; a recorded value is kept on upgrade, any other runner adds an obligation that names it, and a managed workflow that differs from what its recorded revision rendered only in runs-on values and comment lines, with one value in every job of both workflows, is upgraded with that value recorded as ci.runner instead of being reported as customized; a project-owned workflow names its own runner, and this changes no required remote check or branch-protection authority (spec 086)"),
         "revision 34: the AI review lists in SUBJECT, after the changed paths, the changed paths under each review.exclude prefix, which it is not shown: the prefix, the exact count and the names, sorted, up to 50 in all, with a line saying how many more there are, read from git's name list for the same range and counted in the fixed input; the prompt states that each is part of the change, present at the head and verified by other required checks, and is never reported as missing, uncommitted, stale or unreviewed; a finding still cites only a path the diff shows, and with no excluded path changed the input is revision 33's; an absent review.exclude is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived, spec-spine's default, with no file, no [layout] table or no such line, so a target that declares .statecraft/derived renders revision 33's workflow; a recorded review.exclude is kept on upgrade, and this changes no required remote check or branch-protection authority (spec 088)".to_string(),
         "revision 35: each step of the managed workflow that downloads a pinned tool reads the runner's machine once with uname, before any download, and installs the build for Linux x86_64 or Linux aarch64, each with its own URL and pinned SHA-256 verified by revision 30's function; the x86_64 builds are revision 34's, and on aarch64 cargo-vet 0.10.3, which publishes no such build, is built with cargo install --locked from its crates.io source package, pinned by SHA-256, only when supply-chain/config.toml is present; any other machine fails the step with exit 2, naming it, before anything is downloaded; the tool versions are unchanged, and this changes no required remote check or branch-protection authority (spec 110)".to_string(),
+        "revision 36: no pipe in a rendered script has a reader that stops before its writer is done: an early-answering reader in the policy-isolation guard reads the rest of its input, a membership test reads no pipe, the AI review's greps read here-strings, the CI gate's failure summary reads its log to the end, and the action-pin check reads its file list from a here-document; so no writer meets a closed pipe and no write error reaches standard error, whatever the caller's SIGPIPE disposition; the guard's output and exit are revision 35's for every change, and this changes no required remote check or branch-protection authority (spec 113)".to_string(),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }

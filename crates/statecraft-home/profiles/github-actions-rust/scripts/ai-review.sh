@@ -242,7 +242,9 @@ skip() {
     echo "$marker" >> "$body"
     local thread=""
     thread="$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '.[].body' 2> /dev/null)" || thread=""
-    if [ -n "$thread" ] && printf '%s\n' "$thread" | grep -F -- "$marker" > /dev/null; then
+    # Revision 36 (spec 113): read from a here-string, not a pipe, so no
+    # writer meets the closed pipe of a grep that stopped at the match.
+    if [ -n "$thread" ] && grep -qF -- "$marker" <<< "$thread"; then
       note "the ${class} skip notice for this head is already posted"
     else
       gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file "$body" || refuse "the skip notice could not be posted"
@@ -740,12 +742,16 @@ while [ "$g" -le "$calls" ]; do
     TRANSIENT_RE="${TRANSIENT_RE}|[\"']type[\"'][[:space:]]*:[[:space:]]*[\"'](overloaded_error|rate_limit_error|api_error)[\"']"
     NET_ERRNO_RE="(ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED)"
     NET_CONTEXT_RE="fetch failed|socket hang up|request to|api\.anthropic\.com"
-    # A refusal outranks a transient signal.
-    if printf '%s\n' "$err" | grep -qiE "$REFUSAL_RE"; then
+    # A refusal outranks a transient signal. Revision 36 (spec 113): each
+    # test reads a here-string, not a pipe, so no writer meets the closed
+    # pipe of a grep that stopped at its first match; the network test is
+    # the lines that name an errno, then those that also name the context.
+    net="$(grep -iE "$NET_ERRNO_RE" <<< "$err" || true)"
+    if grep -qiE "$REFUSAL_RE" <<< "$err"; then
       refuse "the provider refused the review (exit ${rc})" 2
     fi
-    if printf '%s\n' "$err" | grep -qiE "$TRANSIENT_RE" \
-      || printf '%s\n' "$err" | grep -iE "$NET_ERRNO_RE" | grep -qiE "$NET_CONTEXT_RE"; then
+    if grep -qiE "$TRANSIENT_RE" <<< "$err" \
+      || grep -qiE "$NET_CONTEXT_RE" <<< "$net"; then
       skip transient "A recognized transient provider failure (exit ${rc}). Re-run once the provider recovers." "$diff_digest"
     fi
     refuse "the reviewer failed (exit ${rc}) with no recognized transient signal; an unclassified failure is not a review"
