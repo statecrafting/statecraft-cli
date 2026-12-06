@@ -52,7 +52,7 @@ obligations:
     anchor: "3-6-relayed-decisions"
   - id: "R-5"
     kind: requirement
-    text: "A relayed act of a granting kind of platform draft 009 (call.allow, run.decide land, repository.resume, host.update) is executed only when it carries an issuer-signed human-act record the host verifies by platform draft 009 section 3.10 against the platform issuer root it pins, including that verified_at lies in [issued_at, not_after], at assurance idp (identity-provider attested, until platform draft 009 M-1) or passkey, and the host records which; an act of a withdrawing kind (call.deny, repository.halt, review.hold) is executed on its session-confirmed record over the hub's authenticated channel alone; a signature the host cannot verify is refused, never downgraded."
+    text: "A relayed act of a granting kind of platform draft 009 (call.allow, run.decide land, repository.resume, host.update, spec.ratify) is executed only when it carries an issuer-signed human-act record the host verifies by platform draft 009 section 3.10 against the platform issuer root it pins, including that verified_at lies in [issued_at, not_after], at assurance idp (identity-provider attested, until platform draft 009 M-1) or passkey, and the host records which; an act of a withdrawing kind (call.deny, repository.halt, review.hold) is executed on its session-confirmed record over the hub's authenticated channel alone; a signature the host cannot verify is refused, never downgraded."
     anchor: "3-6-relayed-decisions"
   - id: "R-6"
     kind: requirement
@@ -321,6 +321,7 @@ set is closed, and each act kind is platform draft 009's:
 | stop | `repository.halt`, scope `all` | withdraws | `halt <path> <operator> <reason> --expect-halt <head>`, all scopes (spec 050 section 3.4 cancels the live attempt; platform draft 010 section 3.2) |
 | resume | `repository.resume` | grants | `resume <path> [--scope <scope>]... <operator> <reason> --expect-halt <head>` (spec 050; cli draft 126) |
 | dispatch | `run.dispatch` | grants | none: refused `dispatch-not-admitted` (section 3.7) |
+| ratify | `spec.ratify` (`approved`) | grants | `spec ratify <path> <spec-id> --head <commit> --act <file> <operator> <reason...>` (cli draft 130 sections 3.1, 3.4; platform draft 010 B-3) |
 | check update | no act | neither | section 3.8, fetch only |
 | apply update | `host.update` (`approve`) | grants | section 3.8 |
 
@@ -636,6 +637,10 @@ deciding person made the act, and the record must say who.
 **2026-12-05: the seam between panes and runs** (section 3.9) is settled
 as the owner's recommended split, because it decides what a relayed act may
 reach.
+
+**2026-12-06: ratify joins the closed set.** Platform draft 010 relays
+Ratify to cli draft 130's `spec ratify`; without a row here it would be
+answered `refused unknown-act`. It is a granting act verified as R-5 says.
 
 **2026-12-05: `F-03` is not touched.** The host verifies signatures made by
 the release workflow and by the person; this product signs nothing.
