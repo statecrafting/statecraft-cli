@@ -1621,9 +1621,21 @@ fn environment_verb(
     format: Format,
 ) -> i32 {
     let declarations = adapters::declarations_for(root);
-    let probe = match adapters::probe(home, root) {
-        Ok(probe) => probe,
-        Err(detail) => return boundary_refused(&detail, format),
+    // Spec 094 section 3.5: `doctor` reads its run-path section from the same
+    // confined version observation, and a boundary that is not admitted is
+    // that section's `boundarySelfTest` finding rather than a refusal of the
+    // whole diagnostic.
+    let mut run_path = None;
+    let probe = if verb == Verb::Doctor {
+        let probed = adapters::run_path(home, root);
+        let probe = probed.probe.clone();
+        run_path = Some(statecraft_cli::run_path::facts(home, &probed));
+        probe
+    } else {
+        match adapters::probe(home, root) {
+            Ok(probe) => probe,
+            Err(detail) => return boundary_refused(&detail, format),
+        }
     };
     // No second installer is left to claim a path (spec 002 sections 3.21 and
     // 3.22), so no package identity exists to name. An occupied path is still
@@ -1700,6 +1712,7 @@ fn environment_verb(
                 &adapters::observed(root),
             ) {
                 Ok(mut report) => {
+                    report.run_path = run_path;
                     // Spec 029 section 3.3: the judge this project resolves,
                     // never a separately probed PATH binary.
                     report

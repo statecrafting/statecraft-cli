@@ -220,6 +220,112 @@ pub fn probe_reporting_version(
     probe_confined(home, &program, workspace.path(), &variables, &admission)
 }
 
+/// What `doctor`'s run-path section reads of the adapter and the boundary
+/// (spec 094 section 3.5), from one confined version observation.
+pub struct RunPathProbe {
+    /// The harness probe the environment operations are given: the
+    /// constructed `PATH`, the records on hand and the observed version.
+    pub probe: provider::ConstructedEnvironmentProbe,
+    /// Where the adapter's executable resolves on the constructed `PATH`.
+    pub executable: Option<std::path::PathBuf>,
+    /// The boundary self-test's verdict: the admission [`probe_reporting_version`]
+    /// makes runs it before any version query, and here it is made whether
+    /// or not an executable resolves.
+    pub self_test: Result<(), String>,
+    /// The version query: `Ok(None)` when it ran and reported no version,
+    /// `Err` when it could not be asked, and why.
+    pub version: Result<Option<String>, String>,
+}
+
+/// [`probe_reporting_version`] for `doctor`, keeping the self-test's verdict
+/// and the version query's apart, and refusing neither: each is one fact of
+/// the run-path section, and a failed self-test is that fact's `refused`.
+pub fn run_path(home: &Path, target: &Path) -> RunPathProbe {
+    let environment = child_environment();
+    let unprobed =
+        provider::ConstructedEnvironmentProbe::from_child_environment(&environment.variables)
+            .with_records(records(home));
+    let executable = unprobed.resolved_executable();
+    let path = environment
+        .variables
+        .get("PATH")
+        .cloned()
+        .unwrap_or_default();
+    let admitted = (|| {
+        let workspace = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let exchange_parent = home.join("exchange");
+        std::fs::create_dir_all(&exchange_parent).map_err(|error| error.to_string())?;
+        let exchange = tempfile::Builder::new()
+            .prefix("version-")
+            .tempdir_in(&exchange_parent)
+            .map_err(|error| error.to_string())?;
+        let probe_executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let admission = statecraft_home::confinement::admit(
+            statecraft_home::confinement::Roots {
+                home,
+                target,
+                workspace: workspace.path(),
+                exchange: exchange.path(),
+                records: &home.join("records"),
+                gate: None,
+                questions: None,
+                git_writes: Vec::new(),
+                provider: true,
+                authenticated: false,
+                witness: false,
+            },
+            &probe_executable,
+            &path,
+        )?;
+        Ok::<_, String>((workspace, exchange, admission))
+    })();
+    let (workspace, _exchange, admission) = match admitted {
+        Ok(admitted) => admitted,
+        Err(why) => {
+            return RunPathProbe {
+                probe: unprobed,
+                executable,
+                self_test: Err(why),
+                version: Err("the boundary was not admitted, so the version was not asked".into()),
+            };
+        }
+    };
+    let Some(program) = executable.clone() else {
+        return RunPathProbe {
+            probe: unprobed,
+            executable,
+            self_test: Ok(()),
+            version: Err("no executable resolves on the constructed PATH".into()),
+        };
+    };
+    let mut variables = environment.variables;
+    variables.extend(admission.variables.clone());
+    let observed = admission
+        .boundary
+        .resolve(
+            &program,
+            variables.get("PATH").map(String::as_str).unwrap_or(""),
+        )
+        .map_err(|error| error.to_string())
+        .and_then(|program| {
+            probe_confined(home, &program, workspace.path(), &variables, &admission)
+        });
+    match observed {
+        Ok((probe, version)) => RunPathProbe {
+            probe,
+            executable,
+            self_test: Ok(()),
+            version: Ok(version),
+        },
+        Err(why) => RunPathProbe {
+            probe: unprobed,
+            executable,
+            self_test: Ok(()),
+            version: Err(why),
+        },
+    }
+}
+
 /// The pins a first `env apply` records in the manifest.
 ///
 /// Spec 002 section 3.4 makes the manifest carry the product version, the

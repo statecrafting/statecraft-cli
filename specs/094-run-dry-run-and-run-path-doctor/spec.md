@@ -23,6 +23,11 @@ amends:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
   - "006-command-surface"
+extends:
+  # `doctor`'s report carries and judges the run-path section.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # `doctor`'s run-path facts and their binding.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -232,6 +237,13 @@ being run, so it belongs with the host facts.
 **2026-12-04: prior art.** NVIDIA NeMo Relay's `run --dry-run --print` and
 `doctor --json` show the configuration a wrapped agent would receive and
 diagnose the host; this spec takes the idea, not its shape.
+
+**2026-12-05: a failed self-test is a fact, not a refused `doctor`.**
+`doctor` used to refuse whole when its confined version observation could
+not be admitted. The run-path section reports that as `boundarySelfTest`
+`refused`, with the adapter's version and qualification `unknown`, and
+exits 1. The self-test is the one the confined version observation runs,
+made whether or not an executable resolves.
 
 ## Verification
 

@@ -255,6 +255,9 @@ pub struct ReportView {
     pub notes: Vec<String>,
     /// Whether anything is wrong.
     pub has_findings: bool,
+    /// The run-path section (spec 094 section 3.5), when it was checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_path: Option<statecraft_environment::doctor::RunPath>,
 }
 
 /// One entry's state, as the JSON contract carries it.
@@ -281,6 +284,7 @@ impl ReportView {
             findings: report.findings.iter().map(|f| f.describe()).collect(),
             notes: report.notes.clone(),
             has_findings: report.has_findings(),
+            run_path: report.run_path.clone(),
         }
     }
 }
