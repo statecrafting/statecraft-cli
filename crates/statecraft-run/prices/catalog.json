@@ -1,0 +1,27 @@
+{
+  "version": "2026-12-06.1",
+  "readOn": "2026-12-06",
+  "unit": "micro-USD per million tokens",
+  "providers": {
+    "anthropic": {
+      "dialect": "anthropic-messages",
+      "source": "Anthropic's published Claude API model pricing (first-party rates), model table dated 2026-11-03; cache creation is priced at the one-hour write rate, twice the input rate",
+      "models": {
+        "claude-fable-5-2": { "input": 8000000, "output": 40000000, "cacheCreation": 16000000, "cacheRead": 200000 },
+        "claude-mythos-5-2": { "input": 8000000, "output": 40000000, "cacheCreation": 16000000, "cacheRead": 200000 },
+        "claude-fable-5-1": { "input": 10000000, "output": 50000000, "cacheCreation": 20000000, "cacheRead": 250000 },
+        "claude-mythos-5-1": { "input": 10000000, "output": 50000000, "cacheCreation": 20000000, "cacheRead": 250000 },
+        "claude-fable-5": { "input": 10000000, "output": 50000000, "cacheCreation": 20000000, "cacheRead": 1000000 },
+        "claude-mythos-5": { "input": 10000000, "output": 50000000, "cacheCreation": 20000000, "cacheRead": 1000000 },
+        "claude-opus-5-5": { "input": 4000000, "output": 20000000, "cacheCreation": 8000000, "cacheRead": 200000 },
+        "claude-opus-5": { "input": 5000000, "output": 25000000, "cacheCreation": 10000000, "cacheRead": 500000 },
+        "claude-opus-4-8": { "input": 5000000, "output": 25000000, "cacheCreation": 10000000, "cacheRead": 500000 },
+        "claude-opus-4-7": { "input": 5000000, "output": 25000000, "cacheCreation": 10000000, "cacheRead": 500000 },
+        "claude-sonnet-5-5": { "input": 2000000, "output": 10000000, "cacheCreation": 4000000, "cacheRead": 100000 },
+        "claude-sonnet-5": { "input": 2000000, "output": 10000000, "cacheCreation": 4000000, "cacheRead": 200000 },
+        "claude-haiku-4-5": { "input": 1000000, "output": 5000000, "cacheCreation": 2000000, "cacheRead": 100000 },
+        "claude-haiku-4-5-20251001": { "input": 1000000, "output": 5000000, "cacheCreation": 2000000, "cacheRead": 100000 }
+      }
+    }
+  }
+}

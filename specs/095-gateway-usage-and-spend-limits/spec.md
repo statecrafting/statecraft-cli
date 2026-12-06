@@ -23,6 +23,18 @@ amends:
   - "013-supervised-wire-witness"
   - "051-host-held-provider-credentials"
   - "080-work-order-and-questions"
+extends:
+  # The usage tap in the gateway, the per-attempt totals and the refusal of
+  # a forward once a limit is spent.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The route names its usage dialect and the paths whose responses carry
+  # usage.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # The work order's two limits, the price catalog as data in the crate, and
+  # the outcome's `usage`.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The two `run` flags and the supervisor's stop.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
@@ -309,6 +321,28 @@ every record that used it.
 would leave the session holding a partial answer it may act on, and the
 tokens were already spent. The limit stops the next request and the
 attempt; the record shows the excess.
+
+**2026-12-06: cache creation is priced at the one-hour write rate.** The
+usage field `cache_creation_input_tokens` does not say which cache duration
+was written, and the provider charges more for the longer one. Pricing every
+written token at the higher rate means a cost limit can stop an attempt early
+but never late.
+
+**2026-12-06: a model with tiered prices is left out of the catalog.** A
+model whose price per token depends on the request's length cannot be stated
+as one price per class, so it is unpriced: under a cost limit it stops the
+attempt rather than being counted at the lower tier.
+
+**2026-12-06: a cost limit is retried only under its own catalog.** A retry
+copies the work order, `priceCatalog` included. A build that carries another
+catalog would count the copied limit with prices the run was not dispatched
+under, so that retry is refused naming `priceCatalog`, as another value for
+a member is.
+
+**2026-12-06: a rejected request is counted by its status class.** Section
+3.1 counts a usage-bearing request the provider answered outside `2xx` with
+no usage and no model. It is recorded under `rejectedRequests`, keyed `4xx`
+or `5xx`, beside the other counts, so no model's request count is guessed.
 
 Prior art: a local gateway that wraps coding agents and accounts usage at the
 redirected base URL (NVIDIA NeMo Relay CLI); cited for the idea only.

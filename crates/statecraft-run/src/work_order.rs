@@ -47,6 +47,17 @@ pub const NOT_RECORDED: &str = "not-recorded";
 pub const REFUSED: &str = "work-order-refused";
 /// The member `--session-metadata` is recorded as (spec 097 section 3.7).
 pub const SESSION_METADATA: &str = statecraft_trace::metadata::MEMBER;
+/// The largest token limit (spec 095 section 3.4).
+pub const MAX_BUDGET_TOKENS: u64 = 1_000_000_000;
+/// The largest cost limit, in micro-USD: ten thousand US dollars.
+pub const MAX_BUDGET_COST_MICRO_USD: u64 = 10_000_000_000;
+/// The member a token limit is recorded as.
+pub const BUDGET_TOKENS: &str = "budgetTokens";
+/// The member a cost limit is refused under; it is recorded as
+/// `budgetCostMicroUsd`.
+pub const BUDGET_COST: &str = "budgetCost";
+/// The member the catalog a cost limit is priced by is recorded as.
+pub const PRICE_CATALOG: &str = "priceCatalog";
 
 /// What the admission gate does with a governed call once the startup
 /// decision is `admitted` (section 3.2).
@@ -103,6 +114,17 @@ pub struct WorkOrder {
     /// a run given none, which is every run before that spec.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub session_metadata: BTreeMap<String, String>,
+    /// Spec 095 section 3.4: the token limit, every class of every model.
+    /// Absent, and then omitted from the digest, when none was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_tokens: Option<u64>,
+    /// Spec 095 section 3.4: the cost limit, in micro-USD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_cost_micro_usd: Option<u64>,
+    /// The identity of the price catalog the cost limit is counted with,
+    /// present exactly when `budgetCostMicroUsd` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_catalog: Option<String>,
     /// The host's name as the product home reports it.
     pub host: String,
     /// One digest over the seven members above `host`, and
@@ -135,6 +157,10 @@ pub struct Choices {
     /// Each `--session-metadata <key>=<value>`, already read by
     /// `statecraft_trace::metadata::parse`; empty when none was given.
     pub session_metadata: BTreeMap<String, String>,
+    /// `--budget-tokens <n>` (spec 095 section 3.4).
+    pub budget_tokens: Option<u64>,
+    /// `--budget-cost <usd>`, already read by [`parse_usd`], in micro-USD.
+    pub budget_cost_micro_usd: Option<u64>,
     /// The check names the project declares at the base (spec 082 section
     /// 3.2), which `--check` may name beside the defined ones. Filled by the
     /// caller from the committed declaration, never from what `run` was told.
@@ -191,6 +217,32 @@ pub fn parse_duration(text: &str) -> Result<u64, String> {
         .ok_or_else(bad)
 }
 
+/// Read a `--budget-cost` amount: US dollars as a decimal with at most six
+/// places, returned in micro-USD (spec 095 section 3.4). The range is the
+/// work order's to judge.
+///
+/// # Errors
+///
+/// What was given, when it is not such a decimal or overflows.
+pub fn parse_usd(text: &str) -> Result<u64, String> {
+    let bad = || format!("`{text}` is not an amount: US dollars with at most six decimal places");
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    if whole.is_empty()
+        || !whole.bytes().all(|b| b.is_ascii_digit())
+        || fraction.len() > 6
+        || !fraction.bytes().all(|b| b.is_ascii_digit())
+        || (text.contains('.') && fraction.is_empty())
+    {
+        return Err(bad());
+    }
+    let whole: u64 = whole.parse().map_err(|_| bad())?;
+    let fraction: u64 = format!("{fraction:0<6}").parse().map_err(|_| bad())?;
+    whole
+        .checked_mul(1_000_000)
+        .and_then(|w| w.checked_add(fraction))
+        .ok_or_else(bad)
+}
+
 /// The digest over the six members of section 3.1's table and spec 082's
 /// `judges`, as canonical JSON with sorted keys. The host is not among them.
 #[must_use]
@@ -218,6 +270,17 @@ pub fn digest_of(order: &WorkOrder) -> String {
             crate::work_order::SESSION_METADATA,
             serde_json::json!(order.session_metadata),
         );
+    }
+    // Spec 095 section 3.4: an absent limit is omitted, so an order that
+    // sets neither keeps the digest it had.
+    if let Some(tokens) = order.budget_tokens {
+        members.insert(BUDGET_TOKENS, serde_json::json!(tokens));
+    }
+    if let Some(cost) = order.budget_cost_micro_usd {
+        members.insert("budgetCostMicroUsd", serde_json::json!(cost));
+    }
+    if let Some(catalog) = &order.price_catalog {
+        members.insert(PRICE_CATALOG, serde_json::json!(catalog));
     }
     let canonical = serde_json::to_vec(&members).unwrap_or_default();
     digest_bytes(&canonical)
@@ -257,6 +320,48 @@ fn session_metadata(given: &BTreeMap<String, String>) -> Result<BTreeMap<String,
         ));
     }
     Ok(given.clone())
+}
+
+/// A work order's two limits and the catalog a cost limit is counted with.
+struct Limits {
+    tokens: Option<u64>,
+    cost_micro_usd: Option<u64>,
+    catalog: Option<String>,
+}
+
+/// The two limits as given, each inside its range (spec 095 section 3.4),
+/// and the catalog a cost limit is counted with.
+fn limits(choices: &Choices) -> Result<Limits, Refusal> {
+    if let Some(n) = choices.budget_tokens
+        && !(1..=MAX_BUDGET_TOKENS).contains(&n)
+    {
+        return Err(refuse(
+            BUDGET_TOKENS,
+            format!("{n} tokens is outside 1 to {MAX_BUDGET_TOKENS}"),
+        ));
+    }
+    if let Some(micro) = choices.budget_cost_micro_usd
+        && !(1..=MAX_BUDGET_COST_MICRO_USD).contains(&micro)
+    {
+        return Err(refuse(
+            BUDGET_COST,
+            format!("{} US dollars is outside 0.000001 to 10000", usd(micro)),
+        ));
+    }
+    let catalog = choices
+        .budget_cost_micro_usd
+        .map(|_| crate::usage::identity().to_string());
+    Ok(Limits {
+        tokens: choices.budget_tokens,
+        cost_micro_usd: choices.budget_cost_micro_usd,
+        catalog,
+    })
+}
+
+/// Micro-USD written as dollars with six places.
+#[must_use]
+pub fn usd(micro: u64) -> String {
+    format!("{}.{:06}", micro / 1_000_000, micro % 1_000_000)
 }
 
 fn add_checks(
@@ -327,6 +432,7 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
     // Section 3.8: every run owes `acceptance`, so `--check` adds to it.
     let mut review = vec![ACCEPTANCE.to_string()];
     add_checks(&mut review, &choices.checks, &choices.declared)?;
+    let limits = limits(choices)?;
     let mut order = WorkOrder {
         adapter,
         mode: choices.mode.unwrap_or(Mode::Worktree),
@@ -346,6 +452,9 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
         operator,
         judges: judges(choices.judges, DEFAULT_JUDGES)?,
         session_metadata: session_metadata(&choices.session_metadata)?,
+        budget_tokens: limits.tokens,
+        budget_cost_micro_usd: limits.cost_micro_usd,
+        price_catalog: limits.catalog,
         host: host.to_string(),
         digest: String::new(),
     };
@@ -464,6 +573,33 @@ pub fn for_attempt(
     // Section 3.7: a retry copies the pairs as it copies the order.
     let given = (!choices.session_metadata.is_empty()).then_some(&choices.session_metadata);
     unchanged(SESSION_METADATA, given, &first.session_metadata)?;
+    // Spec 095 section 3.4: a retry that states another limit is refused
+    // naming it, as for the other members.
+    unchanged(
+        BUDGET_TOKENS,
+        choices.budget_tokens.map(Some).as_ref(),
+        &first.budget_tokens,
+    )?;
+    unchanged(
+        BUDGET_COST,
+        choices.budget_cost_micro_usd.map(Some).as_ref(),
+        &first.budget_cost_micro_usd,
+    )?;
+    // Section 5, 2026-12-06: a cost limit is counted with the catalog the
+    // run recorded, and a build that carries another cannot count it.
+    if first.budget_cost_micro_usd.is_some()
+        && first.price_catalog.as_deref() != Some(crate::usage::identity())
+    {
+        return Err(refuse(
+            PRICE_CATALOG,
+            format!(
+                "the run's cost limit is counted with the price catalog {}, and this build \
+                 carries {}; a retry would price the limit differently",
+                first.price_catalog.as_deref().unwrap_or("none"),
+                crate::usage::identity()
+            ),
+        ));
+    }
     let mut order = first.clone();
     order.review = review_of(&orders);
     add_checks(&mut order.review, &choices.checks, &choices.declared)?;
@@ -490,6 +626,22 @@ impl WorkOrder {
             self.host,
             self.digest
         ) + &self.describe_metadata()
+            + &self.describe_limits()
+    }
+
+    fn describe_limits(&self) -> String {
+        let mut out = String::new();
+        if let Some(tokens) = self.budget_tokens {
+            out.push_str(&format!(", token limit {tokens}"));
+        }
+        if let Some(micro) = self.budget_cost_micro_usd {
+            out.push_str(&format!(
+                ", cost limit {} USD under catalog {}",
+                usd(micro),
+                self.price_catalog.as_deref().unwrap_or("none")
+            ));
+        }
+        out
     }
 
     fn describe_metadata(&self) -> String {
