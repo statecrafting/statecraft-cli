@@ -871,8 +871,13 @@ pub fn read_judge(end: &JudgeEnd<'_>) -> (JudgeWord, Option<NoAnswer>, Option<St
     else {
         return none(NoAnswer::Malformed);
     };
+    // A reason that is empty once trimmed is no reason, for every word: an
+    // `allow` or `deny` without one is malformed, and a `no-answer` without
+    // one is still the judge's own `no-answer`, carrying none.
     let reason = match block.get("reason") {
-        Some(Value::String(r)) if r.len() <= JUDGE_REASON_LIMIT => Some(r.trim().to_string()),
+        Some(Value::String(r)) if r.len() <= JUDGE_REASON_LIMIT => {
+            Some(r.trim().to_string()).filter(|r| !r.is_empty())
+        }
         None | Some(Value::Null) => None,
         Some(_) => return none(NoAnswer::Malformed),
     };
@@ -883,9 +888,20 @@ pub fn read_judge(end: &JudgeEnd<'_>) -> (JudgeWord, Option<NoAnswer>, Option<St
         _ => return none(NoAnswer::Malformed),
     };
     match reason {
-        Some(reason) if !reason.is_empty() => (word, None, Some(reason)),
-        _ => none(NoAnswer::Malformed),
+        Some(reason) => (word, None, Some(reason)),
+        None => none(NoAnswer::Malformed),
     }
+}
+
+/// The detail of a record under `subject`. A value that does not serialize
+/// is an error, never a null detail: a chain entry that says nothing would
+/// read as recorded.
+fn detail_of<T: Serialize>(subject: &str, value: &T) -> Result<Value, RecordError> {
+    serde_json::to_value(value).map_err(|e| RecordError::Unreadable {
+        path: subject.to_string(),
+        line: 0,
+        detail: e.to_string(),
+    })
 }
 
 /// Record what a question judge's session came to. Answers `false`,
@@ -894,7 +910,8 @@ pub fn read_judge(end: &JudgeEnd<'_>) -> (JudgeWord, Option<NoAnswer>, Option<St
 ///
 /// # Errors
 ///
-/// [`RecordError`]; nothing was recorded.
+/// [`RecordError`], also for a reading that does not serialize; nothing was
+/// recorded.
 pub fn record_judge(
     chain: &mut Chain,
     reading: &JudgeReading,
@@ -904,7 +921,7 @@ pub fn record_judge(
     let Some(q) = folded.get(&reading.id).filter(|q| q.judged.is_none()) else {
         return Ok(false);
     };
-    let detail = serde_json::to_value(reading).unwrap_or(Value::Null);
+    let detail = detail_of(JUDGE_SUBJECT, reading)?;
     let (run_id, attempt) = (q.run_id.clone(), q.attempt);
     append(chain, &run_id, attempt, JUDGE_SUBJECT, detail, timestamp)?;
     Ok(true)
@@ -1242,4 +1259,27 @@ pub fn apply_pending(
             .map_err(io_error(&path, "removed after it was applied"))?;
     }
     Ok(drained)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// A record's detail that does not serialize is an error naming its
+    /// subject, so `record_judge` appends nothing rather than a null entry.
+    #[test]
+    fn a_detail_that_does_not_serialize_is_an_error_and_never_null() {
+        // A JSON object's keys are strings, so this map has no JSON form.
+        let unserializable = BTreeMap::from([((1_u8, 2_u8), 3_u8)]);
+        let err = detail_of(JUDGE_SUBJECT, &unserializable).unwrap_err();
+        assert!(
+            matches!(&err, RecordError::Unreadable { path, .. } if path == JUDGE_SUBJECT),
+            "{err}"
+        );
+        assert_eq!(
+            detail_of(JUDGE_SUBJECT, &BTreeMap::from([("a", 1_u8)])).unwrap(),
+            serde_json::json!({ "a": 1 })
+        );
+    }
 }

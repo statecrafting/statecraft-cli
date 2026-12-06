@@ -558,6 +558,19 @@ fn judge_answer_is_the_last_block_and_anything_else_is_no_answer() {
         read_judge(&end(Some(&declined))),
         (JudgeWord::NoAnswer, None, Some("cannot tell".to_string()))
     );
+    // A `no-answer` whose reason is absent or blank is still the judge's own
+    // `no-answer`, and carries no reason: never an empty one.
+    for bare in [
+        r#"{ "answer": "no-answer" }"#,
+        r#"{ "answer": "no-answer", "reason": "" }"#,
+        r#"{ "answer": "no-answer", "reason": "  \t " }"#,
+    ] {
+        assert_eq!(
+            read_judge(&end(Some(&block(bare)))),
+            (JudgeWord::NoAnswer, None, None),
+            "{bare}"
+        );
+    }
     let long = block(&format!(
         r#"{{ "answer": "allow", "reason": "{}" }}"#,
         "x".repeat(question::JUDGE_REASON_LIMIT + 1)
