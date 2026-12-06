@@ -12,6 +12,9 @@ mod review_fixture;
 #[path = "support/delivery_gh.rs"]
 mod delivery_gh;
 
+#[path = "support/otlp.rs"]
+mod otlp;
+
 use serde_json::{Value, json};
 use std::process::Command;
 const GH: &str = r#"#!/bin/sh
@@ -1824,9 +1827,17 @@ fn landed() -> review_fixture::Fixture {
 /// [`landed`], with the base's whole project block given and `prepare` run
 /// over the target before the base is pushed and the run starts.
 fn landed_with(project: Value, prepare: impl Fn(&std::path::Path)) -> review_fixture::Fixture {
+    landed_after(project, |f| prepare(f.target.path()))
+}
+
+/// [`landed_with`], with `prepare` given the whole fixture before the run.
+fn landed_after(
+    project: Value,
+    prepare: impl Fn(&review_fixture::Fixture),
+) -> review_fixture::Fixture {
     use review_fixture::*;
     let f = Fixture::with_project(Some(project));
-    prepare(f.target.path());
+    prepare(&f);
     let origin = f.bin.path().join("origin.git");
     git(f.bin.path(), &["init", "--quiet", "--bare", "origin.git"]);
     git(
@@ -3197,4 +3208,38 @@ fn redelivery_under_completion_policy_delivery_completes_after_the_redelivery_co
         "{}",
         delivery_body(&f)
     );
+}
+
+/// Spec 097 section 3.2's land row outside a loop: `land open` sends, after
+/// its answer, a land span for each delivery intent it closed, under the
+/// run, with the run's trace id; the URL and reason it recorded are not
+/// exported.
+#[test]
+fn land_open_outside_a_loop_sends_its_land_spans() {
+    let (url, bodies) = otlp::receiver(200);
+    let f = landed_after(
+        json!({"landing": {"default_branch": "main"}, "review": deciding(true)}),
+        |f| otlp::configure(f.home.path(), &url),
+    );
+    // What the run, acceptance and review verbs sent before.
+    while bodies.try_recv().is_ok() {}
+    let (code, opened) = land(&f, "open");
+    assert_eq!(code, 0, "{opened}");
+    let body = bodies
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("land open sent its spans");
+    let spans = otlp::spans(&body);
+    let run = spans
+        .iter()
+        .find(|s| s["name"] == "run")
+        .expect("the run span, closed again by the delivery");
+    let lands: Vec<&Value> = spans.iter().filter(|s| s["name"] == "land").collect();
+    assert!(lands.len() >= 3, "commit, push and pull request: {spans:?}");
+    for land in &lands {
+        assert_eq!(land["parentSpanId"], run["spanId"]);
+        assert_eq!(land["traceId"], run["traceId"]);
+        assert_eq!(land["status"]["code"], 1, "{land}");
+    }
+    let sent = String::from_utf8_lossy(&body);
+    assert!(!sent.contains("pull/"), "a URL was exported: {sent}");
 }
