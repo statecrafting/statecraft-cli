@@ -55,6 +55,10 @@ pub struct AttemptPlan {
     /// What the intent records about a spec 082 rework, for an attempt that
     /// is one.
     pub rework: Option<serde_json::Value>,
+    /// The trace context of the `loop run` that started this run (spec 097
+    /// section 3.6 rule 2), used only when the run has none recorded and the
+    /// caller gave none.
+    pub from_loop: Option<statecraft_trace::context::TraceContext>,
 }
 
 /// The paragraph a `run` attempt's prompt carries after spec 084's (spec 085
@@ -98,6 +102,7 @@ impl AttemptPlan {
             context: None,
             choices: Some(statecraft_run::work_order::Choices::default()),
             rework: None,
+            from_loop: None,
         }
     }
 
@@ -116,6 +121,7 @@ impl AttemptPlan {
             context: None,
             choices: None,
             rework: None,
+            from_loop: None,
         }
     }
 }

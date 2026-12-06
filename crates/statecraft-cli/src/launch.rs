@@ -666,7 +666,8 @@ pub fn launch_attempt(
     // the one recorded. A trial is not a run and has none.
     let (trace_recorded, trace_context) = if plan.choices.is_some() {
         let export_configured = matches!(crate::trace::configured(home, root), Ok(Some(_)));
-        match crate::trace::for_attempt(&chain, &run_id, export_configured, None) {
+        match crate::trace::for_attempt(&chain, &run_id, export_configured, plan.from_loop.as_ref())
+        {
             Ok(pair) => pair,
             Err(why) => return failed(&why),
         }

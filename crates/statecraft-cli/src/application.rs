@@ -672,6 +672,7 @@ pub fn run(ctx: &Context<'_>, path: &Path, spec_id: Option<&str>) -> Result<Resp
         Requirement::DEFAULT,
         None,
         &WorkOrderChoices::default(),
+        None,
     )
 }
 
@@ -717,7 +718,29 @@ pub fn run_ordered(
     context: Option<&Path>,
     choices: &WorkOrderChoices,
 ) -> Result<Response, Usage> {
-    run_from(ctx, path, spec_id, None, witness, context, choices)
+    run_from(ctx, path, spec_id, None, witness, context, choices, None)
+}
+
+/// [`run_ordered`], started by `loop run` (spec 097 section 3.6 rule 2): a
+/// run the caller's `TRACEPARENT` does not place records the loop's trace
+/// context, `from_loop`, when there is one.
+pub fn run_in_loop(
+    ctx: &Context<'_>,
+    path: &Path,
+    spec_id: Option<&str>,
+    choices: &WorkOrderChoices,
+    from_loop: Option<&statecraft_trace::context::TraceContext>,
+) -> Result<Response, Usage> {
+    run_from(
+        ctx,
+        path,
+        spec_id,
+        None,
+        Requirement::DEFAULT,
+        None,
+        choices,
+        from_loop,
+    )
 }
 
 /// Where an admitted spec 027 proposal enters the run path: the commit its
@@ -748,12 +771,14 @@ pub fn run_admitted_proposal(
         Requirement::DEFAULT,
         None,
         &WorkOrderChoices::default(),
+        None,
     ) {
         Ok(answer) => answer,
         Err(Usage(detail)) => failed(&detail),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_from(
     ctx: &Context<'_>,
     path: &Path,
@@ -762,6 +787,7 @@ fn run_from(
     witness: Requirement,
     context: Option<&Path>,
     choices: &WorkOrderChoices,
+    from_loop: Option<&statecraft_trace::context::TraceContext>,
 ) -> Result<Response, Usage> {
     let root = match registered(ctx.registry, path) {
         Ok(root) => root,
@@ -779,7 +805,7 @@ fn run_from(
         Err(e) => return Ok(failed(&e.to_string())),
     };
     run_held(
-        ctx, &root, spec_id, held, origin, witness, context, choices, None,
+        ctx, &root, spec_id, held, origin, witness, context, choices, None, from_loop,
     )
 }
 
@@ -875,6 +901,7 @@ pub fn run_rework(
         None,
         &WorkOrderChoices::default(),
         Some(&reworked),
+        None,
     )
 }
 
@@ -892,6 +919,7 @@ fn run_held(
     context: Option<&Path>,
     choices: &WorkOrderChoices,
     rework: Option<&Reworked>,
+    from_loop: Option<&statecraft_trace::context::TraceContext>,
 ) -> Result<Response, Usage> {
     let report = match crate::judge::report_source(root).and_then(|cli| {
         use statecraft_run::report::ReportSource;
@@ -914,6 +942,7 @@ fn run_held(
     };
     Ok(run_admitted(
         ctx, root, spec_id, work, &report, held, origin, witness, context, choices, rework,
+        from_loop,
     ))
 }
 
@@ -931,6 +960,7 @@ fn run_admitted(
     context: Option<&Path>,
     choices: &WorkOrderChoices,
     rework: Option<&Reworked>,
+    from_loop: Option<&statecraft_trace::context::TraceContext>,
 ) -> Response {
     // A unit of work the policy did not admit is never run, and the reason is
     // the answer (spec 003 section 3.1.1).
@@ -961,6 +991,7 @@ fn run_admitted(
     plan.witness = witness;
     plan.context = context.map(Path::to_path_buf);
     plan.choices = Some(choices.clone());
+    plan.from_loop = from_loop.cloned();
     if let Some(origin) = origin {
         plan.base = origin.commit.to_string();
         plan.proposal = Some(origin.proposal.to_string());
@@ -1269,6 +1300,7 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
                 // Spec 080 section 3.1: a retry is a new attempt under the
                 // run's work order, which it copies.
                 &WorkOrderChoices::default(),
+                None,
                 None,
             ) {
                 Ok(answer) => answer,

@@ -27,6 +27,9 @@ mod provider_token;
 #[path = "support/delivery_gh.rs"]
 mod delivery_gh;
 
+#[path = "support/otlp.rs"]
+mod otlp;
+
 use serde_json::{Value, json};
 use statecraft_run::loop_record;
 use statecraft_run::record::{Chain, Entry, Identity, Kind};
@@ -1021,6 +1024,82 @@ fn iteration_arms_the_delivered_head_and_records_the_merge() {
     assert_eq!(it["mergeCommit"], "abc123");
     assert_eq!(it["humanActs"], json!([]), "{it}");
     assert_eq!(f.next(), "done");
+}
+
+/// Spec 097 sections 3.3, 3.6 and 3.7: `loop run` resolves one trace
+/// context and hands it to the run it starts, passes its session metadata
+/// to that run, and after its answer sends the loop, run, attempt and land
+/// spans under one trace id, nested as section 3.3 says.
+#[test]
+fn loop_run_hands_its_trace_context_and_session_metadata_to_its_run() {
+    let f = Fixture::landing();
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review(bin, "no-findings", json!([]));
+    delivery_gh::after_arming(bin, &delivery_gh::merged());
+    let (url, bodies) = otlp::receiver(200);
+    otlp::configure(f.home.path(), &url);
+    let (code, answer) = f.loop_run(&["--session-metadata", "team=infra"]);
+    assert_eq!((code, stop(&answer)), (0, ("idle", None)), "{answer}");
+    let argv = f.argv("run");
+    assert_eq!(
+        argv[argv.len() - 4..],
+        ["--session-metadata", "team=infra", "--operator", "bart"],
+        "{argv:?}"
+    );
+    let body = bodies
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the loop's spans were sent");
+    let spans = otlp::spans(&body);
+    let named = |name: &str| {
+        spans
+            .iter()
+            .find(|s| s["name"] == name)
+            .unwrap_or_else(|| panic!("no {name} span in {spans:?}"))
+    };
+    let (iteration, run, attempt, land) =
+        (named("loop"), named("run"), named("attempt"), named("land"));
+    let trace = iteration["traceId"].as_str().unwrap();
+    assert_eq!(trace.len(), 32);
+    assert!(spans.iter().all(|s| s["traceId"] == trace), "{spans:?}");
+    assert!(iteration.get("parentSpanId").is_none(), "{iteration}");
+    assert_eq!(run["parentSpanId"], iteration["spanId"]);
+    assert_eq!(attempt["parentSpanId"], run["spanId"]);
+    assert_eq!(land["parentSpanId"], run["spanId"]);
+    for span in [run, attempt] {
+        assert_eq!(
+            otlp::attribute(span, "statecraft.session.metadata.team"),
+            Some("infra"),
+            "{span}"
+        );
+    }
+    let chain = f.chain();
+    let recorded = chain
+        .records()
+        .iter()
+        .find_map(|r| r.payload["detail"].get("traceContext").cloned())
+        .expect("the run's first intent records the loop's context");
+    assert_eq!(recorded["traceId"], trace);
+    assert_eq!(recorded["source"], "loop");
+}
+
+/// Spec 097 section 3.7: a malformed pair is usage, before admission, and
+/// appends nothing.
+#[test]
+fn loop_run_refuses_a_malformed_session_metadata_pair() {
+    let f = Fixture::new();
+    let before = f.records();
+    let out = f.cli(&[
+        "loop",
+        "run",
+        &f.root(),
+        "bart",
+        "--session-metadata",
+        "Team",
+    ]);
+    assert_eq!(out.status.code(), Some(3), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("session metadata"));
+    assert_eq!(f.records(), before);
 }
 
 /// Section 3.6: an armed pull request is `merging`; the driver waits until

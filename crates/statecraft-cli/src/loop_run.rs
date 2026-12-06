@@ -31,7 +31,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// The verb's usage line.
-pub const USAGE: &str = "usage: loop run <path> <operator> [--max-runs <n>] [--spec <id>]...";
+pub const USAGE: &str = "usage: loop run <path> <operator> [--max-runs <n>] [--spec <id>]... \
+     [--session-metadata <key>=<value>]...";
 
 /// What `loop run` was given.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +45,9 @@ pub struct Operands {
     pub max_runs: Option<u64>,
     /// `--spec`: the specs the pick is restricted to.
     pub specs: Vec<String>,
+    /// `--session-metadata`: the pairs every run the loop starts records
+    /// (spec 097 section 3.7), as given, already validated.
+    pub session_metadata: Vec<String>,
 }
 
 /// Read the operands. Anything that cannot be read is usage.
@@ -53,7 +57,7 @@ pub struct Operands {
 /// The usage line and what was wrong.
 pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Operands, String> {
     let mut words = Vec::new();
-    let (mut max_runs, mut specs) = (None, Vec::new());
+    let (mut max_runs, mut specs, mut metadata) = (None, Vec::new(), Vec::new());
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
         let mut value = |flag: &str| {
@@ -72,6 +76,7 @@ pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Oper
                 );
             }
             "--spec" => specs.push(value("--spec")?),
+            "--session-metadata" => metadata.push(value("--session-metadata")?),
             flag if flag.starts_with("--") => return Err(format!("{USAGE}; unknown {flag}")),
             word => words.push(word.to_string()),
         }
@@ -79,11 +84,13 @@ pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Oper
     let [path, operator] = words.as_slice() else {
         return Err(USAGE.to_string());
     };
+    statecraft_trace::metadata::parse(&metadata).map_err(|e| format!("{USAGE}; {e}"))?;
     Ok(Operands {
         path: absolute(path),
         operator: operator.clone(),
         max_runs,
         specs,
+        session_metadata: metadata,
     })
 }
 
@@ -261,6 +268,7 @@ fn landed(exit: i32, reason: Option<String>) -> Performed {
 fn run_choices(flags: &[String]) -> Result<application::WorkOrderChoices, String> {
     use statecraft_run::work_order::{Mode, parse_duration};
     let mut choices = application::WorkOrderChoices::default();
+    let mut metadata = Vec::new();
     let mut args = flags.iter();
     while let Some(flag) = args.next() {
         let value = args
@@ -285,9 +293,12 @@ fn run_choices(flags: &[String]) -> Result<application::WorkOrderChoices, String
                 );
             }
             "--operator" => choices.operator = Some(value),
+            "--session-metadata" => metadata.push(value),
             other => return Err(format!("unknown {other}")),
         }
     }
+    choices.session_metadata =
+        statecraft_trace::metadata::parse(&metadata).map_err(|e| e.to_string())?;
     Ok(choices)
 }
 
@@ -302,6 +313,9 @@ struct CliWorld<'a, 'c> {
     /// The run the step being performed names, from its intent.
     stepping: String,
     started: Instant,
+    /// The invocation's trace context (spec 097 section 3.6), handed to every
+    /// run it starts.
+    trace: Option<statecraft_trace::context::TraceContext>,
 }
 
 impl CliWorld<'_, '_> {
@@ -552,13 +566,12 @@ impl World for CliWorld<'_, '_> {
         match step {
             Step::Base => self.base(),
             Step::Run => match run_choices(argv.get(3..).unwrap_or_default()) {
-                Ok(choices) => performed(application::run_ordered(
+                Ok(choices) => performed(application::run_in_loop(
                     ctx,
                     &path,
                     arg(2),
-                    statecraft_adapter::witness::posture::Requirement::DEFAULT,
-                    None,
                     &choices,
+                    self.trace.as_ref(),
                 )),
                 Err(e) => performed(Err(Usage(e))),
             },
@@ -770,6 +783,22 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
         return refuse(refused("live-attempt", detail), configured.view);
     }
     drop(chain);
+    // Spec 097 sections 3.6 and 3.7: the context and the pairs every run this
+    // invocation starts records. A random source that cannot be read leaves
+    // the loop with none, and each run then resolves its own.
+    let export_configured = matches!(crate::trace::configured(ctx.home, &root), Ok(Some(_)));
+    let trace = statecraft_trace::context::resolve(
+        std::env::var("TRACEPARENT").ok().as_deref(),
+        std::env::var("TRACESTATE").ok().as_deref(),
+        None,
+        export_configured,
+    )
+    .ok()
+    .flatten();
+    let mut run_flags = configured.member.work_order.flags();
+    for pair in &op.session_metadata {
+        run_flags.extend(["--session-metadata".to_string(), pair.clone()]);
+    }
     let options = Options {
         invocation: invocation.clone(),
         path: op.path.display().to_string(),
@@ -777,7 +806,7 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
         max_runs: configured.max_runs,
         wait_seconds: configured.member.wait_seconds,
         specs: op.specs.clone(),
-        run_flags: configured.member.work_order.flags(),
+        run_flags,
         default_branch: configured.default_branch.clone().unwrap_or_default(),
     };
     let view = configured.view.clone();
@@ -790,6 +819,7 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
         configured,
         stepping: NO_RUN.to_string(),
         started: Instant::now(),
+        trace,
     };
     // Section 3.10 rule 1, once admission has passed and under the loop lock,
     // so a refused invocation appends nothing.
