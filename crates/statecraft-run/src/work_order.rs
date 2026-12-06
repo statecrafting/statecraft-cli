@@ -114,6 +114,11 @@ pub struct WorkOrder {
     /// a run given none, which is every run before that spec.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub session_metadata: BTreeMap<String, String>,
+    /// The digest of the committed question policy the attempt's desk
+    /// consults (spec 100 section 3.1), as read at the run's base; absent,
+    /// and then absent on write, for a project that declares none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_policy: Option<String>,
     /// Spec 095 section 3.4: the token limit, every class of every model.
     /// Absent, and then omitted from the digest, when none was given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,8 +132,8 @@ pub struct WorkOrder {
     pub price_catalog: Option<String>,
     /// The host's name as the product home reports it.
     pub host: String,
-    /// One digest over the seven members above `host`, and
-    /// `sessionMetadata` when it holds a pair.
+    /// One digest over the seven members above `host`, `sessionMetadata`
+    /// when it holds a pair, and `questionPolicy` when it is present.
     pub digest: String,
 }
 
@@ -270,6 +275,11 @@ pub fn digest_of(order: &WorkOrder) -> String {
             crate::work_order::SESSION_METADATA,
             serde_json::json!(order.session_metadata),
         );
+    }
+    // Spec 100 section 3.1: only when a policy is declared, so every order
+    // without one keeps the digest it had.
+    if let Some(policy) = &order.question_policy {
+        members.insert("questionPolicy", serde_json::json!(policy));
     }
     // Spec 095 section 3.4: an absent limit is omitted, so an order that
     // sets neither keeps the digest it had.
@@ -452,6 +462,7 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
         operator,
         judges: judges(choices.judges, DEFAULT_JUDGES)?,
         session_metadata: session_metadata(&choices.session_metadata)?,
+        question_policy: None,
         budget_tokens: limits.tokens,
         budget_cost_micro_usd: limits.cost_micro_usd,
         price_catalog: limits.catalog,
@@ -610,6 +621,17 @@ pub fn for_attempt(
 }
 
 impl WorkOrder {
+    /// The order with the digest of the question policy its attempt's desk
+    /// consults (spec 100 section 3.1), its own digest recomputed. The
+    /// policy is read at the attempt's base, so a retry names the policy it
+    /// runs under and not its first attempt's.
+    #[must_use]
+    pub fn with_question_policy(mut self, digest: Option<String>) -> Self {
+        self.question_policy = digest;
+        self.digest = digest_of(&self);
+        self
+    }
+
     /// One line an operator reads.
     #[must_use]
     pub fn describe(&self) -> String {
@@ -679,6 +701,28 @@ mod tests {
                          \"mode\":\"worktree\",\"operator\":\"not-recorded\",\"questionExpirySeconds\":1800,\
                          \"review\":[\"acceptance\"]}";
         assert_eq!(order.digest, digest_bytes(canonical.as_bytes()));
+    }
+
+    /// Spec 100 section 3.1: the work order records the question policy's
+    /// digest, and an order without one keeps the digest it had.
+    #[test]
+    fn question_policy_digest_is_recorded_and_covered_only_when_present() {
+        let order = resolve(&Choices::default(), &["claude-code".to_string()], "h").unwrap();
+        let unchanged = order.clone().with_question_policy(None);
+        assert_eq!(unchanged.digest, order.digest);
+        let with = order.clone().with_question_policy(Some("p".repeat(64)));
+        assert_ne!(with.digest, order.digest);
+        assert_eq!(with.digest, digest_of(&with));
+        let value = serde_json::to_value(&with).unwrap();
+        assert_eq!(value["questionPolicy"], "p".repeat(64));
+        assert!(
+            serde_json::to_value(&order)
+                .unwrap()
+                .get("questionPolicy")
+                .is_none()
+        );
+        let read: WorkOrder = serde_json::from_value(value).unwrap();
+        assert_eq!(read, with);
     }
 
     #[test]
