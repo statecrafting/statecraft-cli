@@ -315,6 +315,48 @@ pub fn admit(chain: &Chain) -> Result<(), Refusal> {
     }
 }
 
+/// The pre-launch check as `run` makes it after applying the queued
+/// requests, made without applying them (spec 094 section 3.2): the state
+/// folded from the chain, with every queued halt and resume laid over it in
+/// the order [`apply_pending`] appends them, and nothing appended, removed or
+/// created. A queued request that does not read refuses as it does there.
+///
+/// # Errors
+///
+/// The [`Refusal`] `run` would give.
+pub fn admit_unapplied(chain: &Chain, home: &Path, target: &Path) -> Result<(), Refusal> {
+    let mut state = fold(chain)?;
+    for (position, (_, q)) in pending(home, target)?.into_iter().enumerate() {
+        let request = Request {
+            scopes: &q.scopes,
+            operator: &q.operator,
+            reason: &q.reason,
+            at: &q.at,
+        };
+        // As `apply_pending`: only the oldest can already be the record's
+        // last change, appended by a writer that could not remove its file.
+        if position == 0 && last_change_is(chain, &q.change, &request) {
+            continue;
+        }
+        let scopes = scopes_of(&request);
+        state.halted.retain(|h| !scopes.contains(&h.scope));
+        if q.change == HALT_SUBJECT {
+            for scope in scopes {
+                state.halted.push(Halted {
+                    scope,
+                    operator: q.operator.clone(),
+                    reason: q.reason.clone(),
+                    at: q.at.clone(),
+                });
+            }
+        }
+    }
+    match state.of(Scope::RunAdmission) {
+        Some(halted) => Err(Refusal::Halted(halted.clone())),
+        None => Ok(()),
+    }
+}
+
 /// What an operator asks of `halt` or `resume`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request<'a> {

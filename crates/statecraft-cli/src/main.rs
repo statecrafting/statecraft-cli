@@ -1330,7 +1330,7 @@ fn controller_pid() -> Option<u32> {
 }
 
 /// `run <path> <spec-id> [--witness | --require-witness] [--context <file>]`
-/// and the six work-order flags of spec 080 section 3.1, through spec 040's
+/// `[--dry-run]` and the six work-order flags of spec 080 section 3.1, through spec 040's
 /// callable operation, which performs the admission and launches the
 /// attempt. Spec 013 section 7, 2026-10-17: `--witness` requests capture and
 /// `--require-witness` also requires it.
@@ -1351,6 +1351,8 @@ fn run_verb(
     // Spec 082 section 3.8: `--rework <run-id>` starts the rework attempt,
     // which copies the run's work order, so it takes no other flag.
     let mut rework = None;
+    // Spec 094: form what `run` would form and write, spawn and bind nothing.
+    let mut dry_run = false;
     let mut flags = 0;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
@@ -1406,6 +1408,10 @@ fn run_verb(
                     .map_err(|_| format!("{RUN_USAGE}; --judges is a count, not `{n}`"))
             }),
             "--rework" if rework.is_none() => value("--rework").map(|run| rework = Some(run)),
+            "--dry-run" if !dry_run => {
+                dry_run = true;
+                Ok(())
+            }
             flag if flag.starts_with("--") => Err(format!("{RUN_USAGE}; unknown {flag}")),
             operand if spec_id.is_none() => {
                 spec_id = Some(operand);
@@ -1431,6 +1437,16 @@ fn run_verb(
     };
     let answer = match &rework {
         Some(run_id) => statecraft_cli::application::run_rework(&ctx, path, spec_id, run_id),
+        None if dry_run => statecraft_cli::dry_run::dry_run(
+            &ctx,
+            &statecraft_cli::dry_run::Asked {
+                path,
+                spec_id,
+                witness,
+                context: context.as_deref(),
+                choices: &choices,
+            },
+        ),
         None => run_ordered(&ctx, path, spec_id, witness, context.as_deref(), &choices),
     };
     match answer {

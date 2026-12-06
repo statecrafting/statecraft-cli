@@ -2,7 +2,7 @@
 id: "094-run-dry-run-and-run-path-doctor"
 title: "run --dry-run shows the launch a run would make and writes nothing, and doctor diagnoses the run path"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003 and 006. Today the only way to learn what a run
@@ -14,7 +14,7 @@ summary: >
   spec adds `run <id> --dry-run`: it forms what `run` would form, from the
   same library entry points, evaluates every admission step that reads,
   reports every step that would write as what it would write, and writes,
-  spawns and binds nothing. It also gives `doctor` a run-path section, the
+  binds and launches nothing. It also gives `doctor` a run-path section, the
   host facts a run depends on and no spec reads today in one place: the
   adapter executable and its version against the recorded qualification,
   whether the operator's provider token is present (never its value), the
@@ -24,9 +24,13 @@ amends:
   - "003-work-and-run-semantics"
   - "006-command-surface"
 extends:
+  # The readings `run` makes under the lock, made without it and creating
+  # nothing: the chain read, the journal read and the halt check over the
+  # queued requests.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
   # `doctor`'s report carries and judges the run-path section.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
-  # `doctor`'s run-path facts and their binding.
+  # The `--dry-run` binding, its answer, and `doctor`'s run-path facts.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
@@ -60,7 +64,7 @@ obligations:
     anchor: "3-5-the-run-path-section-of-doctor"
   - id: "I-1"
     kind: invariant
-    text: "run --dry-run appends no record, creates no lock, workspace, worktree, branch, reference, packet, launch record or exchange directory, writes no file under the product home or the target, binds no socket and spawns no process except the adapter executable's version query."
+    text: "run --dry-run appends no record, creates no lock, workspace, worktree, branch, reference, packet, launch record or exchange directory, writes no file under the product home or the target, binds no socket, launches no provider, and spawns no process except the read-only queries run's own admission makes (the spec-spine CLI and read-only git queries) and the adapter executable's version query."
     anchor: "3-4-what-it-never-does"
   - id: "I-2"
     kind: invariant
@@ -172,13 +176,16 @@ cannot print it: whether one is present is `doctor`'s question (section
 
 ### 3.4 What it never does
 
-A dry run writes nothing and starts nothing. It appends no record to any
+A dry run writes nothing and launches nothing. It appends no record to any
 chain, creates no lock file (if the lock is held, that is reported as a live
 attempt, as section 3.2 reads it), and creates no workspace, worktree,
 branch, candidate or building reference, packet, launch record, exchange
-directory or per-run directory. It binds no socket. The one process it may
-start is the adapter executable with the version argument its declaration
-names, which `doctor` also uses (section 3.5).
+directory or per-run directory. It binds no socket and launches no
+provider. The processes it may start are the read-only queries `run`'s own
+admission makes, through the same entry points (the spec-spine CLI that
+answers the corpus report and the suite plan, and read-only `git` queries of
+the committed project layer), and the adapter executable with the version
+argument its declaration names, which `doctor` also uses (section 3.5).
 
 A dry run that answers `would-launch` admits nothing. `run` decides again
 from scratch, the world can change between the two, and no result of a dry
@@ -231,12 +238,39 @@ so stopping early would only hide the second problem until the next attempt.
 
 **2026-12-04: the self-test is `doctor`'s, not the dry run's.** It spawns a
 probe under the boundary, and the dry run's promise is that it starts
-nothing but a version query. The self-test does not depend on the spec
+nothing but a version query and the read-only queries `run` makes. The self-test does not depend on the spec
 being run, so it belongs with the host facts.
 
 **2026-12-04: prior art.** NVIDIA NeMo Relay's `run --dry-run --print` and
 `doctor --json` show the configuration a wrapped agent would receive and
 diagnose the host; this spec takes the idea, not its shape.
+
+**2026-12-05: the dry run may make the read-only queries `run` makes.**
+The build found I-1 as first written in conflict with R-2 and section 3.1.
+I-1 allowed no process but the adapter's version query, while R-2 has the
+dry run evaluate readiness, the coverage plan, the work order's declared
+checks and the ask paths, and section 3.1 forbids a second implementation of
+them; `run` answers each through the spec-spine CLI or a read-only `git`
+query. I-1 and section 3.4 now admit those read-only queries, made through
+`run`'s own entry points, and still forbid any write, any bind and any
+provider launch. Decided under the owner's delegation.
+
+**2026-12-05: the dry run's own exit.** The spec names each step's code
+and word, not the verb's. A `would-launch` answer exits 0 and a
+`would-refuse` answer exits 1, a finding, under `report`: the dry run
+itself was not refused. The first refusal in `run`'s order is repeated as
+`refusal`, with `run`'s exit code, `error.kind`, message and details.
+
+**2026-12-05: `--rework` and `--dry-run`.** Spec 082 section 3.8 has
+`--rework` take no other flag, and `--dry-run` is a flag, so the two
+together are usage, as any other flag beside `--rework` already is.
+
+**2026-12-05: what is formed at the launch.** A value the launch assigns
+from the attempt's own paths, ports or minted token (the boundary's
+temporary area, the Git roots, the gateway's address and token, a managed
+session's settings document and the compiled boundary profile's digest) is
+named and marked as assigned at the launch, never invented. A secret's
+length class is `empty` at 0 bytes, `short` up to 16 and `long` beyond.
 
 **2026-12-05: a failed self-test is a fact, not a refused `doctor`.**
 `doctor` used to refuse whole when its confined version observation could

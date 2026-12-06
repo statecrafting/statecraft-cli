@@ -203,6 +203,79 @@ pub fn dispatch_asks(
     Ok(asks)
 }
 
+/// Spec 080 section 3.1: the work order for the next attempt of `run_id`,
+/// from what `run` was told and what the run's earlier attempts record in
+/// `chain`; a name no spec defines may be one the project declares, read at
+/// `base` (spec 082 section 3.2). `run` resolves it under the lock and `run
+/// --dry-run` from a chain it only read (spec 094 section 3.1), through this
+/// one function.
+///
+/// # Errors
+///
+/// The refusal `run` gives; nothing is recorded.
+pub fn resolve_work_order(
+    root: &std::path::Path,
+    base: &str,
+    chain: &Chain,
+    run_id: &str,
+    choices: &statecraft_run::work_order::Choices,
+) -> Result<statecraft_run::work_order::WorkOrder, Response> {
+    let ratified: Vec<String> = adapters::declarations()
+        .into_iter()
+        .map(|d| d.name)
+        .collect();
+    let mut choices = choices.clone();
+    let defined = statecraft_run::work_order::DEFINED_CHECKS;
+    if choices
+        .checks
+        .iter()
+        .any(|c| !defined.contains(&c.as_str()))
+    {
+        match crate::decision::committed(root, base) {
+            Ok(c) => choices.declared = c.declared.into_iter().map(|d| d.name).collect(),
+            Err(detail) => {
+                return Err(work_order_refused(&statecraft_run::work_order::Refusal {
+                    member: "review",
+                    detail,
+                }));
+            }
+        }
+    }
+    statecraft_run::work_order::for_attempt(
+        chain,
+        run_id,
+        &choices,
+        &ratified,
+        &statecraft_home::home::host_name(),
+    )
+    .map_err(|refusal| work_order_refused(&refusal))
+}
+
+/// Spec 080 sections 3.2, 3.3 and 3.6: [`dispatch_asks`] over the committed
+/// project layer at `base`, as `run` and `run --dry-run` both decide it.
+///
+/// # Errors
+///
+/// The refusal `run` gives.
+pub fn admit_asks(
+    root: &std::path::Path,
+    base: &str,
+    order: &statecraft_run::work_order::WorkOrder,
+    managed: bool,
+) -> Result<statecraft_home::question::Asks, Response> {
+    let ask = match crate::coverage::declaration_at(root, base) {
+        Ok(file) => ask_entries(file.as_deref()),
+        Err(why) => return Err(failed(&why)),
+    };
+    dispatch_asks(
+        order,
+        &adapters::capabilities(),
+        ask,
+        managed,
+        statecraft_home::question::refuses_every_version,
+    )
+}
+
 /// Spec 080 section 3.6: the question expiry exceeds what the provider
 /// version the launch probed was measured holding a hook for. Refused as the
 /// work order's `questionExpirySeconds`, with the comparison under
@@ -223,6 +296,62 @@ pub fn boundary_refused(detail: &str) -> Response {
         Exit::Refused,
         format!("statecraft: boundary unavailable: {detail}"),
     )
+}
+
+/// Spec 002 section 3.32 rule 24: a live attempt is never replayed, and the
+/// refusal names what its launch records establish; spec 003 section 3.6.1
+/// rule 4, its `unknown` reconciliation where it has one; section 3.5.1
+/// rule 2, the change found while that attempt's process ran. `run` gives it
+/// when its intent is refused, and `run --dry-run` reports it as that step's
+/// refusal (spec 094 section 3.2), read from the same record.
+pub fn live_attempt_refused(
+    home: &std::path::Path,
+    root: &std::path::Path,
+    chain: &Chain,
+    managed: bool,
+    live_run: &str,
+    attempt: u32,
+) -> Response {
+    let places = statecraft_home::launch::Places::of(home, root);
+    let startup = managed
+        .then(|| {
+            statecraft_home::launch::inspect(
+                &places,
+                live_run,
+                Some(attempt),
+                &[statecraft_home::launch::AttemptFact {
+                    number: attempt,
+                    outcome: None,
+                }],
+            )
+            .ok()
+        })
+        .flatten();
+    let reconciliation = statecraft_run::session::runs(chain)
+        .into_iter()
+        .find(|r| r.id == live_run)
+        .and_then(|r| {
+            r.attempts
+                .into_iter()
+                .find(|a| a.number == attempt)
+                .and_then(|a| a.reconciliation)
+        });
+    let audit = statecraft_run::tamper::read_audit(home, root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|f| f.run_id == live_run && f.attempt == attempt)
+        .collect();
+    slice::live_attempt_answer(
+        &statecraft_run::session::SessionError::LiveAttempt {
+            run_id: live_run.to_string(),
+            attempt,
+        },
+        &root.display().to_string(),
+        startup,
+        reconciliation,
+        audit,
+    )
+    .erase()
 }
 
 /// One attempt through the adapter: begin, prepare, supervise, conclude. The
@@ -303,42 +432,10 @@ pub fn launch_attempt(
     // with the intent below. The trial is not a unit of work and has none.
     let work_order = match &plan.choices {
         None => None,
-        Some(choices) => {
-            let ratified: Vec<String> = adapters::declarations()
-                .into_iter()
-                .map(|d| d.name)
-                .collect();
-            // Spec 082 section 3.2: a name no spec defines may be one the
-            // project declares, read at the base and never from the
-            // candidate; a declaration that does not read refuses the run.
-            let mut choices = choices.clone();
-            let defined = statecraft_run::work_order::DEFINED_CHECKS;
-            if choices
-                .checks
-                .iter()
-                .any(|c| !defined.contains(&c.as_str()))
-            {
-                match crate::decision::committed(root, &plan.base) {
-                    Ok(c) => choices.declared = c.declared.into_iter().map(|d| d.name).collect(),
-                    Err(detail) => {
-                        return work_order_refused(&statecraft_run::work_order::Refusal {
-                            member: "review",
-                            detail,
-                        });
-                    }
-                }
-            }
-            match statecraft_run::work_order::for_attempt(
-                &chain,
-                run_id,
-                &choices,
-                &ratified,
-                &statecraft_home::home::host_name(),
-            ) {
-                Ok(order) => Some(order),
-                Err(refusal) => return work_order_refused(&refusal),
-            }
-        }
+        Some(choices) => match resolve_work_order(root, &plan.base, &chain, run_id, choices) {
+            Ok(order) => Some(order),
+            Err(refused) => return refused,
+        },
     };
     // Spec 080 sections 3.2, 3.3 and 3.6: what this attempt's gate asks
     // about, from the order and the committed project layer at the base,
@@ -348,22 +445,10 @@ pub fn launch_attempt(
     // 2026-12-05).
     let asks = match &work_order {
         None => statecraft_home::question::Asks::Nothing,
-        Some(order) => {
-            let ask = match crate::coverage::declaration_at(root, &plan.base) {
-                Ok(file) => ask_entries(file.as_deref()),
-                Err(why) => return failed(&why),
-            };
-            match dispatch_asks(
-                order,
-                &adapters::capabilities(),
-                ask,
-                project_manifest.is_some(),
-                statecraft_home::question::refuses_every_version,
-            ) {
-                Ok(asks) => asks,
-                Err(refused) => return refused,
-            }
-        }
+        Some(order) => match admit_asks(root, &plan.base, order, project_manifest.is_some()) {
+            Ok(asks) => asks,
+            Err(refused) => return refused,
+        },
     };
     let question_expiry = asks
         .can_ask()
@@ -662,44 +747,14 @@ pub fn launch_attempt(
                 attempt,
             } = &e
             {
-                let startup = project_manifest.as_ref().and_then(|_| {
-                    statecraft_home::launch::inspect(
-                        &places,
-                        live_run,
-                        Some(*attempt),
-                        &[statecraft_home::launch::AttemptFact {
-                            number: *attempt,
-                            outcome: None,
-                        }],
-                    )
-                    .ok()
-                });
-                // Spec 003 section 3.6.1 rule 4: the refusal names the
-                // attempt's `unknown` reconciliation where it has one.
-                let reconciliation = statecraft_run::session::runs(&chain)
-                    .into_iter()
-                    .find(|r| r.id == *live_run)
-                    .and_then(|r| {
-                        r.attempts
-                            .into_iter()
-                            .find(|a| a.number == *attempt)
-                            .and_then(|a| a.reconciliation)
-                    });
-                // Spec 003 section 3.5.1 rule 2: a later run names the
-                // change found while that attempt's process ran.
-                let audit = statecraft_run::tamper::read_audit(home, root)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|f| f.run_id == *live_run && f.attempt == *attempt)
-                    .collect();
-                return slice::live_attempt_answer(
-                    &e,
-                    &root.display().to_string(),
-                    startup,
-                    reconciliation,
-                    audit,
-                )
-                .erase();
+                return live_attempt_refused(
+                    home,
+                    root,
+                    &chain,
+                    project_manifest.is_some(),
+                    live_run,
+                    *attempt,
+                );
             }
             if let statecraft_run::session::SessionError::Halted(refusal) = &e {
                 return slice::halt_refused_answer(refusal);
