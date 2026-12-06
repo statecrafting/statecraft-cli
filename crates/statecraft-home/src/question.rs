@@ -796,6 +796,15 @@ impl Desk {
             Err(e) => tick.failures.push(e.to_string()),
         }
         self.collect_judge(chain, timestamp, false, &mut tick)?;
+        // Spec 100 section 3.3: the judge stops when its question stops
+        // waiting, an operator's answer included, not only at its expiry.
+        if let Some(judging) = &self.judging
+            && record::fold(chain)
+                .get(&judging.request.question_id)
+                .is_none_or(|q| q.state != State::Open)
+        {
+            judging.cancel.store(true, Ordering::SeqCst);
+        }
         self.place(chain, instant, &mut tick);
         self.deliveries(chain, timestamp, &mut tick)?;
         let folded = record::fold(chain);
@@ -887,6 +896,12 @@ impl Desk {
         timestamp: &str,
         tick: &mut Tick,
     ) -> Result<(), RecordError> {
+        // A judge still running for an earlier question is stopped and
+        // waited for before anything else: its question was answered, so it
+        // answers nothing, and no judge is left running unwatched.
+        if self.judging.is_some() {
+            self.collect_judge(chain, timestamp, true, tick)?;
+        }
         let Some(policy) = &self.policy else {
             return Ok(());
         };

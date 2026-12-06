@@ -612,3 +612,77 @@ fn without_a_judge_a_judge_rule_leaves_the_question_to_an_operator() {
     assert_eq!(q.answer.unwrap().answerer_kind(), "operator");
     assert!(q.judged.is_none());
 }
+
+/// Spec 100 section 3.3: a judge stops when its question stops waiting for
+/// any reason. An operator who answers first stops it at the desk's next
+/// pass, and what the judge then says answers nothing; a second judged
+/// question starts a judge of its own, and no judge is left running
+/// unwatched.
+#[test]
+fn an_operators_answer_stops_a_running_judge_and_its_late_answer_counts_for_nothing() {
+    let stopped = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&stopped);
+    let judge = Stub::new(move |_, cancel| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !cancel.load(Ordering::SeqCst) {
+            assert!(Instant::now() < deadline, "the judge was never stopped");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        seen.fetch_add(1, Ordering::SeqCst);
+        JudgeEnded {
+            completed: true,
+            final_message: Some(block("allow", "too late")),
+            ..JudgeEnded::default()
+        }
+    });
+    let f = Fixture::new();
+    let mut desk = f.desk(Some(judge.clone()));
+    let child = f.gate(&write("Cargo.toml", "toolu_1"), 20);
+    wait_for("the question", || {
+        f.tick(&mut desk, NOW);
+        question::fold(&f.open()).open_for(RUN, 1).is_some()
+    });
+    question::queue(
+        f.home.path(),
+        f.target.path(),
+        &question::Answer {
+            run_id: RUN.into(),
+            question_id: "question-000001".into(),
+            decision: question::Decision::Deny,
+            operator: "bart".into(),
+            reason: "not this one".into(),
+            note: None,
+            origin: Some(statecraft_run::input::Origin::Cli),
+            at: "t".into(),
+            answerer: None,
+        },
+    )
+    .unwrap();
+    let out = f.supervise(&mut desk, child);
+    assert_eq!(out.status.code(), Some(2), "{}", stderr(&out));
+    wait_for("the judge to be stopped", || {
+        f.tick(&mut desk, NOW);
+        stopped.load(Ordering::SeqCst) == 1
+    });
+    wait_for("the stopped judge's reading", || {
+        f.tick(&mut desk, NOW);
+        f.question("question-000001").judged.is_some()
+    });
+    let q = f.question("question-000001");
+    assert_eq!(q.state, State::Denied);
+    assert_eq!(q.answer.unwrap().answerer_kind(), "operator");
+
+    // A second question the judge is asked about gets a judge of its own.
+    let mut child = f.gate(&write("crates/a/Cargo.toml", "toolu_2"), 20);
+    wait_for("the second judge", || {
+        f.tick(&mut desk, NOW);
+        judge.runs.load(Ordering::SeqCst) == 2
+    });
+    child.kill().unwrap();
+    child.wait().unwrap();
+    desk.close(&mut f.open(), Instant::now(), "t").unwrap();
+    assert_eq!(stopped.load(Ordering::SeqCst), 2);
+    let second = f.question("question-000002");
+    assert!(second.answer.is_none());
+    assert!(second.judged.is_some());
+}
