@@ -52,7 +52,7 @@ obligations:
     anchor: "3-4-the-launch-token-and-the-session"
   - id: "R-4"
     kind: requirement
-    text: "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock (the census row section 3.6 admits only on the owner's answer compares its `report` with spec-spine's `registry list --json` instead); no route accepts a path or a repository."
+    text: "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock (the `registry.list` census row of section 3.6, which has no CLI verb, compares its `report` with spec-spine's `registry list --json` instead); no route accepts a path or a repository."
     anchor: "3-6-query-routes"
   - id: "R-5"
     kind: requirement
@@ -280,6 +280,7 @@ dotted name. The table is closed; a verb not in it is `unknown-route`.
 | `proposal.list` | `proposal list <path>` | none |
 | `proposal.show` | `proposal show <path> <id>` | `id` |
 | `land.status` | `land status <path>` (draft 125 section 3.7) | none |
+| `registry.list` | the census read below: `registry list --json` at `<path>` through spec 029's resolved judge | none |
 
 The mapping is mechanical:
 
@@ -305,17 +306,14 @@ The mapping is mechanical:
    root like every other route. Under `--offline` it is refused
    `unavailable` and its operation is not called.
 
-**The census row, conditional.** A lifecycle census (M-1) has no CLI verb:
-draft 125 section 3.1 drops it because spec-spine's `registry list --json`
-answers it, and draft 125's open item 1 asks the owner how the cockpit
-reads it. Under option (a) the table gains `registry.list`, no named
+**The census row.** A lifecycle census (M-1) has no CLI verb: draft 125
+section 3.1 drops it because spec-spine's `registry list --json` answers
+it. By the owner's decision of 2026-12-06 (section 5; draft 125's open
+item 1, option (a)) the table carries `registry.list`, no named
 parameters: a typed read in `statecraft_cli::application` that reads
 `registry list --json` through spec 029's one resolved judge, as `work
 list` reads it, answering a 007 envelope whose `report` is that output
-unchanged. Under option (b) `work list --json` carries the rows and no row
-is added. Until the owner answers, `registry.list` is not in the table and
-answers `unknown-route`; no other route depends on the answer (open item
-5).
+unchanged. `work list --json` does not carry the rows.
 
 A transport refusal (section 3.13) is never an envelope: its body is
 `{"transport":{"status":<n>,"reason":"<word>"}}`, with no `schemaVersion`,
@@ -347,7 +345,7 @@ its owner specifies it:
 
 | Id | Missing read | Owner |
 |---|---|---|
-| M-1 | lifecycle census of every spec | unowned: draft 125 section 3.1 drops it; routed here as `registry.list` only on the owner's answer to draft 125's open item 1 (section 3.6, open item 5) |
+| M-1 | lifecycle census of every spec | this spec's typed read, routed as `registry.list` (section 3.6; section 5, 2026-12-06); draft 125 section 3.1 drops it as a verb |
 | M-2 | every run's `review show` summary in one answer | draft 125 (draft 122 M-2) |
 | M-3 | record times on run answers | draft 125 (draft 122 M-3) |
 | M-4 | repository-wide change notices after a cursor of position and record hash | draft 125 section 3.5, `record events` (draft 122 M-4); section 3.8 needs it |
@@ -620,6 +618,13 @@ section 3.5 defines `record events`; the notice copies its members
 (`recordHash`, `entry.run_id`) and its cursor syntax rather than renaming
 them, so "mechanical" means literally that.
 
+**2026-12-06 (owner's decision): the server reads the census.** Former
+open item 5, option (a), as draft 125's open item 1 was decided. The server
+reads `registry list --json` through spec 029's one resolved judge behind a
+typed operation and routes it as `registry.list` (section 3.6); `work list
+--json` is not widened (option (b)). Draft 122 R-1's rule that the cockpit
+reads spec-spine only through this server is met by that route.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence |
@@ -628,4 +633,4 @@ them, so "mechanical" means literally that.
 | 2. Where the server lives | (a) a new crate `crates/statecraft-dev/` owned by this spec, linked only by the `dev` verb; (b) a module in `statecraft-cli` | (a), the design record's placement | Core crates and the CLI crate gain no HTTP dependency; `D-02`'s one owner per crate holds. |
 | 3. Where the bundle's sources and build live | (a) in this repository, built by a pinned JavaScript toolchain in its own CI job, the built tar committed beside a reproducibility check; (b) built elsewhere and vendored as bytes | (a), decided together with draft 122's open item 2 | The bytes the binary embeds are reviewable and reproducible here; `cargo build` needs no JavaScript toolchain. |
 | 4. Ship before M-4 | (a) ship queries first, `subscribe` arriving with draft 125's M-4; (b) wait for M-4 | (a) | The protocol and its security are proven on reads before any live view; no poller is built in the meantime. |
-| 5. The lifecycle census (draft 125's open item 1) | (a) the server reads `registry list --json` through spec 029's resolved judge and routes it as `registry.list` (section 3.6); (b) `work list --json` echoes the registry rows, an amendment to spec 003, and no route is added | (a), as draft 125 recommends | Under either answer nothing else here changes; until it is answered the census is `unknown-route` and draft 122 shows its counts as `not available`. Draft 122 R-1 then says whether spec-spine is read through this server. |
+| 5. The lifecycle census (draft 125's open item 1) | Closed by the owner on 2026-12-06 (section 5): option (a), `registry.list` (section 3.6) | (a) | Kept as a numbered row so later references stay stable. |
