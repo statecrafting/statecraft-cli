@@ -463,6 +463,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // supervisor, the answer file in the attempt's exchange directory, and
     // publishes nothing; and one more with spec 091's `provider qualify`,
     // which writes only the product home's qualification record and the lock
-    // beside it, and publishes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 88);
+    // beside it, and publishes nothing; and one more with spec 102's
+    // `run export --trajectory`, which writes only the file its `--out`
+    // names, outside the run's workspace, and publishes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 89);
 }
