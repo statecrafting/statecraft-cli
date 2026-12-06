@@ -40,7 +40,7 @@ obligations:
     anchor: "3-3-what-raises-resolves-and-withdraws-an-item"
   - id: "R-3"
     kind: requirement
-    text: "Every item the publisher opens carries 011's kind, key and subject exactly as section 3.3 fixes them, the subject being a record identity with its record hash, a spec.md blob at a named commit, or a staged update digest; an item whose subject the publisher cannot name by identity and digest is not published."
+    text: "Every item the publisher opens carries 011's kind, key and subject exactly as section 3.3 fixes them, the subject being a record identity with its record hash, the SHA-256 of a spec.md file's bytes at a named commit (file-bytes-sha256), or a release RevisionId; an item whose subject the publisher cannot name by identity and digest is not published."
     anchor: "3-3-what-raises-resolves-and-withdraws-an-item"
   - id: "R-4"
     kind: requirement
@@ -56,7 +56,7 @@ obligations:
     anchor: "3-4-what-leaves-the-host"
   - id: "R-6"
     kind: requirement
-    text: "The publisher sends an item's assignee as the operator name the record holds, and never a cell principal it did not receive from the hub; binding a name to a principal is the hub's."
+    text: "The publisher sends an item's assignee as the operator name the record holds, and never a cell principal it did not receive from the hub; matching a name to a principal is the hub's, by platform draft 009's actor.operator string."
     anchor: "3-6-the-operator-name-and-the-principal"
   - id: "R-7"
     kind: requirement
@@ -68,7 +68,7 @@ obligations:
     anchor: "3-8-refusals"
   - id: "V-1"
     kind: verification
-    text: "Against a loopback test hub over fixture chains: each record of section 3.3's table opens, resolves or withdraws the item it names with the cited record; republishing after deleting the ledger, after a hub epoch change and after a hub outage sends the same publish ids and leaves the hub's open set equal to the one the records place; a question's input, a finding summary, an operator's reason and an absolute path never appear in any request body; each refusal of section 3.8 sends nothing for its need."
+    text: "Against a loopback test hub over fixture chains: each record of section 3.3's table opens, resolves or withdraws the item it names with the cited record; republishing after deleting the ledger, after a hub epoch change and after a hub outage sends the same publish ids and leaves the hub's open set equal to the one the records place; a question's input, a finding summary, an operator's reason and an absolute path never appear in any request body; each refusal of section 3.8 sends nothing for its need; a ratify subject is the SHA-256 of the spec.md bytes, and two hosts staging one version publish one host-update key with the release RevisionId as subject."
     anchor: "3-8-refusals"
     inputs:
       - "crates/statecraft-hosted/src/api.rs"
@@ -82,8 +82,9 @@ obligations:
 Platform draft 011 (attention inbox) gives the hub one "Needs you" list of
 six kinds, Mine and Team with claims, and a digest of what moved. Its section
 3.9 names what it cannot supply: "The publisher in the host worker that turns
-records into items: a new statecraft-cli spec". Platform draft 010 (phone
-surface) names the same gap as its M-4. This is that spec.
+records into items", which its reconciled text and platform draft 010
+(phone surface, its M-4) now assign to this spec, as cli draft 121 sections
+3.5 and 3.11 do.
 
 The canvas rows it serves are the Desk's **"Needs you" inbox across kinds**,
 **Mine / Team with "Take it"** (only the assignee half: who an item names)
@@ -171,10 +172,10 @@ worker (draft 121 section 3.2 rule 5) publishes nothing.
 |---|---|---|---|---|---|
 | `question` | a `question` record (spec 080 section 3.4) whose state is `open` | run, attempt, `question-NNNNNN` | the `question` record | its `question-answer` record (080 section 3.5); `resolve` as `expired` citing the supervisor's `expired` record (080 section 3.6) | the attempt's outcome record when the attempt ended with the question still open (spec 003 sections 3.3, 3.4) |
 | `candidate` | `review show --json` answers `next` `decide`, or `operator` with `nextReason` `mode-operator`, `hold-not-reworkable`, `rework-bound`, `authority-change` or `not-accepted` | run, candidate identity | the acceptance record in force | the `review-decision` record in force once `next` leaves that set (082 section 3.6) | the record that made the candidate not the latest: a new attempt's intent, or a new acceptance for another candidate |
-| `ratify` | a row of `work list --json` (spec 003 section 3.1.2) with `status` `draft`, read at a commit under section 3.3 rule 3 | spec id | the `spec.md` blob at that commit | the commit at which the spec's `status` is no longer `draft` | the commit at which the spec is absent |
-| `host-update` | draft 121 section 3.8 stages and verifies a newer version | host, version | the staged archive digest | the applied version and digest of draft 121's `updates/last.json` | a newer version staged (citing its digest), or the staged archive refused on re-verification (citing the refusal word) |
+| `ratify` | a row of `work list --json` (spec 003 section 3.1.2) with `status` `draft`, read at a commit under section 3.3 rule 3 | spec id | the `spec.md` file at that commit, by the SHA-256 of its bytes (`file-bytes-sha256`, the digest platform draft 012's `statecraft/ratification/v1` and draft 009's `spec.ratify` bind) | the commit at which the spec's `status` is no longer `draft` | the commit at which the spec is absent |
+| `host-update` | draft 121 section 3.8 stages and verifies a newer version; tenant-level, no repository (rule 6) | version | the release `RevisionId` the verified manifest names for that version (draft 121 section 3.8 rule 2), the subject of platform draft 012's `statecraft/host-update-approval/v1` | this host's applied version in draft 121's `updates/last.json`; the hub resolves the item once every host on its list has so reported (011 B-4) | a newer version staged (citing its release revision), or the staged archive refused on re-verification (citing the refusal word) |
 | `delivery-failed` | a `delivery-result` record (spec 087 section 3.2) of `failed` or `unreviewed` for the delivered head, with `next` `decide` or `operator` | run, delivered head | the `delivery-result` record | the `review-decision` recorded after the result (087 section 3.3), or the `land record` answer `merged` or `closed` (082 section 3.10) | a later `delivery` record naming another head |
-| `loop-stopped` | a `loop` record (spec 083 section 3.9) whose stop is `operator-required`, `delivery-failed`, `waiting`, `halted`, `refused` or `failed` | loop invocation | the `loop` record | none | a later invocation's `loop-step` intent naming the same run or spec; the run's `next` reaching `done` or `closed`; for `operator-required`, the record after which `review show` no longer answers the stop's reason; for `halted`, the resume record that lifted the scope (spec 050) |
+| `loop-stopped` | a `loop` record (spec 083 section 3.9) whose stop is any spec 083 section 3.8 stop other than `idle` and `bound`: `waiting`, `operator-required`, `delivery-failed`, `halted`, `not-armed`, `not-configured`, `refused` or `failed` (rule 5) | loop invocation | the `loop` record | none | a later invocation's `loop-step` intent naming the same run or spec; the run's `next` reaching `done` or `closed`; for `operator-required`, the record after which `review show` no longer answers the stop's reason; for `halted`, the resume record that lifted the scope (spec 050) |
 
 Rules for the table:
 
@@ -201,8 +202,25 @@ Rules for the table:
    no loop drove. A loop that stops on those reasons raises its
    `loop-stopped` item. The gap is put to the owner (section 6 item 3).
 5. A loop stop that appends no `loop` record (spec 083 section 3.9: a
-   refusal at admission, `idle` or `bound` before any step) raises nothing,
-   as draft 011 section 5 already says.
+   refusal at admission, which includes `not-armed` and `not-configured`,
+   or `idle` or `bound` before any step) raises nothing, as draft 011
+   section 5 already says. This is the one stop rule draft 011 and cli
+   draft 122 use.
+6. A `host-update` item is tenant-level (draft 011 section 3.1): one item
+   per version per tenant, keyed by version alone, listed to
+   `tenant(owner)`. Each host that stages and verifies the version publishes
+   `open` with the same key and subject; the hub adds a host not yet on the
+   open item's host list and opens nothing new (011 B-2). That host list is
+   what the single draft 009 `host.update` act over `{ release, version,
+   hosts }` approves. The publisher sends its own host id with the entry and
+   no `repository`. Whether a `withdraw` from one host of several withdraws
+   the item for all, or only drops that host from the list, is the hub's
+   (section 6 item 5).
+7. `ratify` and ready-set lines read this binary's `work list --json`,
+   which reports the registry's `status` of each spec at the checkout;
+   draft 011 names the same source as `spec-spine registry list --json` and
+   `registry plan --json`. The publisher does not run spec-spine itself
+   (R-1); the item's key and subject are the same either way.
 
 Moved lines are published to `POST /api/hub/moves`, from the sources draft
 011 section 3.6 assigns to a host:
@@ -227,7 +245,9 @@ its own.
 |---|---|
 | `publishId` | section 3.5 |
 | `kind`, `action` | 011's closed words |
-| `repository` | the spec 005 repository id when registered with the cell; otherwise the `origin` remote reduced to host, owner and name, with any userinfo, port and query removed |
+| `repository` | the spec 005 repository id when registered with the cell; otherwise the `origin` remote reduced to host, owner and name, with any userinfo, port and query removed; absent for a `host-update` |
+| `host` | this host's id (draft 121 section 3.1), on a `host-update` entry |
+| `version` | a `host-update`'s version, as the verified manifest names it |
 | `spec`, `run`, `attempt`, `candidate`, `question`, `invocation` | identifiers as the record holds them |
 | `subject`, `cited` | identity and record hash, or commit, or digest |
 | `detail` | closed words only: `next`, `nextReason`, the stop word and reason, `result`, the acceptance word, `humanActs` kinds, counts of findings by class |
@@ -247,7 +267,9 @@ session's stream. A value that fails its field's pattern is replaced by
 ### 3.5 Idempotence, outage and replay
 
 - **R-4.** A `publishId` is the sha256 of the canonical bytes of the entry's
-  kind, key, action, subject digest and cited digest or commit. It contains
+  kind, key, action, subject digest and cited digest or commit, and for a
+  `host-update` also the host id, so a second host's `open` of the same
+  version is a distinct publish the hub joins (rule 6). It contains
   no time and no counter, so the same need published from any cycle, any
   replay or any host restart has the same id. Draft 011 B-2 already makes a
   repeated `open` with the same digest change nothing; the publisher relies
@@ -303,12 +325,14 @@ watermarks are not rebuilt: they are hub state, not host records.
 | `ratify`, `host-update` | none |
 
 The publisher never sends a cell `sub` or principal it did not receive from
-the hub, and never guesses one from a name. Binding a name to a principal is
-the hub's (draft 011 open item 5, platform draft 008); until it exists the
-hub assigns such items to none, and they reach a person through Team or a
-claim. A relayed act's operator is the deciding person's cell username
-(draft 121 section 3.6 rule 1), so a name written by a relayed act binds
-without a table once the hub accepts that rule (section 6 item 1).
+the hub, and never guesses one from a name. Matching a name to a principal
+is the hub's: platform draft 009 defines the operator string `actor.operator`
+(the Rahi session's email, verbatim), draft 011 section 3.4 makes an item
+"Mine" when its operator name equals that string for the caller, and draft
+008 takes no binding. A relayed act's operator is that string (draft 121
+section 3.6 rule 1), so a name written by a relayed act matches with no
+table. A name that matches no principal of the tenant assigns none, and the
+item reaches a person through Team or a claim.
 
 ### 3.7 Ordering and bounds
 
@@ -375,7 +399,7 @@ request.
 | A hub answer to a repeated close of a closed item as already closed, and de-duplication of moved lines by `publishId` | platform draft 011 |
 | A read of the open items the hub holds as published by one host (replay step 3) | platform draft 011 |
 | A hub store epoch, returned on the heartbeat acknowledgement | platform draft 008 |
-| Binding an operator name to a principal | platform draft 008, at host enrollment (011 open item 5) |
+| The operator string a principal is known by in CLI records, `actor.operator` | platform draft 009 section 3.1 (draft 011 section 3.4 matches by it) |
 | A `--json` answer naming a checkout's head commit, its branch, its default branch's remote-tracking head and whether its tracked tree is clean | spec 002's `project` verbs, by a later cli spec |
 | The draft specs `work list` does not list (a draft whose `implementation` is `deferred` is not ready) | spec 003, by a later cli spec |
 
@@ -433,6 +457,14 @@ draft is not offered as work. spec-spine exempts a deferred spec from
 declaring territory (its spec 116), as cli draft 122 records; ratifying
 draft 121 moves this spec to `pending`.
 
+**2026-12-05: reconciled with the other screen drafts.** A `ratify`
+subject is the `file-bytes-sha256` digest of `spec.md` (platform drafts 009,
+011, 012), not a Git blob. A `host-update` is one tenant-level item per
+version keyed by version, subject the release `RevisionId` (platform drafts
+011, 012), joined by each host that stages it. `loop-stopped` follows the
+one stop rule of draft 011 and cli draft 122. The assignee name is matched
+by platform draft 009's `actor.operator`; draft 008 takes no binding.
+
 **2026-12-05: `recordedAt` beside receipt.** A line published after an
 outage carries its record's time; whether draft 011 places it by that time
 or by receipt decides whether a person who acknowledged during the outage
@@ -440,11 +472,9 @@ ever sees it. Recommended to draft 011: by receipt, showing both.
 
 ## 6. Open for the owner
 
-1. **Binding operator names to principals.** Recommendation: as draft 011
-   item 5, the hub records at enrollment one name per principal per tenant;
-   in addition, a name equal to a principal's cell username binds to it,
-   since relayed acts already write that name (draft 121 section 3.6 rule
-   1). The publisher sends the name either way.
+1. **Binding operator names to principals.** Settled by citation: platform
+   draft 009's `actor.operator` string, matched by draft 011 section 3.4
+   (section 3.6). Kept as a numbered entry so later references stay stable.
 2. **Two hosts publishing one repository.** Both publish `ratify` items and
    snapshots for the same repository, at commits the hub cannot order.
    Recommendation: draft 011 keeps, per repository, the host whose snapshot
@@ -459,3 +489,11 @@ ever sees it. Recommended to draft 011: by receipt, showing both.
    publisher then needs only its table changed.
 4. **Publishing while a halt stands.** Recommendation: as here, publish;
    a halted host that goes quiet is the case open ends exists for.
+5. **One host's close of a shared `host-update` item.** Draft 011 resolves
+   the item when every listed host reports the version applied, but does not
+   say what a `withdraw` from one host of several does (that host staged a
+   newer version, or its re-verification refused). Option A: the hub drops
+   that host from the item's list and withdraws the item only when the list
+   is empty. Option B: any listed host's withdraw withdraws the item.
+   Recommendation: A, since one host's refusal says nothing about another's
+   staged archive. The publisher sends the same entry either way.
