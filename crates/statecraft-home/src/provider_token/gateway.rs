@@ -18,6 +18,13 @@
 //! `CONNECT`, no absolute URI), forwards one request per connection with
 //! `Connection: close` on both sides, and its destination is the
 //! [`Upstream`] it was started with, never a header the child sent.
+//!
+//! Spec 095: as it relays a response to a usage-bearing request, the gateway
+//! reads the usage the provider reported into the attempt's [`Meter`], and
+//! once a limit of the work order is spent it forwards nothing further.
+
+pub mod usage;
+pub use usage::{Limits, Meter, Spent};
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -70,6 +77,8 @@ const DROPPED: &[&str] = &[
     "upgrade",
     "content-length",
     "transfer-encoding",
+    // Spec 095 section 3.1: the gateway asks for an unencoded response.
+    "accept-encoding",
 ];
 
 /// A connection to the provider authority.
@@ -173,6 +182,8 @@ pub enum GatewayError {
 
 struct State {
     preflight: (&'static str, &'static str),
+    route: Route,
+    meter: Arc<Meter>,
     attempt: Mutex<Option<Held>>,
     operator: Held,
     upstream: Arc<dyn Upstream>,
@@ -199,6 +210,41 @@ pub struct Gateway {
     token_file: PathBuf,
     state: Arc<State>,
     acceptor: Option<JoinHandle<()>>,
+}
+
+#[cfg(debug_assertions)]
+struct PlainUpstream {
+    address: SocketAddr,
+}
+
+#[cfg(debug_assertions)]
+impl Upstream for PlainUpstream {
+    fn host(&self) -> &str {
+        "provider.invalid"
+    }
+    fn connect(&self) -> io::Result<Box<dyn Stream>> {
+        let stream = TcpStream::connect(self.address)?;
+        stream.set_read_timeout(Some(UPSTREAM_TIMEOUT))?;
+        Ok(Box::new(stream))
+    }
+}
+
+/// The upstream an attempt's gateway forwards to: [`provider_upstream`], or
+/// in a debug build a plain-TCP stand-in on the loopback address
+/// `STATECRAFT_TEST_GATEWAY_UPSTREAM` names, so the run path's tests can
+/// account a stand-in provider's responses end to end (spec 095 V-1). A
+/// release build never reads the variable.
+#[must_use]
+pub fn attempt_upstream(route: &Route) -> Arc<dyn Upstream> {
+    #[cfg(debug_assertions)]
+    if let Some(address) = std::env::var("STATECRAFT_TEST_GATEWAY_UPSTREAM")
+        .ok()
+        .and_then(|a| a.parse::<SocketAddr>().ok())
+        .filter(|a| a.ip().is_loopback())
+    {
+        return Arc::new(PlainUpstream { address });
+    }
+    provider_upstream(route)
 }
 
 impl std::fmt::Debug for Gateway {
@@ -260,6 +306,8 @@ impl Gateway {
             .map_err(|e| GatewayError::Token(e.kind().to_string()))?;
         let state = Arc::new(State {
             preflight: route.preflight,
+            route: *route,
+            meter: Arc::new(Meter::new(route.usage_dialect)),
             attempt: Mutex::new(Some(Held::new(attempt_token.clone()))),
             operator,
             upstream,
@@ -305,6 +353,12 @@ impl Gateway {
     #[must_use]
     pub fn token_file(&self) -> &Path {
         &self.token_file
+    }
+
+    /// The attempt's usage and limits (spec 095), shared with the supervisor.
+    #[must_use]
+    pub fn meter(&self) -> Arc<Meter> {
+        Arc::clone(&self.state.meter)
     }
 
     /// The attempt has an outcome: refuse its token from now on. Idempotent.
@@ -503,6 +557,7 @@ impl Request {
         head.extend_from_slice(b"Authorization: Bearer ");
         head.extend_from_slice(operator.0.expose().as_bytes());
         head.extend_from_slice(b"\r\n");
+        head.extend_from_slice(b"Accept-Encoding: identity\r\n");
         match self.framing {
             Framing::None => {}
             Framing::Length(n) => {
@@ -644,11 +699,37 @@ fn relay_body(from: &mut impl BufRead, to: &mut impl Write, framing: &Framing) -
 }
 
 /// Relay the provider's response: its head with `Connection: close` in
-/// place of any connection header, then every byte until it closes.
-fn relay_response(upstream: Box<dyn Stream>, client: &mut TcpStream) -> io::Result<()> {
+/// place of any connection header, then every byte until it closes. When
+/// `meter` is given the request carries usage, and a tap reads it from the
+/// bytes after each is written to the child (spec 095 section 3.1).
+fn relay_response(
+    upstream: Box<dyn Stream>,
+    client: &mut TcpStream,
+    meter: Option<&Meter>,
+) -> io::Result<()> {
     let mut upstream = BufReader::new(upstream);
-    let head = read_head(&mut upstream)?.ok_or(io::ErrorKind::UnexpectedEof)?;
+    let head = match read_head(&mut upstream) {
+        Ok(Some(head)) => head,
+        failed => {
+            // Spec 095 section 3.2: the request was forwarded and may have
+            // been spent, so a response with no head to read is counted
+            // unreadable, never nowhere.
+            if let Some(meter) = meter {
+                meter.unreadable();
+            }
+            return Err(failed
+                .err()
+                .unwrap_or_else(|| io::ErrorKind::UnexpectedEof.into()));
+        }
+    };
     let text = String::from_utf8_lossy(&head);
+    let mut tap = meter.and_then(|meter| match usage::Head::parse(&text) {
+        Some(parsed) => usage::Tap::open(meter, &parsed),
+        None => {
+            meter.unreadable();
+            None
+        }
+    });
     let mut lines = text.split("\r\n");
     let mut rewritten = format!("{}\r\n", lines.next().unwrap_or_default());
     for line in lines {
@@ -660,7 +741,21 @@ fn relay_response(upstream: Box<dyn Stream>, client: &mut TcpStream) -> io::Resu
     }
     rewritten.push_str("Connection: close\r\n\r\n");
     client.write_all(rewritten.as_bytes())?;
-    io::copy(&mut upstream, client)?;
+    let mut buffer = vec![0u8; 16 * 1024];
+    loop {
+        let n = match upstream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        client.write_all(&buffer[..n])?;
+        if let Some(tap) = tap.as_mut() {
+            tap.feed(&buffer[..n]);
+        }
+    }
+    // The tap's reading ends here, or where an early return dropped it.
+    drop(tap);
     client.flush()?;
     let _ = client.shutdown(Shutdown::Write);
     Ok(())
@@ -682,6 +777,11 @@ fn serve(mut client: TcpStream, state: &State) -> io::Result<()> {
         // Section 5: the preflight is answered here, and nothing is forwarded.
         return respond(&mut client, "200 OK");
     }
+    if state.meter.refuses() {
+        // Spec 095 section 3.4: a limit is spent, so nothing further of the
+        // attempt is forwarded.
+        return respond(&mut client, "429 Too Many Requests");
+    }
     if matches!(request.framing, Framing::Length(n) if n > MAX_BODY) {
         // Spec 098 R-1: refused before a provider connection is opened, and
         // the body is not read.
@@ -700,7 +800,12 @@ fn serve(mut client: TcpStream, state: &State) -> io::Result<()> {
         return respond(&mut client, "413 Content Too Large");
     }
     upstream.flush()?;
-    relay_response(upstream, &mut client)
+    // Spec 095 section 3.1 names the usage-bearing requests by exact method
+    // and path. Any other request is relayed as before and counted nowhere,
+    // under a limit too: that is the spec as written, a known limit the owner
+    // holds, and not closed here.
+    let carries = state.route.carries_usage(&request.method, &request.target);
+    relay_response(upstream, &mut client, carries.then_some(&*state.meter))
 }
 
 #[cfg(test)]

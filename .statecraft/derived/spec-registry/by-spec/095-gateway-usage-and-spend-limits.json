@@ -19,6 +19,14 @@
     "extends": [
       {
         "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
         "spec": "004-execution-adapter",
         "unit": {
           "kind": "directory",
@@ -79,7 +87,7 @@
       }
     ],
     "sectionDigests": {
-      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "064a066da91c2ed11f98375ff945c9ef4c254bbf976f4a98becf95c4de7125b7",
+      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "3fd920c8536dcbdeaddeb66272084cb12e4a1688ec1ceb7db7c1971391ca7ee9",
       "1-purpose": "2db830cbd6240552eafde8d505c2b9542d3b8965826bf2a63b3aa7ed0e89e152",
       "2-territory": "b49feb63b6b1b3132b19936854575fecfe241a3985e7206ba779213ee0437e7a",
       "3-1-what-the-gateway-reads": "6f97b8ed0908f7aa41f44ced407d50f645c1d7898eae33be88ef0cc6d42a010b",
@@ -90,7 +98,7 @@
       "3-6-the-amended-specs": "195f374fda775284dc3ee68ee11d183411b25b59ae49893a6bb230687e5e142b",
       "3-behavior": "3339d030a8ae1c121ba9c35bc9a2d5ba2b45da8791deb3f21f348cc492c55f90",
       "4-out-of-scope": "c1f88691310cda89f4332d43b92047b5f3c348557319cd7c10f10a22ae192ce1",
-      "5-resolved-decisions": "40ad58b8302632770db69fc343717606cb1f1bcb4e553a3048fdb7f877f2bfac",
+      "5-resolved-decisions": "34ed246d3b72a1145dca3226d6ecd16934cbcd8f8da4cbec1091b41c355653e0",
       "verification": "5538fccf484f45846acaf1a1a2ca37a4d0acad08b042861e39e100135e036aaa"
     },
     "sectionHeadings": [
@@ -113,6 +121,6 @@
     "summary": "Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every provider response an unwitnessed authenticated attempt receives and reads nothing in it, and spec 080's budget is wall-clock seconds only. The one cost this product records is the provider's own `total_cost_usd` claim on the child's event stream, which is child-attested. This spec has the gateway read the usage fields of each provider response as it relays it, keeping no body, and fold them per model into the attempt's outcome as the supervisor's own observation. A pinned, versioned price catalog compiled into the binary derives a cost from those tokens; a model the catalog does not name is `unpriced`, never guessed. The work order gains an optional token limit and an optional cost limit, and a spent limit ends the attempt `interrupted` exactly as a spent time budget does.\n",
     "title": "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
   },
-  "shardHash": "d36ae6bbc00a229908ba52ef609ff1eb986c2c70b9f036ad2e318646fb409381",
+  "shardHash": "63577104a2be1d1c164cc13063309953f137fe9de68b84e1027eba73cafa05a1",
   "specVersion": "1.11.0"
 }
