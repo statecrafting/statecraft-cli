@@ -45,7 +45,7 @@
         "anchor": "3-6-query-routes",
         "id": "R-4",
         "kind": "requirement",
-        "text": "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock (the census row section 3.6 admits only on the owner's answer compares its `report` with spec-spine's `registry list --json` instead); no route accepts a path or a repository."
+        "text": "Each query route is GET /api/v1/query/<verb> for a verb in section 3.6's closed table, calls that verb's typed library operation with the server's repository root as <path> and the route's named parameters as its other operands, and returns the operation's 007 envelope with bytes identical to the verb's --json output under the same state and clock (the `registry.list` census row of section 3.6, which has no CLI verb, compares its `report` with spec-spine's `registry list --json` instead); no route accepts a path or a repository."
       },
       {
         "anchor": "3-8-subscriptions",
@@ -92,7 +92,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "57c75f213529218b6d3d09b7f45de377a2f1bf082aa8259c52bbf724ffb4b51b",
-      "124-the-cockpit-s-read-only-server-and-protocol": "907e9a50bf62f5290e875b81baa8667de4897dd0a52cd9c98295e5dcd42d7586",
+      "124-the-cockpit-s-read-only-server-and-protocol": "a58233dffb20367cb0271af9de615551ba333c8490864847754f9cff59217ea7",
       "2-territory": "557e1dd1aa96edb82809a002ac55b4d6706e94d92c271ee87c77abbac5b40404",
       "3-1-what-dev-is-and-what-039-forbids-it-to-become": "46733bd3d1f276d5822b537a6a81facc944d662597aff1abbbe451f60b4cdb67",
       "3-10-response-headers": "62d849d03192347ad4bbc612e4876bc40e2d1bc84811800b19d0eb62a2694bfd",
@@ -104,14 +104,14 @@
       "3-3-host-origin-and-fetch-metadata": "841870b600e13125ea5d2e96eb1c01e3d647675d920b0e6fc429ffe981cf8b32",
       "3-4-the-launch-token-and-the-session": "3569775aae25c84a61207099e472e080fee28afdc8a4515bdf1f59f13540da69",
       "3-5-discovery-and-versions": "60d80fc58f5f8228d198a8cac244f6ad5320cc4b79f5a7d090abb695bfce2ea6",
-      "3-6-query-routes": "37a7e0a4da527dacfe4640ad5c73001f1facd55565401e11eeb7657100fa7d4e",
-      "3-7-the-read-operations-existing-and-missing": "9a321534dfc484ee8d44b1793018502570811bfb69eeea79ce7d6faace81802b",
+      "3-6-query-routes": "7e0f282bf589ec9308ea170bf3253a2957ba9869ab9527c15db0844724fcabb2",
+      "3-7-the-read-operations-existing-and-missing": "5ca9d29dab6c9b891f5e5be803b56d43abd497459f80b0474d27831c6abf69b6",
       "3-8-subscriptions": "56c9d035efa3a173202c4ab8f14142cb897c1b5fb04ceefdc743433b7c48f28a",
       "3-9-the-ui-bundle": "90871f0eb139f6658ab91fe46f8fec62fe7a764c4a0bd205392dc64ce07c61fb",
-      "3-behavior": "48a95f80810dab8797458dc134fa584f5a7ddb4682dcfda0c8d4fc0196948431",
+      "3-behavior": "83d9395fbdbdd412dd0fde6058566dbabaf24fdc7e59f6df2a93c6ba94195b26",
       "4-out-of-scope": "86d83ec11af53164abdd9bc28130e58cf8902caa8cd16c27be8c2d6c87f3e380",
-      "5-resolved-decisions": "a40882fd686f35b656d81b06049d565e0e6e425bbd8c0a51456fc3f0332d6909",
-      "open-for-the-owner": "01037b2ef9ea5cce6e02619bb7e190a2928b67cdf632eafa82d31e120278a163"
+      "5-resolved-decisions": "e7f09303649d8ca4ce8f840a7c20a28db393121c30fc7303ff0c4ee51eae2fda",
+      "open-for-the-owner": "6edfde39157e8d6eadd3f6e52621098fb738212098e974116997177a9cdedc4b"
     },
     "sectionHeadings": [
       "124: The cockpit's read-only server and protocol",
@@ -141,6 +141,6 @@
     "summary": "Amends spec 006 with the dev verb. This is the read-only server and protocol slice spec 039 section 3.3 requires before any cockpit screen is built, and the one draft 122 names as missing. It binds 127.0.0.1 only, checks Host exactly against DNS rebinding, refuses cross-site requests by Origin and Fetch Metadata, sends no CORS headers, and opens the browser with a single-use launch token in the URL fragment that is exchanged once for an HttpOnly SameSite=Strict session. Its query routes are a closed, mechanical mapping of the typed read operations, each answering the unchanged 007 envelope byte for byte. Its subscription streams change notices over the repository's record chain with a cursor of position and record hash, resumable, and demands resynchronization on a fork, a truncation or an overflow instead of skipping. The UI bundle is embedded, independently versioned and verified by digest at startup. Nothing here writes; governed commands are a later spec.\n",
     "title": "The dev verb serves one repository's typed reads on one loopback origin: session, query routes, chain subscriptions and an embedded verified bundle, with no write route"
   },
-  "shardHash": "51e5b5025a60293c7d85c795fc6e0b7a681be50297d431d4c3cc2ce8ba2fef53",
+  "shardHash": "aa65ad97704b9f12f5321e07cd24a7abc315b5d0a484aa8f937f13515f84995e",
   "specVersion": "1.11.0"
 }
