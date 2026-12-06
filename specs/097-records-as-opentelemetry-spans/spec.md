@@ -349,6 +349,14 @@ reason or `failed`; a run's outcome is its latest attempt outcome; span names
 are `loop`, `run`, `attempt` and `land`; and a record whose timestamp is not
 RFC 3339 opens or closes no span.
 
+**2026-12-05: implementation, the digest and the retry of session metadata.**
+`sessionMetadata` enters the work order's digest only when it holds a pair,
+and is absent from the order's JSON when it holds none, so an order given no
+metadata keeps the bytes and the digest it had (R-1). A retry given no pairs
+copies the recorded ones; a retry given other pairs is refused under
+`sessionMetadata`, as a changed adapter is, because the pairs are a member of
+the order a retry copies.
+
 ## Verification
 
 V-1 is one end-to-end procedure over the whole projection, not over section

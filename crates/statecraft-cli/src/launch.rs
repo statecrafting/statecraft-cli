@@ -680,6 +680,8 @@ pub fn launch_attempt(
             documentation_task: None,
             work_order: work_order.as_ref(),
             rework: plan.rework.as_ref(),
+            // Spec 097 section 3.6: no context is resolved here yet.
+            trace_context: None,
         },
         Some(&mut admission),
     ) {
