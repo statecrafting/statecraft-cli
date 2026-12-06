@@ -270,6 +270,28 @@ fn kill_group(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
+/// What one pass of [`run`]'s wait concludes.
+#[derive(Debug, PartialEq, Eq)]
+enum Pass {
+    /// The helper exited and its output was read: use them.
+    Done,
+    /// The deadline had passed before this pass, and it did not finish.
+    TimedOut,
+    /// Look again.
+    Wait,
+}
+
+/// A finished helper wins over the deadline: `expired` is whether the
+/// deadline had passed when the pass began, and the pass then looked at the
+/// child and the reader once more.
+fn pass(expired: bool, exited: bool, read: bool) -> Pass {
+    match (exited && read, expired) {
+        (true, _) => Pass::Done,
+        (false, true) => Pass::TimedOut,
+        (false, false) => Pass::Wait,
+    }
+}
+
 /// Run the helper once (section 3.2) and validate its output. The instant it
 /// exited is returned with the token, for the cache.
 fn run(document: &Document, home: &Path) -> Result<(SecretString, Instant), HelperError> {
@@ -309,6 +331,10 @@ fn run(document: &Document, home: &Path) -> Result<(SecretString, Instant), Help
     let mut status = None;
     let mut output: Option<Output> = None;
     let exited = loop {
+        // Whether the deadline had passed is taken before this pass looks at
+        // the child and the reader, so a helper that exited and was read in
+        // time is never reported as timed out because the check ran first.
+        let expired = Instant::now() >= deadline;
         if output.is_none() {
             output = received.try_recv().ok();
         }
@@ -326,14 +352,17 @@ fn run(document: &Document, home: &Path) -> Result<(SecretString, Instant), Help
                 }
             }
         }
-        if let (Some((s, at)), Some(_)) = (status, &output) {
-            break (s, at);
+        match pass(expired, status.is_some(), output.is_some()) {
+            Pass::Done => {
+                let (s, at) = status.expect("a finished pass has the status");
+                break (s, at);
+            }
+            Pass::TimedOut => {
+                kill_group(&mut child);
+                return Err(HelperError::Timeout(document.timeout_seconds));
+            }
+            Pass::Wait => std::thread::sleep(Duration::from_millis(5)),
         }
-        if Instant::now() >= deadline {
-            kill_group(&mut child);
-            return Err(HelperError::Timeout(document.timeout_seconds));
-        }
-        std::thread::sleep(Duration::from_millis(5));
     };
     let (status, at) = exited;
     if !status.success() {
@@ -619,6 +648,19 @@ mod tests {
             }
             assert!(super::super::clear(&f.home).unwrap());
         }
+    }
+
+    #[test]
+    fn r1_a_helper_finished_when_the_deadline_is_seen_is_not_a_timeout() {
+        // The pass that first sees the deadline still looks at the child and
+        // the reader, and a helper that exited and was read is used.
+        assert_eq!(pass(true, true, true), Pass::Done);
+        assert_eq!(pass(false, true, true), Pass::Done);
+        assert_eq!(pass(true, true, false), Pass::TimedOut);
+        assert_eq!(pass(true, false, true), Pass::TimedOut);
+        assert_eq!(pass(true, false, false), Pass::TimedOut);
+        assert_eq!(pass(false, true, false), Pass::Wait);
+        assert_eq!(pass(false, false, false), Pass::Wait);
     }
 
     #[test]
