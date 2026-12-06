@@ -63,13 +63,17 @@ obligations:
     kind: requirement
     text: "Each accepted submission is recorded, one JSON line, in the product home's submission ledger for the repository, naming the cell, repository id, revision id, idempotency key, response digest and the record hashes it carried; nothing is recorded in the repository, and no token reaches the ledger or any output."
     anchor: "3-7-the-local-receipt-of-submission"
+  - id: "R-9"
+    kind: requirement
+    text: "Only once cli draft 127 is ratified and implemented, each submitted record's matching host.run-record signature line is submitted beside it as a statecraft-cli/host-signature artifact against the same revision, and the segment is signed under host.run-record-segment when a host key is usable; a missing or unusable signature never withholds a record or fails the invocation."
+    anchor: "3-5-the-submission-profile"
   - id: "I-1"
     kind: invariant
     text: "No cell answer, and no failure to submit, changes the local chain, any fold over it, or any local verb's answer; a repository that never submits loses nothing."
     anchor: "3-8-the-local-chain-stays-authoritative"
   - id: "V-1"
     kind: verification
-    text: "Against a loopback test cell: a fixture chain submits its allowlisted records as exact bytes against base and candidate revisions registered first, with a segment marking each withheld hash; operator-input, question and a record holding a secret value or the product home path are withheld; a repeat sends nothing new; a 5xx mid-invocation resumes with the same key; a 4xx stops before the segment; the chain file is byte-identical afterwards; no output holds a token."
+    text: "Against a loopback test cell: a fixture chain submits its allowlisted records as exact bytes against base and candidate revisions registered first, with a segment marking each withheld hash; with --include-repository-paths the attempt's prepare-workspace intent carrying detail.contract is submitted, and without it that intent is withheld local-path; operator-input, question and a record holding a secret value or the product home path are withheld; a repeat sends nothing new; a 5xx mid-invocation resumes with the same key; a 4xx stops before the segment; the chain file is byte-identical afterwards; no output holds a token."
     anchor: "verification"
     inputs:
       - "crates/statecraft-cli/src/hosted.rs"
@@ -179,6 +183,14 @@ binary holds it closed and no option widens it.
 | `delivery`, `delivery-result` | evidence | delivery | none |
 | `question-answer` | evidence | question answer | `reason`, `note` |
 
+**The attempt's intent is admitted.** An attempt's intent is the record of
+kind `intent` and subject `prepare-workspace` (spec 003; `session.rs`
+`INTENT_SUBJECT`); no record of subject `attempt` has kind `intent`, because
+`attempt` is the outcome's subject. That intent carries `detail.contract`
+(spec 003 section 3.1.3 rule 2), whose `request.specs` is platform draft 012
+B-10's `run` link, and `detail.workOrder` (spec 080). It is on the allowlist
+above and, like every candidate, stays under section 3.4's path check.
+
 Withheld by subject, with the reason:
 
 | Subject | Why |
@@ -219,7 +231,10 @@ outcome carries `workspaceRetained`, an absolute path. Without
 `--include-repository-paths` those records are therefore withheld, and the
 cell shows neither the work order nor the run kind nor platform draft 012's
 `run` link. That is stated in the plan, and section 6 item 4 puts the lasting
-fix to the owner.
+fix to the owner. A run-record fixture that platform draft 012 V-1 and V-3
+read is therefore produced with `--include-repository-paths`, whose
+allowance covers the default workspace under the repository root; this
+draft's V-1 does the same.
 
 Never sent, by construction: the retained provider stream and every other
 launch record (spec 102 section 3.2, draft; spec 015), prompts, workspace
@@ -276,6 +291,31 @@ record this invocation submits to the last it submits. A record is
 `submitted` when this invocation or an earlier one recorded in the ledger
 had it accepted by this cell, and `withheld` otherwise; the local reason is
 never written. The segment is a producer claim (platform draft 012 B-4).
+
+**Host signatures, once cli draft 127 lands.** Until cli draft 127 (host
+signing key) is ratified and implemented, `F-03` holds and nothing below
+applies: every record and segment is submitted unsigned. From then on:
+
+1. For each record submitted, the verb reads the chain's signature file
+   (`<home>/record-signatures/<key>.jsonl`, draft 127 section 3.4) and, when
+   it holds a well-formed `host.run-record` line whose `record_hash` is the
+   record's and whose `payload_digest` is SHA-256 over the record's line
+   bytes, submits that line, without its LF, as one artifact of evidence
+   type `statecraft-cli/host-signature` (draft 127 section 3.4 rule 4's
+   profile) in the same submission and against the same revision as the
+   record. Several matching lines are each submitted.
+2. The verb signs the segment's exact bytes under `host.run-record-segment`
+   (draft 127 section 3.3) when a current host key is usable, and submits
+   that signature line beside the segment, in the last submission.
+3. Signatures are optional. A record or segment without one is submitted
+   unsigned; a missing, malformed or non-matching line, or an unusable key,
+   never withholds a record and never fails the invocation. The plan names
+   which records carry a signature. A signature line holds no path and no
+   secret (draft 127 section 3.4 rule 2's members), so section 3.4's check
+   does not apply to it.
+4. The cell joins each signature to its record by `payload_digest` and
+   verifies it with draft 127's verifier (platform draft 012 B-9); the verb
+   asserts nothing about trust.
 
 ### 3.6 Order, idempotence and resume
 
@@ -359,8 +399,12 @@ content depend on a service. A repository that never submits loses nothing.
 
 ## 4. Out of scope
 
-- Signing records or segments. `F-03` holds: every submitted record is
-  unsigned, and platform draft 012 B-9 reports it `host-key`, `unsigned`.
+- Signing records, and the host key itself. Until cli draft 127 lands,
+  `F-03` holds: every submitted record is unsigned, and platform draft 012
+  B-9 reports it `host-key`, `unsigned`. Afterwards this verb only submits
+  the signature lines draft 127 writes and signs the segment it writes
+  (section 3.5); the key, its custody, the signature format and enrolment
+  are draft 127's.
 - Changing the run record's format, including making workspace paths
   relative (section 6, item 4).
 - Reading anything back from the cell beyond the intake's and registration's
@@ -381,18 +425,18 @@ segment. Sharing a name would blur two preconditions.
 envelope's own version field, verbatim", but the `attest-ledger-core` 0.2.0
 record carries no version field, and spec 003's `Entry` carries none either.
 `"1"` names this spec's line format, as spec 038 writes `"1"` for the
-receipt. Platform draft 012 should read it so; that reconciliation is the
-platform's, and this draft does not edit it.
+receipt. Resolved in platform draft 012: its B-3 (section 3.2) now reads
+`schema_version` `"1"` for this reason and cites this draft.
 
 **2026-12-05: `producer_digest` is the record hash, and citations use a
 different digest.** The record hash is the chain's link identity, which the
 segment needs. But a run-record citation (a verdict's or decision's
 `acceptance`) names the "record digest": SHA-256 over the payload as
-serde_json writes it (`review.rs`, `digest`), not the record hash. Platform
-draft 012 B-12 resolves a citation "by the cited record's
-`producer_digest`", which will not match. The cell can compute the payload
-digest from the held bytes (the line's `payload` member); the platform
-draft should resolve citations that way. Surfaced, not decided here.
+serde_json writes it (`review.rs`, `digest`), not the record hash, so a
+resolution by `producer_digest` would not match. Resolved in platform draft
+012: its B-12 (section 3.6) now resolves a run-record citation by the
+payload digest, computed at intake from the exact line bytes the cell holds
+and indexed beside `producer_digest`.
 
 **2026-12-05: withhold, never redact.** Exact bytes are what platform spec
 003 keeps and what the digest declares; a redacted line would be a different
@@ -414,8 +458,10 @@ record.
 **2026-12-05: no territory, no `extends`.** As spec 102 section 2 records.
 
 **2026-12-05: contradictions with ratified text.** Known contradiction (1),
-signatures: untouched; records go unsigned under `F-03`, and platform spec
-004 A-03 is not engaged. (2), one live attempt and `F-10`: untouched; this
+signatures: untouched; records go unsigned under `F-03` until cli draft 127
+lifts it for host keys, after which this verb carries host signatures
+(section 3.5) and still signs no person's act, so platform spec 004 A-03 is
+not engaged. (2), one live attempt and `F-10`: untouched; this
 verb starts nothing. (3), approve and request-changes against land and hold:
 decision records are submitted with the word they carry, and platform draft
 012 B-7 shows it untranslated. (4), memory under `I-08`/`F-08`: untouched.
@@ -438,9 +484,25 @@ decision records are submitted with the word they carry, and platform draft
    amendment to spec 003 that writes the workspace path relative to the
    repository root in new records; until it lands, `--include-repository-paths`
    is the operator's per-invocation choice, shown in the plan.
+   This item decides whether platform draft 012 B-10's `run` link reaches
+   the cell by default. The link is the attempt's intent's
+   `detail.contract.request.specs`, and that intent (subject
+   `prepare-workspace`, section 3.3) holds the workspace's absolute path as
+   its top-level `idempotency_key`. Submitting the intent with only its
+   path-bearing members stripped is not possible under this spec: the cell
+   keeps and digests the exact line bytes (platform spec 003 B-13, platform
+   draft 012 B-2 and B-3), `producer_digest` is the record hash, which a
+   stripped line no longer matches, and the segment's chain finding needs
+   the record as the chain holds it (section 5, "withhold, never redact").
+   Options: (a) the spec 003 amendment above, after which new intents carry
+   no absolute path and are submitted whole by default; (b) a separate,
+   path-free artifact carrying the contract's request beside the records,
+   which platform draft 012 B-10 would have to name as a link source.
+   Recommendation: (a); records written before it lands keep needing
+   `--include-repository-paths`.
 5. **Platform draft 012's `schema_version` and citation digest** (section 5).
-   Recommendation: accept this spec's readings and amend the platform draft
-   before either is ratified.
+   Closed 2026-12-05: platform draft 012 B-3 and B-12 now read as this spec
+   asked; nothing remains for the owner.
 
 ## 7. Surfaces
 
@@ -464,7 +526,7 @@ Missing, and who should own each:
 | The cell's validator for `statecraft-cli/run-record` and the segment, and its chain finding | platform draft 012 B-3, B-4 |
 | A serving intake on the deployed cell | platform spec 004 (`issuer-establish` has not run) |
 | A device login that has ever run (`hosted login`), and browser sign-in to approve it | spec 038 (never run); Rahi (identity-provider CSP defect) |
-| A host signature over each record | statecraft-cli, lifting `F-03` |
+| A host signature over each record, its signature file and verifier | cli draft 127, lifting `F-03`; this spec submits the lines (section 3.5) |
 | Relative workspace paths in new records | statecraft-cli spec 003, by amendment (section 6, item 4) |
 
 ## Verification
