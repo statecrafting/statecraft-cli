@@ -48,7 +48,7 @@
       }
     ],
     "id": "094-run-dry-run-and-run-path-doctor",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-the-dry-run-forms",
@@ -130,6 +130,6 @@
     "summary": "Amends specs 002, 003 and 006. Today the only way to learn what a run would launch is to launch it: the work order, the constructed child environment, the per-run configuration and the admission verdicts are formed inside `run`, interleaved with the writes that record them, and a refusal is learned by spending a launch. Spec 049's dry run evaluates an admission policy over a hosted bundle, which is a different thing. This spec adds `run <id> --dry-run`: it forms what `run` would form, from the same library entry points, evaluates every admission step that reads, reports every step that would write as what it would write, and writes, binds and launches nothing. It also gives `doctor` a run-path section, the host facts a run depends on and no spec reads today in one place: the adapter executable and its version against the recorded qualification, whether the operator's provider token is present (never its value), the product home, a loopback bind, and the boundary self-test.\n",
     "title": "run --dry-run shows the launch a run would make and writes nothing, and doctor diagnoses the run path"
   },
-  "shardHash": "a14d500d307b02f92b79a6670ee518a115e2b71e43ee2ffdb74cd8f1e49988d2",
+  "shardHash": "4ad840e6e4e16ad6c855dbb3c816f18313573b83f157e95aad1a8729795e270f",
   "specVersion": "1.11.0"
 }

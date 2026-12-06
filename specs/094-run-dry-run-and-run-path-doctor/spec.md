@@ -2,7 +2,7 @@
 id: "094-run-dry-run-and-run-path-doctor"
 title: "run --dry-run shows the launch a run would make and writes nothing, and doctor diagnoses the run path"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003 and 006. Today the only way to learn what a run
