@@ -24,17 +24,12 @@ amends:
   - "051-host-held-provider-credentials"
   - "080-work-order-and-questions"
 extends:
-  # The usage tap in the gateway, the per-attempt totals and the refusal of
-  # a forward once a limit is spent.
-  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   # The route names its usage dialect and the paths whose responses carry
   # usage.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   # The work order's two limits, the price catalog as data in the crate, and
   # the outcome's `usage`.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # The two `run` flags and the supervisor's stop.
-  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"

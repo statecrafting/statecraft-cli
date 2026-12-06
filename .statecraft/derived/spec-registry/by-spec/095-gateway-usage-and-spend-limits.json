@@ -19,14 +19,6 @@
     "extends": [
       {
         "nature": "additive",
-        "spec": "002-environment-lifecycle",
-        "unit": {
-          "kind": "directory",
-          "path": "crates/statecraft-home/"
-        }
-      },
-      {
-        "nature": "additive",
         "spec": "004-execution-adapter",
         "unit": {
           "kind": "directory",
@@ -39,14 +31,6 @@
         "unit": {
           "kind": "directory",
           "path": "crates/statecraft-run/"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "006-command-surface",
-        "unit": {
-          "kind": "directory",
-          "path": "crates/statecraft-cli/"
         }
       }
     ],
@@ -129,6 +113,6 @@
     "summary": "Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every provider response an unwitnessed authenticated attempt receives and reads nothing in it, and spec 080's budget is wall-clock seconds only. The one cost this product records is the provider's own `total_cost_usd` claim on the child's event stream, which is child-attested. This spec has the gateway read the usage fields of each provider response as it relays it, keeping no body, and fold them per model into the attempt's outcome as the supervisor's own observation. A pinned, versioned price catalog compiled into the binary derives a cost from those tokens; a model the catalog does not name is `unpriced`, never guessed. The work order gains an optional token limit and an optional cost limit, and a spent limit ends the attempt `interrupted` exactly as a spent time budget does.\n",
     "title": "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
   },
-  "shardHash": "4f0b0fa2998216589d032fef2401b70875d254e6942679ea384539ded756fb46",
+  "shardHash": "d36ae6bbc00a229908ba52ef609ff1eb986c2c70b9f036ad2e318646fb409381",
   "specVersion": "1.11.0"
 }
