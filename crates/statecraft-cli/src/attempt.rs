@@ -262,6 +262,10 @@ pub struct Finalized {
     /// Spec 099 section 3.4: the governed calls the record says ran without
     /// a gate verdict, for the evidence records naming them.
     pub bypassed: Option<statecraft_home::hook_failure::Bypassed>,
+    /// Spec 115 section 3.2: the governed calls without a verdict the
+    /// provider rejected before its hooks, for the evidence records naming
+    /// them.
+    pub rejected: Option<statecraft_home::hook_failure::PreHookRejected>,
 }
 
 /// Write the attempt's record (spec 002 section 3.31), or say why it was not
@@ -281,6 +285,7 @@ pub fn finalize_startup(
             detail: serde_json::json!({ "managed": false }),
             refusal: None,
             bypassed: None,
+            rejected: None,
         };
     };
     let launched = watched.spawned.is_some();
@@ -322,6 +327,10 @@ pub fn finalize_startup(
                 },
                 refusal,
                 bypassed: record.launch.as_ref().and_then(|l| l.gate_bypassed.clone()),
+                rejected: record
+                    .launch
+                    .as_ref()
+                    .and_then(|l| l.pre_hook_rejected.clone()),
             }
         }
         Err(e) => Finalized {
@@ -344,6 +353,7 @@ pub fn finalize_startup(
             },
             refusal: None,
             bypassed: None,
+            rejected: None,
         },
     }
 }

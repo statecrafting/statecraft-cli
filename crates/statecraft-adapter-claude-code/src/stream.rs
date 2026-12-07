@@ -119,6 +119,11 @@ pub struct SystemEvent {
     /// `subcommandResults` on 2.1.267. Carried for a record, never decisive.
     #[serde(default)]
     pub decision_reason_type: Option<String>,
+    /// An `informational` event tagged `hook_no_verdict`: the hook event and
+    /// the tool-use id it gave no verdict for (spec 099 section 5,
+    /// 2026-12-05). Read for the id only (spec 115 section 3.1 rule 3).
+    #[serde(default)]
+    pub hook_no_verdict: Option<serde_json::Value>,
     /// Prose. Never parsed for a decision: spec 004 section 3.1 requires a
     /// refusal to be a structured event rather than text pulled out of a
     /// transcript, and this field is carried, not read.
@@ -127,6 +132,18 @@ pub struct SystemEvent {
 }
 
 impl SystemEvent {
+    /// Whether this event names the tool call `id`, at its `tool_use_id` or
+    /// at its `hook_no_verdict.tool_use_id` (spec 115 section 3.1 rule 3).
+    pub fn names_call(&self, id: &str) -> bool {
+        self.tool_use_id.as_deref() == Some(id)
+            || self
+                .hook_no_verdict
+                .as_ref()
+                .and_then(|v| v.get("tool_use_id"))
+                .and_then(serde_json::Value::as_str)
+                == Some(id)
+    }
+
     /// Whether this is the init event.
     pub fn is_init(&self) -> bool {
         self.subtype == "init"
@@ -213,6 +230,11 @@ pub struct ToolResultMeta {
     /// 2.1.337 beside a call it ran. Read for its presence only.
     #[serde(default)]
     pub permission_decision: Option<serde_json::Value>,
+    /// Every other key of the note, such as `input_invalid`, `remedy` and
+    /// `call_ended` beside a call rejected before its hooks (spec 115
+    /// section 3.1 rule 5). Read for its keys and short words only.
+    #[serde(flatten)]
+    pub other: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// An assistant's request to run a tool. A request, not an execution.
@@ -731,6 +753,7 @@ mod tests {
                 id: id.clone(),
                 non_execution_kind: Some("permission-rule".into()),
                 permission_decision: None,
+                other: std::collections::BTreeMap::new(),
             }]
         );
         assert_eq!(

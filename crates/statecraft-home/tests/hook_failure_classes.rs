@@ -471,6 +471,7 @@ fn a_governed_call_with_no_gate_verdict_refuses_the_attempt_as_gate_bypassed() {
     let governance = Governance {
         classes: Some(&classes),
         asking: false,
+        pre_hook: &[],
     };
     let governed: Vec<_> = calls
         .iter()
@@ -563,6 +564,7 @@ fn a_gate_bypassed_record_carries_what_the_stream_shows_about_its_call() {
     let governance = Governance {
         classes: Some(&classes),
         asking: false,
+        pre_hook: &[],
     };
     let bypassed = compare(&calls, governance, &[], false).expect("bypassed");
     // Every governed call is refused, whatever the stream shows about it.

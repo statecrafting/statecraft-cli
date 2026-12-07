@@ -2148,6 +2148,12 @@ pub struct LaunchEvidence {
     /// that section.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gate_bypassed: Option<crate::hook_failure::Bypassed>,
+    /// Spec 115 section 3.2: the governed calls without a verdict that the
+    /// provider rejected before its hooks, counted and named with what the
+    /// stream showed. Never a verdict and never a pass. Absent where none
+    /// was, and from a record written before that section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_hook_rejected: Option<crate::hook_failure::PreHookRejected>,
 }
 
 /// The supervisor's copy of an attempt's gate log, made when it writes the
@@ -2379,25 +2385,37 @@ pub fn finalize(
         },
     };
 
-    let (gate, gate_log, gate_bypassed) = if intent.gated() {
+    let (gate, gate_log, judged) = if intent.gated() {
         let (lines, copy) = copy_gate_log(places, &intent.attempt, &prepared.exchange_reader);
         // Spec 099 section 3.4: every governed call the stream names is
         // matched to a verdict in the gate log. A log that could not be read
         // holds no verdict, so its governed calls are bypassed; calls that
         // could not be read cannot be shown to have verdicts, so they refuse.
-        let bypassed = match launch {
+        // Spec 115 section 3.1: a call the provider rejected before its hooks,
+        // on a version the adapter lists, is its own class instead.
+        let judged = match launch {
             Launch::Spawned {
-                calls: Some(calls), ..
-            } => crate::hook_failure::judge(*calls, &lines, copy.truncated),
-            _ => None,
+                calls: Some(calls),
+                provider_version,
+                ..
+            } => crate::hook_failure::judge_exempting(
+                *calls,
+                crate::hook_failure::GateLogRead {
+                    lines: &lines,
+                    truncated: copy.truncated,
+                    read: copy.digest.is_some(),
+                },
+                *provider_version,
+            ),
+            _ => crate::hook_failure::Judged::default(),
         };
         let words = lines
             .into_iter()
             .filter(|line| !crate::hook_failure::is_call_line(line))
             .collect();
-        (Some(words), Some(copy), bypassed)
+        (Some(words), Some(copy), judged)
     } else {
-        (None, None, None)
+        (None, None, crate::hook_failure::Judged::default())
     };
     let resolved = harness.digest().map(str::to_string);
     let standing = crate::required::evaluate(layout, manifest, resolved.as_deref());
@@ -2432,7 +2450,8 @@ pub fn finalize(
             admission_error: watched.admission_error.clone(),
             gate,
             gate_log,
-            gate_bypassed,
+            gate_bypassed: judged.bypassed,
+            pre_hook_rejected: judged.rejected,
         })),
     };
     if let Some(why) = record.incomplete() {

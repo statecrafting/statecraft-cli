@@ -19,7 +19,7 @@
 
 use serde::{Deserialize, Serialize};
 use statecraft_adapter::capabilities::{ToolClass, ToolClasses};
-use statecraft_adapter::hook_class::Call;
+use statecraft_adapter::hook_class::{Call, PreHookRule};
 use statecraft_run::record::{Chain, Entry, Identity, Kind, RecordError};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -43,11 +43,25 @@ pub const NO_RESULT: &str = "none";
 /// The identity a gate logs when the provider gave it none it could read.
 pub const NO_IDENTITY: &str = "-";
 
+/// The subject of the evidence record of a governed call the provider
+/// rejected before its hooks (spec 115 section 3.2).
+pub const PRE_HOOK_REJECTED: &str = "pre-hook-rejected";
+
 /// Whether a gate log line records an answer for a call identity, rather
 /// than a consultation word.
 #[must_use]
 pub fn is_call_line(line: &str) -> bool {
     line.starts_with(CALL_LINE)
+}
+
+/// The identity a `call` line answers, where it is one of a call the gate
+/// identified.
+fn answer_of(rest: &str) -> Option<&str> {
+    let mut words = rest.split_whitespace();
+    let id = words.next()?;
+    let word = words.next()?;
+    (id != NO_IDENTITY && matches!(word, "admitted" | "refused") && words.next().is_none())
+        .then_some(id)
 }
 
 /// The identities the gate log answered, whatever the answer.
@@ -56,14 +70,21 @@ pub fn answered(lines: &[String]) -> BTreeSet<String> {
     lines
         .iter()
         .filter_map(|line| line.strip_prefix(CALL_LINE))
-        .filter_map(|rest| {
-            let mut words = rest.split_whitespace();
-            let id = words.next()?;
-            let word = words.next()?;
-            (id != NO_IDENTITY && matches!(word, "admitted" | "refused") && words.next().is_none())
-                .then(|| id.to_string())
-        })
+        .filter_map(answer_of)
+        .map(str::to_string)
         .collect()
+}
+
+/// Whether the gate log holds a `call` line that is not an answer for a call
+/// the gate identified: a `call -` answer, or one that does not read. Either
+/// may be the answer of a call that has none of its own, so no call of the
+/// attempt is exempted (spec 115 section 3.1 rule 2).
+#[must_use]
+pub fn unattributed(lines: &[String]) -> bool {
+    lines
+        .iter()
+        .filter_map(|line| line.strip_prefix(CALL_LINE))
+        .any(|rest| answer_of(rest).is_none())
 }
 
 /// Which calls the gate governs (spec 099 section 3.4): a call the adapter's
@@ -75,6 +96,10 @@ pub struct Governance<'a> {
     pub classes: Option<&'a ToolClasses>,
     /// Whether the attempt runs in `ask` mode.
     pub asking: bool,
+    /// The adapter's rules for calls its provider rejects before its hooks
+    /// (spec 115 section 3.1); empty where it lists none, so nothing is
+    /// exempted.
+    pub pre_hook: &'a [PreHookRule],
 }
 
 impl Governance<'_> {
@@ -156,6 +181,91 @@ pub fn compare(
         log_truncated,
         unreadable: None,
     })
+}
+
+/// The governed calls without a verdict that the provider rejected before
+/// its hooks (spec 115 section 3.2): their own class, never a verdict and
+/// never a pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreHookRejected {
+    /// How many calls were exempted.
+    pub count: usize,
+    /// The provider version the exempting rule was captured on.
+    pub provider_version: String,
+    /// The committed capture the rule rests on.
+    pub capture: String,
+    /// Each exempted call, in stream order, with what the stream showed about
+    /// it.
+    pub calls: Vec<Call>,
+}
+
+/// What the comparison of a gated attempt found (spec 099 section 3.4, spec
+/// 115 section 3.3).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Judged {
+    /// The governed calls with no verdict that were not exempted, or why the
+    /// calls could not be read; the attempt is refused when present.
+    pub bypassed: Option<Bypassed>,
+    /// The governed calls with no verdict that were exempted.
+    pub rejected: Option<PreHookRejected>,
+}
+
+/// The gate log, as the supervisor read it.
+#[derive(Debug, Clone, Copy)]
+pub struct GateLogRead<'a> {
+    /// Its lines.
+    pub lines: &'a [String],
+    /// Whether it was longer than the supervisor reads.
+    pub truncated: bool,
+    /// Whether it was read at all: `false` when it was gone or unreadable.
+    pub read: bool,
+}
+
+/// [`judge`], and then each call it would refuse that the provider rejected
+/// before its hooks, by the governance's rules on the stream's `version`, is
+/// moved to [`Judged::rejected`] (spec 115 section 3.1). Nothing is exempted
+/// from a stream whose calls could not be read, nor where the gate log was
+/// not read whole or holds an answer it could not tie to a call.
+#[must_use]
+pub fn judge_exempting(
+    calls: StreamCalls<'_>,
+    log: GateLogRead<'_>,
+    version: Option<&str>,
+) -> Judged {
+    let Some(mut bypassed) = judge(calls, log.lines, log.truncated) else {
+        return Judged::default();
+    };
+    let StreamCalls::Read(_, governance) = calls else {
+        return Judged {
+            bypassed: Some(bypassed),
+            rejected: None,
+        };
+    };
+    if !log.read || log.truncated || unattributed(log.lines) {
+        return Judged {
+            bypassed: Some(bypassed),
+            rejected: None,
+        };
+    }
+    let mut rule = None;
+    let (rejected, kept): (Vec<Call>, Vec<Call>) = std::mem::take(&mut bypassed.calls)
+        .into_iter()
+        .partition(|c| {
+            statecraft_adapter::hook_class::pre_hook_rejected(governance.pre_hook, version, c)
+                .map(|(r, _)| rule.get_or_insert(r))
+                .is_some()
+        });
+    bypassed.calls = kept;
+    Judged {
+        rejected: rule.map(|r| PreHookRejected {
+            count: rejected.len(),
+            provider_version: r.provider_version.to_string(),
+            capture: r.capture.to_string(),
+            calls: rejected,
+        }),
+        bypassed: (!bypassed.calls.is_empty()).then_some(bypassed),
+    }
 }
 
 /// The tool calls a supervised stream requested, as the supervisor read them.
@@ -267,6 +377,48 @@ pub fn record_bypassed(
             chain,
             timestamp,
             &evidence(run_id, attempt, GATE_BYPASSED, detail),
+            &call.id,
+        )?;
+    }
+    Ok(())
+}
+
+/// Append one `pre-hook-rejected` evidence record per exempted call (spec
+/// 115 section 3.2), naming its identity, its tool, its error class, the
+/// rule's provider version and capture, and what the stream showed about it.
+///
+/// # Errors
+///
+/// [`RecordError`] when the chain could not be written; the records before
+/// the failure stay appended.
+pub fn record_rejected(
+    chain: &mut Chain,
+    run_id: &str,
+    attempt: u32,
+    rejected: &PreHookRejected,
+    timestamp: &str,
+) -> Result<(), RecordError> {
+    for call in &rejected.calls {
+        let (result, subagent, offered) = seen_detail(call);
+        let seen = call.seen.as_ref();
+        let detail = serde_json::json!({
+            "callId": call.id,
+            "tool": call.tool,
+            "errorClass": seen
+                .and_then(|s| s.result.as_ref())
+                .and_then(|r| r.error_class),
+            "providerVersion": rejected.provider_version,
+            "capture": rejected.capture,
+            "result": result,
+            "subagent": subagent,
+            "offered": offered,
+            "hookEvent": seen.and_then(|s| s.hook_event),
+            "repeated": seen.and_then(|s| s.repeated),
+        });
+        append(
+            chain,
+            timestamp,
+            &evidence(run_id, attempt, PRE_HOOK_REJECTED, detail),
             &call.id,
         )?;
     }
@@ -411,17 +563,20 @@ mod tests {
         let plain = Governance {
             classes: Some(&classes),
             asking: false,
+            pre_hook: &[],
         };
         let got = compare(&calls, plain, &[], false).unwrap();
         assert_eq!(got.calls, [call("t2", "Write"), call("t3", "Other")]);
         let asking = Governance {
             classes: Some(&classes),
             asking: true,
+            pre_hook: &[],
         };
         assert_eq!(compare(&calls, asking, &[], false).unwrap().calls.len(), 3);
         let unclassed = Governance {
             classes: None,
             asking: false,
+            pre_hook: &[],
         };
         assert_eq!(
             compare(&calls, unclassed, &[], false).unwrap().calls.len(),
