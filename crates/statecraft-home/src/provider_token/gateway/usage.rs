@@ -30,6 +30,15 @@ pub const GUARD_COST: &str = "budget-cost";
 /// The guard a cost limit stops the attempt under when a model is unpriced
 /// (section 3.5).
 pub const GUARD_UNPRICED: &str = "budget-cost-unpriced";
+/// The guard a limit stops the attempt under when a usage-bearing response
+/// cannot be read, so the limit cannot be counted (spec 114 section 3.2).
+pub const GUARD_UNREADABLE: &str = "budget-unreadable";
+
+/// The most distinct `uncountedRequests` keys kept; a further key is counted
+/// under [`UNCOUNTED_OTHER`] (spec 114 section 3.1).
+pub const MAX_UNCOUNTED_KEYS: usize = 16;
+/// The key of an uncounted request past [`MAX_UNCOUNTED_KEYS`].
+pub const UNCOUNTED_OTHER: &str = "other";
 
 /// The work order's limits, as the gateway counts them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -134,12 +143,23 @@ struct Ledger {
     unreadable: u64,
     refused: u64,
     rejected: BTreeMap<String, u64>,
+    /// Spec 114 section 3.1: refused because a limit is set and they cannot
+    /// be counted, by key.
+    uncounted: BTreeMap<String, u64>,
+    /// Spec 114 section 3.3: admitted for forwarding, response head not yet
+    /// read.
+    awaiting: u64,
     spent: Option<Spent>,
 }
 
 impl Ledger {
     /// The totals per model: every finished request, and what each open one
     /// has reported so far.
+    /// Spec 114 section 3.3: every request admitted and not yet finished.
+    fn in_flight(&self) -> u64 {
+        self.open.len() as u64 + self.awaiting
+    }
+
     fn models(&self) -> BTreeMap<String, ModelTotals> {
         let mut models = self.done.clone();
         for open in self.open.values() {
@@ -203,7 +223,7 @@ impl Meter {
     /// Requests whose responses are still being relayed.
     #[must_use]
     pub fn in_flight(&self) -> u64 {
-        self.with(|l| l.open.len() as u64)
+        self.with(|l| l.in_flight())
     }
 
     /// The attempt's usage as observed so far; a request still being read
@@ -220,6 +240,7 @@ impl Meter {
                 unreadable_requests: l.unreadable,
                 refused_requests: l.refused,
                 rejected_requests: l.rejected.clone(),
+                uncounted_requests: l.uncounted.clone(),
                 models,
             }
         })
@@ -237,15 +258,27 @@ impl Meter {
         }
     }
 
-    /// A request arrives with the limit spent: counted, and the caller
-    /// answers it `429` without forwarding it.
-    pub(super) fn refuses(&self) -> bool {
+    /// Decide an admitted request that is not the preflight (spec 114
+    /// section 3.1): refused while a limit is spent, refused when a limit is
+    /// set and `carries` is false, and otherwise forwarded; a forwarded
+    /// request that carries usage is in flight until its guard is dropped.
+    pub(super) fn admit(&self, method: &str, target: &str, carries: bool) -> Admission<'_> {
         self.with(|l| {
             if l.spent.is_some() {
                 l.refused += 1;
-                true
+                Admission::Spent
+            } else if l.limits.any() && !carries {
+                let mut key = uncounted_key(method, target);
+                if l.uncounted.len() >= MAX_UNCOUNTED_KEYS && !l.uncounted.contains_key(&key) {
+                    key = UNCOUNTED_OTHER.to_string();
+                }
+                *l.uncounted.entry(key).or_default() += 1;
+                Admission::Uncounted
+            } else if carries {
+                l.awaiting += 1;
+                Admission::Forward(Some(InFlight { meter: self }))
             } else {
-                false
+                Admission::Forward(None)
             }
         })
     }
@@ -257,11 +290,14 @@ impl Meter {
     }
 
     /// A usage-bearing response that cannot be read at all. It is counted
-    /// and adds no tokens (section 3.2), so it moves no limit: section 3.5
-    /// stops a cost limit for an unpriced model only. That is the spec as
-    /// written, a known limit the owner holds, and not closed here.
+    /// and adds no tokens (spec 095 section 3.2). With no limit that is all;
+    /// under a limit it spends the limit, because a limit that cannot be
+    /// counted refuses (spec 114 section 3.2).
     pub(super) fn unreadable(&self) {
-        self.with(|l| l.unreadable += 1);
+        self.with(|l| {
+            l.unreadable += 1;
+            self.evaluate(l);
+        });
     }
 
     fn begin(&self) -> u64 {
@@ -314,10 +350,10 @@ impl Meter {
     /// Mark the limit spent the first time a running total reaches it.
     /// Section 3.4: a response already being relayed is never cut, so the
     /// total can pass the limit by what the requests in flight still report.
-    /// The section reasons from one request in flight; with concurrent
-    /// requests the excess can be more than one request's usage. That is a
-    /// known limit the owner holds, not closed here, and the record states
-    /// the requests in flight and the excess.
+    /// With concurrent requests the excess can be more than one request's
+    /// usage: spec 114 section 3.3 states the bound as the requests in
+    /// flight, counted from admission, and the record states them and the
+    /// excess.
     fn evaluate(&self, l: &mut Ledger) {
         if l.spent.is_some() || !l.limits.any() {
             return;
@@ -328,7 +364,7 @@ impl Meter {
             .map(ModelTotals::tokens)
             .fold(0u64, u64::saturating_add);
         let cost = self.cost_of(&models);
-        let in_flight = l.open.len() as u64;
+        let in_flight = l.in_flight();
         let spent = |guard, detail| Spent {
             guard,
             detail,
@@ -363,7 +399,63 @@ impl Meter {
                 ));
             }
         }
+        // Spec 114 section 3.2: a limit that cannot be counted refuses.
+        if l.spent.is_none() && l.unreadable > 0 {
+            l.spent = Some(spent(
+                GUARD_UNREADABLE,
+                "a usage-bearing response could not be read, so the limit cannot be counted"
+                    .to_string(),
+            ));
+        }
     }
+}
+
+/// What the gateway does with a request (spec 114 section 3.1).
+#[derive(Debug)]
+pub(super) enum Admission<'m> {
+    /// A limit is spent: answered `429`, counted under `refusedRequests`.
+    Spent,
+    /// A limit is set and the request cannot be counted: answered `403`,
+    /// counted under `uncountedRequests`.
+    Uncounted,
+    /// Forwarded; a usage-bearing request is in flight while its guard lives.
+    Forward(Option<InFlight<'m>>),
+}
+
+/// A usage-bearing request admitted and awaiting its response head (spec 114
+/// section 3.3). Dropping it ends that wait.
+#[derive(Debug)]
+pub(super) struct InFlight<'m> {
+    meter: &'m Meter,
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.meter
+            .with(|l| l.awaiting = l.awaiting.saturating_sub(1));
+    }
+}
+
+/// The `uncountedRequests` key of a request (spec 114 section 3.1, I-2):
+/// its method and its path's shape when every segment is lowercase letters
+/// and underscores or a version, and `other` in place of anything else, so
+/// no query, hex run or unbounded text is recorded.
+fn uncounted_key(method: &str, target: &str) -> String {
+    let method = if method.len() <= 16 { method } else { "OTHER" };
+    let path = target.split_once('?').map_or(target, |(path, _)| path);
+    let segment = |s: &str| {
+        let version = s.len() <= 3
+            && s.strip_prefix('v')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let word = s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        !s.is_empty() && s.len() <= 32 && (version || word)
+    };
+    let shaped = path.len() <= 128
+        && path.strip_prefix('/').is_some_and(|rest| {
+            let segments: Vec<&str> = rest.split('/').collect();
+            segments.len() <= 5 && segments.iter().all(|s| segment(s))
+        });
+    format!("{method} {}", if shaped { path } else { UNCOUNTED_OTHER })
 }
 
 /// A model name, cut to [`MAX_MODEL`] bytes on a character boundary.

@@ -1,0 +1,123 @@
+{
+  "record": {
+    "amends": [
+      "095-gateway-usage-and-spend-limits"
+    ],
+    "created": "2026-12-06",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "051-host-held-provider-credentials",
+      "080-work-order-and-questions",
+      "095-gateway-usage-and-spend-limits"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "114-spend-limits-fail-closed",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-closed-forwarding-under-a-limit",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "While the attempt's work order sets budgetTokens or budgetCost and no limit is yet spent, the gateway forwards a request only when its method is POST and its target's path, the part before the first `?`, is byte for byte /v1/messages; the preflight is answered locally as before; every other request is answered 403 with section 3.1's body, is never forwarded, and is counted under usage.uncountedRequests."
+      },
+      {
+        "anchor": "3-2-a-response-that-cannot-be-read",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "While a limit is set, the first usage-bearing request counted unreadable, including one whose response head never arrived or did not read and one whose stream ended before naming its model, spends the limit under the guard budget-unreadable: every later request is refused 429 unforwarded, the supervisor stops the attempt, and the outcome is interrupted with spendLimits.stop.guard budget-unreadable."
+      },
+      {
+        "anchor": "3-3-the-overshoot",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A usage-bearing request is in flight from the moment the gateway admits it for forwarding until its reading ends; spendLimits.stop.requestsInFlightAtLimit and requestsInFlightAtStop count every such request, and the record states the overshoot as exceededBy, bounded by the usage of the requests in flight when the limit was reached."
+      },
+      {
+        "anchor": "3-4-an-attempt-with-no-limit",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "An attempt whose work order sets neither limit is forwarded, counted and recorded exactly as spec 095 alone requires: no request is refused for its path, an unreadable response stops nothing, the forwarded bytes are unchanged, and the usage record gains no member."
+      },
+      {
+        "anchor": "3-1-closed-forwarding-under-a-limit",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "An uncountedRequests key is a method and a path shape of lowercase letters, underscores and version segments only, never a query, header, body, token or credential; any other path is written other, at most 16 keys are kept before further ones count under other, and no new record member, error or Debug output carries the operator's or the attempt's token."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/provider_token/gateway.rs",
+          "crates/statecraft-home/src/provider_token/gateway/usage.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a recording stand-in provider under a limit: a billed path other than the usage path and every spelling of the usage path but the exact one are answered 403 and never reach the provider, and are counted; an encoded, undecodable or never-arriving response spends the limit under budget-unreadable and the next request is refused 429; a request awaiting its response head is counted in flight; with no limit the same requests are forwarded byte for byte and nothing stops; and through the built binary an unreadable response under a token limit ends the attempt interrupted under budget-unreadable."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "61e7fc88bb874f62dc584a93e2f483a0e8572ab0f67e76152ff9b19bdeff82f8",
+      "114-under-a-limit-the-gateway-forwards-only-what-it-can-count-and-an-unreadable-response-stops-the-attempt": "32a90a6ef4410fc20e6a0a00d41bd210fc6e1de4704a574c6d1ef27ff8a3f770",
+      "2-territory": "f3334ca0ab86f0f6428e021f3f55bbebeee6aa7840ab42f354d43f19d5942753",
+      "3-1-closed-forwarding-under-a-limit": "2e4d1cc2003ba6bce608c1fcb6b286412b4ee63818bace3c9590ac4cf4c01c36",
+      "3-2-a-response-that-cannot-be-read": "845ca17f6fde17aab6e2854ecfdb9dc60320323f6ce887e3d67eed134466a5cf",
+      "3-3-the-overshoot": "005a66cf1b6b656b2fb80839a575c641732e58ea4533eabdee56aa7a232683d6",
+      "3-4-an-attempt-with-no-limit": "f24022e97aa8e424b395181e5b1ee4b8f444993fbc2d21708dd1034d2f89fd05",
+      "3-5-cases": "842aa561ff4b66c22da1d54fd47aee4e6e7e129183b561d667e36cf94a1eca66",
+      "3-6-the-amended-spec": "37d0111115cd0fcc725c76667b99b0470d83415778b362af32f4730f24bb1865",
+      "3-behavior": "90c7397c97bf1717dd50813f33b225dee5d5148019baa56f317460c4c323230a",
+      "4-out-of-scope": "9ef295a17b0483ff9e6e57657119ab5d115954739c44e2872decd1795c7518f1",
+      "5-resolved-decisions": "e3b9e974c8c144142e52fc79b68bc6ffdc0d7be8cee4afabd76eae71784ab338",
+      "verification": "42caa3085139f1b1c50490f05bdb08d333674df76791c87ddc7ce3fac3495c10"
+    },
+    "sectionHeadings": [
+      "114: Under a limit the gateway forwards only what it can count, and an unreadable response stops the attempt",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Closed forwarding under a limit",
+      "3.2 A response that cannot be read",
+      "3.3 The overshoot",
+      "3.4 An attempt with no limit",
+      "3.5 Cases",
+      "3.6 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/114-spend-limits-fail-closed/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 095. Under a token or cost limit, spec 095's gateway forwards every request and counts only `POST /v1/messages`, so a child can spend through another billed endpoint or a spelling of the usage path the provider accepts; and a response the gateway cannot read adds no tokens and stops nothing, so a token limit may never be reached. While the work order sets a limit, the gateway now forwards only the byte-exact usage path, answers everything else locally with 403 and counts it under `uncountedRequests`, and the first unreadable usage-bearing request stops the attempt `interrupted` under `budget-unreadable`. Spec 095's claim that a limit is overshot by at most one request is corrected: the bound is the requests in flight when the limit is reached, counted from admission. An attempt with no limit is forwarded and recorded exactly as before.\n",
+    "title": "Under a token or cost limit the gateway forwards only what it can count, an unreadable response stops the attempt, and the overshoot is the requests in flight"
+  },
+  "shardHash": "18df344734e9c3d9a8167a0131fc39e19176855c3efa8a59030160c8449852d8",
+  "specVersion": "1.11.0"
+}
