@@ -909,8 +909,7 @@ shape. A record written with the earlier map reads the same.
 
 ## Verification
 
-Pending implementation. Each line is one command, and each
-names a test the implementing change adds.
+Each line is one command, and each names a test in the tree.
 
 ```verify:cli
 cargo test -p statecraft-review --locked --test verdict
