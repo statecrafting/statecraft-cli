@@ -33,6 +33,8 @@ extends:
   # The work order's two limits, the price catalog as data in the crate, and
   # the outcome's `usage`.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The two `run` flags and the supervisor's stop.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
@@ -347,6 +349,20 @@ stream can pass a bound or fail to decode after its `message_start` named the
 model. It is counted under `unreadableRequests`, and the classes it reported
 before then stay in that model's totals: they were spent, and dropping them
 would lower a running total a limit is counted against.
+
+**2026-12-06: the stop is recorded beside the usage as `spendLimits`.**
+Section 3.4 asks the record to state each limit, the total at the stop, the
+request in flight and the excess, and names no member for them. The
+outcome's detail carries them as `spendLimits`: the limits and catalog, the
+guard with the totals and requests in flight both when the limit was reached
+and when the supervisor stopped the attempt, the final totals, and the excess
+over each limit.
+
+**2026-12-06: a limit with no gateway after admission is refused.** The
+dispatch check of section 3.5 decides from the adapter's declaration and the
+witness. Should the admission still open no gateway for an attempt whose
+order sets a limit, the attempt is refused before the child starts rather
+than run without a ceiling.
 
 Prior art: a local gateway that wraps coding agents and accounts usage at the
 redirected base URL (NVIDIA NeMo Relay CLI); cited for the idea only.
