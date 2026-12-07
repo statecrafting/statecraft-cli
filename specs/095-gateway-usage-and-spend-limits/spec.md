@@ -2,7 +2,7 @@
 id: "095-gateway-usage-and-spend-limits"
 title: "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every

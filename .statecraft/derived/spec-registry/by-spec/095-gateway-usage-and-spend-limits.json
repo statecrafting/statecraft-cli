@@ -51,7 +51,7 @@
       }
     ],
     "id": "095-gateway-usage-and-spend-limits",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-the-gateway-reads",
@@ -129,6 +129,6 @@
     "summary": "Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every provider response an unwitnessed authenticated attempt receives and reads nothing in it, and spec 080's budget is wall-clock seconds only. The one cost this product records is the provider's own `total_cost_usd` claim on the child's event stream, which is child-attested. This spec has the gateway read the usage fields of each provider response as it relays it, keeping no body, and fold them per model into the attempt's outcome as the supervisor's own observation. A pinned, versioned price catalog compiled into the binary derives a cost from those tokens; a model the catalog does not name is `unpriced`, never guessed. The work order gains an optional token limit and an optional cost limit, and a spent limit ends the attempt `interrupted` exactly as a spent time budget does.\n",
     "title": "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
   },
-  "shardHash": "b66913879ff4e3f282d0f799d35d8cb87df7caa0a895e1932641fe27428de07a",
+  "shardHash": "bb145dbd14192df01efeb5c5ed9089c1d6810a84808058b79898d033b6d9439b",
   "specVersion": "1.11.0"
 }
