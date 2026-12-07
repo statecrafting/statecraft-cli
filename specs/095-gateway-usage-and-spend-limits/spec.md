@@ -369,8 +369,7 @@ redirected base URL (NVIDIA NeMo Relay CLI); cited for the idea only.
 
 ## Verification
 
-Pending implementation. Each line is one command, and each
-names a test the implementing change adds.
+Each line is one command, and each names a test in the tree.
 
 ```verify:cli
 cargo test -p statecraft-home --locked --lib provider_token::gateway::usage

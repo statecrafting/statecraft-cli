@@ -95,7 +95,7 @@
       }
     ],
     "sectionDigests": {
-      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "d77fa3604b1616af95b9801ac5b6033a6b75addd1912d76e5ae233d7ff48adc4",
+      "095-the-gateway-accounts-tokens-and-cost-a-work-order-may-limit-them": "22f01e43420928f177bb7b02f500596cec2c9beec51db1971b39e72787e7f27e",
       "1-purpose": "2db830cbd6240552eafde8d505c2b9542d3b8965826bf2a63b3aa7ed0e89e152",
       "2-territory": "b49feb63b6b1b3132b19936854575fecfe241a3985e7206ba779213ee0437e7a",
       "3-1-what-the-gateway-reads": "6f97b8ed0908f7aa41f44ced407d50f645c1d7898eae33be88ef0cc6d42a010b",
@@ -107,7 +107,7 @@
       "3-behavior": "3339d030a8ae1c121ba9c35bc9a2d5ba2b45da8791deb3f21f348cc492c55f90",
       "4-out-of-scope": "c1f88691310cda89f4332d43b92047b5f3c348557319cd7c10f10a22ae192ce1",
       "5-resolved-decisions": "f59169a21cfbbb28502e03a80789b5b86bdb811bcb14f85ac3cef63e89d9eb5b",
-      "verification": "5538fccf484f45846acaf1a1a2ca37a4d0acad08b042861e39e100135e036aaa"
+      "verification": "994086317fda6b3162ea9db3256c35be038ca18a0885bc0e6fb9ac85279d378e"
     },
     "sectionHeadings": [
       "095: The gateway accounts tokens and cost; a work order may limit them",
@@ -129,6 +129,6 @@
     "summary": "Amends specs 003, 004, 013, 051 and 080. Spec 051's gateway relays every provider response an unwitnessed authenticated attempt receives and reads nothing in it, and spec 080's budget is wall-clock seconds only. The one cost this product records is the provider's own `total_cost_usd` claim on the child's event stream, which is child-attested. This spec has the gateway read the usage fields of each provider response as it relays it, keeping no body, and fold them per model into the attempt's outcome as the supervisor's own observation. A pinned, versioned price catalog compiled into the binary derives a cost from those tokens; a model the catalog does not name is `unpriced`, never guessed. The work order gains an optional token limit and an optional cost limit, and a spent limit ends the attempt `interrupted` exactly as a spent time budget does.\n",
     "title": "The provider gateway accounts each attempt's tokens, a pinned catalog prices them, and a work order may limit tokens or cost"
   },
-  "shardHash": "bb145dbd14192df01efeb5c5ed9089c1d6810a84808058b79898d033b6d9439b",
+  "shardHash": "fe40a3f6733f9700954ff38798fe286cba23a1a19da8a384296e91c4698f7e7c",
   "specVersion": "1.11.0"
 }
