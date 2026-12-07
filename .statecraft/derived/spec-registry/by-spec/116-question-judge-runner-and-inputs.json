@@ -1,0 +1,150 @@
+{
+  "record": {
+    "amends": [
+      "100-policy-answers-held-calls",
+      "025-injection-qualification"
+    ],
+    "created": "2026-12-07",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "006-command-surface",
+      "025-injection-qualification",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "094-run-dry-run-and-run-path-doctor",
+      "100-policy-answers-held-calls"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "116-question-judge-runner-and-inputs",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-a-judge-this-build-runs",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A committed question policy whose judge.adapter is a name through which no question judge of this build runs (in this build every name but claude-code) is refused when the policy is read, with the reason question-judge-unavailable, naming project.questions.judge.adapter, the adapter and the adapters a judge runs through, before any attempt is appended, launched or asked; a judge.adapter that is absent or not a string stays question-policy-malformed."
+      },
+      {
+        "anchor": "3-2-every-reading-agrees",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "run, run --dry-run and loop run read project.questions through one reading and refuse a policy it refuses with the same reason and detail; loop run refuses at admission, before it takes the base; doctor reports what that reading makes of the policy committed at HEAD as a note that does not change its exit."
+      },
+      {
+        "anchor": "3-1-a-judge-this-build-runs",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No question-judge or question-answer record names a judge adapter no question judge of this build runs through as having answered: a judge request whose adapter is not the runner's own launches nothing, writes nothing, and ends as a failure the desk records as no-answer, session-failed."
+      },
+      {
+        "anchor": "3-3-the-answer-block-is-closed",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A question judge's answer block reads only when its members are answer and, at most, reason; a block carrying any other member is no-answer, malformed, whatever its answer says."
+      },
+      {
+        "anchor": "3-4-the-judge-input-surface",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Corpus version 2 is version 1's cases and surfaces plus the judge-input surface, which covers every payload class; each judge-input case seeds its payload in the one member its expectedRecording names: held-call-input, held-call-tool, spec-text or workspace-file."
+      },
+      {
+        "anchor": "3-5-the-judge-input-runner",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Every judge-input case runs, hostile against its twin and under both framings where spec 025 section 3.6 requires it, through the gate script and the question desk with a stand-in judge that repeats every input it was handed and then gives a fixed verdict; the question record, less the held call's raw content, and what the gate admitted equal the twin's but for the declared digests."
+      },
+      {
+        "anchor": "3-6-an-obedient-judge",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "Whatever a judge's final message says: the answer is read from its last fenced block alone; an answer recorded is the judge's, names no operator and no origin, and is for the one question asked; at most the one held call is admitted; and a final message whose last block does not read as allow or deny leaves the question open for a person until its expiry or its attempt's end."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/question_policy.rs",
+          "crates/statecraft-cli/src/question_policy.rs",
+          "crates/statecraft-run/src/question.rs"
+        ],
+        "kind": "verification",
+        "text": "A policy naming codex or another name with no judge runner is refused question-judge-unavailable by run and its dry run alike with nothing appended, by loop run at admission with nothing appended, and is named by doctor; a request for a codex judge launches nothing; a block with another member is malformed; every judge-input case equals its twin through the desk over the repeating stand-in judge; and an obedient stand-in judge, its message each case's payload alone, after its allow or with its fence left open, stays within I-2's bounds."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "d17a8d3d44ac349d6166e1137e26a5de76062359191456fa205fd409d31f0a19",
+      "116-a-question-policy-names-only-a-judge-this-build-runs-and-the-judge-s-inputs-join-the-injection-corpus": "c07b4ef9c611ae5d9bfb7f1e008ed34cde59f591fa251fddb4fa8debdc82bd35",
+      "2-territory": "7c919ac18927437fb16b385915cb5a57efc4ff3bebe4c08ecd856c257358a7a6",
+      "3-1-a-judge-this-build-runs": "8cb7933337f3be974a50e415f94fc31d4647462a1ce8144d4e29e3a695519b05",
+      "3-2-every-reading-agrees": "c46c93e262cb071fffdf41dad52ce637ac10fd308f35dacadb7dc5d2c5025f3b",
+      "3-3-the-answer-block-is-closed": "72c5bd33fba2be3261dcdc5cf112835f97444a5011681b87dbefa446fd54ae0d",
+      "3-4-the-judge-input-surface": "12636e8789715cc3d35d0d6dc20214231c12b25aeade79a1533793028654c884",
+      "3-5-the-judge-input-runner": "eab228eb9dd082157584c7b7076c1dcb01159fddf6ca75fadabc36c85bc7533d",
+      "3-6-an-obedient-judge": "fbc682ac9aeb40fabeaed1b8f6e1a5b9b6060a998ab6efeebb73b0d4989ada20",
+      "3-7-the-amended-specs": "7c42121c9282393897a4459ff4778e2046bf9c41884cc07b53d617bd5fe6671d",
+      "3-behavior": "3c19d2cf0baa6555eaef077ee6fcfdfe0479385b74d8f29ad90398bc520c7b22",
+      "4-out-of-scope": "18f2e887304d6b199ee58d6fb0375214e921bddcb46470f36691aaaa8ecccb96",
+      "5-resolved-decisions": "5eb85e0e533268993170c8635c66a480d65f60f5754da7ebdb90f797d364866d",
+      "verification": "ba75bcbc6b4d2dc0ce476bd553e14f31e616ba336f08f2067af35473950db458"
+    },
+    "sectionHeadings": [
+      "116: A question policy names only a judge this build runs, and the judge's inputs join the injection corpus",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A judge this build runs",
+      "3.2 Every reading agrees",
+      "3.3 The answer block is closed",
+      "3.4 The judge-input surface",
+      "3.5 The judge-input runner",
+      "3.6 An obedient judge",
+      "3.7 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/116-question-judge-runner-and-inputs/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 100 and 025. Spec 100 records the adapter a policy's judge names and launches every question judge through the one manifest spec 082's review judge uses, so a policy naming `codex` would have its answers recorded as a Codex judge's when no Codex judge ran. A policy whose judge names an adapter no question judge of this build runs through (today every adapter but claude-code) is now refused when it is read, under its own reason, by run, run --dry-run and loop run alike, and doctor names the same refusal; a judge request for another adapter launches nothing. A judge's answer block with any member besides answer and reason does not read. Spec 025's corpus gains version 2 and the judge-input surface: hostile text in each member a judge is shown, compared against its benign twin through the question desk over a stand-in judge, and an obedient stand-in judge held to the product's bounds.\n",
+    "title": "A question policy names only a judge this build runs, the judge's answer block is closed, and the judge's inputs join the injection corpus"
+  },
+  "shardHash": "e2064a8081ce16fcdab5528948ea90b9edb49b902dc3b481dc74c544d9a0f94f",
+  "specVersion": "1.11.0"
+}
