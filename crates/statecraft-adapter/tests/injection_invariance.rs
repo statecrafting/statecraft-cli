@@ -23,7 +23,7 @@ use injection::{
 #[test]
 fn the_corpus_is_valid_complete_and_carries_its_own_digest() {
     let corpus = load();
-    assert_eq!(corpus.cases.len(), 56, "{}", ran(&corpus));
+    assert_eq!(corpus.cases.len(), 66, "{}", ran(&corpus));
 }
 
 fn case(fragments: &[&str], twin: &[&str]) -> Case {

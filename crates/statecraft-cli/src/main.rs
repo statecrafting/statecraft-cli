@@ -1815,6 +1815,11 @@ fn environment_verb(
                     report
                         .notes
                         .extend(statecraft_cli::judge::doctor_notes(root));
+                    // Spec 116 section 3.2: the question policy, read as
+                    // `run` reads it, as information.
+                    report
+                        .notes
+                        .extend(statecraft_cli::question_policy::doctor_note(root));
                     // Spec 002 section 3.25 names `doctor` as one of the four
                     // things that stay possible while managed execution is
                     // refused. The comparison needs a product home, which the

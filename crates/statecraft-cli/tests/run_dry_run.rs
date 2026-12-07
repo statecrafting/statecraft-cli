@@ -281,3 +281,44 @@ fn rework_takes_no_other_flag_so_a_dry_rework_is_usage() {
     let out = f.cli(&["run", &f.root(), RUN, "--rework", RUN, "--dry-run"]);
     assert_eq!(code(&out), 3, "{}", text(&out));
 }
+
+/// Spec 116 R-1 and section 3.2: a committed question policy whose judge
+/// names an adapter no question judge of this build runs through is refused
+/// at ask admission, by the dry run exactly as `run` refuses it, and `run`
+/// appends nothing: no attempt, so no question and no judge. `doctor` names
+/// the same refusal as information.
+#[test]
+fn a_policy_naming_a_codex_judge_is_refused_as_run_refuses_it_and_doctor_says_so() {
+    let f = Fixture::new();
+    let declaration = f.project().join(".statecraft/environment.json");
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&declaration).unwrap()).unwrap();
+    value["project"]["questions"] = serde_json::json!({
+        "rules": [{ "tool": "write", "path": "**/Cargo.toml", "answer": "judge" }],
+        "judge": { "adapter": "codex", "budgetSeconds": 120 }
+    });
+    let mut bytes = serde_json::to_vec_pretty(&value).unwrap();
+    bytes.push(b'\n');
+    std::fs::write(&declaration, bytes).unwrap();
+    f.git(&["commit", "--quiet", "-am", "a codex question judge"]);
+    let report = refused_as_run(&f, "askAdmission");
+    let details = &report["refusal"]["details"];
+    assert_eq!(
+        details["reason"], "question-judge-unavailable",
+        "{report:#}"
+    );
+    assert_eq!(details["member"], "project.questions", "{report:#}");
+    assert_eq!(details["adapter"], "codex", "{report:#}");
+    assert_eq!(details["judges"], serde_json::json!(["claude-code"]));
+    let (chain, _) = statecraft_run::record::Chain::read(&f.home(), &f.project()).unwrap();
+    assert!(
+        statecraft_run::session::runs(&chain).is_empty(),
+        "run appended an attempt"
+    );
+    let doctor = f.cli(&["doctor", &f.root()]);
+    let said = text(&doctor);
+    assert!(
+        said.contains("question policy: run refuses it, question-judge-unavailable"),
+        "{said}"
+    );
+}

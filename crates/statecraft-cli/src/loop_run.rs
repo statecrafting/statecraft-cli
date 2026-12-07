@@ -159,6 +159,19 @@ fn configured(root: &Path, max_runs: Option<u64>) -> Result<Configured, Stop> {
             .and_then(|d| d.pointer("/project/loop")),
     )
     .map_err(not_configured)?;
+    // Spec 116 section 3.2: the question policy every run of this loop would
+    // read, read the way `run` reads it, so a policy `run` refuses refuses
+    // the loop before it takes the base or starts anything.
+    crate::question_policy::policy(
+        declaration
+            .as_ref()
+            .and_then(|d| d.pointer("/project/questions")),
+    )
+    .map_err(|refusal| {
+        Stop::new(Word::Refused)
+            .reason(refusal.reason())
+            .detail(refusal.detail().to_string())
+    })?;
     let default_branch = declaration
         .as_ref()
         .and_then(|d| d.pointer("/project/landing/default_branch"))

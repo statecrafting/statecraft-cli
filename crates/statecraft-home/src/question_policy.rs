@@ -32,6 +32,62 @@ pub const MEMBER: &str = "project.questions";
 /// The reason a malformed policy refuses the run with at dispatch.
 pub const MALFORMED: &str = "question-policy-malformed";
 
+/// The reason a policy refuses the run with when its judge names an adapter
+/// no question judge of this build runs through (spec 116 section 3.1).
+pub const JUDGE_UNAVAILABLE: &str = "question-judge-unavailable";
+
+/// Why a committed policy refuses the run when it is read. Its [`Display`]
+/// is the detail, naming the entry.
+///
+/// [`Display`]: std::fmt::Display
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PolicyRefusal {
+    /// An entry does not read ([`MALFORMED`]).
+    Malformed(String),
+    /// The judge names an adapter no question judge of this build runs
+    /// through ([`JUDGE_UNAVAILABLE`]): the policy reads, and its judge could
+    /// not be the one a session would be launched as.
+    JudgeUnavailable {
+        /// The adapter the policy names.
+        adapter: String,
+        /// Why, naming the entry and the adapters a judge runs through.
+        detail: String,
+    },
+}
+
+impl PolicyRefusal {
+    /// The refusal's reason word.
+    #[must_use]
+    pub fn reason(&self) -> &'static str {
+        match self {
+            PolicyRefusal::Malformed(_) => MALFORMED,
+            PolicyRefusal::JudgeUnavailable { .. } => JUDGE_UNAVAILABLE,
+        }
+    }
+
+    /// The detail, naming the entry.
+    #[must_use]
+    pub fn detail(&self) -> &str {
+        match self {
+            PolicyRefusal::Malformed(detail) | PolicyRefusal::JudgeUnavailable { detail, .. } => {
+                detail
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for PolicyRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.detail())
+    }
+}
+
+impl From<String> for PolicyRefusal {
+    fn from(detail: String) -> Self {
+        PolicyRefusal::Malformed(detail)
+    }
+}
+
 /// The judge's budget when the policy names none, in seconds.
 pub const DEFAULT_JUDGE_SECONDS: u64 = 120;
 
@@ -126,7 +182,7 @@ impl Rule {
 /// The judge a policy names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JudgeSpec {
-    /// A ratified adapter.
+    /// An adapter a question judge of this build runs through.
     pub adapter: String,
     /// The session's deadline, in seconds.
     pub budget_seconds: u64,
@@ -156,15 +212,20 @@ fn only_members(value: &serde_json::Value, at: &str, known: &[&str]) -> Result<(
 
 impl QuestionPolicy {
     /// Validate the committed `project.questions` member (section 3.1).
-    /// `ratified` names the adapters a judge may run.
+    /// `judges` names the adapters a question judge of this build runs
+    /// through: the ratified adapters whose launch a judge runner exists for
+    /// (spec 116 section 3.1).
     ///
     /// # Errors
     ///
-    /// The malformed entry, named, and why: the run is refused at dispatch
-    /// (R-1). An `allow` or `judge` rule that could match an executing call
-    /// is refused here (section 3.2 rule 3), as is a member this build does
-    /// not read, so that no part of a policy is silently ignored.
-    pub fn parse(value: &serde_json::Value, ratified: &[String]) -> Result<Self, String> {
+    /// [`PolicyRefusal::Malformed`], the entry named, and why: the run is
+    /// refused at dispatch (R-1). An `allow` or `judge` rule that could match
+    /// an executing call is refused here (section 3.2 rule 3), as is a member
+    /// this build does not read, so that no part of a policy is silently
+    /// ignored. [`PolicyRefusal::JudgeUnavailable`] when the judge names an
+    /// adapter outside `judges`, so that no answer is ever recorded as given
+    /// by a judge that was not the one launched.
+    pub fn parse(value: &serde_json::Value, judges: &[String]) -> Result<Self, PolicyRefusal> {
         only_members(value, MEMBER, &["rules", "judge"])?;
         let rules = match value.get("rules") {
             None => Vec::new(),
@@ -173,11 +234,11 @@ impl QuestionPolicy {
                 .enumerate()
                 .map(|(i, rule)| Self::rule(rule, &format!("{MEMBER}.rules[{i}]")))
                 .collect::<Result<Vec<_>, _>>()?,
-            Some(other) => return Err(format!("{MEMBER}.rules is {other}, not a list")),
+            Some(other) => return Err(format!("{MEMBER}.rules is {other}, not a list").into()),
         };
         let judge = match value.get("judge") {
             None => None,
-            Some(judge) => Some(Self::judge(judge, ratified)?),
+            Some(judge) => Some(Self::judge(judge, judges)?),
         };
         let canonical = serde_json::to_vec(value).unwrap_or_default();
         Ok(Self {
@@ -228,18 +289,33 @@ impl QuestionPolicy {
         Ok(rule)
     }
 
-    fn judge(value: &serde_json::Value, ratified: &[String]) -> Result<JudgeSpec, String> {
+    fn judge(value: &serde_json::Value, judges: &[String]) -> Result<JudgeSpec, PolicyRefusal> {
         let at = format!("{MEMBER}.judge");
         only_members(value, &at, &["adapter", "budgetSeconds"])?;
         let adapter = match value.get("adapter") {
-            Some(serde_json::Value::String(a)) if ratified.contains(a) => a.clone(),
-            Some(other) => {
-                return Err(format!(
-                    "{at}.adapter is {other}, not a ratified adapter ({})",
-                    ratified.join(", ")
-                ));
+            Some(serde_json::Value::String(a)) if judges.contains(a) => a.clone(),
+            // Spec 116 section 3.1: the name reads, and no judge of this
+            // build runs through it. Refused here, before any attempt, so no
+            // record can say that adapter's judge answered.
+            Some(serde_json::Value::String(a)) => {
+                return Err(PolicyRefusal::JudgeUnavailable {
+                    adapter: a.clone(),
+                    detail: format!(
+                        "{at}.adapter is {:?}, and no question judge of this build runs through \
+                         it; a question judge runs only through {}",
+                        a,
+                        if judges.is_empty() {
+                            "no adapter".to_string()
+                        } else {
+                            judges.join(", ")
+                        }
+                    ),
+                });
             }
-            None => return Err(format!("{at}.adapter is absent")),
+            Some(other) => {
+                return Err(format!("{at}.adapter is {other}, not an adapter's name").into());
+            }
+            None => return Err(format!("{at}.adapter is absent").into()),
         };
         let budget_seconds = match value.get("budgetSeconds") {
             None => DEFAULT_JUDGE_SECONDS,
@@ -680,8 +756,48 @@ mod tests {
             ),
         ] {
             let why = QuestionPolicy::parse(&value, &ratified()).unwrap_err();
-            assert!(why.contains(named), "{value}: {why}");
+            assert!(why.to_string().contains(named), "{value}: {why}");
         }
+    }
+
+    /// Spec 116 R-1: a judge naming an adapter no judge of this build runs
+    /// through is refused when the policy is read, under its own reason and
+    /// naming the entry and the adapter; one that is not a name is malformed.
+    #[test]
+    fn a_judge_no_runner_of_this_build_runs_through_is_refused_when_read() {
+        let built = ["claude-code".to_string()];
+        for adapter in ["codex", "nobody", "Claude-Code", ""] {
+            let value = json!({
+                "rules": [{ "tool": "write", "path": "**", "answer": "judge" }],
+                "judge": { "adapter": adapter }
+            });
+            let why = QuestionPolicy::parse(&value, &built).unwrap_err();
+            assert_eq!(why.reason(), JUDGE_UNAVAILABLE, "{adapter}: {why}");
+            assert_eq!(
+                why,
+                PolicyRefusal::JudgeUnavailable {
+                    adapter: adapter.to_string(),
+                    detail: why.detail().to_string(),
+                }
+            );
+            for named in ["project.questions.judge.adapter", "claude-code"] {
+                assert!(why.detail().contains(named), "{why}");
+            }
+        }
+        // With no judge runner at all, every named judge is refused.
+        let none = QuestionPolicy::parse(&json!({ "judge": { "adapter": "claude-code" } }), &[]);
+        assert_eq!(none.unwrap_err().reason(), JUDGE_UNAVAILABLE);
+        for (adapter, why) in [(json!(3), "not an adapter's name"), (json!(null), "not")] {
+            let refused =
+                QuestionPolicy::parse(&json!({ "judge": { "adapter": adapter } }), &built)
+                    .unwrap_err();
+            assert_eq!(refused.reason(), MALFORMED, "{refused}");
+            assert!(refused.to_string().contains(why), "{refused}");
+        }
+        let admitted =
+            QuestionPolicy::parse(&json!({ "judge": { "adapter": "claude-code" } }), &built)
+                .unwrap();
+        assert_eq!(admitted.judge.unwrap().adapter, "claude-code");
     }
 
     /// Section 3.2 rule 3: an `allow` or `judge` rule that could match an
@@ -696,7 +812,8 @@ mod tests {
             json!({ "answer": "judge" }),
         ] {
             let why = QuestionPolicy::parse(&json!({ "rules": [rule] }), &ratified()).unwrap_err();
-            assert!(why.contains("executing call"), "{rule}: {why}");
+            assert_eq!(why.reason(), MALFORMED, "{rule}");
+            assert!(why.to_string().contains("executing call"), "{rule}: {why}");
         }
         for rule in [
             json!({ "tool": "execute", "answer": "deny" }),
