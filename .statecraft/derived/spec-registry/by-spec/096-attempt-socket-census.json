@@ -42,6 +42,30 @@
           "kind": "directory",
           "path": "crates/statecraft-adapter-codex/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
       }
     ],
     "id": "096-attempt-socket-census",
@@ -101,7 +125,7 @@
       }
     ],
     "sectionDigests": {
-      "096-an-attempt-records-the-sockets-its-process-group-held": "b75a695e2cbc1b108ae24245a1c6a123aedfa5d8e7e22d7acccbbf8ee791f22e",
+      "096-an-attempt-records-the-sockets-its-process-group-held": "fb30a15e620c16e9608aff4d444ece29ea37f7d473249f4e39830d1e982ce0c6",
       "1-purpose": "c588111aea081aa6ee759148aca2257e6893b996df6d383d50d34eaa085dd734",
       "2-territory": "530ae8e8b76b14f0b9f2dd5a137ea6892d6269cc7e0707e71bb26ce8044ed060",
       "3-1-when-the-census-is-taken": "d4e6af92e734bc6171dd04a017822ba50ed4b5b73bb1fea2c9241fea513bc274",
@@ -113,8 +137,8 @@
       "3-7-observable-negative-cases": "c0ad9e670824de632b32e27e9d5e3d30ef022a801eb04600f856105fe7e56481",
       "3-behavior": "7a515c359e5052d2d7328c609e85caf267201339b2aaefb3b2799c489abd9326",
       "4-out-of-scope": "bf303e002b44c63bd12693733f52b409c83c0e162def58d4c3264ca502a1529d",
-      "5-resolved-decisions": "37b108e7fbd4206517fc4d6b452822c32ddea4200a79460514f273d613bbb78c",
-      "verification": "2d82df7aa86a858ea3750be081566d97696863407064a67f984944528ac80177"
+      "5-resolved-decisions": "d5fb5fbb0d88d3e24b9229de9276a128726909ded3e96337700e40a5f4b08a92",
+      "verification": "5a0182ca0977823afeed775bf7215dad8203530e329144360af7f2579a2a6b28"
     },
     "sectionHeadings": [
       "096: An attempt records the sockets its process group held",
@@ -137,6 +161,6 @@
     "summary": "Amends specs 003, 004, 006, 013 and 051. When an attempt ends, the supervisor ends the attempt's process group (spec 004, and the completion path of pull requests 503 and 508), but nothing records what those processes were doing on the network. This spec has the supervisor take a socket census of the group's remaining members immediately before it ends them, record it on the run record as an evidence record, and render it in `run show`; and has a bind to a named port that fails because the address is in use name the process that holds it. The census is evidence and never fails an attempt. The platform code is copied from the MIT crate `listeners` 0.6.1 into `statecraft-adapter`, narrowed to named processes and one port, with a provenance file.\n",
     "title": "An attempt records the sockets its process group held when the supervisor ended it, and a refused bind names the port's holder"
   },
-  "shardHash": "ce26f00356b748fe7a980e038a5d34ba8b350706cd5abb3525092f5fca7733fe",
+  "shardHash": "48d270e43b50861a87dd36427d9b8e53180ed71e955200a24bdc34d7932ef3f1",
   "specVersion": "1.11.0"
 }

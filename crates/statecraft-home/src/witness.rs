@@ -174,7 +174,9 @@ pub fn admit_sidecar(
             supervisor: std::process::id(),
             protected_fd: protected.as_raw_fd(),
         };
-        boundary.self_test(executable, &probe)?;
+        boundary
+            .self_test(executable, &probe)
+            .map_err(|refused| endpoint_refusal(refused.to_string(), endpoint))?;
         Ok(SidecarAdmission {
             boundary,
             output: roots.area.join(OUTPUT),
@@ -191,9 +193,52 @@ pub fn admit_sidecar(
     prepare(roots, executable, endpoint, outbound).map_err(|e| e.to_string())
 }
 
+/// Spec 096 section 3.4: the sidecar's endpoint is released by the child's
+/// admission before the sidecar's self-test binds it. When that bind fails,
+/// the supervisor's own bind of the endpoint, on that failure and never
+/// before it, says whether the address is in use, and the refusal then names
+/// each holder or why none was found.
+fn endpoint_refusal(detail: String, endpoint: SocketAddr) -> String {
+    if !detail.contains("\"sidecarEndpointBind\": false") {
+        return detail;
+    }
+    match TcpListener::bind(endpoint) {
+        Ok(_) => detail,
+        Err(e) => match statecraft_adapter::sockets::refused_bind(endpoint.port(), &e) {
+            Some(holder) => format!("{detail}; the sidecar endpoint {endpoint}: {holder}"),
+            None => detail,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 096 R-4: a self-test whose endpoint bind failed because the
+    /// port is held names the holder; any other refusal is unchanged.
+    #[test]
+    fn holder_r4_a_held_sidecar_endpoint_names_its_holder() {
+        let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let endpoint = held.local_addr().unwrap();
+        let failed = "self-test: {\"sidecarEndpointBind\": false}".to_string();
+        let named = endpoint_refusal(failed.clone(), endpoint);
+        assert!(named.starts_with(&failed), "{named}");
+        assert!(
+            named.contains(&format!("port {}", endpoint.port())),
+            "{named}"
+        );
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            assert!(
+                named.contains(&format!("pid {} (", std::process::id())),
+                "{named}"
+            );
+        }
+        let other = "self-test: {\"homeReadDenied\": false}".to_string();
+        assert_eq!(endpoint_refusal(other.clone(), endpoint), other);
+        drop(held);
+        assert_eq!(endpoint_refusal(failed.clone(), endpoint), failed);
+    }
 
     #[test]
     fn the_producer_has_one_fixed_path_under_the_home() {

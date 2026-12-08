@@ -887,18 +887,26 @@ fn slice_verb(
                         run_id,
                         statecraft_cli::application::process_clock().now_unix(),
                     );
-                    let shown = slice::with_open_questions(
-                        slice::run_show_with_admissions(
-                            statecraft_acceptance::suite::fold(run_id, &chain.entries()),
-                            &run,
-                            slice::ReconciliationView::of_run(&chain.positioned_entries(), run_id),
-                            tamper,
-                            slice::WireEvidenceView::of_run(&chain, run_id),
-                            statecraft_cli::context::of_run(&chain, &run),
-                            statecraft_cli::documentation::of_run(&chain, &run),
-                            work_orders,
+                    // Spec 096 section 3.3: each attempt's socket census.
+                    let census = slice::AttemptSocketCensusView::of_run(&chain.entries(), &run);
+                    let shown = slice::with_socket_census(
+                        slice::with_open_questions(
+                            slice::run_show_with_admissions(
+                                statecraft_acceptance::suite::fold(run_id, &chain.entries()),
+                                &run,
+                                slice::ReconciliationView::of_run(
+                                    &chain.positioned_entries(),
+                                    run_id,
+                                ),
+                                tamper,
+                                slice::WireEvidenceView::of_run(&chain, run_id),
+                                statecraft_cli::context::of_run(&chain, &run),
+                                statecraft_cli::documentation::of_run(&chain, &run),
+                                work_orders,
+                            ),
+                            open,
                         ),
-                        open,
+                        census,
                     );
                     emit(&shown, format)
                 }

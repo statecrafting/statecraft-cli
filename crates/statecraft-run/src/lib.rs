@@ -68,6 +68,9 @@
 //! - [`loop_record`] and [`base`] are spec 083's: the loop records and their
 //!   fold, and the base step that fast-forwards a clean default branch. The
 //!   loop lock is in [`lock`]. Added by spec 083's additive edge.
+//! - [`socket_census`] is spec 096's `socket-census` evidence record: the
+//!   sockets an attempt's process group held when the supervisor ended it.
+//!   Added by spec 096's edge.
 //!
 //! # What it does not do
 //!
@@ -101,6 +104,7 @@ pub mod repository;
 pub mod review;
 pub mod rework;
 pub mod session;
+pub mod socket_census;
 pub mod stream;
 pub mod tamper;
 pub mod usage;

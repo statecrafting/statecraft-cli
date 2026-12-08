@@ -908,6 +908,74 @@ pub struct RunShowView {
     /// Each question of the run still open (spec 080 section 3.4), with its
     /// age; empty when none is.
     pub open_questions: Vec<OpenQuestionView>,
+    /// Each attempt's socket census (spec 096 section 3.3), as its
+    /// `socket-census` record carries it; `null` for an attempt with none,
+    /// which the text reads `not-recorded`.
+    pub socket_census: Vec<AttemptSocketCensusView>,
+}
+
+/// One attempt's socket census, as `run show` renders it (spec 096 section
+/// 3.3).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttemptSocketCensusView {
+    /// The attempt.
+    pub attempt: u32,
+    /// The recorded census, or `null`: none was recorded.
+    pub census: Option<serde_json::Value>,
+}
+
+impl AttemptSocketCensusView {
+    /// Each attempt of `run` beside the census recorded for it.
+    pub fn of_run(entries: &[statecraft_run::record::Entry], run: &Run) -> Vec<Self> {
+        run.attempts
+            .iter()
+            .map(|a| Self {
+                attempt: a.number,
+                census: statecraft_run::socket_census::of_attempt(entries, &run.id, a.number),
+            })
+            .collect()
+    }
+
+    /// The text lines: the state when it is not `taken`, one line per
+    /// entry, and the fixed note on what is counted; `not-recorded` for an
+    /// attempt with no census, never an empty list.
+    pub fn describe(&self) -> String {
+        use statecraft_adapter::sockets::{Census, MEMBERS_NOTE};
+        let Some(value) = &self.census else {
+            return format!("attempt {} socket census not-recorded\n", self.attempt);
+        };
+        let Ok(census) = serde_json::from_value::<Census>(value.clone()) else {
+            return format!(
+                "attempt {} socket census recorded and does not read\n",
+                self.attempt
+            );
+        };
+        let mut out = format!(
+            "attempt {} socket census {} at {} (group {}); {MEMBERS_NOTE}\n",
+            self.attempt,
+            census.state.word(),
+            census.path.word(),
+            census.group
+        );
+        for line in census.describe() {
+            out.push_str(&format!("  {line}\n"));
+        }
+        out
+    }
+}
+
+/// `run show`'s answer with each attempt's socket census beside it, and its
+/// lines in the text (spec 096 section 3.3).
+pub fn with_socket_census(
+    mut answer: Answer<RunShowView>,
+    census: Vec<AttemptSocketCensusView>,
+) -> Answer<RunShowView> {
+    for c in &census {
+        answer.summary.push_str(&c.describe());
+    }
+    answer.value.socket_census = census;
+    answer
 }
 
 /// A question still open, as `run show` and `run events` report it (spec 080
@@ -1468,6 +1536,7 @@ pub fn run_show_with_admissions(
             work_orders,
             candidates,
             open_questions: Vec::new(),
+            socket_census: Vec::new(),
         },
         Exit::Ok,
         summary,
@@ -1678,6 +1747,119 @@ pub fn accept_answer_with_boundary(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 096 R-3: the census is appended as the attempt's evidence before
+    /// its outcome, `run show` renders it beside the attempt with the note
+    /// on what is counted, and an attempt with none reads `not-recorded`.
+    #[test]
+    fn census_r3_the_record_precedes_the_outcome_and_run_show_renders_it() {
+        use statecraft_adapter::sockets::{Census, CensusEntry, CensusPath, MEMBERS_NOTE};
+        use statecraft_run::record::{Chain, Entry, Identity, Kind};
+        let home = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+        let entry = |kind, attempt, subject: &str, detail| Entry {
+            kind,
+            run_id: "r".into(),
+            attempt,
+            subject: subject.into(),
+            idempotency_key: None,
+            detail,
+            effect_id: Identity::Absent,
+        };
+        let t = "2026-12-05T00:00:00Z";
+        for attempt in [1, 2] {
+            chain
+                .append(
+                    &format!("r/{attempt}/intent"),
+                    t,
+                    &entry(
+                        Kind::Intent,
+                        attempt,
+                        statecraft_run::session::INTENT_SUBJECT,
+                        serde_json::json!({}),
+                    ),
+                )
+                .unwrap();
+        }
+        let mut census = Census::gone(41, CensusPath::Completed);
+        census.entries = Some(vec![CensusEntry {
+            protocol: "tcp".into(),
+            local_address: "127.0.0.1:5173".into(),
+            state: "listen".into(),
+            pid: 42,
+            process_name: "server".into(),
+        }]);
+        let supervised = statecraft_adapter::supervisor::Supervised::<statecraft_adapter::Event> {
+            events: Vec::new(),
+            outcome: Outcome::Completed,
+            stream_error: None,
+            surviving_processes: None,
+            stopped: None,
+            timed_out: false,
+            raw: Default::default(),
+            census: Some(census),
+        };
+        assert!(crate::launch::record_census(
+            &mut chain,
+            "r",
+            1,
+            &supervised,
+            t
+        ));
+        let without = statecraft_adapter::supervisor::Supervised {
+            census: None,
+            ..supervised
+        };
+        assert!(!crate::launch::record_census(
+            &mut chain, "r", 2, &without, t
+        ));
+        for attempt in [1, 2] {
+            chain
+                .append(
+                    &format!("r/{attempt}/outcome"),
+                    t,
+                    &entry(
+                        Kind::Outcome,
+                        attempt,
+                        statecraft_run::session::OUTCOME_SUBJECT,
+                        serde_json::json!({ "outcome": "completed" }),
+                    ),
+                )
+                .unwrap();
+        }
+        let entries = chain.entries();
+        let census_at = entries
+            .iter()
+            .position(|e| e.subject == "socket-census")
+            .unwrap();
+        let outcome_at = entries
+            .iter()
+            .position(|e| e.kind == Kind::Outcome && e.attempt == 1)
+            .unwrap();
+        assert!(census_at < outcome_at);
+
+        let run = statecraft_run::session::runs(&chain).remove(0);
+        let views = AttemptSocketCensusView::of_run(&entries, &run);
+        assert_eq!(views.len(), 2);
+        let first = views[0].describe();
+        assert!(
+            first.starts_with("attempt 1 socket census taken at completed (group 41)"),
+            "{first}"
+        );
+        assert!(first.contains(MEMBERS_NOTE));
+        assert!(
+            first.contains("  tcp 127.0.0.1:5173 listen pid 42 (server)\n"),
+            "{first}"
+        );
+        assert_eq!(
+            views[1].describe(),
+            "attempt 2 socket census not-recorded\n"
+        );
+        let value = serde_json::to_value(&views).unwrap();
+        assert_eq!(value[0]["census"]["entries"][0]["processName"], "server");
+        assert!(value[1]["census"].is_null());
+    }
     use statecraft_run::policy::{Overrides, Policy};
     use statecraft_run::report::{CorpusReport, ReadySpec, SpecLifecycle};
     use statecraft_run::work::select;
