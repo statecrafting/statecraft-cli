@@ -1254,7 +1254,7 @@ impl Drop for Desk {
 /// in seconds, by the version its `--version` line leads with. Each entry is
 /// a capture taken under spec 052's rules and committed with the change that
 /// adds it. A version with no entry has been measured holding nothing.
-pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] = &[("2.1.337", 1830)];
+pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] = &[("2.1.337", 1830), ("2.1.339", 1830)];
 
 /// The measured hold for a provider version, as its version line or its init
 /// event reports it: the first word is compared.
@@ -1715,13 +1715,38 @@ mod tests {
             none.contains("for 0 seconds") && !none.contains("  "),
             "{none}"
         );
-        // The committed table: 2.1.337 was measured holding 1830 seconds, so
-        // the default expiry of 1800 passes this first step and a longer one
-        // than any measurement does not.
+        // The committed table: 2.1.337 and 2.1.339 were each measured holding
+        // 1830 seconds, so the default expiry of 1800 passes this first step
+        // and a longer one than any measurement does not.
         assert_eq!(refuses_every_version(1800), None);
         assert!(refuses_every_version(1831).is_some());
         assert_eq!(measured_hold("2.1.337"), Some(1830));
+        assert_eq!(measured_hold("2.1.339 (Claude Code)"), Some(1830));
         assert_eq!(measured_hold("2.1.336"), None);
+        assert_eq!(measured_hold("2.1.338"), None);
+    }
+
+    /// Section 3.6: every entry of the committed table is backed by its
+    /// committed capture, a `held` result for that version and that hold.
+    #[test]
+    fn every_measured_hold_is_its_committed_capture() {
+        let captures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../statecraft-adapter-claude-code/testdata/stream/captures/hook-hold");
+        for (version, hold) in MEASURED_HOOK_HOLDS {
+            let path = captures.join(version).join("hook-hold.json");
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+            let r: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(r["kind"], "hook-hold", "{version}");
+            assert_eq!(r["verdict"], "held", "{version}");
+            assert_eq!(r["provider"]["version"], *version, "{version}");
+            assert_eq!(r["provider"]["initVersion"], *version, "{version}");
+            assert_eq!(r["measuredHoldSeconds"], *hold, "{version}");
+            assert_eq!(
+                r["measuredHookHoldsEntry"],
+                format!("(\"{version}\", {hold})"),
+                "{version}"
+            );
+        }
     }
 
     #[test]
