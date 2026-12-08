@@ -29,6 +29,12 @@ extends:
   # The provider mapping carries the supervisor's census through unchanged.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
+  # The `socket-census` evidence record and its read.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The gateway's and the witness endpoint's refused binds name the holder.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The launch path appends the record; `run show` renders it.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 # The amended specs are listed in `depends_on` as well, as spec 093 does: here
 # `amends` records which owner's required behavior this spec changes, and
 # `depends_on` is the schedule `registry plan` reads, which `amends` does not
@@ -332,6 +338,25 @@ is accepted only when it filled the whole structure, and `proc_listpids` and
 accepted any non-negative answer, which could read a partly unwritten
 structure as a socket. `PROVENANCE.md` lists each as a correction.
 
+**2026-12-05: the witness endpoint's refusal is learned by a second bind.**
+The sidecar endpoint is first bound by the self-test's probe, a confined
+child that reports only `sidecarEndpointBind: false`, not why. On that
+failure, and only then, the supervisor binds the endpoint itself: an
+address-in-use answer names the holders as section 3.4 says; any other
+answer leaves the refusal unchanged. The admission is already refused, so
+the second bind races nothing the product relies on.
+
+**2026-12-05: a census record that cannot be appended is not a refusal.** A
+refusal could change the outcome (I-1). The chain that refused the census
+refuses the outcome after it, and that failure is the one reported.
+
+**2026-12-07: spec 040's suite reads the census pid by meaning.** The census
+record names the provider's pid as its group and, where the provider exited
+before its sockets were read, as an unread member, so spec 040's differential
+suite could not compare it byte for byte. The owner decided on 2026-12-07 to
+admit it as a value compared by meaning; spec 117 states the rule. Nothing
+here changes for it.
+
 ## Verification
 
 V-1 is one procedure over the whole spec, run on macOS and on Linux. A session
@@ -350,4 +375,7 @@ constructed-`/proc` tests exercise the Linux traversal on either.
 ```verify:cli
 cargo test -p statecraft-adapter --locked --lib census_
 cargo test -p statecraft-adapter --locked --lib holder_
+cargo test -p statecraft-run --locked --lib census_
+cargo test -p statecraft-home --locked --lib holder_
+cargo test -p statecraft-cli --locked --lib census_
 ```

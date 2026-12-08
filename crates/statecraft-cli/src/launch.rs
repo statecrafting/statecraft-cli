@@ -1855,6 +1855,9 @@ pub fn launch_attempt(
             detail: format!("the witness outcome could not be written: {why}"),
         });
     }
+    // Spec 096 section 3.3: the census the supervisor took before it ended
+    // the group, appended before the outcome so the outcome follows it.
+    record_census(&mut chain, &run_id, session.attempt, supervised, &now());
     // Spec 050 section 3.4, spec 048 section 3.1 and spec 003 section 3.4: an
     // attempt a halt or an abort stopped was cancelled by an operator, not
     // interrupted; the provider's own claim is kept beside it unchanged.
@@ -2040,6 +2043,28 @@ fn retain_stream(
         }
     };
     let _ = statecraft_run::stream::record(chain, run_id, attempt, &retention, timestamp);
+}
+
+/// Append the supervision's socket census as the attempt's `socket-census`
+/// evidence record (spec 096 section 3.3), when the supervisor took one.
+///
+/// Evidence, never enforcement (section 3.6): nothing here reaches the
+/// accounting or the outcome. A chain that refuses this append refuses the
+/// outcome's that follows, and that failure is the one reported.
+pub fn record_census<E>(
+    chain: &mut statecraft_run::record::Chain,
+    run_id: &str,
+    attempt: u32,
+    supervised: &statecraft_adapter::supervisor::Supervised<E>,
+    timestamp: &str,
+) -> bool {
+    let Some(census) = &supervised.census else {
+        return false;
+    };
+    let Ok(detail) = serde_json::to_value(census) else {
+        return false;
+    };
+    statecraft_run::socket_census::record(chain, run_id, attempt, detail, timestamp).is_ok()
 }
 
 /// How often a supervisor reads the halt requests queued for it (spec 050

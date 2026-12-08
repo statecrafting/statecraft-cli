@@ -293,7 +293,7 @@ impl Gateway {
             return Err(GatewayError::Bind(format!("{address} is not loopback")));
         }
         let listener =
-            TcpListener::bind(address).map_err(|e| GatewayError::Bind(e.kind().to_string()))?;
+            TcpListener::bind(address).map_err(|e| GatewayError::Bind(refused(address, &e)))?;
         // The acceptor polls, so stopping never depends on a wake-up
         // connection reaching it.
         listener
@@ -412,6 +412,16 @@ fn loopback() -> SocketAddr {
         return SocketAddr::from(([127, 0, 0, 1], port));
     }
     SocketAddr::from(([127, 0, 0, 1], 0))
+}
+
+/// A refused bind's text: the error kind and, when a named port was in use,
+/// each holder found or why none was (spec 096 section 3.4). Looked up on
+/// the bind's own failure, never before it.
+fn refused(address: SocketAddr, error: &io::Error) -> String {
+    match statecraft_adapter::sockets::refused_bind(address.port(), error) {
+        Some(holder) if address.port() != 0 => format!("{}: {holder}", error.kind()),
+        _ => error.kind().to_string(),
+    }
 }
 
 fn write_token_file(path: &Path, token: &str) -> io::Result<()> {
@@ -1242,6 +1252,31 @@ mod tests {
             )
             .starts_with("HTTP/1.1 200")
         );
+    }
+
+    /// Spec 096 R-4: a bind to a named port another process holds is
+    /// refused naming that process; the refusal is still `Bind`.
+    #[test]
+    fn holder_r4_a_gateway_bind_to_a_held_port_names_the_holder() {
+        let occupied = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = occupied.local_addr().unwrap();
+        let configuration = tempfile::tempdir().unwrap();
+        let refused = Gateway::open_at(
+            address,
+            &ROUTE,
+            OPERATOR.into(),
+            configuration.path(),
+            provider_upstream(&ROUTE),
+        );
+        let Err(GatewayError::Bind(why)) = refused else {
+            panic!("not refused as a bind: {refused:?}");
+        };
+        let me = format!("pid {} (", std::process::id());
+        assert!(why.contains(&format!("port {}", address.port())), "{why}");
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            assert!(why.contains(&me), "{why}");
+        }
+        assert!(!why.contains(OPERATOR));
     }
 
     #[test]
