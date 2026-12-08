@@ -1,0 +1,84 @@
+{
+  "record": {
+    "amends": [
+      "040-application-operations"
+    ],
+    "created": "2026-12-07",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "006-command-surface",
+      "040-application-operations"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "117-census-pid-by-meaning",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-census-pid",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "In a run record entry of kind evidence and subject socket-census, the members detail.group and each detail.unread[].pid are compared by meaning: on each side, each must equal the pid that side's launch record names for the entry's run and attempt, and is then compared as the word provider-pid; a census naming any other pid in those members fails the comparison."
+      },
+      {
+        "anchor": "3-2-the-hashes-that-cover-it",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A run record holding a census is verified as written on its own side, and hashing it again through the product's append with nothing replaced must give back its bytes exactly; only then is it hashed again over its records with the census pid replaced, and the two sides' results are compared byte for byte."
+      },
+      {
+        "anchor": "3-3-what-is-still-compared-as-written",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Every other member of a census, a census entry's pid included, every other record and every other byte is compared as written; a run record with no census is compared as written; the five values spec 040 admits are compared as before, and no further value joins without another owner decision."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/tests/application_equivalence/launch.rs"
+        ],
+        "kind": "verification",
+        "text": "Two run records whose censuses differ only in each side's provider pid compare equal, hashes and later records included; a different path or a different census entry pid still differs; a group or an unread pid other than the provider's, and a record that does not verify as written, fail the comparison; a record with no census is left as written; and the launching cases of spec 040 pass with the census recorded."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "439ab276985af99313bf68736b57c7282fe9cd3a6d3e7d4f5c2eed14181da596",
+      "117-the-differential-suite-compares-the-census-pid-by-what-it-stands-for": "caae41b950114977051dddc140e7ddd375e01df8620bad15166ec961b424f7b8",
+      "2-territory": "0d0e41cc97532c42944172f05dbd261cb78c31a94d5ee50789ffd8c2912ed686",
+      "3-1-the-census-pid": "02931f68b9c844ac9e55509735bf8b51e6857e4857fb620375f6fa7bd2b42919",
+      "3-2-the-hashes-that-cover-it": "a7d16f56721182384c3f76994d3315b178ce21b9c310c574f9ca63b6c9033dcc",
+      "3-3-what-is-still-compared-as-written": "c7330f3615e6f986d04e90f1359f904323bc9e77419cbb99925f485ba6e441ed",
+      "3-behavior": "456a023ac138d7745dd36697544f7bae2aa2a37d9cccc1e8683be71eec2b8c92",
+      "4-out-of-scope": "68d4cca7a39508ef39a232bcaff22d2acc4700e4d7ac3fce7ac0e1f91d6be3fd",
+      "5-resolved-decisions": "3283879e44d9e60741dd4c3cd9539b2007960a1ebf7b7d43fa3f06cffc09f489",
+      "verification": "8a197604c31678dec5371af1c751739cea4955a013d752473697300cd004f0e6"
+    },
+    "sectionHeadings": [
+      "117: The differential suite compares the census pid by what it stands for",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The census pid",
+      "3.2 The hashes that cover it",
+      "3.3 What is still compared as written",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/117-census-pid-by-meaning/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 040. Spec 096 has the supervisor take a socket census of an attempt's process group and append it to the run record. The census names the group, whose id is the pid the kernel gave the provider, and names the provider again when it exited before its sockets were read. Spec 040's differential suite compares the run record a verb writes with the one its typed operation writes byte for byte, admitting five values compared by meaning and no sixth without an owner decision. A pid is never the same in two runs, so the two records can never agree byte for byte, and because the record is hash-linked, neither can any hash after the census. The owner decided on 2026-12-07 to admit the census pid as a sixth value compared by meaning. This spec states which members of the record that is, what comparing them by meaning requires, and what the hashes that cover them are compared as.\n",
+    "title": "The differential suite compares the process id a socket census records by what it stands for"
+  },
+  "shardHash": "acf56cae460bfa66520b28573ddcc28b140a540123e576b9d23e359cec27b2a8",
+  "specVersion": "1.11.0"
+}
