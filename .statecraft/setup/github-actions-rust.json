@@ -92,58 +92,58 @@
   },
   "files": [
     {
-      "digest": "b024d4fa7840effde7bd62bca23b43cc16251412a5c97323ce4cc52ab63da28a",
+      "digest": "4ace835ca337cedab1c0ee00175bd5a576a98c5caffb7e2d378776adbe349142",
       "path": ".github/workflows/statecraft-ci.yml",
       "role": "workflow"
     },
     {
-      "digest": "936e406d7842e8ff8fa011326efc3dbc55244039c38d7afc513288512baf663b",
+      "digest": "754d4ed9667732b3ef522b1d71ac7ee6813862cce7071817d6f10395d7f077e2",
       "path": ".github/workflows/statecraft-ai-review.yml",
       "role": "workflow"
     },
     {
-      "digest": "b45877d0eb078d72c5f76ed660e9de2ab91907c4b3666cff19461628382c27ca",
+      "digest": "1dccd22782ecb7cf1563ca000597127d78623596894ea19551fcefe21e29f3c0",
       "path": "scripts/statecraft/install-spec-spine.sh",
       "role": "script"
     },
     {
-      "digest": "ed7c6a19d34d6a2c3faa318f8a5e77e31d3251c5d0aa761b1df77a085530152e",
+      "digest": "18b8d60edffdb55a2d80b47def640c2040fb270c5b90fbbb9ba7429b1aa93fab",
       "path": "scripts/statecraft/gate.sh",
       "role": "script"
     },
     {
-      "digest": "ec5ffc43f805104417f6634318d868ed378a4c490781f5d56556a1843916063e",
+      "digest": "92bdc6dff1bc854e8c47b69954fbb9e51cda1902afea7b36ea91221a9dad0316",
       "path": "scripts/statecraft/ci-gate.sh",
       "role": "script"
     },
     {
-      "digest": "b91883f24903d67bce3757b01adb22d9851ed1a949d37389860c75ca1c4f5292",
+      "digest": "c76c57f772ed29e315a982988ce8e2c204aa57e1f922b69bbf1080f98b525dc7",
       "path": "scripts/statecraft/ai-review.sh",
       "role": "script"
     },
     {
-      "digest": "e9a3e76308836352218b5d150905cdf5f2a570017e1d2f29e3689553e789fada",
+      "digest": "fa29bfdc6c2efb1c8152537140f53f2fedf0e207dd3a257b2494212d03c34f87",
       "path": "scripts/statecraft/guard-policy-files.sh",
       "role": "script"
     },
     {
-      "digest": "03a47fb7f472f3f1cfcf33281c1e2464fcf8dd5000fd6f692beaa919932926ec",
+      "digest": "65f7658ffa4267502f383a6f1ea0fb74eddac64bd15e32300645aa57173a76c6",
       "path": "scripts/statecraft/verify-action-pins.sh",
       "role": "script"
     },
     {
-      "digest": "592388a81e77891d00be6d6104fc05b82b8e31ff3a08b0e01efdc09c78d392ed",
+      "digest": "f5f9f28f52b89ad8712c45172bece4d659f27b502a1e35f582701ea24d62dbc5",
       "path": ".statecraft/REVIEW.md",
       "role": "guide"
     },
     {
-      "digest": "d110d4d15e7bbfac9e71ef870962352361d5c65eaeaf6d763e3af38488090f57",
+      "digest": "5e1d1af9b1a6d8fed097ee896ba1008759bac8c61ac8d14b0c99649a5564d9dc",
       "path": ".statecraft/setup/github-actions-rust.remote.json",
       "role": "remote-state"
     }
   ],
   "id": "github-actions-rust",
-  "identity": "f4d7c226343a3aa3c6571d1adb457be1ae46fc4066605b01d0ba536161f8cd25",
+  "identity": "dc3ffbba4f8300f10aac7091c96d80090c579030f254868b0032a1cc43d72bb4",
   "jobs": {
     "ai-review": {
       "merge_group": "recorded-review",
@@ -306,6 +306,7 @@
     "revision 35: each step of the managed workflow that downloads a pinned tool reads the runner's machine once with uname, before any download, and installs the build for Linux x86_64 or Linux aarch64, each with its own URL and pinned SHA-256 verified by revision 30's function; the x86_64 builds are revision 34's, and on aarch64 cargo-vet 0.10.3, which publishes no such build, is built with cargo install --locked from its crates.io source package, pinned by SHA-256, only when supply-chain/config.toml is present; any other machine fails the step with exit 2, naming it, before anything is downloaded; the tool versions are unchanged, and this changes no required remote check or branch-protection authority (spec 110)",
     "revision 36: no pipe in a rendered script has a reader that stops before its writer is done: an early-answering reader in the policy-isolation guard reads the rest of its input, a membership test reads no pipe, the AI review's greps read here-strings, the CI gate's failure summary reads its log to the end, and the action-pin check reads its file list from a here-document; so no writer meets a closed pipe and no write error reaches standard error, whatever the caller's SIGPIPE disposition; the guard's output and exit are revision 35's for every change, and this changes no required remote check or branch-protection authority (spec 113)",
     "revision 37: where ci-gate requires the owner exception (an authority change, a ratification, a review with findings not all answered, a release candidate whose review was skipped) and finds it approved, it also requires an SSH signature, made with ssh-keygen -Y sign under the namespace statecraft-reserved-act, over the four-line statement naming the repository, the pull request and its head commit, verifying against a key the policy at the base pins; the signature is read from the pull request's comments, whose author is never read, and a new head needs a new signature; in the merge queue an entry whose recorded exception was approved is verified again over its pull request's head; the setup parameter governance.owner_signers pins one to 8 SSH public keys, each a key type and its base64 with no options and no comment, and a base whose policy pins none admits no such pull request, so the plan that adopts this revision declares it; the environment approval is still required, and this changes no required remote check or branch-protection authority (spec 119)",
+    "revision 38: ci-gate reads from the base and the candidate each changed spec.md whose frontmatter implementation is complete at the head and anything else, or absent, at the base, and reads the completion policy, the member project.review.completion of .statecraft/environment.json, at the base only; where that policy is owner, which an absent declaration or member and any value other than delivery also mean, such a move to complete requires the owner exception on a pull request and in the merge queue exactly as a ratification does, whatever the AI review reported, and so the owner's signature (revision 37), and one exception and one signature cover a pull request that is also a ratification; under owner the pull request that sets the policy to delivery requires it too; where the policy at the base is delivery the move is reported and the gate asks nothing for it (spec 085); the governance job reports the same reading as its completion output, which only decides whether the review-exception job runs, and this changes no required remote check or branch-protection authority (spec 133)",
     "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)"
   ],
   "review": {
@@ -342,5 +343,5 @@
     "tool": "claude-code",
     "tool_version": "2.1.116"
   },
-  "revision": 37
+  "revision": 38
 }

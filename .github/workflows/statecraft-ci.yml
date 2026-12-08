@@ -1,5 +1,5 @@
-# Rendered by Statecraft from profile github-actions-rust revision 37
-# (identity f4d7c226343a3aa3c6571d1adb457be1ae46fc4066605b01d0ba536161f8cd25). A managed file and a member of this
+# Rendered by Statecraft from profile github-actions-rust revision 38
+# (identity dc3ffbba4f8300f10aac7091c96d80090c579030f254868b0032a1cc43d72bb4). A managed file and a member of this
 # repository's authority set: an edit here changes the gate that judges every
 # pull request, and `statecraft doctor` names it. The policy the aggregate gate
 # enforces is .statecraft/setup/github-actions-rust.json, read at the base.
@@ -61,6 +61,7 @@ jobs:
     outputs:
       authority_change: ${{ steps.authority.outputs.authority_change }}
       ratification: ${{ steps.authority.outputs.ratification }}
+      completion: ${{ steps.authority.outputs.completion }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -143,6 +144,43 @@ jobs:
             fi
           done < "${work}/changed-all"
           echo "ratification=${ratification}" >> "$GITHUB_OUTPUT"
+          # Revision 38 (spec 133): under the completion policy `owner`, read
+          # at the base (spec 085; an absent member is `owner`), a changed
+          # spec.md that becomes complete needs the owner exception too, and
+          # so does the change that sets the policy to `delivery`; ci-gate
+          # recomputes both from the two trees.
+          declaration=.statecraft/environment.json
+          completion_policy_at() {
+            word=""
+            if git cat-file -e "$1:${declaration}" 2>/dev/null; then
+              git show "$1:${declaration}" > "${work}/declaration.json"
+              word="$(jq -r '.project.review.completion // "" | if type == "string" then . else "" end' "${work}/declaration.json" 2>/dev/null || true)"
+            fi
+            if [ "$word" = delivery ]; then echo delivery; else echo owner; fi
+          }
+          implementation_at() {
+            if git cat-file -e "$1:$2" 2>/dev/null; then
+              git show "$1:$2" > "${work}/spec.md"
+              awk 'NR == 1 && $0 != "---" { done = 1 } NR > 1 && $0 == "---" { done = 1 } !done && NR > 1 && /^implementation:/ { sub(/^implementation:[[:space:]]*/, ""); gsub(/["\047]/, ""); sub(/[[:space:]]+$/, ""); print; done = 1 }' "${work}/spec.md"
+            fi
+          }
+          completion=false
+          if [ "$(completion_policy_at "$BASE_SHA")" = owner ]; then
+            while IFS= read -r path; do
+              case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+              if [ "$(implementation_at "$HEAD_SHA" "$path")" = complete ] && [ "$(implementation_at "$BASE_SHA" "$path")" != complete ]; then
+                completion=true
+                echo "completion: ${path} becomes complete; the owner exception is required for this run"
+              fi
+            done < "${work}/changed-all"
+            if grep -qxF "$declaration" "${work}/changed-all" && [ "$(completion_policy_at "$HEAD_SHA")" = delivery ]; then
+              completion=true
+              echo "completion: ${declaration} sets the completion policy to delivery; the owner exception is required for this run"
+            fi
+          else
+            echo "completion: the policy at the base is delivery (spec 085); the gate asks no owner exception for a move to complete"
+          fi
+          echo "completion=${completion}" >> "$GITHUB_OUTPUT"
       # Revision 4, rule 6: a cache, never a check. The key is the pin, so a
       # pin bump is a miss; the install step still verifies the version.
       - name: Read the spec-spine pin
@@ -801,8 +839,10 @@ jobs:
     # (revision 2, R2-1) any pull request whose review returned findings, and
     # (revision 5, rule 2) any pull request that changes the authority set,
     # and (revision 12) any pull request that ratifies a spec. Revision 26
-    # (spec 068): findings that are all low and answered need none.
-    if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
+    # (spec 068): findings that are all low and answered need none. Revision
+    # 38 (spec 133): any pull request that moves a spec to complete under the
+    # completion policy `owner`.
+    if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || needs.governance.outputs.completion == 'true' || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
     runs-on: ubuntu-latest
     environment: statecraft-review-exception
     steps:
@@ -811,7 +851,8 @@ jobs:
           RESULT: ${{ needs.ai-review.outputs.result }}
           AUTHORITY_CHANGE: ${{ needs.governance.outputs.authority_change }}
           RATIFICATION: ${{ needs.governance.outputs.ratification }}
-        run: echo "owner exception approved for a pull request whose review was ${RESULT} (authority change ${AUTHORITY_CHANGE}, ratification ${RATIFICATION})"
+          COMPLETION: ${{ needs.governance.outputs.completion }}
+        run: echo "owner exception approved for a pull request whose review was ${RESULT} (authority change ${AUTHORITY_CHANGE}, ratification ${RATIFICATION}, completion ${COMPLETION})"
 
   # Revision 7: every job the project declares in ci.extra_required_jobs is a
   # call of its own reusable workflow, needed here and required by the policy

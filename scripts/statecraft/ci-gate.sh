@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rendered by Statecraft from profile github-actions-rust revision 37.
+# Rendered by Statecraft from profile github-actions-rust revision 38.
 # The aggregate gate. It passes only when every job the TRUSTED policy names
 # as required ended the way its event requires:
 #
@@ -37,6 +37,14 @@
 # spec 024): a changed spec.md whose frontmatter status is `approved` at the
 # head and anything else, or absent, at the base. The gate reads both trees
 # itself; the coupling steps refuse a changed path a `draft` spec still owns.
+#
+# A move to complete needs the owner exception by the same rule (revision 38,
+# spec 133): a changed spec.md whose frontmatter implementation is `complete`
+# at the head and anything else, or absent, at the base. It applies where the
+# project's completion policy, read at the base, is `owner` (spec 085), which
+# is also what an absent member means; there the change that sets the policy
+# to `delivery` needs the exception too. Where the base says `delivery`, a
+# move to complete is reported and the gate asks nothing for it.
 #
 # The owner exception is the owner's signed act (revision 37, spec 119).
 # Wherever a rule above requires the exception, the gate also requires an SSH
@@ -183,6 +191,58 @@ case "$BASE_SHA" in
     done < "$work/changed-all"
     if [ -s "$work/ratified" ]; then
       ratification=yes
+    fi
+    ;;
+esac
+
+# Revision 38 (spec 133): the specs this candidate moves to complete, read
+# from the two trees as a ratification is, without spec-spine and without any
+# job's claim. Who completes a spec is the project's committed completion
+# policy (spec 085 section 3.2): the member project.review.completion of the
+# declaration, read at the base and never from the candidate. Only the word
+# `delivery` leaves a move to complete to delivery and the review; an absent
+# declaration or member, and any other value, is `owner`, so a base the gate
+# cannot read as `delivery` keeps the rule.
+DECLARATION=.statecraft/environment.json
+completion_policy_at() {
+  local word=""
+  if git cat-file -e "$1:${DECLARATION}" 2> /dev/null; then
+    git show "$1:${DECLARATION}" > "$work/declaration.json"
+    word="$(jq -r '.project.review.completion // "" | if type == "string" then . else "" end' "$work/declaration.json" 2> /dev/null || true)"
+  fi
+  if [ "$word" = delivery ]; then echo delivery; else echo owner; fi
+}
+implementation_at() {
+  if git cat-file -e "$1:$2" 2> /dev/null; then
+    git show "$1:$2" > "$work/implementation-spec.md"
+    awk 'NR == 1 && $0 != "---" { done = 1 } NR > 1 && $0 == "---" { done = 1 }
+      !done && NR > 1 && /^implementation:/ { sub(/^implementation:[[:space:]]*/, ""); gsub(/["\047]/, ""); sub(/[[:space:]]+$/, ""); print; done = 1 }' \
+      "$work/implementation-spec.md"
+  fi
+}
+completion=no
+completion_policy=owner
+: > "$work/completed"
+case "$BASE_SHA" in
+  "" | 0000000000000000000000000000000000000000) ;;
+  *)
+    completion_policy="$(completion_policy_at "$BASE_SHA")"
+    while IFS= read -r path; do
+      case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+      after="$(implementation_at "$HEAD_SHA" "$path")"
+      before="$(implementation_at "$BASE_SHA" "$path")"
+      if [ "$after" = complete ] && [ "$before" != complete ]; then
+        printf '%s (%s -> complete)\n' "$path" "${before:-absent}" >> "$work/completed"
+      fi
+    done < "$work/changed-all"
+    # The policy itself: under `owner`, the candidate that commits `delivery`
+    # hands every later completion to delivery, so it is the owner's too.
+    if [ "$completion_policy" = owner ] && grep -qxF "$DECLARATION" "$work/changed-all" \
+      && [ "$(completion_policy_at "$HEAD_SHA")" = delivery ]; then
+      printf '%s (project.review.completion: owner -> delivery)\n' "$DECLARATION" >> "$work/completed"
+    fi
+    if [ "$completion_policy" = owner ] && [ -s "$work/completed" ]; then
+      completion=yes
     fi
     ;;
 esac
@@ -400,6 +460,15 @@ while IFS=$'\t' read -r job rule; do
       fi
       rule=required
     fi
+    # Revision 38 (spec 133): under the completion policy `owner`, a move to
+    # complete is the owner's act, so the exception is required for it too.
+    if [ "$completion" = yes ] && [ "$EVENT_NAME" = pull_request ]; then
+      if [ "$result" != success ]; then
+        block "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
+        continue
+      fi
+      rule=required
+    fi
     # Revision 37 (spec 119): every rule above that required the exception
     # and found it approved also requires the owner's signature, below.
     if [ "$rule" = required ] && [ "$result" = success ]; then
@@ -580,6 +649,37 @@ if [ "$ratification" = yes ]; then
     *)
       say "ratification: reported on ${EVENT_NAME}; it was approved on its pull request" ;;
   esac
+fi
+
+# Revision 38 (spec 133): a move to complete is named. Under the completion
+# policy `owner` it needs the owner's exception on a pull request or a queue
+# entry, as a ratification does; one approved exception, and so one signature,
+# covers a candidate that is both. Under `delivery` it is reported.
+if [ "$completion" = yes ]; then
+  say "completion: the completion policy at the base is owner, and this candidate moves a spec to complete, or sets the policy to delivery:"
+  say "$(cat "$work/completed")"
+  case "$EVENT_NAME" in
+    pull_request)
+      say "completion: the owner exception is required for this run" ;;
+    merge_group)
+      if [ "$recorded" = no ] && recorded_review; then
+        recorded=yes
+      fi
+      if [ "$recorded" = yes ]; then
+        if [ "$recorded_exception" = success ]; then
+          say "completion: admitted by the owner exception recorded for #${pr} at ${pr_head}"
+        else
+          block "the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
+        fi
+      fi
+      # An unread record has already blocked with its reason, as above.
+      ;;
+    *)
+      say "completion: reported on ${EVENT_NAME}; it was approved on its pull request" ;;
+  esac
+elif [ -s "$work/completed" ]; then
+  say "completion: this candidate moves a spec to complete, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:"
+  say "$(cat "$work/completed")"
 fi
 
 # Revision 19 (spec 060): a blocked gate names what failed. Best effort and
