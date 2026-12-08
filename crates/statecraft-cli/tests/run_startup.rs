@@ -3201,7 +3201,9 @@ fn work_order_mode_ask_is_refused_for_a_provider_version_with_no_measured_hold()
     assert_eq!(v["member"], "questionExpirySeconds");
     assert_eq!(v["hookHold"]["questionExpirySeconds"], 1800, "{v}");
     assert!(v["hookHold"]["measuredHoldSeconds"].is_null(), "{v}");
-    assert_ne!(v["hookHold"]["providerVersion"], "2.1.337", "{v}");
+    for measured in ["2.1.337", "2.1.339"] {
+        assert_ne!(v["hookHold"]["providerVersion"], measured, "{v}");
+    }
     assert!(attempt_intent(&f, 1).is_none());
     assert_eq!(f.launches(), 0);
 }
@@ -3447,9 +3449,10 @@ fn question_answer_while_a_run_is_live_is_decided_before_it_is_queued() {
     release_and_wait(&f, &mut guard);
 }
 
-/// The provider version measured holding the default question expiry, so
-/// that `--mode ask` is dispatched (section 3.6).
-const MEASURED_HOLD_VERSION: &str = "2.1.337 (Claude Code)";
+/// The provider version measured holding the default question expiry
+/// (section 3.6) and declared for a failed gate hook (spec 099 section 3.3),
+/// so that `--mode ask` is dispatched.
+const MEASURED_HOLD_VERSION: &str = "2.1.339 (Claude Code)";
 
 /// An `ask` run whose session makes one governed call, a `Write` with tool
 /// call identity `asked`, and whose terminal reports the denials `reported`

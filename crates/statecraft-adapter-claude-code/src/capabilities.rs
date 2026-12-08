@@ -100,12 +100,13 @@ pub fn declared() -> AdapterCapabilities {
     }
 }
 
-/// The provider version spec 099 section 3.3's capture was taken on.
-pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.337";
+/// The provider version spec 099 section 3.3's capture was taken on: the
+/// pinned one, so one version (the 2.1.337 capture stays as evidence).
+pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.339";
 
 /// The committed capture, relative to this crate's directory.
 pub const HOOK_FAILURE_CAPTURE: &str =
-    "testdata/stream/captures/hook-failure/2.1.337/hook-failure.json";
+    "testdata/stream/captures/hook-failure/2.1.339/hook-failure.json";
 
 /// What `provider capture --hook-failure` measured on
 /// [`HOOK_FAILURE_MEASURED_VERSION`]: a `PreToolUse` gate hook that exits 1,
