@@ -16,6 +16,7 @@ use crate::capability::{Negotiation, Requested, negotiate};
 use crate::environment::{ChildEnvironment, EnvironmentState};
 use crate::manifest::Manifest;
 use crate::protocol::{Event, Request, StreamError, parse_event};
+use crate::sockets::Census;
 use statecraft_run::attempt::Outcome;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -74,6 +75,11 @@ pub struct Supervised<E = Event> {
     /// Every byte the supervisor read from the child's standard output, as
     /// read (spec 102 section 3.2).
     pub raw: RawStream,
+    /// The socket census of the group's remaining members (spec 096 section
+    /// 3.1). Evidence only: nothing above is decided from it (section 3.6).
+    /// `None` where no census was taken; this change adds the read and the
+    /// place it is returned in, and no supervision takes one yet.
+    pub census: Option<Census>,
 }
 
 /// The bytes of a child's standard output, kept as read (spec 102 section
@@ -319,6 +325,7 @@ pub fn supervise_watched<E: Send + 'static>(
                 stopped: Some(reason),
                 timed_out: false,
                 raw: RawStream::default(),
+                census: None,
             });
         }
     };
@@ -676,6 +683,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         stopped,
         timed_out,
         raw,
+        census: None,
     })
 }
 
