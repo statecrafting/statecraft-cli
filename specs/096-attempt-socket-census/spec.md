@@ -357,6 +357,19 @@ suite could not compare it byte for byte. The owner decided on 2026-12-07 to
 admit it as a value compared by meaning; spec 117 states the rule. Nothing
 here changes for it.
 
+**2026-12-05: what the supervisor chose where section 3 was silent.** A
+spawn the caller's watch refuses is ended as a stop, so it is censused on
+the `stopped` path. A confined child cannot bind a listener (spec 004
+section 3.18), so V-1's listening descendant is exercised through the
+supervisor with no confinement, and the record and its rendering through
+the record and `run show` directly.
+
+**2026-12-08: the Codex suite reads the census group by meaning.** The
+Codex adapter's pass of spec 004's row 7 compares two supervisions whole,
+and each now holds a census naming its own group. The owner decided on
+2026-12-08 to admit the group as a value compared by meaning; spec 132
+states the rule. Nothing here changes for it.
+
 ## Verification
 
 V-1 is one procedure over the whole spec, run on macOS and on Linux. A session
@@ -369,8 +382,9 @@ made unreadable records `unavailable` with its reason, never an empty list
 process (section 3.4). The commands are written with the implementation,
 because the tests they name do not exist before it.
 
-Each line is one command. The census lines run on macOS and on Linux; the
-constructed-`/proc` tests exercise the Linux traversal on either.
+Each line is one command. The supervisor and census lines run on macOS and
+on Linux; the constructed-`/proc` tests exercise the Linux traversal on
+either.
 
 ```verify:cli
 cargo test -p statecraft-adapter --locked --lib census_

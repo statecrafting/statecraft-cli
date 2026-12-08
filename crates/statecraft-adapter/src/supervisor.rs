@@ -16,7 +16,7 @@ use crate::capability::{Negotiation, Requested, negotiate};
 use crate::environment::{ChildEnvironment, EnvironmentState};
 use crate::manifest::Manifest;
 use crate::protocol::{Event, Request, StreamError, parse_event};
-use crate::sockets::Census;
+use crate::sockets::{Census, CensusPath};
 use statecraft_run::attempt::Outcome;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -75,10 +75,11 @@ pub struct Supervised<E = Event> {
     /// Every byte the supervisor read from the child's standard output, as
     /// read (spec 102 section 3.2).
     pub raw: RawStream,
-    /// The socket census of the group's remaining members (spec 096 section
-    /// 3.1). Evidence only: nothing above is decided from it (section 3.6).
-    /// `None` where no census was taken; this change adds the read and the
-    /// place it is returned in, and no supervision takes one yet.
+    /// The socket census of the group's remaining members, taken immediately
+    /// before the supervisor signalled the group (spec 096 section 3.1).
+    /// Evidence only: nothing above is decided from it (section 3.6). Every
+    /// supervision this module returns carries one; `None` is a value built
+    /// without a supervision, as a test's fixture is.
     pub census: Option<Census>,
 }
 
@@ -167,6 +168,10 @@ impl std::io::Write for Tee {
         Ok(())
     }
 }
+
+/// How the supervisor takes a census: [`crate::sockets::census`] in
+/// production; a test may pass another to run a control without one.
+type TakeCensus = fn(u32, CensusPath) -> Census;
 
 /// What a [`Watch`] asks of the supervisor after it has seen an event.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,6 +321,7 @@ pub fn supervise_watched<E: Send + 'static>(
         Launched::Refused {
             reason,
             surviving_processes,
+            census,
         } => {
             return Ok(Supervised {
                 events: Vec::new(),
@@ -325,7 +331,7 @@ pub fn supervise_watched<E: Send + 'static>(
                 stopped: Some(reason),
                 timed_out: false,
                 raw: RawStream::default(),
-                census: None,
+                census: Some(census),
             });
         }
     };
@@ -338,6 +344,7 @@ pub fn supervise_watched<E: Send + 'static>(
         decode,
         is_terminal,
         watch,
+        crate::sockets::census,
     )
 }
 
@@ -360,6 +367,7 @@ enum Launched {
     Refused {
         reason: String,
         surviving_processes: Option<String>,
+        census: Census,
     },
 }
 
@@ -403,10 +411,14 @@ fn spawn_supervised(
     // refusal kills the group with the prompt unwritten; dropping the piped
     // stdin with the child closes it.
     if let Err(reason) = confirm(child.id()) {
+        // Spec 096 section 3.1: a refused spawn is a stop, and the census
+        // comes before the signal.
+        let census = crate::sockets::census(child.id(), CensusPath::Stopped);
         let surviving_processes = kill_tree(&mut child);
         return Ok(Launched::Refused {
             reason,
             surviving_processes,
+            census,
         });
     }
 
@@ -464,6 +476,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
     decode: fn(&str, usize) -> Result<E, StreamError>,
     is_terminal: fn(&E) -> bool,
     watch: &mut dyn Watch<E>,
+    take_census: TakeCensus,
 ) -> std::io::Result<Supervised<E>> {
     let (tx, rx) = mpsc::sync_channel(16);
     let raw = std::sync::Arc::new(std::sync::Mutex::new(RawStream {
@@ -614,7 +627,18 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         }
     }
 
-    let surviving = if timed_out || stopped.is_some() {
+    let (surviving, census) = if timed_out || stopped.is_some() {
+        // Spec 096 section 3.1: the census is taken before the first signal;
+        // after the kill the sockets are closed and there is nothing left to
+        // describe. It is evidence and decides nothing below.
+        let census = take_census(
+            child.id(),
+            if timed_out {
+                CensusPath::Deadline
+            } else {
+                CensusPath::Stopped
+            },
+        );
         let residual = kill_tree(&mut child);
         // The reader is NOT joined here, deliberately. It is blocked on a pipe
         // whose writers include anything the child left behind, so joining it
@@ -628,7 +652,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         // reported as a residual instead.
         drop(reader);
         drop(writer);
-        residual
+        (residual, Some(census))
     } else {
         // All three finished inside the deadline; neither join can now block
         // on a pipe. try_wait already reaped the child.
@@ -638,7 +662,8 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         // A descendant that closed its pipes holds nothing open and is seen
         // only by asking the group, so the group is ended before the caller
         // reads anything the attempt wrote (spec 084 section 3.1 rule 1).
-        end_group(&mut child)
+        let (residual, census) = end_group(&mut child, take_census);
+        (residual, Some(census))
     };
 
     // Diagnostic precedence, where more than one is observed: a malformed line
@@ -683,7 +708,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         stopped,
         timed_out,
         raw,
-        census: None,
+        census,
     })
 }
 
@@ -920,8 +945,12 @@ fn exit_signal(_: &std::process::ExitStatus) -> Option<i32> {
 /// The group is asked for a bounded time before anything is killed, for the
 /// reason [`kill_tree`] gives: a descendant that already exited is a zombie
 /// until its new parent reaps it, and signal 0 succeeds on a zombie.
+///
+/// Spec 096 section 3.1: the census of what remains is taken immediately
+/// before the kill. A group found gone is a `taken` census with no members,
+/// because the absence of a member was established, not assumed.
 #[cfg(unix)]
-fn end_group(child: &mut std::process::Child) -> Option<String> {
+fn end_group(child: &mut std::process::Child, take_census: TakeCensus) -> (Option<String>, Census) {
     let pid = child.id();
     let settle = Instant::now() + Duration::from_millis(200);
     let mut state = group_state(pid);
@@ -930,15 +959,16 @@ fn end_group(child: &mut std::process::Child) -> Option<String> {
         state = group_state(pid);
     }
     if state == Group::Gone {
-        return None;
+        return (None, Census::gone(pid, CensusPath::Completed));
     }
+    let census = take_census(pid, CensusPath::Completed);
     if let Some(residual) = kill_tree(child) {
-        return Some(residual);
+        return (Some(residual), census);
     }
     // `kill_tree` reads a refused signal as an empty group. Here that is not
     // enough: a member that changed its user refuses the signal and is still
     // running, so only "no such process" is taken as gone.
-    match group_state(pid) {
+    let residual = match group_state(pid) {
         Group::Gone => None,
         Group::Answers => Some(format!(
             "process group {pid} still had members after the kill"
@@ -946,7 +976,8 @@ fn end_group(child: &mut std::process::Child) -> Option<String> {
         Group::Unknown(why) => Some(format!(
             "could not establish that process group {pid} has ended: {why}"
         )),
-    }
+    };
+    (residual, census)
 }
 
 /// What asking a process group with signal 0 established.
@@ -989,8 +1020,8 @@ fn read_probe(success: bool, stderr: &str) -> Group {
 }
 
 #[cfg(not(unix))]
-fn end_group(_: &mut std::process::Child) -> Option<String> {
-    None
+fn end_group(child: &mut std::process::Child, take_census: TakeCensus) -> (Option<String>, Census) {
+    (None, take_census(child.id(), CensusPath::Completed))
 }
 
 /// After a child exited by itself, kill and report anything left in its group.
@@ -1309,6 +1340,7 @@ mod tests {
             parse_event,
             |event| matches!(event, Event::Result { .. }),
             &mut Unwatched,
+            crate::sockets::census,
         )
         .unwrap();
         assert!(run.events.is_empty());
@@ -1403,6 +1435,7 @@ mod tests {
             parse_event,
             |event| matches!(event, Event::Result { .. }),
             &mut Unwatched,
+            crate::sockets::census,
         )
         .unwrap();
 
@@ -1584,6 +1617,7 @@ mod tests {
             parse_event,
             |event| matches!(event, Event::Result { .. }),
             &mut Unwatched,
+            crate::sockets::census,
         )
         .unwrap();
         drop(hold);
@@ -1600,6 +1634,136 @@ mod tests {
     const LEAVES: &str =
         "sleep 300 </dev/null >/dev/null 2>&1 & echo $! > descendant; : > ready; exit 0";
     const EXITS: &str = ": > ready; exit 0";
+
+    /// Leaves a descendant listening on a loopback TCP port, holding none of
+    /// the leader's pipes, and exits once the port is written.
+    const LISTENS: &str = "/usr/bin/perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(\
+        Listen => 5, LocalAddr => \"127.0.0.1\", LocalPort => 0, Proto => \"tcp\") or exit 9; \
+        open(my $f, \">\", \"port.tmp\") or exit 8; print $f $s->sockport; close $f; \
+        rename(\"port.tmp\", \"port\"); sleep 300' </dev/null >/dev/null 2>&1 & \
+        echo $! > descendant; \
+        while [ ! -s port ]; do sleep 0.05; done; : > ready; exit 0";
+
+    /// [`LISTENS`], with the leader still running when the deadline fires.
+    const LISTENS_AND_HANGS: &str = "/usr/bin/perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(\
+        Listen => 5, LocalAddr => \"127.0.0.1\", LocalPort => 0, Proto => \"tcp\") or exit 9; \
+        open(my $f, \">\", \"port.tmp\") or exit 8; print $f $s->sockport; close $f; \
+        rename(\"port.tmp\", \"port\"); sleep 300' </dev/null >/dev/null 2>&1 & \
+        echo $! > descendant; \
+        while [ ! -s port ]; do sleep 0.05; done; : > ready; exec sleep 300";
+
+    /// A census that reads nothing: the control of spec 096's verification.
+    fn no_census(group: u32, path: CensusPath) -> Census {
+        Census::unavailable(group, path, "disabled for the control")
+    }
+
+    /// Supervise `script` as the child of a stream that completes, with the
+    /// deadline already past when `expired`.
+    fn listening(script: &str, expired: bool, take: TakeCensus) -> (Supervised, String, String) {
+        let (child, dir) = group(script);
+        let writer = std::thread::spawn(|| {});
+        let stdout = std::collections::VecDeque::from(format!("{INIT}\n{RESULT}\n").into_bytes());
+        let deadline = if expired {
+            Instant::now()
+        } else {
+            Instant::now() + Duration::from_secs(60)
+        };
+        let run = read_supervised(
+            child,
+            stdout,
+            writer,
+            deadline,
+            Instant::now,
+            parse_event,
+            |event| matches!(event, Event::Result { .. }),
+            &mut Unwatched,
+            take,
+        )
+        .unwrap();
+        let port = std::fs::read_to_string(dir.path().join("port")).unwrap();
+        let descendant = std::fs::read_to_string(dir.path().join("descendant")).unwrap();
+        (run, port.trim().to_string(), descendant.trim().to_string())
+    }
+
+    /// Spec 096 V-1, through a real process group on macOS and Linux: a
+    /// descendant left listening on a loopback port after a completion is
+    /// in a taken census by port, pid and name, and the supervision is the
+    /// one a control without the census returns.
+    #[test]
+    fn census_v1_a_descendant_left_listening_is_named_and_changes_nothing() {
+        let (run, port, pid) = listening(LISTENS, false, crate::sockets::census);
+        let census = run.census.clone().expect("a census");
+        assert_eq!(census.path, CensusPath::Completed);
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            assert_eq!(
+                census.state,
+                crate::sockets::CensusState::Taken,
+                "{census:?}"
+            );
+            let entries = census.entries.clone().unwrap();
+            assert!(
+                entries.iter().any(|e| e.protocol == "tcp"
+                    && e.local_address == format!("127.0.0.1:{port}")
+                    && e.state == "listen"
+                    && e.pid.to_string() == pid
+                    && e.process_name.starts_with("perl")),
+                "{entries:?}"
+            );
+        }
+        assert!(dead(&pid), "the listener outlived the supervision");
+
+        let (control, _, control_pid) = listening(LISTENS, false, no_census);
+        assert!(dead(&control_pid));
+        let without = |s: &Supervised| Supervised {
+            census: None,
+            ..s.clone()
+        };
+        assert_eq!(without(&run), without(&control));
+        assert_eq!(run.outcome, Outcome::Completed);
+        assert_eq!(run.surviving_processes, None);
+    }
+
+    /// Spec 096 section 3.1 and I-1: at the deadline the census is taken
+    /// before the kill, names the listener, and leaves the outcome alone.
+    #[test]
+    fn census_r1_the_deadline_censuses_the_group_before_the_kill() {
+        let (run, port, pid) = listening(LISTENS_AND_HANGS, true, crate::sockets::census);
+        let census = run.census.clone().expect("a census");
+        assert_eq!(census.path, CensusPath::Deadline);
+        if cfg!(any(target_os = "macos", target_os = "linux")) {
+            let entries = census.entries.clone().unwrap_or_default();
+            assert!(
+                entries
+                    .iter()
+                    .any(|e| e.local_address == format!("127.0.0.1:{port}")
+                        && e.pid.to_string() == pid),
+                "{census:?}"
+            );
+        }
+        assert!(dead(&pid));
+        let (control, _, _) = listening(LISTENS_AND_HANGS, true, no_census);
+        assert_eq!(run.outcome, Outcome::Interrupted);
+        assert!(run.timed_out);
+        assert_eq!(
+            (run.outcome, run.timed_out, run.surviving_processes.clone()),
+            (
+                control.outcome,
+                control.timed_out,
+                control.surviving_processes.clone()
+            )
+        );
+    }
+
+    /// Section 3.1: a group already gone when the leader's end is observed
+    /// is a taken census with no sockets.
+    #[test]
+    fn census_r1_a_group_already_gone_is_taken_with_no_sockets() {
+        let s = seam(&[INIT, RESULT], false, EXITS, false, None);
+        let census = s.run.census.expect("a census");
+        assert_eq!(census.path, CensusPath::Completed);
+        assert_eq!(census.state, crate::sockets::CensusState::Taken);
+        assert_eq!(census.entries, Some(Vec::new()));
+    }
 
     #[test]
     fn a_terminal_event_then_a_hang_is_retained_whole_and_interrupted() {
@@ -1921,6 +2085,9 @@ mod tests {
         if let Ok(pid) = std::fs::read_to_string(dir.path().join("pid")) {
             assert!(dead(&pid), "the refused process is still running");
         }
+        // Spec 096 section 3.1: a refused spawn is a stop, censused first.
+        let census = run.census.expect("a refused spawn is censused");
+        assert_eq!(census.path, CensusPath::Stopped);
     }
 
     /// A stop at an event kills the group before the child's next effect, keeps
@@ -2000,6 +2167,7 @@ mod tests {
                 parse_event,
                 |event| matches!(event, Event::Result { .. }),
                 &mut watch,
+                crate::sockets::census,
             )
             .unwrap();
             drop(hold);
