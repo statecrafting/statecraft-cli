@@ -2,7 +2,7 @@
 id: "100-policy-answers-held-calls"
 title: "A committed policy answers a held call, by a rule or by a read-only judge, and a question it cannot answer stays a person's"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-04"
 summary: >
   Amends specs 002, 003, 080 and 082. Spec 080 section 3.6 says nothing in
