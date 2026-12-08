@@ -33,6 +33,8 @@ mod profile_r35;
 mod profile_r36;
 #[path = "support/profile_r37.rs"]
 mod profile_r37;
+#[path = "support/profile_r38.rs"]
+mod profile_r38;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -657,6 +659,9 @@ case "$1 $2" in
     if [ ! -f "$here/gh-permission" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi
     cat "$here/gh-permission" ;;
   api\ repos/*/commits/*)
+    # Revision 39 (spec 134): one commit, whole, when a test states it.
+    if [ -f "$here/gh-commit-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+    if [ -f "$here/gh-commit" ]; then cat "$here/gh-commit"; exit 0; fi
     # Revision 4: GitHub's verification of one commit, as `--jq` reads it.
     sha="${2##*/}"
     if grep -qx "$sha" "$here/gh-unsigned" 2> /dev/null; then echo false; else echo true; fi ;;
@@ -759,7 +764,10 @@ fn run_steps(
             .env("RUNNER_TEMP", &temp)
             .env("GITHUB_ENV", &github_env)
             .env("GITHUB_OUTPUT", &output)
-            .env("GITHUB_STEP_SUMMARY", &summary);
+            .env("GITHUB_STEP_SUMMARY", &summary)
+            // The runner's event record (spec 134): a test that needs a
+            // pull request body writes it; otherwise there is none to read.
+            .env("GITHUB_EVENT_PATH", stubs_dir.join("event.json"));
         for (k, v) in std::fs::read_to_string(&github_env)
             .unwrap()
             .lines()
@@ -1969,6 +1977,11 @@ fn queue_reason(label: &str) -> Option<&'static str> {
 }
 
 fn run_queue(repo: &Repo, q: &Queue) -> Ran {
+    run_queue_with(repo, q, |_| {})
+}
+
+/// As [`run_queue`], with `more` written after the case's own answers.
+fn run_queue_with(repo: &Repo, q: &Queue, more: impl Fn(&Path)) -> Ran {
     let wf = workflow(repo.root(), "statecraft-ci.yml");
     let (run, env) = step(&wf, "ci-gate", "Aggregate");
     let mut ctx = gate_ctx(repo, "merge_group", &q.needs_json, "");
@@ -2002,6 +2015,7 @@ fn run_queue(repo: &Repo, q: &Queue) -> Ran {
         if let Some(r) = &q.record {
             std::fs::write(state.join("gh-record"), r.to_string()).unwrap();
         }
+        more(state);
     })
 }
 
@@ -6229,7 +6243,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 38, "the registered profile is revision 38");
+    assert_eq!(p.revision, 39, "the registered profile is revision 39");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10603,12 +10617,26 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// The revision-38 profile: the two templates revision 39 changed (spec
+/// 134), `ci-gate.sh` and the CI workflow, each as revision 38 held it, byte
+/// for byte (`profile_r38`).
+fn revision_thirty_eight() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 39, "the registered profile is revision 39");
+    p.revision = 38;
+    for (path, _) in profile_r38::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r38::before(path, &t.body);
+    }
+    p
+}
+
 /// The revision-37 profile: the two templates revision 38 changed (spec
 /// 133), `ci-gate.sh` and the CI workflow, each as revision 37 held it, byte
 /// for byte (`profile_r37`).
 fn revision_thirty_seven() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 38, "the registered profile is revision 38");
+    let mut p = revision_thirty_eight();
+    assert_eq!(p.revision, 38);
     p.revision = 37;
     for (path, _) in profile_r37::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13112,37 +13140,11 @@ fn a_spec_arriving_complete_is_named_twice_and_signed_once() {
     );
 }
 
-/// Spec 133 R-2, R-3, R-5 and I-1: where the completion policy at the base is
-/// `delivery` (spec 085), the gate asks nothing for a move to complete and
-/// says so. The policy is the base's: a candidate that sets `delivery` is
-/// judged under `owner`, and setting it is itself the owner's act.
+/// Spec 133 R-5 and I-1: the completion policy is the base's. A candidate
+/// that sets `delivery` is judged under `owner`, and setting it is itself the
+/// owner's act; a ratification needs the owner under either policy.
 #[test]
-fn the_delivery_policy_at_the_base_leaves_a_move_to_complete_alone() {
-    let mut delivered = repo_with_base(&[(SPEC_PATH, PENDING_SPEC), (DECLARATION, DELIVERY)]);
-    delivered.commit(SPEC_PATH, COMPLETE_SPEC);
-    let says = "completion: this candidate moves a spec to complete, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:";
-    let ran = run_gate(&delivered, "pull_request", &unreviewed(), "topic");
-    assert_eq!(ran.exit, 0, "{}", ran.text);
-    assert!(ran.text.contains(says), "{}", ran.text);
-    assert!(
-        ran.text
-            .contains("specs/007-x/spec.md (pending -> complete)"),
-        "{}",
-        ran.text
-    );
-    assert!(!ran.text.contains("owner signature"), "{}", ran.text);
-    assert_eq!(ran.stub_file("gh-calls"), None, "{}", ran.text);
-    let ran = run_queue(&delivered, &queue("queue, completion under delivery", 0));
-    assert_eq!(ran.exit, 0, "{}", ran.text);
-    assert!(ran.text.contains(says), "{}", ran.text);
-    let out = authority_output(&delivered);
-    assert_eq!(out.exit, 0, "{}", out.text);
-    assert_eq!(out.output("completion"), "false", "{}", out.text);
-    assert!(
-        out.text.contains("the policy at the base is delivery"),
-        "{}",
-        out.text
-    );
+fn setting_the_delivery_policy_is_the_owners_act_under_the_owner_policy() {
     // A ratification is not narrowed: no committed value moves a spec to
     // approved.
     let mut ratify = repo_with_base(&[(SPEC_PATH, DRAFT_SPEC), (DECLARATION, DELIVERY)]);
@@ -13224,5 +13226,671 @@ fn the_delivery_policy_at_the_base_leaves_a_move_to_complete_alone() {
         assert!(!ran.text.contains("completion"), "{head}: {}", ran.text);
         let out = authority_output(&repo);
         assert_eq!(out.output("completion"), "false", "{head}: {}", out.text);
+    }
+}
+
+// ------------------------------------------------- revision 39 (spec 134)
+
+const COMPLETION_MESSAGE: &str = "statecraft: 007-x implementation complete";
+const NOT_THE_SHAPE: &str =
+    "completion: the candidate is not land open's completion commit (spec 085 section 3.4): ";
+const THE_SHAPE: &str = "completion: this candidate moves a spec to complete in the shape of land open's completion commit, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:";
+
+/// Commit `files` on the topic branch with `message`; it becomes the head.
+fn commit_as(repo: &mut Repo, files: &[(&str, &str)], message: &str) {
+    for (rel, text) in files {
+        write(repo.root(), rel, text);
+        git(repo.root(), &["add", "--force", rel]);
+    }
+    git(repo.root(), &["commit", "--quiet", "-m", message]);
+    repo.head = git(repo.root(), &["rev-parse", "HEAD"]);
+}
+
+/// A repository whose base holds the `delivery` policy, one approved and
+/// pending spec, and `more`; its topic carries one delivered commit, the
+/// fixture's own, and no completion commit yet.
+fn delivery_repo(more: &[(&str, &str)]) -> Repo {
+    let mut files = vec![(SPEC_PATH, PENDING_SPEC), (DECLARATION, DELIVERY)];
+    files.extend_from_slice(more);
+    repo_with_base(&files)
+}
+
+/// [`delivery_repo`] with the completion commit `land open` makes on top:
+/// the one line, a regenerated shard under the default derived directory,
+/// and the fixed message.
+fn completed_repo() -> Repo {
+    let mut repo = delivery_repo(&[]);
+    commit_as(
+        &mut repo,
+        &[(SPEC_PATH, COMPLETE_SPEC), (".derived/007-x.json", "{}\n")],
+        COMPLETION_MESSAGE,
+    );
+    repo
+}
+
+/// The pull-request body `land open` writes for a completed delivery whose
+/// completion commit is `commit`, as GitHub stores it: CRLF line ends.
+fn delivery_body(commit: &str) -> String {
+    format!(
+        "Statecraft-Run: run-1 attempt 1\r\nStatecraft-Decision: land by operator abc\r\nStatecraft-Completion: delivery 0f3a commit {commit}\r\n"
+    )
+}
+
+/// Write the runner's event record of a pull request whose body is `body`.
+fn event_record(state: &Path, body: Option<&str>) {
+    if let Some(body) = body {
+        let event = serde_json::json!({"pull_request": {"number": PR_NUMBER, "body": body}});
+        std::fs::write(state.join("event.json"), event.to_string()).unwrap();
+    }
+}
+
+/// The gate on a pull request whose body is `body` (none: no event record),
+/// its owner exception approved and signed or not.
+fn run_gate_body(repo: &Repo, body: Option<&str>, excepted: bool) -> Ran {
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, "ci-gate", "Aggregate");
+    let needs_json = if excepted {
+        approved("no-findings", false)
+    } else {
+        unreviewed()
+    };
+    run_step(
+        repo.root(),
+        &run,
+        &env,
+        &gate_ctx(repo, "pull_request", &needs_json, "topic"),
+        &[("GITHUB_REF", PR_REF)],
+        |state| {
+            post(state, Signed::Owner, &repo.head);
+            event_record(state, body);
+        },
+    )
+}
+
+/// The workflow's own reading for a pull request whose body is `body`.
+fn authority_output_body(repo: &Repo, body: Option<&str>) -> Ran {
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, "governance", "Authority change");
+    let mut ctx = BTreeMap::new();
+    ctx.insert(
+        "github.event.pull_request.base.sha".to_string(),
+        repo.base.clone(),
+    );
+    ctx.insert(
+        "github.event.pull_request.head.sha".to_string(),
+        repo.head.clone(),
+    );
+    run_step(repo.root(), &run, &env, &ctx, &[], |state| {
+        event_record(state, body);
+    })
+}
+
+/// Spec 134 R-1 and R-2: under the `delivery` policy, the gate asks nothing
+/// of the candidate that has the shape of `land open`'s completion commit,
+/// reads no comment for it, and the workflow runs no exception job.
+#[test]
+fn the_completion_commit_of_a_delivery_needs_no_owner_exception() {
+    let in_progress =
+        "---\nid: \"007-x\"\nstatus: approved\nimplementation: in-progress\n---\n\n# 007\n";
+    let default = completed_repo();
+    // The spec in progress at the base, and a derived directory the base
+    // declares: the shard is read under that one.
+    let mut declared = repo_with_base(&[
+        (SPEC_PATH, in_progress),
+        (DECLARATION, DELIVERY),
+        ("spec-spine.toml", LAYOUT_STATECRAFT),
+    ]);
+    commit_as(
+        &mut declared,
+        &[
+            (SPEC_PATH, COMPLETE_SPEC),
+            (".statecraft/derived/spec-registry/007-x.json", "{}\n"),
+        ],
+        COMPLETION_MESSAGE,
+    );
+    for repo in [&default, &declared] {
+        let body = delivery_body(&repo.head);
+        let ran = run_gate_body(repo, Some(&body), false);
+        assert_eq!(ran.exit, 0, "{}", ran.text);
+        assert!(ran.text.contains(THE_SHAPE), "{}", ran.text);
+        assert!(ran.text.contains("specs/007-x/spec.md ("), "{}", ran.text);
+        assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+        assert!(!ran.text.contains("Statecraft-Run"), "{}", ran.text);
+        assert_eq!(ran.stub_file("gh-calls"), None, "{}", ran.text);
+        let out = authority_output_body(repo, Some(&body));
+        assert_eq!(out.exit, 0, "{}", out.text);
+        assert_eq!(out.output("completion"), "false", "{}", out.text);
+        assert!(
+            out.text
+                .contains("has the shape of land open's completion commit"),
+            "{}",
+            out.text
+        );
+    }
+    // On push the move is reported.
+    let ran = run_gate(&default, "push", &queue_needs(None), "");
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("reported on push, it was judged on its pull request"),
+        "{}",
+        ran.text
+    );
+}
+
+/// Every candidate that moves a spec to complete under `delivery` and is not
+/// the completion shape, with what the gate says of it. `body` is the pull
+/// request's body given the head (none: no event record).
+#[allow(clippy::type_complexity)]
+fn unshaped() -> Vec<(
+    &'static str,
+    Repo,
+    Box<dyn Fn(&str) -> Option<String>>,
+    &'static str,
+)> {
+    let shaped_body = || -> Box<dyn Fn(&str) -> Option<String>> {
+        Box::new(|head: &str| Some(delivery_body(head)))
+    };
+    let mut cases: Vec<(
+        &'static str,
+        Repo,
+        Box<dyn Fn(&str) -> Option<String>>,
+        &'static str,
+    )> = Vec::new();
+
+    // A bare flip, as #647 was: the head is the candidate's only commit.
+    let mut bare = delivery_repo(&[]);
+    git(bare.root(), &["checkout", "--quiet", "-B", "topic", "main"]);
+    commit_as(
+        &mut bare,
+        &[(SPEC_PATH, COMPLETE_SPEC), (".derived/007-x.json", "{}\n")],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "a bare flip",
+        bare,
+        shaped_body(),
+        "its head is its only commit, so no delivered commit lies under it",
+    ));
+
+    // The flip in the same commit as other work.
+    let mut bundled = delivery_repo(&[]);
+    commit_as(
+        &mut bundled,
+        &[
+            (SPEC_PATH, COMPLETE_SPEC),
+            ("README.md", "# fixture, more\n"),
+        ],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "a flip beside other work",
+        bundled,
+        shaped_body(),
+        "its head commit changes README.md, which is neither the one spec it completes nor under .derived/",
+    ));
+
+    // A shard under a directory the base does not declare.
+    let mut elsewhere = delivery_repo(&[]);
+    commit_as(
+        &mut elsewhere,
+        &[
+            (SPEC_PATH, COMPLETE_SPEC),
+            (".statecraft/derived/007-x.json", "{}\n"),
+        ],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "a shard outside the declared derived directory",
+        elsewhere,
+        shaped_body(),
+        "its head commit changes .statecraft/derived/007-x.json, which is neither",
+    ));
+
+    // A derived directory the gate does not read.
+    let mut odd = delivery_repo(&[(
+        "spec-spine.toml",
+        "[meta]\nrequired_version = \"=0.26.0\"\n\n[layout]\nderived_dir = \"../out\"\n",
+    )]);
+    commit_as(&mut odd, &[(SPEC_PATH, COMPLETE_SPEC)], COMPLETION_MESSAGE);
+    cases.push((
+        "an unreadable derived directory",
+        odd,
+        shaped_body(),
+        "the derived directory the base declares in spec-spine.toml is not one the gate reads",
+    ));
+
+    // Another message.
+    let mut worded = delivery_repo(&[]);
+    commit_as(
+        &mut worded,
+        &[(SPEC_PATH, COMPLETE_SPEC)],
+        "chore(007): mark complete",
+    );
+    cases.push((
+        "another message",
+        worded,
+        shaped_body(),
+        "its head commit's message is not 'statecraft: 007-x implementation complete'",
+    ));
+    let mut longer = delivery_repo(&[]);
+    commit_as(
+        &mut longer,
+        &[(SPEC_PATH, COMPLETE_SPEC)],
+        "statecraft: 007-x implementation complete\n\nAnd more.",
+    );
+    cases.push((
+        "a message with a body",
+        longer,
+        shaped_body(),
+        "its head commit's message is not",
+    ));
+
+    // More of the spec than the one line.
+    let mut prose = delivery_repo(&[]);
+    commit_as(
+        &mut prose,
+        &[(
+            SPEC_PATH,
+            "---\nid: \"007-x\"\nstatus: approved\nimplementation: complete\n---\n\n# 007, done\n",
+        )],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "prose edited with the line",
+        prose,
+        shaped_body(),
+        "its head commit changes more of specs/007-x/spec.md than the one implementation line of its front matter",
+    ));
+    let mut quoted = delivery_repo(&[]);
+    commit_as(
+        &mut quoted,
+        &[(
+            SPEC_PATH,
+            "---\nid: \"007-x\"\nstatus: approved\nimplementation: \"complete\"\n---\n\n# 007\n",
+        )],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "the line in another spelling",
+        quoted,
+        shaped_body(),
+        "its head commit changes more of specs/007-x/spec.md",
+    ));
+
+    // A spec that was not pending or in progress at the base.
+    let mut deferred = repo_with_base(&[
+        (
+            SPEC_PATH,
+            "---\nid: \"007-x\"\nstatus: approved\nimplementation: deferred\n---\n\n# 007\n",
+        ),
+        (DECLARATION, DELIVERY),
+    ]);
+    commit_as(
+        &mut deferred,
+        &[(SPEC_PATH, COMPLETE_SPEC)],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "a spec not pending at the base",
+        deferred,
+        shaped_body(),
+        "specs/007-x/spec.md is not approved and pending or in-progress where the candidate forks from the base",
+    ));
+
+    // A lifecycle moved under the head: another spec, in a delivered commit.
+    let other = "specs/008-y/spec.md";
+    let mut under = delivery_repo(&[(
+        other,
+        "---\nid: \"008-y\"\nstatus: approved\nimplementation: pending\n---\n\n# 008\n",
+    )]);
+    commit_as(
+        &mut under,
+        &[(
+            other,
+            "---\nid: \"008-y\"\nstatus: approved\nimplementation: in-progress\n---\n\n# 008\n",
+        )],
+        "work",
+    );
+    commit_as(
+        &mut under,
+        &[(SPEC_PATH, COMPLETE_SPEC)],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "a lifecycle moved under the head",
+        under,
+        shaped_body(),
+        "the commits under its head change the status or implementation of specs/008-y/spec.md",
+    ));
+
+    // Two specs in the head commit.
+    let mut two = delivery_repo(&[(
+        other,
+        "---\nid: \"008-y\"\nstatus: approved\nimplementation: pending\n---\n\n# 008\n",
+    )]);
+    commit_as(
+        &mut two,
+        &[
+            (SPEC_PATH, COMPLETE_SPEC),
+            (
+                other,
+                "---\nid: \"008-y\"\nstatus: approved\nimplementation: complete\n---\n\n# 008\n",
+            ),
+        ],
+        COMPLETION_MESSAGE,
+    );
+    cases.push((
+        "two specs in the head commit",
+        two,
+        shaped_body(),
+        "its head commit changes specs/008-y/spec.md, which is neither the one spec it completes nor under .derived/",
+    ));
+
+    // A merge as the head.
+    let mut merged = completed_repo();
+    let root = merged.root().to_path_buf();
+    git(&root, &["checkout", "--quiet", "main"]);
+    write(&root, "NOTES.md", "# notes\n");
+    git(&root, &["add", "NOTES.md"]);
+    git(&root, &["commit", "--quiet", "-m", "main moves"]);
+    merged.base = git(&root, &["rev-parse", "HEAD"]);
+    git(&root, &["checkout", "--quiet", "topic"]);
+    git(&root, &["merge", "--quiet", "--no-edit", "main"]);
+    merged.head = git(&root, &["rev-parse", "HEAD"]);
+    cases.push((
+        "a merge as the head",
+        merged,
+        shaped_body(),
+        "its head does not have exactly one parent",
+    ));
+
+    // The shape, and a body that does not name the head as a delivery's.
+    let no_line = "the pull request's body carries no Statecraft-Completion line naming its head as a delivery's completion commit";
+    cases.push((
+        "no event record",
+        completed_repo(),
+        Box::new(|_: &str| None),
+        no_line,
+    ));
+    cases.push((
+        "a hand-written body",
+        completed_repo(),
+        Box::new(|_: &str| Some("Marks 007 complete.\n".to_string())),
+        no_line,
+    ));
+    cases.push((
+        "a line naming another commit",
+        completed_repo(),
+        Box::new(|_: &str| Some(delivery_body(EARLIER_HEAD))),
+        no_line,
+    ));
+    cases.push((
+        "the owner line",
+        completed_repo(),
+        Box::new(|_: &str| Some("Statecraft-Completion: owner suite-incomplete\n".to_string())),
+        no_line,
+    ));
+    cases.push((
+        "the line inside other text",
+        completed_repo(),
+        Box::new(|head: &str| {
+            Some(format!(
+                "> Statecraft-Completion: delivery 0f3a commit {head}\n"
+            ))
+        }),
+        no_line,
+    ));
+    cases
+}
+
+/// Spec 134 R-1, R-3 and I-1: under `delivery`, every move to complete that
+/// is not the completion shape needs the owner exception and the owner's
+/// signature, as under `owner`; the gate names the first thing that is not
+/// the shape, and the workflow runs the exception job.
+#[test]
+fn any_other_move_to_complete_under_delivery_needs_the_owner_exception() {
+    for (label, repo, body, why) in unshaped() {
+        let body = body(&repo.head);
+        let ran = run_gate_body(&repo, body.as_deref(), false);
+        assert_eq!(ran.exit, 1, "{label}:\n{}", ran.text);
+        assert!(
+            ran.text.contains(BLOCKS_COMPLETION),
+            "{label}: {}",
+            ran.text
+        );
+        assert!(
+            ran.text.contains(&format!("{NOT_THE_SHAPE}{why}")),
+            "{label}: {}",
+            ran.text
+        );
+        assert!(
+            ran.text.contains(
+                "completion: the completion policy at the base is delivery, and this candidate moves a spec to complete"
+            ),
+            "{label}: {}",
+            ran.text
+        );
+        assert!(
+            !ran.text.contains("Statecraft-Run"),
+            "{label}: {}",
+            ran.text
+        );
+        let out = authority_output_body(&repo, body.as_deref());
+        assert_eq!(out.exit, 0, "{label}: {}", out.text);
+        assert_eq!(out.output("completion"), "true", "{label}: {}", out.text);
+        assert!(out.text.contains(why), "{label}: {}", out.text);
+
+        // The owner's exception, approved and signed, admits it.
+        let ran = run_gate_body(&repo, body.as_deref(), true);
+        assert_eq!(ran.exit, 0, "{label}:\n{}", ran.text);
+        assert!(
+            ran.text.contains(&format!(
+                "owner signature: verified for #7 at {} (key SHA256:",
+                repo.head
+            )),
+            "{label}: {}",
+            ran.text
+        );
+    }
+}
+
+/// What the API answers for the head commit of the queued pull request: the
+/// completion commit of `007-x` under the default derived directory.
+fn head_commit() -> serde_json::Value {
+    serde_json::json!({
+        "sha": PR_HEAD,
+        "parents": [{"sha": EARLIER_HEAD}],
+        "commit": {"message": COMPLETION_MESSAGE},
+        "files": [
+            {"filename": ".derived/007-x.json", "additions": 1, "deletions": 0},
+            {"filename": SPEC_PATH, "additions": 1, "deletions": 1}
+        ]
+    })
+}
+
+/// A queue entry of a delivery: `q` with the pull request's commit count and
+/// what the API answers for its head commit (none: the read fails).
+fn run_delivery_queue(
+    repo: &Repo,
+    q: &Queue,
+    commits: u64,
+    head: Option<serde_json::Value>,
+) -> Ran {
+    run_queue_with(repo, q, |state| {
+        let pull = serde_json::json!({
+            "number": 7, "commits": commits, "head": {"sha": PR_HEAD, "ref": q.pr_ref}
+        });
+        std::fs::write(state.join("gh-head"), pull.to_string()).unwrap();
+        match &head {
+            Some(commit) => std::fs::write(state.join("gh-commit"), commit.to_string()).unwrap(),
+            None => std::fs::write(state.join("gh-commit-fails"), "").unwrap(),
+        }
+    })
+}
+
+/// A queue entry whose pull request's own ci-gate passed with the exception
+/// skipped.
+fn delivered_entry(label: &'static str, want: i32) -> Queue {
+    Queue {
+        gate: "success",
+        ..queue(label, want)
+    }
+}
+
+/// Spec 134 R-4 and I-1: a queue entry is one squashed commit. The gate asks
+/// nothing for its move to complete only when the pull request's own ci-gate
+/// passed with the exception skipped, the group's two trees show the one
+/// move, and the pull request's head commit, read through the API, has the
+/// shape; anything it cannot establish requires the recorded exception.
+#[test]
+fn a_queued_delivery_is_established_again_or_needs_the_recorded_exception() {
+    const QUEUE_BLOCKS: &str = "the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #7 was not approved (it ended 'skipped')";
+    const NOT_ESTABLISHED: &str = "completion: the queued entry is not established as land open's completion commit (spec 085 section 3.4): ";
+    let repo = completed_repo();
+    let ran = run_delivery_queue(
+        &repo,
+        &delivered_entry("queue, delivery", 0),
+        2,
+        Some(head_commit()),
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(ran.text.contains(THE_SHAPE), "{}", ran.text);
+    assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+
+    let edit = |f: &dyn Fn(&mut serde_json::Value)| {
+        let mut commit = head_commit();
+        f(&mut commit);
+        Some(commit)
+    };
+    let not_the_commit = "the head commit abcdefabcdefabcdefabcdefabcdefabcdefabcd of #7 is not land open's completion commit for 007-x over a delivered commit";
+    let cases: Vec<(&str, Queue, u64, Option<serde_json::Value>, &str)> = vec![
+        (
+            "the pull request's ci-gate did not pass",
+            queue("queue, delivery, no recorded gate", 1),
+            2,
+            Some(head_commit()),
+            "the ci-gate recorded for #7 at abcdefabcdefabcdefabcdefabcdefabcdefabcd did not pass with the owner exception skipped (ci-gate 'absent', exception 'skipped')",
+        ),
+        (
+            "the head commit cannot be read",
+            delivered_entry("queue, delivery, unread commit", 1),
+            2,
+            None,
+            "the head commit abcdefabcdefabcdefabcdefabcdefabcdefabcd of #7 could not be read",
+        ),
+        (
+            "one commit",
+            delivered_entry("queue, delivery, one commit", 1),
+            1,
+            Some(head_commit()),
+            not_the_commit,
+        ),
+        (
+            "a merge",
+            delivered_entry("queue, delivery, merge head", 1),
+            2,
+            edit(&|c| c["parents"] = serde_json::json!([{"sha": "a"}, {"sha": "b"}])),
+            not_the_commit,
+        ),
+        (
+            "another message",
+            delivered_entry("queue, delivery, message", 1),
+            2,
+            edit(&|c| c["commit"]["message"] = serde_json::json!("chore(007): mark complete")),
+            not_the_commit,
+        ),
+        (
+            "another path",
+            delivered_entry("queue, delivery, path", 1),
+            2,
+            edit(&|c| {
+                c["files"].as_array_mut().unwrap().push(
+                    serde_json::json!({"filename": "src/lib.rs", "additions": 1, "deletions": 0}),
+                );
+            }),
+            not_the_commit,
+        ),
+        (
+            "more than the line",
+            delivered_entry("queue, delivery, lines", 1),
+            2,
+            edit(&|c| c["files"][1]["additions"] = serde_json::json!(2)),
+            not_the_commit,
+        ),
+        (
+            "no file list",
+            delivered_entry("queue, delivery, no files", 1),
+            2,
+            edit(&|c| c["files"] = serde_json::Value::Null),
+            not_the_commit,
+        ),
+    ];
+    for (label, q, commits, head, why) in cases {
+        let ran = run_delivery_queue(&repo, &q, commits, head);
+        assert_eq!(ran.exit, 1, "{label}:\n{}", ran.text);
+        assert!(ran.text.contains(QUEUE_BLOCKS), "{label}: {}", ran.text);
+        assert!(
+            ran.text.contains(&format!("{NOT_ESTABLISHED}{why}")),
+            "{label}: {}",
+            ran.text
+        );
+    }
+
+    // The trees of the group: a second lifecycle that moved is not the shape,
+    // whatever the record and the API say.
+    let other = "specs/008-y/spec.md";
+    let mut second = delivery_repo(&[(
+        other,
+        "---\nid: \"008-y\"\nstatus: approved\nimplementation: pending\n---\n\n# 008\n",
+    )]);
+    commit_as(
+        &mut second,
+        &[(
+            other,
+            "---\nid: \"008-y\"\nstatus: approved\nimplementation: in-progress\n---\n\n# 008\n",
+        )],
+        "work",
+    );
+    commit_as(
+        &mut second,
+        &[(SPEC_PATH, COMPLETE_SPEC)],
+        COMPLETION_MESSAGE,
+    );
+    let ran = run_delivery_queue(
+        &second,
+        &delivered_entry("queue, delivery, second lifecycle", 1),
+        3,
+        Some(head_commit()),
+    );
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text.contains(&format!(
+            "{NOT_ESTABLISHED}the group changes the status or implementation of specs/008-y/spec.md"
+        )),
+        "{}",
+        ran.text
+    );
+
+    // The recorded exception, approved and signed, admits an entry that is
+    // not the shape; unsigned, it does not.
+    for (signed, want) in [(Signed::Owner, 0), (Signed::Stranger, 1)] {
+        let ran = run_delivery_queue(
+            &repo,
+            &Queue {
+                exception: "success",
+                signed,
+                ..queue("queue, delivery, exception approved", want)
+            },
+            1,
+            Some(head_commit()),
+        );
+        assert_eq!(ran.exit, want, "{signed:?}:\n{}", ran.text);
+        assert!(
+            ran.text
+                .contains("completion: admitted by the owner exception recorded for #7"),
+            "{signed:?}: {}",
+            ran.text
+        );
     }
 }

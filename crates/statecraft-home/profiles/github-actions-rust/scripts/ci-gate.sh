@@ -43,8 +43,11 @@
 # at the head and anything else, or absent, at the base. It applies where the
 # project's completion policy, read at the base, is `owner` (spec 085), which
 # is also what an absent member means; there the change that sets the policy
-# to `delivery` needs the exception too. Where the base says `delivery`, a
-# move to complete is reported and the gate asks nothing for it.
+# to `delivery` needs the exception too. Where the base says `delivery`
+# (revision 39, spec 134), a move to complete needs the exception too unless
+# the candidate has the shape of the completion commit `land open` makes
+# (spec 085 section 3.4). The gate proves the shape and not who made it: a
+# hand-made commit of the same shape passes.
 #
 # The owner exception is the owner's signed act (revision 37, spec 119).
 # Wherever a rule above requires the exception, the gate also requires an SSH
@@ -246,6 +249,136 @@ case "$BASE_SHA" in
     fi
     ;;
 esac
+
+# Revision 39 (spec 134): under the completion policy `delivery`, the one move
+# to complete the gate asks nothing for is the completion commit `land open`
+# makes (spec 085 section 3.4), read from the commits: the head has one
+# parent, which is not the fork point; it changes one specs/<id>/spec.md, in
+# the one implementation line of its front matter, and otherwise only paths
+# under the derived directory the fork point declares; its message is land
+# open's; the spec is approved and pending or in-progress at the fork point;
+# and the commits under it move no spec's status or implementation. On a pull
+# request the body must also carry land open's Statecraft-Completion line
+# naming the head. This is a shape, not an attribution: nothing here can tell
+# a hand-made commit of this shape from a delivery's.
+derived_dir_at() {
+  local declared dir=.derived
+  if git cat-file -e "$1:spec-spine.toml" 2> /dev/null; then
+    git show "$1:spec-spine.toml" > "$work/layout.toml"
+    declared="$(awk '
+      /^[ \t]*\[/ { t = $0; gsub(/[ \t]/, "", t); sub(/#.*/, "", t); table = t; next }
+      !seen && table == "[layout]" && /^[ \t]*derived_dir[ \t]*=[ \t]*"[^"]*"[ \t]*(#.*)?$/ {
+        v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print "=" v; seen = 1
+      }' "$work/layout.toml")"
+    if [ -n "$declared" ]; then dir="${declared#=}"; fi
+  fi
+  case "$dir" in
+    "" | /* | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-]*) return 1 ;;
+  esac
+  case "/$dir/" in */../*) return 1 ;; esac
+  printf '%s\n' "${dir%/}"
+}
+# completion_commit <fork> <head>: 0 when <head> is a completion commit as
+# spec 085 section 3.4 builds one, over delivered commits that move no
+# lifecycle. Otherwise 1, and shape_why names the first thing that is not.
+completion_commit() {
+  local fork="$1" head="$2" parent extra derived path spec="" other="" id added removed
+  shape_why=""
+  read -r _ parent extra <<< "$(git rev-list --parents -n 1 "$head")"
+  if [ -z "$parent" ] || [ -n "$extra" ]; then
+    shape_why="its head does not have exactly one parent"
+    return 1
+  fi
+  if [ "$parent" = "$fork" ]; then
+    shape_why="its head is its only commit, so no delivered commit lies under it"
+    return 1
+  fi
+  if ! derived="$(derived_dir_at "$fork")"; then
+    shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
+    return 1
+  fi
+  git diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+  while IFS= read -r path; do
+    case "$path" in
+      "$derived"/*) ;;
+      specs/*/spec.md) if [ -z "$spec" ]; then spec="$path"; else other="$path"; fi ;;
+      *) other="$path" ;;
+    esac
+  done < "$work/shape-paths"
+  id="${spec#specs/}"
+  id="${id%/spec.md}"
+  case "$id" in */*) other="$spec" ;; esac
+  if [ -n "$other" ]; then
+    shape_why="its head commit changes ${other}, which is neither the one spec it completes nor under ${derived}/"
+    return 1
+  fi
+  if [ -z "$spec" ]; then
+    shape_why="its head commit changes no specs/<id>/spec.md"
+    return 1
+  fi
+  if [ "$(git log -1 --format=%B "$head")" != "statecraft: ${id} implementation complete" ]; then
+    shape_why="its head commit's message is not 'statecraft: ${id} implementation complete'"
+    return 1
+  fi
+  git diff --no-renames --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
+  read -r added removed _ < "$work/shape-numstat" || true
+  if [ "${added:-} ${removed:-}" = "1 1" ]; then
+    git show "$parent:$spec" > "$work/shape-before"
+    git show "$head:$spec" > "$work/shape-after"
+  else
+    : > "$work/shape-before"
+    : > "$work/shape-after"
+  fi
+  if [ "$(awk 'NR == FNR { was[FNR] = $0; next } $0 != was[FNR] { n++; ok = (was[FNR] ~ /^implementation:/ && ($0 == "implementation: complete" || $0 == "implementation: complete\r")) } END { if (n == 1 && ok) print "one" }' "$work/shape-before" "$work/shape-after")" != one ] \
+    || [ "$(awk 'NR == 1 && $0 != "---" { done = 1 } NR > 1 && $0 == "---" { done = 1 } !done && NR > 1 && /^implementation:/ { n++ } END { print n + 0 }' "$work/shape-before")" != 1 ] \
+    || [ "$(implementation_at "$parent" "$spec")" = complete ] || [ "$(implementation_at "$head" "$spec")" != complete ]; then
+    shape_why="its head commit changes more of ${spec} than the one implementation line of its front matter"
+    return 1
+  fi
+  case "$(status_at "$fork" "$spec") $(implementation_at "$fork" "$spec")" in
+    "approved pending" | "approved in-progress") ;;
+    *)
+      shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
+      return 1 ;;
+  esac
+  git diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+  while IFS= read -r path; do
+    case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+    if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
+      || [ "$(implementation_at "$fork" "$path")" != "$(implementation_at "$parent" "$path")" ]; then
+      shape_why="the commits under its head change the status or implementation of ${path}"
+      return 1
+    fi
+  done < "$work/shape-delivered"
+}
+# completion_line <head>: 0 when the pull request's body, read from the
+# runner's event record and never printed, carries land open's line naming
+# <head> as the completion commit (spec 085 section 3.5).
+completion_line() {
+  local event="${GITHUB_EVENT_PATH:-}"
+  shape_why="the pull request's body carries no Statecraft-Completion line naming its head as a delivery's completion commit"
+  if [ -z "$event" ] || [ ! -f "$event" ]; then return 1; fi
+  if ! jq -r '.pull_request.body // "" | gsub("\r"; "")' "$event" > "$work/pr-body" 2> /dev/null; then return 1; fi
+  if ! grep -Eqx "Statecraft-Completion: delivery [^ ]+ commit $1" "$work/pr-body"; then return 1; fi
+  shape_why=""
+}
+delivered=no
+shape_why=""
+if [ "$completion_policy" = delivery ] && [ -s "$work/completed" ]; then
+  case "$EVENT_NAME" in
+    pull_request)
+      if completion_commit "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA" && completion_line "$HEAD_SHA"; then
+        delivered=yes
+      else
+        completion=yes
+        say "completion: the candidate is not land open's completion commit (spec 085 section 3.4): ${shape_why}"
+      fi
+      ;;
+    merge_group)
+      # Decided below, once the record of the entry's pull request is read.
+      completion=queued ;;
+  esac
+fi
 
 # Revision 37 (spec 119): what the owner signs, and how it is found. The
 # statement is four lines, each ended by a newline:
@@ -651,12 +784,86 @@ if [ "$ratification" = yes ]; then
   esac
 fi
 
+# Revision 39 (spec 134): a queue entry is one squashed commit, so the commits
+# of its pull request are not here to read. The gate asks nothing for a move
+# to complete under `delivery` only when all three hold, and otherwise
+# requires the recorded owner exception, as under `owner`:
+#   - the pull request's own ci-gate passed at its head with the exception
+#     skipped, which under this revision it does only for the shape above;
+#   - the group's two trees show one spec moved to complete, approved and
+#     pending or in-progress at the group's base, and no other spec's status
+#     or implementation changed;
+#   - the pull request's head commit, read through the API, has one parent,
+#     land open's message for that spec, and changes only that spec.md, by
+#     one line, and paths under the derived directory, and the pull request
+#     has more than that one commit.
+queued_completion() {
+  local path spec="" id derived before after
+  shape_why=""
+  if [ "$recorded_exception" != skipped ] || [ "$recorded_gate" != success ]; then
+    shape_why="the ci-gate recorded for #${pr} at ${pr_head} did not pass with the owner exception skipped (ci-gate '${recorded_gate}', exception '${recorded_exception}')"
+    return 1
+  fi
+  while IFS= read -r path; do
+    case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+    before="$(status_at "$BASE_SHA" "$path") $(implementation_at "$BASE_SHA" "$path")"
+    after="$(status_at "$HEAD_SHA" "$path") $(implementation_at "$HEAD_SHA" "$path")"
+    if [ "$before" = "$after" ]; then continue; fi
+    case "$before" in "approved pending" | "approved in-progress") ;; *) before="" ;; esac
+    if [ -n "$spec" ] || [ -z "$before" ] || [ "$after" != "approved complete" ]; then
+      shape_why="the group changes the status or implementation of ${path}, which is not one approved, unfinished spec moved to complete"
+      return 1
+    fi
+    spec="$path"
+  done < "$work/changed-all"
+  id="${spec#specs/}"
+  id="${id%/spec.md}"
+  case "$spec" in specs/*/spec.md) ;; *) id="" ;; esac
+  case "$id" in "" | */*)
+    shape_why="the group moves no specs/<id>/spec.md to complete"
+    return 1 ;;
+  esac
+  if ! derived="$(derived_dir_at "$BASE_SHA")"; then
+    shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
+    return 1
+  fi
+  if ! gh api "repos/${REPO:-}/commits/${pr_head}" > "$work/pr-head.json" 2> /dev/null; then
+    shape_why="the head commit ${pr_head} of #${pr} could not be read"
+    return 1
+  fi
+  if ! jq -e '(.commits // 0) >= 2' "$work/pr.json" > /dev/null 2>&1 \
+    || ! jq -e --arg m "statecraft: ${id} implementation complete" --arg s "$spec" --arg d "${derived}/" '
+      (.parents | length) == 1
+      and ((.commit.message // "") | sub("\n+$"; "")) == $m
+      and (.files | type == "array" and length < 300)
+      and all(.files[]; .filename == $s or (.filename | startswith($d)))
+      and any(.files[]; .filename == $s and .additions == 1 and .deletions == 1)' "$work/pr-head.json" > /dev/null 2>&1; then
+    shape_why="the head commit ${pr_head} of #${pr} is not land open's completion commit for ${id} over a delivered commit"
+    return 1
+  fi
+}
+if [ "$completion" = queued ]; then
+  completion=yes
+  if [ "$recorded" = no ] && recorded_review; then
+    recorded=yes
+  fi
+  if [ "$recorded" = yes ]; then
+    if queued_completion; then
+      completion=no
+      delivered=yes
+    else
+      say "completion: the queued entry is not established as land open's completion commit (spec 085 section 3.4): ${shape_why}"
+    fi
+  fi
+fi
+
 # Revision 38 (spec 133): a move to complete is named. Under the completion
 # policy `owner` it needs the owner's exception on a pull request or a queue
 # entry, as a ratification does; one approved exception, and so one signature,
-# covers a candidate that is both. Under `delivery` it is reported.
+# covers a candidate that is both. Under `delivery` (revision 39, spec 134)
+# it needs the same unless it is land open's completion commit.
 if [ "$completion" = yes ]; then
-  say "completion: the completion policy at the base is owner, and this candidate moves a spec to complete, or sets the policy to delivery:"
+  say "completion: the completion policy at the base is ${completion_policy}, and this candidate moves a spec to complete, or sets the policy to delivery:"
   say "$(cat "$work/completed")"
   case "$EVENT_NAME" in
     pull_request)
@@ -677,8 +884,11 @@ if [ "$completion" = yes ]; then
     *)
       say "completion: reported on ${EVENT_NAME}; it was approved on its pull request" ;;
   esac
+elif [ "$delivered" = yes ]; then
+  say "completion: this candidate moves a spec to complete in the shape of land open's completion commit, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:"
+  say "$(cat "$work/completed")"
 elif [ -s "$work/completed" ]; then
-  say "completion: this candidate moves a spec to complete, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:"
+  say "completion: this candidate moves a spec to complete under the completion policy delivery; reported on ${EVENT_NAME}, it was judged on its pull request:"
   say "$(cat "$work/completed")"
 fi
 
