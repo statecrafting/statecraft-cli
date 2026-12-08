@@ -20,7 +20,7 @@
       }
     ],
     "id": "117-census-pid-by-meaning",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-census-pid",
@@ -79,6 +79,6 @@
     "summary": "Amends spec 040. Spec 096 has the supervisor take a socket census of an attempt's process group and append it to the run record. The census names the group, whose id is the pid the kernel gave the provider, and names the provider again when it exited before its sockets were read. Spec 040's differential suite compares the run record a verb writes with the one its typed operation writes byte for byte, admitting five values compared by meaning and no sixth without an owner decision. A pid is never the same in two runs, so the two records can never agree byte for byte, and because the record is hash-linked, neither can any hash after the census. The owner decided on 2026-12-07 to admit the census pid as a sixth value compared by meaning. This spec states which members of the record that is, what comparing them by meaning requires, and what the hashes that cover them are compared as.\n",
     "title": "The differential suite compares the process id a socket census records by what it stands for"
   },
-  "shardHash": "81da742e409f7ee1d06d2c30fc683ea3fd1f708c9b4254587a5a0c36ec8199ec",
+  "shardHash": "acf56cae460bfa66520b28573ddcc28b140a540123e576b9d23e359cec27b2a8",
   "specVersion": "1.11.0"
 }

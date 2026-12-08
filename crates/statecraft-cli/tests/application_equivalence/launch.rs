@@ -19,8 +19,12 @@
 //! within that side's run; the stat cache of a git index, compared as the
 //! entries it stages; the random name spec 004's adapter gives the settings
 //! file, which only the fake's own report carries; and the random names of
-//! the temporary files a killed launcher leaves behind. Everything else is
-//! compared byte for byte, and nothing the product records is rewritten.
+//! the temporary files a killed launcher leaves behind. A sixth joined by
+//! spec 117: the provider's pid where a socket census (spec 096) records it,
+//! as the process group and as an unread member, checked against the launch
+//! record, with the run record that holds it verified as written and hashed
+//! again over the records so compared. Everything else is compared byte for
+//! byte, and nothing the product records is rewritten.
 
 use super::AT;
 use crate::fake_provider::{FAKE_PROVIDER, as_linked};
@@ -618,6 +622,9 @@ impl Fixture {
         let answer = act();
         let end = now();
         let mut tree = self.snapshot((start - 1, end + 1));
+        // Before `provider_pids`, which writes the launch records' pids as
+        // `provider-pid`: the census is read against them.
+        census_pids(&mut tree, Path::new(&self.target()));
         let pids = provider_pids(&mut tree);
         random_names(&mut tree);
         Side {
@@ -737,6 +744,111 @@ fn provider_pids(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) -> BTreeSet<u64>
         }
     }
     pids
+}
+
+/// Spec 117: the process ids a `socket-census` record (spec 096) carries,
+/// compared by what they stand for. A census is of the attempt's process
+/// group, whose id is the pid the kernel gave the provider, and on each side
+/// its `detail.group` and each `detail.unread[].pid` must be that pid, the
+/// one the attempt's launch record names. Checked so, they are written as
+/// `provider-pid`, and the run record they sit in is hashed again over the
+/// records so read. Before that the chain is verified as written, and
+/// hashing it again with nothing replaced must give its bytes back, so the
+/// new hashes cover exactly what the written ones covered. Every other
+/// member of a census, a census entry's `pid` included, and every other byte
+/// of every record is compared as written. A record without a census is
+/// left as it is.
+fn census_pids(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>, target: &Path) {
+    use statecraft_run::record::{Chain, Entry};
+    const SUBJECT: &str = "socket-census";
+    let mut launched: BTreeMap<(String, u64), u64> = BTreeMap::new();
+    for (path, bytes) in tree.iter() {
+        if path.starts_with("home/records") && path.ends_with("launched.json") {
+            let v: serde_json::Value = serde_json::from_slice(bytes.as_ref().unwrap()).unwrap();
+            let attempt = &v["attempt"];
+            launched.insert(
+                (
+                    attempt["runId"].as_str().unwrap().to_string(),
+                    attempt["attempt"].as_u64().unwrap(),
+                ),
+                v["pid"].as_u64().unwrap(),
+            );
+        }
+    }
+    // The chain written to a fresh home from `lines`, through the product's
+    // own append, and its bytes.
+    let rehash = |lines: &[serde_json::Value]| -> Vec<u8> {
+        let home = tempfile::tempdir().unwrap();
+        let (mut chain, _) = Chain::open(home.path(), target).unwrap();
+        for line in lines {
+            let entry: Entry = serde_json::from_value(line["payload"].clone()).unwrap();
+            chain
+                .append(
+                    line["id"].as_str().unwrap(),
+                    line["timestamp"].as_str().unwrap(),
+                    &entry,
+                )
+                .unwrap();
+        }
+        std::fs::read(statecraft_run::record::chain_path(home.path(), target)).unwrap()
+    };
+    let is_census = |line: &serde_json::Value| {
+        line["payload"]["kind"] == "evidence" && line["payload"]["subject"] == SUBJECT
+    };
+    for (path, bytes) in tree.iter_mut() {
+        let Some(bytes) = bytes else { continue };
+        // The target's run record, and no other file.
+        if *path != statecraft_run::record::chain_path(Path::new("home"), target) {
+            continue;
+        }
+        let mut lines: Vec<serde_json::Value> = String::from_utf8(bytes.clone())
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        if !lines.iter().any(is_census) {
+            continue;
+        }
+        // Verified as written, on its own side.
+        let written = tempfile::tempdir().unwrap();
+        let at = written.path().join(path.strip_prefix("home").unwrap());
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(&at, &bytes).unwrap();
+        let (_, report) = Chain::read(written.path(), target)
+            .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(report.torn_tail.is_none(), "{}", path.display());
+        assert!(
+            rehash(&lines) == *bytes,
+            "{}: the chain hashed again is not the chain written",
+            path.display()
+        );
+        for line in lines.iter_mut().filter(|l| is_census(l)) {
+            let payload = &mut line["payload"];
+            let attempt = (
+                payload["run_id"].as_str().unwrap().to_string(),
+                payload["attempt"].as_u64().unwrap(),
+            );
+            let pid = *launched.get(&attempt).unwrap_or_else(|| {
+                panic!("a census for {attempt:?}, which no launch record names")
+            });
+            let detail = &mut payload["detail"];
+            assert_eq!(
+                detail["group"].as_u64(),
+                Some(pid),
+                "the census of {attempt:?} is of another group than the provider's, {pid}"
+            );
+            detail["group"] = "provider-pid".into();
+            for unread in detail["unread"].as_array_mut().into_iter().flatten() {
+                assert_eq!(
+                    unread["pid"].as_u64(),
+                    Some(pid),
+                    "the census of {attempt:?} names an unread member other than the provider, {pid}"
+                );
+                unread["pid"] = "provider-pid".into();
+            }
+        }
+        *bytes = rehash(&lines);
+    }
 }
 
 /// `text` with each of `pids` written as `provider-pid` where a record or an
@@ -1070,4 +1182,160 @@ fn a_trial_with_incomplete_startup_evidence_records_as_the_verb_does() {
     f.mode("ignores-hooks");
     let v = f.compare(Operation::Trial);
     assert_eq!(text(&v, "/report/outcome"), "refused");
+}
+
+/// A tree as [`census_pids`] reads it: the target's run record, holding an
+/// outcome and then the census `census` for attempt 1 of [`RUN`], and the
+/// attempt's launch record naming `pid`.
+fn census_tree(
+    target: &Path,
+    pid: u64,
+    census: serde_json::Value,
+) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    use statecraft_run::record::{Chain, Entry, Identity, Kind};
+    let home = tempfile::tempdir().unwrap();
+    let (mut chain, _) = Chain::open(home.path(), target).unwrap();
+    let entry = |kind, subject: &str, detail| Entry {
+        kind,
+        run_id: RUN.into(),
+        attempt: 1,
+        subject: subject.into(),
+        idempotency_key: None,
+        detail,
+        effect_id: Identity::Absent,
+    };
+    let at = "2026-09-21T14:13:20Z";
+    let intent = entry(Kind::Intent, "attempt", serde_json::json!({}));
+    chain.append("replay/1/intent", at, &intent).unwrap();
+    let evidence = entry(Kind::Evidence, "socket-census", census);
+    chain
+        .append("replay/1/socket-census", at, &evidence)
+        .unwrap();
+    let outcome = entry(
+        Kind::Outcome,
+        "attempt",
+        serde_json::json!({"outcome": "completed"}),
+    );
+    chain.append("replay/1/outcome", at, &outcome).unwrap();
+    let written = statecraft_run::record::chain_path(home.path(), target);
+    let launched = serde_json::json!({ "attempt": { "runId": RUN, "attempt": 1 }, "pid": pid });
+    BTreeMap::from([
+        (
+            statecraft_run::record::chain_path(Path::new("home"), target),
+            Some(std::fs::read(written).unwrap()),
+        ),
+        (
+            PathBuf::from("home/records/launches/replay/1/launched.json"),
+            Some(serde_json::to_vec(&launched).unwrap()),
+        ),
+    ])
+}
+
+/// The census a provider that exited and left nothing behind records.
+fn stopped_census(pid: u64) -> serde_json::Value {
+    serde_json::json!({
+        "entries": [], "group": pid, "path": "stopped", "state": "taken",
+        "unread": [{ "pid": pid, "reason": "exited" }],
+    })
+}
+
+/// The run record of `tree`, as compared.
+fn compared(mut tree: BTreeMap<PathBuf, Option<Vec<u8>>>, target: &Path) -> Vec<u8> {
+    census_pids(&mut tree, target);
+    tree.remove(&statecraft_run::record::chain_path(
+        Path::new("home"),
+        target,
+    ))
+    .flatten()
+    .unwrap()
+}
+
+/// Spec 117 R-1 and R-2: two run records whose censuses differ only in the
+/// provider's pid, each the pid its side's launch record names, compare
+/// equal, hashes and the outcome that follows included.
+#[test]
+fn census_pid_r1_r2_the_provider_pid_is_compared_by_what_it_stands_for() {
+    let target = Path::new("/census/project");
+    let verb = census_tree(target, 8739, stopped_census(8739));
+    let operation = census_tree(target, 9141, stopped_census(9141));
+    assert_ne!(verb, operation, "the written records differ");
+    let by_verb = compared(verb, target);
+    assert_eq!(by_verb, compared(operation, target));
+    let text = String::from_utf8(by_verb).unwrap();
+    assert!(text.contains(r#""group":"provider-pid""#), "{text}");
+    assert!(!text.contains("8739"), "{text}");
+}
+
+/// Spec 117 I-1: every other member of a census is compared as written: the
+/// path that took it, and a census entry's pid.
+#[test]
+fn census_pid_i1_every_other_member_is_compared_as_written() {
+    let target = Path::new("/census/project");
+    let mut completed = stopped_census(9141);
+    completed["path"] = "completed".into();
+    assert_ne!(
+        compared(census_tree(target, 8739, stopped_census(8739)), target),
+        compared(census_tree(target, 9141, completed), target)
+    );
+    let held = |pid: u64, member: u64| {
+        let mut census = stopped_census(pid);
+        census["entries"] = serde_json::json!([{
+            "localAddress": "127.0.0.1:5173", "pid": member,
+            "processName": "server", "protocol": "tcp", "state": "listen",
+        }]);
+        census
+    };
+    assert_ne!(
+        compared(census_tree(target, 8739, held(8739, 8740)), target),
+        compared(census_tree(target, 9141, held(9141, 9142)), target)
+    );
+}
+
+/// Spec 117 R-1: a census of a group other than the provider's is a
+/// disagreement, never a pid to be replaced.
+#[test]
+#[should_panic(expected = "another group than the provider's")]
+fn census_pid_r1_a_group_other_than_the_providers_is_refused() {
+    let target = Path::new("/census/project");
+    compared(census_tree(target, 8739, stopped_census(8740)), target);
+}
+
+/// Spec 117 R-1: an unread member other than the provider is not replaced.
+#[test]
+#[should_panic(expected = "an unread member other than the provider")]
+fn census_pid_r1_an_unread_member_other_than_the_provider_is_refused() {
+    let target = Path::new("/census/project");
+    let mut census = stopped_census(8739);
+    census["unread"][0]["pid"] = 8740.into();
+    compared(census_tree(target, 8739, census), target);
+}
+
+/// Spec 117 R-2: the run record is verified as written before anything in
+/// it is read, so a record altered after its hash is never hashed afresh.
+#[test]
+#[should_panic(expected = "does not verify")]
+fn census_pid_r2_a_record_that_does_not_verify_is_refused() {
+    let target = Path::new("/census/project");
+    let mut tree = census_tree(target, 8739, stopped_census(8739));
+    let chain = statecraft_run::record::chain_path(Path::new("home"), target);
+    let bytes = tree.get_mut(&chain).unwrap().as_mut().unwrap();
+    let text = String::from_utf8(bytes.clone()).unwrap();
+    *bytes = text.replace("completed", "failed").into_bytes();
+    compared(tree, target);
+}
+
+/// Spec 117 I-1: a run record with no census is left exactly as written.
+#[test]
+fn census_pid_i1_a_record_without_a_census_is_left_as_written() {
+    let target = Path::new("/census/project");
+    let tree = census_tree(target, 8739, stopped_census(8739));
+    let chain = statecraft_run::record::chain_path(Path::new("home"), target);
+    let written = tree[&chain].clone().unwrap();
+    let text = String::from_utf8(written).unwrap();
+    // The same record with its census renamed to another subject.
+    let plain = text.replace("socket-census", "other-evidence");
+    let mut tree = tree;
+    tree.insert(chain.clone(), Some(plain.clone().into_bytes()));
+    census_pids(&mut tree, target);
+    assert_eq!(tree[&chain].as_deref(), Some(plain.as_bytes()));
 }

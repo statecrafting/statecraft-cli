@@ -2,7 +2,7 @@
 id: "117-census-pid-by-meaning"
 title: "The differential suite compares the process id a socket census records by what it stands for"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-07"
 summary: >
   Amends spec 040. Spec 096 has the supervisor take a socket census of an
