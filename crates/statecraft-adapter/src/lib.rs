@@ -74,9 +74,6 @@ pub mod hook_class;
 pub mod manifest;
 pub mod posture;
 pub mod protocol;
-// Until spec 096's macOS read lands, nothing on macOS reaches the shared
-// pass outside the tests; the allowance goes with that change.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub mod sockets;
 pub mod supervisor;
 pub mod trajectory;
