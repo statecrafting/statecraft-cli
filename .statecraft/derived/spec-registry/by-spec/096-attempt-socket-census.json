@@ -8,6 +8,7 @@
       "051-host-held-provider-credentials"
     ],
     "created": "2026-12-04",
+    "declaresAcceptance": true,
     "dependsOn": [
       "002-environment-lifecycle",
       "003-work-and-run-semantics",
@@ -17,8 +18,34 @@
       "051-host-held-provider-credentials",
       "084-the-run-commits-the-candidate"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "055-codex-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-codex/"
+        }
+      }
+    ],
     "id": "096-attempt-socket-census",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-when-the-census-is-taken",
@@ -74,7 +101,7 @@
       }
     ],
     "sectionDigests": {
-      "096-an-attempt-records-the-sockets-its-process-group-held": "e431eebd0ca6907ec97c6daed62918aec0bfc4adedecb1be7ecfdedea8d62c55",
+      "096-an-attempt-records-the-sockets-its-process-group-held": "76cad479214fbb5eb235c2f15dcef10097bc269e3ccdc5b9acc79e1596bbe14a",
       "1-purpose": "c588111aea081aa6ee759148aca2257e6893b996df6d383d50d34eaa085dd734",
       "2-territory": "530ae8e8b76b14f0b9f2dd5a137ea6892d6269cc7e0707e71bb26ce8044ed060",
       "3-1-when-the-census-is-taken": "d4e6af92e734bc6171dd04a017822ba50ed4b5b73bb1fea2c9241fea513bc274",
@@ -86,8 +113,8 @@
       "3-7-observable-negative-cases": "c0ad9e670824de632b32e27e9d5e3d30ef022a801eb04600f856105fe7e56481",
       "3-behavior": "7a515c359e5052d2d7328c609e85caf267201339b2aaefb3b2799c489abd9326",
       "4-out-of-scope": "bf303e002b44c63bd12693733f52b409c83c0e162def58d4c3264ca502a1529d",
-      "5-resolved-decisions": "5bc5c6bfc641d6ee8e07dbff897859201a4868d7c314c0c84420fb33166f51d5",
-      "verification": "c0c1043860282dceca8d78144ece01aafc80ee0a4fcd080c9771d0245722b38b"
+      "5-resolved-decisions": "e5d395b593f230794dcc0e204220014c42f44d581d94fa252ff00b141d4b4dfd",
+      "verification": "2d82df7aa86a858ea3750be081566d97696863407064a67f984944528ac80177"
     },
     "sectionHeadings": [
       "096: An attempt records the sockets its process group held",
@@ -110,6 +137,6 @@
     "summary": "Amends specs 003, 004, 006, 013 and 051. When an attempt ends, the supervisor ends the attempt's process group (spec 004, and the completion path of pull requests 503 and 508), but nothing records what those processes were doing on the network. This spec has the supervisor take a socket census of the group's remaining members immediately before it ends them, record it on the run record as an evidence record, and render it in `run show`; and has a bind to a named port that fails because the address is in use name the process that holds it. The census is evidence and never fails an attempt. The platform code is copied from the MIT crate `listeners` 0.6.1 into `statecraft-adapter`, narrowed to named processes and one port, with a provenance file.\n",
     "title": "An attempt records the sockets its process group held when the supervisor ended it, and a refused bind names the port's holder"
   },
-  "shardHash": "ce256058129176b7ceb04518bd0896ef6271107b012154dfb75d09be11a7f734",
+  "shardHash": "a6c9d984813183b7f9e6e65ee90d90639547d1ab070caa2189b2007d98dcd82a",
   "specVersion": "1.11.0"
 }

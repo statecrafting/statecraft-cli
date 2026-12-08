@@ -2,7 +2,7 @@
 id: "096-attempt-socket-census"
 title: "An attempt records the sockets its process group held when the supervisor ended it, and a refused bind names the port's holder"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-04"
 summary: >
   Amends specs 003, 004, 006, 013 and 051. When an attempt ends, the
@@ -22,6 +22,13 @@ amends:
   - "006-command-surface"
   - "013-supervised-wire-witness"
   - "051-host-held-provider-credentials"
+extends:
+  # The census module (copied platform code and its provenance), the
+  # supervisor's census before it ends a group, and `Supervised.census`.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The provider mapping carries the supervisor's census through unchanged.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
 # The amended specs are listed in `depends_on` as well, as spec 093 does: here
 # `amends` records which owner's required behavior this spec changes, and
 # `depends_on` is the schedule `registry plan` reads, which `amends` does not
@@ -313,6 +320,12 @@ the bind races it.
 **2026-12-04: census before the kill.** After the kill the sockets are closed,
 and there is nothing left to describe.
 
+**2026-12-05: what the census read chose where section 3 was silent.** A
+member whose socket tables cannot be read makes the whole census
+`unavailable` (section 3.2's wording), while a member whose descriptors
+cannot be read is an unread member. A name the platform cannot report is
+`unknown`.
+
 ## Verification
 
 V-1 is one procedure over the whole spec, run on macOS and on Linux. A session
@@ -324,3 +337,11 @@ made unreadable records `unavailable` with its reason, never an empty list
 (section 3.7). A bind to a port another process holds is refused naming that
 process (section 3.4). The commands are written with the implementation,
 because the tests they name do not exist before it.
+
+Each line is one command. The census lines run on macOS and on Linux; the
+constructed-`/proc` tests exercise the Linux traversal on either.
+
+```verify:cli
+cargo test -p statecraft-adapter --locked --lib census_
+cargo test -p statecraft-adapter --locked --lib holder_
+```

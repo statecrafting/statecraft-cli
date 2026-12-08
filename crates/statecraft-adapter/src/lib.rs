@@ -45,6 +45,9 @@
 //!   programs the attempt's suite names, read independently (section 3.17).
 //! - [`posture`] is what every attempt reports, so an operator never has to ask.
 //! - [`supervisor`] spawns, holds a deadline, and kills descendants.
+//! - [`sockets`] is spec 096's socket census of a process group before the
+//!   supervisor ends it, and the holder of a port a bind found in use. The
+//!   platform code is copied from `listeners` 0.6.1 (`src/sockets/PROVENANCE.md`).
 //! - [`witness`] is spec 013's adoption ledger, sidecar protocol client and
 //!   witness posture: one exact producer, testimony never authority.
 //! - [`fixture`] is the adapter the negative suite runs against with no real
@@ -71,6 +74,10 @@ pub mod hook_class;
 pub mod manifest;
 pub mod posture;
 pub mod protocol;
+// Until spec 096's macOS read lands, nothing on macOS reaches the shared
+// pass outside the tests; the allowance goes with that change.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub mod sockets;
 pub mod supervisor;
 pub mod trajectory;
 pub mod witness;
