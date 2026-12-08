@@ -15,6 +15,8 @@ use std::path::Path;
 
 #[path = "support/profile_r35.rs"]
 mod profile_r35;
+#[path = "support/profile_r36.rs"]
+mod profile_r36;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -288,12 +290,29 @@ const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
 const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
 
+/// Revision 36 of the registered profile: revision 37 (spec 119) changed one
+/// template, `ci-gate.sh`, so revision 36 is the registered profile with it
+/// as revision 36 held it, byte for byte (`profile_r36`).
+fn revision_thirty_six() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 37, "the registered profile is revision 37");
+    p.revision = 36;
+    for (path, _) in profile_r36::CHANGED {
+        let now = body(&mut p, path);
+        *now = profile_r36::before(path, now);
+    }
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 119"), "{}", t.path);
+    }
+    p
+}
+
 /// Revision 35 of the registered profile: revision 36 (spec 113) changed
 /// four scripts, so revision 35 is the registered profile with each of them
 /// as revision 35 held it, byte for byte (`profile_r35`).
 fn revision_thirty_five() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 36, "the registered profile is revision 36");
+    let mut p = revision_thirty_six();
+    assert_eq!(p.revision, 36);
     p.revision = 35;
     for (path, _) in profile_r35::CHANGED {
         let now = body(&mut p, path);
@@ -2053,8 +2072,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 36 change no installer byte.
-    assert_eq!(next.revision, 36);
+    // Revisions 16 through 37 change no installer byte.
+    assert_eq!(next.revision, 37);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3478,7 +3497,7 @@ fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
         let old = revision_thirty_four();
         let next = revision_thirty_five();
         assert_eq!(next.revision, setup::RUNNER_ARCH_SINCE);
-        assert_eq!(next.revision + 1, setup::REVISION);
+        assert_eq!(next.revision + 2, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         let mut block = BTreeMap::new();
@@ -3579,9 +3598,9 @@ fn a_revision_thirty_five_project_upgrades_to_revision_thirty_six() {
     let dir = project();
     let root = dir.path();
     let old = revision_thirty_five();
-    let next = Profile::registered();
+    let next = revision_thirty_six();
     assert_eq!(next.revision, setup::DRAINED_PIPES_SINCE);
-    assert_eq!(next.revision, setup::REVISION);
+    assert_eq!(next.revision + 1, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let runner = serde_json::json!(["self-hosted", "Linux"]);
     let mut manifest = fresh_manifest();
@@ -3630,6 +3649,93 @@ fn a_revision_thirty_five_project_upgrades_to_revision_thirty_six() {
     );
     let again = plan_and_apply_with(root, &next, &mut manifest, &block);
     assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+/// Spec 119 R-5 and V-1: a revision-36 project upgrades to revision 37 in one
+/// ordinary plan. `ci-gate.sh` is replaced, and no other managed file changes
+/// beyond the revision and identity it names; every plan carries the revision
+/// 37 line; a second identical plan writes nothing; and a plan that declares
+/// `governance.owner_signers` records it and renders it into the policy,
+/// which is the only file that then differs.
+#[test]
+fn a_revision_thirty_six_project_upgrades_to_revision_thirty_seven() {
+    const GATE: &str = "scripts/statecraft/ci-gate.sh";
+    let dir = project();
+    let root = dir.path();
+    let old = revision_thirty_six();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::OWNER_SIGNATURE_SINCE);
+    assert_eq!(next.revision, setup::REVISION);
+    assert_ne!(old.identity(), next.identity());
+    let mut manifest = fresh_manifest();
+    assert!(plan_and_apply_with(root, &old, &mut manifest, &BTreeMap::new()).whole());
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let files = |p: &Profile| -> BTreeMap<String, String> {
+        p.templates
+            .iter()
+            .filter(|t| root.join(&t.path).is_file())
+            .map(|t| (t.path.clone(), read(&t.path)))
+            .collect()
+    };
+    let before = files(&old);
+    assert!(before.contains_key(GATE));
+    assert!(!before[GATE].contains("owner_signed"));
+
+    let block = recorded_block(&manifest);
+    let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(upgraded.whole(), "{:?}", upgraded.shortfall());
+    for (path, was) in &before {
+        let now = read(path);
+        let named = now
+            .replace("revision 37", "revision 36")
+            .replace(&next.identity(), &old.identity());
+        if path == GATE {
+            let file = upgraded.files.iter().find(|f| f.path == *path).unwrap();
+            assert_eq!(file.action, Action::Replace, "{path}");
+            assert_ne!(named, *was, "{path}: revision 37 changed it");
+            assert!(now.contains("(spec 119)"), "{path}");
+        } else {
+            assert_eq!(named, *was, "{path}");
+        }
+    }
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 37);
+    assert!(policy["parameters"].get("ownerSigners").is_none());
+    assert_eq!(
+        upgraded
+            .remote
+            .iter()
+            .filter(|o| o.starts_with("revision 37: where ci-gate requires the owner exception"))
+            .count(),
+        1
+    );
+    let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+
+    // Pinning a key: recorded with the selection, rendered into the policy,
+    // and no other managed file moves.
+    let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
+    let unpinned = files(&next);
+    let mut block = recorded_block(&manifest);
+    block.insert("governance.owner_signers".to_string(), key.clone());
+    let pinned = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(pinned.whole(), "{:?}", pinned.shortfall());
+    assert_eq!(
+        recorded_block(&manifest).get("governance.owner_signers"),
+        Some(&key)
+    );
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["parameters"]["ownerSigners"], key);
+    for (path, was) in &unpinned {
+        assert_eq!(read(path), *was, "{path}");
+    }
+    let written: Vec<&str> = pinned
+        .files
+        .iter()
+        .filter(|f| f.action.writes())
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(written, [setup::POLICY_PATH]);
 }
 
 /// A project at `old`, applied, whose two managed workflows are then edited
@@ -3792,7 +3898,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 36"), "{what} {path}");
+            assert!(now.contains("revision 37"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root

@@ -29,6 +29,8 @@ use std::process::Command;
 
 #[path = "support/profile_r35.rs"]
 mod profile_r35;
+#[path = "support/profile_r36.rs"]
+mod profile_r36;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -178,6 +180,16 @@ impl Repo {
         at_base: &[&str],
         head_edits: &[(&str, &str)],
     ) -> Repo {
+        // Spec 119: every fixture pins the fixture owner's key, as a project
+        // on revision 37 does, so a case whose owner exception is approved is
+        // also signed (`run_gate`). A case passes `null` to pin none.
+        let mut params = params.to_vec();
+        match params.iter().position(|(k, _)| *k == OWNER_SIGNERS) {
+            Some(i) if params[i].1.is_null() => drop(params.remove(i)),
+            Some(_) => {}
+            None => params.push((OWNER_SIGNERS, serde_json::json!([keys().owner_public]))),
+        }
+        let params = &params[..];
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         for args in [
@@ -618,7 +630,9 @@ case "$1 $2" in
     exit "$code" ;;
   "api --paginate")
     case "$3" in
-      repos/*/issues/*/comments) cat "$here/gh-comments" 2> /dev/null || true ;;
+      repos/*/issues/*/comments)
+        if [ -f "$here/gh-comments-fail" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
+        cat "$here/gh-comments" 2> /dev/null || true ;;
       # As `--jq` leaves it: one filename per line.
       repos/*/pulls/*/files) cat "$here/gh-pr-files" 2> /dev/null || true ;;
       *) echo "gh stub: unsupported $*" >&2; exit 98 ;;
@@ -860,15 +874,181 @@ fn gate_ctx(
 }
 
 fn run_gate(repo: &Repo, event: &str, needs_json: &str, head_ref: &str) -> Ran {
+    run_gate_signed(repo, event, needs_json, head_ref, Signed::Owner)
+}
+
+// ------------------------------------------- the owner signature (spec 119)
+
+const OWNER_SIGNERS: &str = "governance.owner_signers";
+const SIGN_NAMESPACE: &str = "statecraft-reserved-act";
+/// The pull request every pull_request fixture run is: what the runner's
+/// `GITHUB_REF` names, and the queue fixtures' entry.
+const PR_NUMBER: u64 = 7;
+const PR_REF: &str = "refs/pull/7/merge";
+
+/// Two throwaway Ed25519 keys, made once per test process by `ssh-keygen`:
+/// the fixture owner's, which every fixture pins, and a stranger's, which
+/// none does. Neither leaves the temporary directory.
+struct Keys {
+    owner: PathBuf,
+    owner_public: String,
+    stranger: PathBuf,
+}
+
+fn keys() -> &'static Keys {
+    static KEYS: std::sync::OnceLock<Keys> = std::sync::OnceLock::new();
+    KEYS.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let make = |name: &str| {
+            let key = dir.join(name);
+            let out = Command::new("ssh-keygen")
+                .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
+                .arg(&key)
+                .output()
+                .expect("ssh-keygen is needed to test the owner signature");
+            assert!(out.status.success(), "{out:?}");
+            key
+        };
+        let owner = make("owner");
+        let public = std::fs::read_to_string(owner.with_extension("pub")).unwrap();
+        let mut words = public.split_whitespace();
+        let owner_public = format!("{} {}", words.next().unwrap(), words.next().unwrap());
+        Keys {
+            owner,
+            owner_public,
+            stranger: make("stranger"),
+        }
+    })
+}
+
+/// The statement spec 119 section 3.2 fixes.
+fn statement(repository: &str, pr: u64, head: &str) -> String {
+    format!(
+        "statecraft reserved act v1\nrepository: {repository}\npull-request: {pr}\nhead: {head}\n"
+    )
+}
+
+/// An armored SSH signature of `text` by `key` under `namespace`, as
+/// `ssh-keygen -Y sign` prints it. Cached: a suite signs the same statement
+/// many times.
+fn sign(key: &Path, namespace: &str, text: &str) -> String {
+    static MADE: std::sync::Mutex<BTreeMap<(PathBuf, String, String), String>> =
+        std::sync::Mutex::new(BTreeMap::new());
+    let id = (key.to_path_buf(), namespace.to_string(), text.to_string());
+    if let Some(found) = MADE.lock().unwrap().get(&id) {
+        return found.clone();
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("statement");
+    std::fs::write(&file, text).unwrap();
+    let out = Command::new("ssh-keygen")
+        .args(["-Y", "sign", "-n", namespace, "-f"])
+        .arg(key)
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let armored = std::fs::read_to_string(dir.path().join("statement.sig")).unwrap();
+    MADE.lock().unwrap().insert(id, armored.clone());
+    armored
+}
+
+/// What the pull request's comments carry when the gate reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Signed {
+    /// The owner's signature over this pull request and head, posted as a
+    /// browser posts it: after other text, indented, with CRLF line ends.
+    Owner,
+    /// Comments, and no signature in them.
+    Nobody,
+    /// The owner's signature over an earlier head of this pull request.
+    AnotherHead,
+    /// The owner's signature over this head as another pull request's.
+    AnotherPullRequest,
+    /// The owner's signature over this head in another repository.
+    AnotherRepository,
+    /// The owner's signature over the statement under another namespace.
+    AnotherNamespace,
+    /// A key the policy does not pin, over the right statement.
+    Stranger,
+    /// A stranger's signature and a truncated block after the owner's own:
+    /// the newest is not the only one read.
+    OwnerThenOthers,
+    /// The comments cannot be read at all.
+    Unreadable,
+}
+
+const EARLIER_HEAD: &str = "9999999999999999999999999999999999999999";
+
+/// The comment bodies `gh api --jq '.[].body'` prints for `signed`.
+fn comments(signed: Signed, head: &str) -> String {
+    let k = keys();
+    let right = statement("owner/fixture", PR_NUMBER, head);
+    let own = sign(&k.owner, SIGN_NAMESPACE, &right);
+    let strange = sign(&k.stranger, SIGN_NAMESPACE, &right);
+    let prose = "Looks fine to me.\n";
+    match signed {
+        Signed::Owner => format!(
+            "{prose}Signed:\r\n\r\n{}",
+            own.lines()
+                .map(|l| format!("  {l}\r\n"))
+                .collect::<String>()
+        ),
+        Signed::Nobody | Signed::Unreadable => prose.to_string(),
+        Signed::AnotherHead => sign(
+            &k.owner,
+            SIGN_NAMESPACE,
+            &statement("owner/fixture", PR_NUMBER, EARLIER_HEAD),
+        ),
+        Signed::AnotherPullRequest => sign(
+            &k.owner,
+            SIGN_NAMESPACE,
+            &statement("owner/fixture", PR_NUMBER + 1, head),
+        ),
+        Signed::AnotherRepository => sign(
+            &k.owner,
+            SIGN_NAMESPACE,
+            &statement("owner/another", PR_NUMBER, head),
+        ),
+        Signed::AnotherNamespace => sign(&k.owner, "git", &right),
+        Signed::Stranger => strange,
+        Signed::OwnerThenOthers => {
+            format!("{own}{prose}{strange}-----BEGIN SSH SIGNATURE-----\nAAAA\n")
+        }
+    }
+}
+
+/// Write what the `gh` stub answers for the pull request's comments.
+fn post(state: &Path, signed: Signed, head: &str) {
+    std::fs::write(state.join("gh-comments"), comments(signed, head)).unwrap();
+    if signed == Signed::Unreadable {
+        std::fs::write(state.join("gh-comments-fail"), "").unwrap();
+    }
+}
+
+/// As [`run_gate`], with the pull request's comments as `signed` leaves
+/// them. On a pull request the runner's `GITHUB_REF` names it.
+fn run_gate_signed(
+    repo: &Repo,
+    event: &str,
+    needs_json: &str,
+    head_ref: &str,
+    signed: Signed,
+) -> Ran {
     let wf = workflow(repo.root(), "statecraft-ci.yml");
     let (run, env) = step(&wf, "ci-gate", "Aggregate");
+    let github_ref = if event == "pull_request" {
+        PR_REF
+    } else {
+        "refs/heads/main"
+    };
     run_step(
         repo.root(),
         &run,
         &env,
         &gate_ctx(repo, event, needs_json, head_ref),
-        &[],
-        |_| {},
+        &[("GITHUB_REF", github_ref)],
+        |state| post(state, signed, &repo.head),
     )
 }
 
@@ -1522,6 +1702,29 @@ fn inverting_a_blocking_branch_of_ci_gate_is_noticed() {
                 "unknown rule",
             )
         };
+        // Revision 37 (spec 119): two branches need an approved exception no
+        // signature admits, on a pull request and in the queue.
+        let noticed = noticed || {
+            let unsigned = Repo::new(&[POLICY], &[]);
+            std::fs::write(unsigned.root().join(CI_GATE), &mutated).unwrap();
+            differs(
+                &run_gate_signed(
+                    &unsigned,
+                    "pull_request",
+                    &approved("findings", false),
+                    "topic",
+                    Signed::Stranger,
+                ),
+                1,
+                "needs the owner exception, and no owner signature admits #7",
+            ) || signed_queue_cases().iter().any(|q| {
+                differs(
+                    &run_queue(&unsigned, q),
+                    q.want,
+                    "is admitted by no owner signature",
+                )
+            })
+        };
         // Revision 24 (spec 067): the post-merge branches need a required
         // queue in the base's policy.
         let noticed = noticed || {
@@ -1559,6 +1762,8 @@ struct Queue {
     exception: &'static str,
     /// Revision 26 (spec 068): the recorded run's own ci-gate conclusion.
     gate: &'static str,
+    /// Revision 37 (spec 119): what the pull request's comments carry.
+    signed: Signed,
     want: i32,
 }
 
@@ -1604,6 +1809,7 @@ fn queue(label: &'static str, want: i32) -> Queue {
         record: Some(record("no-findings", 7, PR_HEAD)),
         exception: "skipped",
         gate: "absent",
+        signed: Signed::Owner,
         want,
     }
 }
@@ -1747,6 +1953,7 @@ fn run_queue(repo: &Repo, q: &Queue) -> Ran {
         q.group_ref.to_string(),
     );
     run_step(repo.root(), &run, &env, &ctx, &[], |state| {
+        post(state, q.signed, PR_HEAD);
         let pull = serde_json::json!({"number": 7, "head": {"sha": PR_HEAD, "ref": q.pr_ref}});
         std::fs::write(state.join("gh-head"), pull.to_string()).unwrap();
         if q.pull_fails {
@@ -5998,7 +6205,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 36, "the registered profile is revision 36");
+    assert_eq!(p.revision, 37, "the registered profile is revision 37");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10362,12 +10569,25 @@ const MANAGED_WORKFLOWS: [&str; 2] = ["statecraft-ci.yml", "statecraft-ai-review
 /// The revision-35 profile: the four scripts revision 36 changed (spec 113),
 /// each as revision 35 held it, byte for byte (`profile_r35`).
 fn revision_thirty_five() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 36, "the registered profile is revision 36");
+    let mut p = revision_thirty_six();
+    assert_eq!(p.revision, 36);
     p.revision = 35;
     for (path, _) in profile_r35::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
         t.body = profile_r35::before(path, &t.body);
+    }
+    p
+}
+
+/// The revision-36 profile: the one template revision 37 changed (spec 119),
+/// `ci-gate.sh`, as revision 36 held it, byte for byte (`profile_r36`).
+fn revision_thirty_six() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 37, "the registered profile is revision 37");
+    p.revision = 36;
+    for (path, _) in profile_r36::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r36::before(path, &t.body);
     }
     p
 }
@@ -12148,4 +12368,372 @@ fn no_rendered_script_pipes_into_a_reader_that_stops_early() {
         awk_programs > 5,
         "the census saw {awk_programs} piped awk programs"
     );
+}
+
+// ------------------------------------------------- revision 37 (spec 119)
+
+const CI_GATE: &str = "scripts/statecraft/ci-gate.sh";
+
+/// A pull request's needs record whose owner exception ended `exception`.
+fn excepted(exception: &str, review: &str, rc: bool) -> String {
+    needs(
+        &as_refs(&with(("review-exception", exception))),
+        Some(review),
+        rc,
+    )
+}
+
+/// A pull request's needs record with the owner exception approved.
+fn approved(review: &str, rc: bool) -> String {
+    excepted("success", review, rc)
+}
+
+/// Every shape of pull request whose owner exception the gate requires
+/// (spec 119 section 3.3): label, repository, the review's result, whether
+/// it is a release candidate, head ref. `at_base` is what the base carries.
+fn exception_shapes(
+    at_base: &[&str],
+) -> Vec<(&'static str, Repo, &'static str, bool, &'static str)> {
+    let mut authority = Repo::new(at_base, &[]);
+    authority.commit("scripts/statecraft/helper.sh", "#!/bin/sh\n");
+    let mut ratify = spec_repo_at(at_base, DRAFT_SPEC);
+    ratify.commit("specs/007-x/spec.md", APPROVED_SPEC);
+    vec![
+        (
+            "an authority change",
+            authority,
+            "no-findings",
+            false,
+            "topic",
+        ),
+        ("a ratification", ratify, "no-findings", false, "topic"),
+        (
+            "findings not all answered",
+            Repo::new(at_base, &[]),
+            "findings",
+            false,
+            "topic",
+        ),
+        (
+            "a release candidate whose review was skipped",
+            Repo::new(at_base, &[]),
+            "skipped:oversized",
+            true,
+            "release/1.0",
+        ),
+    ]
+}
+
+/// What the gate says when `signed` admits nothing.
+fn unsigned_reason(signed: Signed) -> &'static str {
+    match signed {
+        Signed::Owner | Signed::OwnerThenOthers => unreachable!("a signature that verifies"),
+        Signed::Nobody => "its comments carry 0 SSH signature(s) and none verifies",
+        Signed::Unreadable => "the comments of pull request #7 could not be read",
+        Signed::AnotherHead
+        | Signed::AnotherPullRequest
+        | Signed::AnotherRepository
+        | Signed::AnotherNamespace
+        | Signed::Stranger => "its comments carry 1 SSH signature(s) and none verifies",
+    }
+}
+
+const UNSIGNED: [Signed; 7] = [
+    Signed::Nobody,
+    Signed::AnotherHead,
+    Signed::AnotherPullRequest,
+    Signed::AnotherRepository,
+    Signed::AnotherNamespace,
+    Signed::Stranger,
+    Signed::Unreadable,
+];
+
+/// Spec 119 R-2, R-3 and I-1: with the exception approved, each of the four
+/// shapes passes only with the owner's signature over this repository, this
+/// pull request and this head, under the one namespace, by a pinned key. The
+/// comment that carries it may hold other text and other blocks; a push
+/// leaves it verifying nothing; and the gate prints no comment text.
+#[test]
+fn an_approved_owner_exception_needs_the_owners_signature_over_the_head() {
+    for (label, mut repo, review, rc, head_ref) in exception_shapes(&[POLICY, CI_GATE]) {
+        let needs_json = approved(review, rc);
+        for signed in [Signed::Owner, Signed::OwnerThenOthers] {
+            let ran = run_gate_signed(&repo, "pull_request", &needs_json, head_ref, signed);
+            assert_eq!(ran.exit, 0, "{label} {signed:?}:\n{}", ran.text);
+            let verified = format!(
+                "owner signature: verified for #7 at {} (key SHA256:",
+                repo.head
+            );
+            assert!(ran.text.contains(&verified), "{label}: {}", ran.text);
+            assert!(!ran.text.contains("Looks fine"), "{label}: {}", ran.text);
+            assert!(!ran.text.contains("BEGIN SSH"), "{label}: {}", ran.text);
+        }
+        for signed in UNSIGNED {
+            let ran = run_gate_signed(&repo, "pull_request", &needs_json, head_ref, signed);
+            assert_eq!(ran.exit, 1, "{label} {signed:?}:\n{}", ran.text);
+            let why = format!(
+                "needs the owner exception, and no owner signature admits #7 at {}: {}",
+                repo.head,
+                unsigned_reason(signed)
+            );
+            assert!(ran.text.contains(&why), "{label} {signed:?}: {}", ran.text);
+            // The command that signs this head, and nothing a comment said.
+            let help = format!(
+                "'owner/fixture' '7' '{}' | ssh-keygen -Y sign -n statecraft-reserved-act",
+                repo.head
+            );
+            assert!(ran.text.contains(&help), "{label}: {}", ran.text);
+            assert!(!ran.text.contains("Looks fine"), "{label}: {}", ran.text);
+        }
+        // The exception that was not approved blocks as it did, whatever is
+        // signed, and is not also reported as unsigned.
+        for exception in ["failure", "skipped"] {
+            let unapproved = excepted(exception, review, rc);
+            let ran = run_gate(&repo, "pull_request", &unapproved, head_ref);
+            assert_eq!(ran.exit, 1, "{label} {exception}:\n{}", ran.text);
+            assert!(
+                !ran.text.contains("owner signature"),
+                "{label} {exception}: {}",
+                ran.text
+            );
+        }
+
+        // A push: the signature over the earlier head admits nothing.
+        let earlier = repo.head.clone();
+        repo.commit("README.md", "# fixture, pushed again\n");
+        let wf = workflow(repo.root(), "statecraft-ci.yml");
+        let (run, env) = step(&wf, "ci-gate", "Aggregate");
+        let ran = run_step(
+            repo.root(),
+            &run,
+            &env,
+            &gate_ctx(&repo, "pull_request", &needs_json, head_ref),
+            &[("GITHUB_REF", PR_REF)],
+            |state| post(state, Signed::Owner, &earlier),
+        );
+        assert_eq!(ran.exit, 1, "{label}, pushed:\n{}", ran.text);
+        assert!(
+            ran.text.contains(&format!("admits #7 at {}", repo.head)),
+            "{label}: {}",
+            ran.text
+        );
+        // The pull request's number is the runner's, and one the gate cannot
+        // read admits nothing.
+        for github_ref in ["refs/heads/topic", "refs/pull/7x/merge", ""] {
+            let ran = run_step(
+                repo.root(),
+                &run,
+                &env,
+                &gate_ctx(&repo, "pull_request", &needs_json, head_ref),
+                &[("GITHUB_REF", github_ref)],
+                |state| post(state, Signed::Owner, &repo.head),
+            );
+            assert_eq!(ran.exit, 1, "{label} {github_ref}:\n{}", ran.text);
+            assert!(
+                ran.text
+                    .contains("the gate cannot read the pull request's number"),
+                "{label}: {}",
+                ran.text
+            );
+        }
+    }
+}
+
+/// Spec 119 I-1 and section 3.5: a base whose policy pins no key admits no
+/// pull request that needs the owner exception, even one the owner signed
+/// and even one whose candidate pins that key; and a pinned entry that is
+/// not a bare public key admits none either.
+#[test]
+fn a_base_that_pins_no_owner_signer_admits_no_owner_exception() {
+    let none = [(OWNER_SIGNERS, serde_json::Value::Null)];
+    let mut repo = Repo::new_with(&none, &[POLICY, CI_GATE], &[]);
+    let base_policy = std::fs::read_to_string(repo.root().join(POLICY)).unwrap();
+    assert!(!base_policy.contains("ownerSigners"), "{base_policy}");
+    let needs_json = approved("findings", false);
+    let ran = run_gate(&repo, "pull_request", &needs_json, "topic");
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("the policy at the base pins no owner signer (governance.owner_signers)"),
+        "{}",
+        ran.text
+    );
+    assert!(
+        !ran.stub_file("gh-calls")
+            .unwrap_or_default()
+            .contains("comments"),
+        "{}",
+        ran.text
+    );
+
+    // The candidate pins the key and is signed with it: an authority change
+    // the base's policy still judges, and the base pins none.
+    let pinned = {
+        let tmp = tempfile::tempdir().unwrap();
+        write(tmp.path(), "spec-spine.toml", TOML);
+        render_with(
+            tmp.path(),
+            &[(OWNER_SIGNERS, serde_json::json!([keys().owner_public]))],
+        );
+        std::fs::read_to_string(tmp.path().join(POLICY)).unwrap()
+    };
+    assert!(pinned.contains("ownerSigners"), "{pinned}");
+    repo.commit(POLICY, &pinned);
+    let ran = run_gate(
+        &repo,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+    );
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(ran.text.contains("pins no owner signer"), "{}", ran.text);
+
+    // A base whose pinned entry carries an option, or is two keys on two
+    // lines, is not read as a key.
+    let key = &keys().owner_public;
+    for entry in [format!("cert-authority {key}"), format!("{key}\n{key}")] {
+        let mut odd = Repo::new(&[], &[]);
+        let mut policy: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(odd.root().join(POLICY)).unwrap())
+                .unwrap();
+        policy["parameters"]["ownerSigners"] = serde_json::json!([entry]);
+        let root = odd.root().to_path_buf();
+        git(&root, &["checkout", "--quiet", "main"]);
+        write(&root, POLICY, &policy.to_string());
+        git(&root, &["add", POLICY, CI_GATE]);
+        git(&root, &["commit", "--quiet", "-m", "a policy"]);
+        odd.base = git(&root, &["rev-parse", "HEAD"]);
+        git(&root, &["checkout", "--quiet", "topic"]);
+        git(&root, &["merge", "--quiet", "--no-edit", "main"]);
+        odd.head = git(&root, &["rev-parse", "HEAD"]);
+        let ran = run_gate(&odd, "pull_request", &needs_json, "topic");
+        assert_eq!(ran.exit, 1, "{entry}:\n{}", ran.text);
+        assert!(
+            ran.text
+                .contains("pins a signer that is not a bare SSH public key"),
+            "{entry}: {}",
+            ran.text
+        );
+    }
+
+    // The adoption is not asked: its base carries no policy at all.
+    let adoption = Repo::new_with(&none, &[], &[]);
+    let ran = run_gate_signed(
+        &adoption,
+        "pull_request",
+        &needs_json,
+        "topic",
+        Signed::Nobody,
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("owner signature: not asked of the adoption"),
+        "{}",
+        ran.text
+    );
+}
+
+/// Spec 119 R-3: a pull request that needs no owner exception is unaffected.
+/// The gate requests no comment and says nothing of a signature, with no
+/// signature posted and with no key pinned.
+#[test]
+fn a_pull_request_that_needs_no_owner_exception_is_read_for_no_signature() {
+    let pinned = Repo::new(&[POLICY, CI_GATE], &[]);
+    let none = Repo::new_with(
+        &[(OWNER_SIGNERS, serde_json::Value::Null)],
+        &[POLICY, CI_GATE],
+        &[],
+    );
+    for repo in [&pinned, &none] {
+        for needs_json in [
+            needs(&ALL_OK, Some("no-findings"), false),
+            needs(&ALL_OK, Some("skipped:oversized"), false),
+            answered(needs(&ALL_OK, Some("findings"), false), "true"),
+        ] {
+            let ran = run_gate_signed(repo, "pull_request", &needs_json, "topic", Signed::Nobody);
+            assert_eq!(ran.exit, 0, "{}", ran.text);
+            assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+            assert_eq!(ran.stub_file("gh-calls"), None, "{}", ran.text);
+        }
+        let ran = run_queue(
+            repo,
+            &Queue {
+                signed: Signed::Nobody,
+                ..queue("queue, recorded no-findings", 0)
+            },
+        );
+        assert_eq!(ran.exit, 0, "{}", ran.text);
+        assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+        assert!(
+            !ran.stub_file("gh-calls").unwrap().contains("comments"),
+            "{}",
+            ran.text
+        );
+    }
+}
+
+/// The queue cases of spec 119 R-4: an entry admitted by its recorded owner
+/// exception, with what its pull request's comments carry.
+fn signed_queue_cases() -> Vec<Queue> {
+    let mut cases = vec![Queue {
+        record: Some(record("findings", 7, PR_HEAD)),
+        exception: "success",
+        signed: Signed::OwnerThenOthers,
+        ..queue("queue, exception approved, signed among others", 0)
+    }];
+    for signed in UNSIGNED {
+        let label: &'static str =
+            Box::leak(format!("queue, exception approved, {signed:?}").into_boxed_str());
+        cases.push(Queue {
+            record: Some(record("findings", 7, PR_HEAD)),
+            exception: "success",
+            signed,
+            ..queue(label, 1)
+        });
+    }
+    cases
+}
+
+/// Spec 119 R-4: the job record alone admits nothing in the queue. An entry
+/// whose recorded exception is `success` is verified again, over its pull
+/// request's number and head.
+#[test]
+fn a_queue_entry_whose_exception_was_approved_is_verified_again() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    for q in signed_queue_cases() {
+        let ran = run_queue(&repo, &q);
+        assert_eq!(ran.exit, q.want, "{}:\n{}", q.label, ran.text);
+        if q.want == 0 {
+            assert!(
+                ran.text.contains(&format!(
+                    "owner signature: verified for #7 at {PR_HEAD} (key SHA256:"
+                )),
+                "{}: {}",
+                q.label,
+                ran.text
+            );
+        } else {
+            let why = format!(
+                "the owner exception recorded for #7 is admitted by no owner signature at {PR_HEAD}: {}",
+                unsigned_reason(q.signed)
+            );
+            assert!(ran.text.contains(&why), "{}: {}", q.label, ran.text);
+        }
+    }
+    // A queued authority change and a queued ratification, approved: each
+    // is verified by the same rule.
+    for (label, repo, _, _, _) in exception_shapes(&[POLICY, CI_GATE]) {
+        for (signed, want) in [(Signed::Owner, 0), (Signed::Stranger, 1)] {
+            let ran = run_queue(
+                &repo,
+                &Queue {
+                    exception: "success",
+                    signed,
+                    ..queue("queue, exception approved", want)
+                },
+            );
+            assert_eq!(ran.exit, want, "{label} {signed:?}:\n{}", ran.text);
+        }
+    }
 }

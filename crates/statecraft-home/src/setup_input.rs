@@ -229,6 +229,12 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
         ),
         ("governance.fail_on_unresolved", json!(p.fail_on_unresolved)),
         ("governance.require_ratified", json!(p.require_ratified)),
+        // Unset when the project pins none: an empty list is not a value
+        // the validator accepts (spec 119 section 3.1).
+        (
+            "governance.owner_signers",
+            json!((!p.owner_signers.is_empty()).then_some(&p.owner_signers)),
+        ),
         ("ci.code.free_disk", json!(p.free_disk)),
         ("ci.runner", json!(p.runner)),
         (

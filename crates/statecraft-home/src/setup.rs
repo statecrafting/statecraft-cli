@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 36;
+pub const REVISION: u32 = 37;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -206,6 +206,23 @@ pub const RUNNER_ARCH_SINCE: u32 = 35;
 /// The revision whose rendered scripts have no pipe whose reader stops before
 /// its writer is done, so none reports a write error (spec 113).
 pub const DRAINED_PIPES_SINCE: u32 = 36;
+/// The revision whose aggregate gate admits an approved owner exception only
+/// with an SSH signature, by a key the policy at the base pins, over the pull
+/// request and its head (spec 119).
+pub const OWNER_SIGNATURE_SINCE: u32 = 37;
+/// The most keys `governance.owner_signers` may pin (spec 119 section 3.1).
+pub const MAX_OWNER_SIGNERS: usize = 8;
+/// The SSH public key types `governance.owner_signers` admits (spec 119
+/// section 3.1); the rendered gate applies the same list at run time.
+pub const OWNER_SIGNER_TYPES: [&str; 7] = [
+    "ssh-ed25519",
+    "sk-ssh-ed25519@openssh.com",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+    "ssh-rsa",
+];
 /// The one selection of the runner's machine (spec 110 section 3.1): read
 /// once in each step that downloads a pinned tool, after [`PINNED_FETCH`]
 /// and before the first download, it sets `arch` or fails the step naming the
@@ -596,6 +613,7 @@ pub fn remote_obligations() -> Vec<String> {
         "revision 34: the AI review lists in SUBJECT, after the changed paths, the changed paths under each review.exclude prefix, which it is not shown: the prefix, the exact count and the names, sorted, up to 50 in all, with a line saying how many more there are, read from git's name list for the same range and counted in the fixed input; the prompt states that each is part of the change, present at the head and verified by other required checks, and is never reported as missing, uncommitted, stale or unreviewed; a finding still cites only a path the diff shows, and with no excluded path changed the input is revision 33's; an absent review.exclude is the derived_dir of the [layout] table of the target's spec-spine.toml as the plan reads it, and .derived, spec-spine's default, with no file, no [layout] table or no such line, so a target that declares .statecraft/derived renders revision 33's workflow; a recorded review.exclude is kept on upgrade, and this changes no required remote check or branch-protection authority (spec 088)".to_string(),
         "revision 35: each step of the managed workflow that downloads a pinned tool reads the runner's machine once with uname, before any download, and installs the build for Linux x86_64 or Linux aarch64, each with its own URL and pinned SHA-256 verified by revision 30's function; the x86_64 builds are revision 34's, and on aarch64 cargo-vet 0.10.3, which publishes no such build, is built with cargo install --locked from its crates.io source package, pinned by SHA-256, only when supply-chain/config.toml is present; any other machine fails the step with exit 2, naming it, before anything is downloaded; the tool versions are unchanged, and this changes no required remote check or branch-protection authority (spec 110)".to_string(),
         "revision 36: no pipe in a rendered script has a reader that stops before its writer is done: an early-answering reader in the policy-isolation guard reads the rest of its input, a membership test reads no pipe, the AI review's greps read here-strings, the CI gate's failure summary reads its log to the end, and the action-pin check reads its file list from a here-document; so no writer meets a closed pipe and no write error reaches standard error, whatever the caller's SIGPIPE disposition; the guard's output and exit are revision 35's for every change, and this changes no required remote check or branch-protection authority (spec 113)".to_string(),
+        format!("revision 37: where ci-gate requires the owner exception (an authority change, a ratification, a review with findings not all answered, a release candidate whose review was skipped) and finds it approved, it also requires an SSH signature, made with ssh-keygen -Y sign under the namespace statecraft-reserved-act, over the four-line statement naming the repository, the pull request and its head commit, verifying against a key the policy at the base pins; the signature is read from the pull request's comments, whose author is never read, and a new head needs a new signature; in the merge queue an entry whose recorded exception was approved is verified again over its pull request's head; the setup parameter governance.owner_signers pins one to {MAX_OWNER_SIGNERS} SSH public keys, each a key type and its base64 with no options and no comment, and a base whose policy pins none admits no such pull request, so the plan that adopts this revision declares it; the environment approval is still required, and this changes no required remote check or branch-protection authority (spec 119)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -654,6 +672,13 @@ pub struct Parameters {
     /// `governance.require_ratified`: the coupling steps refuse a changed
     /// path a `draft` spec owns (revision 12, spec 024).
     pub require_ratified: bool,
+    /// `governance.owner_signers`: the SSH public keys whose signature admits
+    /// an approved owner exception (revision 37, spec 119), each a key type
+    /// and its base64. Empty when the project pins none, and then absent
+    /// from the policy. Named in camelCase in JSON, as spec 006's convention
+    /// asks of a new key.
+    #[serde(rename = "ownerSigners", skip_serializing_if = "Vec::is_empty")]
+    pub owner_signers: Vec<String>,
     /// `ci.code.free_disk`: the managed code job frees runner disk before it
     /// builds (revision 25, spec 069). Named in camelCase in JSON, as spec
     /// 006's convention asks of a new key.
@@ -1109,6 +1134,7 @@ impl Parameters {
             require_default_base: true,
             fail_on_unresolved: true,
             require_ratified: true,
+            owner_signers: Vec::new(),
             free_disk: false,
             runner: Runner::Name(DEFAULT_RUNNER.to_string()),
             extra_required_jobs: Vec::new(),
@@ -1279,6 +1305,48 @@ pub fn effective_parameters(
     parameters(root, block, &default_exclude)
 }
 
+/// `governance.owner_signers` (spec 119 section 3.1): one to
+/// [`MAX_OWNER_SIGNERS`] SSH public keys, each exactly a key type from
+/// [`OWNER_SIGNER_TYPES`], one space and the key's base64. An option, a
+/// comment or any other text is refused, because the rendered gate writes
+/// each entry into an allowed-signers line.
+fn owner_signers(value: &serde_json::Value) -> Result<Vec<String>, String> {
+    let list = value
+        .as_array()
+        .ok_or("governance.owner_signers must be a list of SSH public keys")?;
+    if list.is_empty() || list.len() > MAX_OWNER_SIGNERS {
+        return Err(format!(
+            "governance.owner_signers pins {} keys; it pins 1 to {MAX_OWNER_SIGNERS}, and a project that pins none omits it",
+            list.len()
+        ));
+    }
+    let mut out: Vec<String> = Vec::new();
+    for item in list {
+        let v = item
+            .as_str()
+            .ok_or("governance.owner_signers entries must be strings")?;
+        let shaped = v.split_once(' ').is_some_and(|(kind, key)| {
+            let body = key.trim_end_matches('=');
+            OWNER_SIGNER_TYPES.contains(&kind)
+                && !body.is_empty()
+                && key.len() - body.len() <= 2
+                && body
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/'))
+        });
+        if !shaped {
+            return Err(format!(
+                "governance.owner_signers entry `{v}` is not a key type and its base64, with no options and no comment"
+            ));
+        }
+        if out.iter().any(|o| o == v) {
+            return Err(format!("governance.owner_signers names `{v}` twice"));
+        }
+        out.push(v.to_string());
+    }
+    Ok(out)
+}
+
 /// Validate a project's `setup` parameters, filling defaults. An unknown key,
 /// a value of the wrong type or out of bounds, or `jobs.<name>.enabled` for a
 /// job the profile does not mark optional, refuses the plan.
@@ -1315,6 +1383,7 @@ pub fn parameters(
             "governance.require_default_base" => p.require_default_base = flag(key, value)?,
             "governance.fail_on_unresolved" => p.fail_on_unresolved = flag(key, value)?,
             "governance.require_ratified" => p.require_ratified = flag(key, value)?,
+            "governance.owner_signers" => p.owner_signers = owner_signers(value)?,
             "review.context_tokens" => {
                 p.context_tokens = bounded(key, value, CONTEXT_TOKENS_RANGE)?
             }
@@ -3539,6 +3608,60 @@ mod tests {
                 .diff_cap,
             150
         );
+    }
+
+    /// Spec 119 R-1: `governance.owner_signers` is one to eight bare SSH
+    /// public keys, kept in the order declared and rendered into the policy
+    /// as `ownerSigners`; a project that pins none renders no such member.
+    #[test]
+    fn owner_signers_are_bare_public_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = |v: serde_json::Value| {
+            parameters(
+                dir.path(),
+                &BTreeMap::from([("governance.owner_signers".to_string(), v)]),
+                ".statecraft/derived",
+            )
+        };
+        let key = |n: usize| format!("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI{n}");
+        let defaults = parameters(dir.path(), &BTreeMap::new(), ".statecraft/derived").unwrap();
+        assert!(defaults.owner_signers.is_empty());
+        let rendered = serde_json::to_value(&defaults).unwrap();
+        assert!(rendered.get("ownerSigners").is_none(), "{rendered}");
+
+        for kind in OWNER_SIGNER_TYPES {
+            let entry = format!("{kind} AAAA+/09az==");
+            let p = one(serde_json::json!([entry])).unwrap();
+            assert_eq!(p.owner_signers, vec![entry.clone()]);
+            assert_eq!(
+                serde_json::to_value(&p).unwrap()["ownerSigners"],
+                serde_json::json!([entry])
+            );
+        }
+        let eight: Vec<String> = (0..MAX_OWNER_SIGNERS).map(key).collect();
+        assert_eq!(one(serde_json::json!(eight)).unwrap().owner_signers, eight);
+        let nine: Vec<String> = (0..=MAX_OWNER_SIGNERS).map(key).collect();
+        assert!(one(serde_json::json!(nine)).is_err());
+
+        for refused in [
+            serde_json::json!([]),
+            serde_json::json!("ssh-ed25519 AAAA"),
+            serde_json::json!([7]),
+            serde_json::json!([key(1), key(1)]),
+            serde_json::json!(["ssh-ed25519 AAAA owner@host"]),
+            serde_json::json!(["cert-authority ssh-ed25519 AAAA"]),
+            serde_json::json!(["namespaces=\"git\" ssh-ed25519 AAAA"]),
+            serde_json::json!(["ssh-dss AAAA"]),
+            serde_json::json!(["ssh-ed25519"]),
+            serde_json::json!(["ssh-ed25519 "]),
+            serde_json::json!(["ssh-ed25519 AA=AA"]),
+            serde_json::json!(["ssh-ed25519 AAAA==="]),
+            serde_json::json!(["ssh-ed25519 AAAA\nssh-ed25519 BBBB"]),
+            serde_json::json!(["ssh-ed25519\tAAAA"]),
+            serde_json::json!([" ssh-ed25519 AAAA"]),
+        ] {
+            assert!(one(refused.clone()).is_err(), "{refused}");
+        }
     }
 
     /// Spec 017: 3000 is the inherited review limit, while an explicit value
