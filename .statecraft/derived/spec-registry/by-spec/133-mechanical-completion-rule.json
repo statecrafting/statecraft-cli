@@ -1,0 +1,128 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification",
+      "085-delivery-completes-the-spec",
+      "119-signed-owner-exception"
+    ],
+    "created": "2026-12-08",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification",
+      "085-delivery-completes-the-spec",
+      "119-signed-owner-exception"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "133-mechanical-completion-rule",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-what-a-move-to-complete-is",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "ci-gate reads a move to complete from the two trees and from no job's claim: a spec.md among the candidate's changed paths whose frontmatter implementation is complete at the head and anything else, or absent, at the base; a spec.md absent at the base that is complete at the head is such a move."
+      },
+      {
+        "anchor": "3-2-the-completion-policy-at-the-base",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The completion policy is the member project.review.completion of .statecraft/environment.json, read at the base commit and never from the candidate; the word delivery is delivery, and an absent declaration, an absent member, any other value and a declaration that does not parse are owner."
+      },
+      {
+        "anchor": "3-3-where-the-gate-requires-the-owner",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Where the policy at the base is owner, a move to complete requires the owner exception on a pull request and the exception recorded for the entry's pull request in the merge queue, whatever the review reported, and so the owner's signature of spec 119; on a push it is reported; where the policy at the base is delivery the gate names the move, says the policy, and requires nothing for it."
+      },
+      {
+        "anchor": "3-3-where-the-gate-requires-the-owner",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A pull request that is a ratification and a move to complete at once, as a spec arriving approved and complete is, is named as both, and one approved exception with one signature admits both."
+      },
+      {
+        "anchor": "3-4-setting-the-policy",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Where the policy at the base is owner, a candidate that changes the declaration so that the head's policy is delivery requires the owner exception by the same rule, and is named with the moves to complete."
+      },
+      {
+        "anchor": "3-5-the-workflow",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The governance job of the managed workflow reports the same reading as its completion output, and the review-exception job runs when that output is true; the output only decides whether the exception job runs, and ci-gate recomputes the reading and never reads it."
+      },
+      {
+        "anchor": "3-2-the-completion-policy-at-the-base",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Nothing the candidate carries narrows the rule: the policy is the base's, a base the gate cannot read as delivery keeps the rule, the review's verdict is not consulted, and every rule of the gate that required the owner exception before this revision is unchanged."
+      },
+      {
+        "anchor": "3-6-the-plan-and-the-upgrade",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 38 line among its obligations; a revision 37 project upgrades in one ordinary plan in which ci-gate.sh and the CI workflow are the only templates that change beyond the revision and identity they name; a recorded governance.owner_signers is kept; no required remote check and no branch-protection authority changes."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml"
+        ],
+        "kind": "verification",
+        "text": "With the review reporting nothing, the rendered gate blocks a spec moved from pending, from in-progress and from no implementation line to complete under an absent, an owner, an unknown and an unreadable policy, passes it with the exception approved and signed, blocks it unsigned, and judges the queue entry the same way; a push reports it; under delivery at the base it passes with no exception and says why; a spec arriving approved and complete is named twice and signed once; setting the policy to delivery under owner is blocked, with and without a move; a complete spec edited, a move short of complete, a deleted spec and the word outside the front matter are not moves; the workflow's output agrees in each case; inverting either new blocking branch is noticed; a revision 37 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "bee58a2fd6ce499d0697b773fd6f69b99da5bb04ac4441aee5a093552ffdf8a6",
+      "133-setup-profile-revision-38-a-move-to-complete-needs-the-owner-mechanically": "26a904138c28d9209a3663a45a1438dea1cb81173b3f90174e41eab7d6b866aa",
+      "2-territory": "fc1238281c39b8ac76eb3131336933ee85e5233607d586147fb7c7fd67877c4e",
+      "3-1-what-a-move-to-complete-is": "61302f159dfa8a3381769ebb8ab63494966fba9bc87ff4a98c3038c1809243fd",
+      "3-2-the-completion-policy-at-the-base": "c854fbaa6a701d8a302c9639e09e18f73e1e0d503ba2100409c558cac303c8eb",
+      "3-3-where-the-gate-requires-the-owner": "b0f4386bc1278dae6f48f3ff1978eed4763588c04736a015e8a2e808ca096c91",
+      "3-4-setting-the-policy": "8e5640fbc73fa1fc223eaf67157fba65bb040a34b87ad9a133a8eea3daede296",
+      "3-5-the-workflow": "f7c09a53c53b1b75429024b49ce842a4260ca3d5de699780ffd32445bca1c0d6",
+      "3-6-the-plan-and-the-upgrade": "6c788379afcc0bc9461e2fb65b5fc6fe89df96e8d68576b01f4199af2f37d9bf",
+      "3-behavior": "60c5aa85c8f1b0d33d235576bc507f0b93f8a2157df85d6408bfb5a45ef4fd56",
+      "4-out-of-scope": "e7ee0adb6b95cb83a653306d95293c1d02782a02cb343f17cb5c4ad2b9b47fc5",
+      "5-resolved-decisions": "554aebe3ae921be4c2fee4c54dac4695a671a795fd4ad0aa5a6ea6f1a5a195e3",
+      "verification": "f08587b8ba557efbcbfb53b48df407355ae90064eb02c4f0f1ed42f3c6c6fc1a"
+    },
+    "sectionHeadings": [
+      "133: Setup profile revision 38: a move to complete needs the owner, mechanically",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What a move to complete is",
+      "3.2 The completion policy at the base",
+      "3.3 Where the gate requires the owner",
+      "3.4 Setting the policy",
+      "3.5 The workflow",
+      "3.6 The plan and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/133-mechanical-completion-rule/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002, 024, 085 and 119. Spec 119 attached the owner's signature to the rules that already require the owner exception, and left a move of a spec's implementation to complete to the AI review: the gate saw one only when the review raised a finding. A pull request then moved a spec to complete with no finding raised, and nothing asked the owner. The owner decided on 2026-12-08 to make the rule mechanical, scoped to the completion policy owner. Revision 38 has ci-gate read, from the base and the candidate, each changed spec.md whose implementation becomes complete, and read the completion policy of spec 085 at the base. Where that policy is owner, or absent, the move needs the owner exception and so the owner's signature, exactly as a ratification does. Where it is delivery, the gate reports the move and asks nothing for it.\n",
+    "title": "Setup profile revision 38: under the completion policy owner, a move of a spec to complete needs the owner exception, read from the two trees and not from the review"
+  },
+  "shardHash": "64f0250e79e2fc7bdde6e61bd646a8d7d69491266c1f699406b6c0861c2ce337",
+  "specVersion": "1.11.0"
+}
