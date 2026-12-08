@@ -38,11 +38,21 @@
 # head and anything else, or absent, at the base. The gate reads both trees
 # itself; the coupling steps refuse a changed path a `draft` spec still owns.
 #
+# The owner exception is the owner's signed act (revision 37, spec 119).
+# Wherever a rule above requires the exception, the gate also requires an SSH
+# signature, by a key the policy at the base pins (governance.owner_signers),
+# over a statement naming this repository, the pull request and its exact
+# head. The signature is read from the pull request's comments; who posted a
+# comment is never read, only whether a signature in it verifies. A base
+# whose policy pins no signer admits no such pull request.
+#
 # Inputs, all from the environment: NEEDS_JSON (toJSON(needs)), EVENT_NAME,
 # HEAD_SHA, BASE_SHA (the pull request base, or the push's previous head),
 # HEAD_REF (the pull request head ref; empty on push). On merge_group also
 # GROUP_HEAD_REF (the queue branch, `.../pr-<n>-<sha>`), REPO and GH_TOKEN,
-# which read the recorded review through the API.
+# which read the recorded review through the API. On pull_request the pull
+# request's number is read from GITHUB_REF (refs/pull/<n>/merge), which the
+# runner sets.
 #
 # The family exit contract (revision 7): 0 passed, 1 blocked (a finding), 2
 # refused (a precondition the gate cannot judge past), 3 usage (an input is
@@ -177,9 +187,99 @@ case "$BASE_SHA" in
     ;;
 esac
 
+# Revision 37 (spec 119): what the owner signs, and how it is found. The
+# statement is four lines, each ended by a newline:
+#
+#   statecraft reserved act v1
+#   repository: <owner>/<name>
+#   pull-request: <number>
+#   head: <the 40-character head commit>
+#
+# signed with `ssh-keygen -Y sign -n statecraft-reserved-act`. A new head is
+# another statement, so a push leaves every earlier signature verifying
+# nothing.
+SIGN_NAMESPACE=statecraft-reserved-act
+SIGNER_RE='^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,2}$'
+SIGNATURES_READ=100
+
+# owner_signed <pull request> <head>: 0 when a comment of the pull request
+# carries an SSH signature over the statement for that pull request and head
+# that verifies against a key the policy at the base pins; it sets
+# signed_by. Otherwise 1, and signature_why says what is missing. Comment
+# text is the candidate's side: it is written to files and given to
+# ssh-keygen, and never printed. Nothing here writes outside the work
+# directory.
+owner_signed() {
+  local pr="$1" head="$2" signer count tried i
+  signed_by=""
+  signature_why=""
+  # One line per pinned entry: a line break inside one is not two keys.
+  if ! jq -r '.parameters.ownerSigners // [] | .[] | tostring | gsub("[\r\n]"; "?")' "$work/policy.json" > "$work/signers" 2> /dev/null \
+    || [ ! -s "$work/signers" ]; then
+    signature_why="the policy at the base pins no owner signer (governance.owner_signers)"
+    return 1
+  fi
+  : > "$work/allowed-signers"
+  while IFS= read -r signer; do
+    if [[ ! "$signer" =~ $SIGNER_RE ]]; then
+      signature_why="the policy at the base pins a signer that is not a bare SSH public key"
+      return 1
+    fi
+    printf 'owner namespaces="%s" %s\n' "$SIGN_NAMESPACE" "$signer" >> "$work/allowed-signers"
+  done < "$work/signers"
+  case "$pr" in
+    "" | *[!0-9]*)
+      signature_why="the gate cannot read the pull request's number"
+      return 1 ;;
+  esac
+  if ! command -v ssh-keygen > /dev/null 2>&1; then
+    signature_why="ssh-keygen is not on this runner, so no signature can be verified"
+    return 1
+  fi
+  if ! gh api --paginate "repos/${REPO:-}/issues/${pr}/comments" --jq '.[].body' > "$work/comments" 2> /dev/null; then
+    signature_why="the comments of pull request #${pr} could not be read"
+    return 1
+  fi
+  printf 'statecraft reserved act v1\nrepository: %s\npull-request: %s\nhead: %s\n' "${REPO:-}" "$pr" "$head" > "$work/statement"
+  # Each armored block becomes one file; the awk reads every line.
+  rm -f "$work"/signature.*
+  if ! count="$(awk -v dir="$work" '
+      { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
+      $0 == "-----BEGIN SSH SIGNATURE-----" { n++; out = dir "/signature." n; printf "" > out; open = 1 }
+      open { print >> out }
+      open && $0 == "-----END SSH SIGNATURE-----" { close(out); open = 0 }
+      END { print n + 0 }' "$work/comments")"; then
+    signature_why="the comments of pull request #${pr} could not be searched"
+    return 1
+  fi
+  # The newest first, and a bounded number: a signature is posted after the
+  # head it names.
+  i="$count"
+  tried=0
+  while [ "$i" -ge 1 ] && [ "$tried" -lt "$SIGNATURES_READ" ]; do
+    if ssh-keygen -Y verify -f "$work/allowed-signers" -I owner -n "$SIGN_NAMESPACE" \
+      -s "$work/signature.$i" < "$work/statement" > "$work/verified" 2> /dev/null; then
+      signed_by="$(sed -n 's/.* key \(SHA256:[A-Za-z0-9+\/]*\).*/\1/p' "$work/verified")"
+      return 0
+    fi
+    i=$((i - 1))
+    tried=$((tried + 1))
+  done
+  signature_why="its comments carry ${count} SSH signature(s) and none verifies against a pinned owner key for this head"
+  return 1
+}
+
+# What the owner runs to admit a head, printed when the signature is missing.
+# Every value is the gate's own: the repository, a number and a commit name.
+signing_help() {
+  say "owner signature: the owner signs this head and posts the signature as a comment, before approving the exception or re-running this job:"
+  say "  printf 'statecraft reserved act v1\\nrepository: %s\\npull-request: %s\\nhead: %s\\n' '${REPO:-}' '$1' '$2' | ssh-keygen -Y sign -n ${SIGN_NAMESPACE} -f OWNER_PRIVATE_KEY_FILE | gh pr comment $1 --repo '${REPO:-}' --body-file -"
+}
+
 blocked=0
 recorded=no
 post_merge=no
+exception_required=no
 block() {
   say "BLOCK: $*"
   blocked=1
@@ -300,6 +400,11 @@ while IFS=$'\t' read -r job rule; do
       fi
       rule=required
     fi
+    # Revision 37 (spec 119): every rule above that required the exception
+    # and found it approved also requires the owner's signature, below.
+    if [ "$rule" = required ] && [ "$result" = success ]; then
+      exception_required=yes
+    fi
   fi
   case "$rule" in
     required | required-review)
@@ -386,6 +491,32 @@ done < "$work/required"
 
 if [ "$post_merge" = yes ]; then
   queue_judged
+fi
+
+# Revision 37 (spec 119): the approved exception is admitted only with the
+# owner's signature over this pull request and head. In the merge queue the
+# exception that counts is the one recorded for the entry's pull request, and
+# it ended `success` only where a rule required it, so the signature is
+# verified again there, over that pull request's own head. The adoption is
+# not asked: its base carries no policy to pin a key, and it is reported.
+if [ "$exception_required" = yes ] && [ "$trusted" = no ]; then
+  say "owner signature: not asked of the adoption; the base carries no policy, so it pins no owner signer"
+elif [ "$exception_required" = yes ]; then
+  pr_number="$(printf '%s' "${GITHUB_REF:-}" | sed -n 's|^refs/pull/\([0-9][0-9]*\)/merge$|\1|p')"
+  if owner_signed "$pr_number" "$HEAD_SHA"; then
+    say "owner signature: verified for #${pr_number} at ${HEAD_SHA} (key ${signed_by})"
+  else
+    block "this candidate needs the owner exception, and no owner signature admits #${pr_number:-?} at ${HEAD_SHA}: ${signature_why}"
+    if [ -n "$pr_number" ]; then signing_help "$pr_number" "$HEAD_SHA"; fi
+  fi
+fi
+if [ "$trusted" = yes ] && [ "$EVENT_NAME" = merge_group ] && [ "$recorded" = yes ] && [ "$recorded_exception" = success ]; then
+  if owner_signed "$pr" "$pr_head"; then
+    say "owner signature: verified for #${pr} at ${pr_head} (key ${signed_by})"
+  else
+    block "the owner exception recorded for #${pr} is admitted by no owner signature at ${pr_head}: ${signature_why}"
+    signing_help "$pr" "$pr_head"
+  fi
 fi
 
 if [ "$release_candidate" = yes ]; then

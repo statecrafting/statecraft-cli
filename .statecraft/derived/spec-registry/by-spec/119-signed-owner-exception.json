@@ -1,0 +1,111 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification"
+    ],
+    "created": "2026-12-08",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification",
+      "068-finding-severity",
+      "113-profile-closed-pipe"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "id": "119-signed-owner-exception",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-pinned-keys",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The setup parameter governance.owner_signers pins one to eight SSH public keys, each exactly a listed key type, one space and the key's base64, with no option and no comment; anything else refuses the plan; the keys are rendered into the policy as parameters.ownerSigners, absent when the project pins none, and are read by the gate only from the policy at the base."
+      },
+      {
+        "anchor": "3-2-the-statement",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The signed statement is four newline-ended lines: statecraft reserved act v1, repository: <owner>/<name>, pull-request: <number>, head: <the head commit>; it is signed with ssh-keygen -Y sign under the namespace statecraft-reserved-act, and a signature over another repository, pull request, head or namespace, or by a key the base does not pin, admits nothing."
+      },
+      {
+        "anchor": "3-3-where-the-gate-requires-it",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "On a pull request, wherever ci-gate requires the owner exception under the rules it already has (an authority change, a ratification, a review with findings not all answered, a release candidate whose review was skipped) and the exception job succeeded, the gate blocks unless a comment of that pull request carries a signature that verifies for that pull request at the event's head; a pull request that needs no owner exception is read for no signature and its comments are not requested."
+      },
+      {
+        "anchor": "3-3-where-the-gate-requires-it",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "In the merge queue, an entry whose recorded owner exception ended success is blocked unless a signature verifies for the entry's pull request at that pull request's head; the record of the job alone admits nothing."
+      },
+      {
+        "anchor": "3-4-what-fails-closed",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The gate never reads who posted a comment, never prints comment text, and never takes a key from the candidate: a base whose policy pins no key, a key that is not a bare public key, an unreadable comment list, an unreadable pull request number and a missing ssh-keygen each block the pull request that needed the exception."
+      },
+      {
+        "anchor": "3-5-the-plan-and-the-upgrade",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 37 line among its obligations; a revision 36 project upgrades in one ordinary plan in which ci-gate.sh is the only template that changes beyond the revision and identity it names; a declared governance.owner_signers is recorded and kept; the review-exception job, its Environment and every other rule of the gate are unchanged, and no required remote check and no branch-protection authority changes."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
+        ],
+        "kind": "verification",
+        "text": "With a throwaway key made inside the test, the rendered gate passes an authority change, a ratification, unanswered findings and a skipped release candidate when the approved exception is signed for the head, and blocks each with no signature, a signature for an earlier head, another pull request, another repository, another namespace, a key the base does not pin, an unreadable comment list, an unreadable pull request number and a base that pins no key; a signature found among others is accepted; a new head needs a new one; a queue entry is verified again; inverting either new blocking branch is noticed; a revision 36 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "d69965f107dc41ff523a8aba9fe90c1d7952d484501522102d44c17b1ce6c65c",
+      "119-setup-profile-revision-37-an-approved-owner-exception-is-admitted-only-with-the-owner-s-signature": "3b062504e9b80418a2b3b6d3a2defc89eb059d73368d3aaca9b462f4735d3fd9",
+      "2-territory": "b6c06689a0a714fcd13e741c31463a87c948b80a40c9691eb505397844421b05",
+      "3-1-the-pinned-keys": "187b566a4c3f99bb2ffb2968724762f4b2b0d72f5cdaf525ddf44d246ee1fbd3",
+      "3-2-the-statement": "aa1b66460ebbbc1551b7b06bd509c794208847e708e941cf3e5509b634235ab8",
+      "3-3-where-the-gate-requires-it": "44da8e19bf1dfd030c051c61d9c89043a7717826a4b2a3ed1ede74895211a0e1",
+      "3-4-what-fails-closed": "d5affe9d1efdaefdb08415b55f3699d8a5fbf64947ced9562b481d9d8727a184",
+      "3-5-the-plan-and-the-upgrade": "8ce9b534021686be96edb6c7322b9497d0886c676758b6e9d3f6253e1ce51299",
+      "3-behavior": "ca9c7b092352e8560a9254f50f96decb92ca788d4a461bbc169352ea646caed0",
+      "4-out-of-scope": "076851a0c117fcc38c4e3a32e6e07492b14d53f1211bbec639fc51d5efe0066e",
+      "5-resolved-decisions": "9f40498fa6730263a7a3b6e1948ca25c437c45e1118c57a1ea4d7e50d3dad3d1",
+      "verification": "219ca21e91c3b356bfcd62db0bab11f0f120834f7d712d833f17f719029b22a1"
+    },
+    "sectionHeadings": [
+      "119: Setup profile revision 37: an approved owner exception is admitted only with the owner's signature",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The pinned keys",
+      "3.2 The statement",
+      "3.3 Where the gate requires it",
+      "3.4 What fails closed",
+      "3.5 The plan and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/119-signed-owner-exception/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 002 and 024. The owner exception is an approval on a GitHub Environment, and ci-gate reads only that the review-exception job succeeded. On the platform repository that job succeeded with no approval, because the Environment named no required reviewer, so the AI review was the only gate on a ratification. Revision 37 makes the owner's act something ci-gate verifies itself: wherever a rule already requires the owner exception and finds it approved, the gate also requires an SSH signature, by a key the policy at the base pins, over a statement naming the repository, the pull request and its exact head commit. The signature is read from the pull request's comments and is judged only by whether it verifies. A base whose policy pins no key admits no such pull request.\n",
+    "title": "Setup profile revision 37: an approved owner exception is admitted only with the owner's signature over the pull request and its head"
+  },
+  "shardHash": "f0014918a8a7e4d4db67f1a1dbdd061d9b3c6cc36d7a00fdeb483943b0136105",
+  "specVersion": "1.11.0"
+}
