@@ -192,6 +192,14 @@ pub struct CallSeen {
     /// Whether the session's init event offered the tool, or `None` when the
     /// stream carried no init event with a tool list.
     pub offered: Option<bool>,
+    /// Whether a `system` event of the stream names the call's identity
+    /// (spec 115 section 3.4), or `None` where the adapter did not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_event: Option<bool>,
+    /// Whether the stream requests the call's identity, or answers it, more
+    /// than once (spec 115 section 3.4), or `None` where not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeated: Option<bool>,
 }
 
 /// One tool result, as far as its shape says what it is. Never its content:
@@ -216,6 +224,137 @@ pub struct CallResult {
     pub detail: DetailShape,
     /// Whether the provider recorded a permission decision for the call.
     pub permission_decision: bool,
+    /// The provider's own notes beside the result, as [`note`] writes each,
+    /// sorted (spec 115 section 3.1 rule 5), or `None` where not read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<String>>,
+}
+
+/// The longest key, and the longest word value, a note keeps.
+pub const NOTE_WORD_CHARS: usize = 32;
+
+/// One of the provider's notes beside a result, as a record may carry it
+/// (spec 115 section 3.1 rule 5): its key, and `key=value` when the value is
+/// a boolean or a word of lowercase letters and underscores of at most
+/// [`NOTE_WORD_CHARS`]; a key of any other form is `other`. Never a string
+/// the provider copied from the call.
+#[must_use]
+pub fn note(key: &str, value: &serde_json::Value) -> String {
+    let word = |s: &str| {
+        !s.is_empty()
+            && s.len() <= NOTE_WORD_CHARS
+            && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+    };
+    if !word(key) {
+        return "other".to_string();
+    }
+    match value {
+        serde_json::Value::Bool(b) => format!("{key}={b}"),
+        serde_json::Value::String(s) if word(s) => format!("{key}={s}"),
+        _ => key.to_string(),
+    }
+}
+
+/// One kind of call a provider rejects before its `PreToolUse` stage, as a
+/// committed capture shows it (spec 115 section 3.1 rule 5). Every column
+/// must match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PreHookShape {
+    /// The error class of the provider's wrapper.
+    pub error_class: ErrorClass,
+    /// Whether the session's init event offered the tool.
+    pub offered: bool,
+    /// The provider's notes beside the result, exactly, sorted.
+    pub notes: &'static [&'static str],
+    /// The only tool the shape holds for, or `None` for any.
+    pub tool: Option<&'static str>,
+    /// What the redacted error line must be.
+    pub line: ErrorLine,
+}
+
+/// What a [`PreHookShape`]'s error line must be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorLine {
+    /// Exactly these words and then the call's tool name.
+    EndsWithTool(&'static str),
+    /// These words, the call's tool name, and a space.
+    NamesTool(&'static str),
+    /// It begins with these words.
+    Begins(&'static str),
+}
+
+impl ErrorLine {
+    /// Whether `line`, written of a call of `tool`, is this.
+    #[must_use]
+    pub fn matches(self, tool: &str, line: &str) -> bool {
+        match self {
+            ErrorLine::EndsWithTool(p) => line.strip_prefix(p) == Some(tool),
+            ErrorLine::NamesTool(p) => line
+                .strip_prefix(p)
+                .and_then(|r| r.strip_prefix(tool))
+                .is_some_and(|r| r.starts_with(' ')),
+            ErrorLine::Begins(p) => line.starts_with(p),
+        }
+    }
+}
+
+/// The calls a provider version rejects before its hooks, as its committed
+/// capture shows them (spec 115 section 3.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PreHookRule {
+    /// The provider version the capture was taken on, exactly as the init
+    /// event reports it.
+    pub provider_version: &'static str,
+    /// The committed capture, relative to the adapter crate's directory.
+    pub capture: &'static str,
+    /// The shapes the capture shows.
+    pub shapes: &'static [PreHookShape],
+}
+
+impl PreHookRule {
+    /// The shape `call` matches on `version`, where every condition of spec
+    /// 115 section 3.1 rules 1, 3, 4 and 5 holds; `None` otherwise. Rule 2,
+    /// the gate log, is the caller's.
+    #[must_use]
+    pub fn matches(&self, version: Option<&str>, call: &Call) -> Option<&PreHookShape> {
+        if version != Some(self.provider_version) {
+            return None;
+        }
+        let seen = call.seen.as_ref()?;
+        let result = seen.result.as_ref()?;
+        let clean = !seen.subagent
+            && seen.hook_event == Some(false)
+            && seen.repeated == Some(false)
+            && result.is_error
+            && result.kind == ResultKind::ProviderError
+            && !result.permission_decision
+            && result.detail == DetailShape::Text;
+        if !clean {
+            return None;
+        }
+        let notes = result.notes.as_ref()?;
+        let line = result.error_line.as_deref()?;
+        self.shapes.iter().find(|s| {
+            result.error_class == Some(s.error_class)
+                && seen.offered == Some(s.offered)
+                && notes.iter().map(String::as_str).eq(s.notes.iter().copied())
+                && s.tool.is_none_or(|t| t == call.tool)
+                && s.line.matches(&call.tool, line)
+        })
+    }
+}
+
+/// The rule of the first of `rules` that `call` matches on `version`, and
+/// the shape it matched.
+#[must_use]
+pub fn pre_hook_rejected<'r>(
+    rules: &'r [PreHookRule],
+    version: Option<&str>,
+    call: &Call,
+) -> Option<(&'r PreHookRule, &'r PreHookShape)> {
+    rules
+        .iter()
+        .find_map(|r| r.matches(version, call).map(|s| (r, s)))
 }
 
 /// What kind of result a tool result is, from its shape (spec 099 section 5,
@@ -372,6 +511,39 @@ mod tests {
         assert_eq!(error_line("a `` b"), "a `` b");
     }
 
+    /// Spec 115 I-2: a note keeps a key and at most a boolean or a short
+    /// lowercase word, never text the provider copied from the call.
+    #[test]
+    fn pre_hook_a_note_keeps_no_copied_text() {
+        use serde_json::json;
+        assert_eq!(note("input_invalid", &json!(true)), "input_invalid=true");
+        assert_eq!(
+            note("call_ended", &json!("target_unavailable")),
+            "call_ended=target_unavailable"
+        );
+        assert_eq!(note("remedy", &json!({"kind": "advice"})), "remedy");
+        assert_eq!(note("x", &json!("/Users/someone/.ssh")), "x");
+        assert_eq!(note("x", &json!("Has Caps")), "x");
+        assert_eq!(note("x", &json!("a".repeat(NOTE_WORD_CHARS + 1))), "x");
+        assert_eq!(note("/Users/someone", &json!(true)), "other");
+        assert_eq!(note("", &json!(true)), "other");
+    }
+
+    #[test]
+    fn pre_hook_an_error_line_matches_only_its_form() {
+        let unknown = ErrorLine::EndsWithTool("Error: No such tool available: ");
+        assert!(unknown.matches("x_tool", "Error: No such tool available: x_tool"));
+        assert!(!unknown.matches("x_tool", "Error: No such tool available: x_tool2"));
+        assert!(!unknown.matches("x", "Error: No such tool available: <redacted>"));
+        let invalid = ErrorLine::NamesTool("InputValidationError: ");
+        assert!(invalid.matches("Bash", "InputValidationError: Bash was called"));
+        assert!(!invalid.matches("Bash", "InputValidationError: Bashful was called"));
+        assert!(!invalid.matches("Write", "InputValidationError: Bash was called"));
+        let blocked = ErrorLine::Begins("Blocked: ");
+        assert!(blocked.matches("Bash", "Blocked: sleep 30"));
+        assert!(!blocked.matches("Bash", "Exit code 1"));
+    }
+
     /// A call recorded before the member reads as one with nothing seen, and
     /// one without it writes no member.
     #[test]
@@ -391,9 +563,12 @@ mod tests {
                     error_line: Some("Error: No such tool available: x".into()),
                     detail: DetailShape::Text,
                     permission_decision: false,
+                    notes: None,
                 }),
                 subagent: false,
                 offered: Some(false),
+                hook_event: None,
+                repeated: None,
             }),
             ..old
         };

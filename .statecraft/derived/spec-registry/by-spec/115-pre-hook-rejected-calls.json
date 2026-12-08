@@ -1,0 +1,129 @@
+{
+  "record": {
+    "amends": [
+      "099-hook-failure-classes"
+    ],
+    "created": "2026-12-07",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "006-command-surface",
+      "052-provider-golden-captures",
+      "089-adapter-tool-classes",
+      "099-hook-failure-classes"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "115-pre-hook-rejected-calls",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-exemption",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A governed call with no gate verdict is pre-hook-rejected only when the stream's init event reports a provider version the adapter lists with a committed pre-hook capture, the gate log was read whole and holds no answer it could not tie to a call, the call is the session's own, requested once and answered once, named by no system event, and its result carries the error flag, is the provider's error wrapper alone, has no permission decision and text detail, and matches one listed shape in error class, offered tool, the provider's notes, tool and error line."
+      },
+      {
+        "anchor": "3-2-the-record",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Each pre-hook-rejected call is named in the attempt's launch record under preHookRejected, with its count, the provider version and capture that exempted it and what the stream showed about the call, and appended as one evidence record of subject pre-hook-rejected; it is never recorded as a verdict, an admission or a pass."
+      },
+      {
+        "anchor": "3-3-what-refuses",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "An attempt whose every unverdicted governed call is pre-hook-rejected is not refused gate-bypassed; an attempt with any other unverdicted governed call, or whose calls could not be read, is refused gate-bypassed under spec 099 section 3.4 as before, naming the calls not exempted."
+      },
+      {
+        "anchor": "3-1-the-exemption",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A call with no result, an unreadable result, a subagent's call, a call any member of which reads not-recorded, a call on a provider version the adapter does not list, and a call whose result a tool that ran could have written, including the captured forged wrapper, is never exempted."
+      },
+      {
+        "anchor": "3-2-the-record",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "No record this spec adds carries a result's content, a command's output, a path or a token-like word: the error line is spec 099's redacted one, a note is a key and at most a short lowercase word or a boolean, and an unknown tool is exempted only when its name survives that redaction unchanged."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter-claude-code/tests/pre_hook_capture.rs",
+          "crates/statecraft-home/tests/pre_hook_rejected.rs"
+        ],
+        "kind": "verification",
+        "text": "The committed 2.1.339 pre-hook capture is read back against its streams and hook logs; its three rejected calls are exempted on 2.1.339 and refused on 2.1.337 and on an unnamed version; its forged-error call, and a forged wrapper made to look like the provider's alone, are refused; each condition of section 3.1 broken on its own refuses; and the record and the evidence records name each exempted call and its count."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "bfaa163fa4cf63c00bd6696ccfb14573e261f949ea3b4120d0ac35eb49c0d5da",
+      "115-a-call-the-provider-rejected-before-its-hooks": "3e106c5f7198385993e54732a4d6e1841ab5914ba8fb95446756dc57760d9bcf",
+      "2-territory": "23f18486ecd4a050366682a055812401805465019392cdf2bb92ae6d7f509672",
+      "3-1-the-exemption": "1613f746fbd2a204467045500a1930a1dffa3718396761820119d6209494ad81",
+      "3-2-the-record": "3f470b3ef5bf4ac12b15235b2d23e3fb258da4d04fae7f22c0143b3243d73839",
+      "3-3-what-refuses": "c3ee804b5ef3acdd0e3ecc63d8affdc82e921e14a97c2b2c7aca1be5ec6a7404",
+      "3-4-the-evidence-members": "3162acded413215909fbfc8ad118317174149aaec394db07eefdaa64f6fd75ed",
+      "3-5-the-amended-spec": "a5c90ba9be593bc85dae0197b5f1baf7c7df0fdc953c0feebca81fc1b21686ad",
+      "3-behavior": "b01b16a91c93252e13cd7bb2004965d24ad3259a8e65599012a6f105d2c1a7fc",
+      "4-out-of-scope": "d7ca878407bae813383cd18bfc66f137bc70d1f04331741a0d2209c543965c65",
+      "5-resolved-decisions": "676aa23f955aa077997fb5a31010504e263d5f6dd21fc41bfe9f119b48e1f3b7",
+      "verification": "2bba20d824bb0e473dcbabd9efde43f615045a729788009d73ca1c1a93382a98"
+    },
+    "sectionHeadings": [
+      "115: A call the provider rejected before its hooks",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The exemption",
+      "3.2 The record",
+      "3.3 What refuses",
+      "3.4 The evidence members",
+      "3.5 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/115-pre-hook-rejected-calls/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 099. Spec 099 section 3.4 refuses a gated attempt gate-bypassed when a governed call the stream names has no gate verdict. A call the provider answers before its PreToolUse stage (a tool name the session did not offer, input that does not parse, input the tool's own validation rejects) has no verdict either, because the gate never ran for it, and an unattended run was refused for three such calls. A committed capture on Claude Code 2.1.339 shows that for each of those three the hook did not run and the call's effect did not happen. Such a call is now exempted, only on that provider version and only when every member of the stream agrees: the provider's own error wrapper alone, the error flag, no permission decision, no hook event, no subagent, the provider's own notes beside the result exactly as captured, and for an unknown tool, a tool the session did not offer. An exempted call is its own class, pre-hook-rejected, named in the attempt's record with the evidence that exempted it and counted; it is never a verdict and never a pass. Any other unverdicted call refuses the attempt as before.\n",
+    "title": "A governed call the provider rejected before its hooks, shown so by every member of the stream on a measured provider version, is recorded as pre-hook-rejected instead of refusing the attempt as gate-bypassed"
+  },
+  "shardHash": "543711428ec64f09bfe6b8d0275a052714324b43643a60ccc76a30884eaa3efc",
+  "specVersion": "1.11.0"
+}

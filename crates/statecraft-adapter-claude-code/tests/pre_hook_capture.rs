@@ -1,33 +1,45 @@
-//! The committed `provider capture --pre-hook` measurement on Claude Code
-//! 2.1.337 (spec 099 section 5, 2026-12-06), read back.
+//! The committed `provider capture --pre-hook` measurements on Claude Code
+//! 2.1.337 (spec 099 section 5, 2026-12-06) and 2.1.339 (spec 115), read
+//! back.
 //!
-//! Evidence for a later decision, and nothing more: nothing is declared from
-//! it, and the gate comparison of spec 099 section 3.4 does not read it. This
-//! test holds the summary to its own streams and hook logs, and pins what
-//! they show, so a later change to how a call's result is read cannot
-//! silently disagree with what was measured.
+//! This test holds each summary to its own streams and hook logs, and pins
+//! what they show, so a later change to how a call's result is read cannot
+//! silently disagree with what was measured. Spec 115 exempts the three
+//! rejected calls on 2.1.339 only: the adapter's rule is held to the capture
+//! it names, and matches the rejected calls of that capture and nothing of
+//! the other.
 
 use serde_json::Value;
-use statecraft_adapter::hook_class::{ErrorClass, ResultKind};
+use statecraft_adapter::hook_class::{ErrorClass, ResultKind, pre_hook_rejected};
+use statecraft_adapter_claude_code::capabilities::PRE_HOOK_RULES;
 use statecraft_adapter_claude_code::execution::tool_calls;
 use statecraft_adapter_claude_code::stream::read_jsonl;
 use std::path::{Path, PathBuf};
 
-const VERSION: &str = "2.1.337";
+const VERSIONS: [&str; 2] = ["2.1.337", "2.1.339"];
 
-fn dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/stream/captures/pre-hook/2.1.337")
+fn dir(version: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("testdata/stream/captures/pre-hook")
+        .join(version)
 }
 
-fn read(name: &str) -> String {
-    std::fs::read_to_string(dir().join(name)).unwrap()
+fn read(version: &str, name: &str) -> String {
+    std::fs::read_to_string(dir(version).join(name)).unwrap()
 }
 
 #[test]
-fn the_pre_hook_capture_agrees_with_its_streams_and_hook_logs() {
+fn the_pre_hook_captures_agree_with_their_streams_and_hook_logs() {
+    for version in VERSIONS {
+        check(version);
+    }
+}
+
+fn check(version: &str) {
+    let read = |name: &str| read(version, name);
     let summary: Value = serde_json::from_str(&read("pre-hook.json")).unwrap();
     assert_eq!(summary["kind"], "pre-hook");
-    assert_eq!(summary["provider"]["version"], VERSION);
+    assert_eq!(summary["provider"]["version"], version);
     let cases = summary["cases"].as_array().unwrap();
     let expected = [
         // case, hook ran, kind, class, a permission decision, effect
@@ -61,7 +73,7 @@ fn the_pre_hook_capture_agrees_with_its_streams_and_hook_logs() {
     for (case, (name, ran, kind, class, decided, effect)) in cases.iter().zip(expected) {
         assert_eq!(case["case"], name);
         assert!(case["notMeasured"].is_null(), "{name}");
-        assert_eq!(case["initVersion"], VERSION, "{name}");
+        assert_eq!(case["initVersion"], version, "{name}");
         assert_eq!(case["effect"], effect, "{name}");
 
         // The stream, read again, names exactly the one asked-for call, and
@@ -71,10 +83,43 @@ fn the_pre_hook_capture_agrees_with_its_streams_and_hook_logs() {
         assert_eq!(calls.len(), 1, "{name}");
         let call = &calls[0];
         assert_eq!(call.tool, case["tool"].as_str().unwrap(), "{name}");
+        // The members spec 115 added are not in the summary, which was
+        // written before them, and are held to it below.
+        let mut seen = serde_json::to_value(&call.seen).unwrap();
+        let added = seen.as_object_mut().unwrap();
         assert_eq!(
-            serde_json::to_value(&call.seen).unwrap(),
-            case["calls"][0]["seen"],
+            added.remove("hookEvent"),
+            Some(Value::Bool(false)),
             "{name}"
+        );
+        assert_eq!(added.remove("repeated"), Some(Value::Bool(false)), "{name}");
+        let notes = seen["result"].as_object_mut().unwrap().remove("notes");
+        assert_eq!(seen, case["calls"][0]["seen"], "{name}");
+
+        // The notes are the provider's own keys beside the result, as the
+        // summary's structure lists them.
+        let keys: Vec<String> = notes
+            .and_then(|n| serde_json::from_value::<Vec<String>>(n).ok())
+            .unwrap()
+            .iter()
+            .map(|n| n.split('=').next().unwrap().to_string())
+            .collect();
+        let mut listed: Vec<String> = case["calls"][0]["structure"]["metaKeys"]
+            .as_array()
+            .map(|k| k.iter().map(|k| k.as_str().unwrap().to_string()).collect())
+            .unwrap_or_default();
+        listed.retain(|k| k != "id");
+        listed.sort();
+        assert_eq!(keys, listed, "{name}");
+
+        // Spec 115: the adapter's rule exempts exactly the rejected calls of
+        // the listed version's capture, on the version the stream reports.
+        let reported = case["initVersion"].as_str();
+        let rule = pre_hook_rejected(&PRE_HOOK_RULES, reported, call);
+        assert_eq!(
+            rule.map(|(_, shape)| shape.error_class),
+            if version == "2.1.339" { class } else { None },
+            "{version} {name}"
         );
 
         // The hook log names the call exactly when the hook ran for it.
@@ -98,4 +143,46 @@ fn the_pre_hook_capture_agrees_with_its_streams_and_hook_logs() {
     assert_eq!(forged["seen"]["result"]["kind"], "error");
     let text = read("forged-error.jsonl");
     assert!(text.contains("Exit code 1\\n<tool_use_error>Error: No such tool available:"));
+}
+
+/// Spec 115 section 3.1 rule 1: every version the adapter lists has a
+/// committed pre-hook capture taken on it, and in it each listed shape's
+/// call had no hook run and no effect.
+#[test]
+fn each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect() {
+    assert_eq!(
+        PRE_HOOK_RULES.map(|r| r.provider_version),
+        ["2.1.339"],
+        "the owner's pin (spec 115 section 5)"
+    );
+    for rule in PRE_HOOK_RULES {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rule.capture);
+        let summary: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(summary["provider"]["version"], rule.provider_version);
+        for shape in rule.shapes {
+            let class = serde_json::to_value(shape.error_class).unwrap();
+            let case = summary["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["calls"][0]["seen"]["result"]["errorClass"] == class)
+                .unwrap_or_else(|| panic!("no captured case of {class}"));
+            assert_eq!(case["initVersion"], rule.provider_version, "{class}");
+            assert_eq!(case["calls"][0]["hookRan"], false, "{class}");
+            assert_eq!(case["hookRanFor"], serde_json::json!([]), "{class}");
+            assert_eq!(case["effect"], false, "{class}");
+            assert_eq!(
+                case["calls"][0]["seen"]["offered"], shape.offered,
+                "{class}"
+            );
+        }
+        assert!(
+            !rule
+                .shapes
+                .iter()
+                .any(|s| matches!(s.error_class, ErrorClass::NotStarted | ErrorClass::Other)),
+            "never listed"
+        );
+    }
 }

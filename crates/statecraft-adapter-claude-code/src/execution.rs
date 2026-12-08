@@ -150,22 +150,65 @@ pub fn tool_calls(
         _ => None,
     });
     let results = call_results(events);
+    let counts = identity_counts(events);
     let mut calls = Vec::new();
     for event in events {
         if let ProviderEvent::Assistant(m) = event {
             let subagent = m.parent_tool_use_id.is_some();
-            calls.extend(m.tool_uses()?.into_iter().map(|u| Call {
-                seen: Some(CallSeen {
-                    result: results.get(&u.id).cloned(),
-                    subagent,
-                    offered: offered.map(|tools| tools.contains(&u.name)),
-                }),
-                id: u.id,
-                tool: u.name,
+            calls.extend(m.tool_uses()?.into_iter().map(|u| {
+                let (requests, answers) = counts.get(&u.id).copied().unwrap_or_default();
+                Call {
+                    seen: Some(CallSeen {
+                        result: results.get(&u.id).cloned(),
+                        subagent,
+                        offered: offered.map(|tools| tools.contains(&u.name)),
+                        hook_event: Some(
+                            events.iter().any(
+                                |e| matches!(e, ProviderEvent::System(s) if s.names_call(&u.id)),
+                            ),
+                        ),
+                        repeated: Some(requests > 1 || answers > 1),
+                    }),
+                    id: u.id,
+                    tool: u.name,
+                }
             }));
         }
     }
     Ok(calls)
+}
+
+/// How many times `events` request each tool call identity, and how many
+/// results they carry for it (spec 115 section 3.4). A user event whose
+/// results cannot be read counts an answer for every identity, so no call
+/// of such a stream reads as answered once.
+fn identity_counts(events: &[ProviderEvent]) -> std::collections::BTreeMap<String, (usize, usize)> {
+    let mut counts = std::collections::BTreeMap::<String, (usize, usize)>::new();
+    let mut unreadable = false;
+    for event in events {
+        match event {
+            ProviderEvent::Assistant(m) => {
+                for u in m.tool_uses().unwrap_or_default() {
+                    counts.entry(u.id).or_default().0 += 1;
+                }
+            }
+            ProviderEvent::User(m) => match m.tool_results() {
+                Ok(results) => {
+                    for r in results {
+                        counts.entry(r.tool_use_id).or_default().1 += 1;
+                    }
+                }
+                Err(_) => unreadable = true,
+            },
+            _ => {}
+        }
+    }
+    if unreadable {
+        for count in counts.values_mut() {
+            count.1 += 2;
+        }
+    }
+    counts
 }
 
 /// The provider's own error wrapper around a result's text.
@@ -190,8 +233,19 @@ pub const ERROR_PREFIXES: [(&str, statecraft_adapter::hook_class::ErrorClass); 4
 fn call_results(
     events: &[ProviderEvent],
 ) -> std::collections::BTreeMap<String, statecraft_adapter::hook_class::CallResult> {
-    use statecraft_adapter::hook_class::{CallResult, DetailShape, ErrorClass, ResultKind};
+    use statecraft_adapter::hook_class::{CallResult, DetailShape, ErrorClass, ResultKind, note};
     let mut out = std::collections::BTreeMap::new();
+    // The provider's notes on each identity, wherever in the stream they are
+    // (spec 115 section 3.1 rule 5): a note in another event than the
+    // result's still says something about the call.
+    let mut meta = std::collections::BTreeMap::<&str, Vec<&crate::stream::ToolResultMeta>>::new();
+    for event in events {
+        if let ProviderEvent::User(m) = event {
+            for n in &m.tool_result_meta {
+                meta.entry(n.id.as_str()).or_default().push(n);
+            }
+        }
+    }
     for event in events {
         let ProviderEvent::User(m) = event else {
             continue;
@@ -209,10 +263,13 @@ fn call_results(
             if out.contains_key(&r.tool_use_id) {
                 continue;
             }
+            // The wrapper alone (spec 115 section 3.4): one opening tag, one
+            // closing tag, and neither inside.
             let wrapped = r.text().and_then(|t| {
                 t.trim()
                     .strip_prefix(TOOL_USE_ERROR.0)
                     .and_then(|t| t.strip_suffix(TOOL_USE_ERROR.1))
+                    .filter(|t| !t.contains(TOOL_USE_ERROR.0) && !t.contains(TOOL_USE_ERROR.1))
                     .map(str::to_string)
             });
             let kind = match (&wrapped, r.is_error) {
@@ -221,10 +278,29 @@ fn call_results(
                 (None, true) => ResultKind::Error,
             };
             let inner = wrapped.filter(|_| kind == ResultKind::ProviderError);
-            let permission_decision = m
-                .tool_result_meta
+            let noted = meta
+                .get(r.tool_use_id.as_str())
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let permission_decision = noted.iter().any(|n| n.permission_decision.is_some());
+            let mut notes: Vec<String> = noted
                 .iter()
-                .any(|n| n.id == r.tool_use_id && n.permission_decision.is_some());
+                .flat_map(|n| {
+                    let known = [
+                        (
+                            "non_execution_kind",
+                            n.non_execution_kind.clone().map(Into::into),
+                        ),
+                        ("permission_decision", n.permission_decision.clone()),
+                    ];
+                    known
+                        .into_iter()
+                        .filter_map(|(k, v)| v.map(|v| note(k, &v)))
+                        .chain(n.other.iter().map(|(k, v)| note(k, v)))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            notes.sort();
             out.insert(
                 r.tool_use_id.clone(),
                 CallResult {
@@ -241,6 +317,7 @@ fn call_results(
                         .map(statecraft_adapter::hook_class::error_line),
                     detail,
                     permission_decision,
+                    notes: Some(notes),
                 },
             );
         }

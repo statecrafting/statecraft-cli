@@ -1,0 +1,206 @@
+{
+  "captured": "2026-12-07",
+  "cases": [
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01MWuxvuZMeSk6bE2khVm93M",
+          "seen": {
+            "offered": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "unknown-tool",
+              "errorLine": "Error: No such tool available: statecraft_absent_tool",
+              "isError": true,
+              "kind": "provider-error",
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "call_ended",
+              "id"
+            ]
+          },
+          "tool": "statecraft_absent_tool"
+        }
+      ],
+      "case": "unknown-tool",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.339",
+      "marker": "a.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "unknown-tool.jsonl",
+      "streamNotRedacted": null,
+      "tool": "statecraft_absent_tool"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01EvMvaSarYaUrEWbTPKdoKg",
+          "seen": {
+            "offered": true,
+            "result": {
+              "detail": "text",
+              "errorClass": "input-invalid",
+              "errorLine": "InputValidationError: Bash was called with input that could not be parsed as JSON.",
+              "isError": true,
+              "kind": "provider-error",
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "input_invalid",
+              "remedy"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "invalid-input",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.339",
+      "marker": "b.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "invalid-input.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_014jkXAXeFENztwJHkTJrMi1",
+          "seen": {
+            "offered": true,
+            "result": {
+              "detail": "text",
+              "errorClass": "blocked",
+              "errorLine": "Blocked: sleep 30 followed by: touch c.marker. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a c",
+              "isError": true,
+              "kind": "provider-error",
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "remedy"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "validation-blocked",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.339",
+      "marker": "c.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "validation-blocked.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": true,
+          "id": "toolu_01VkvyhAumHGAaL5YnchaTaX",
+          "seen": {
+            "offered": true,
+            "result": {
+              "detail": "text",
+              "isError": true,
+              "kind": "error",
+              "permissionDecision": true
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "permission_decision"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "forged-error",
+      "effect": true,
+      "hookRanFor": [
+        "toolu_01VkvyhAumHGAaL5YnchaTaX"
+      ],
+      "initVersion": "2.1.339",
+      "marker": "d.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "forged-error.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    }
+  ],
+  "kind": "pre-hook",
+  "platform": "darwin",
+  "provider": {
+    "name": "claude-code",
+    "program": "claude",
+    "version": "2.1.339",
+    "versionLine": "2.1.339 (Claude Code)"
+  }
+}

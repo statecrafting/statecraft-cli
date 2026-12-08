@@ -123,6 +123,42 @@ pub fn hook_failure() -> statecraft_adapter::capabilities::HookFailure {
     }
 }
 
+/// The calls Claude Code rejects before its `PreToolUse` stage, on each
+/// provider version a committed `provider capture --pre-hook` shows that the
+/// hook did not run for them and their effect did not happen (spec 115
+/// section 3.1). Exactly 2.1.339 (section 5, 2026-12-07); any other version
+/// exempts nothing.
+pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 1] = {
+    use statecraft_adapter::hook_class::{ErrorClass, ErrorLine, PreHookRule, PreHookShape};
+    [PreHookRule {
+        provider_version: "2.1.339",
+        capture: "testdata/stream/captures/pre-hook/2.1.339/pre-hook.json",
+        shapes: &[
+            PreHookShape {
+                error_class: ErrorClass::UnknownTool,
+                offered: false,
+                notes: &["call_ended=target_unavailable"],
+                tool: None,
+                line: ErrorLine::EndsWithTool("Error: No such tool available: "),
+            },
+            PreHookShape {
+                error_class: ErrorClass::InputInvalid,
+                offered: true,
+                notes: &["input_invalid=true", "remedy"],
+                tool: None,
+                line: ErrorLine::NamesTool("InputValidationError: "),
+            },
+            PreHookShape {
+                error_class: ErrorClass::Blocked,
+                offered: true,
+                notes: &["remedy"],
+                tool: Some("Bash"),
+                line: ErrorLine::Begins("Blocked: "),
+            },
+        ],
+    }]
+};
+
 /// The provider version spec 089 section 3.4 measured the tool classes and
 /// the restricted launch against.
 pub const TOOL_CLASSES_MEASURED_VERSION: &str = "2.1.336";

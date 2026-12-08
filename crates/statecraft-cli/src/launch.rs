@@ -1777,6 +1777,9 @@ pub fn launch_attempt(
                         asking: work_order
                             .as_ref()
                             .is_some_and(|o| o.mode == statecraft_run::work_order::Mode::Ask),
+                        // Spec 115 section 3.1: the calls this provider
+                        // rejects before its hooks, on the versions measured.
+                        pre_hook: &statecraft_adapter_claude_code::capabilities::PRE_HOOK_RULES,
                     },
                 ),
                 Err(why) => statecraft_home::hook_failure::StreamCalls::Unreadable(why),
@@ -1805,6 +1808,23 @@ pub fn launch_attempt(
         accounting.observe(statecraft_run::refusal::RefusalEvent {
             guard: statecraft_home::hook_failure::GATE_BYPASSED.to_string(),
             detail: format!("the gate-bypassed evidence could not be written: {why}"),
+        });
+    }
+    // Spec 115 section 3.2: each call the provider rejected before its hooks
+    // is named as its own class. A record that cannot be written refuses the
+    // attempt as a gate-bypassed record that cannot be written does.
+    if let Some(rejected) = &startup.rejected
+        && let Err(why) = statecraft_home::hook_failure::record_rejected(
+            &mut chain,
+            &run_id,
+            session.attempt,
+            rejected,
+            &now(),
+        )
+    {
+        accounting.observe(statecraft_run::refusal::RefusalEvent {
+            guard: statecraft_home::hook_failure::GATE_BYPASSED.to_string(),
+            detail: format!("the pre-hook-rejected evidence could not be written: {why}"),
         });
     }
 
