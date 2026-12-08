@@ -1,0 +1,36 @@
+{
+  "mapping": {
+    "amends": [
+      "040-application-operations"
+    ],
+    "dependsOn": [
+      "006-command-surface",
+      "040-application-operations"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "specId": "117-census-pid-by-meaning",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "81da742e409f7ee1d06d2c30fc683ea3fd1f708c9b4254587a5a0c36ec8199ec"
+}
