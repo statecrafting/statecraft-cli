@@ -1,0 +1,35 @@
+{
+  "captured": "2026-12-07",
+  "hook": {
+    "endedAt": 1796687825,
+    "event": "PreToolUse",
+    "lastBeatAt": 1796687825,
+    "matcher": "Bash",
+    "startedAt": 1796685995,
+    "timeoutSeconds": 1890
+  },
+  "how": "delivered-after-hold",
+  "kind": "hook-hold",
+  "measuredHoldSeconds": 1830,
+  "measuredHookHoldsEntry": "(\"2.1.339\", 1830)",
+  "observedHoldSeconds": 1830,
+  "platform": "darwin",
+  "provider": {
+    "initVersion": "2.1.339",
+    "name": "claude-code",
+    "program": "claude",
+    "version": "2.1.339",
+    "versionLine": "2.1.339 (Claude Code)"
+  },
+  "requestedHoldSeconds": 1830,
+  "session": {
+    "deadlineSeconds": 2430,
+    "killedAtDeadline": false,
+    "resultAtMs": 1796687827642,
+    "resultSubtype": "success"
+  },
+  "stream": "hook-hold.jsonl",
+  "streamNotRedacted": null,
+  "toolResultAtMs": 1796687826758,
+  "verdict": "held"
+}

@@ -2768,13 +2768,13 @@ mod tests {
         assert!(shipped.require_hook_failure("claude-code", None).is_ok());
         assert!(
             shipped
-                .require_hook_failure("claude-code", Some("2.1.337 (Claude Code)"))
+                .require_hook_failure("claude-code", Some("2.1.339 (Claude Code)"))
                 .is_ok()
         );
         let other = shipped
-            .require_hook_failure("claude-code", Some("2.1.338"))
+            .require_hook_failure("claude-code", Some("2.1.337"))
             .unwrap_err();
-        assert_eq!(other.measured.as_deref(), Some("2.1.337"));
+        assert_eq!(other.measured.as_deref(), Some("2.1.339"));
         let worktree = order(Mode::Worktree);
         assert_eq!(
             dispatch_asks(&worktree, &unmeasured, Ok(None), true, admitted).ok(),
