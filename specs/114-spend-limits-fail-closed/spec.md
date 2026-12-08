@@ -308,6 +308,16 @@ still awaiting its head is as much in flight, so it is counted from the
 moment it passes the refusal check, which is also the moment after which it
 can no longer be refused.
 
+**2026-12-07: a refusal is counted when it is decided.** `refusedRequests`
+counts each request the gateway refused after a limit was spent, at the
+moment it refuses, before the `429` is written. The supervisor stops the
+process group at its next poll, so the child may be stopped before it
+records an answer it was sent, or before the answer reaches it. A test
+through the built binary therefore holds the child's recorded `429`s at or
+below `refusedRequests`, and `refusedRequests` at or below the requests the
+child made after the limit, rather than equal to what the child recorded.
+That no request after the limit reaches the provider is unchanged.
+
 ## Verification
 
 The gateway's tests run it against a recording stand-in provider over plain

@@ -85,7 +85,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "61e7fc88bb874f62dc584a93e2f483a0e8572ab0f67e76152ff9b19bdeff82f8",
-      "114-under-a-limit-the-gateway-forwards-only-what-it-can-count-and-an-unreadable-response-stops-the-attempt": "32a90a6ef4410fc20e6a0a00d41bd210fc6e1de4704a574c6d1ef27ff8a3f770",
+      "114-under-a-limit-the-gateway-forwards-only-what-it-can-count-and-an-unreadable-response-stops-the-attempt": "51770c3eee69c25535148902e8439a715b0fead13f22fa2e8094df4f67eef8aa",
       "2-territory": "f3334ca0ab86f0f6428e021f3f55bbebeee6aa7840ab42f354d43f19d5942753",
       "3-1-closed-forwarding-under-a-limit": "2e4d1cc2003ba6bce608c1fcb6b286412b4ee63818bace3c9590ac4cf4c01c36",
       "3-2-a-response-that-cannot-be-read": "845ca17f6fde17aab6e2854ecfdb9dc60320323f6ce887e3d67eed134466a5cf",
@@ -95,7 +95,7 @@
       "3-6-the-amended-spec": "37d0111115cd0fcc725c76667b99b0470d83415778b362af32f4730f24bb1865",
       "3-behavior": "90c7397c97bf1717dd50813f33b225dee5d5148019baa56f317460c4c323230a",
       "4-out-of-scope": "9ef295a17b0483ff9e6e57657119ab5d115954739c44e2872decd1795c7518f1",
-      "5-resolved-decisions": "e3b9e974c8c144142e52fc79b68bc6ffdc0d7be8cee4afabd76eae71784ab338",
+      "5-resolved-decisions": "56142db3f54b46fdef49e38a80b3340320188ccfd60424962d21c139a192fc46",
       "verification": "42caa3085139f1b1c50490f05bdb08d333674df76791c87ddc7ce3fac3495c10"
     },
     "sectionHeadings": [
@@ -118,6 +118,6 @@
     "summary": "Amends spec 095. Under a token or cost limit, spec 095's gateway forwards every request and counts only `POST /v1/messages`, so a child can spend through another billed endpoint or a spelling of the usage path the provider accepts; and a response the gateway cannot read adds no tokens and stops nothing, so a token limit may never be reached. While the work order sets a limit, the gateway now forwards only the byte-exact usage path, answers everything else locally with 403 and counts it under `uncountedRequests`, and the first unreadable usage-bearing request stops the attempt `interrupted` under `budget-unreadable`. Spec 095's claim that a limit is overshot by at most one request is corrected: the bound is the requests in flight when the limit is reached, counted from admission. An attempt with no limit is forwarded and recorded exactly as before.\n",
     "title": "Under a token or cost limit the gateway forwards only what it can count, an unreadable response stops the attempt, and the overshoot is the requests in flight"
   },
-  "shardHash": "18df344734e9c3d9a8167a0131fc39e19176855c3efa8a59030160c8449852d8",
+  "shardHash": "f3a5a6b868b122abd0f9c5015c9886d1f9bab3f36f60653aeb480f5b5f6782e6",
   "specVersion": "1.11.0"
 }
