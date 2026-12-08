@@ -31,6 +31,8 @@ use std::process::Command;
 mod profile_r35;
 #[path = "support/profile_r36.rs"]
 mod profile_r36;
+#[path = "support/profile_r37.rs"]
+mod profile_r37;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -1663,6 +1665,28 @@ fn inverting_a_blocking_branch_of_ci_gate_is_noticed() {
                 "the queued group ratifies a spec",
             )
         };
+        // Revision 38 (spec 133): two branches need a move to complete under
+        // the completion policy `owner`, on a pull request and in the queue.
+        let noticed = noticed
+            || {
+                let mut complete = spec_repo_at(&[POLICY], PENDING_SPEC);
+                complete.commit("specs/007-x/spec.md", COMPLETE_SPEC);
+                std::fs::write(complete.root().join(CI_GATE), &mutated).unwrap();
+                differs(
+                    &run_gate(
+                        &complete,
+                        "pull_request",
+                        &needs(&ALL_OK, Some("no-findings"), false),
+                        "topic",
+                    ),
+                    1,
+                    "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception",
+                ) || differs(
+                    &run_queue(&complete, &queue("queue, completion", 1)),
+                    1,
+                    "the queued group moves a spec to complete",
+                )
+            };
         // Revision 12: a base that is not a commit in the clone refuses.
         let noticed = noticed || {
             // The workflow step refuses this base first, so the mutated
@@ -6205,7 +6229,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 37, "the registered profile is revision 37");
+    assert_eq!(p.revision, 38, "the registered profile is revision 38");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10579,11 +10603,25 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// The revision-37 profile: the two templates revision 38 changed (spec
+/// 133), `ci-gate.sh` and the CI workflow, each as revision 37 held it, byte
+/// for byte (`profile_r37`).
+fn revision_thirty_seven() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 38, "the registered profile is revision 38");
+    p.revision = 37;
+    for (path, _) in profile_r37::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r37::before(path, &t.body);
+    }
+    p
+}
+
 /// The revision-36 profile: the one template revision 37 changed (spec 119),
 /// `ci-gate.sh`, as revision 36 held it, byte for byte (`profile_r36`).
 fn revision_thirty_six() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 37, "the registered profile is revision 37");
+    let mut p = revision_thirty_seven();
+    assert_eq!(p.revision, 37);
     p.revision = 36;
     for (path, _) in profile_r36::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -12398,7 +12436,18 @@ fn exception_shapes(
     authority.commit("scripts/statecraft/helper.sh", "#!/bin/sh\n");
     let mut ratify = spec_repo_at(at_base, DRAFT_SPEC);
     ratify.commit("specs/007-x/spec.md", APPROVED_SPEC);
+    // Revision 38 (spec 133): a move to complete, with no completion policy
+    // at the base, which is `owner`.
+    let mut complete = spec_repo_at(at_base, PENDING_SPEC);
+    complete.commit("specs/007-x/spec.md", COMPLETE_SPEC);
     vec![
+        (
+            "a move to complete",
+            complete,
+            "no-findings",
+            false,
+            "topic",
+        ),
         (
             "an authority change",
             authority,
@@ -12735,5 +12784,445 @@ fn a_queue_entry_whose_exception_was_approved_is_verified_again() {
             );
             assert_eq!(ran.exit, want, "{label} {signed:?}:\n{}", ran.text);
         }
+    }
+}
+
+// ------------------------------------------------- revision 38 (spec 133)
+
+const SPEC_PATH: &str = "specs/007-x/spec.md";
+/// The project declaration, whose `project.review.completion` is the
+/// completion policy (spec 085 section 3.2).
+const DECLARATION: &str = ".statecraft/environment.json";
+const PENDING_SPEC: &str =
+    "---\nid: \"007-x\"\nstatus: approved\nimplementation: pending\n---\n\n# 007\n";
+const COMPLETE_SPEC: &str =
+    "---\nid: \"007-x\"\nstatus: approved\nimplementation: complete\n---\n\n# 007\n";
+const DELIVERY: &str = "{\"project\": {\"review\": {\"completion\": \"delivery\"}}}\n";
+const BLOCKS_COMPLETION: &str = "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception 'review-exception' was not approved for this run (it ended 'skipped')";
+
+/// A ci-gate repository whose base carries `files` beside the policy and the
+/// gate: the topic merges the base, so the three-dot diff is the topic's own
+/// change.
+fn repo_with_base(files: &[(&str, &str)]) -> Repo {
+    let mut repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let root = repo.root().to_path_buf();
+    git(&root, &["checkout", "--quiet", "main"]);
+    for (rel, text) in files {
+        write(&root, rel, text);
+        git(&root, &["add", "--force", rel]);
+    }
+    git(
+        &root,
+        &["commit", "--quiet", "--allow-empty", "-m", "the base"],
+    );
+    repo.base = git(&root, &["rev-parse", "HEAD"]);
+    git(&root, &["checkout", "--quiet", "topic"]);
+    git(&root, &["merge", "--quiet", "--no-edit", "main"]);
+    repo.head = git(&root, &["rev-parse", "HEAD"]);
+    repo
+}
+
+/// A pull request the review found nothing in and whose exception job did
+/// not run: what #638 was.
+fn unreviewed() -> String {
+    needs(&ALL_OK, Some("no-findings"), false)
+}
+
+/// Spec 133 R-1, R-2, R-3 and R-6: under the completion policy `owner`, a spec
+/// whose `implementation` becomes `complete` between the base and the
+/// candidate needs the owner exception and the owner's signature, on a pull
+/// request and in the queue, though the review reported nothing; a push
+/// reports it; and the workflow runs the exception job for it.
+#[test]
+fn a_move_to_complete_needs_the_owner_exception_under_the_owner_policy() {
+    let mut flip = repo_with_base(&[(SPEC_PATH, PENDING_SPEC)]);
+    flip.commit(SPEC_PATH, COMPLETE_SPEC);
+    let ran = run_gate(&flip, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(ran.text.contains(BLOCKS_COMPLETION), "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("specs/007-x/spec.md (pending -> complete)"),
+        "{}",
+        ran.text
+    );
+    assert!(!ran.text.contains("ratification"), "{}", ran.text);
+    assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+
+    // Approved and signed, it passes; approved and unsigned, it does not.
+    let ran = run_gate(
+        &flip,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("completion: the owner exception is required for this run"),
+        "{}",
+        ran.text
+    );
+    assert!(
+        ran.text.contains(&format!(
+            "owner signature: verified for #7 at {} (key SHA256:",
+            flip.head
+        )),
+        "{}",
+        ran.text
+    );
+    let ran = run_gate_signed(
+        &flip,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+        Signed::Stranger,
+    );
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text.contains("no owner signature admits #7"),
+        "{}",
+        ran.text
+    );
+
+    // The queue reads the exception recorded for the entry's pull request,
+    // and verifies the signature again.
+    let ran = run_queue(&flip, &queue("queue, completion, no exception", 1));
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text.contains("the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #7 was not approved (it ended 'skipped')"),
+        "{}",
+        ran.text
+    );
+    for (signed, want) in [(Signed::Owner, 0), (Signed::Nobody, 1)] {
+        let ran = run_queue(
+            &flip,
+            &Queue {
+                exception: "success",
+                signed,
+                ..queue("queue, completion, exception approved", want)
+            },
+        );
+        assert_eq!(ran.exit, want, "{signed:?}:\n{}", ran.text);
+        assert!(
+            ran.text
+                .contains("completion: admitted by the owner exception recorded for #7"),
+            "{signed:?}: {}",
+            ran.text
+        );
+    }
+
+    // On push it is reported.
+    let ran = run_gate(&flip, "push", &queue_needs(None), "");
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("completion: reported on push; it was approved on its pull request"),
+        "{}",
+        ran.text
+    );
+
+    // The workflow's own reading, which only decides whether the exception
+    // job runs.
+    let out = authority_output(&flip);
+    assert_eq!(out.exit, 0, "{}", out.text);
+    assert_eq!(out.output("completion"), "true", "{}", out.text);
+    assert_eq!(out.output("ratification"), "false", "{}", out.text);
+    let wf = workflow(flip.root(), "statecraft-ci.yml");
+    let exception_if = wf["jobs"]["review-exception"]["if"].as_str().unwrap();
+    assert!(
+        exception_if.contains("needs.governance.outputs.completion == 'true'"),
+        "{exception_if}"
+    );
+    assert_eq!(
+        wf["jobs"]["governance"]["outputs"]["completion"],
+        "${{ steps.authority.outputs.completion }}"
+    );
+
+    // Every base the gate cannot read as `delivery` is `owner`: the word
+    // itself, no member, another word, another type, and a declaration that
+    // does not parse.
+    for declaration in [
+        "{\"project\": {\"review\": {\"completion\": \"owner\"}}}\n",
+        "{\"project\": {\"review\": {}}}\n",
+        "{\"version\": 2}\n",
+        "{\"project\": {\"review\": {\"completion\": \"always\"}}}\n",
+        "{\"project\": {\"review\": {\"completion\": [\"delivery\"]}}}\n",
+        "{\"project\": \"delivery\"}\n",
+        "delivery\n",
+    ] {
+        let mut repo = repo_with_base(&[(SPEC_PATH, PENDING_SPEC), (DECLARATION, declaration)]);
+        repo.commit(SPEC_PATH, COMPLETE_SPEC);
+        let ran = run_gate(&repo, "pull_request", &unreviewed(), "topic");
+        assert_eq!(ran.exit, 1, "{declaration}:\n{}", ran.text);
+        assert!(
+            ran.text.contains(BLOCKS_COMPLETION),
+            "{declaration}: {}",
+            ran.text
+        );
+        let out = authority_output(&repo);
+        assert_eq!(
+            out.output("completion"),
+            "true",
+            "{declaration}: {}",
+            out.text
+        );
+    }
+
+    // What the base held, as the gate names it; a quoted value is read as
+    // the bare one.
+    for (base, head, named) in [
+        (
+            "---\nid: \"007-x\"\nstatus: approved\nimplementation: in-progress\n---\n\n# 007\n",
+            COMPLETE_SPEC,
+            "(in-progress -> complete)",
+        ),
+        (
+            "---\nid: \"007-x\"\nstatus: approved\n---\n\n# 007\n",
+            "---\nid: \"007-x\"\nstatus: approved\nimplementation: \"complete\"  \n---\n\n# 007\n",
+            "(absent -> complete)",
+        ),
+    ] {
+        let mut repo = repo_with_base(&[(SPEC_PATH, base)]);
+        repo.commit(SPEC_PATH, head);
+        let ran = run_gate(&repo, "pull_request", &unreviewed(), "topic");
+        assert_eq!(ran.exit, 1, "{named}:\n{}", ran.text);
+        assert!(
+            ran.text.contains(&format!("specs/007-x/spec.md {named}")),
+            "{named}: {}",
+            ran.text
+        );
+    }
+
+    // Not a move to complete: a complete spec edited, a spec that moves
+    // short of complete, the word outside the front matter, a complete spec
+    // deleted, and a file that is not a spec.md.
+    for (rel, base, head) in [
+        (
+            SPEC_PATH,
+            COMPLETE_SPEC,
+            Some(
+                "---\nid: \"007-x\"\nstatus: approved\nimplementation: complete\n---\n\n# 007, edited\n",
+            ),
+        ),
+        (
+            SPEC_PATH,
+            PENDING_SPEC,
+            Some(
+                "---\nid: \"007-x\"\nstatus: approved\nimplementation: in-progress\n---\n\n# 007\n",
+            ),
+        ),
+        (
+            SPEC_PATH,
+            PENDING_SPEC,
+            Some(
+                "---\nid: \"007-x\"\nstatus: approved\nimplementation: pending\n---\n\nimplementation: complete\n",
+            ),
+        ),
+        (SPEC_PATH, COMPLETE_SPEC, None),
+        ("specs/007-x/notes.md", PENDING_SPEC, Some(COMPLETE_SPEC)),
+    ] {
+        let mut repo = repo_with_base(&[(rel, base)]);
+        match head {
+            Some(text) => repo.commit(rel, text),
+            None => {
+                git(repo.root(), &["rm", "--quiet", rel]);
+                git(repo.root(), &["commit", "--quiet", "-m", "remove"]);
+                repo.head = git(repo.root(), &["rev-parse", "HEAD"]);
+            }
+        }
+        let ran = run_gate(&repo, "pull_request", &unreviewed(), "topic");
+        assert_eq!(ran.exit, 0, "{rel} {head:?}:\n{}", ran.text);
+        assert!(!ran.text.contains("completion"), "{rel}: {}", ran.text);
+        assert_eq!(ran.stub_file("gh-calls"), None, "{}", ran.text);
+        let out = authority_output(&repo);
+        assert_eq!(out.output("completion"), "false", "{rel}: {}", out.text);
+    }
+}
+
+/// Spec 133 R-4: a spec that arrives `approved` and `complete` is a
+/// ratification and a move to complete at once. The gate names both, and one
+/// approved exception with one signature admits both.
+#[test]
+fn a_spec_arriving_complete_is_named_twice_and_signed_once() {
+    let mut arrives = Repo::new(&[POLICY, CI_GATE], &[]);
+    arrives.commit(SPEC_PATH, COMPLETE_SPEC);
+    let ran = run_gate(&arrives, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    for says in [
+        "this candidate ratifies a spec and the owner exception",
+        "specs/007-x/spec.md (absent -> approved)",
+        "completion: the completion policy at the base is owner, and this candidate moves a spec to complete",
+        "specs/007-x/spec.md (absent -> complete)",
+    ] {
+        assert!(ran.text.contains(says), "{says}: {}", ran.text);
+    }
+
+    let ran = run_gate(
+        &arrives,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    for says in [
+        "ratification: the owner exception is required for this run",
+        "completion: the owner exception is required for this run",
+    ] {
+        assert!(ran.text.contains(says), "{says}: {}", ran.text);
+    }
+    assert_eq!(
+        ran.text.matches("owner signature: verified").count(),
+        1,
+        "{}",
+        ran.text
+    );
+    assert_eq!(
+        ran.stub_file("gh-calls")
+            .unwrap()
+            .matches("comments")
+            .count(),
+        1,
+        "{}",
+        ran.text
+    );
+    let out = authority_output(&arrives);
+    assert_eq!(out.output("completion"), "true", "{}", out.text);
+    assert_eq!(out.output("ratification"), "true", "{}", out.text);
+
+    let ran = run_queue(
+        &arrives,
+        &Queue {
+            exception: "success",
+            ..queue("queue, arriving complete, exception approved", 0)
+        },
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    for says in [
+        "ratification: admitted by the owner exception recorded for #7",
+        "completion: admitted by the owner exception recorded for #7",
+    ] {
+        assert!(ran.text.contains(says), "{says}: {}", ran.text);
+    }
+    assert_eq!(
+        ran.text.matches("owner signature: verified").count(),
+        1,
+        "{}",
+        ran.text
+    );
+}
+
+/// Spec 133 R-2, R-3, R-5 and I-1: where the completion policy at the base is
+/// `delivery` (spec 085), the gate asks nothing for a move to complete and
+/// says so. The policy is the base's: a candidate that sets `delivery` is
+/// judged under `owner`, and setting it is itself the owner's act.
+#[test]
+fn the_delivery_policy_at_the_base_leaves_a_move_to_complete_alone() {
+    let mut delivered = repo_with_base(&[(SPEC_PATH, PENDING_SPEC), (DECLARATION, DELIVERY)]);
+    delivered.commit(SPEC_PATH, COMPLETE_SPEC);
+    let says = "completion: this candidate moves a spec to complete, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:";
+    let ran = run_gate(&delivered, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(ran.text.contains(says), "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("specs/007-x/spec.md (pending -> complete)"),
+        "{}",
+        ran.text
+    );
+    assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+    assert_eq!(ran.stub_file("gh-calls"), None, "{}", ran.text);
+    let ran = run_queue(&delivered, &queue("queue, completion under delivery", 0));
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(ran.text.contains(says), "{}", ran.text);
+    let out = authority_output(&delivered);
+    assert_eq!(out.exit, 0, "{}", out.text);
+    assert_eq!(out.output("completion"), "false", "{}", out.text);
+    assert!(
+        out.text.contains("the policy at the base is delivery"),
+        "{}",
+        out.text
+    );
+    // A ratification is not narrowed: no committed value moves a spec to
+    // approved.
+    let mut ratify = repo_with_base(&[(SPEC_PATH, DRAFT_SPEC), (DECLARATION, DELIVERY)]);
+    ratify.commit(SPEC_PATH, COMPLETE_SPEC);
+    let ran = run_gate(&ratify, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text.contains("this candidate ratifies a spec"),
+        "{}",
+        ran.text
+    );
+
+    // The candidate sets `delivery` and flips: the base says `owner`.
+    let mut both = repo_with_base(&[(SPEC_PATH, PENDING_SPEC)]);
+    write(both.root(), DECLARATION, DELIVERY);
+    git(both.root(), &["add", "--force", DECLARATION]);
+    both.commit(SPEC_PATH, COMPLETE_SPEC);
+    let ran = run_gate(&both, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(ran.text.contains(BLOCKS_COMPLETION), "{}", ran.text);
+    for says in [
+        "specs/007-x/spec.md (pending -> complete)",
+        ".statecraft/environment.json (project.review.completion: owner -> delivery)",
+    ] {
+        assert!(ran.text.contains(says), "{says}: {}", ran.text);
+    }
+
+    // Setting the policy alone is the owner's act too, from an absent
+    // declaration and from one that says `owner`.
+    for base in [None, Some("{\"project\": {\"review\": {}}}\n")] {
+        let files: Vec<(&str, &str)> = base.iter().map(|text| (DECLARATION, *text)).collect();
+        let mut sets = repo_with_base(&files);
+        write(sets.root(), DECLARATION, DELIVERY);
+        git(sets.root(), &["add", "--force", DECLARATION]);
+        sets.commit("README.md", "# fixture, edited\n");
+        let ran = run_gate(&sets, "pull_request", &unreviewed(), "topic");
+        assert_eq!(ran.exit, 1, "{base:?}:\n{}", ran.text);
+        assert!(
+            ran.text.contains(BLOCKS_COMPLETION),
+            "{base:?}: {}",
+            ran.text
+        );
+        assert!(
+            ran.text.contains(
+                ".statecraft/environment.json (project.review.completion: owner -> delivery)"
+            ),
+            "{base:?}: {}",
+            ran.text
+        );
+        let out = authority_output(&sets);
+        assert_eq!(out.output("completion"), "true", "{base:?}: {}", out.text);
+        let ran = run_gate(
+            &sets,
+            "pull_request",
+            &approved("no-findings", false),
+            "topic",
+        );
+        assert_eq!(ran.exit, 0, "{base:?}:\n{}", ran.text);
+    }
+
+    // Under `owner`, a declaration changed in another member, and under
+    // `delivery`, one that returns to `owner`, need nothing.
+    for (base, head) in [
+        (
+            "{\"project\": {\"review\": {}}}\n",
+            "{\"project\": {\"review\": {\"checks\": []}}}\n",
+        ),
+        (
+            DELIVERY,
+            "{\"project\": {\"review\": {\"completion\": \"owner\"}}}\n",
+        ),
+    ] {
+        let mut repo = repo_with_base(&[(DECLARATION, base)]);
+        write(repo.root(), DECLARATION, head);
+        git(repo.root(), &["add", "--force", DECLARATION]);
+        repo.commit("README.md", "# fixture, edited\n");
+        let ran = run_gate(&repo, "pull_request", &unreviewed(), "topic");
+        assert_eq!(ran.exit, 0, "{head}:\n{}", ran.text);
+        assert!(!ran.text.contains("completion"), "{head}: {}", ran.text);
+        let out = authority_output(&repo);
+        assert_eq!(out.output("completion"), "false", "{head}: {}", out.text);
     }
 }
