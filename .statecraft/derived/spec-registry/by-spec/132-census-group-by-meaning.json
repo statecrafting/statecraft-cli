@@ -1,0 +1,76 @@
+{
+  "record": {
+    "amends": [
+      "004-execution-adapter"
+    ],
+    "created": "2026-12-08",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "004-execution-adapter",
+      "055-codex-adapter"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "055-codex-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-codex/"
+        }
+      }
+    ],
+    "id": "132-census-group-by-meaning",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-census-group",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "In the two supervisions the Codex adapter's pass of row 7 compares, the census member group is compared by meaning: on each side it must equal the pid that side's child reported for itself, and is then compared as the word provider-pid; a census naming any other group fails the comparison."
+      },
+      {
+        "anchor": "3-2-what-is-still-compared-as-written",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Every other member of a census, each unread member's pid and each entry's pid included, and every other member of the supervision is compared as written; a supervision with no census is compared as written, and one with a census never equals one without; no further value joins without another owner decision."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter-codex/tests/negative_suite.rs"
+        ],
+        "kind": "verification",
+        "text": "Two supervisions whose censuses differ only in each side's own group compare equal; a different path, state, unread member or census entry pid still differs; a census on one side only differs; a group other than the child's reported pid fails the comparison; a supervision with no census is left as written; and row 7 passes with the census taken."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "79d3c008d02b93a3cc53a4441d30167a0a355b388e8b30eed67251030ffb00f9",
+      "132-the-codex-suite-compares-the-census-group-by-what-it-stands-for": "7f0823fd002d69e85528f80b136e3b61130130952f5bb680e37b9a61808a53ea",
+      "2-territory": "8bfc71479cb6277065b358db77bcd1a265595054aecedfd19d320883138d598a",
+      "3-1-the-census-group": "c82188048f0b30536eaf4a79d0f8c2d1aee387aa4d2b8e2348d3e9241489e603",
+      "3-2-what-is-still-compared-as-written": "a5a38cfc6f7c759c835b83213456c0ae82ed82662d748d120243616fd6c63d97",
+      "3-behavior": "acb39901aec469659874190cd5c377aded88e3143f4fe6932befd018fdf19792",
+      "4-out-of-scope": "6a685825079f2d2a8fca62970e8917a64631821ba101bd4c36f3d6f43b02e110",
+      "5-resolved-decisions": "d2d7f08a586f8898a1bfe4b5ab101ba5a4540db99b1268f21b04c3e903960b55",
+      "verification": "e0f721b27ab599877b441bf4ddef9a3217d2b9a76bd834f23c02a0af6b67e75d"
+    },
+    "sectionHeadings": [
+      "132: The Codex suite compares the census group by what it stands for",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The census group",
+      "3.2 What is still compared as written",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/132-census-group-by-meaning/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 004. Spec 096 has the supervisor take a socket census of an attempt's process group and return it with the supervision. The census names the group, whose id is the pid the kernel gave the provider. Row 7 of spec 004's negative suite requires records through the seam to be identical for the same request and the same provider behavior, and the Codex adapter's pass of it (spec 055) compares the whole supervisions of two runs. A pid is never the same in two runs, so two supervisions that each hold a census can never be equal. The owner decided on 2026-12-08 to resolve it as spec 117 resolved the same value in spec 040's suite: the census group is compared by meaning. This spec states which member that is, what comparing it by meaning requires, and that nothing else is admitted.\n",
+    "title": "The Codex adapter's negative suite compares the process group a socket census records by what it stands for"
+  },
+  "shardHash": "1bd93123901fbc4ea03b3feb470e379187c756bdce060a33add22b097a9a4acb",
+  "specVersion": "1.11.0"
+}

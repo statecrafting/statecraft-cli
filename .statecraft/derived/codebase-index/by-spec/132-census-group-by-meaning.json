@@ -1,0 +1,36 @@
+{
+  "mapping": {
+    "amends": [
+      "004-execution-adapter"
+    ],
+    "dependsOn": [
+      "004-execution-adapter",
+      "055-codex-adapter"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-adapter-codex/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-adapter-codex/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-codex/"
+        }
+      }
+    ],
+    "specId": "132-census-group-by-meaning",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "1bd93123901fbc4ea03b3feb470e379187c756bdce060a33add22b097a9a4acb"
+}

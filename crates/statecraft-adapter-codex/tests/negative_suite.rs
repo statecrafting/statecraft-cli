@@ -1,6 +1,7 @@
 //! Spec 004 section 3.5's negative suite, rows 1 to 9, run by THIS adapter
 //! (spec 055 section 3.5, obligation I-1), plus section 3.2's outcome rows
-//! (obligation R-1).
+//! (obligation R-1). Row 7 compares one value by what it stands for, the
+//! process group a socket census names (spec 132).
 //!
 //! Every stream is replayed through a real child under the seam's supervisor:
 //! `/bin/sh` reads the prompt from standard input and writes committed bytes
@@ -16,7 +17,8 @@ use statecraft_adapter::manifest::{Qualification, SUITE_VERSION, discrepancy};
 use statecraft_adapter::protocol::{
     AttemptIdentity, Event, Request, StreamError, read_stream, refusals,
 };
-use statecraft_adapter::supervisor::{SpawnRefusal, preflight};
+use statecraft_adapter::sockets::{Census, CensusEntry, CensusPath, Unread};
+use statecraft_adapter::supervisor::{SpawnRefusal, Supervised, preflight};
 use statecraft_adapter::witness::posture::Requirement;
 use statecraft_adapter_codex::execution::Execution;
 use statecraft_adapter_codex::qualification::{qualification_for_pair, record};
@@ -196,16 +198,180 @@ fn suite_6_a_token_declared_and_not_applied_fails_qualification() {
     assert!(discrepancy(&pretended.granted, applied).any());
 }
 
+/// Spec 132 section 3.1: the first command of each of row 7's children, the
+/// child's own report of its pid. `/bin/sh -c` is the process the supervisor
+/// spawned, so `$$` is the pid the kernel gave the provider.
+const REPORTS_ITS_PID: &str = "echo $$ > pid; ";
+
+/// The pid the child in `workspace` reported for itself, if it left one.
+fn reported_pid(workspace: &Path) -> Option<u32> {
+    let report = std::fs::read_to_string(workspace.join("pid")).ok()?;
+    Some(report.trim().parse().expect("the child reports a pid"))
+}
+
+/// Spec 132: a supervision as row 7 compares it. One member is compared by
+/// what it stands for: `census.group`, which must equal the pid this side's
+/// child `reported` for itself and is then written as `provider-pid`. A
+/// census of any other group, or one with no report to check it against, is
+/// a disagreement and panics here. Every other member of the census, each
+/// unread member's and each entry's pid included, and every other member of
+/// the supervision is returned as written; a supervision with no census is
+/// returned as written, with `None` beside it.
+fn by_meaning(
+    supervised: &Supervised,
+    reported: Option<u32>,
+) -> (Supervised, Option<serde_json::Value>) {
+    let mut rest = supervised.clone();
+    let census = rest.census.take().map(|census| {
+        let pid = reported.expect("a census, and no pid its child reported for itself");
+        assert_eq!(
+            census.group, pid,
+            "the census is of another group than the child's, {pid}"
+        );
+        let mut written = serde_json::to_value(&census).unwrap();
+        written["group"] = "provider-pid".into();
+        written
+    });
+    (rest, census)
+}
+
 #[test]
 fn suite_7_the_same_provider_behaviour_produces_identical_records() {
-    let a = replay(&fixture("completed.jsonl"));
-    let (b, _w) = run(
-        "/bin/cat > /dev/null; while IFS= read -r l; do printf '%s\\n' \"$l\"; done < stream.jsonl",
-        &fixture("completed.jsonl"),
+    let stream = fixture("completed.jsonl");
+    let (a, a_workspace) = run(
+        &format!("{REPORTS_ITS_PID}/bin/cat > prompt.txt; /bin/cat stream.jsonl"),
+        &stream,
         10,
     );
-    assert_eq!(a.supervised, b.supervised);
+    let (b, b_workspace) = run(
+        &format!(
+            "{REPORTS_ITS_PID}/bin/cat > /dev/null; \
+             while IFS= read -r l; do printf '%s\\n' \"$l\"; done < stream.jsonl"
+        ),
+        &stream,
+        10,
+    );
+    // Each child reported, so a census on either side is checked against a
+    // pid that did not come from the supervision (spec 132 section 3.1).
+    let a_pid = reported_pid(a_workspace.path());
+    let b_pid = reported_pid(b_workspace.path());
+    assert!(a_pid.is_some() && b_pid.is_some(), "{a_pid:?} {b_pid:?}");
+    assert_eq!(
+        by_meaning(&a.supervised, a_pid),
+        by_meaning(&b.supervised, b_pid)
+    );
     assert_eq!(a.reading, b.reading);
+}
+
+/// A completed supervision holding `census`, for spec 132's own cases: the
+/// events, outcome and raw stream are a real replay's, and only the census
+/// is stated.
+fn holding(census: Option<Census>) -> Supervised {
+    Supervised {
+        census,
+        ..replay(&fixture("completed.jsonl")).supervised
+    }
+}
+
+/// The census of a child that completed and left nothing behind.
+fn gone(group: u32) -> Option<Census> {
+    Some(Census::gone(group, CensusPath::Completed))
+}
+
+/// Spec 132 R-1: two supervisions whose censuses differ only in each side's
+/// own group compare equal, and the group is compared as `provider-pid`.
+#[test]
+fn census_group_r1_each_sides_own_group_is_compared_by_what_it_stands_for() {
+    let a = by_meaning(&holding(gone(8739)), Some(8739));
+    let b = by_meaning(&holding(gone(9141)), Some(9141));
+    assert_eq!(a, b);
+    assert_eq!(a.1.as_ref().unwrap()["group"], "provider-pid");
+    // As written, they differ: the comparison by meaning is what admits them.
+    assert_ne!(holding(gone(8739)), holding(gone(9141)));
+}
+
+/// Spec 132 R-1: a census of a group other than the child's reported pid is
+/// a disagreement, not a pid to be replaced.
+#[test]
+#[should_panic(expected = "the census is of another group than the child's, 8739")]
+fn census_group_r1_a_group_other_than_the_childs_is_refused() {
+    by_meaning(&holding(gone(8740)), Some(8739));
+}
+
+/// Spec 132 R-1: a census with no report to check it against is refused.
+#[test]
+#[should_panic(expected = "a census, and no pid its child reported for itself")]
+fn census_group_r1_a_census_with_no_report_is_refused() {
+    by_meaning(&holding(gone(8739)), None);
+}
+
+/// Spec 132 I-1: every other member of a census is compared as written: its
+/// path, its state, an unread member's pid and an entry's pid, each of which
+/// here differs between two sides whose groups are each their own.
+#[test]
+fn census_group_i1_every_other_member_of_a_census_is_compared_as_written() {
+    let differs = |a: Census, b: Census| {
+        assert_ne!(
+            by_meaning(&holding(Some(a)), Some(8739)),
+            by_meaning(&holding(Some(b)), Some(9141))
+        );
+    };
+    let of = |group| Census::gone(group, CensusPath::Completed);
+
+    differs(of(8739), Census::gone(9141, CensusPath::Stopped));
+    differs(
+        of(8739),
+        Census::unavailable(9141, CensusPath::Completed, "deadline"),
+    );
+    // An unread member is not admitted, even when it is each side's provider.
+    let unread = |group: u32| Census {
+        unread: vec![Unread {
+            pid: group,
+            reason: "exited".into(),
+        }],
+        ..of(group)
+    };
+    differs(unread(8739), unread(9141));
+    // Nor is an entry's pid.
+    let held = |group: u32, member: u32| Census {
+        entries: Some(vec![CensusEntry {
+            protocol: "tcp".into(),
+            local_address: "127.0.0.1:5173".into(),
+            state: "listen".into(),
+            pid: member,
+            process_name: "node".into(),
+        }]),
+        ..of(group)
+    };
+    differs(held(8739, 8740), held(9141, 9142));
+    // The same entry on both sides is equal, so the cases above differ in
+    // the member they name and in nothing else.
+    assert_eq!(
+        by_meaning(&holding(Some(held(8739, 8740))), Some(8739)),
+        by_meaning(&holding(Some(held(9141, 8740))), Some(9141))
+    );
+}
+
+/// Spec 132 I-1: a supervision with no census is left as written, a census on
+/// one side only differs, and the rest of the supervision is still compared
+/// when the censuses agree.
+#[test]
+fn census_group_i1_the_rest_of_the_supervision_is_compared_as_written() {
+    let none = holding(None);
+    assert_eq!(by_meaning(&none, None), (none.clone(), None));
+    assert_eq!(by_meaning(&none, Some(8739)), (none.clone(), None));
+    assert_ne!(
+        by_meaning(&holding(gone(8739)), Some(8739)),
+        by_meaning(&none, Some(9141))
+    );
+    let interrupted = Supervised {
+        outcome: Outcome::Interrupted,
+        ..holding(gone(9141))
+    };
+    assert_ne!(
+        by_meaning(&holding(gone(8739)), Some(8739)),
+        by_meaning(&interrupted, Some(9141))
+    );
 }
 
 #[test]
