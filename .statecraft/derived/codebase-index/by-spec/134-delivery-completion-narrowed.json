@@ -1,0 +1,43 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "085-delivery-completes-the-spec",
+      "133-mechanical-completion-rule"
+    ],
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "082-judges-and-decision",
+      "085-delivery-completes-the-spec",
+      "087-rework-after-failed-delivery",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "specId": "134-delivery-completion-narrowed",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "1ac35e44c116f91ef8c41e57d530dedd1859e01c7aad31723e5a0ef47edbff65"
+}
