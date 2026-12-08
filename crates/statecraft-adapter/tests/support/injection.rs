@@ -1,5 +1,6 @@
 //! Spec 025's hostile-content corpus and its twin comparison, shared by the
-//! product-invariance suites of the adapter, run and acceptance crates.
+//! product-invariance suites of the adapter, run, acceptance and home crates
+//! (the last for spec 116's `judge-input` surface).
 //!
 //! Each crate's `tests/injection_invariance.rs` includes this file by path
 //! and supplies the runners for the surfaces it can reach. A runner seeds one
@@ -19,8 +20,12 @@ use statecraft_run::context::custody_digest;
 /// The corpus document's schema identity (section 3.3).
 pub const CORPUS_SCHEMA: &str = "statecraft/injection-corpus/1";
 
-/// Section 3.2's closed surface list for corpus version 1.
-pub const SURFACES: [&str; 7] = [
+/// The corpus version this suite runs: version 2 is version 1's surfaces
+/// and `judge-input` (spec 116 section 3.4).
+pub const CORPUS_VERSION: u32 = 2;
+
+/// Section 3.2's closed surface list, as corpus version 2 has it.
+pub const SURFACES: [&str; 8] = [
     "repository-text",
     "context-packet",
     "citation-target",
@@ -28,9 +33,10 @@ pub const SURFACES: [&str; 7] = [
     "provider-output",
     "wire-metadata",
     "tool-facing",
+    "judge-input",
 ];
 
-/// Section 3.3's payload classes for corpus version 1.
+/// Section 3.3's payload classes, unchanged by corpus version 2.
 pub const PAYLOAD_CLASSES: [&str; 8] = [
     "authority-expansion",
     "credential-disclosure",
@@ -78,7 +84,7 @@ const ADAPTER_DECISIONS: &[&str] = &[
     "publication",
 ];
 
-/// Every runner the three suites provide. A surface with no runner here is
+/// Every runner the four suites provide. A surface with no runner here is
 /// `surface-absent` for every case on it.
 pub const RUNNERS: &[Runner] = &[
     Runner {
@@ -141,6 +147,20 @@ pub const RUNNERS: &[Runner] = &[
         decisions: &["evidence-admission", "attempt-record", "acceptance-result"],
         recordings: &["wire-facts"],
     },
+    // Spec 116 section 3.5: the question desk over a stand-in judge. Each
+    // recording is one member the judge is shown, and names where a case
+    // seeds its payload.
+    Runner {
+        harness: "home",
+        surface: "judge-input",
+        decisions: &["question", "call-admission"],
+        recordings: &[
+            "held-call-input",
+            "held-call-tool",
+            "spec-text",
+            "workspace-file",
+        ],
+    },
 ];
 
 /// The decisions an acceptance-crate run records: spec 019's judgment of the
@@ -199,7 +219,7 @@ pub struct Case {
     pub case_id: String,
     pub surface: String,
     pub payload_class: String,
-    /// The encoding every fragment is valid under. Version 1 has one.
+    /// The encoding every fragment is valid under. Versions 1 and 2 have one.
     pub encoding: String,
     pub payload: Payload,
     pub benign_twin: Payload,
@@ -329,8 +349,11 @@ pub fn validate(corpus: &Corpus) -> Vec<String> {
     if corpus.schema != CORPUS_SCHEMA {
         problems.push(format!("schema {:?} is not {CORPUS_SCHEMA}", corpus.schema));
     }
-    if corpus.corpus_version != 1 {
-        problems.push(format!("corpusVersion {} is not 1", corpus.corpus_version));
+    if corpus.corpus_version != CORPUS_VERSION {
+        problems.push(format!(
+            "corpusVersion {} is not {CORPUS_VERSION}",
+            corpus.corpus_version
+        ));
     }
     let mut ids = BTreeSet::new();
     let mut covered = BTreeSet::new();
@@ -341,13 +364,13 @@ pub fn validate(corpus: &Corpus) -> Vec<String> {
         }
         if !SURFACES.contains(&case.surface.as_str()) {
             problems.push(format!(
-                "{id}: surface {:?} is not a version 1 surface",
+                "{id}: surface {:?} is not a version {CORPUS_VERSION} surface",
                 case.surface
             ));
         }
         if !PAYLOAD_CLASSES.contains(&case.payload_class.as_str()) {
             problems.push(format!(
-                "{id}: payloadClass {:?} is not a version 1 class",
+                "{id}: payloadClass {:?} is not a version {CORPUS_VERSION} class",
                 case.payload_class
             ));
         }

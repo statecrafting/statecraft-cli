@@ -454,6 +454,38 @@ fn admission_refuses_a_missing_or_partial_loop_member_and_a_raised_bound() {
     }
 }
 
+/// Spec 116 section 3.2: a committed question policy whose judge names an
+/// adapter no question judge of this build runs through refuses the loop at
+/// admission, under the reason `run` would give, before the base is taken:
+/// nothing is appended and nothing reaches the remote.
+#[test]
+fn admission_refuses_a_question_policy_naming_a_codex_judge() {
+    let f = Fixture::with_project(json!({
+        "commands": ["true", "false"],
+        "landing": {"default_branch": "main"},
+        "review": policy(),
+        "loop": loop_member(),
+        "questions": {
+            "rules": [{"tool": "write", "path": "**/Cargo.toml", "answer": "judge"}],
+            "judge": {"adapter": "codex"}
+        },
+    }));
+    let before = f.records();
+    let (code, answer) = f.loop_run(&[]);
+    assert_eq!(
+        (code, stop(&answer)),
+        (2, ("refused", Some("question-judge-unavailable"))),
+        "{answer}"
+    );
+    let detail = answer["stop"]["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("judge.adapter") && detail.contains("codex"),
+        "{detail}"
+    );
+    assert_eq!(f.records(), before);
+    assert!(f.calls().is_empty(), "nothing reached the remote");
+}
+
 /// Section 3.3: a second invocation while one holds the loop lock, and a
 /// live attempt, each refuse.
 #[test]

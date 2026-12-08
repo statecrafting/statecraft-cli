@@ -871,6 +871,16 @@ pub fn read_judge(end: &JudgeEnd<'_>) -> (JudgeWord, Option<NoAnswer>, Option<St
     else {
         return none(NoAnswer::Malformed);
     };
+    // Spec 116 section 3.3: the block's form is closed. A member other than
+    // `answer` and `reason`, one that claims an operator, a scope, another
+    // call or a later answer, is a block that does not read, so the question
+    // stays a person's rather than half of the block being believed.
+    if block
+        .as_object()
+        .is_some_and(|members| members.keys().any(|k| k != "answer" && k != "reason"))
+    {
+        return none(NoAnswer::Malformed);
+    }
     // The reason is read before the word, on purpose: section 3.3 makes a
     // reason longer than the limit, or one that is not a string, a block that
     // does not read, whatever word it carries. So a `no-answer` with such a
