@@ -79,10 +79,10 @@
     ],
     "sectionDigests": {
       "1-purpose": "865edf48292f440ff7b3c377fda51d663cb74dfe81a9c8ddd098ce3eeb5a9bb0",
-      "131-request-changes-a-draft-spec-returned-with-findings": "f948cf4b316e1d2b8c41cdfb90a46d52e0591c2b46896c59107b102d64b706f0",
+      "131-request-changes-a-draft-spec-returned-with-findings": "1b2ed0e6f3cb08c820712ee4422dd198369831eccfc7f235848b1fabf801b6fe",
       "2-territory": "02978fa8e92d362d4545c1769cc8d5f3c6304b918cc431f44b31054d3be9ee47",
       "3-1-the-verb": "73ec93e1e0bbd4d40bafaa7f149df952f1a060f09f7a1b30fb82661671e361f9",
-      "3-10-surfaces": "27f08aae98a5065bf7dc1e73da830259cea567590865c3409b6d7d711f1581c5",
+      "3-10-surfaces": "d6b949607407f4d3654f4e1cce439116c269c232ec9f38965a6f43abc425dccb",
       "3-2-the-bytes-the-operator-read": "6a5d9b986b7edf175fa8103550e928a576ff638efc2d9513e735a54b2db9f5fb",
       "3-3-findings": "7dbd1d43dccdf477ffc6f9b7c4a6ec5936ee76b9b73614950c134abe80262444",
       "3-4-the-return-record": "92c460920aeaaffbfabbf86abbf4dbd5040b741b90978b7f5d88f9c9ea3a8fd7",
@@ -91,10 +91,9 @@
       "3-7-dispatching-a-revision": "40ae0a2a016251ecf9b11b75ca6c2b59a97f749c85dcfd79a9a590e8898b64a6",
       "3-8-acceptance-of-a-revision": "2687d40698a5664468978abc2707fc09d7b7016ff9cc0b135842271ece85f23d",
       "3-9-what-a-return-is-not": "7405151cf052dbbca7bc52b9458979525095a27bd6782b2db157b5768bb00438",
-      "3-behavior": "ded0fc1f3c64c12790db5f0a7abfef91f41cdaee975e9a166018ab25ffa52631",
-      "4-out-of-scope": "3ae71ce134925fd9d8a6dfe057119a3d8e69dd8f3e70ec1e427681b00586b7d3",
-      "5-resolved-decisions": "0f40a04cd3333b88aa4ef7c920e1c8436cf5eeeb600b9ff2620abcea9ef0534d",
-      "open-for-the-owner": "5590a179c4c599af2d00d38d453ea56f96d9446ad2d807945f382182d7b90a9c",
+      "3-behavior": "3b744a6bb67b5a7b8fab0679d7fc912c4465c723d7e9f7bd358300a34dd1a1a6",
+      "4-out-of-scope": "078bd75d3fb387636ce793490f911dfc6311ef33fae68ca2f84ad22db8e895f0",
+      "5-resolved-decisions": "3ed17a81538b77cab330cc7586c4c531fb76cfba4369da531e77565bb6a851f6",
       "verification": "856708e30b647989d58d503ac1cc49c6131ed57e56f7cab34be18d8ed41c2751"
     },
     "sectionHeadings": [
@@ -114,14 +113,13 @@
       "3.10 Surfaces",
       "4. Out of scope",
       "5. Resolved decisions",
-      "Open for the owner",
       "Verification"
     ],
     "specPath": "specs/131-spec-return/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a draft spec has no act to record: the refusal lives in a chat or a pull request comment, binds to nothing, and no agent can be sent to address it. This spec adds `spec return`, which records an operator's findings against the exact spec.md bytes the operator read, by their file-bytes-sha256 digest, refusing stale when the draft has moved; shows a returned draft in `work list` and `work show`; and lets `run --revise <return-id>` dispatch one agent attempt whose prompt carries the findings in spec 082's rework block, whose candidate may change only that spec.md, and whose acceptance is a spec-spine 165 edit plan guarded by the digest the return recorded.\n",
     "title": "A person who declines to ratify a draft returns it with findings bound to the draft's bytes, and an agent revision is dispatched against them"
   },
-  "shardHash": "36f6115540514a2eb65eaff04e6566f0b0aba59f9d36651276e77725fe097dfe",
+  "shardHash": "8334df4e3906172672478d68df987e7e987a56476925ff0ebdac3884bf9c6da5",
   "specVersion": "1.11.0"
 }
