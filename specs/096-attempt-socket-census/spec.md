@@ -326,6 +326,12 @@ member whose socket tables cannot be read makes the whole census
 cannot be read is an unread member. A name the platform cannot report is
 `unknown`.
 
+**2026-12-05: the macOS read accepts only a whole answer.** `proc_pidfdinfo`
+is accepted only when it filled the whole structure, and `proc_listpids` and
+`proc_pidinfo` read only the entries the second call filled. Upstream
+accepted any non-negative answer, which could read a partly unwritten
+structure as a socket. `PROVENANCE.md` lists each as a correction.
+
 ## Verification
 
 V-1 is one procedure over the whole spec, run on macOS and on Linux. A session

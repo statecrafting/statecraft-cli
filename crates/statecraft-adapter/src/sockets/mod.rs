@@ -24,9 +24,9 @@ use std::time::Duration;
 
 #[cfg(any(target_os = "linux", test))]
 mod linux;
-// The macOS read (`macos/`, the other half of `PROVENANCE.md`) is spec 096's
-// next change. Until it lands, a census on macOS is `unsupported` and a
-// holder lookup there is `unavailable`, each naming the platform.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod macos;
 
 /// How long one census may take before it is abandoned and recorded
 /// `unavailable` with the reason `deadline` (spec 096 section 3.6).
@@ -234,11 +234,15 @@ impl Census {
 /// is in the census.
 #[must_use]
 pub fn census(group: u32, path: CensusPath) -> Census {
+    #[cfg(target_os = "macos")]
+    {
+        take(macos::Darwin, group, path, DEADLINE)
+    }
     #[cfg(target_os = "linux")]
     {
         take(linux::Proc::live(), group, path, DEADLINE)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         Census::unsupported(group, path)
     }
@@ -441,11 +445,15 @@ pub(crate) fn loopback_or_wildcard(address: &SocketAddr) -> bool {
 /// this user can read.
 #[must_use]
 pub fn holders(port: u16) -> Holders {
+    #[cfg(target_os = "macos")]
+    {
+        macos::holders(port)
+    }
     #[cfg(target_os = "linux")]
     {
         linux::Proc::live().holders(port)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = port;
         Holders::Unavailable(format!("{} is not supported", std::env::consts::OS))
