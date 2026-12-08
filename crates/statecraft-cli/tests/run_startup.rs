@@ -3911,11 +3911,13 @@ fn spend_limit_a_spent_token_limit_refuses_the_next_forward_and_interrupts() {
     assert_eq!(model["requests"], 1, "{usage}");
     assert_eq!(model["inputTokens"], 60);
     assert_eq!(model["outputTokens"], 50);
-    // Every request the child made after the limit was refused, unforwarded.
-    assert_eq!(
-        usage["refusedRequests"],
-        report.lines().filter(|l| *l == "429").count()
-    );
+    // Every request the child made after the limit was refused, unforwarded
+    // (the provider check above). The gateway counts a refusal before it
+    // answers, and the supervisor's stop can end the child before it writes
+    // the `429` it was answered, so the child reports at most what the
+    // gateway refused, and the gateway refused at most the one request the
+    // child made after the limit.
+    assert_refusals_bound(usage, &report, 1);
     assert_eq!(usage["incompleteRequests"], 0);
     assert_eq!(usage["cost"]["catalog"], statecraft_run::usage::identity());
     assert!(usage["cost"]["microUsd"].as_u64().unwrap() > 0, "{usage}");
@@ -3928,6 +3930,25 @@ fn spend_limit_a_spent_token_limit_refuses_the_next_forward_and_interrupts() {
     // The request in flight when the limit was reached is the overshoot.
     assert_eq!(limits["exceededBy"]["tokens"], 10);
     assert_eq!(f.launches(), 1);
+}
+
+/// Spec 095 section 3.4 and spec 114 section 3.1: every request after a
+/// limit is spent is answered `429` and counted under `refusedRequests`. The
+/// count is taken when the gateway refuses, before the answer is written, and
+/// the supervisor stops the process group at its next poll, so a stop can
+/// land after the count and before the child records the answer. What holds
+/// regardless of that race: each `429` the child recorded was counted, and no
+/// more were counted than the child made requests after the limit.
+fn assert_refusals_bound(usage: &serde_json::Value, report: &str, after_limit: u64) {
+    let refused = usage["refusedRequests"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("refusedRequests is not a count: {usage}"));
+    let seen = report.lines().filter(|l| *l == "429").count() as u64;
+    assert!(
+        seen <= refused && refused <= after_limit,
+        "the child recorded {seen} 429s, the gateway counted {refused} refusals, \
+         and the child made {after_limit} requests after the limit: {usage}"
+    );
 }
 
 /// Spec 095 R-4: a limit on an attempt that would not pass through the
@@ -4114,10 +4135,9 @@ fn fail_closed_an_unreadable_response_under_a_token_limit_interrupts() {
         usage["uncountedRequests"]["POST /v1/messages/batches"], 1,
         "{usage}"
     );
-    assert_eq!(
-        usage["refusedRequests"],
-        report.lines().filter(|l| *l == "429").count()
-    );
+    // As in the token-limit test above: the stop can end the child between
+    // the gateway's refusal and the child's line for it.
+    assert_refusals_bound(usage, &report, 1);
     let limits = &outcome.detail["spendLimits"];
     assert_eq!(limits["stop"]["guard"], "budget-unreadable", "{limits}");
     // No token reaches the record.
