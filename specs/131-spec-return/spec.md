@@ -1,7 +1,7 @@
 ---
 id: "131-spec-return"
 title: "A person who declines to ratify a draft returns it with findings bound to the draft's bytes, and an agent revision is dispatched against them"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -397,7 +397,7 @@ Missing, each with the spec that should own it:
 | M-2 | The ratify verb and record that ends a return in force (section 3.5 rule 1) | cli parallel draft 130 |
 | M-3 | A "Returned drafts" Needs-you source on the desk | cli draft 122 section 3.8 |
 | M-4 | `withdrawn` caused by a return, and no `ratify` item for a digest with a return in force | platform draft 011 B-4, and cli draft 129 (the inbox publisher) |
-| M-5 | A return recorded at the cell, if open item 2 wants one (section 5) | platform draft 009 B-2, as a kind of its own; none under option (a) |
+| M-5 | A return recorded at the cell | none: a return stays local (section 5, 2026-12-08) |
 
 ## 4. Out of scope
 
@@ -409,8 +409,8 @@ Missing, each with the spec that should own it:
   one by one.
 - Publishing returns to the hub; the publisher reads `work list --json`.
 - Proposing a revision automatically on a return.
-- Delivering a revision onto a draft's own unmerged branch (section 5, open
-  item 3).
+- Delivering a revision onto a draft's own unmerged branch (section 5,
+  2026-12-07).
 
 ## 5. Resolved decisions
 
@@ -475,32 +475,25 @@ the canvas-versus-seat direction the owner deferred (2026-12-05). Nothing
 in this spec depends on the answer; the local record of section 3.4 is the
 same under both.
 
-### Open for the owner
+**2026-12-07: any named operator may return a draft.** The owner took the
+recommendation: a return is open to any named operator, as `review hold`
+is, and ratification stays the owner's. Limiting it to the owner would
+leave a delegated reviewer no recorded way to decline.
 
-1. **Who may return.** Recommended: any named operator, as with `review
-   hold`; ratification stays the owner's. Alternative: the owner only,
-   which would leave delegated reviewers no recorded way to decline.
-2. **A return recorded at the cell.** Platform draft 009 B-2's
-   `spec.ratify` takes draft 012 B-6's `to` vocabulary (`approved`,
-   `superseded`, `retired`), so a return is not one of its decisions. A
-   return carries authored findings, and whether a phone or any other
-   surface beside the host may author or confirm one is part of the
-   canvas-versus-seat direction the owner deferred; no option is
-   recommended here. Options: (a) a return stays local, recorded only in
-   the product home as section 3.4 defines; (b) platform draft 009 adds a
-   kind of its own for a return, whose subject is `spec.ratify`'s subject
-   plus a digest of the findings, with an authority row draft 013 would
-   supply. The local record and every behaviour of this spec are the same
-   under both.
-3. **Where a revision is delivered.** A draft often lives on an unmerged
-   draft branch, while spec 082 delivers against the default branch.
-   Recommended: deliver the revision as its own pull request based on the
-   return's commit, and let the reviewer merge it into the draft's branch;
-   pushing to a person's draft branch is a separate grant.
-4. **Should a return also be committed into the draft** (for example as a
-   dated decision entry) so it travels with the branch. Recommended: no;
-   the revision's own decision entry cites the return id, which keeps the
-   repository free of entries no agent was asked to write.
+**2026-12-07: a revision is delivered as its own pull request.** The owner
+took the recommendation: the revision is based on the return's commit and
+the reviewer merges it into the draft's branch. Pushing to a person's draft
+branch is a separate grant this spec does not make.
+
+**2026-12-07: a return is not committed into the draft.** The owner took
+the recommendation: the revision's own decision entry cites the return id,
+so the repository holds no entry no agent was asked to write.
+
+**2026-12-08: a return stays local.** The owner chose option (a): a return
+is recorded only in the product home, as section 3.4 defines, and the
+platform gains no record kind for it. It follows the owner's 2026-12-07
+direction that the phone decides and does not author. M-5 therefore asks
+nothing of the platform.
 
 ## Verification
 
