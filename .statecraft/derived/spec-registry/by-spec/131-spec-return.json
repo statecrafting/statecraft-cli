@@ -46,7 +46,7 @@
       }
     ],
     "id": "131-spec-return",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-the-bytes-the-operator-read",
@@ -146,6 +146,6 @@
     "summary": "Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a draft spec has no act to record: the refusal lives in a chat or a pull request comment, binds to nothing, and no agent can be sent to address it. This spec adds `spec return`, which records an operator's findings against the exact spec.md bytes the operator read, by their file-bytes-sha256 digest, refusing stale when the draft has moved; shows a returned draft in `work list` and `work show`; and lets `run --revise <return-id>` dispatch one agent attempt whose prompt carries the findings in spec 082's rework block, whose candidate may change only that spec.md, and whose acceptance is a spec-spine 165 edit plan guarded by the digest the return recorded.\n",
     "title": "A person who declines to ratify a draft returns it with findings bound to the draft's bytes, and an agent revision is dispatched against them"
   },
-  "shardHash": "836a90e6a3819ef2d79f9fe5a8446b7fee734f81c3549660d070d973601419dd",
+  "shardHash": "11f2d5fccc2d61713e460959348fc368741c170b247a61c7c44057929cafe3c0",
   "specVersion": "1.11.0"
 }
