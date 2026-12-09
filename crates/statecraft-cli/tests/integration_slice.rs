@@ -465,6 +465,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // which writes only the product home's qualification record and the lock
     // beside it, and publishes nothing; and one more with spec 102's
     // `run export --trajectory`, which writes only the file its `--out`
-    // names, outside the run's workspace, and publishes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 89);
+    // names, outside the run's workspace, and publishes nothing; and one
+    // more with spec 131's `spec return`, which appends one entry to the
+    // return record in the product home, writes nothing in the repository,
+    // and publishes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 90);
 }

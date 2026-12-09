@@ -633,6 +633,8 @@ fn run(args: &[String]) -> i32 {
         Verb::RunAnswer => answer_verb(&invocation.rest, &registry, &home, format),
         // Spec 102: one attempt as an ATIF trajectory, to the file named.
         Verb::RunExport => export_verb(&invocation.rest, &registry, &home, format),
+        // Spec 131: a draft returned with findings bound to its bytes.
+        Verb::SpecReturn => spec_return_verb(&invocation.rest, &registry, &home, format),
         // Spec 006 section 3.11.7: the transfer verbs of 002 section 3.35. A
         // registered target, as for the environment verbs whose manifest they
         // change; usage is 3, everything else is the library's answer.
@@ -805,6 +807,15 @@ fn slice_verb(
     // crate that owns it. Both halves come from spec-spine's structured output.
     // `run` reads the same join under its lock, inside its operation.
     let needs_report = matches!(verb, Verb::WorkList | Verb::WorkShow);
+    // Spec 131 section 3.6: the returns in force, read once for either verb.
+    let returned = if needs_report {
+        match statecraft_cli::spec_return::shown(home, root) {
+            Ok(shown) => Some(shown),
+            Err(e) => return fail(&e, format),
+        }
+    } else {
+        None
+    };
     let work = if needs_report {
         match statecraft_cli::judge::report_source(root).and_then(|cli| cli.corpus_report(root)) {
             Ok(report) => {
@@ -832,13 +843,23 @@ fn slice_verb(
     };
 
     match verb {
-        Verb::WorkList => emit(&slice::work_list_answer(work.expect("read above")), format),
+        Verb::WorkList => emit(
+            &slice::work_list_answer_with(
+                work.expect("read above"),
+                &returned.expect("read above"),
+            ),
+            format,
+        ),
         Verb::WorkShow => {
             let Some(id) = rest.first() else {
                 return usage(format, "usage: work show <path> <spec-id>".to_string());
             };
             emit(
-                &slice::work_show_answer(work.expect("read above").eligibility_of(id)),
+                &slice::work_show_answer_with(
+                    work.expect("read above").eligibility_of(id),
+                    id,
+                    &returned.expect("read above"),
+                ),
                 format,
             )
         }
@@ -1366,6 +1387,62 @@ fn export_verb(
         clock: clock.as_ref(),
     };
     emit(&statecraft_cli::trajectory::export(&ctx, &operands), format)
+}
+
+/// `spec return <path> <spec-id> <operator> <reason...> --expect-digest
+/// <sha256> --finding <severity>:<anchor>:<summary>...` (spec 131 section
+/// 3.1). The library decides every refusal; this reads the operands.
+fn spec_return_verb(
+    rest: &[String],
+    registry: &Registry,
+    home: &std::path::Path,
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::Context;
+    use statecraft_cli::spec_return::{Operands, USAGE, execute};
+    let mut words: Vec<&str> = Vec::new();
+    let mut expect = None;
+    let mut findings = Vec::new();
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--expect-digest" if expect.is_none() => match args.next() {
+                Some(value) => expect = Some(value.as_str()),
+                None => return usage(format, USAGE.to_string()),
+            },
+            "--finding" => match args.next() {
+                Some(value) => findings.push(value.clone()),
+                None => return usage(format, USAGE.to_string()),
+            },
+            flag if flag.starts_with("--") => {
+                return usage(format, format!("{USAGE}; unknown {flag}"));
+            }
+            word => words.push(word),
+        }
+    }
+    let Some(path) = words.first() else {
+        return usage(format, USAGE.to_string());
+    };
+    let path = absolute(path);
+    let reason = words.get(3..).unwrap_or_default().join(" ");
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    let operands = Operands {
+        path: &path,
+        spec_id: words.get(1).copied(),
+        operator: words.get(2).copied(),
+        reason: &reason,
+        expect_digest: expect,
+        findings: &findings,
+    };
+    match execute(&ctx, &operands) {
+        Ok(answer) => emit(&answer, format),
+        Err(u) => usage(format, u.0),
+    }
 }
 
 /// The controller a lease names is the process that ran this one (spec 048
