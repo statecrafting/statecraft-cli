@@ -322,7 +322,10 @@ fn accept_registered(
             .unwrap_or_else(|| "not-recorded".to_string()),
         adapter_version: statecraft_adapter_claude_code::manifest().version,
         attempt: format!("{run_id}/{}", attempt.number),
-        spec_id: run_id.to_string(),
+        // Spec 135 section 3.4 point 5: a revision's run is for its return's
+        // spec; every other run is named after its spec.
+        spec_id: statecraft_run::spec_return::spec_of_run(&chain, run_id),
+        revise: crate::spec_return::revised_entry(home, root, &chain, run_id, attempt.number),
     };
     let (acceptance, _suite, _freshness, boundary) = crate::accept::judge_with_diagnostic(
         root,
@@ -701,7 +704,8 @@ pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-
      [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
      [--question-expiry <duration>] [--budget-tokens <n>] [--budget-cost <usd>] \
      [--check <name>]... [--judges <n>] [--operator <name>] \
-     [--dry-run] [--session-metadata <key>=<value>]... | run <path> <spec-id> --rework <run-id>";
+     [--dry-run] [--session-metadata <key>=<value>]... | run <path> <spec-id> --rework <run-id> \
+     | run <path> <spec-id> --revise <return-id> [the flags above, without --dry-run]";
 
 /// What `run` was told about its work order (spec 080 section 3.1).
 pub use statecraft_run::work_order::Choices as WorkOrderChoices;
@@ -817,6 +821,10 @@ struct Reworked {
     prompt: String,
     base: String,
     detail: Value,
+    /// Spec 131: the attempt is a revision of a returned draft, whose
+    /// `detail` is written as `revise` and whose admission is the return's,
+    /// not the lifecycle policy's.
+    revise: Option<String>,
 }
 
 /// `run <path> <spec-id> --rework <run-id>` (spec 082 section 3.8): a new
@@ -857,8 +865,20 @@ pub fn run_rework(
         Ok(l) => l,
         Err(answer) => return Ok(answer),
     };
-    // The run id is the spec id (spec 006 section 3.1), so a run is for the
-    // spec it is named after.
+    // Spec 135 section 3.4 point 7: `--rework` names a run of a spec's build.
+    // A revision that was held is answered by `run --revise` again, or by a
+    // new return.
+    if statecraft_run::spec_return::spec_of_run(&l.chain, run_id) != run_id {
+        return Ok(refused(
+            "not-held",
+            format!(
+                "run {run_id} is a revision of a returned draft, and a revision is not \
+                 reworked; dispatch `run --revise` for its return again, or return the draft again"
+            ),
+        ));
+    }
+    // A build's run id is its spec id (spec 006 section 3.1), so a run is
+    // for the spec it is named after.
     if run_id != spec_id {
         return Ok(refused(
             "not-held",
@@ -890,6 +910,7 @@ pub fn run_rework(
         prompt: rework.prompt(&crate::attempt::run_prompt(spec_id)),
         base,
         detail: rework.detail(),
+        revise: None,
     };
     drop(l);
     run_held(
@@ -902,6 +923,88 @@ pub fn run_rework(
         None,
         &WorkOrderChoices::default(),
         Some(&reworked),
+        None,
+    )
+}
+
+/// `run <path> <spec-id> --revise <return-id>` (spec 131 section 3.7): one
+/// attempt against a draft returned with findings. Admitted only while the
+/// return is in force and HEAD's spec.md is the text that was returned; it
+/// starts from the return's commit, carries the findings in the prompt, and
+/// records the return in its work order. The lifecycle policy's refusal of a
+/// draft does not apply to it, and nothing else is admitted by that member.
+///
+/// # Errors
+///
+/// [`Usage`] when no spec id was given.
+pub fn run_revise(
+    ctx: &Context<'_>,
+    path: &Path,
+    spec_id: Option<&str>,
+    return_id: &str,
+    witness: Requirement,
+    context: Option<&Path>,
+    choices: &WorkOrderChoices,
+) -> Result<Response, Usage> {
+    let Some(spec_id) = spec_id else {
+        return Err(Usage(RUN_USAGE.to_string()));
+    };
+    let root = match registered(ctx.registry, path) {
+        Ok(root) => root,
+        Err(answer) => return Ok(answer),
+    };
+    if !ctx.registry.get(&root).is_some_and(|r| r.armed) {
+        return Ok(bind::unarmed_answer(&root).erase());
+    }
+    let held = match statecraft_run::lock::try_acquire(ctx.home, &root) {
+        Ok(held) => Arc::new(held),
+        Err(e @ statecraft_run::lock::LockError::Busy { .. }) => {
+            return Ok(slice::lock_busy_answer(&e.to_string()).erase());
+        }
+        Err(e) => return Ok(failed(&e.to_string())),
+    };
+    let entries = match statecraft_run::spec_return::read(ctx.home, &root) {
+        Ok(entries) => entries,
+        Err(e) => return Ok(failed(&e.to_string())),
+    };
+    let head = match crate::spec_return::head_of(&root, spec_id) {
+        Ok(head) => head,
+        Err(e) => return Ok(failed(&e)),
+    };
+    let (status, digest) = head
+        .as_ref()
+        .map_or((None, String::new()), |h| (h.status(), h.digest()));
+    let revision = match statecraft_run::spec_return::admit(
+        &entries,
+        spec_id,
+        return_id,
+        status.as_deref(),
+        &digest,
+    ) {
+        Ok(revision) => revision,
+        Err(refusal) => return Ok(crate::spec_return::refusal_answer(&refusal)),
+    };
+    let mut choices = choices.clone();
+    choices.revise = Some(statecraft_run::work_order::Revise {
+        return_id: revision.id.clone(),
+        record_hash: revision.record_hash.clone(),
+    });
+    let revised = Reworked {
+        prompt: revision.prompt.clone(),
+        base: revision.commit.clone(),
+        detail: revision.detail.clone(),
+        revise: Some(revision.id.clone()),
+    };
+    run_held(
+        ctx,
+        &root,
+        Some(spec_id),
+        held,
+        None,
+        witness,
+        context,
+        &choices,
+        Some(&revised),
         None,
     )
 }
@@ -966,11 +1069,36 @@ fn run_admitted(
     // A unit of work the policy did not admit is never run, and the reason is
     // the answer (spec 003 section 3.1.1).
     let eligibility = work.eligibility_of(spec_id);
-    let statecraft_run::work::Eligibility::Eligible(item) = &eligibility else {
-        return slice::work_show_answer(eligibility).erase();
+    // Spec 131 section 3.7: a revise attempt does not build the draft, so the
+    // policy's refusal does not apply to it; its admission is the return's.
+    let revising = rework.and_then(|r| r.revise.clone());
+    let admission = match (&eligibility, &revising) {
+        (_, Some(return_id)) => statecraft_run::work::Admission::Revise {
+            return_id: return_id.clone(),
+        },
+        (statecraft_run::work::Eligibility::Eligible(item), None) => {
+            // Spec 003 section 3.1.4 rule 5: how it was admitted goes into
+            // the intent.
+            item.admission(&work.policy)
+        }
+        (_, None) => return slice::work_show_answer(eligibility).erase(),
     };
-    // Spec 003 section 3.1.4 rule 5: how it was admitted goes into the intent.
-    let admission = item.admission(&work.policy);
+    // Spec 135 section 3.4: a revise attempt belongs to the run
+    // `<spec-id>.<return-id>` and never to the run named after the spec,
+    // whose candidate, order and bound it would otherwise hold. A name that
+    // is also a spec's is refused before anything is appended.
+    let revision_run = revising
+        .as_deref()
+        .map(|return_id| statecraft_run::spec_return::run_id(spec_id, return_id));
+    if let Some(run) = &revision_run
+        && report.lifecycle_of(run).is_some()
+    {
+        return crate::decision::refused(
+            "run-id-taken",
+            format!("the revision's run would be named {run}, which is a spec id in the corpus"),
+        );
+    }
+    let run_id = revision_run.as_deref().unwrap_or(spec_id);
     // Spec 004 section 3.17 rule 4: the command coverage at planning, before
     // anything is appended; each refusal here creates no process.
     let planned = match crate::coverage::at_planning(root, spec_id) {
@@ -1000,9 +1128,13 @@ fn run_admitted(
     if let Some(rework) = rework {
         plan.prompt = rework.prompt.clone().into_bytes();
         plan.base = rework.base.clone();
-        plan.rework = Some(rework.detail.clone());
+        if rework.revise.is_some() {
+            plan.revise = Some(rework.detail.clone());
+        } else {
+            plan.rework = Some(rework.detail.clone());
+        }
     }
-    crate::launch::launch_attempt(ctx.clock, root, ctx.home, spec_id, plan, contract, None)
+    crate::launch::launch_attempt(ctx.clock, root, ctx.home, run_id, plan, contract, None)
 }
 
 // ---------------------------------------------------------- run operations

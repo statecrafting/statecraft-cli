@@ -564,8 +564,11 @@ pub fn launch_attempt(
     // The run id is the spec id: spec 006 section 3.1 says the operator names a
     // unit of work, and spec 003 section 3.4 makes a retry an appended attempt
     // of the same run, so a fresh id per invocation would turn every retry into
-    // a new run.
+    // a new run. A revision of a returned draft is the one run not named
+    // after its spec (spec 135 section 3.4): it is `<spec-id>.<return-id>`,
+    // and the spec it is for is read from the return it records.
     let run_id = run_id.to_string();
+    let spec_id = statecraft_run::spec_return::spec_of(&run_id, plan.revise.as_ref()).to_string();
     // Spec 004 section 3.17 rule 4: the intent records the planning verdict
     // and the digests of the plan and the allowance it read.
     let planning = plan.planned.as_ref().map(crate::coverage::planning_record);
@@ -804,8 +807,7 @@ pub fn launch_attempt(
             documentation_task: None,
             work_order: work_order.as_ref(),
             rework: plan.rework.as_ref(),
-            // Spec 131: no verb dispatches a revision yet, so no attempt is one.
-            revise: None,
+            revise: plan.revise.as_ref(),
             trace_context: trace_recorded.as_ref(),
         },
         Some(&mut admission),
@@ -1443,14 +1445,14 @@ pub fn launch_attempt(
                         base_commit: session.workspace.base_commit.clone(),
                         exchange: exchange.clone(),
                         records: places.records.clone(),
-                        // The run id is the spec id (spec 006 section 3.1:
-                        // the operator names a run by its spec), so this
-                        // reads `<spec-id>/spec.md` at the base, exactly as
-                        // the review judge's inputs do in `judging.rs`.
+                        // The spec the run is for (its id, except for a
+                        // revision, spec 135 section 3.4), so this reads
+                        // `<spec-id>/spec.md` at the base, exactly as the
+                        // review judge's inputs do in `judging.rs`.
                         spec: crate::judging::spec_at(
                             root,
                             &session.workspace.base_commit,
-                            &run_id,
+                            &spec_id,
                         ),
                         binding: judge_binding.clone(),
                         program: program.clone(),
@@ -1881,7 +1883,7 @@ pub fn launch_attempt(
             "applied": posture.applied.iter().map(|c| c.token()).collect::<Vec<_>>(),
             "posture": posture,
             "degraded": negotiation.degraded.iter().map(|c| c.token()).collect::<Vec<_>>(),
-            "specId": run_id,
+            "specId": spec_id,
             "execution": execution.evidence(),
             "payload": {
                 "digest": statecraft_home::startup::payload_identity(),

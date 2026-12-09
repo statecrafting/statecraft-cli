@@ -500,7 +500,10 @@ impl Launch {
         let n = l.attempt.number;
         let base = l.attempt.base_commit.as_str();
         let candidate = acceptance.detail.candidate.clone().unwrap_or_default();
-        let spec = spec_at(&l.root, base, &l.run_id).map_err(|e| refused("spec-unreadable", e))?;
+        // Spec 135 section 3.4 point 5: the spec the run is for, which a
+        // revision's run is not named after.
+        let spec_id = statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id);
+        let spec = spec_at(&l.root, base, &spec_id).map_err(|e| refused("spec-unreadable", e))?;
         let contract = l
             .chain
             .entries()
