@@ -893,7 +893,9 @@ pub fn plan_request(spec_id: &str, expected: &str, candidate: &str) -> Value {
 ///
 /// The plan's refusal word, `revise-unplannable` for a target kind it cannot
 /// plan, `revise-authority` for an effect beyond a draft's own text, or
-/// `revise-plan-mismatch` when the post-image is not the candidate.
+/// `revise-plan-mismatch` when the post-image is not the candidate, or
+/// `plan-unreadable` for a plan that neither refuses with a word nor, when
+/// ready, states its digest.
 pub fn judge_plan(
     answer: &Value,
     spec_id: &str,
@@ -939,7 +941,15 @@ pub fn judge_plan(
             format!("the plan's post-image of {own} is not the candidate's spec.md"),
         ));
     }
-    Ok(plan["planDigest"].as_str().unwrap_or_default().to_string())
+    // The receipt records the plan's digest, so a ready plan that states
+    // none is not accepted: nothing is recorded under an empty digest.
+    match plan["planDigest"].as_str() {
+        Some(digest) if !digest.is_empty() => Ok(digest.to_string()),
+        _ => Err(not_accepted(
+            "plan-unreadable",
+            "the plan is ready and states no planDigest",
+        )),
+    }
 }
 
 #[cfg(test)]

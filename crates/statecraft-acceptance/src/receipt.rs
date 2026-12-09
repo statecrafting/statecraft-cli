@@ -97,8 +97,8 @@ pub enum NoReceipt {
     /// naming the closed word of the check that failed.
     ReviseNotAccepted {
         /// `revise-out-of-scope`, `revise-status-changed`,
-        /// `revise-authority`, `revise-plan-mismatch`, or a refusal word of
-        /// spec-spine's edit plan.
+        /// `revise-authority`, `revise-plan-mismatch`, `revise-unplannable`,
+        /// `plan-unreadable`, or a refusal word of spec-spine's edit plan.
         #[serde(rename = "reviseWord")]
         revise_word: String,
         /// What was met.

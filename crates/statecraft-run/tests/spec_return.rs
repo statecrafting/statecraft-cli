@@ -494,6 +494,20 @@ fn a_plan_decides_the_revision_by_its_refusal_word_its_effect_and_its_post_image
     let err =
         returns::judge_plan(&ready(&returned, "none"), SPEC, &candidate, &returned).unwrap_err();
     assert_eq!(err.word, "revise-plan-mismatch");
+    // A ready plan that states no digest, or an empty or non-string one, is
+    // not accepted: the receipt would record no plan.
+    for digest in [None, Some(json!("")), Some(json!(7))] {
+        let mut plan = ready(&candidate, "none");
+        match digest {
+            Some(d) => plan["planDigest"] = d,
+            None => {
+                plan.as_object_mut().unwrap().remove("planDigest");
+            }
+        }
+        let err = returns::judge_plan(&plan, SPEC, &candidate, &returned).unwrap_err();
+        assert_eq!(err.word, "plan-unreadable", "{plan}");
+        assert!(err.detail.contains("planDigest"), "{}", err.detail);
+    }
 }
 
 #[test]
