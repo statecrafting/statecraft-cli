@@ -402,7 +402,14 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     let candidate = acceptance.detail.candidate.clone().unwrap_or_default();
     let tree = acceptance.detail.tree.clone().unwrap_or_default();
     let branch = format!("statecraft/{}/{n}", l.run_id);
-    let title = title(&l.root, &l.run_id);
+    // Spec 135 section 3.4 point 5: the title names the spec the run is for,
+    // and a revision's says which return it answers.
+    let spec_id = statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id);
+    let title = if spec_id == l.run_id {
+        title(&l.root, &spec_id)
+    } else {
+        format!("{spec_id}: revision of the returned draft ({})", l.run_id)
+    };
 
     // 1. The commit. Its tree is the one spec 084's build wrote from the
     // workspace read as data and acceptance recorded; nothing is read from

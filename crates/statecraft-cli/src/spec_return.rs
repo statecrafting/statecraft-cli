@@ -1,10 +1,11 @@
 //! `spec return` and what shows and answers a return (spec 131).
 //!
 //! The rules are `statecraft_run::spec_return`'s: the finding grammar, the
-//! record and its fold, and the admission of a revision. What this module
-//! adds is the observations only the caller can make, each through the
-//! repository's own git or the pinned `spec-spine`: what HEAD holds and the
-//! item digest `content select` reads. A return writes nothing in the
+//! record and its fold, the admission of a revision and the judgments of its
+//! acceptance. What this module adds is the three observations only the
+//! caller can make, each through the repository's own git or the pinned
+//! `spec-spine`: what HEAD holds, the item digests `content select` reads,
+//! and the plan `edit-plan` answers. A return writes nothing in the
 //! repository (I-1).
 
 use crate::application::{Context, Response, Usage, failed, registered};
@@ -124,8 +125,9 @@ pub fn digest_at(root: &Path, commit: &str, spec_id: &str) -> Option<String> {
 
 // ---------------------------------------------------------- spec-spine
 
-/// Run one of spec-spine's request verbs (`content select`) over `revision`
-/// of the repository and read its JSON answer, enveloped or not.
+/// Run one of spec-spine's request verbs (`content select`, `edit-plan`)
+/// over `revision` of the repository and read its JSON answer, enveloped or
+/// not.
 fn spine(root: &Path, verb: &[&str], request: &Value, revision: &str) -> Result<Value, String> {
     let program = crate::judge::program(root)?;
     // The request is the child's standard input, read as a file: nothing is
@@ -432,4 +434,128 @@ pub fn shown(home: &Path, root: &Path) -> Result<Shown, String> {
         );
     }
     Ok(Shown { in_force })
+}
+
+// ----------------------------------------------------------- acceptance
+
+/// Every path that differs between the return's commit and the candidate,
+/// with rename detection off: a file the candidate moved is its removal and
+/// an addition, so a path moved under the derived directory is still named
+/// where it was. Section 3.8 check 1 is decided on this listing.
+fn changed(target: &Path, base: &str, candidate: &str) -> Result<Vec<String>, String> {
+    let listed = git(
+        target,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            &format!("{base}..{candidate}"),
+        ],
+    )?;
+    Ok(listed
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(|path| String::from_utf8_lossy(path).into_owned())
+        .collect())
+}
+
+/// The checks of a revision's acceptance (spec 131 section 3.8, checks 1 to
+/// 4), each named for the receipt that records them.
+///
+/// # Errors
+///
+/// The first that fails, with its word.
+pub fn judge_revision(
+    target: &Path,
+    candidate: &str,
+    entry: &Entry,
+) -> Result<Vec<statecraft_acceptance::independence::Check>, returns::NotAccepted> {
+    use statecraft_acceptance::independence::Check;
+    let spec_id = entry.spec.as_str();
+    let word = |word: &str, detail: String| returns::NotAccepted {
+        word: word.to_string(),
+        detail,
+    };
+    // 1. Only the subject's spec.md and the shards a refresh writes. A
+    // listing that cannot be read is not an empty one.
+    let paths = changed(target, &entry.commit, candidate).map_err(|e| {
+        word(
+            "revise-out-of-scope",
+            format!("the candidate's changed paths could not be read: {e}"),
+        )
+    })?;
+    returns::check_scope(&paths, spec_id)?;
+    // 2. Still a draft, and the same spec.
+    let bytes = git(
+        target,
+        &[
+            "show",
+            &format!("{candidate}:{}", returns::spec_path(spec_id)),
+        ],
+    )
+    .map_err(|e| {
+        word(
+            "revise-out-of-scope",
+            format!("the candidate has no spec.md: {e}"),
+        )
+    })?;
+    // The plan is asked about text, and check 4 compares bytes: a spec.md
+    // that is not UTF-8 has no text that is its bytes.
+    let text = String::from_utf8(bytes).map_err(|_| {
+        word(
+            "revise-plan-mismatch",
+            "the candidate's spec.md is not UTF-8, so no plan's post-image is its bytes".into(),
+        )
+    })?;
+    returns::check_status(&text, spec_id)?;
+    // 3 and 4. The plan, guarded by the digest the return recorded.
+    // Spec 135 section 3.2: the guard is the file item digest the return
+    // recorded when the operator returned the draft. Nothing is asked of
+    // `content select` here and nothing is computed from the commit.
+    let request = returns::plan_request(spec_id, &entry.file_item_digest, &text);
+    let answer = spine(target, &["edit-plan"], &request, &entry.commit)
+        .map_err(|e| word("plan-unavailable", e))?;
+    let plan_digest = returns::judge_plan(&answer, spec_id, &text)?;
+    Ok(vec![
+        Check::ran("revise-scope", 0, Some(true)),
+        Check::ran("revise-status", 0, Some(true)),
+        Check::ran(
+            &format!("spec-spine edit-plan {plan_digest}"),
+            0,
+            Some(true),
+        ),
+    ])
+}
+
+/// The return an attempt revises a draft for, read from its intent's
+/// `detail.revise`; `None` for every other attempt. An attempt that names a
+/// return the record does not hold intact is an `Err`, never an ordinary
+/// attempt: it is not accepted, rather than judged by the declared suite.
+#[must_use]
+pub fn revised_entry(
+    home: &Path,
+    root: &Path,
+    chain: &statecraft_run::record::Chain,
+    run_id: &str,
+    attempt: u32,
+) -> Option<Result<Entry, String>> {
+    let intent = chain.entries().into_iter().find(|e| {
+        e.kind == statecraft_run::record::Kind::Intent
+            && e.subject == statecraft_run::session::INTENT_SUBJECT
+            && e.run_id == run_id
+            && e.attempt == attempt
+    })?;
+    let id = intent.detail[returns::INTENT_KEY]["return"]
+        .as_str()?
+        .to_string();
+    Some(match returns::read(home, root) {
+        Ok(entries) => entries
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| format!("the record holds no return {id}")),
+        Err(e) => Err(e.to_string()),
+    })
 }

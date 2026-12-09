@@ -93,6 +93,22 @@ pub enum NoReceipt {
         /// What a reader needs to know.
         note: String,
     },
+    /// Spec 131 section 3.8: a revision of a returned draft was not accepted,
+    /// naming the closed word of the check that failed.
+    ReviseNotAccepted {
+        /// A check that failed: `revise-out-of-scope`,
+        /// `revise-status-changed`, `revise-authority`,
+        /// `revise-plan-mismatch`, `revise-unplannable`, or a refusal word of
+        /// spec-spine's edit plan. An acceptance that could not judge:
+        /// `unknown-return` (the record no longer holds the return),
+        /// `plan-unavailable` (spec-spine could not be asked) or
+        /// `plan-unreadable` (its answer names no refusal, or is ready and
+        /// states no digest).
+        #[serde(rename = "reviseWord")]
+        revise_word: String,
+        /// What was met.
+        detail: String,
+    },
 }
 
 /// Everything a receipt needs beyond what is being judged.

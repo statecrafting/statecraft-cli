@@ -73,8 +73,9 @@
 //!   Added by spec 096's edge.
 //!
 //! - [`spec_return`] is spec 131's run-crate half: a draft spec returned with
-//!   findings bound to its bytes, the record in the product home and the
-//!   admission of a revise work order. Added by spec 131's amendment.
+//!   findings bound to its bytes, the record in the product home, the
+//!   admission of a revise work order and the judgments of its acceptance.
+//!   Added by spec 131's amendment.
 //!
 //! # What it does not do
 //!

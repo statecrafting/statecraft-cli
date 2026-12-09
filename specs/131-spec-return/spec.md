@@ -22,12 +22,16 @@ amends:
   - "080-work-order-and-questions"
 extends:
   # The return record and its fold, the finding grammar, the admission of a
-  # revise work order, the prompt block, and the `revise` member of the work
-  # order and of the intent.
+  # revise work order, the prompt block, the `revise` member of the work
+  # order and of the intent, and the pure judgments of a revision's
+  # acceptance.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
   # `spec return`, the `return` member of `work list` and `work show` and
-  # the `returned` group; the launch path names the intent's `revise` member.
+  # the `returned` group; `run --revise`, and the revision checks `accept`
+  # runs in place of the declared suite.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The `ReviseNotAccepted` reason of an acceptance that mints no receipt.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-acceptance/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -524,6 +528,62 @@ from it. A row of `work list`'s `returned` group carries the `status` HEAD's
 spec.md reads beside the `return` member. `work show` carries the return in
 force as `return`: section 3.6's members, `headDigest`, and the entry as
 `record`.
+
+**2026-12-08: what was measured of the plan.** Against the pinned 0.32.0:
+`content select` answers a different item digest for a `spec` selector and
+for a `file` selector over the same spec.md, and `edit-plan` guards a
+`replace-unit` whose target is a `file` selector with the file item's
+digest, refusing `stale-target` when handed the spec's. Spec 135 therefore
+has the return record the file item's digest and the plan guarded by the
+recorded value. A `file` selector on a spec.md resolves for `replace-unit`
+(the plan came back `ready` with exact post-image bytes), so the
+`spec-section` fallback of section 3.8 is not taken. A plan whose
+`authorityEffect` is `none` is a draft's own text. `status` and `id` are
+not in a plan's vocabulary (a post-image that reads `approved` is planned
+`ready` with effect `none`), so check 2 reads them from the candidate and
+is the only check that holds I-1 for a revision.
+
+**2026-12-08: how a revision is judged and what its receipt records.**
+`edit-plan` is given its request on standard input, as `content select`
+is. A plan that refuses is enveloped (`report`), a ready one is the bare
+plan; both are read. Check 1 lists the candidate's changed paths with
+rename detection off, so a file moved under the derived directory is named
+where it was, and a listing that cannot be read is out of scope. A
+candidate spec.md that is not UTF-8 is `revise-plan-mismatch`: the plan is
+asked about text and check 4 compares bytes. An acceptance that cannot read
+the returned text names `digest-unavailable`, one that cannot ask
+spec-spine `plan-unavailable`, and one whose return the record no longer
+holds `unknown-return`. A revision has no declared suite, so its
+receipt's `suite` lists the three checks that ran (`revise-scope`,
+`revise-status`, and `spec-spine edit-plan <plan digest>`), which is where
+the receipt records the plan's digest; check 5 is spec 107's delivery
+check, run after them as for any attempt. Because check 1 confined the
+candidate to the subject's text, the authority-set evaluation is not run
+for a revision: the plan's authority effect is its verdict.
+
+**2026-12-09: a revision's run under spec 135.** The run is
+`<spec-id>.<return-id>`, and the spec it is for is read by taking the
+return id its intent records off the run's name, never from the name alone.
+The attempt's record keeps `specId` as the spec; the run is its `runId`.
+Its delivered pull request is titled as a revision of the returned draft.
+`loop run` does not list a revision's run among delivered specs: the
+reviewer who returned the draft merges it (2026-12-07, above).
+
+**2026-12-09: a candidate that changes nothing, and a plan that states less
+than it should.** Section 3.8 does not say what a candidate identical to
+the returned text is. Measured against the pinned 0.32.0, a `replace-unit`
+whose content is the returned text is planned `ready`, effect `none`, with
+a post-image equal to it, so checks 2 to 4 would pass it. Check 1 is
+therefore read as written: the changed paths are the subject's spec.md and,
+at most, the shards, so a candidate whose changed paths do not include the
+spec.md (none at all, or the shards alone) is `revise-out-of-scope`, naming
+the spec.md it does not change. No word is added. A ready plan that states
+no post-image of the spec.md is `revise-plan-mismatch`, since check 4 has
+nothing to compare, and one that states no `planDigest` is
+`plan-unreadable`, since the receipt would record no plan. Acceptance no
+longer reads the returned text itself (the plan's guard and check 1 cover
+it), so `digest-unavailable` is not named at a revision's acceptance; the
+2026-12-08 entry above said it was.
 
 ## Verification
 

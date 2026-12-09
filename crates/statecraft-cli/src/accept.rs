@@ -294,6 +294,9 @@ pub struct Context {
     pub attempt: String,
     /// The spec whose declared acceptance is the suite.
     pub spec_id: String,
+    /// Spec 131 section 3.8: the return this attempt revises a draft for.
+    /// Its acceptance replaces the declared suite with the revision checks.
+    pub revise: Option<Result<statecraft_run::spec_return::Entry, String>>,
 }
 
 /// Judge one completed attempt.
@@ -595,6 +598,35 @@ pub fn judge_with_diagnostic(
     };
     formed.policy_digest = Some(policy.digest.clone());
 
+    let mut checks = Vec::new();
+    // Spec 131 section 3.8: a revision of a returned draft is judged by its
+    // own checks, in place of the declared suite.
+    if let Some(entry) = &context.revise {
+        let judged = entry
+            .as_ref()
+            .map_err(|detail| statecraft_run::spec_return::NotAccepted {
+                word: "unknown-return".to_string(),
+                detail: detail.clone(),
+            });
+        match judged
+            .and_then(|entry| crate::spec_return::judge_revision(target, &candidate.sha, entry))
+        {
+            Ok(ran) => checks = ran,
+            Err(refused) => {
+                return (
+                    Acceptance::Failed {
+                        reason: statecraft_acceptance::receipt::NoReceipt::ReviseNotAccepted {
+                            revise_word: refused.word,
+                            detail: refused.detail,
+                        },
+                    },
+                    None,
+                    absent(),
+                    None,
+                );
+            }
+        }
+    }
     let program = match crate::judge::program(target) {
         Ok(program) => program,
         Err(error) => return boundary_unavailable("judge-program", error.to_string()),
@@ -602,16 +634,19 @@ pub fn judge_with_diagnostic(
     if let Err(error) = admitted.boundary.resolve(Path::new(&program), &path) {
         return boundary_unavailable("judge-resolution", error.to_string());
     }
-    let plan = match statecraft_adapter::coverage::read_plan(
-        &program,
-        &base_export.tree(),
-        &context.spec_id,
-    ) {
-        Ok(plan) => plan,
-        Err(error) => return boundary_unavailable("suite-plan", error.to_string()),
+    let commands = if context.revise.is_some() {
+        Vec::new()
+    } else {
+        match statecraft_adapter::coverage::read_plan(
+            &program,
+            &base_export.tree(),
+            &context.spec_id,
+        ) {
+            Ok(plan) => plan.commands,
+            Err(error) => return boundary_unavailable("suite-plan", error.to_string()),
+        }
     };
-    let mut checks = Vec::new();
-    for command in &plan.commands {
+    for command in &commands {
         // Re-test before every suite process, not once: each command is a new
         // process under the same policy. The probe removes its workspace file
         // and fails the self-test (`workspaceCleanup`) if it cannot, so no
@@ -708,33 +743,41 @@ pub fn judge_with_diagnostic(
         );
     }
 
-    let paths = changed_paths(target, base_commit, &candidate.sha);
-    let read = read_delta_report(target, base_commit, &candidate.sha);
-    // Spec 105: another spec's text is an authority-set path, listed in the
-    // record and held whatever the evaluation below concluded.
-    let other_specs = authority::other_spec_texts(
-        &modified_or_removed(target, base_commit, &candidate.sha),
-        &context.spec_id,
-    );
-    formed.authority_paths = authority_paths(&paths, &declared, read.as_ref());
-    formed.authority_paths.extend(other_specs.iter().cloned());
-    formed.authority_paths.sort();
-    formed.authority_paths.dedup();
-    let report: Box<dyn DeltaReport> = match read {
-        Some(report) => Box::new(report),
-        None => Box::new(NoDeltaReport {
-            spec_spine_version: context.spec_spine_version.clone(),
-        }),
-    };
-    let verdict = authority::holding_other_spec_texts(
-        authority::evaluate(&paths, &declared, report.as_ref()),
-        &other_specs,
-    );
-
-    let authority_change = if verdict.may_accept_on_own_suite {
-        None
+    // Spec 131 section 3.8 check 1 confined a revision to the subject's own
+    // spec.md and the shards a refresh writes, so there is no authority-set
+    // path to classify: the plan's authority effect (check 3) is its verdict.
+    let (authority_change, touched) = if context.revise.is_some() {
+        (None, Vec::new())
     } else {
-        Some(verdict.note.clone())
+        let paths = changed_paths(target, base_commit, &candidate.sha);
+        let read = read_delta_report(target, base_commit, &candidate.sha);
+        // Spec 105: another spec's text is an authority-set path, listed in the
+        // record and held whatever the evaluation below concluded.
+        let other_specs = authority::other_spec_texts(
+            &modified_or_removed(target, base_commit, &candidate.sha),
+            &context.spec_id,
+        );
+        formed.authority_paths = authority_paths(&paths, &declared, read.as_ref());
+        formed.authority_paths.extend(other_specs.iter().cloned());
+        formed.authority_paths.sort();
+        formed.authority_paths.dedup();
+        let report: Box<dyn DeltaReport> = match read {
+            Some(report) => Box::new(report),
+            None => Box::new(NoDeltaReport {
+                spec_spine_version: context.spec_spine_version.clone(),
+            }),
+        };
+        let verdict = authority::holding_other_spec_texts(
+            authority::evaluate(&paths, &declared, report.as_ref()),
+            &other_specs,
+        );
+
+        let authority_change = if verdict.may_accept_on_own_suite {
+            None
+        } else {
+            Some(verdict.note.clone())
+        };
+        (authority_change, verdict.repository_members_touched.clone())
     };
 
     let mint_context = MintContext {
@@ -743,7 +786,7 @@ pub fn judge_with_diagnostic(
         spec_spine_version: context.spec_spine_version.clone(),
         adapter_version: context.adapter_version.clone(),
         attempt: context.attempt.clone(),
-        authority_paths_touched: verdict.repository_members_touched.clone(),
+        authority_paths_touched: touched,
         // Spec 029 section 3.3: the receipt names the judge the suite ran.
         judge: crate::judge::selection(target).record(),
     };
@@ -1038,6 +1081,7 @@ mod tests {
             adapter_version: "0.0.0".into(),
             attempt: "r1/1".into(),
             spec_id: "000".into(),
+            revise: None,
         };
         // `head_stable: false` is the observation spec 003 section 3.8 makes.
         let (acceptance, _, freshness) = judge(

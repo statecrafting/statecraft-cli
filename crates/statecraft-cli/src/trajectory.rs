@@ -242,8 +242,12 @@ pub fn export(ctx: &Context<'_>, operands: &Operands) -> Response {
     let mut statecraft = Map::new();
     statecraft.insert("runId".into(), json!(run_id));
     statecraft.insert("attempt".into(), json!(n));
-    // The run id is the spec id (spec 006 section 3.1).
-    statecraft.insert("specId".into(), json!(run_id));
+    // A run is named after its spec (spec 006 section 3.1), except a
+    // revision's (spec 135 section 3.4).
+    statecraft.insert(
+        "specId".into(),
+        json!(statecraft_run::spec_return::spec_of_run(&chain, run_id)),
+    );
     if let Some(order) = &order {
         statecraft.insert("workOrderDigest".into(), json!(order.digest));
     }

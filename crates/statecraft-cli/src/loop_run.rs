@@ -471,11 +471,18 @@ impl World for CliWorld<'_, '_> {
         let failed = |e: String| Box::new(landed(4, Some(e)));
         let chain = self.chain().map_err(failed)?;
         let mut out = Vec::new();
-        // The run id is the spec id (spec 006 section 3.1).
+        // A build's run id is its spec id (spec 006 section 3.1).
         for run in session::runs(&chain) {
             // The fold names every run id the chain carries, the loop's own
             // `none` among them; a run with no attempt has nothing delivered.
             if run.attempts.is_empty() || (!specs.is_empty() && !specs.contains(&run.id)) {
+                continue;
+            }
+            // A revision's run is not named after a spec (spec 135 section
+            // 3.4), and its pull request is merged by the reviewer who
+            // returned the draft (spec 131 section 5, 2026-12-07), never
+            // landed by the loop as a spec's delivery.
+            if statecraft_run::spec_return::spec_of_run(&chain, &run.id) != run.id {
                 continue;
             }
             let account = self.account(&run.id).map_err(failed)?;

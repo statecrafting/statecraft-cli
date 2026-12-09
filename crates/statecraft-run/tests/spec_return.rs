@@ -398,6 +398,134 @@ fn the_work_order_names_the_return_and_only_a_revise_order_carries_it() {
 }
 
 #[test]
+fn a_revision_is_confined_to_its_own_spec_and_stays_a_draft() {
+    let own = "specs/900-draft/spec.md".to_string();
+    let shard = ".statecraft/derived/spec-registry/by-spec/900-draft.json".to_string();
+    assert!(returns::check_scope(&[own.clone(), shard.clone()], SPEC).is_ok());
+    let err = returns::check_scope(
+        &[own.clone(), "src/lib.rs".into(), "specs/901/spec.md".into()],
+        SPEC,
+    )
+    .unwrap_err();
+    assert_eq!(err.word, "revise-out-of-scope");
+    assert!(err.detail.contains("src/lib.rs") && err.detail.contains("specs/901/spec.md"));
+    // A candidate that does not change the spec.md revises nothing: no
+    // changed path at all, or the shards alone.
+    for unchanged in [vec![], vec![shard.clone()]] {
+        let err = returns::check_scope(&unchanged, SPEC).unwrap_err();
+        assert_eq!(err.word, "revise-out-of-scope", "{unchanged:?}");
+        assert!(
+            err.detail
+                .contains("does not change specs/900-draft/spec.md")
+        );
+    }
+
+    assert!(returns::check_status(&draft(" More."), SPEC).is_ok());
+    let approved = draft("").replace("status: draft", "status: approved");
+    assert_eq!(
+        returns::check_status(&approved, SPEC).unwrap_err().word,
+        "revise-status-changed"
+    );
+    let renamed = draft("").replace("id: \"900-draft\"", "id: \"902-new\"");
+    assert_eq!(
+        returns::check_status(&renamed, SPEC).unwrap_err().word,
+        "revise-status-changed"
+    );
+}
+
+#[test]
+fn the_plan_request_is_one_replace_unit_of_the_subjects_spec_md_guarded_by_the_digest() {
+    let request = returns::plan_request(SPEC, "sha256:item", "new text\n");
+    assert_eq!(request["scope"]["ownSpec"], SPEC);
+    let ops = request["operations"].as_array().unwrap();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0]["op"], "replace-unit");
+    assert_eq!(
+        ops[0]["target"],
+        json!({"kind": "file", "path": "specs/900-draft/spec.md"})
+    );
+    assert_eq!(ops[0]["expected"], "sha256:item");
+    assert_eq!(ops[0]["content"], "new text\n");
+}
+
+fn ready(after: &str, effect: &str) -> Value {
+    json!({
+        "status": "ready",
+        "authorityEffect": effect,
+        "planDigest": "sha256:plan",
+        "refusals": [],
+        "previews": [{"path": "specs/900-draft/spec.md", "afterContent": after}],
+    })
+}
+
+#[test]
+fn a_plan_decides_the_revision_by_its_refusal_word_its_effect_and_its_post_image() {
+    let candidate = draft(" Revised.");
+    let returned = draft("");
+    // A ready plan whose post-image is the candidate: accepted, with its digest.
+    assert_eq!(
+        returns::judge_plan(&ready(&candidate, "none"), SPEC, &candidate).unwrap(),
+        "sha256:plan"
+    );
+    // The refusal envelope spec-spine writes is read too.
+    let refused = json!({"exitCode": 1, "outcome": "finding", "report": {
+        "status": "refused",
+        "refusals": [{"reason": "stale-target", "detail": "stale-target: planned against a, current b"}]}});
+    let err = returns::judge_plan(&refused, SPEC, &candidate).unwrap_err();
+    assert_eq!(err.word, "stale-target");
+    assert!(err.detail.contains("planned against"));
+    let approved =
+        json!({"status": "refused", "refusals": [{"reason": "approved-spec-text", "detail": "d"}]});
+    assert_eq!(
+        returns::judge_plan(&approved, SPEC, &candidate)
+            .unwrap_err()
+            .word,
+        "approved-spec-text"
+    );
+    // A target kind the planner cannot plan is named, not guessed around.
+    let unsupported = json!({"status": "refused", "refusals": [{"reason": "unsupported-target-kind", "detail": "d"}]});
+    assert_eq!(
+        returns::judge_plan(&unsupported, SPEC, &candidate)
+            .unwrap_err()
+            .word,
+        "revise-unplannable"
+    );
+    // An effect beyond a draft's own text.
+    let err =
+        returns::judge_plan(&ready(&candidate, "claims-territory"), SPEC, &candidate).unwrap_err();
+    assert_eq!(err.word, "revise-authority");
+    assert!(err.detail.contains("claims-territory"));
+    // A post-image that is not the candidate's bytes.
+    let err = returns::judge_plan(&ready(&returned, "none"), SPEC, &candidate).unwrap_err();
+    assert_eq!(err.word, "revise-plan-mismatch");
+    // A ready plan that states no post-image of the spec.md: nothing the
+    // candidate's bytes can equal, whatever the candidate is.
+    for previews in [json!([]), json!([{"path": "specs/900-draft/spec.md"}])] {
+        for text in [&candidate, &returned] {
+            let mut plan = ready(text, "none");
+            plan["previews"] = previews.clone();
+            let err = returns::judge_plan(&plan, SPEC, text).unwrap_err();
+            assert_eq!(err.word, "revise-plan-mismatch", "{plan}");
+            assert!(err.detail.contains("no post-image"), "{}", err.detail);
+        }
+    }
+    // A ready plan that states no digest, or an empty or non-string one, is
+    // not accepted: the receipt would record no plan.
+    for digest in [None, Some(json!("")), Some(json!(7))] {
+        let mut plan = ready(&candidate, "none");
+        match digest {
+            Some(d) => plan["planDigest"] = d,
+            None => {
+                plan.as_object_mut().unwrap().remove("planDigest");
+            }
+        }
+        let err = returns::judge_plan(&plan, SPEC, &candidate).unwrap_err();
+        assert_eq!(err.word, "plan-unreadable", "{plan}");
+        assert!(err.detail.contains("planDigest"), "{}", err.detail);
+    }
+}
+
+#[test]
 fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() {
     let home = tempfile::tempdir().unwrap();
     let target = tempfile::tempdir().unwrap();
@@ -428,11 +556,15 @@ fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() 
     let entries = returns::read(home.path(), target.path()).unwrap();
     let revision =
         returns::admit(&entries, SPEC, &entry.id, Some("draft"), &digest(&text)).unwrap();
+    // Spec 135 section 3.4: the attempt belongs to the revision's own run.
+    let run = returns::run_id(SPEC, &entry.id);
+    assert_eq!(run, "900-draft.return-000001");
+    assert_eq!(revision.run, run);
     let (mut chain, _) = statecraft_run::record::Chain::open(home.path(), target.path()).unwrap();
     statecraft_run::session::begin_with(
         &mut chain,
         target.path(),
-        SPEC,
+        &run,
         "HEAD",
         &statecraft_environment::time::FixedClock(1_796_000_000),
         &statecraft_run::session::IntentDetail {
@@ -463,7 +595,7 @@ fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() 
     assert_eq!(by(&chain, &revised), json!("outside"));
     review::append(
         &mut chain,
-        SPEC,
+        &run,
         1,
         ACCEPTANCE_SUBJECT,
         "acceptance",
@@ -474,7 +606,7 @@ fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() 
     assert_eq!(by(&chain, &revised), json!("outside"));
     review::append(
         &mut chain,
-        SPEC,
+        &run,
         1,
         ACCEPTANCE_SUBJECT,
         "acceptance",
@@ -482,7 +614,23 @@ fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() 
         "t",
     )
     .unwrap();
-    assert_eq!(by(&chain, &revised), json!({"run": SPEC, "attempt": 1}));
+    assert_eq!(by(&chain, &revised), json!({"run": run, "attempt": 1}));
+    // The spec the run is for is read from the return its intent records,
+    // and the run named after the spec holds nothing.
+    assert_eq!(returns::spec_of_run(&chain, &run), SPEC);
+    assert_eq!(returns::spec_of_run(&chain, SPEC), SPEC);
+    assert!(
+        statecraft_run::session::runs(&chain)
+            .iter()
+            .all(|r| r.id != SPEC)
+    );
+    // A name alone decides nothing: a run that records no return is named
+    // after its spec, whatever it ends in.
+    assert_eq!(returns::spec_of("a.return-000001", None), "a.return-000001");
+    assert_eq!(
+        returns::spec_of("a.return-000001", Some(&json!({"return": "return-000002"}))),
+        "a.return-000001"
+    );
     // HEAD holds other bytes than the accepted candidate's: outside.
     assert_eq!(by(&chain, &digest(&draft(" By hand."))), json!("outside"));
 }

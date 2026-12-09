@@ -355,7 +355,8 @@ pub fn record_acceptance(
     let acceptance = Acceptance {
         word: word.to_string(),
         reason: reason
-            .get("reason")
+            .get("reviseWord")
+            .or_else(|| reason.get("reason"))
             .or(Some(reason))
             .and_then(Value::as_str)
             .map(str::to_string),

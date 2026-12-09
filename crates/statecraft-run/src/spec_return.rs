@@ -3,9 +3,10 @@
 //! A person who declines to ratify a draft records an operator's findings
 //! against the exact `spec.md` bytes they read. This module is the run-crate
 //! half: the finding grammar, the return record and its fold, the admission
-//! of a revise work order, and the prompt block. It runs no git and no
-//! spec-spine: the caller reads the draft and hands the bytes in, so each
-//! rule here can be decided from what it is given.
+//! of a revise work order, the prompt block, and the pure judgments of a
+//! revision's acceptance. It runs no git and no spec-spine: the caller reads
+//! the draft and hands the bytes in, so each rule here can be decided from
+//! what it is given.
 //!
 //! A return ratifies nothing and writes nothing in the repository (I-1): its
 //! one write is an append to a hash-linked record in the product home.
@@ -47,6 +48,43 @@ pub fn path(home: &Path, target: &Path) -> PathBuf {
 #[must_use]
 pub fn spec_path(spec_id: &str) -> String {
     format!("specs/{spec_id}/spec.md")
+}
+
+/// The run a revision of `spec_id` against `return_id` belongs to (spec 135
+/// section 3.4): `<spec-id>.<return-id>`, never the run named after the
+/// spec.
+#[must_use]
+pub fn run_id(spec_id: &str, return_id: &str) -> String {
+    format!("{spec_id}.{return_id}")
+}
+
+/// The spec a run is for, given the `detail.revise` of one of its intents:
+/// a revision's run is for its return's spec, read by taking the recorded
+/// return id off the run's name, and every other run is named after its
+/// spec. A run whose name does not end in the return it records is read as
+/// named after its spec, so nothing is guessed from a name alone.
+#[must_use]
+pub fn spec_of<'a>(run: &'a str, revise: Option<&Value>) -> &'a str {
+    revise
+        .and_then(|detail| detail["return"].as_str())
+        .and_then(|return_id| run.strip_suffix(return_id))
+        .and_then(|rest| rest.strip_suffix('.'))
+        .filter(|spec| !spec.is_empty())
+        .unwrap_or(run)
+}
+
+/// The spec `run` is for, read from the run record (spec 135 section 3.4
+/// point 5): no reader takes a run's id for its spec's id.
+#[must_use]
+pub fn spec_of_run(chain: &crate::record::Chain, run: &str) -> String {
+    let revise = chain.entries().into_iter().find_map(|e| {
+        (e.kind == crate::record::Kind::Intent
+            && e.subject == crate::session::INTENT_SUBJECT
+            && e.run_id == run)
+            .then(|| e.detail.get(INTENT_KEY).cloned())
+            .flatten()
+    });
+    spec_of(run, revise.as_ref()).to_string()
 }
 
 /// A refusal of this spec's verbs. Exit 2; nothing was written.
@@ -590,9 +628,10 @@ impl View {
 }
 
 /// The revise attempt of `spec_id` whose accepted candidate produced the
-/// spec.md that HEAD holds: `{ run, attempt }`, or [`OUTSIDE`]. `intents`
-/// are the run's attempts that record `detail.revise` for this return, with
-/// the candidate's digest read by `candidate_digest`.
+/// spec.md that HEAD holds: `{ run, attempt }`, or [`OUTSIDE`]. The run is
+/// the revision's own (spec 135 section 3.4), and its attempts are the ones
+/// that record `detail.revise` for this return, with the candidate's digest
+/// read by `candidate_digest`.
 #[must_use]
 pub fn revised_by(
     chain: &crate::record::Chain,
@@ -601,11 +640,12 @@ pub fn revised_by(
     head_digest: &str,
     candidate_digest: &dyn Fn(&str) -> Option<String>,
 ) -> Value {
-    let fold: Fold = crate::review::fold(chain, spec_id);
+    let run = run_id(spec_id, &entry.id);
+    let fold: Fold = crate::review::fold(chain, &run);
     for e in chain.entries() {
         if e.kind != crate::record::Kind::Intent
             || e.subject != crate::session::INTENT_SUBJECT
-            || e.run_id != spec_id
+            || e.run_id != run
             || e.detail[INTENT_KEY]["return"].as_str() != Some(entry.id.as_str())
         {
             continue;
@@ -620,7 +660,7 @@ pub fn revised_by(
             continue;
         };
         if candidate_digest(candidate).as_deref() == Some(head_digest) {
-            return json!({ "run": spec_id, "attempt": e.attempt });
+            return json!({ "run": run, "attempt": e.attempt });
         }
     }
     Value::String(OUTSIDE.to_string())
@@ -633,6 +673,8 @@ pub fn revised_by(
 pub struct Revision {
     /// The return's id.
     pub id: String,
+    /// The run the attempt belongs to (spec 135 section 3.4).
+    pub run: String,
     /// Its record hash.
     pub record_hash: String,
     /// The commit the attempt starts from.
@@ -701,6 +743,7 @@ pub fn admit(
     let prompt = format!("{}\n{block}", revision_prompt(spec_id));
     Ok(Revision {
         id: entry.id.clone(),
+        run: run_id(spec_id, &entry.id),
         record_hash: entry.record_hash.clone(),
         commit: entry.commit.clone(),
         prompt,
@@ -757,6 +800,168 @@ pub fn block(entry: &Entry) -> (String, String) {
     let block = lines.join("\n") + "\n";
     let digest = digest_bytes(block.as_bytes());
     (block, digest)
+}
+
+// ----------------------------------------------------------- acceptance
+
+/// Why a revision is not accepted: a closed word and what was met.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotAccepted {
+    /// `revise-out-of-scope`, `revise-status-changed`, `revise-authority`,
+    /// `revise-plan-mismatch`, `revise-unplannable`, or the plan's own
+    /// refusal word.
+    pub word: String,
+    /// What was met.
+    pub detail: String,
+}
+
+fn not_accepted(word: &str, detail: impl Into<String>) -> NotAccepted {
+    NotAccepted {
+        word: word.to_string(),
+        detail: detail.into(),
+    }
+}
+
+/// Check 1 (section 3.8): the changed paths are the subject's spec.md and
+/// the derived shards a refresh writes, nothing else. The spec.md is among
+/// them: a candidate that leaves the returned text as it was revises
+/// nothing (section 5, 2026-12-09).
+///
+/// # Errors
+///
+/// `revise-out-of-scope`, naming the paths, or naming the spec.md the
+/// candidate does not change.
+pub fn check_scope(changed: &[String], spec_id: &str) -> Result<(), NotAccepted> {
+    let own = spec_path(spec_id);
+    if !changed.contains(&own) {
+        return Err(not_accepted(
+            "revise-out-of-scope",
+            format!("the candidate does not change {own}, so it revises nothing"),
+        ));
+    }
+    let outside: Vec<&str> = changed
+        .iter()
+        .map(String::as_str)
+        .filter(|p| *p != own && !p.starts_with(".statecraft/derived/"))
+        .collect();
+    if outside.is_empty() {
+        Ok(())
+    } else {
+        Err(not_accepted(
+            "revise-out-of-scope",
+            format!("the candidate changes {}", outside.join(", ")),
+        ))
+    }
+}
+
+/// Check 2: the candidate's spec.md still reads `status: draft` and its id is
+/// the subject's.
+///
+/// # Errors
+///
+/// `revise-status-changed`.
+pub fn check_status(candidate: &str, spec_id: &str) -> Result<(), NotAccepted> {
+    let status = status_of(candidate);
+    let id = id_of(candidate);
+    if status.as_deref() == Some("draft") && id.as_deref() == Some(spec_id) {
+        Ok(())
+    } else {
+        Err(not_accepted(
+            "revise-status-changed",
+            format!(
+                "the candidate's spec.md reads status {} and id {}",
+                status.as_deref().unwrap_or("absent"),
+                id.as_deref().unwrap_or("absent")
+            ),
+        ))
+    }
+}
+
+/// The spec-165 request check 3 writes: one `replace-unit` of the subject's
+/// spec.md as a `file` selector, guarded by `expected`.
+#[must_use]
+pub fn plan_request(spec_id: &str, expected: &str, candidate: &str) -> Value {
+    let own = spec_path(spec_id);
+    json!({
+        "consumerSchemaVersion": "1.0.0",
+        "manifests": [],
+        "operations": [{
+            "op": "replace-unit",
+            "target": { "kind": "file", "path": own },
+            "expected": expected,
+            "content": candidate,
+        }],
+        "scope": { "mutable": [format!("specs/{spec_id}/")], "ownSpec": spec_id },
+    })
+}
+
+/// Checks 3 and 4: what `spec-spine edit-plan --json` said, against the
+/// candidate's spec.md. Returns the plan's digest.
+///
+/// # Errors
+///
+/// The plan's refusal word, `revise-unplannable` for a target kind it cannot
+/// plan, `revise-authority` for an effect beyond a draft's own text, or
+/// `revise-plan-mismatch` when the post-image is not the candidate or the
+/// plan states none, or
+/// `plan-unreadable` for a plan that neither refuses with a word nor, when
+/// ready, states its digest.
+pub fn judge_plan(answer: &Value, spec_id: &str, candidate: &str) -> Result<String, NotAccepted> {
+    let plan = answer.get("report").unwrap_or(answer);
+    let status = plan["status"].as_str().unwrap_or_default();
+    if status != "ready" {
+        let refusal = plan["refusals"].as_array().and_then(|r| r.first());
+        let word = refusal
+            .and_then(|r| r["reason"].as_str())
+            .unwrap_or("plan-unreadable");
+        let detail = refusal
+            .and_then(|r| r["detail"].as_str())
+            .map_or_else(|| answer.to_string(), str::to_string);
+        let word = if word == "unsupported-target-kind" {
+            "revise-unplannable"
+        } else {
+            word
+        };
+        return Err(not_accepted(word, detail));
+    }
+    let effect = plan["authorityEffect"].as_str().unwrap_or("unknown");
+    if effect != "none" {
+        return Err(not_accepted(
+            "revise-authority",
+            format!("the plan's authority effect is {effect}, not a draft's own text"),
+        ));
+    }
+    let own = spec_path(spec_id);
+    let post = plan["previews"]
+        .as_array()
+        .and_then(|p| p.iter().find(|p| p["path"].as_str() == Some(own.as_str())))
+        .and_then(|p| p["afterContent"].as_str());
+    // Check 4 compares a post-image the plan states: a ready plan with
+    // none for the spec.md has nothing the candidate's bytes can equal.
+    match post {
+        Some(post) if post == candidate => {}
+        Some(_) => {
+            return Err(not_accepted(
+                "revise-plan-mismatch",
+                format!("the plan's post-image of {own} is not the candidate's spec.md"),
+            ));
+        }
+        None => {
+            return Err(not_accepted(
+                "revise-plan-mismatch",
+                format!("the plan states no post-image of {own}"),
+            ));
+        }
+    }
+    // The receipt records the plan's digest, so a ready plan that states
+    // none is not accepted: nothing is recorded under an empty digest.
+    match plan["planDigest"].as_str() {
+        Some(digest) if !digest.is_empty() => Ok(digest.to_string()),
+        _ => Err(not_accepted(
+            "plan-unreadable",
+            "the plan is ready and states no planDigest",
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -826,5 +1031,13 @@ mod tests {
             parse_findings(&many, "900-x", DRAFT).unwrap_err().reason,
             "too-many-findings"
         );
+    }
+
+    #[test]
+    fn a_plan_that_refuses_is_named_by_its_word() {
+        let plan = json!({ "report": { "status": "refused", "refusals": [
+            { "reason": "stale-target", "detail": "stale-target: planned against a" } ] } });
+        let err = judge_plan(&plan, "900-x", "c").unwrap_err();
+        assert_eq!(err.word, "stale-target");
     }
 }

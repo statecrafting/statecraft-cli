@@ -1481,6 +1481,9 @@ fn run_verb(
     // Spec 082 section 3.8: `--rework <run-id>` starts the rework attempt,
     // which copies the run's work order, so it takes no other flag.
     let mut rework = None;
+    // Spec 131 section 3.7: `--revise <return-id>` dispatches one revision of
+    // a returned draft; the work-order flags of spec 080 still apply.
+    let mut revise = None;
     // Spec 094: form what `run` would form and write, spawn and bind nothing.
     let mut dry_run = false;
     // Spec 097 section 3.7: each `--session-metadata <key>=<value>`.
@@ -1552,6 +1555,7 @@ fn run_verb(
                     .map_err(|_| format!("{RUN_USAGE}; --judges is a count, not `{n}`"))
             }),
             "--rework" if rework.is_none() => value("--rework").map(|run| rework = Some(run)),
+            "--revise" if revise.is_none() => value("--revise").map(|id| revise = Some(id)),
             "--dry-run" if !dry_run => {
                 dry_run = true;
                 Ok(())
@@ -1578,6 +1582,12 @@ fn run_verb(
             format!("{RUN_USAGE}; --rework copies the run's work order and takes no other flag"),
         );
     }
+    if revise.is_some() && (rework.is_some() || dry_run) {
+        return usage(
+            format,
+            format!("{RUN_USAGE}; --revise takes neither --rework nor --dry-run"),
+        );
+    }
     let clock = statecraft_cli::application::process_clock();
     let ctx = Context {
         home,
@@ -1590,6 +1600,15 @@ fn run_verb(
     let watch = statecraft_cli::trace::watch_typed(home, registry, path, &mut std::io::stderr());
     let answer = match &rework {
         Some(run_id) => statecraft_cli::application::run_rework(&ctx, path, spec_id, run_id),
+        None if revise.is_some() => statecraft_cli::application::run_revise(
+            &ctx,
+            path,
+            spec_id,
+            revise.as_deref().unwrap_or_default(),
+            witness,
+            context.as_deref(),
+            &choices,
+        ),
         None if dry_run => statecraft_cli::dry_run::dry_run(
             &ctx,
             &statecraft_cli::dry_run::Asked {

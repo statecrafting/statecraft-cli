@@ -52,7 +52,10 @@ pub fn decide(l: &Loaded) -> Result<Decided, Response> {
             format!("{MEMBER} at the base is {}", policy.word()),
         ));
     }
-    let spec = l.run_id.as_str();
+    // The spec the run is for: its id, except for a revision's run (spec
+    // 135 section 3.4), whose spec is a draft and so is never pending.
+    let spec = statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id);
+    let spec = spec.as_str();
     let program = match crate::judge::program(&l.root) {
         Ok(program) => program,
         Err(e) => return Ok(unmet(Reason::SpecNotPending, e)),
