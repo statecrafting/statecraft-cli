@@ -322,6 +322,11 @@ pub struct Entry {
     pub blob: String,
     /// The spec-155 item digest of the spec's `full` projection.
     pub item_digest: String,
+    /// Spec 135 section 3.1: the spec-155 item digest of the `file`
+    /// selector's item over the same spec.md at `commit`, which is what a
+    /// revision's edit plan is guarded by. Required: an entry without it
+    /// does not read.
+    pub file_item_digest: String,
     /// As given.
     pub operator: String,
     /// As given.
@@ -433,6 +438,8 @@ pub struct New<'a> {
     pub blob: &'a str,
     /// The item digest of the full projection at that commit.
     pub item_digest: &'a str,
+    /// The item digest of the `file` selector's item at that commit.
+    pub file_item_digest: &'a str,
     /// Who returned it.
     pub operator: &'a str,
     /// Why.
@@ -466,6 +473,7 @@ pub fn append(
         },
         blob: new.blob.to_string(),
         item_digest: new.item_digest.to_string(),
+        file_item_digest: new.file_item_digest.to_string(),
         operator: new.operator.to_string(),
         reason: new.reason.to_string(),
         findings: new.findings.clone(),
