@@ -1,0 +1,57 @@
+{
+  "mapping": {
+    "amends": [
+      "131-spec-return"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "080-work-order-and-questions",
+      "093-workspace-follows-base",
+      "131-spec-return"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
+    "specId": "135-return-file-digest-and-revision-run",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "9d2c60ff3529034d92fcfac683ef84c1af169708b8689505ac03cd6ab5cf9aae"
+}

@@ -1,0 +1,111 @@
+{
+  "record": {
+    "amends": [
+      "131-spec-return"
+    ],
+    "created": "2026-12-09",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "080-work-order-and-questions",
+      "093-workspace-follows-base",
+      "131-spec-return"
+    ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "corrective",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "135-return-file-digest-and-revision-run",
+    "implementation": "in-progress",
+    "obligations": [
+      {
+        "anchor": "3-1-the-return-records-the-file-item-digest",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "spec return reads, under the same lock and before anything is appended, the spec-155 item digest content select answers for the file selector of the spec's spec.md at HEAD, refuses digest-unavailable when it cannot be read, and records it in the entry as fileItemDigest beside itemDigest; an entry without the member does not read, and the record is then not intact."
+      },
+      {
+        "anchor": "3-2-what-the-plan-is-guarded-by",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A revise attempt's edit plan is requested with the return's recorded fileItemDigest as expected; acceptance asks content select for no digest and computes none from the return's commit. This replaces the words the return's item digest in spec 131's R-6 and in its section 3.8 check 3."
+      },
+      {
+        "anchor": "3-3-the-word-of-a-revision-that-fails-a-check",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A revise attempt that fails a check of spec 131 section 3.8 is recorded with the acceptance word failed and, as its reason, the closed word of the check that failed or the plan's refusal word; no acceptance word is added to spec 005's. Wherever spec 131 says such an attempt is not-accepted, it is this record."
+      },
+      {
+        "anchor": "3-4-a-revision-is-its-own-run",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A revise attempt is an attempt of the run <spec-id>.<return-id> and never of the run <spec-id>: run --revise names that run in its answer, a repeated run --revise for the same return is that run's next attempt, every verb that takes a run id takes it, and revisedBy names it. The spec a revision's run is for is its return's spec."
+      },
+      {
+        "anchor": "3-4-a-revision-is-its-own-run",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No revise attempt holds a candidate in force for, counts against the attempt bound of, or supplies the first work order of the run named after the spec: after any number of revisions, a build of the ratified spec is that run's first attempt."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/spec_return.rs",
+          "crates/statecraft-cli/src/spec_return.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a fixture repository and home: a return records fileItemDigest and refuses digest-unavailable when the file item cannot be read; an entry without the member is not intact; the plan request's expected is the recorded value and acceptance makes no content select call; a draft returned, revised and accepted, then ratified, is built by a plain run as attempt 1 of the spec's run, a build that states another budget is admitted, and its retry is compared with the build's own first order; a second run --revise for the same return is attempt 2 of the revision's run."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "3c6c37dfeace17572078c5b8ada1ad0032f58ef625b9172876d0d2d3bdd4554c",
+      "135-the-return-records-the-file-digest-a-failed-revision-says-failed-and-a-revision-is-its-own-run": "e522e0d7bd0224c609a67d5f9be8cedc9542ab307b86660bdcca2ba4fddc7fff",
+      "2-territory": "11ab23704ac7d5c32c3e84bca0ad0d6b4bc3c98ae4621d619888c489816f1f79",
+      "3-1-the-return-records-the-file-item-digest": "5836bb11121d9d56ee201e1a5357740c298a7f17d373f84bc696218e611f06c9",
+      "3-2-what-the-plan-is-guarded-by": "e5f11ef78476d8cae370ab5c0e5a3d847d9886817ba8e7d314032a4cac26ac22",
+      "3-3-the-word-of-a-revision-that-fails-a-check": "6596a8600914a02d0622de428f6864b2ad8fa1e352a538d6b2cfe640727729cd",
+      "3-4-a-revision-is-its-own-run": "a49f6c7a459c60f00640ffd99e7b111e0604300348d4af8d940786905040e179",
+      "3-behavior": "696ca8883f0c8aeacf3b77e549ded107fb8f15c5a424be584ce30c7d3e60ea52",
+      "4-out-of-scope": "85851c11bc291dab8b6e665e1da09d0cffe91315910db641e409ac3fbbbe1986",
+      "5-resolved-decisions": "f745ebf01992e45a3122a67607f2796d60f6225eb29ad8723af21d1d16e315c8",
+      "verification": "cdf82a32c88f1cb11cd721c8cd38c3082be671ac9c9eb7d94981795c479ec087"
+    },
+    "sectionHeadings": [
+      "135: The return records the file digest, a failed revision says failed, and a revision is its own run",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The return records the file item digest",
+      "3.2 What the plan is guarded by",
+      "3.3 The word of a revision that fails a check",
+      "3.4 A revision is its own run",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/135-return-file-digest-and-revision-run/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 131. Three corrections the owner decided on 2026-12-09, each from a measurement. Spec 131 has a revision's edit plan guarded by the return's item digest, and the pinned spec-spine guards a file target with the file item's digest, which the return did not record: the return now records it, and acceptance reads the record and recomputes nothing. Spec 131 says a revision that fails a check is recorded not-accepted, and spec 005's acceptance words have no such word: it is recorded failed, and the check's closed word is its reason. And a revise attempt was an attempt of the run named after the spec, where spec 093 then refused every later build of that spec: a revision is now its own run, named after the spec and the return.\n",
+    "title": "A return records the file item digest its revision's plan is guarded by, a revision that fails a check is recorded failed with its word, and a revision is its own run"
+  },
+  "shardHash": "9d2c60ff3529034d92fcfac683ef84c1af169708b8689505ac03cd6ab5cf9aae",
+  "specVersion": "1.11.0"
+}
