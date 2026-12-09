@@ -432,9 +432,9 @@ oversight, and reopened by a concrete consumer need rather than by availability.
 
 | ID | Deferred | Reopened by |
 |---|---|---|
-| F-01 | Hosted platform selection, any hosted control plane, and hqgit integration. Lifted on 2026-10-12 for spec `038`'s three acts only (login, submit, decision) against one operator-named cell; see section 5. | A hosted decision by the owner (I-04). |
-| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. Read on 2026-12-03 as covering the same verbs when spec `083`'s `loop run`, itself invoked by a named operator outside a run attempt, calls them; see section 5. Extended on 2026-12-03 so that `land open` may redeliver a reworked attempt to the pull request it opened; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
-| F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. | An external consumer that requires a signed record. |
+| F-01 | Hosted platform selection, any hosted control plane, and hqgit integration. Lifted on 2026-10-12 for spec `038`'s three acts only (login, submit, decision) against one operator-named cell; see section 5. Read on 2026-12-09 as covering spec `123`'s run-record submission, which is evidence submission to that cell; see section 5. Lifted on 2026-12-09 for spec `121`'s host mode only (the host's device grant, its heartbeat, retire, and receiving and answering relayed acts) against one named cell, and for nothing that dispatches; see section 5. | A hosted decision by the owner (I-04). |
+| F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. Read on 2026-12-03 as covering the same verbs when spec `083`'s `loop run`, itself invoked by a named operator outside a run attempt, calls them; see section 5. Extended on 2026-12-03 so that `land open` may redeliver a reworked attempt to the pull request it opened; see section 5. Narrowed again on 2026-12-09 for spec `130`'s `land ratify` only, which pushes one branch holding the bounded ratification change and opens one pull request, invoked outside a run attempt and never by `loop run`; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
+| F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. Lifted on 2026-12-09 for one purpose: a host's own Ed25519 key signing its run-record records and segments (spec `127`), trusted by a cell only when an owner root enrols it; see section 5. | An external consumer that requires a signed record. |
 | F-04 | Any user-interface surface beyond command output, including a read-only web view. | A reviewable-outcome need that command output genuinely cannot serve. |
 | F-05 | Adaptive autonomy and outcome scoring (`trust-window`). | A measured need, never the library's availability. A score must never override authorization. |
 | F-06 | Cost ceilings, quota parking and model selection policy. | A run that spends against a metered resource without a floor. |
@@ -836,3 +836,61 @@ extended on four conditions:
 Every condition of the earlier entry holds for the redelivery as for the
 delivery, the refusal inside a run attempt included. `F-02` still defers
 every other publishing product verb, and release and deploy in particular.
+
+### 2026-12-09: F-03 lifted for a host's own signing key
+
+The repository owner decided this on 2026-12-09, with the ratification of
+spec `127`. `F-03` is lifted for one purpose: a host's own Ed25519 key,
+generated and held in the host directory, signing the exact bytes of its
+run-record records and run-record segments under the two host domains, and
+trusted by a cell only when an owner root enrols it in a pinned root set.
+The reopening consumer is the platform cell's Evidence ledger (platform
+draft 012 B-8, B-9). Signing anything else, any other custody, and trust
+across the platform line without that enrolment stay deferred.
+
+### 2026-12-09: F-01 read as covering run-record submission
+
+The entry of 2026-10-12 lifts `F-01` for evidence submission against one
+operator-named cell. The repository owner decided on 2026-12-09, with the
+ratification of spec `123`, that submitting a repository's run-record
+records and a chain segment is evidence submission to that same cell under
+the same credential, and so is inside that lift. It is an operator's act
+and is never automatic. `F-02` is unaffected, for the reason the 2026-10-12
+entry gives: the submission changes no repository and no external system's
+state on the repository's behalf.
+
+### 2026-12-09: F-01 lifted for host mode
+
+The repository owner decided this on 2026-12-09, with the ratification of
+spec `121`, as owner ruling R4 of 2026-12-05 placed the decision. `F-01` is
+lifted for exactly these acts against exactly one named cell: the host's
+device grant, the heartbeat that registers and reports, retire, and
+receiving and answering the relayed acts of spec `121` section 3.6. It is
+lifted for nothing that dispatches: every relayed dispatch is refused, and
+which surfaces may dispatch through the hub stays deferred under the
+owner's ruling R2 of 2026-12-05. Hosted runners, more than one cell and
+hqgit integration stay deferred under `F-01`.
+
+### 2026-12-09: F-02 narrowed for spec 130's `land ratify`
+
+The repository owner decided this on 2026-12-09, with the ratification of
+spec `130`. Its `land ratify` is lifted from `F-02` on four conditions:
+
+1. **Only the bounded ratification change.** A `ratification` record is in
+   force for the spec, the spec file's bytes at the default branch tip are
+   the bytes that record binds, and the commit changes only that spec's
+   `status` line and decision entry and the derived directory (spec `130`
+   sections 3.5 and 3.6).
+2. **Never inside a run attempt, never by `loop run`.** It refuses
+   `inside-run-attempt` as spec `063`'s verbs do, and spec `083`'s step set
+   does not gain it.
+3. **One branch, one pull request.** It pushes one branch named from the
+   spec, without force, and opens one pull request against the default
+   branch. It never arms, merges, approves an Environment or bypasses a
+   required check.
+4. **Recorded.** Each effect is bracketed by an intent and an outcome in a
+   `ratification-delivery` record.
+
+The verb cannot make a spec approved: the owner's review-exception on that
+pull request remains the ratification of record. `F-02` still defers every
+other publishing product verb, and release and deploy in particular.
