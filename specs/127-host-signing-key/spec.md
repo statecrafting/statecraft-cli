@@ -1,7 +1,7 @@
 ---
 id: "127-host-signing-key"
 title: "A host holds one Ed25519 key in its host directory, signs the exact line bytes of each run-record record beside the chain, and is trusted by a cell only after an owner root enrols it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -101,7 +101,7 @@ enrollment", reopened by "an external consumer that requires a signed
 record". Platform 012's ledger is that consumer. Every spec that cites `F-03`
 (001 section 5, 038 sections 1 and 4, 039 section 3.1, 057 sections 1, 3.4
 and 4, 091 section 3.5) records it as unchanged; this spec is the first to
-propose a lift, for one purpose only (section 6, item 1).
+lift it, for one purpose only (section 5, 2026-12-09).
 
 Without a host key, a submitted record proves only that the cell received
 those bytes from a bearer of the person's token (platform 003 B-19's honest
@@ -414,26 +414,47 @@ held those bytes at their timestamp, which nothing shows.
 ever deleted" protects an offline root that cannot be regenerated; a host key
 is replaceable, and a retired seed left on disk only widens exposure.
 
+**2026-12-09 (owner's decision): `F-03` is lifted for this purpose only.**
+Former section 6 item 1. The owner took the recommendation and adopted the
+lift with this spec's ratification, as `F-01` was lifted with spec 038. The
+founding record's section 5 and spec 001 section 5 carry the entry of
+2026-12-09: a host's own Ed25519 key, generated and held in the host
+directory, signs the exact bytes of its run-record records and run-record
+segments under the two host domains, and is trusted by a cell only when an
+owner root enrols it in a pinned root set. Signing anything else, any other
+custody, and trust across the platform line without that enrolment stay
+deferred.
+
+**2026-12-09 (owner's decision): the owner root enrols hosts.** Former section
+6 item 2. The owner took the recommendation: the owner root enrols each host,
+as section 3.5 states. Delegation to an operator-held host-enrolment root is
+revisited only when hosts outnumber what one person enrols by hand.
+
+**2026-12-09 (owner's decision): Keychain or hardware custody is deferred.**
+Former section 6 item 3. The owner took the recommendation: custody stays the
+seed file until the app is distributed with a stable code signature (cli draft
+121's macOS app); then a Keychain item restricted to that identity, with the
+same signature format.
+
+**2026-12-09 (owner's decision): receipts stay unsigned here.** Former section
+6 item 4. The owner took the recommendation: signing `statecraft-cli/receipt`
+bytes under a third domain is a later amendment of spec 038, once this spec
+lands.
+
 ## 6. Open for the owner
 
-1. **Lift `F-03` for this purpose only.** Proposed entry for the founding
-   record's section 5 and spec 001 section 5: "`F-03` is lifted for one
-   purpose: a host's own Ed25519 key, generated and held in the host
-   directory, signing the exact bytes of its run-record records and
-   run-record segments under the two host domains, and trusted by a cell only
-   when an owner root enrols it in a pinned root set. The reopening consumer
-   is the platform cell's Evidence ledger (platform draft 012 B-8, B-9).
-   Signing anything else, any other custody, and trust across the platform
-   line without that enrolment stay deferred." Recommendation: adopt it with
-   ratification, as `F-01` was lifted with spec 038.
-2. **Who enrols hosts.** Recommendation: the owner root, per host, as
-   section 3.5; revisit delegation to an operator-held host-enrolment root
-   only when hosts outnumber what one person enrols by hand.
-3. **Keychain or hardware custody.** Recommendation: defer until the app is
-   distributed with a stable code signature (cli draft 121's macOS app);
-   then a Keychain item restricted to that identity, same signature format.
-4. **Receipts.** Recommendation: sign `statecraft-cli/receipt` bytes under a
-   third domain in a later amendment of spec 038, once this lands.
+1. **Lift `F-03` for this purpose only.** Closed by the owner on 2026-12-09
+   (section 5): `F-03` is lifted for this purpose only, as proposed, in the
+   founding record's section 5 and spec 001 section 5. Kept as a numbered
+   entry so later references stay stable.
+2. **Who enrols hosts.** Closed by the owner on 2026-12-09 (section 5): the
+   owner root enrols each host. Kept as a numbered entry so later references
+   stay stable.
+3. **Keychain or hardware custody.** Closed by the owner on 2026-12-09
+   (section 5): deferred until the app is distributed with a stable code
+   signature. Kept as a numbered entry so later references stay stable.
+4. **Receipts.** Closed by the owner on 2026-12-09 (section 5): receipts stay
+   unsigned here. Kept as a numbered entry so later references stay stable.
 5. **Back-dated signatures after a compromise.** A holder of a stolen key can
    claim a time before `since`. Taken by platform draft 012 (decision of
    2026-12-05): the cell reports `issuerTrust: fail`, reason
