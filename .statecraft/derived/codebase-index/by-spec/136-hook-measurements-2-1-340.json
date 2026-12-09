@@ -1,0 +1,75 @@
+{
+  "mapping": {
+    "amends": [
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls"
+    ],
+    "dependsOn": [
+      "052-provider-golden-captures",
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls",
+      "118-hook-measurements-2-1-339"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-adapter-claude-code/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-adapter-claude-code/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "specId": "136-hook-measurements-2-1-340",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "fd8ce7639718826512b4cd9579771e6477f5fd8f86ea4cf5f18fef84b81a335c"
+}
