@@ -21,8 +21,8 @@
     ],
     "implementingPaths": [],
     "specId": "124-cockpit-read-server",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "aa65ad97704b9f12f5321e07cd24a7abc315b5d0a484aa8f937f13515f84995e"
+  "shardHash": "1a27a8f8aa212229f5957e6500123d69346209276c249840344c2863f96eb0e6"
 }
