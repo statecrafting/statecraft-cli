@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "129-inbox-publisher",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "b077d52701143a2b5639ba4ebdf9253a0aebc596e64c760b7cc75ce0a78704e4"
+  "shardHash": "0b11b479f021e5dcb2aa3175b1cb36c954824595ee0a9996cf9dc6f4a6410b45"
 }
