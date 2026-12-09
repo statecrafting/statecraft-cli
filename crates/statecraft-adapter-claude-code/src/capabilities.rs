@@ -101,12 +101,13 @@ pub fn declared() -> AdapterCapabilities {
 }
 
 /// The provider version spec 099 section 3.3's capture was taken on: the
-/// pinned one, so one version (the 2.1.337 capture stays as evidence).
-pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.339";
+/// pinned one, so one version (the 2.1.337 and 2.1.339 captures stay as
+/// evidence). Moved to 2.1.340 by spec 136.
+pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.340";
 
 /// The committed capture, relative to this crate's directory.
 pub const HOOK_FAILURE_CAPTURE: &str =
-    "testdata/stream/captures/hook-failure/2.1.339/hook-failure.json";
+    "testdata/stream/captures/hook-failure/2.1.340/hook-failure.json";
 
 /// What `provider capture --hook-failure` measured on
 /// [`HOOK_FAILURE_MEASURED_VERSION`]: a `PreToolUse` gate hook that exits 1,
@@ -127,37 +128,51 @@ pub fn hook_failure() -> statecraft_adapter::capabilities::HookFailure {
 /// The calls Claude Code rejects before its `PreToolUse` stage, on each
 /// provider version a committed `provider capture --pre-hook` shows that the
 /// hook did not run for them and their effect did not happen (spec 115
-/// section 3.1). Exactly 2.1.339 (section 5, 2026-12-07); any other version
-/// exempts nothing.
-pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 1] = {
-    use statecraft_adapter::hook_class::{ErrorClass, ErrorLine, PreHookRule, PreHookShape};
-    [PreHookRule {
-        provider_version: "2.1.339",
-        capture: "testdata/stream/captures/pre-hook/2.1.339/pre-hook.json",
-        shapes: &[
-            PreHookShape {
-                error_class: ErrorClass::UnknownTool,
-                offered: false,
-                notes: &["call_ended=target_unavailable"],
-                tool: None,
-                line: ErrorLine::EndsWithTool("Error: No such tool available: "),
-            },
-            PreHookShape {
-                error_class: ErrorClass::InputInvalid,
-                offered: true,
-                notes: &["input_invalid=true", "remedy"],
-                tool: None,
-                line: ErrorLine::NamesTool("InputValidationError: "),
-            },
-            PreHookShape {
-                error_class: ErrorClass::Blocked,
-                offered: true,
-                notes: &["remedy"],
-                tool: Some("Bash"),
-                line: ErrorLine::Begins("Blocked: "),
-            },
-        ],
-    }]
+/// section 3.1). 2.1.339 (section 5, 2026-12-07) and 2.1.340 (spec 136, whose
+/// capture shows the same three shapes); any other version exempts nothing.
+pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 2] = {
+    use statecraft_adapter::hook_class::PreHookRule;
+    [
+        PreHookRule {
+            provider_version: "2.1.339",
+            capture: "testdata/stream/captures/pre-hook/2.1.339/pre-hook.json",
+            shapes: PRE_HOOK_SHAPES,
+        },
+        PreHookRule {
+            provider_version: "2.1.340",
+            capture: "testdata/stream/captures/pre-hook/2.1.340/pre-hook.json",
+            shapes: PRE_HOOK_SHAPES,
+        },
+    ]
+};
+
+/// The three rejected shapes, the same on every listed version: each
+/// version's own capture is held to them by the adapter's tests.
+const PRE_HOOK_SHAPES: &[statecraft_adapter::hook_class::PreHookShape] = {
+    use statecraft_adapter::hook_class::{ErrorClass, ErrorLine, PreHookShape};
+    &[
+        PreHookShape {
+            error_class: ErrorClass::UnknownTool,
+            offered: false,
+            notes: &["call_ended=target_unavailable"],
+            tool: None,
+            line: ErrorLine::EndsWithTool("Error: No such tool available: "),
+        },
+        PreHookShape {
+            error_class: ErrorClass::InputInvalid,
+            offered: true,
+            notes: &["input_invalid=true", "remedy"],
+            tool: None,
+            line: ErrorLine::NamesTool("InputValidationError: "),
+        },
+        PreHookShape {
+            error_class: ErrorClass::Blocked,
+            offered: true,
+            notes: &["remedy"],
+            tool: Some("Bash"),
+            line: ErrorLine::Begins("Blocked: "),
+        },
+    ]
 };
 
 /// The provider version spec 089 section 3.4 measured the tool classes and

@@ -1,0 +1,110 @@
+{
+  "record": {
+    "amends": [
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls"
+    ],
+    "created": "2026-12-09",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "052-provider-golden-captures",
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls",
+      "118-hook-measurements-2-1-339"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "136-hook-measurements-2-1-340",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-hook-hold",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The measured-hold table holds (\"2.1.340\", 1830) beside the 2.1.337 and 2.1.339 entries, and every entry is backed by its committed hook-hold capture for that version, verdict held, at that hold; tested by every_measured_hold_is_its_committed_capture and hook_hold_dispatch_refuses_only_an_expiry_no_version_holds."
+      },
+      {
+        "anchor": "3-2-the-hook-failure-declaration",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The Claude Code adapter's hookFailure declaration names provider version 2.1.340 and its committed capture, proceeds in all three cases; the 2.1.337 and 2.1.339 captures stay as evidence, and a run that can ask is admitted on 2.1.340 and refused hook-failure-unmeasured on 2.1.339; tested by hook_failure_is_the_committed_capture and an_attempt_that_can_ask_is_refused_without_a_measured_hook_failure."
+      },
+      {
+        "anchor": "3-3-the-pre-hook-rejections",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The adapter's pre-hook rules list 2.1.340 beside 2.1.339, each naming its own committed capture, in which every listed shape's call had no hook run and no effect; a version neither rule lists exempts nothing; tested by each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect, the_pre_hook_captures_agree_with_their_streams_and_hook_logs and the_captured_rejections_are_exempted_on_the_listed_version_only."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/question.rs",
+          "crates/statecraft-home/tests/pre_hook_rejected.rs",
+          "crates/statecraft-adapter-claude-code/src/capabilities.rs",
+          "crates/statecraft-adapter-claude-code/tests/pre_hook_capture.rs",
+          "crates/statecraft-cli/src/launch.rs",
+          "crates/statecraft-cli/tests/run_startup.rs"
+        ],
+        "kind": "verification",
+        "text": "The table, the declaration and each pre-hook rule read their committed capture; the launch admits the declared version and refuses 2.1.339; an asking run on a provider reporting 2.1.340 is dispatched and its question answered."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "f31ec95b871403a8bda1c381a2a94055588ee56b991e06e13c561044b9d84ebd",
+      "136-the-hook-hold-the-hook-failure-declaration-and-the-pre-hook-rejections-are-measured-on-claude-code-2-1-340": "11523aa7cc8a8654b1e17e848474db451e9f3c7898f3db6b1e658eaace490770",
+      "2-territory": "932b77c9f15eeba30bca4fd4843190de434cc582de7110d91d4f92febd0380a5",
+      "3-1-the-hook-hold": "93cf2596fc0129f28a873c78933e1c5acfaab1fb2d87f975a2db9dcb4682cc12",
+      "3-2-the-hook-failure-declaration": "46911c67ff62fb47a0d9c09d755bfefb4bdb455ca9c75684618b378d7c88f5da",
+      "3-3-the-pre-hook-rejections": "58891b60dc6ee3f5697559216f3d1fee8593330248a24db021bc14b42416cb19",
+      "3-behavior": "fe95e66b8fbfe62972f2ac3fdb8412152c66c7e55d97b40a9f708c278c133146",
+      "4-out-of-scope": "58082976274b245bf0fee75697938302058cce002159542fcb2748c08ddad943",
+      "5-resolved-decisions": "13ee19d140cc90907136b3e34e916e696c5da8b77d89e5e6aec39d0edf14a3d4",
+      "verification": "eca8794d5260966652190713fcabfd4486ecda4cdcfe1bccfa02434854960e1b"
+    },
+    "sectionHeadings": [
+      "136: The hook hold, the hook-failure declaration and the pre-hook rejections are measured on Claude Code 2.1.340",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The hook hold",
+      "3.2 The hook-failure declaration",
+      "3.3 The pre-hook rejections",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/136-hook-measurements-2-1-340/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 080, 099 and 115. The installed and qualified provider is Claude Code 2.1.340, and the three hook measurements the product relies on were taken on 2.1.339: spec 080's measured hook hold, spec 099 section 3.3's hook-failure declaration, and spec 115's calls rejected before their hooks. All three are measured again on 2.1.340 with the product's own capture verbs: the hold joins the measured table, the declaration, which names the one pinned version, moves to 2.1.340, and 2.1.340 is listed beside 2.1.339 for the pre-hook exemption. Each rests on its committed capture and a test that reads it.\n",
+    "title": "The hook hold, the hook-failure declaration and the pre-hook rejections are measured on Claude Code 2.1.340"
+  },
+  "shardHash": "fd8ce7639718826512b4cd9579771e6477f5fd8f86ea4cf5f18fef84b81a335c",
+  "specVersion": "1.11.0"
+}
