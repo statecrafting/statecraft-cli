@@ -32,7 +32,7 @@
       }
     ],
     "id": "135-return-file-digest-and-revision-run",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-return-records-the-file-item-digest",
@@ -106,6 +106,6 @@
     "summary": "Amends spec 131. Three corrections the owner decided on 2026-12-09, each from a measurement. Spec 131 has a revision's edit plan guarded by the return's item digest, and the pinned spec-spine guards a file target with the file item's digest, which the return did not record: the return now records it, and acceptance reads the record and recomputes nothing. Spec 131 says a revision that fails a check is recorded not-accepted, and spec 005's acceptance words have no such word: it is recorded failed, and the check's closed word is its reason. And a revise attempt was an attempt of the run named after the spec, where spec 093 then refused every later build of that spec: a revision is now its own run, named after the spec and the return.\n",
     "title": "A return records the file item digest its revision's plan is guarded by, a revision that fails a check is recorded failed with its word, and a revision is its own run"
   },
-  "shardHash": "185c5e169747d9314d262eb5ae974511789163f0d84accd743ef3f9e18732e66",
+  "shardHash": "133927611e48b59a7e83407f647df890847296e431f73b1393a412d53f7450bc",
   "specVersion": "1.11.0"
 }

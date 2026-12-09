@@ -2,7 +2,7 @@
 id: "135-return-file-digest-and-revision-run"
 title: "A return records the file item digest its revision's plan is guarded by, a revision that fails a check is recorded failed with its word, and a revision is its own run"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-09"
 summary: >
   Amends spec 131. Three corrections the owner decided on 2026-12-09, each
