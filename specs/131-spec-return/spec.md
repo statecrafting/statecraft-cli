@@ -569,6 +569,22 @@ Its delivered pull request is titled as a revision of the returned draft.
 `loop run` does not list a revision's run among delivered specs: the
 reviewer who returned the draft merges it (2026-12-07, above).
 
+**2026-12-09: a candidate that changes nothing, and a plan that states less
+than it should.** Section 3.8 does not say what a candidate identical to
+the returned text is. Measured against the pinned 0.32.0, a `replace-unit`
+whose content is the returned text is planned `ready`, effect `none`, with
+a post-image equal to it, so checks 2 to 4 would pass it. Check 1 is
+therefore read as written: the changed paths are the subject's spec.md and,
+at most, the shards, so a candidate whose changed paths do not include the
+spec.md (none at all, or the shards alone) is `revise-out-of-scope`, naming
+the spec.md it does not change. No word is added. A ready plan that states
+no post-image of the spec.md is `revise-plan-mismatch`, since check 4 has
+nothing to compare, and one that states no `planDigest` is
+`plan-unreadable`, since the receipt would record no plan. Acceptance no
+longer reads the returned text itself (the plan's guard and check 1 cover
+it), so `digest-unavailable` is not named at a revision's acceptance; the
+2026-12-08 entry above said it was.
+
 ## Verification
 
 Each line is one command; the tests are written by the implementation.

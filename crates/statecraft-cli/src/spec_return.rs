@@ -512,22 +512,13 @@ pub fn judge_revision(
     })?;
     returns::check_status(&text, spec_id)?;
     // 3 and 4. The plan, guarded by the digest the return recorded.
-    let returned = git(
-        target,
-        &[
-            "show",
-            &format!("{}:{}", entry.commit, returns::spec_path(spec_id)),
-        ],
-    )
-    .map_err(|e| word("digest-unavailable", e))?;
     // Spec 135 section 3.2: the guard is the file item digest the return
     // recorded when the operator returned the draft. Nothing is asked of
     // `content select` here and nothing is computed from the commit.
     let request = returns::plan_request(spec_id, &entry.file_item_digest, &text);
     let answer = spine(target, &["edit-plan"], &request, &entry.commit)
         .map_err(|e| word("plan-unavailable", e))?;
-    let plan_digest =
-        returns::judge_plan(&answer, spec_id, &text, &String::from_utf8_lossy(&returned))?;
+    let plan_digest = returns::judge_plan(&answer, spec_id, &text)?;
     Ok(vec![
         Check::ran("revise-scope", 0, Some(true)),
         Check::ran("revise-status", 0, Some(true)),

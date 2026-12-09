@@ -823,13 +823,22 @@ fn not_accepted(word: &str, detail: impl Into<String>) -> NotAccepted {
 }
 
 /// Check 1 (section 3.8): the changed paths are the subject's spec.md and
-/// the derived shards a refresh writes, nothing else.
+/// the derived shards a refresh writes, nothing else. The spec.md is among
+/// them: a candidate that leaves the returned text as it was revises
+/// nothing (section 5, 2026-12-09).
 ///
 /// # Errors
 ///
-/// `revise-out-of-scope`, naming the paths.
+/// `revise-out-of-scope`, naming the paths, or naming the spec.md the
+/// candidate does not change.
 pub fn check_scope(changed: &[String], spec_id: &str) -> Result<(), NotAccepted> {
     let own = spec_path(spec_id);
+    if !changed.contains(&own) {
+        return Err(not_accepted(
+            "revise-out-of-scope",
+            format!("the candidate does not change {own}, so it revises nothing"),
+        ));
+    }
     let outside: Vec<&str> = changed
         .iter()
         .map(String::as_str)
@@ -893,15 +902,11 @@ pub fn plan_request(spec_id: &str, expected: &str, candidate: &str) -> Value {
 ///
 /// The plan's refusal word, `revise-unplannable` for a target kind it cannot
 /// plan, `revise-authority` for an effect beyond a draft's own text, or
-/// `revise-plan-mismatch` when the post-image is not the candidate, or
+/// `revise-plan-mismatch` when the post-image is not the candidate or the
+/// plan states none, or
 /// `plan-unreadable` for a plan that neither refuses with a word nor, when
 /// ready, states its digest.
-pub fn judge_plan(
-    answer: &Value,
-    spec_id: &str,
-    candidate: &str,
-    returned: &str,
-) -> Result<String, NotAccepted> {
+pub fn judge_plan(answer: &Value, spec_id: &str, candidate: &str) -> Result<String, NotAccepted> {
     let plan = answer.get("report").unwrap_or(answer);
     let status = plan["status"].as_str().unwrap_or_default();
     if status != "ready" {
@@ -931,15 +936,22 @@ pub fn judge_plan(
         .as_array()
         .and_then(|p| p.iter().find(|p| p["path"].as_str() == Some(own.as_str())))
         .and_then(|p| p["afterContent"].as_str());
-    let same = match post {
-        Some(post) => post == candidate,
-        None => candidate == returned,
-    };
-    if !same {
-        return Err(not_accepted(
-            "revise-plan-mismatch",
-            format!("the plan's post-image of {own} is not the candidate's spec.md"),
-        ));
+    // Check 4 compares a post-image the plan states: a ready plan with
+    // none for the spec.md has nothing the candidate's bytes can equal.
+    match post {
+        Some(post) if post == candidate => {}
+        Some(_) => {
+            return Err(not_accepted(
+                "revise-plan-mismatch",
+                format!("the plan's post-image of {own} is not the candidate's spec.md"),
+            ));
+        }
+        None => {
+            return Err(not_accepted(
+                "revise-plan-mismatch",
+                format!("the plan states no post-image of {own}"),
+            ));
+        }
     }
     // The receipt records the plan's digest, so a ready plan that states
     // none is not accepted: nothing is recorded under an empty digest.
@@ -1025,7 +1037,7 @@ mod tests {
     fn a_plan_that_refuses_is_named_by_its_word() {
         let plan = json!({ "report": { "status": "refused", "refusals": [
             { "reason": "stale-target", "detail": "stale-target: planned against a" } ] } });
-        let err = judge_plan(&plan, "900-x", "c", "r").unwrap_err();
+        let err = judge_plan(&plan, "900-x", "c").unwrap_err();
         assert_eq!(err.word, "stale-target");
     }
 }

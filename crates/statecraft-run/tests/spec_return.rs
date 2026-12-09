@@ -401,7 +401,7 @@ fn the_work_order_names_the_return_and_only_a_revise_order_carries_it() {
 fn a_revision_is_confined_to_its_own_spec_and_stays_a_draft() {
     let own = "specs/900-draft/spec.md".to_string();
     let shard = ".statecraft/derived/spec-registry/by-spec/900-draft.json".to_string();
-    assert!(returns::check_scope(&[own.clone(), shard], SPEC).is_ok());
+    assert!(returns::check_scope(&[own.clone(), shard.clone()], SPEC).is_ok());
     let err = returns::check_scope(
         &[own.clone(), "src/lib.rs".into(), "specs/901/spec.md".into()],
         SPEC,
@@ -409,6 +409,16 @@ fn a_revision_is_confined_to_its_own_spec_and_stays_a_draft() {
     .unwrap_err();
     assert_eq!(err.word, "revise-out-of-scope");
     assert!(err.detail.contains("src/lib.rs") && err.detail.contains("specs/901/spec.md"));
+    // A candidate that does not change the spec.md revises nothing: no
+    // changed path at all, or the shards alone.
+    for unchanged in [vec![], vec![shard.clone()]] {
+        let err = returns::check_scope(&unchanged, SPEC).unwrap_err();
+        assert_eq!(err.word, "revise-out-of-scope", "{unchanged:?}");
+        assert!(
+            err.detail
+                .contains("does not change specs/900-draft/spec.md")
+        );
+    }
 
     assert!(returns::check_status(&draft(" More."), SPEC).is_ok());
     let approved = draft("").replace("status: draft", "status: approved");
@@ -454,20 +464,20 @@ fn a_plan_decides_the_revision_by_its_refusal_word_its_effect_and_its_post_image
     let returned = draft("");
     // A ready plan whose post-image is the candidate: accepted, with its digest.
     assert_eq!(
-        returns::judge_plan(&ready(&candidate, "none"), SPEC, &candidate, &returned).unwrap(),
+        returns::judge_plan(&ready(&candidate, "none"), SPEC, &candidate).unwrap(),
         "sha256:plan"
     );
     // The refusal envelope spec-spine writes is read too.
     let refused = json!({"exitCode": 1, "outcome": "finding", "report": {
         "status": "refused",
         "refusals": [{"reason": "stale-target", "detail": "stale-target: planned against a, current b"}]}});
-    let err = returns::judge_plan(&refused, SPEC, &candidate, &returned).unwrap_err();
+    let err = returns::judge_plan(&refused, SPEC, &candidate).unwrap_err();
     assert_eq!(err.word, "stale-target");
     assert!(err.detail.contains("planned against"));
     let approved =
         json!({"status": "refused", "refusals": [{"reason": "approved-spec-text", "detail": "d"}]});
     assert_eq!(
-        returns::judge_plan(&approved, SPEC, &candidate, &returned)
+        returns::judge_plan(&approved, SPEC, &candidate)
             .unwrap_err()
             .word,
         "approved-spec-text"
@@ -475,25 +485,30 @@ fn a_plan_decides_the_revision_by_its_refusal_word_its_effect_and_its_post_image
     // A target kind the planner cannot plan is named, not guessed around.
     let unsupported = json!({"status": "refused", "refusals": [{"reason": "unsupported-target-kind", "detail": "d"}]});
     assert_eq!(
-        returns::judge_plan(&unsupported, SPEC, &candidate, &returned)
+        returns::judge_plan(&unsupported, SPEC, &candidate)
             .unwrap_err()
             .word,
         "revise-unplannable"
     );
     // An effect beyond a draft's own text.
-    let err = returns::judge_plan(
-        &ready(&candidate, "claims-territory"),
-        SPEC,
-        &candidate,
-        &returned,
-    )
-    .unwrap_err();
+    let err =
+        returns::judge_plan(&ready(&candidate, "claims-territory"), SPEC, &candidate).unwrap_err();
     assert_eq!(err.word, "revise-authority");
     assert!(err.detail.contains("claims-territory"));
     // A post-image that is not the candidate's bytes.
-    let err =
-        returns::judge_plan(&ready(&returned, "none"), SPEC, &candidate, &returned).unwrap_err();
+    let err = returns::judge_plan(&ready(&returned, "none"), SPEC, &candidate).unwrap_err();
     assert_eq!(err.word, "revise-plan-mismatch");
+    // A ready plan that states no post-image of the spec.md: nothing the
+    // candidate's bytes can equal, whatever the candidate is.
+    for previews in [json!([]), json!([{"path": "specs/900-draft/spec.md"}])] {
+        for text in [&candidate, &returned] {
+            let mut plan = ready(text, "none");
+            plan["previews"] = previews.clone();
+            let err = returns::judge_plan(&plan, SPEC, text).unwrap_err();
+            assert_eq!(err.word, "revise-plan-mismatch", "{plan}");
+            assert!(err.detail.contains("no post-image"), "{}", err.detail);
+        }
+    }
     // A ready plan that states no digest, or an empty or non-string one, is
     // not accepted: the receipt would record no plan.
     for digest in [None, Some(json!("")), Some(json!(7))] {
@@ -504,7 +519,7 @@ fn a_plan_decides_the_revision_by_its_refusal_word_its_effect_and_its_post_image
                 plan.as_object_mut().unwrap().remove("planDigest");
             }
         }
-        let err = returns::judge_plan(&plan, SPEC, &candidate, &returned).unwrap_err();
+        let err = returns::judge_plan(&plan, SPEC, &candidate).unwrap_err();
         assert_eq!(err.word, "plan-unreadable", "{plan}");
         assert!(err.detail.contains("planDigest"), "{}", err.detail);
     }
