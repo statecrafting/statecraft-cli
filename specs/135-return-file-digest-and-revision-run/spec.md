@@ -191,7 +191,8 @@ for example `131-spec-return.return-000001`. Spec ids are `NNN-slug`, and
 form is a spec id in `registry list`: a revision's run is never a spec's.
 
 1. `run <path> <spec-id> --revise <return-id>` begins or continues that
-   run, and names it in its answer as `run`.
+   run, and names it in its answer as `runId`, the member every run's
+   answer names its run by.
 2. A repeated `run --revise` for the same return, admitted by spec 131
    section 3.7, is the run's next attempt. Every attempt of the run has the
    return's commit as its base, so spec 093 section 3.5 never refuses one.
