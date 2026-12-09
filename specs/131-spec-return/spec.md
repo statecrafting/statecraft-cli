@@ -2,7 +2,7 @@
 id: "131-spec-return"
 title: "A person who declines to ratify a draft returns it with findings bound to the draft's bytes, and an agent revision is dispatched against them"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a
