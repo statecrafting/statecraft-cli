@@ -19,6 +19,8 @@ mod profile_r35;
 mod profile_r36;
 #[path = "support/profile_r37.rs"]
 mod profile_r37;
+#[path = "support/profile_r38.rs"]
+mod profile_r38;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -292,13 +294,31 @@ const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
 const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
 
+/// Revision 38 of the registered profile: revision 39 (spec 134) changed two
+/// templates, `ci-gate.sh` and the CI workflow, so revision 38 is the
+/// registered profile with each as revision 38 held it, byte for byte
+/// (`profile_r38`).
+fn revision_thirty_eight() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 39, "the registered profile is revision 39");
+    p.revision = 38;
+    for (path, _) in profile_r38::CHANGED {
+        let now = body(&mut p, path);
+        *now = profile_r38::before(path, now);
+    }
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 134"), "{}", t.path);
+    }
+    p
+}
+
 /// Revision 37 of the registered profile: revision 38 (spec 133) changed two
 /// templates, `ci-gate.sh` and the CI workflow, so revision 37 is the
 /// registered profile with each as revision 37 held it, byte for byte
 /// (`profile_r37`).
 fn revision_thirty_seven() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 38, "the registered profile is revision 38");
+    let mut p = revision_thirty_eight();
+    assert_eq!(p.revision, 38);
     p.revision = 37;
     for (path, _) in profile_r37::CHANGED {
         let now = body(&mut p, path);
@@ -2092,8 +2112,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 38 change no installer byte.
-    assert_eq!(next.revision, 38);
+    // Revisions 16 through 39 change no installer byte.
+    assert_eq!(next.revision, 39);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3517,7 +3537,7 @@ fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
         let old = revision_thirty_four();
         let next = revision_thirty_five();
         assert_eq!(next.revision, setup::RUNNER_ARCH_SINCE);
-        assert_eq!(next.revision + 3, setup::REVISION);
+        assert_eq!(next.revision + 4, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         let mut block = BTreeMap::new();
@@ -3620,7 +3640,7 @@ fn a_revision_thirty_five_project_upgrades_to_revision_thirty_six() {
     let old = revision_thirty_five();
     let next = revision_thirty_six();
     assert_eq!(next.revision, setup::DRAINED_PIPES_SINCE);
-    assert_eq!(next.revision + 2, setup::REVISION);
+    assert_eq!(next.revision + 3, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let runner = serde_json::json!(["self-hosted", "Linux"]);
     let mut manifest = fresh_manifest();
@@ -3685,7 +3705,7 @@ fn a_revision_thirty_six_project_upgrades_to_revision_thirty_seven() {
     let old = revision_thirty_six();
     let next = revision_thirty_seven();
     assert_eq!(next.revision, setup::OWNER_SIGNATURE_SINCE);
-    assert_eq!(next.revision + 1, setup::REVISION);
+    assert_eq!(next.revision + 2, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = fresh_manifest();
     assert!(plan_and_apply_with(root, &old, &mut manifest, &BTreeMap::new()).whole());
@@ -3768,9 +3788,9 @@ fn a_revision_thirty_seven_project_upgrades_to_revision_thirty_eight() {
     let dir = project();
     let root = dir.path();
     let old = revision_thirty_seven();
-    let next = Profile::registered();
+    let next = revision_thirty_eight();
     assert_eq!(next.revision, setup::COMPLETION_RULE_SINCE);
-    assert_eq!(next.revision, setup::REVISION);
+    assert_eq!(next.revision + 1, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -3820,6 +3840,76 @@ fn a_revision_thirty_seven_project_upgrades_to_revision_thirty_eight() {
             .remote
             .iter()
             .filter(|o| o.starts_with("revision 38: ci-gate reads from the base and the candidate"))
+            .count(),
+        1
+    );
+    let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+/// Spec 134 R-6 and V-1: a revision-38 project upgrades to revision 39 in one
+/// ordinary plan. `ci-gate.sh` and the CI workflow are replaced, and no other
+/// managed file changes beyond the revision and identity it names; a recorded
+/// `governance.owner_signers` is kept and still rendered; every plan carries
+/// the revision 39 line; and a second identical plan writes nothing.
+#[test]
+fn a_revision_thirty_eight_project_upgrades_to_revision_thirty_nine() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_thirty_eight();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::DELIVERY_SHAPE_SINCE);
+    assert_eq!(next.revision, setup::REVISION);
+    assert_ne!(old.identity(), next.identity());
+    let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
+    let mut manifest = fresh_manifest();
+    let mut declared = BTreeMap::new();
+    declared.insert("governance.owner_signers".to_string(), key.clone());
+    assert!(plan_and_apply_with(root, &old, &mut manifest, &declared).whole());
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    let changed: Vec<&str> = profile_r38::CHANGED.iter().map(|(p, _)| *p).collect();
+    for path in &changed {
+        assert!(before.contains_key(*path), "{path}");
+        assert!(!before[*path].contains("completion_commit"), "{path}");
+    }
+
+    let block = recorded_block(&manifest);
+    let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(upgraded.whole(), "{:?}", upgraded.shortfall());
+    for (path, was) in &before {
+        let now = read(path);
+        let named = now
+            .replace("revision 39", "revision 38")
+            .replace(&next.identity(), &old.identity());
+        if changed.contains(&path.as_str()) {
+            let file = upgraded.files.iter().find(|f| f.path == *path).unwrap();
+            assert_eq!(file.action, Action::Replace, "{path}");
+            assert_ne!(named, *was, "{path}: revision 39 changed it");
+            assert!(now.contains("(spec 134)"), "{path}");
+            assert!(now.contains("completion_commit"), "{path}");
+        } else {
+            assert_eq!(named, *was, "{path}");
+        }
+    }
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 39);
+    assert_eq!(policy["parameters"]["ownerSigners"], key);
+    assert_eq!(
+        recorded_block(&manifest).get("governance.owner_signers"),
+        Some(&key)
+    );
+    assert_eq!(
+        upgraded
+            .remote
+            .iter()
+            .filter(|o| o
+                .starts_with("revision 39: where the completion policy at the base is delivery"))
             .count(),
         1
     );
@@ -3987,7 +4077,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 38"), "{what} {path}");
+            assert!(now.contains("revision 39"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root
