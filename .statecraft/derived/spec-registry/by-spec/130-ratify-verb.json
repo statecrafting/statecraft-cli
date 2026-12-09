@@ -90,7 +90,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "8097c8a7143e3c3a49458b21df3d23e2b9afa4072cd1b44d6a7cf750c41c45db",
-      "130-the-ratify-verbs": "7ee9934faa4f261542cc481f6ca74569460f1e368c42afdbaa8b7c2564b6c4bf",
+      "130-the-ratify-verbs": "6908af6d6f235b697fed112d9d292a0f522000eb96c9bf12aed66cf856c64387",
       "2-territory": "32c98ab398d8cb1d7325e462f40234f9403f1645f0694f9adf1372843afa74e3",
       "3-1-the-verbs": "46c217e98e8c751128494b9dc56e4fd77ebbc7dc8ac697fd787ba46ae9684549",
       "3-10-surfaces-that-exist-today": "aaf8c6b57c82c1a9240ecb7fc6707434b753ff74d90dbc034470b9c656e8fdb9",
@@ -105,8 +105,8 @@
       "3-9-the-transition": "95281ff363eaa647e05e329787fce789fad6b5ee715f6592f230ca4341c16abc",
       "3-behavior": "9be813285cd07468cbf4afab9d803cc843097f9a6b770d7216fd83e083c8074b",
       "4-out-of-scope": "69a610365bad94f6ab8cca7e6bd362db431b7b7e91a697c865bb9d6d0a68b179",
-      "5-resolved-decisions": "18e22a3f6c05b9b7de4aa1f950bbd0c16644fe3f5f4cbde96b5449fdfa172a0e",
-      "6-open-for-the-owner": "71256b61ecbb3cb7098ccd3f380483772971e13bab09cca73cdc39c28375118b",
+      "5-resolved-decisions": "f6d1e82d3bf30e689eaeb2b5d8affd424a1e88946b7c623c1bb150f63cc351b7",
+      "6-open-for-the-owner": "ae7622528e500e7546ae391b0d6d4c0c10a5d6ff234203e30dc6e482894d088d",
       "verification": "ff179abde8e1038a917ca63459ff59a2d57c69e8062116dfe30c3ea64f43301b"
     },
     "sectionHeadings": [
@@ -131,10 +131,10 @@
       "Verification"
     ],
     "specPath": "specs/130-ratify-verb/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 003, 006 and 063. Ratification today is a hand-written pull request that sets `status: approved`, adds a dated entry and regenerates the shards, made effective by the owner's approval of the `review-exception` Environment (spec 024 section 3.5). Nothing local records which text was ratified, and a phone has no verb to relay a ratification to (platform draft 010, missing surface M-7). This spec adds `spec ratify`, which records a ratification bound to the SHA-256 of the spec file's bytes at a named default-branch head and refuses when the text moved, and `land ratify`, which delivers that record as one commit, one branch and one pull request that change only the status line, one fixed dated entry and the derived shards. A desk invocation names its operator as supplied; a relayed invocation carries the owner's `spec.ratify` act with its issuer-signed record (platform draft 009), which the verb verifies against the issuer root the host pins. The review-exception stays the ratification of record until the owner decides that a profile revision accepts the signed act. Opening the pull request is publication, so `land ratify` needs its own narrowing of founding deferral F-02.\n",
     "title": "spec ratify records the owner's ratification of a spec.md digest at a named head, and land ratify opens the one change that flips it to approved"
   },
-  "shardHash": "d73c251d32c7f40adceb8fa2c44db7ba6a4abfa48f1cb78cde443c75f4db1786",
+  "shardHash": "1e76e8fa568b271aa7de04e2234c6fc6263d2c47de114ec6f771e23b8743025f",
   "specVersion": "1.11.0"
 }

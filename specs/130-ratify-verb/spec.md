@@ -1,7 +1,7 @@
 ---
 id: "130-ratify-verb"
 title: "spec ratify records the owner's ratification of a spec.md digest at a named head, and land ratify opens the one change that flips it to approved"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -487,32 +487,49 @@ to whichever person enrolled the host, so it is not taken, and G-4 has no
 owner. Neither verb here submits anything to the cell, so sections 3.1 to
 3.10 are unchanged.
 
+**2026-12-09 (owner's decision): `F-02` is narrowed for `land ratify`.**
+Former section 6 item 1. Option (a), as recommended, decided at this spec's
+ratification. The founding record's section 5 and spec 001 section 5 carry the
+entry of 2026-12-09: only the bounded ratification change, one branch, one
+pull request, never inside a run attempt, never by `loop run`, never arming,
+merging or approving an Environment, and recorded. The verb cannot make a spec
+approved; the exception still can.
+
+**2026-12-09 (owner's decision): a relayed act may invoke `land ratify`.**
+Former section 6 item 2. The owner took the recommendation: only for a record
+whose act verified, as a granting act under cli draft 121 section 3.6 rule 4. A
+desk-only `land ratify` would leave every phone ratification waiting for a
+person at the desk before the exception can even be asked for.
+
+**2026-12-09 (owner's decision): a signed act does not yet replace the
+review-exception (G-3).** Former section 6 item 3. The owner took the
+recommendation: not yet. It is revisited when platform draft 009 is built with
+its M-1, platform draft 013's `owner` exists, and CI can verify the act
+offline; then a profile revision accepts either the exception or the verified
+act, and the exception is retired by a separate decision.
+
+**2026-12-09 (owner's decision): any named operator may run `spec ratify` at
+the desk.** Former section 6 item 4. The owner took the recommendation: the
+unauthenticated operator name is accepted for now, because section 3.9 keeps
+the exception as the authority. It is revisited when cli draft 121's hub login
+gives the host an authenticated person.
+
 ## 6. Open for the owner
 
-1. **F-02 for `land ratify`.** Opening a pull request is publication, and no
-   narrowing covers this verb: the 2026-12-03 entry lifts `land open` for a
-   decided candidate only. Options: (a) narrow `F-02` for `land ratify` on
-   the conditions of sections 3.5 to 3.8 (only the bounded ratification
-   change, one branch, one pull request, never inside a run attempt, never
-   by `loop run`, never arming, merging or approving an Environment,
-   recorded); (b) build `spec ratify` only and keep the pull request
-   hand-made. **Recommended: (a)**, decided at this spec's ratification. The
-   verb cannot make a spec approved; the exception still can.
-2. **May a relayed act invoke `land ratify`?** **Recommended: yes, only for a
-   record whose act verified**, as a granting act under cli draft 121
-   section 3.6 rule 4; a desk-only `land ratify` would leave every phone
-   ratification waiting for a person at the desk before the exception can
-   even be asked for.
-3. **Does a signed act replace the review-exception (G-3)?** **Recommended:
-   not yet** (platform draft 010 open item 2, platform draft 009 O-3). Revisit
-   when platform draft 009 is built with its M-1, platform draft 013's
-   `owner` exists, and CI can verify the act offline; then a profile revision
-   accepts either the exception or the verified act, and the exception is
-   retired by a separate decision.
-4. **Who may run `spec ratify` at the desk.** The operator is unauthenticated,
-   so any name is accepted. **Recommended: accept that for now**, because
-   section 3.9 keeps the exception as the authority, and revisit when cli
-   draft 121's hub login gives the host an authenticated person.
+1. **F-02 for `land ratify`.** Closed by the owner on 2026-12-09 (section 5):
+   option (a), `F-02` is narrowed for `land ratify` on the conditions of
+   sections 3.5 to 3.8. Kept as a numbered entry so later references stay
+   stable.
+2. **May a relayed act invoke `land ratify`?** Closed by the owner on
+   2026-12-09 (section 5): a relayed act may invoke `land ratify`, only for a
+   record whose act verified. Kept as a numbered entry so later references
+   stay stable.
+3. **Does a signed act replace the review-exception (G-3)?** Closed by the
+   owner on 2026-12-09 (section 5): a signed act does not yet replace the
+   review-exception. Kept as a numbered entry so later references stay stable.
+4. **Who may run `spec ratify` at the desk.** Closed by the owner on
+   2026-12-09 (section 5): any named operator may run `spec ratify` at the
+   desk for now. Kept as a numbered entry so later references stay stable.
 5. **How a desk ratification reaches the cell (G-4).** Closed by the owner
    on 2026-12-06 (section 5): option (a), host-only. Kept as a numbered
    entry so later references stay stable.
