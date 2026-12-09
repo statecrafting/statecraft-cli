@@ -250,6 +250,14 @@ unchanged.
 honest one is to recompute at acceptance, which is what point 1 removes.
 Section 3.1 gives the compatibility answer instead.
 
+**2026-12-09: no `amends_verification` on spec 131.** That edge redirects
+`verify` for the amended spec to the amending spec's block. Spec 131's
+block runs its three test targets whole, and this spec's block runs a
+filtered subset of the same targets, so the edge would narrow what
+`verify` runs for spec 131. Both blocks stand and both run. Section 3.3
+changes how one word in spec 131's V-1 text is read; it replaces no command
+of spec 131's acceptance.
+
 ## Verification
 
 Each line is one command; the tests are written by the implementation.
