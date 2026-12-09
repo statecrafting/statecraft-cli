@@ -725,6 +725,16 @@ profile rendering, repeated planning and repeated apply. Existing interruption
 and resume cases exercise the same shared preflight and manifest-last write
 order.
 
+**2026-12-09: a failed acceptance step prints the end of its streams.**
+`scripts/acceptance/managed-session.sh` kept each step's output in files
+and named the file in its failure line. On a CI runner the file is gone
+with the job, and twice the Linux `code` job failed twelve
+`acceptance_script` tests at the same preflight step with the product's
+answer unread. A failure now also prints the status of the step that ran
+last and at most the last 4,096 bytes of each of its two streams, to
+standard error. No step, assertion, exit code, bound or retained file
+changes.
+
 ## Verification
 
 `--fail-on-untraced` joined the corpus gate with this spec's first
