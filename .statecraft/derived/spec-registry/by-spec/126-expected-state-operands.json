@@ -73,7 +73,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "3f1b95ff4e4b7fd57a8fc925f4e630f868dde26f5e8a527752cb2ea03c3a1737",
-      "126-expected-state-operands-on-the-decision-and-halt-verbs": "62d6f6f58804f022764611c7daed776c183ac08a65ada79da2561e4ace7d11cd",
+      "126-expected-state-operands-on-the-decision-and-halt-verbs": "a7a68e2a7fcc682f21be17975cf53f7acbfb072e2426f084645bdfda45c6e304",
       "2-territory": "40dd20ecbb5a99e01298c8f286a61e0a977d67a445dd71bb5ff813f8a3bc7e2c",
       "3-1-names-and-values": "ab5abefd4ef8d6c7b70fc9971fd9961fc0ed8e3914f98d6fd56bd9d39a19a825",
       "3-2-the-decision-verbs": "972072d62094b164d4dfd64fec508396da507a50efeb3774cfe31cf23cd51cb3",
@@ -84,9 +84,8 @@
       "3-7-observable-negative-cases": "fd21951109ecc3ff4139fe89c21348992c78ffe0dde6513b4efcd91e35424f4c",
       "3-8-the-amended-specs": "c57369bda97b2fdd3fba6f209332c63a3f7101b6e743678b76d0fcc6bfcb332a",
       "3-behavior": "78a0f511942d52c9d0cdb79e89ddad76c85449453e1073ed231649136a59677d",
-      "4-out-of-scope": "470b4bfac471af1f6dedfefd0737db76d4072db95e050b5de39e9646b3579d6d",
-      "5-resolved-decisions": "bb2c192ad28d76fc5b9991cea91c7bcf2d4572352ae95fb6496f0c89f9fab623",
-      "open-for-the-owner": "69ca02be18a950a41ee7c5f246500f738727fbd41baea8bb4e7dd9a0a25bfad0",
+      "4-out-of-scope": "ccc2285e1d3972f97509b4bbd0fa19842a4958a1dc94fad8f0befd8fa7be517a",
+      "5-resolved-decisions": "5b3f1541e43fa5389329049e1f1182d1c6bbdbb557aaf636642e99b5674ecc3e",
       "verification": "a62a1fcab1a3b817e89de0c5650e88e418a63ab0778b42c7a168f7ab48fd4fbf"
     },
     "sectionHeadings": [
@@ -104,14 +103,13 @@
       "3.8 The amended specs",
       "4. Out of scope",
       "5. Resolved decisions",
-      "Open for the owner",
       "Verification"
     ],
     "specPath": "specs/126-expected-state-operands/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 003, 050 and 082. Today an operator's decision replaces any decision in force, and a resume lifts whatever halt stands, so an act made on one surface after a different act on another silently overwrites it. This spec adds optional expected-state operands: the attempt, the acceptance record and the decision in force on review land and review hold, and the halt head on halt and resume. Each operand is compared under the repository lock, in the same hold as the append; a mismatch is refused with exit 2, error kind stale and a reason word naming what moved, and the answer carries the state now in force. Without the operands every verb behaves exactly as today. run answer needs nothing: spec 080's question-not-open already refuses a second answer in the same hold. The halt state read gains the head a caller passes. Platform draft 010 (its missing surface M-6) and cli draft 121 are the callers.\n",
     "title": "review land, review hold, halt and resume take the state their caller saw, and refuse stale when the record has moved"
   },
-  "shardHash": "5cba5b84047402353f7ca2fa502b5a051518ca4f06298b76f0a9c70be1afe7d4",
+  "shardHash": "12cd219eccea14a535b535d6ef787958e04212cb26b1aa7e80fc6302ab749cc2",
   "specVersion": "1.11.0"
 }

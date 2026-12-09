@@ -1,7 +1,7 @@
 ---
 id: "126-expected-state-operands"
 title: "review land, review hold, halt and resume take the state their caller saw, and refuse stale when the record has moved"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -289,10 +289,10 @@ declares no `amends_verification`.
   needed.
 - **Binding the verdicts.** A verdict that arrives after the caller read the
   account changes neither the acceptance nor the decision in force; see
-  open item 1.
-- **A per-scope halt binding**: see open item 2.
+  section 5, 2026-12-09.
+- **A per-scope halt binding**: see section 5, 2026-12-09.
 - **Whether a relayed act must carry the operands.** That is the caller's
-  rule (cli draft 121); see open item 3.
+  rule (cli draft 121); see section 5, 2026-12-09.
 - **Signatures, the hub, the phone and relaying.** Platform drafts 008, 009
   and 010 and cli draft 121. Spec 082 section 4 and spec 053 section 3.5
   ("nothing remote is accepted") stand: these operands are local operands of
@@ -360,13 +360,21 @@ did.
 one-live-attempt rule (cli 003 section 3.7, `F-10`), reviewer keys
 (platform A-03) and memory (`F-08`) are not touched.
 
-### Open for the owner
+**2026-12-09: `review land` does not bind the verdicts.** The owner took
+the recommendation: not now. An operand such as `--expect-verdicts` is added
+when the phone can land over findings; until then platform draft 010's card
+offers Land only with every verdict shown. The operands stay three, and the
+decision record still lists every verdict considered and its standing.
 
-| Item | Recommended | Consequence |
-|---|---|---|
-| 1. Should `review land` also bind the verdicts it lands over (for example `--expect-verdicts <count>`)? A finding returned after the phone drew its card is recorded `waived` under an operator who never saw it. | Not now. Add it when the phone can land over findings; until then platform draft 010's card offers Land only with every verdict shown. | Three operands; the decision record still lists every verdict considered and its standing. |
-| 2. One halt head per repository, or one per scope? | Per repository. | A pause on `dispatch` makes a phone resume of `run-admission` stale; the person rereads and acts again. One value to pass, one to show. |
-| 3. Must a relayed act always carry the operands? | Yes for every relayed act (cli draft 121's worker), optional at the desk. | The phone's B-7 holds on the host; a person typing at the desk keeps today's verbs. |
+**2026-12-09: one halt head per repository.** The owner took the
+recommendation: not one per scope. A pause on `dispatch` makes a phone
+resume of `run-admission` stale, and the person rereads and acts again; there
+is one value to pass and one to show.
+
+**2026-12-09: a relayed act always carries the operands.** The owner took
+the recommendation: every relayed act (cli draft 121's worker) carries them,
+and they stay optional at the desk. The phone's B-7 holds on the host, and a
+person typing at the desk keeps today's verbs.
 
 ## Verification
 
