@@ -500,6 +500,30 @@ request's body regenerated: only the run's own delivery, only after a hold
 on a failed outer result and a later `land` decision, never a force push or
 a second pull request, and within spec `082`'s attempt bound.
 
+**2026-12-09: `F-03` is lifted for a host's own signing key.** As the
+founding decision record's section 5 records, `F-03` no longer defers one
+thing: a host's own Ed25519 key, held in the host directory, signing the
+exact bytes of its run-record records and segments (spec `127`), trusted by
+a cell only when an owner root enrols it. Signing anything else, any other
+custody and trust without that enrolment stay deferred.
+
+**2026-12-09: `F-01` covers run-record submission and is lifted for host
+mode.** As the founding decision record's section 5 records, spec `123`'s
+run-record submission is evidence submission inside the 2026-10-12 lift,
+and `F-01` is lifted for spec `121`'s host mode: the host's device grant,
+its heartbeat, retire, and receiving and answering relayed acts, against
+one named cell. Nothing that dispatches is lifted, and everything else
+`F-01` defers stays deferred.
+
+**2026-12-09: `F-02` is narrowed for spec `130`'s `land ratify`.** As the
+founding decision record's section 5 records, `land ratify` may push one
+branch holding the bounded ratification change of a spec with a
+ratification record in force and open one pull request against the default
+branch: refused inside a run attempt, never invoked by `loop run`, and
+never arming, merging or approving. The owner's review-exception stays the
+ratification of record, and every other publishing product verb stays
+deferred.
+
 ## Verification
 
 Each line below is one command. These assert the authored foundation, which
