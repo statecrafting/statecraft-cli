@@ -25,7 +25,8 @@ extends:
   # revise work order, the prompt block, and the `revise` member of the work
   # order and of the intent.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # The launch path names the intent's `revise` member.
+  # `spec return`, the `return` member of `work list` and `work show` and
+  # the `returned` group; the launch path names the intent's `revise` member.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
@@ -514,6 +515,15 @@ text that states either twice has neither, so it is no draft. The
 operator's name is inside the findings block beside the reason: the prompt
 carries nothing a person typed outside the markers. A revise attempt's
 intent records its admission as `revise`, naming the return.
+
+**2026-12-08: how `spec return` asks spec-spine, and what the lists carry.**
+`content select` is given its request on standard input, named
+`/dev/stdin`, so nothing is written to a temporary directory. The spec id
+is looked up in `registry list` before git is asked for any path formed
+from it. A row of `work list`'s `returned` group carries the `status` HEAD's
+spec.md reads beside the `return` member. `work show` carries the return in
+force as `return`: section 3.6's members, `headDigest`, and the entry as
+`record`.
 
 ## Verification
 

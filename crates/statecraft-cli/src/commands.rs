@@ -195,6 +195,8 @@ pub enum Verb {
     RunAnswer,
     /// `run export --trajectory <path> <run-id> --attempt <n> --out <file> [--include-unaccepted]`
     RunExport,
+    /// `spec return <path> <spec-id> <operator> <reason...> --expect-digest <sha256> --finding <finding>...`
+    SpecReturn,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -306,6 +308,7 @@ impl Verb {
             Verb::LoopRun => "loop run",
             Verb::RunAnswer => "run answer",
             Verb::RunExport => "run export",
+            Verb::SpecReturn => "spec return",
             Verb::Help => "--help",
         }
     }
@@ -439,6 +442,8 @@ impl Verb {
             // Spec 102: one attempt as an ATIF trajectory, read from the
             // run crate's records and the home crate's retained stream.
             Verb::RunExport => "102-accepted-runs-as-agent-trajectories",
+            // Spec 131: a draft returned with findings bound to its bytes.
+            Verb::SpecReturn => "131-spec-return",
             Verb::Help => "006-command-surface",
         }
     }
@@ -538,11 +543,12 @@ impl Verb {
             Verb::LoopRun,
             Verb::RunAnswer,
             Verb::RunExport,
+            Verb::SpecReturn,
         ]
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 27] = [
+    pub const GROUPS: [&'static str; 28] = [
         "project",
         "env",
         "work",
@@ -570,6 +576,7 @@ impl Verb {
         "admission",
         "input",
         "loop",
+        "spec",
     ];
 
     /// Parse a verb from the leading arguments, returning how many it consumed.
@@ -623,6 +630,7 @@ impl Verb {
             ("run", Some("events")) => Some((Verb::RunEvents, 2)),
             ("run", Some("answer")) => Some((Verb::RunAnswer, 2)),
             ("run", Some("export")) => Some((Verb::RunExport, 2)),
+            ("spec", Some("return")) => Some((Verb::SpecReturn, 2)),
             ("run", Some("show")) => Some((Verb::RunShow, 2)),
             ("run", Some("reconcile")) => Some((Verb::RunReconcile, 2)),
             ("run", _) => Some((Verb::Run, 1)),

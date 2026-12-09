@@ -39,6 +39,25 @@ pub struct WorkListView {
     pub policy_disagreement: Option<String>,
     /// The spec-spine version whose reports this was computed from.
     pub spec_spine_version: String,
+    /// Spec 131 section 3.6: drafts with a return in force that are in
+    /// neither list above because they are not ready, so a return is never
+    /// invisible. Absent when there are none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub returned: Vec<ReturnedRowView>,
+}
+
+/// A draft with a return in force that `registry plan` did not offer as
+/// ready (spec 131 section 3.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnedRowView {
+    /// The spec id.
+    pub id: String,
+    /// Its status.
+    pub status: String,
+    /// The return in force.
+    #[serde(rename = "return")]
+    pub returned: statecraft_run::spec_return::View,
 }
 
 /// One eligible unit, as the JSON contract carries it.
@@ -61,6 +80,9 @@ pub struct WorkRowView {
     pub status_from_field: String,
     /// Present when only an operator override made this eligible.
     pub admitted_by_override: Option<String>,
+    /// Spec 131 section 3.6: the return in force, when the spec has one.
+    #[serde(rename = "return", skip_serializing_if = "Option::is_none")]
+    pub returned: Option<statecraft_run::spec_return::View>,
 }
 
 /// One excluded spec, as the JSON contract carries it.
@@ -73,6 +95,9 @@ pub struct ExcludedView {
     pub status: String,
     /// Why it was excluded.
     pub reason: String,
+    /// Spec 131 section 3.6: the return in force, when the spec has one.
+    #[serde(rename = "return", skip_serializing_if = "Option::is_none")]
+    pub returned: Option<statecraft_run::spec_return::View>,
 }
 
 impl WorkListView {
@@ -91,6 +116,7 @@ impl WorkListView {
                         .admitted_by_override
                         .as_ref()
                         .map(|o| format!("{}: {}", o.operator, o.reason)),
+                    returned: None,
                 })
                 .collect(),
             excluded: list
@@ -100,11 +126,13 @@ impl WorkListView {
                     id: e.id.clone(),
                     status: e.status.clone(),
                     reason: e.reason.clone(),
+                    returned: None,
                 })
                 .collect(),
             policy_declared: !list.policy_was_defaulted(),
             policy_disagreement: list.policy_disagreement.clone(),
             spec_spine_version: list.spec_spine_version.clone(),
+            returned: Vec::new(),
         }
     }
 }
@@ -114,7 +142,41 @@ impl WorkListView {
 /// Spec 006 section 3.10: an empty ready set is **0**. It is an answer to a
 /// question that was asked and answered, not a finding.
 pub fn work_list_answer(list: WorkList) -> Answer<WorkListView> {
-    let view = WorkListView::of(&list);
+    work_list_answer_with(
+        list,
+        &crate::spec_return::Shown {
+            in_force: std::collections::BTreeMap::new(),
+        },
+    )
+}
+
+/// [`work_list_answer`], with the returns in force (spec 131 section 3.6):
+/// each draft that has one carries a `return` member, and a draft that is
+/// not ready is listed under `returned`.
+pub fn work_list_answer_with(
+    list: WorkList,
+    shown: &crate::spec_return::Shown,
+) -> Answer<WorkListView> {
+    let mut view = WorkListView::of(&list);
+    for row in &mut view.eligible {
+        row.returned = shown.view(&row.id).cloned();
+    }
+    for row in &mut view.excluded {
+        row.returned = shown.view(&row.id).cloned();
+    }
+    for (id, held) in &shown.in_force {
+        let listed =
+            view.eligible.iter().any(|r| &r.id == id) || view.excluded.iter().any(|r| &r.id == id);
+        if !listed {
+            view.returned.push(ReturnedRowView {
+                id: id.clone(),
+                // The status HEAD's spec.md reads: a return stays in force
+                // for a spec that is neither a draft nor approved.
+                status: held.status.clone(),
+                returned: held.view.clone(),
+            });
+        }
+    }
     let mut summary = String::new();
     if view.eligible.is_empty() && view.excluded.is_empty() {
         summary.push_str("no ready specs\n");
@@ -132,6 +194,22 @@ pub fn work_list_answer(list: WorkList) -> Answer<WorkListView> {
         summary.push_str(&format!(
             "excluded {:<34} {:<10} {}\n",
             row.id, row.status, row.reason
+        ));
+        if let Some(r) = &row.returned {
+            summary.push_str(&format!("  {}\n", r.describe()));
+        }
+    }
+    for row in &view.eligible {
+        if let Some(r) = &row.returned {
+            summary.push_str(&format!("  {}: {}\n", row.id, r.describe()));
+        }
+    }
+    for row in &view.returned {
+        summary.push_str(&format!(
+            "returned {:<34} {:<10} {}\n",
+            row.id,
+            row.status,
+            row.returned.describe()
         ));
     }
     if let Some(d) = &view.policy_disagreement {
@@ -161,6 +239,71 @@ pub fn work_show_answer(eligibility: Eligibility) -> Answer<Eligibility> {
     };
     let summary = format!("{}\n", eligibility.describe());
     Answer::new(eligibility, exit, summary)
+}
+
+/// `work show`'s answer: the eligibility, and the return in force for the
+/// spec when it has one (spec 131 section 3.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkShowView {
+    /// The eligibility, as before.
+    #[serde(flatten)]
+    pub eligibility: Eligibility,
+    /// The return in force, in full.
+    #[serde(rename = "return", skip_serializing_if = "Option::is_none")]
+    pub returned: Option<ReturnShowView>,
+}
+
+/// A return in force in full, with the digest of HEAD's spec.md, which is
+/// the value a reader passes as `--expect-digest`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnShowView {
+    /// The summary every list carries.
+    #[serde(flatten)]
+    pub view: statecraft_run::spec_return::View,
+    /// The file-bytes-sha256 digest of HEAD's spec.md.
+    pub head_digest: String,
+    /// The entry as the record holds it.
+    pub record: statecraft_run::spec_return::Entry,
+}
+
+/// [`work_show_answer`], with the return in force for `id`.
+pub fn work_show_answer_with(
+    eligibility: Eligibility,
+    id: &str,
+    shown: &crate::spec_return::Shown,
+) -> Answer<WorkShowView> {
+    let returned = shown.in_force.get(id).map(|held| ReturnShowView {
+        view: held.view.clone(),
+        head_digest: held.head_digest.clone(),
+        record: held.entry.clone(),
+    });
+    let base = work_show_answer(eligibility.clone());
+    let mut summary = base.summary;
+    if let Some(r) = &returned {
+        summary.push_str(&format!(
+            "{}\n  digest of HEAD's spec.md: {}\n  returned by {} at {}: {}\n",
+            r.view.describe(),
+            r.head_digest,
+            r.record.operator,
+            r.record.commit,
+            r.record.reason
+        ));
+        for f in &r.record.findings {
+            summary.push_str(&format!(
+                "  {} {:<6} {}: {}\n",
+                f.id, f.severity, f.anchor, f.summary
+            ));
+        }
+    }
+    Answer::new(
+        WorkShowView {
+            eligibility,
+            returned,
+        },
+        base.exit,
+        summary,
+    )
 }
 
 /// A report gap, mapped.
