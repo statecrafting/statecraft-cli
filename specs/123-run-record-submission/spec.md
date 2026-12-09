@@ -1,7 +1,7 @@
 ---
 id: "123-run-record-submission"
 title: "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -97,7 +97,7 @@ Spec 038 gives this product one act of evidence submission, `hosted submit
 2026-10-12 lifted `F-01` for "device-grant login, evidence submission and
 decision retrieval"; submitting run records is evidence submission to the
 same cell under the same credential, so this spec reads it as inside that
-lift and asks the owner to confirm (section 6, item 1).
+lift, which the owner confirmed (section 5, 2026-12-09).
 
 Constitution XIII holds unchanged: the run record is complete on the host
 without a cell, submission is an operator's act and never a precondition, and
@@ -141,8 +141,8 @@ hosted submit-records <path> [--run <run-id>] [--cell <origin>] [--plan]
 4. Only the operator's explicit invocation sends (spec 038 section 3.5
    rule 2). No other verb calls it; spec 083's loop driver has no step for
    it; spec 121's host-mode worker (draft) does not run it; acceptance,
-   review and delivery never submit. Whether that should change is the
-   owner's (section 6, item 2).
+   review and delivery never submit. The owner keeps it so for now (section
+   5, 2026-12-09).
 
 ### 3.2 What is read
 
@@ -203,8 +203,8 @@ Withheld by subject, with the reason:
 `--withhold-operator-text` also withholds every `review-decision` whose
 decider is an operator and every `question-answer`. Without it they are
 submitted whole, as platform draft 012 open item 1 recommends while platform
-spec 004 B-14 limits the pilot to the operator's own tenants; this spec does
-not decide that item (section 6, item 3).
+spec 004 B-14 limits the pilot to the operator's own tenants; the owner
+decided that item so (section 5, 2026-12-09).
 
 ### 3.4 What is never sent
 
@@ -487,20 +487,36 @@ verb starts nothing. (3), approve and request-changes against land and hold:
 decision records are submitted with the word they carry, and platform draft
 012 B-7 shows it untranslated. (4), memory under `I-08`/`F-08`: untouched.
 
+**2026-12-09 (owner's decision): run-record submission is inside `F-01`'s
+lift.** Former section 6 item 1. The owner took the recommendation, recorded
+with this spec's ratification as a dated entry beside the lift in the founding
+record's section 5 and in spec 001 section 5: submitting run records is
+evidence submission to the same operator-named cell. `F-02` is unaffected, for
+the reason O-3 gave.
+
+**2026-12-09 (owner's decision): submission is not automatic.** Former section
+6 item 2. The owner took the recommendation: no verb, loop step or host-mode
+worker submits before a host signing key exists (`F-03`) and platform draft
+012's chain finding has run against a real chain. It is revisited then, as its
+own amendment.
+
+**2026-12-09 (owner's decision): operator-typed reasons are submitted during
+the pilot.** Former section 6 item 3. The owner took the recommendation: they
+are submitted while platform spec 004 B-14 limits the pilot to the operator's
+own tenants, `--withhold-operator-text` is kept, and withholding becomes the
+default before any other tenant is enrolled.
+
 ## 6. Open for the owner
 
-1. **Is run-record submission inside `F-01`'s 2026-10-12 lift?** The lift
-   names "evidence submission" against one operator-named cell.
-   Recommendation: yes, recorded with this spec's ratification as a dated
-   line beside the lift; `F-02` is unaffected for the reason O-3 gave.
-2. **Should submission ever be automatic** (after `land record`, by a loop
-   step, or by spec 121's host-mode worker)? Recommendation: no, not before a
-   host signing key exists (`F-03`) and platform draft 012's chain finding
-   has run against a real chain; revisit then, as its own amendment.
-3. **Operator-typed reasons** (platform draft 012 open item 1).
-   Recommendation: submit them while platform spec 004 B-14 limits the pilot
-   to the operator's own tenants, keep `--withhold-operator-text`, and make
-   withholding the default before any other tenant is enrolled.
+1. **Is run-record submission inside `F-01`'s 2026-10-12 lift?** Closed by the
+   owner on 2026-12-09 (section 5): run-record submission is inside `F-01`'s
+   2026-10-12 lift. Kept as a numbered entry so later references stay stable.
+2. **Should submission ever be automatic?** Closed by the owner on
+   2026-12-09 (section 5): submission is never automatic for now. Kept as a
+   numbered entry so later references stay stable.
+3. **Operator-typed reasons.** Closed by the owner on 2026-12-09 (section 5):
+   operator-typed reasons are submitted during the pilot. Kept as a numbered
+   entry so later references stay stable.
 4. **Local paths in work-order and attempt records.** Closed by the owner
    on 2026-12-06 (section 5): option (a), an amendment of spec 003 writes
    the workspace path relative to the repository root in new records. Kept
