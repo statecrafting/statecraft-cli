@@ -42,6 +42,7 @@ fn record(
             digest: &digest(text),
             blob: "blob",
             item_digest: "sha256:item",
+            file_item_digest: "sha256:file-item",
             operator: "alice",
             reason: "not ready to ratify",
             findings,
@@ -162,6 +163,37 @@ fn a_return_is_appended_once_to_a_hash_linked_record_and_never_rewritten() {
     let lines: Vec<&str> = written.lines().collect();
     std::fs::write(&path, format!("{}\n", lines[1])).unwrap();
     assert!(returns::read(home.path(), target.path()).is_err());
+}
+
+/// Spec 135 section 3.1: the entry carries the file item digest under its
+/// record hash, and an entry without the member does not read.
+#[test]
+fn file_item_digest_is_recorded_and_an_entry_without_it_is_not_intact() {
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let entry = record(home.path(), target.path(), &draft(""), &["low:spec:a"]);
+    assert_eq!(entry.file_item_digest, "sha256:file-item");
+    assert_eq!(entry.item_digest, "sha256:item");
+    let path = returns::path(home.path(), target.path());
+    let written = std::fs::read_to_string(&path).unwrap();
+    let mut value: Value = serde_json::from_str(written.trim_end()).unwrap();
+    assert_eq!(value["fileItemDigest"], "sha256:file-item");
+
+    // The member is under the record hash: another value is another hash.
+    let mut moved = entry.clone();
+    moved.file_item_digest = "sha256:other".into();
+    assert_ne!(moved.hash(), entry.record_hash);
+
+    // The shape written before the member existed: it does not decode, so
+    // the record is not intact at that line and is not read around.
+    value.as_object_mut().unwrap().remove("fileItemDigest");
+    std::fs::write(&path, format!("{value}\n")).unwrap();
+    let broken = returns::read(home.path(), target.path()).unwrap_err();
+    assert!(
+        matches!(broken, returns::RecordError::Broken { line: 1, .. }),
+        "{broken}"
+    );
+    assert!(broken.to_string().contains("fileItemDigest"), "{broken}");
 }
 
 #[test]

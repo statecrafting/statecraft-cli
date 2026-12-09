@@ -29,7 +29,14 @@ case "$*" in
       echo '{"error":{"kind":"usage","message":"no such selector"},"exitCode":3,"outcome":"usage"}'; exit 3
     fi
     while [ "$#" -gt 0 ]; do case "$1" in --request) req="$2" ;; esac; shift; done
-    if /usr/bin/grep -q '"kind":"file"' "$req"; then d="$(/bin/cat "$here/file-item-digest")"; else d="$(/bin/cat "$here/spec-item-digest")"; fi
+    /bin/cat "$req" > "$here/last-select-request"
+    echo x >> "$here/select-calls"
+    if /usr/bin/grep -q '"kind":"file"' "$here/last-select-request"; then
+      if [ -f "$here/file-item-refusal" ]; then
+        echo '{"error":{"kind":"usage","message":"no such file item"},"exitCode":3,"outcome":"usage"}'; exit 3
+      fi
+      d="$(/bin/cat "$here/file-item-digest")"
+    else d="$(/bin/cat "$here/spec-item-digest")"; fi
     printf '{"items":[{"digest":"%s"}]}' "$d"; exit 0 ;;
   'edit-plan '*)
     while [ "$#" -gt 0 ]; do case "$1" in --request) /bin/cp "$2" "$here/last-plan-request" ;; esac; shift; done

@@ -19,7 +19,7 @@ mod review_fixture;
 #[path = "support/draft_fixture.rs"]
 mod draft_fixture;
 
-use draft_fixture::{SPEC, SPEC_ITEM, digest};
+use draft_fixture::{FILE_ITEM, SPEC, SPEC_ITEM, digest};
 use review_fixture::{Fixture, git};
 use serde_json::{Value, json};
 
@@ -208,6 +208,45 @@ fn the_draft_is_checked_in_the_order_of_section_3_2() {
     assert_eq!(code, 2);
     assert!(error_of(&answer).contains("digest-unavailable"), "{answer}");
     assert!(f.return_lines().is_empty());
+}
+
+/// Spec 135 section 3.1: the return records the `file` selector's item
+/// digest beside the `spec` selector's, read at return time, and a file
+/// item that cannot be read refuses the return.
+#[test]
+fn file_item_digest_is_read_at_return_time_and_recorded() {
+    let (f, text) = fixture();
+    let guard = digest(&text);
+
+    std::fs::write(f.bin.path().join("file-item-refusal"), "").unwrap();
+    let (code, answer) = f.spec_return(&guard, &["low:spec:x"]);
+    assert_eq!(code, 2, "{answer}");
+    let said = error_of(&answer);
+    assert!(
+        said.contains("digest-unavailable") && said.contains("no such file item"),
+        "{said}"
+    );
+    assert!(f.return_lines().is_empty(), "nothing was appended");
+    std::fs::remove_file(f.bin.path().join("file-item-refusal")).unwrap();
+
+    let (code, answer) = f.spec_return(&guard, &["low:spec:x"]);
+    assert_eq!(code, 0, "{answer}");
+    let entry = &f.return_lines()[0];
+    assert_eq!(entry["fileItemDigest"], FILE_ITEM);
+    assert_eq!(entry["itemDigest"], SPEC_ITEM);
+    assert_ne!(entry["fileItemDigest"], entry["itemDigest"]);
+    // The file item was asked for by path, at the commit the return read.
+    let request: Value = serde_json::from_str(
+        &std::fs::read_to_string(f.bin.path().join("last-select-request")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        request["selectors"][0],
+        json!({"kind": "file", "path": format!("specs/{SPEC}/spec.md"), "projection": "full"})
+    );
+    // `work show` prints the entry as recorded.
+    let (_, shown) = work(&f, "show", &[SPEC]);
+    assert_eq!(shown["return"]["record"]["fileItemDigest"], FILE_ITEM);
 }
 
 #[test]

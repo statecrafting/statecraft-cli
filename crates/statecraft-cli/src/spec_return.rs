@@ -298,6 +298,13 @@ fn record(
         Ok(item) => item,
         Err(why) => return refusal_answer(&refused("digest-unavailable", why)),
     };
+    // Spec 135 section 3.1: the `file` selector's item digest over the same
+    // spec.md at the same commit, fixed in the record now because it is what
+    // a revision's plan is guarded by.
+    let file_item = match item_digest(root, &head.commit, &json!({ "kind": "file", "path": own })) {
+        Ok(item) => item,
+        Err(why) => return refusal_answer(&refused("digest-unavailable", why)),
+    };
     let findings = match returns::parse_findings(ops.findings, spec_id, &head.text()) {
         Ok(findings) => findings,
         Err(refusal) => return refusal_answer(&refusal),
@@ -320,6 +327,7 @@ fn record(
             digest: &digest,
             blob: &blob,
             item_digest: &item,
+            file_item_digest: &file_item,
             operator,
             reason: ops.reason,
             findings,
