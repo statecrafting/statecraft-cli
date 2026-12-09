@@ -1,7 +1,7 @@
 ---
 id: "125-desk-aggregate-reads"
 title: "The reads the Desk lacks, each a --json answer of a verb that writes nothing: every run's review summary, attempt times, a repository-wide record cursor, live-attempt supervision, and land status for a named repository"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -451,9 +451,14 @@ names, read by draft 124's server through spec 029's one resolved judge as
 `F-10` touches this spec: nothing here assumes one live attempt per
 repository, and nothing relaxes spec 003 section 3.7.
 
+**2026-12-09 (owner's decision): this spec is ratified before the cockpit
+server exists.** Former open item 2, option (a), as recommended. Scripts and a
+host's heartbeat (cli draft 121) gain the reads now, and the cockpit server of
+cli draft 124 serves them unchanged later.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence of the recommendation |
 |---|---|---|---|
 | 1. How does the cockpit get the lifecycle counts M-1 asked for? | Closed by the owner on 2026-12-06 (section 5): option (a), the cockpit server reads `registry list --json` through a typed operation | (a) | Kept as a numbered row so later references stay stable. |
-| 2. Ratify this before the cockpit server exists? | (a) ratify on its own; (b) hold until draft 124 is ratified | (a) | Scripts and a host's heartbeat (draft 121) gain the reads now; draft 124 serves them unchanged later. |
+| 2. Ratify this before the cockpit server exists? | Closed by the owner on 2026-12-09 (section 5): option (a), ratified on its own | (a) | Kept as a numbered row so later references stay stable. |
