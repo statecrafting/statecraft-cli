@@ -119,6 +119,41 @@ fn both(o: &Output) -> String {
     )
 }
 
+/// A step that fails is printed: the end of what it wrote to each stream,
+/// bounded, in the script's own failure output. A log that keeps only that
+/// output, as a CI job's does, then carries the product's answer. The
+/// stand-in product answers every verb with one line on each stream, a long
+/// run of filler before it, and exit 3, so the first bounded step fails.
+#[test]
+fn a_failing_step_prints_the_end_of_its_two_streams_bounded() {
+    use std::os::unix::fs::PermissionsExt;
+    let run = Run::new();
+    let stand_in = run.dir.path().join("stand-in-product.sh");
+    std::fs::write(
+        &stand_in,
+        "#!/bin/sh\n\
+         i=0; while [ $i -lt 200 ]; do echo 'filler line that the bound drops, forty-eight bytes'; i=$((i+1)); done\n\
+         echo 'the answer on standard output'\n\
+         echo 'the answer on standard error' >&2\n\
+         exit 3\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let out = run.script("preflight", &[("CLI", stand_in.to_str().unwrap())]);
+    assert_eq!(code(&out), 4, "{}", both(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--- 01-home.status"), "{stderr}");
+    assert!(stderr.contains("exit 3"), "{stderr}");
+    assert!(stderr.contains("the answer on standard output"), "{stderr}");
+    assert!(stderr.contains("the answer on standard error"), "{stderr}");
+    // 200 filler lines are about 10 KiB; at most 4 KiB of one stream is shown.
+    let shown = stderr.matches("filler line").count();
+    assert!((1..=90).contains(&shown), "{shown} filler lines: {stderr}");
+    // The step's files are as the step left them.
+    let kept = std::fs::read_to_string(run.acc().join("steps/01-home.out")).unwrap();
+    assert_eq!(kept.matches("filler line").count(), 200);
+}
+
 #[test]
 fn the_local_route_runs_the_whole_stage_and_says_synthetic() {
     let run = Run::new();

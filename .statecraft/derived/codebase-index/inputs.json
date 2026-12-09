@@ -76,7 +76,7 @@
       "contentHash": "3bb59e5cf7c30fca34432eb72b1d8a2d2f2b20fa8099687f4b88b1a7ec6a8190"
     },
     "scripts/acceptance/managed-session.sh": {
-      "contentHash": "1b8b53cb1b333fda477c5a0e8c6c735e5c5bab6fe651f0c235b3d5a77236a52a"
+      "contentHash": "810a52268ad44646e6c385fdb42746f0cfbe02d83d638417e3bba3d2d8d1c389"
     },
     "scripts/check-authored-content.sh": {
       "contentHash": "ce134272a70e0ca35a48c99dcecb8735abcc8e0755e326595cedbaaa9e3f5219"

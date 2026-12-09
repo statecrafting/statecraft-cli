@@ -116,7 +116,23 @@ CLI="${CLI:-$ACC/bin/statecraft-cli}"
 # ------------------------------------------------------------------- output --
 say() { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
-fail() { printf 'FAILED: %s\n' "$*" >&2; exit 4; }
+# A failure prints what the step that ran last wrote, the end of each stream
+# and at most STEP_TAIL_BYTES of it, so a log that keeps only this script's
+# own output (a CI job, whose runner is gone) still carries the product's
+# answer. Nothing is printed where no step ran, and the files stay as they
+# were.
+STEP_TAIL_BYTES=4096
+LAST=""
+last_step() {
+  [ -n "$LAST" ] || return 0
+  for stream in status out err; do
+    [ -f "$CAPTURE/$LAST.$stream" ] || continue
+    printf -- '--- %s.%s (its last %s bytes at most) ---\n' "$LAST" "$stream" "$STEP_TAIL_BYTES"
+    tail -c "$STEP_TAIL_BYTES" "$CAPTURE/$LAST.$stream" 2>/dev/null || true
+    printf '\n'
+  done
+}
+fail() { printf 'FAILED: %s\n' "$*" >&2; last_step >&2; exit 4; }
 refuse() { printf 'REFUSED: %s\n' "$*" >&2; exit 2; }
 finding() { printf 'FINDING: %s\n' "$*" >&2; exit 1; }
 
@@ -158,6 +174,7 @@ bounded() {
   name="$1"
   limit="$2"
   shift 2
+  LAST="$name"
   mkdir -p "$CAPTURE"
   : >"$CAPTURE/$name.cmd"
   for arg in "$@"; do printf '%s\n' "$arg" >>"$CAPTURE/$name.cmd"; done
