@@ -2,7 +2,7 @@
 id: "131-spec-return"
 title: "A person who declines to ratify a draft returns it with findings bound to the draft's bytes, and an agent revision is dispatched against them"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-05"
 summary: >
   Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a
@@ -20,6 +20,13 @@ amends:
   - "005-acceptance-and-evidence"
   - "006-command-surface"
   - "080-work-order-and-questions"
+extends:
+  # The return record and its fold, the finding grammar, the admission of a
+  # revise work order, the prompt block, and the `revise` member of the work
+  # order and of the intent.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The launch path names the intent's `revise` member.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -494,6 +501,19 @@ is recorded only in the product home, as section 3.4 defines, and the
 platform gains no record kind for it. It follows the owner's 2026-12-07
 direction that the phone decides and does not author. M-5 therefore asks
 nothing of the platform.
+
+**2026-12-08: what the run crate reads and refuses.** A return is in force
+while the spec.md at the checkout's HEAD exists and does not read
+`approved`; the ratify record of draft 130 is not read until it exists
+(section 3.5 rule 1). Beside the three words section 3.3 names, a finding
+that is not three colon-separated parts refuses `finding-malformed`, an
+unknown severity `finding-severity-unknown`, and a summary that is empty,
+over the bound or carries a control character `finding-summary-invalid`.
+`status` and `id` are read from the front matter's top-level lines, and a
+text that states either twice has neither, so it is no draft. The
+operator's name is inside the findings block beside the reason: the prompt
+carries nothing a person typed outside the markers. A revise attempt's
+intent records its admission as `revise`, naming the return.
 
 ## Verification
 

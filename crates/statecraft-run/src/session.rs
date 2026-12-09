@@ -490,6 +490,7 @@ pub fn begin_admitted(
             documentation_task: None,
             work_order: None,
             rework: None,
+            revise: None,
             trace_context: None,
         },
     )
@@ -531,6 +532,10 @@ pub struct IntentDetail<'a> {
     /// ids and the digest of the block its prompt carries. Written under
     /// `rework`; an intent without it is no rework.
     pub rework: Option<&'a serde_json::Value>,
+    /// The spec 131 revision this attempt is: the return, the finding ids
+    /// and the digest of the block its prompt carries. Written under
+    /// `revise`; an intent without it is no revision.
+    pub revise: Option<&'a serde_json::Value>,
     /// Spec 097 section 3.6: the trace context in effect, written under
     /// `traceContext` beside the work order in the run's first intent only.
     /// It is not a member of the order or of its digest; an intent without
@@ -598,6 +603,7 @@ pub fn begin_checked(
         documentation_task,
         work_order,
         rework,
+        revise,
         trace_context,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
@@ -748,6 +754,9 @@ pub fn begin_checked(
                 // intent, before any effect.
                 if let Some(rework) = rework {
                     detail[crate::rework::INTENT_KEY] = rework.clone();
+                }
+                if let Some(revise) = revise {
+                    detail[crate::spec_return::INTENT_KEY] = revise.clone();
                 }
                 if let Some(admission) = admission {
                     detail["admission"] = serde_json::to_value(admission)

@@ -51,6 +51,14 @@ pub enum Admission {
     },
     /// An operator's override admitted it, past the policy.
     Override(crate::policy::Override),
+    /// Spec 131 section 3.7: a revision of a draft returned with findings,
+    /// which the policy's refusal does not apply to because its candidate may
+    /// change only that spec's text.
+    Revise {
+        /// The return the attempt answers.
+        #[serde(rename = "return")]
+        return_id: String,
+    },
 }
 
 impl Admission {
@@ -60,6 +68,10 @@ impl Admission {
             Admission::Policy { source, statuses } => {
                 format!("admitted by the {source} policy ({})", statuses.join(", "))
             }
+            Admission::Revise { return_id } => format!(
+                "admitted as a revision of the draft returned as {return_id}, which may change \
+                 only that spec's text"
+            ),
             Admission::Override(o) => format!(
                 "admitted by override: {} ({}), because {}{}{}",
                 o.operator,

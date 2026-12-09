@@ -17,10 +17,47 @@
       "080-work-order-and-questions",
       "082-judges-and-decision"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
     "specId": "131-spec-return",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "8334df4e3906172672478d68df987e7e987a56476925ff0ebdac3884bf9c6da5"
+  "shardHash": "6a0b385c6d6f41de8f63fc858e310df58dc833f6c6b96537e74fee74ba91115e"
 }

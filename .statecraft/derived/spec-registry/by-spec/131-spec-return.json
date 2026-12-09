@@ -19,8 +19,26 @@
       "080-work-order-and-questions",
       "082-judges-and-decision"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "131-spec-return",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-2-the-bytes-the-operator-read",
@@ -79,7 +97,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "865edf48292f440ff7b3c377fda51d663cb74dfe81a9c8ddd098ce3eeb5a9bb0",
-      "131-request-changes-a-draft-spec-returned-with-findings": "1b2ed0e6f3cb08c820712ee4422dd198369831eccfc7f235848b1fabf801b6fe",
+      "131-request-changes-a-draft-spec-returned-with-findings": "03f901471d40cf04e6a930ab509eaae8f82d4e4122c5f7acc8cbdc194709c0e0",
       "2-territory": "02978fa8e92d362d4545c1769cc8d5f3c6304b918cc431f44b31054d3be9ee47",
       "3-1-the-verb": "73ec93e1e0bbd4d40bafaa7f149df952f1a060f09f7a1b30fb82661671e361f9",
       "3-10-surfaces": "d6b949607407f4d3654f4e1cce439116c269c232ec9f38965a6f43abc425dccb",
@@ -93,7 +111,7 @@
       "3-9-what-a-return-is-not": "7405151cf052dbbca7bc52b9458979525095a27bd6782b2db157b5768bb00438",
       "3-behavior": "3b744a6bb67b5a7b8fab0679d7fc912c4465c723d7e9f7bd358300a34dd1a1a6",
       "4-out-of-scope": "078bd75d3fb387636ce793490f911dfc6311ef33fae68ca2f84ad22db8e895f0",
-      "5-resolved-decisions": "3ed17a81538b77cab330cc7586c4c531fb76cfba4369da531e77565bb6a851f6",
+      "5-resolved-decisions": "a3d4a872efe9b4c555d160a5934850087bda63415ad003fd04d3b8f88ef9390e",
       "verification": "856708e30b647989d58d503ac1cc49c6131ed57e56f7cab34be18d8ed41c2751"
     },
     "sectionHeadings": [
@@ -120,6 +138,6 @@
     "summary": "Amends specs 003, 005, 006 and 080. Today a reviewer who will not ratify a draft spec has no act to record: the refusal lives in a chat or a pull request comment, binds to nothing, and no agent can be sent to address it. This spec adds `spec return`, which records an operator's findings against the exact spec.md bytes the operator read, by their file-bytes-sha256 digest, refusing stale when the draft has moved; shows a returned draft in `work list` and `work show`; and lets `run --revise <return-id>` dispatch one agent attempt whose prompt carries the findings in spec 082's rework block, whose candidate may change only that spec.md, and whose acceptance is a spec-spine 165 edit plan guarded by the digest the return recorded.\n",
     "title": "A person who declines to ratify a draft returns it with findings bound to the draft's bytes, and an agent revision is dispatched against them"
   },
-  "shardHash": "8334df4e3906172672478d68df987e7e987a56476925ff0ebdac3884bf9c6da5",
+  "shardHash": "6a0b385c6d6f41de8f63fc858e310df58dc833f6c6b96537e74fee74ba91115e",
   "specVersion": "1.11.0"
 }
