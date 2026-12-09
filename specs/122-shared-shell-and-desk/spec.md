@@ -1,7 +1,7 @@
 ---
 id: "122-shared-shell-and-desk"
 title: "The local cockpit's shell and its Desk are read views over the typed operations of one repository"
-status: draft
+status: approved
 implementation: deferred
 created: "2026-12-05"
 summary: >
@@ -419,11 +419,26 @@ one resolved judge behind a typed operation, `registry.list`. R-1 and
 section 3.1 rule 2 therefore name that route as the one way spec-spine
 reaches a screen; the `draft` and `approved` counts read it once it exists.
 
+**2026-12-09 (owner's decision): the cockpit is built in this workspace.**
+Former open item 2, option (a), as recommended: behind `statecraft dev`,
+calling spec 040's operations in process. The dashboard repository stays
+read-only as a donor of its UI contract (keyboard model, provenance hint,
+source health, fixtures) and of its proposals. There is one caller of the
+typed operations, one repository and one gate; the dashboard's
+multi-repository view is not carried over, since spec 039 does not permit it.
+
+**2026-12-09 (owner's decision): `attested` on the Desk means attested
+locally.** Former open item 3, option (a), as recommended: locally merged and
+recorded with the receipt in force (`done`), labelled `attested locally`.
+Admission as evidence by the platform (option (b)) is shown when the hub can
+supply it. The count is exact today and cannot claim a platform admission that
+did not happen.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence of the recommendation |
 |---|---|---|---|
 | 1. May the cockpit read the hub? This is a new `F-04` question: spec 039 forbids cross-origin operational calls and grants nothing hosted. | (a) never; (b) the cockpit links to the hub's own origin by top-level navigation, with no call and no token in the `dev` process; (c) the `dev` process reads the hub with the device login of spec 038 | (b), decided when the hub's spec is ratified and a person can sign in to the cell | The Desk stays local and offline-safe; Mine, Team and the inbox stay the hub's screens; no hub credential enters the cockpit. |
-| 2. Where is the cockpit built? `~/DevWork/statecraft-dashboard` (revision `d65b43c`, MIT, ungoverned) is a working read-only prototype, but it spans four repositories, shells out to `statecraft-cli`, spec-spine and `gh`, and keeps its own snapshot. | (a) in this workspace, behind `statecraft dev`, calling spec 040's operations in process; (b) adopt the dashboard repository as a governed implementation home; (c) both | (a), with the dashboard kept read-only as a donor of its UI contract (keyboard model, provenance hint, source health, fixtures) and of its proposals (`statecraft-cli-027-chain-cursor` informs M-4, `statecraft-cli-003-run-record-facts` M-3) | One caller of the typed operations, one repository, one gate; the dashboard's multi-repository view is not carried over, since 039 does not permit it. |
-| 3. What does `attested` mean on the Desk? | (a) locally merged and recorded with the receipt in force (`done`); (b) admitted as evidence by the platform (platform 003) | (a) now, labelled `attested locally`; (b) when the hub can supply it | The count is exact today and cannot claim a platform admission that did not happen. |
+| 2. Where is the cockpit built? `~/DevWork/statecraft-dashboard` (revision `d65b43c`, MIT, ungoverned) is a working read-only prototype, but it spans four repositories, shells out to `statecraft-cli`, spec-spine and `gh`, and keeps its own snapshot. | Closed by the owner on 2026-12-09 (section 5): option (a), in this workspace, behind `statecraft dev`, calling spec 040's operations in process | (a) | Kept as a numbered row so later references stay stable. |
+| 3. What does `attested` mean on the Desk? | Closed by the owner on 2026-12-09 (section 5): option (a) now, labelled `attested locally`; option (b) when the hub can supply it | (a) | Kept as a numbered row so later references stay stable. |
 | 4. Canvas or seat: which surface authors and dispatches? The canvas has the phone decide only and dispatch from the desk only; the seat direction may let a phone or host author or dispatch. The owner deferred this on 2026-12-05. | (a) the canvas: the phone decides and authors nothing, and dispatch is desk-only; (b) the seat: authoring and dispatch are not tied to a desk surface | none: this draft takes no position, and no behaviour here rests on either answer | The cockpit stays read-only either way; whichever surface may write is specified by the spec that grants the write. |
