@@ -72,6 +72,10 @@
 //!   sockets an attempt's process group held when the supervisor ended it.
 //!   Added by spec 096's edge.
 //!
+//! - [`spec_return`] is spec 131's run-crate half: a draft spec returned with
+//!   findings bound to its bytes, the record in the product home and the
+//!   admission of a revise work order. Added by spec 131's amendment.
+//!
 //! # What it does not do
 //!
 //! No binary, for the reason spec 002's crate has none: the operator verbs
@@ -105,6 +109,7 @@ pub mod review;
 pub mod rework;
 pub mod session;
 pub mod socket_census;
+pub mod spec_return;
 pub mod stream;
 pub mod tamper;
 pub mod usage;

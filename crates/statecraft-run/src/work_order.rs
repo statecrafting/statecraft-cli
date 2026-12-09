@@ -89,6 +89,18 @@ impl Mode {
     }
 }
 
+/// The return a revise attempt answers (spec 131 section 3.7): recorded as
+/// `detail.workOrder.revise`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Revise {
+    /// The return's id.
+    #[serde(rename = "return")]
+    pub return_id: String,
+    /// The return's record hash.
+    pub record_hash: String,
+}
+
 /// The work order, as an intent records it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -130,6 +142,10 @@ pub struct WorkOrder {
     /// present exactly when `budgetCostMicroUsd` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_catalog: Option<String>,
+    /// Spec 131 section 3.7: the return this attempt revises a draft for.
+    /// Absent, and then omitted from the digest, for every other order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revise: Option<Revise>,
     /// The host's name as the product home reports it.
     pub host: String,
     /// One digest over the seven members above `host`, `sessionMetadata`
@@ -166,6 +182,9 @@ pub struct Choices {
     pub budget_tokens: Option<u64>,
     /// `--budget-cost <usd>`, already read by [`parse_usd`], in micro-USD.
     pub budget_cost_micro_usd: Option<u64>,
+    /// `--revise <return-id>`, resolved to the return and its record hash by
+    /// the caller (spec 131 section 3.7).
+    pub revise: Option<Revise>,
     /// The check names the project declares at the base (spec 082 section
     /// 3.2), which `--check` may name beside the defined ones. Filled by the
     /// caller from the committed declaration, never from what `run` was told.
@@ -291,6 +310,10 @@ pub fn digest_of(order: &WorkOrder) -> String {
     }
     if let Some(catalog) = &order.price_catalog {
         members.insert(PRICE_CATALOG, serde_json::json!(catalog));
+    }
+    // Spec 131 section 3.7: only a revise order carries the member.
+    if let Some(revise) = &order.revise {
+        members.insert("revise", serde_json::json!(revise));
     }
     let canonical = serde_json::to_vec(&members).unwrap_or_default();
     digest_bytes(&canonical)
@@ -466,6 +489,7 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
         budget_tokens: limits.tokens,
         budget_cost_micro_usd: limits.cost_micro_usd,
         price_catalog: limits.catalog,
+        revise: choices.revise.clone(),
         host: host.to_string(),
         digest: String::new(),
     };
@@ -612,6 +636,8 @@ pub fn for_attempt(
         ));
     }
     let mut order = first.clone();
+    // Spec 131: whether this attempt revises a draft is this attempt's.
+    order.revise = choices.revise.clone();
     order.review = review_of(&orders);
     add_checks(&mut order.review, &choices.checks, &choices.declared)?;
     let recorded = orders.iter().map(|(_, o)| o.judges).max();

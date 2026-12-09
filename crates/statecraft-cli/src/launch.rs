@@ -804,6 +804,8 @@ pub fn launch_attempt(
             documentation_task: None,
             work_order: work_order.as_ref(),
             rework: plan.rework.as_ref(),
+            // Spec 131: no verb dispatches a revision yet, so no attempt is one.
+            revise: None,
             trace_context: trace_recorded.as_ref(),
         },
         Some(&mut admission),
