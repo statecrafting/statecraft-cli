@@ -542,7 +542,10 @@ The design was silent on each; none changes a requirement.
   could not be written is reported the same way, once, as
   `host-signature-unwritten`.
 - `host key init` checks both directories and the absence of a current key
-  before it creates anything, so a refusal writes nothing. `host key rotate`
+  before it creates anything, so a refusal writes nothing. A key whose
+  files could not all be written does not become current, and the files
+  this call created for it (the seed first) are removed, so a failed `init`
+  or `rotate` leaves no seed that no verb reports. `host key rotate`
   refuses when there is no current key. If the retired seed cannot be
   removed after the new key is current, the verb fails (exit 4) and names
   the file to remove by hand; the new key stays current.

@@ -475,32 +475,67 @@ fn write_new_key(host: &Path, host_id: &str) -> Result<PublicRecord, Answer<Valu
     };
     drop(signer);
     let key_id = record.key_id();
-    let io = |what: &Path, e: std::io::Error| {
-        failed(
-            format!("{}: {e}; the current key is unchanged", what.display()),
-            Value::Null,
-        )
-    };
-
     let seed_file = seed_path(host, &key_id);
-    let mut line = Zeroizing::new(hex::encode(&seed[..]).into_bytes());
-    line.push(b'\n');
-    create_new(&seed_file, &line).map_err(|e| io(&seed_file, e))?;
-    drop(line);
-    drop(seed);
-
     let public_file = public_path(host, &key_id);
-    create_new(&public_file, &record.to_bytes()).map_err(|e| io(&public_file, e))?;
-
     let current = keys.join(CURRENT_FILE);
     let staged = keys.join(format!("{CURRENT_FILE}.{}.new", std::process::id()));
-    create_new(&staged, format!("{key_id}\n").as_bytes())
-        .and_then(|()| std::fs::rename(&staged, &current))
-        .and_then(|()| sync_dir(&keys))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&staged);
-            io(&current, e)
-        })?;
+
+    // The seed's text is encoded straight into a zeroizing buffer, so no
+    // unwiped copy of it is made on the way to the file.
+    let mut line = Zeroizing::new([0u8; 65]);
+    hex::encode_to_slice(&seed[..], &mut line[..64]).expect("64 bytes hold 32 encoded");
+    line[64] = b'\n';
+    drop(seed);
+
+    // A key that did not become current leaves nothing behind: a seed with
+    // no public record and no `current` naming it would be key material no
+    // verb reports. Each file is removed only if this call created it, and
+    // the rename is the last step, so once it happened nothing is removed.
+    let mut created: Vec<PathBuf> = Vec::new();
+    let mut step = |path: &Path, bytes: &[u8]| -> std::io::Result<()> {
+        let made = create_new(path, bytes);
+        // Exclusive creation fails with `AlreadyExists` only for a file
+        // that was there before; after any other failure the file may be
+        // this call's, half written.
+        if !matches!(&made, Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists) {
+            created.push(path.to_path_buf());
+        }
+        made
+    };
+    let written = step(&seed_file, &line[..])
+        .map_err(|e| (seed_file.as_path(), e))
+        .and_then(|()| {
+            step(&public_file, &record.to_bytes()).map_err(|e| (public_file.as_path(), e))
+        })
+        .and_then(|()| {
+            step(&staged, format!("{key_id}\n").as_bytes()).map_err(|e| (current.as_path(), e))
+        })
+        .and_then(|()| std::fs::rename(&staged, &current).map_err(|e| (current.as_path(), e)));
+    drop(line);
+    if let Err((what, e)) = written {
+        for path in created {
+            let _ = std::fs::remove_file(path);
+        }
+        let _ = sync_dir(&keys);
+        return Err(failed(
+            format!(
+                "{}: {e}; the current key is unchanged and no file of the new key is kept",
+                what.display()
+            ),
+            Value::Null,
+        ));
+    }
+    // The new key is current. A directory flush that fails now is reported,
+    // and nothing is removed: the key the host will sign with must stay.
+    sync_dir(&keys).map_err(|e| {
+        failed(
+            format!(
+                "{}: the new key {key_id} is current, but the directory was not flushed: {e}",
+                keys.display()
+            ),
+            Value::Null,
+        )
+    })?;
     Ok(record)
 }
 
@@ -872,4 +907,33 @@ pub fn verify(home: &Path, target: &Path) -> Answer<Value> {
         exit,
         summary,
     )
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// A key that cannot become current leaves no file of its own: here the
+    /// staged `current` cannot be created, after the seed and the public
+    /// record were written.
+    #[test]
+    fn a_key_that_does_not_become_current_leaves_no_seed_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = dir.path().join(HOST_DIR);
+        ensure_owner_only_dir(&host).unwrap();
+        ensure_owner_only_dir(&keys_dir(&host)).unwrap();
+        // Something that was there before, under the name the staged file
+        // takes: exclusive creation refuses it, and it is not this call's.
+        let staged = keys_dir(&host).join(format!("{CURRENT_FILE}.{}.new", std::process::id()));
+        std::fs::create_dir(&staged).unwrap();
+
+        let answer = write_new_key(&host, "0190a7c4-5b1e-4c3a-9d2f-4e6a8b0c1d2e").unwrap_err();
+        assert_eq!(answer.exit, Exit::Failed);
+        let left: Vec<String> = std::fs::read_dir(keys_dir(&host))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, vec![staged.file_name().unwrap().to_string_lossy()]);
+        assert!(staged.is_dir(), "what was there before is not removed");
+    }
 }

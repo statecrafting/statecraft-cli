@@ -771,7 +771,8 @@ fn host_key_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Verb::HostKeyInit => host_key::init(rest),
         Verb::HostKeyShow => host_key::show(rest),
         Verb::HostKeyRequest => host_key::request(rest),
-        _ => host_key::rotate(rest),
+        Verb::HostKeyRotate => host_key::rotate(rest),
+        _ => unreachable!("only the four host key verbs that read no home are dispatched here"),
     };
     match outcome {
         Ok(answer) => emit(&answer, format),
