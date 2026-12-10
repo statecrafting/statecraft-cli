@@ -1,0 +1,19 @@
+{
+  "mapping": {
+    "amends": [
+      "012-remote-desired-state",
+      "119-signed-owner-exception"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "018-governed-bootstrap-inputs",
+      "119-signed-owner-exception"
+    ],
+    "implementingPaths": [],
+    "specId": "141-owner-signers-required",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "c1c4084b13d3abba50050507c5ae48dd82a4e707196917654f2846d606ddbcf0"
+}
