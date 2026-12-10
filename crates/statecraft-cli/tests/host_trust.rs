@@ -316,6 +316,21 @@ fn a_host_enrolment_is_signed_only_on_the_confirmed_digest_and_takes_no_identity
     let all = [o.stdout.as_slice(), o.stderr.as_slice()].concat();
     assert!(!String::from_utf8_lossy(&all).contains(seed_text().trim_end()));
 
+    // Nor does verification take one: the same usage error.
+    let o = s.verify(
+        "host-enrolment",
+        "enrolment.cbor",
+        "enrolment.sig.json",
+        &["--identity", &s.s("enrolment.cbor")],
+    );
+    assert_eq!(code(&o), 3);
+    let all = [o.stdout.as_slice(), o.stderr.as_slice()].concat();
+    assert!(
+        String::from_utf8_lossy(&all).contains("--identity is not taken by host-enrolment"),
+        "{}",
+        String::from_utf8_lossy(&all)
+    );
+
     // Verified as the other host kind, the same bytes are refused: the
     // request is decoded as the kind named and is not a host revocation.
     let o = s.verify(
@@ -497,6 +512,49 @@ fn a_host_revocation_needs_a_history_that_enrols_the_key_for_that_host_id() {
         &["--history-root-set", &s.s("root-set-v2.json")],
     );
     assert_eq!(code(&o), 2);
+
+    // A legacy version 1 set authorizes nothing and is refused by name,
+    // by the signing verb and by the verifying one.
+    let legacy = serde_json::json!({
+        "root_set_version": 3,
+        "roots": [{
+            "key_id": owner_key_id(),
+            "public_key": hex::encode(owner().public().0),
+            "scope": "platform",
+            "status": "active"
+        }],
+        "signed_by": "owner",
+        "origin": "pinned"
+    });
+    s.put(
+        "root-set-v1.json",
+        &serde_json::to_vec(&legacy).unwrap(),
+        0o644,
+    );
+    let o = s.sign(
+        "host-revocation",
+        "revocation.cbor",
+        "revocation.sig.json",
+        &["--history-root-set", &s.s("root-set-v1.json")],
+    );
+    assert_eq!(code(&o), 2);
+    let error = json(&o)["error"].clone();
+    assert_eq!(error["kind"], "validation");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("a legacy version 1 root set authorizes nothing")
+    );
+    assert!(!s.p("revocation.sig.json").exists());
+    let o = s.verify(
+        "host-enrolment",
+        "enrolment.cbor",
+        "enrolment.sig.json",
+        &full(&s.s("root-set-v1.json"), "3", &"0".repeat(64), "1", "host"),
+    );
+    assert_eq!(code(&o), 2);
+    assert_eq!(json(&o)["error"]["kind"], "validation");
 
     // Nor can a revocation naming another host id for that key.
     let other = HostRevocation {
