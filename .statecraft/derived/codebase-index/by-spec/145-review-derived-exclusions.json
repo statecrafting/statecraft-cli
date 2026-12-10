@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "amends": [
+      "088-review-names-what-it-excludes"
+    ],
+    "dependsOn": [
+      "041-review-authority-context",
+      "077-guard-reads-derived-dir",
+      "088-review-names-what-it-excludes",
+      "144-governance-extra-checks"
+    ],
+    "implementingPaths": [],
+    "specId": "145-review-derived-exclusions",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "9f5701eac2b64c64ef026c9b94775b760887833d93927a1a325d1289fe1aa9a3"
+}
