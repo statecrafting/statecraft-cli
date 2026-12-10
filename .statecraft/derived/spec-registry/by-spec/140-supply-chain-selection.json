@@ -1,0 +1,110 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile"
+    ],
+    "created": "2026-12-10",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "032-external-code-profile",
+      "044-supply-chain-profile",
+      "045-one-yaml-reader",
+      "059-job-level-concurrency",
+      "067-post-merge-push",
+      "086-declared-runner"
+    ],
+    "id": "140-supply-chain-selection",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-parameter",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The setup parameter ci.supply_chain is exactly one of {\"kind\":\"cargo\"}, {\"kind\":\"none\"} or {\"kind\":\"external\",\"workflow\":<path>}; absent means cargo; the workflow is validated as ci.code's is (a regular contained file directly under .github/workflows/, not one the profile renders, with on: workflow_call and nonempty jobs, declaring the post_merge input where spec 067 requires it); anything else refuses the plan; nothing about the target's files chooses the kind."
+      },
+      {
+        "anchor": "3-2-cargo",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Under cargo the supply-chain job and the deny.toml prerequisite of spec 044 are revision 39's, byte for byte apart from the revision and identity; under external and none the deny.toml prerequisite is not observed and an absent deny.toml withholds nothing."
+      },
+      {
+        "anchor": "3-3-external",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Under external the required supply-chain job is rendered as a call of the declared workflow with contents: read, no inherited secrets, the job concurrency of spec 059 and the post-merge condition and input of spec 067 as an external code call has them; the workflow is recorded in the policy as jobs.supply-chain.workflow and is a prerequisite of the plan."
+      },
+      {
+        "anchor": "3-4-none",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Under none the supply-chain job checks out nothing, installs nothing and runs one step that writes supply-chain: off (ci.supply_chain is none) to the job summary and exits 0; ci-gate, on every event, reads the selection from the policy at the base and writes one summary line stating that the supply-chain check is off whenever it is none."
+      },
+      {
+        "anchor": "3-5-authority",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The selection is rendered into the policy as parameters.supplyChain and jobs.supply-chain.mode, so a pull request that changes it changes the policy and is an authority change judged by the base; supply-chain stays a required need of ci-gate under every kind and cannot be disabled."
+      },
+      {
+        "anchor": "3-6-the-revision-and-the-upgrade",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 40 line among its obligations; a revision 39 project that does not set ci.supply_chain upgrades in one ordinary plan in which the CI workflow and ci-gate.sh are the only templates that change beyond the revision and identity they name; no required remote check and no branch-protection authority changes."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
+        ],
+        "kind": "verification",
+        "text": "A target with no Cargo.toml, no Cargo.lock and no deny.toml plans revision 40 unwithheld under external and under none, and is withheld under cargo naming deny.toml; each malformed ci.supply_chain refuses; external renders the call and records the workflow; none renders the passing step and ci-gate's off line under a base that says none and not otherwise; changing the kind is an authority change; in the same no-Cargo fixture the run steps of workflow-lint, sg-scan and secret-scan invoke no cargo and read no Cargo file, and run with stub tools to the result a Rust target gets; a revision 39 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "9aaf7d09367b5fe08a8d64bf5269ef0f7020877d5e7e466c228a7ee0443d4eba",
+      "140-setup-profile-revision-40-ci-supply-chain-selects-cargo-external-or-none": "0b2570d2988451263c619854e454a4e8c3cb6663e327c868761b5484f3a9cecf",
+      "2-territory": "1f257bbfd6cc8be6d1fd897a38711b3f694aa1b1c7235c9c8d1a7369ac9a860f",
+      "3-1-the-parameter": "ac5834e2c121cdb4fa18c2655d787b8dc97279f1c33530f2d27a775c9ca0e0c4",
+      "3-2-cargo": "78ce29d824ce7e5ee5c37fca334d6c84d33489f20b6ddd85cb1eec6c778c8739",
+      "3-3-external": "915dbaf0be5f4730aaf77705915a7735f1bb86240235bb58a36c542e5b61d68a",
+      "3-4-none": "5b4bde65b4580d6e5e85f14e9d4618fa348293abf2dc3bd4a61b400662c1b8fd",
+      "3-5-authority": "028bfa56f349ccfeda3e9e108aa7dd12928269399e4b3039388d63afb1d97d26",
+      "3-6-the-revision-and-the-upgrade": "74993d6b087622f02e8bf085a4c837e8f4b2c80eceff76845a7c9c462a7c69c9",
+      "3-7-the-other-revision-22-jobs-on-a-tree-with-no-cargo-workspace": "7c3293e4f78f62df41d34fab92e444e7df5859d38e858b8ae16e55f9535eba6d",
+      "3-behavior": "1e0118d5215ca85cfecb5ba58b1b244580d5e082b2fb0b0895f55d536f74841a",
+      "4-out-of-scope": "59d3d2d6684c74b287e401ea7e26b20bebeabfb8fd28edde56297a158c0ddca4",
+      "5-resolved-decisions": "5c56bb644224fc56effb3d62f68cc6d3ed459b5bd2e21bc3884665084cbe8e71",
+      "6-open-for-the-owner": "c52f47587d94c8006db6d4debf6caa55efe2bdcf1d2ae12bd5c349a402500c5f",
+      "verification": "b586734d4148c3f5d6a717c5b2feb6d86b82b9853e7bf6308eaf805dc56517d1"
+    },
+    "sectionHeadings": [
+      "140: Setup profile revision 40: ci.supply_chain selects cargo, external or none",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The parameter",
+      "3.2 cargo",
+      "3.3 external",
+      "3.4 none",
+      "3.5 Authority",
+      "3.6 The revision and the upgrade",
+      "3.7 The other revision 22 jobs on a tree with no Cargo workspace",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/140-supply-chain-selection/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002 and 044. From revision 22 the required supply-chain job runs cargo-deny, cargo-audit and cargo-vet, and the profile is withheld without a committed deny.toml, so a governed repository with no Cargo workspace cannot select any revision from 22 on: deny.toml does not help, because cargo deny has no manifest to read. Revision 40 adds the setup parameter ci.supply_chain, mirroring ci.code: cargo, the default, keeps revision 39's job and its deny.toml prerequisite; external renders the required supply-chain job as a call of a reusable workflow the project owns; none renders a job that passes and says so, and ci-gate's summary states on every run that the check is off. The selection is never inferred from the tree. It is rendered into the policy, so changing it is an authority change.\n",
+    "title": "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
+  },
+  "shardHash": "3457fc1e3eca0a27bb9d6c3509210c4a82aa601644357844595d1e74f465f860",
+  "specVersion": "1.11.0"
+}

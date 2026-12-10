@@ -1,0 +1,22 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "044-supply-chain-profile"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "032-external-code-profile",
+      "044-supply-chain-profile",
+      "045-one-yaml-reader",
+      "059-job-level-concurrency",
+      "067-post-merge-push",
+      "086-declared-runner"
+    ],
+    "implementingPaths": [],
+    "specId": "140-supply-chain-selection",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "3457fc1e3eca0a27bb9d6c3509210c4a82aa601644357844595d1e74f465f860"
+}
