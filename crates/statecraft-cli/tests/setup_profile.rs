@@ -341,6 +341,92 @@ fn an_unpinned_project_withholds_the_profile_and_names_the_prerequisite() {
     assert_eq!(result(&report, "files-installed"), "withheld");
 }
 
+/// The managed ignore block of a `.gitignore`, markers included.
+fn managed_block(ignore: &str) -> &str {
+    let begin = ignore.find(statecraft_home::ignore::BEGIN).expect(ignore);
+    let end = ignore.find(statecraft_home::ignore::END).expect(ignore);
+    &ignore[begin..end]
+}
+
+/// The governance step's report line.
+fn governance_detail(report: &serde_json::Value) -> String {
+    report["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "governance")
+        .map(|s| s["detail"].as_str().unwrap_or_default().to_string())
+        .unwrap_or_default()
+}
+
+/// Issue #661: a project whose declaration records an older revision of the
+/// profile (17, before deny.toml was a prerequisite) and that has no
+/// deny.toml has the profile withheld. The withheld profile changes nothing
+/// it previously wrote, so `.tooling/` and `.bin/` stay in the managed
+/// block, and the report names no pattern as removed.
+#[test]
+fn a_withheld_recorded_profile_keeps_its_ignore_patterns() {
+    let f = Fixture::new();
+    let (exit, _, text) = f.init("apply", &["--profile", PROFILE]);
+    assert_eq!(exit, 0, "{text}");
+    let manifest_path = f.at(".statecraft/environment.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
+    manifest["project"]["setup"]["revision"] = serde_json::json!(17);
+    std::fs::write(
+        &manifest_path,
+        serde_json::to_string_pretty(&manifest).unwrap() + "\n",
+    )
+    .unwrap();
+    git(&f.project(), &["rm", "--quiet", "deny.toml"]);
+    git(&f.project(), &["add", "-A"]);
+    git(
+        &f.project(),
+        &["commit", "--quiet", "-m", "recorded revision 17"],
+    );
+    let before = std::fs::read_to_string(f.at(".gitignore")).unwrap();
+    for pattern in [".tooling/", ".bin/"] {
+        assert!(managed_block(&before).contains(pattern), "{before}");
+    }
+
+    let (exit, report, text) = f.init("apply", &[]);
+    assert_eq!(exit, 1, "{text}");
+    assert!(
+        report["setup"]["withheld"]
+            .as_str()
+            .is_some_and(|w| w.contains("deny.toml")),
+        "{text}"
+    );
+    let after = std::fs::read_to_string(f.at(".gitignore")).unwrap();
+    for pattern in [".tooling/", ".bin/"] {
+        assert!(managed_block(&after).contains(pattern), "{after}");
+    }
+    let detail = governance_detail(&report);
+    assert!(!detail.contains("removed"), "{detail}");
+}
+
+/// Issue #661: a pattern the managed block carries and the merge would drop
+/// is named in the plan before anything is applied.
+#[test]
+fn a_pattern_the_merge_removes_from_the_managed_block_is_named() {
+    let f = Fixture::new();
+    let (exit, _, text) = f.init("apply", &["--profile", PROFILE]);
+    assert_eq!(exit, 0, "{text}");
+    let ignore = std::fs::read_to_string(f.at(".gitignore")).unwrap();
+    let end = statecraft_home::ignore::END;
+    std::fs::write(
+        f.at(".gitignore"),
+        ignore.replace(end, &format!("stale-output/\n{end}")),
+    )
+    .unwrap();
+    let (_, report, text) = f.init("plan", &[]);
+    let detail = governance_detail(&report);
+    assert!(
+        detail.contains("1 removed from the managed block: stale-output/"),
+        "{detail}: {text}"
+    );
+}
+
 #[test]
 fn authored_files_are_preserved_and_named() {
     let f = Fixture::new();

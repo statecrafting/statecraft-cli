@@ -1343,17 +1343,30 @@ fn preflight_judging_journal(
             report.writes.push(f.path.clone());
         }
     }
+    // A withheld profile changes nothing it previously wrote (#661): while
+    // the declaration records this profile as selected, its ignore patterns
+    // stay in the managed block, because the files they ignore are still
+    // there. A profile never applied contributes none until it is.
+    let recorded_selection = |plan: &crate::setup::Plan| {
+        manifest
+            .project
+            .setup
+            .as_ref()
+            .is_some_and(|s| s.profile == plan.profile)
+    };
     let fragment = match (&setup, starter.ignore_fragment.as_deref()) {
-        (Some(plan), governance) if plan.withheld.is_none() => Some(format!(
-            "{}{}{}",
-            governance.unwrap_or(""),
-            if governance.is_some_and(|g| !g.ends_with('\n')) {
-                "\n"
-            } else {
-                ""
-            },
-            plan.ignore_fragment
-        )),
+        (Some(plan), governance) if plan.withheld.is_none() || recorded_selection(plan) => {
+            Some(format!(
+                "{}{}{}",
+                governance.unwrap_or(""),
+                if governance.is_some_and(|g| !g.ends_with('\n')) {
+                    "\n"
+                } else {
+                    ""
+                },
+                plan.ignore_fragment
+            ))
+        }
         (_, governance) => governance.map(str::to_string),
     };
 
@@ -2507,8 +2520,16 @@ fn plan_ignore(root: &Path, fragment: Option<&str>) -> Result<IgnorePlan, Ignore
             detail: "ignore rules already carry every pattern".to_string(),
         });
     }
+    let mut detail = format!("{} ignore pattern(s) merged", merged.added.len());
+    if !merged.removed.is_empty() {
+        detail.push_str(&format!(
+            ", {} removed from the managed block: {}",
+            merged.removed.len(),
+            merged.removed.join(", ")
+        ));
+    }
     Ok(IgnorePlan {
-        detail: format!("{} ignore pattern(s) merged", merged.added.len()),
+        detail,
         contents: Some(merged.contents_after),
     })
 }

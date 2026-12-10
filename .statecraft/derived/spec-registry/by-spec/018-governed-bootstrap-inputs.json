@@ -68,7 +68,7 @@
       }
     ],
     "sectionDigests": {
-      "018-governed-inputs-for-a-complete-first-bootstrap": "71b903e43265f637024a36306a499f2a6767277c27e162955152dfa16a208b85",
+      "018-governed-inputs-for-a-complete-first-bootstrap": "62990446acec0f3596a28e6fd4b65de32707d2efca56076717e92320ed9b4930",
       "1-purpose": "2ee72eb1acebd5b3eeadc3cef5b25dc0ed08e4b0c37e5a9455a332b5f024891a",
       "2-territory-and-measured-gap": "83b5bc904e3773f55e11e530ebc496d30ea5f6c8b1d3d644c165caad29ac1db5",
       "3-1-the-bootstrap-input-document": "91f6fde574fbca2e93de676386b9def06a4ea5267afb6e464079cedb7b87eae9",
@@ -79,7 +79,7 @@
       "3-6-observable-negative-cases": "bac9549fb9b30c0605fcfcfba13b82e8f8c31ffccf4f8b3b2cb06ef5f058180a",
       "3-behavior": "3ed81fa662e4350acf7fd6c1defbd9d9c86d35ef9bce6808d994a9a036b89396",
       "4-out-of-scope": "9f2ddb63b6d5dcb67137a14a855fe5e0c8f6b767a6b97ca7c59187d2d3702bea",
-      "5-resolved-decisions": "b3714d7c380b1d30d12fec6fc07f4f01beab3a55a90fe82e2ed7f739126e2675",
+      "5-resolved-decisions": "6d634a92ab654d3857bf4b2c71f1b5e6bccb3b3752f170dc90b7e9f0b27bedc4",
       "verification": "83bc3a09f9cbf7ef7a43558c7e6e8b6e1fdade4d91974a8326e2725012338813"
     },
     "sectionHeadings": [
@@ -102,6 +102,6 @@
     "summary": "Amends 002's initialization contract and 009's producer call so a fresh repository can supply setup-profile parameters through one explicit, plan-bound input document, receives the exact governance-producer pin from the producer itself, and remains honestly partial when project-owned prerequisites are absent.\n",
     "title": "Governed inputs for a complete first bootstrap"
   },
-  "shardHash": "18967e896e80b29a7d65b725f92bc71de49ac21de13a81a44792932f44e827ed",
+  "shardHash": "19fa6bbf06750220f96e8c35f2283c933f51168bd54d574e9cff5695557576ae",
   "specVersion": "1.11.0"
 }

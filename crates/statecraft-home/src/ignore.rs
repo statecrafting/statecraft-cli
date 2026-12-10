@@ -63,6 +63,10 @@ pub struct Merge {
     /// Patterns the fragment carries that the file already had outside the
     /// managed block. Left exactly where they are.
     pub already_present: Vec<String>,
+    /// Patterns the existing managed block carries that this merge drops
+    /// from it, because the fragment no longer carries them. A report names
+    /// them, so an operator sees a removal before it is applied.
+    pub removed: Vec<String>,
     /// True when the file is unchanged.
     pub unchanged: bool,
 }
@@ -75,6 +79,7 @@ pub fn merge(existing: Option<&str>, fragment: &str) -> Result<Merge, Refusal> {
     }
 
     let (before, after) = split_out_block(existing);
+    let previous = patterns_of(&managed_block(existing));
     let outside: Vec<String> = patterns_of(&before)
         .into_iter()
         .chain(patterns_of(&after))
@@ -115,11 +120,16 @@ pub fn merge(existing: Option<&str>, fragment: &str) -> Result<Merge, Refusal> {
         rejoin(&before, &block, &after)
     };
 
+    let removed = previous
+        .into_iter()
+        .filter(|p| !added.contains(p) && !already_present.contains(p))
+        .collect();
     let unchanged = contents_after == existing;
     Ok(Merge {
         contents_after,
         added,
         already_present,
+        removed,
         unchanged,
     })
 }
@@ -176,6 +186,18 @@ fn split_out_block(text: &str) -> (String, String) {
     };
     let after = text[end..].trim_start_matches('\n').to_string();
     (text[..begin].to_string(), after)
+}
+
+/// The text of an existing managed block, markers excluded, or nothing.
+fn managed_block(text: &str) -> String {
+    let (before, after) = split_out_block(text);
+    let block = &text[before.len()..];
+    let block = block.strip_suffix(after.as_str()).unwrap_or(block);
+    block
+        .lines()
+        .filter(|l| *l != BEGIN && *l != END)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Put a file back together from its three parts.
@@ -321,5 +343,18 @@ mod tests {
         assert!(second.contents_after.contains("# added later"));
         assert!(second.contents_after.contains("target"));
         assert_eq!(second.contents_after.matches(BEGIN).count(), 1);
+    }
+
+    #[test]
+    fn a_pattern_the_fragment_no_longer_carries_is_reported_as_removed() {
+        let profile = format!("{FRAGMENT}.tooling/\n.bin/\n");
+        let first = merge(Some("target\n"), &profile).unwrap();
+        assert!(first.removed.is_empty(), "{:?}", first.removed);
+        let second = merge(Some(&first.contents_after), FRAGMENT).unwrap();
+        assert_eq!(second.removed, [".tooling/", ".bin/"]);
+        assert!(!second.contents_after.contains(".bin/"));
+        // Kept by the same fragment: nothing is reported removed.
+        let again = merge(Some(&first.contents_after), &profile).unwrap();
+        assert!(again.removed.is_empty() && again.unchanged);
     }
 }
