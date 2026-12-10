@@ -173,9 +173,16 @@ as:
 
 ```text
 git --no-optional-locks -c core.fsmonitor=false rev-parse --verify --quiet HEAD
-git --no-optional-locks -c core.fsmonitor=false ls-files --stage -z
-git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 -z --untracked-files=all --ignore-submodules=none
+git --no-optional-locks -c core.fsmonitor=false rev-parse --show-prefix
+git --no-optional-locks -c core.fsmonitor=false ls-files --stage -z -- .
+git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 -z --untracked-files=all --ignore-submodules=none -- .
 ```
+
+The pathspec `.` limits both listings to the target. `ls-files` prints
+paths relative to the target already; `status --porcelain=v2` prints them
+relative to the work tree's top level, so the planner removes the prefix
+`rev-parse --show-prefix` printed (empty when the target is the top level)
+from each, and refuses an entry that does not begin with it.
 
 `--no-optional-locks` keeps `status` from refreshing the index, so the read
 writes nothing in the repository. Disabling `core.fsmonitor` keeps a
