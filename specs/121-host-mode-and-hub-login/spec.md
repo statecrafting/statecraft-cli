@@ -1,7 +1,7 @@
 ---
 id: "121-host-mode-and-hub-login"
 title: "A host logs in to the hub in the platform cell, and in host mode reports itself, executes relayed decisions through the existing verbs, and applies an update the owner approved"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -562,9 +562,9 @@ dispatches:
   one named cell: the host's device grant, the heartbeat that registers and
   reports, retire, receiving the relayed acts of section 3.6 and answering
   them. It lifts nothing for dispatch, which `F-02` holds (section 3.7).
-  Per owner ruling R4 of 2026-12-05, the lift is decided at this spec's
-  ratification and recorded in the founding record as spec 038's was
-  (section 6 item 1).
+  Per owner ruling R4 of 2026-12-05, the lift was decided at this spec's
+  ratification and is recorded in the founding record as spec 038's was
+  (section 5, 2026-12-09).
 - **Spec 006** gains the `host` verb group: `host login`, `host logout`,
   `host status` and `host run` here. The group is open to other specs'
   subverbs, each declared by its own spec: cli draft 120's `host pause` and
@@ -708,45 +708,86 @@ withdrawing act here (section 3.6). The host applies platform draft 009's
 operator bound to a relayed act before it invokes anything (rule 1), as
 that draft requires of a host.
 
+**2026-12-09 (owner's decision): `F-01` is lifted for host mode.** Former
+section 6 item 1. The owner took the recommendation, at this spec's
+ratification as ruling R4 placed it. The founding record's section 5 and spec
+001 section 5 carry the entry of 2026-12-09: `F-01` is lifted for the host's
+device grant, the heartbeat that registers and reports, retire, and receiving
+and answering the relayed acts of section 3.6, against one named cell, and for
+nothing that dispatches.
+
+**2026-12-09 (owner's decision): granting acts are refused before platform 009
+exists.** Former section 6 item 2. The owner took the recommendation: a
+granting act is refused `signature-unavailable`, so host mode first ships able
+to report, pause, stop, hold and deny only. Once platform 009 is built, an act
+at assurance `idp` runs (owner ruling R5). Whether some kinds should require
+`passkey` is not decided here; section 3.6 rule 4 states the refusal that
+would follow.
+
+**2026-12-09 (owner's decision): the worker holds the enrolling person's
+token.** Former section 6 item 3. The owner took the recommendation: the
+worker's credential is the enrolling person's device-grant token, bound to the
+host id. A host service principal stays open with spec 038 section 4 (platform
+`P-08`).
+
+**2026-12-09 (owner's decision): no update while an attempt is live.** Former
+section 6 item 4. The owner took the recommendation: the worker refuses
+`runs-live` while any attempt on the host is live, as it does for open
+questions, so no run spans two versions.
+
+**2026-12-09 (owner's decision): the phone sees a held call's tool name and
+digest only.** Former section 6 item 5. The owner took the recommendation: the
+input of a held call is shown at a desk, because sending held input text to
+the hub would put repository content in the cell.
+
+**2026-12-09 (owner's decision): the updater key stays compiled in for the
+first release.** Former section 6 item 6. The owner took the recommendation:
+the compiled-in updater key is kept for the first release and is rooted in the
+offline root set when the spec 035 ceremony is done, rotated by the procedure
+in the prototype's `docs/release.md`.
+
+**2026-12-09 (owner's decision): the distribution and release spec is drafted
+next.** Former section 6 item 7. The owner took the recommendation:
+`032-distribution-and-release` (founding row AG) is drafted next, moving the
+prototype's release workflow, so this spec's update path has a channel to
+read. The draft is its own change and its own ratification.
+
+**2026-12-09 (owner's decision): a project's `RepositoryId` comes from its
+hosted declaration.** Former section 6 item 10. The owner took the
+recommendation: section 3.5 keeps reading it from the project's committed
+`.statecraft/hosted.json`, and spec 038 is to gain a `--json` read of the
+declaration so the worker parses no file. A project with no known id reports
+it absent and every act for it is refused `project-unknown`.
+
 ## 6. Open for the owner
 
-These questions are not decided. Each is answered by the owner at
-ratification; until then the recommendation is a proposal, not a rule of this
-spec.
+The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each
+as recommended, and item 9 on 2026-12-06; section 5 records each. Item 8
+stays deferred under ruling R2, and no behaviour of this spec depends on it.
 
-1. **Lift `F-01` for host mode** (owner ruling R4: decided at this spec's
-   ratification). Ratification would lift it for the host's device grant,
-   the heartbeat that registers and reports, retire, and receiving and
-   answering the relayed acts of section 3.6, against one named cell, and
-   for nothing that dispatches. Recommendation: lift it, recorded in the
-   founding record as on 2026-10-12.
-2. **Granting acts before platform 009 exists.** Recommendation: refuse
-   them (`signature-unavailable`), so host mode first ships able to report,
-   pause, stop, hold and deny only. The alternative is the prototype's
-   hub-enforced approval, which owner ruling 3 of step 5 accepted only until
-   graduation. Once 009 is built, an act at assurance `idp` runs (owner
-   ruling R5: identity-provider attestation until M-1); whether some kinds
-   (for example `host.update`) should require `passkey` is the owner's to
-   decide, and section 3.6 rule 4 states the refusal that would follow.
-3. **Whose credential the worker holds.** Recommendation: the enrolling
-   person's device-grant token, bound to the host id, as here. Spec 038
-   section 4 left runner identities and service principals open (platform
-   `P-08`); a host service principal is the alternative.
-4. **Live attempts during an update.** Recommendation: the worker refuses
-   `runs-live` while any attempt on the host is live, as it does for open
-   questions, so no run spans two versions.
-5. **What the phone sees of a held call.** Recommendation: the tool name and
-   a digest only, with the input shown at a desk; sending held input text to
-   the hub would put repository content in the cell.
-6. **The updater key's root.** Spec 039 section 3.3 ties production signing
-   to the spec 035 ceremony. Recommendation: keep the compiled-in updater
-   key for the first release, and root it in the offline root set when the
-   ceremony is done, rotated by the procedure in the prototype's
-   `docs/release.md`.
-7. **The bundle and release workflow in this repository.** Recommendation:
-   draft `032-distribution-and-release` (founding row AG) next, moving the
-   prototype's release workflow, so this spec's update path has a channel to
-   read.
+1. **Lift `F-01` for host mode** Closed by the owner on 2026-12-09 (section
+   5): `F-01` is lifted for host mode against one named cell, and for nothing
+   that dispatches. Kept as a numbered entry so later references stay stable.
+2. **Granting acts before platform 009 exists.** Closed by the owner on
+   2026-12-09 (section 5): granting acts are refused `signature-unavailable`
+   until platform 009 exists. Kept as a numbered entry so later references
+   stay stable.
+3. **Whose credential the worker holds.** Closed by the owner on 2026-12-09
+   (section 5): the worker holds the enrolling person's device-grant token,
+   bound to the host id. Kept as a numbered entry so later references stay
+   stable.
+4. **Live attempts during an update.** Closed by the owner on 2026-12-09
+   (section 5): the worker refuses an update `runs-live` while any attempt on
+   the host is live. Kept as a numbered entry so later references stay stable.
+5. **What the phone sees of a held call.** Closed by the owner on 2026-12-09
+   (section 5): the phone sees the tool name and a digest only. Kept as a
+   numbered entry so later references stay stable.
+6. **The updater key's root.** Closed by the owner on 2026-12-09 (section 5):
+   the compiled-in updater key is kept for the first release. Kept as a
+   numbered entry so later references stay stable.
+7. **The bundle and release workflow in this repository.** Closed by the owner
+   on 2026-12-09 (section 5): `032-distribution-and-release` (founding row AG)
+   is drafted next. Kept as a numbered entry so later references stay stable.
 8. **Which surfaces may dispatch through the hub.** The canvas makes
    dispatch desk-only and the phone a surface that authors nothing; the
    prototype seat let the phone start work (`POST /v1/owner/commands`,
@@ -762,12 +803,7 @@ spec.
 9. **Where the host's issuer root pin comes from.** Closed by the owner on
    2026-12-06 (section 5): a public pin file named at `host login` (section
    3.2 rule 7). Kept as a numbered entry so later references stay stable.
-10. **How a host learns a project's `RepositoryId`.** Section 3.5 reads it
-   from the project's committed `.statecraft/hosted.json` (spec 038), which
-   only a project declared for the enrolled cell has. Recommendation: keep
-   that, and give spec 038 a `--json` read of the declaration so the worker
-   parses no file; the alternative is to learn it from the cell at
-   registration (spec 123's submission ledger names it after a first
-   submission). A project with no known id reports it absent and every act
-   for it is refused `project-unknown`, so behaviour does not depend on the
-   answer.
+10. **How a host learns a project's `RepositoryId`.** Closed by the owner on
+    2026-12-09 (section 5): the host reads a project's `RepositoryId` from its
+    committed `.statecraft/hosted.json`. Kept as a numbered entry so later
+    references stay stable.
