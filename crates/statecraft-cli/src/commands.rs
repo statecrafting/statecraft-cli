@@ -109,6 +109,16 @@ pub enum Verb {
     TrustIssuerSign,
     /// `trust issuer-verify --kind <kind> --root-public <public> ...`
     TrustIssuerVerify,
+    /// `host key init`
+    HostKeyInit,
+    /// `host key show`
+    HostKeyShow,
+    /// `host key request --out <path>`
+    HostKeyRequest,
+    /// `host key rotate`
+    HostKeyRotate,
+    /// `host key verify <path>`
+    HostKeyVerify,
     /// `provider token set` (the token on standard input)
     ProviderTokenSet,
     /// `provider token clear`
@@ -277,6 +287,11 @@ impl Verb {
             Verb::TrustRootGenerate => "trust root-generate",
             Verb::TrustIssuerSign => "trust issuer-sign",
             Verb::TrustIssuerVerify => "trust issuer-verify",
+            Verb::HostKeyInit => "host key init",
+            Verb::HostKeyShow => "host key show",
+            Verb::HostKeyRequest => "host key request",
+            Verb::HostKeyRotate => "host key rotate",
+            Verb::HostKeyVerify => "host key verify",
             Verb::ProviderTokenSet => "provider token set",
             Verb::ProviderTokenClear => "provider token clear",
             Verb::ProviderTokenShow => "provider token show",
@@ -385,6 +400,13 @@ impl Verb {
             Verb::TrustRootGenerate | Verb::TrustIssuerSign | Verb::TrustIssuerVerify => {
                 "006-command-surface"
             }
+            // Spec 127 sections 3.2, 3.5 and 3.6: the host key's custody and
+            // its verbs, reached through 127's edge on this crate.
+            Verb::HostKeyInit
+            | Verb::HostKeyShow
+            | Verb::HostKeyRequest
+            | Verb::HostKeyRotate
+            | Verb::HostKeyVerify => "127-host-signing-key",
             // Spec 042 section 3.2: the provider token's custody, in the
             // home crate, reached through 042's edge on this crate.
             Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
@@ -500,6 +522,11 @@ impl Verb {
             Verb::TrustRootGenerate,
             Verb::TrustIssuerSign,
             Verb::TrustIssuerVerify,
+            Verb::HostKeyInit,
+            Verb::HostKeyShow,
+            Verb::HostKeyRequest,
+            Verb::HostKeyRotate,
+            Verb::HostKeyVerify,
             Verb::ProviderTokenSet,
             Verb::ProviderTokenClear,
             Verb::ProviderTokenShow,
@@ -548,7 +575,7 @@ impl Verb {
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 28] = [
+    pub const GROUPS: [&'static str; 29] = [
         "project",
         "env",
         "work",
@@ -565,6 +592,7 @@ impl Verb {
         "override",
         "transfer",
         "trust",
+        "host",
         "provider",
         "hosted",
         "observe",
@@ -678,7 +706,16 @@ impl Verb {
             ("provider", Some("compare")) => Some((Verb::ProviderCompare, 2)),
             ("provider", Some("capture")) => Some((Verb::ProviderCapture, 2)),
             ("provider", Some("qualify")) => Some((Verb::ProviderQualify, 2)),
-            // The one three-word group: `provider token <act>` (spec 042).
+            // `host key <act>` (spec 127), three words as `provider token` is.
+            ("host", Some("key")) => match args.get(2).map(String::as_str) {
+                Some("init") => Some((Verb::HostKeyInit, 3)),
+                Some("show") => Some((Verb::HostKeyShow, 3)),
+                Some("request") => Some((Verb::HostKeyRequest, 3)),
+                Some("rotate") => Some((Verb::HostKeyRotate, 3)),
+                Some("verify") => Some((Verb::HostKeyVerify, 3)),
+                _ => None,
+            },
+            // The first three-word group: `provider token <act>` (spec 042).
             ("provider", Some("token")) => match args.get(2).map(String::as_str) {
                 Some("set") => Some((Verb::ProviderTokenSet, 3)),
                 Some("clear") => Some((Verb::ProviderTokenClear, 3)),

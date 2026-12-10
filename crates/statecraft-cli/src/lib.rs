@@ -73,6 +73,7 @@ pub mod fixed_export;
 pub mod golden;
 pub mod hook_failure_capture;
 pub mod hook_hold;
+pub mod host_key;
 pub mod hosted;
 pub mod judge;
 pub mod judging;

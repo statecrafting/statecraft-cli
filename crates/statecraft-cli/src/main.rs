@@ -30,6 +30,10 @@ fn main() -> std::process::ExitCode {
     if args.len() == 2 && args[0] == "__boundary_probe" {
         return std::process::ExitCode::from(statecraft_adapter::boundary::probe(&args[1]) as u8);
     }
+    // Spec 127 section 3.3: every chain this process opens signs its appends
+    // with the host key, when one is usable. Nothing is read here; the key is
+    // loaded by the first append.
+    statecraft_cli::host_key::HostSigner::install_for_process();
     let code = run(&args);
     std::process::ExitCode::from(code as u8)
 }
@@ -109,6 +113,14 @@ fn run(args: &[String]) -> i32 {
         Verb::TrustRootGenerate | Verb::TrustIssuerSign | Verb::TrustIssuerVerify
     ) {
         return trust_verb(invocation.verb, &invocation.rest, format);
+    }
+    // Spec 127: four of the host key verbs read the host directory and no
+    // product home; `host key verify` reads a chain and is dispatched below.
+    if matches!(
+        invocation.verb,
+        Verb::HostKeyInit | Verb::HostKeyShow | Verb::HostKeyRequest | Verb::HostKeyRotate
+    ) {
+        return host_key_verb(invocation.verb, &invocation.rest, format);
     }
     // Spec 052 section 3.4: the golden comparison reads two named
     // directories and nothing else, so it consults no home either.
@@ -674,6 +686,19 @@ fn run(args: &[String]) -> i32 {
         Verb::ProviderCompare | Verb::ProviderCapture | Verb::ProviderQualify => {
             unreachable!("dispatched before product home reads")
         }
+        Verb::HostKeyInit | Verb::HostKeyShow | Verb::HostKeyRequest | Verb::HostKeyRotate => {
+            host_key_verb(invocation.verb, &invocation.rest, format)
+        }
+        // Spec 127 section 3.6: one chain on this host, read under the
+        // spelling its records are keyed by.
+        Verb::HostKeyVerify => {
+            let [path] = invocation.rest.as_slice() else {
+                return usage(format, statecraft_cli::host_key::VERIFY_USAGE.to_string());
+            };
+            let path = absolute(path);
+            let target = registry.get(&path).map_or(path.clone(), |r| r.root.clone());
+            emit(&statecraft_cli::host_key::verify(&home, &target), format)
+        }
         // Dispatched above, before the product home is read (spec 049
         // section 3.3); the match stays exhaustive without a second route.
         Verb::AdmissionDryRun => unreachable!("admission dry-run returns before the home is read"),
@@ -735,6 +760,23 @@ fn run(args: &[String]) -> i32 {
                 Err(message) => usage(format, message),
             }
         }
+    }
+}
+
+/// One spec 127 host key verb that reads the host directory and no product
+/// home.
+fn host_key_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
+    use statecraft_cli::host_key;
+    let outcome = match verb {
+        Verb::HostKeyInit => host_key::init(rest),
+        Verb::HostKeyShow => host_key::show(rest),
+        Verb::HostKeyRequest => host_key::request(rest),
+        Verb::HostKeyRotate => host_key::rotate(rest),
+        _ => unreachable!("only the four host key verbs that read no home are dispatched here"),
+    };
+    match outcome {
+        Ok(answer) => emit(&answer, format),
+        Err(message) => usage(format, message),
     }
 }
 
