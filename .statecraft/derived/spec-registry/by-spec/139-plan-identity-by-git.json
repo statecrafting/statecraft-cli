@@ -1,0 +1,102 @@
+{
+  "record": {
+    "amends": [
+      "033-consented-spine-pin"
+    ],
+    "created": "2026-12-10",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "018-governed-bootstrap-inputs",
+      "033-consented-spine-pin"
+    ],
+    "id": "139-plan-identity-by-git",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-a-git-work-tree",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "When the target is a git work tree, the observed-target member of the consented plan identity holds HEAD's commit id or absent, every index entry under the target as path, mode, object id and stage read from git without reading file content, a state for each path git status reports changed or untracked-and-not-ignored under the target, and nothing else from the tree walk."
+      },
+      {
+        "anchor": "3-2-the-state-of-a-path",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The state of a reported path is the SHA-256 of a regular file's bytes, link and its target for a symbolic link, absent, directory, nested-repository for a directory git lists as an untracked repository, or special-file; a nested repository and a submodule's work tree are never descended."
+      },
+      {
+        "anchor": "3-3-paths-the-plan-reads-or-writes",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Every path the plan reads or writes is observed by content and bound whatever git says of it, tracked, untracked or ignored: each managed write and withheld path, spec-spine.toml, the manifest, the managed ignore file, the root instructions, each prerequisite path the profile observes and the setup input when it lies under the target."
+      },
+      {
+        "anchor": "3-4-what-changes-the-identity",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No ignored path outside the plan's own set is opened or read, so creating, changing or removing one between plan and apply leaves the identity unchanged; creating, changing or removing an untracked path that is not ignored, or editing, staging or deleting a tracked one, changes it and the apply refuses before any target write."
+      },
+      {
+        "anchor": "3-5-how-git-is-read",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "git is run with --no-optional-locks and core.fsmonitor disabled, writes nothing, and a git read that fails or prints what the planner cannot parse refuses the plan, exit 2, naming the command; it never falls back to the walk."
+      },
+      {
+        "anchor": "3-6-a-target-that-is-not-a-git-work-tree",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A target that is not a git work tree keeps the walk of spec 033, which additionally does not descend a directory holding a .git entry at any depth (bound as nested-repository), .claude/worktrees, or a node_modules directory at any depth, beside the existing .git, .bin, .tooling, top-level target and .statecraft/state."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/flow.rs",
+          "crates/statecraft-home/tests/consented_spine_pin.rs"
+        ],
+        "kind": "verification",
+        "text": "In a git target the identity is unchanged by an ignored file created, edited or removed and by a large ignored tree, which is not opened; it changes for an untracked non-ignored file created, edited or removed, a tracked file edited, staged or deleted, a new commit, and an ignored path the plan reads or writes; an untracked nested repository is bound by path only; a failing git refuses; a non-git target skips nested repositories and node_modules at any depth and still binds every other file."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "6565f69b8190b1102e6a95665301a4b8ca88de8f1a8fd6e542ac158310b7aafd",
+      "139-the-consented-initialization-plan-binds-a-git-target-by-its-index-and-status": "194e3bbcb882a561abe6ff96b171c6f541fb477860d952a449fd4a02f8478163",
+      "2-territory": "35a149d097526e112712b6638e83df00de90b12a90b3ee470e768506c2051dcc",
+      "3-1-a-git-work-tree": "ff44bc80b8a3e01ee3dbfa86ee254a845f5da19e5720b888fb2de6277c467dce",
+      "3-2-the-state-of-a-path": "2d70400fb3b388ddd2bdf07f47cbb02305923c1f428d7448602dd5a34e7d31d7",
+      "3-3-paths-the-plan-reads-or-writes": "a548ac1b9f8d26a74a3c51bb77ccd96d92c1ace84bc3940f921514a4c6a49391",
+      "3-4-what-changes-the-identity": "8341003041f43d744c028e9454ab90846631755fc739daaa36c8e85e671defe7",
+      "3-5-how-git-is-read": "a9fdd4f4775f2a329ea61eebe0b04e75efab6efdc4513fe136fab116242b1e17",
+      "3-6-a-target-that-is-not-a-git-work-tree": "5470f90e18d881ac261d83177b553e57747c58567579c307305e08ca7a96ba13",
+      "3-behavior": "9f3cd00b7b9b05bcea5dca7775f0fe3652b2cb9a8a759517a4016aeea64e90d5",
+      "4-out-of-scope": "8a8950186747993a36236fc8d232b2bf0a81e91d3161611124d07153b7cdd131",
+      "5-resolved-decisions": "83d9644b713da5438dea8e388b6ffc6a2b38ec47b4cdbc4f771c8331650a7450",
+      "6-open-for-the-owner": "58d6a2e3e09dec93c19786380030490b918ebc63b328544bce3b2645174176ff",
+      "verification": "99b1e1ea4e0acb298306f6dc6cb04944faeb2a94a8bc4311851e5979abbd9693"
+    },
+    "sectionHeadings": [
+      "139: The consented initialization plan binds a git target by its index and status",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A git work tree",
+      "3.2 The state of a path",
+      "3.3 Paths the plan reads or writes",
+      "3.4 What changes the identity",
+      "3.5 How git is read",
+      "3.6 A target that is not a git work tree",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/139-plan-identity-by-git/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 033. A plan made with an explicit --spine request binds the observed target, and today that observation reads the bytes of every file under the target except a fixed top-level skip list: untracked trees, ignored trees, nested worktrees and their dependency installs included. On a target with 28 GB of ignored agent worktrees each of plan and apply took over five minutes. In a git work tree the identity now binds HEAD, the index entries git already holds, the content of each tracked file git reports changed, each untracked file that is not ignored, and always every path the plan itself reads or writes. An ignored path outside that set is never read, so changing one between plan and apply changes nothing; an untracked file that is not ignored still refuses the apply when it changes. A target that is not a git work tree keeps the walk, with nested repositories and dependency installs no longer descended.\n",
+    "title": "The consented initialization plan binds a git target by its index and status, and reads no ignored path the plan does not itself read or write"
+  },
+  "shardHash": "0545825178af3cc68cda0b9e99ed684f2da0d12efe90ea1647362bc0ec9ae382",
+  "specVersion": "1.11.0"
+}

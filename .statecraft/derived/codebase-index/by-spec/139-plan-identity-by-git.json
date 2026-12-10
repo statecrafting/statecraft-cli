@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "033-consented-spine-pin"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "018-governed-bootstrap-inputs",
+      "033-consented-spine-pin"
+    ],
+    "implementingPaths": [],
+    "specId": "139-plan-identity-by-git",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "0545825178af3cc68cda0b9e99ed684f2da0d12efe90ea1647362bc0ec9ae382"
+}
