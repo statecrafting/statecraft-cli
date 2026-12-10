@@ -48,7 +48,7 @@ obligations:
     anchor: "3-4-the-revision-and-the-upgrade"
   - id: "V-1"
     kind: verification
-    text: "doctor --remote, against a recorded host, reports ownerAct drifted for an absent Environment, one with no reviewers rule and one with self-review allowed when no signer is pinned, matching when one is, and unavailable on a failed read; a revision 41 plan with no signer is withheld naming the parameter and a line; each malformed prefixed entry refuses; with throwaway security-key signatures made in the test, a verify-required signer's signature with UP and UV set is admitted and one with either clear, or truncated before the flags, is refused; an unmarked security-key signer's signature is admitted with UP set whatever UV is, and refused with UP clear; a signature by a key that is not a security key is judged as spec 119 judges it; a revision 40 project upgrades."
+    text: "doctor --remote, against a recorded host, reports ownerAct drifted for an absent Environment, one with no reviewers rule and one with self-review allowed when no signer is pinned, matching when one is, and unavailable on a failed read; a revision 41 plan with no signer is withheld naming the parameter and a line; each malformed prefixed entry refuses, as does a key pinned once bare and once with the prefix; with throwaway security-key signatures made in the test, a verify-required signer's signature with UP and UV set is admitted and one with either clear, or truncated before the flags, is refused; an unmarked security-key signer's signature is admitted with UP set whatever UV is, and refused with UP clear; a signature by a key that is not a security key is judged as spec 119 judges it; a revision 40 project upgrades."
     anchor: "verification"
     inputs:
       - "crates/statecraft-home/src/setup.rs"
@@ -56,7 +56,7 @@ obligations:
       - "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
 ---
 
-# 141: Setup profile revision 41: owner signers are a prerequisite, and a signer may require user verification
+# 141: Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification
 
 ## 1. Purpose
 

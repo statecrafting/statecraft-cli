@@ -54,12 +54,12 @@
           "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
         ],
         "kind": "verification",
-        "text": "doctor --remote, against a recorded host, reports ownerAct drifted for an absent Environment, one with no reviewers rule and one with self-review allowed when no signer is pinned, matching when one is, and unavailable on a failed read; a revision 41 plan with no signer is withheld naming the parameter and a line; each malformed prefixed entry refuses; with throwaway security-key signatures made in the test, a verify-required signer's signature with UP and UV set is admitted and one with either clear, or truncated before the flags, is refused; an unmarked security-key signer's signature is admitted with UP set whatever UV is, and refused with UP clear; a signature by a key that is not a security key is judged as spec 119 judges it; a revision 40 project upgrades."
+        "text": "doctor --remote, against a recorded host, reports ownerAct drifted for an absent Environment, one with no reviewers rule and one with self-review allowed when no signer is pinned, matching when one is, and unavailable on a failed read; a revision 41 plan with no signer is withheld naming the parameter and a line; each malformed prefixed entry refuses, as does a key pinned once bare and once with the prefix; with throwaway security-key signatures made in the test, a verify-required signer's signature with UP and UV set is admitted and one with either clear, or truncated before the flags, is refused; an unmarked security-key signer's signature is admitted with UP set whatever UV is, and refused with UP clear; a signature by a key that is not a security key is judged as spec 119 judges it; a revision 40 project upgrades."
       }
     ],
     "sectionDigests": {
       "1-purpose": "59d8c60f10fb53a9513ae5a62f47eb9db6fa7c0ac9d58e7dccf7b0c72f2b8521",
-      "141-setup-profile-revision-41-owner-signers-are-a-prerequisite-and-a-signer-may-require-user-verification": "70a1251c168664ea0756d032f4554125e395f1bdb4e3c0230a368003cf81cdc1",
+      "141-setup-profile-revision-41-owner-signers-are-a-prerequisite-doctor-names-an-exception-that-fails-open-and-a-signer-may-require-user-verification": "66bf13d7b7db22158a4d0dc514dabd928ffac1cac5bbc6629b637c12802e72d9",
       "2-territory": "f0fade48a18757e031ec227a96b644505700a55598fd0e7b38ea5d999069a2df",
       "3-1-doctor-names-an-exception-that-fails-open": "cf11ed0987e4b3d3b223394ed4ec293a1133bb2641df17b098885898f48855c4",
       "3-2-owner-signers-are-a-prerequisite": "f7c972e869f728966dcaaf333f3e5587151a94f4f76bbbd966152bb4c376d0d4",
@@ -72,7 +72,7 @@
       "verification": "05b633e23b0fee7f5d036baef3b43a42007d5c4b7f15779ce91f335d3d54fc49"
     },
     "sectionHeadings": [
-      "141: Setup profile revision 41: owner signers are a prerequisite, and a signer may require user verification",
+      "141: Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification",
       "1. Purpose",
       "2. Territory",
       "3. Behavior",
@@ -90,6 +90,6 @@
     "summary": "Amends specs 012 and 119. The owner exception is an Environment approval, and on a private repository below GitHub Enterprise the Environment can ask no one, so the exception passes by itself (issue #440). Spec 119's signature closes that where governance.owner_signers is pinned, and a project that pins none admits no owner act at all. Revision 41 makes the signers a prerequisite: without them the profile is withheld, with a message naming the parameter and the line to add. doctor --remote reports, as a finding, an exception Environment that asks no reviewer or lets the author approve, whenever the policy pins no signer. And a signer may be marked verify-required. The gate reads a security-key signature's flags itself, because OpenSSH checks neither: it requires user presence of every security-key signature, and user verification of a marked signer's.\n",
     "title": "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
   },
-  "shardHash": "c1c4084b13d3abba50050507c5ae48dd82a4e707196917654f2846d606ddbcf0",
+  "shardHash": "53f84a8a9f0da331578f11948cb637ec7e927df493e696c89ab6f5fcbfd6eea8",
   "specVersion": "1.11.0"
 }
