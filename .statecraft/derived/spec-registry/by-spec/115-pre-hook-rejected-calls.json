@@ -93,7 +93,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "bfaa163fa4cf63c00bd6696ccfb14573e261f949ea3b4120d0ac35eb49c0d5da",
-      "115-a-call-the-provider-rejected-before-its-hooks": "3e106c5f7198385993e54732a4d6e1841ab5914ba8fb95446756dc57760d9bcf",
+      "115-a-call-the-provider-rejected-before-its-hooks": "efd1b32dca43c30f295ed30cb6dbc2879f52fb423049c5db185c3a5c2368bb62",
       "2-territory": "23f18486ecd4a050366682a055812401805465019392cdf2bb92ae6d7f509672",
       "3-1-the-exemption": "1613f746fbd2a204467045500a1930a1dffa3718396761820119d6209494ad81",
       "3-2-the-record": "3f470b3ef5bf4ac12b15235b2d23e3fb258da4d04fae7f22c0143b3243d73839",
@@ -102,7 +102,7 @@
       "3-5-the-amended-spec": "a5c90ba9be593bc85dae0197b5f1baf7c7df0fdc953c0feebca81fc1b21686ad",
       "3-behavior": "b01b16a91c93252e13cd7bb2004965d24ad3259a8e65599012a6f105d2c1a7fc",
       "4-out-of-scope": "d7ca878407bae813383cd18bfc66f137bc70d1f04331741a0d2209c543965c65",
-      "5-resolved-decisions": "676aa23f955aa077997fb5a31010504e263d5f6dd21fc41bfe9f119b48e1f3b7",
+      "5-resolved-decisions": "b741137b0a4b36cdb2854b8f4ad93aa74832aea47c565490370a96bfed9af52d",
       "verification": "2bba20d824bb0e473dcbabd9efde43f615045a729788009d73ca1c1a93382a98"
     },
     "sectionHeadings": [
@@ -124,6 +124,6 @@
     "summary": "Amends spec 099. Spec 099 section 3.4 refuses a gated attempt gate-bypassed when a governed call the stream names has no gate verdict. A call the provider answers before its PreToolUse stage (a tool name the session did not offer, input that does not parse, input the tool's own validation rejects) has no verdict either, because the gate never ran for it, and an unattended run was refused for three such calls. A committed capture on Claude Code 2.1.339 shows that for each of those three the hook did not run and the call's effect did not happen. Such a call is now exempted, only on that provider version and only when every member of the stream agrees: the provider's own error wrapper alone, the error flag, no permission decision, no hook event, no subagent, the provider's own notes beside the result exactly as captured, and for an unknown tool, a tool the session did not offer. An exempted call is its own class, pre-hook-rejected, named in the attempt's record with the evidence that exempted it and counted; it is never a verdict and never a pass. Any other unverdicted call refuses the attempt as before.\n",
     "title": "A governed call the provider rejected before its hooks, shown so by every member of the stream on a measured provider version, is recorded as pre-hook-rejected instead of refusing the attempt as gate-bypassed"
   },
-  "shardHash": "543711428ec64f09bfe6b8d0275a052714324b43643a60ccc76a30884eaa3efc",
+  "shardHash": "14fa3bc254c131104ec05523739f27840695dd5d728e83c2e8a9676b598f8fb4",
   "specVersion": "1.11.0"
 }

@@ -242,6 +242,14 @@ exempted.
 outcome and the record form are spec 099's; the exempted calls are named in
 their own records rather than twice.
 
+**2026-12-10: the capture's hook test installs its script staged.**
+`the_hook_logs_each_call_it_ran_for` wrote its hook script in place and then
+executed it, which is the `ETXTBSY` race spec 004 records, and it failed so
+once in a merge queue run. It now installs the script through the adapter
+fixture's `install_script`, as the other tests that execute a script they
+wrote do. The capture verb itself is unchanged: its hook is executed by the
+provider, not by the process that wrote it.
+
 ## Verification
 
 The adapter's test reads both committed pre-hook captures back. The home
