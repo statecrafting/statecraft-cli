@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "005-acceptance-and-evidence",
+      "082-judges-and-decision",
+      "107-accept-runs-delivery-check"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "107-accept-runs-delivery-check"
+    ],
+    "implementingPaths": [],
+    "specId": "138-acceptance-suite-detail",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "6e202468fc2476bbac2c3600a69a32880bd75aa07335850c8a98f491a796dd87"
+}
