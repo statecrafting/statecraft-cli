@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "056-review-guide"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "056-review-guide",
+      "068-finding-severity"
+    ],
+    "implementingPaths": [],
+    "specId": "142-review-guide-base-text",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "1f9bc48c535e5a3ef083d51da6915cee76ca2bcc614ee762f3511c2cdc0081ac"
+}
