@@ -740,6 +740,40 @@ fn the_plan_names_the_authority_set_and_the_credential_by_name_only() {
     }
 }
 
+/// Issue #437 item 3: a declaration recording a profile revision newer than
+/// this binary renders, with a parameter only that revision knows, is
+/// refused as a binary too old for the declaration, naming both revisions,
+/// rather than as an unknown parameter alone.
+#[test]
+fn a_declared_revision_newer_than_the_binary_says_to_upgrade() {
+    let f = Fixture::new();
+    let (exit, _, text) = f.init("apply", &["--profile", PROFILE]);
+    assert_eq!(exit, 0, "{text}");
+    let path = f.at(".statecraft/environment.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let newer = statecraft_home::setup::REVISION + 1;
+    manifest["project"]["setup"]["revision"] = serde_json::json!(newer);
+    manifest["project"]["setup"]["parameters"]["ci.code.a_later_knob"] = serde_json::json!(true);
+    std::fs::write(
+        &path,
+        serde_json::to_string_pretty(&manifest).unwrap() + "\n",
+    )
+    .unwrap();
+    let before = f.walk();
+    let (exit, _, text) = f.init("plan", &[]);
+    assert_ne!(exit, 0, "{text}");
+    for wanted in [
+        format!("revision {newer}"),
+        format!("knows revisions up to {}", statecraft_home::setup::REVISION),
+        "upgrade statecraft-cli".to_string(),
+        "ci.code.a_later_knob".to_string(),
+    ] {
+        assert!(text.contains(&wanted), "{wanted}: {text}");
+    }
+    assert_eq!(f.walk(), before, "a refused plan writes nothing");
+}
+
 #[test]
 fn unknown_parameters_and_profiles_refuse_before_any_write() {
     let f = Fixture::new();

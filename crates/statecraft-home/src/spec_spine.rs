@@ -294,12 +294,14 @@ pub fn select_exact(root: &Path, request: &str, var: &dyn Fn(&str) -> Option<Str
         .is_ok_and(|s| s.version.as_deref() != Some(version) || s.digest.is_none())
     {
         selection.outcome = Err(Unselected::Refused(format!(
-            "requested {request} needs an exact-version executable with readable bytes; prepare it separately with make tools or cargo install spec-spine-cli --version '{request}' --locked"
+            "requested {request} needs an exact-version executable with readable bytes; {}",
+            prepare_requested(version)
         )));
     }
     if matches!(selection.outcome, Err(Unselected::Absent)) {
         selection.outcome = Err(Unselected::Refused(format!(
-            "no judge for requested {request}; prepare it separately with make tools or cargo install spec-spine-cli --version '{request}' --locked"
+            "no judge for requested {request}; {}",
+            prepare_requested(version)
         )));
     }
     selection
@@ -501,6 +503,19 @@ fn conventions(root: &Path, pin: &Pin, path_var: Option<&str>) -> Selection {
 pub const PREPARE: &str = "Prepare the pinned engine with `make tools` (the setup profile's \
                            repository-local install), or with `spec-spine launcher install` where spec-spine's launcher is \
                            installed; nothing was downloaded";
+
+/// The remedy a refusal names when a consented pin move asks for a version
+/// no selectable binary reports (#660). `make tools` installs the version
+/// `spec-spine.toml` pins now, which is the pin being moved, so it is not the
+/// remedy: the requested release is installed outside the repository and
+/// selected through [`ENV`]. `version` is the bare version, without `=`.
+pub fn prepare_requested(version: &str) -> String {
+    format!(
+        "install the requested release outside the repository with `cargo install \
+         spec-spine-cli --version '={version}' --locked --root <dir>` and select it with \
+         {ENV}=<dir>/bin/{PROGRAM}; make tools installs the current pin, not ={version}"
+    )
+}
 
 /// What spec-spine's launcher answered to `launcher resolve --json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
