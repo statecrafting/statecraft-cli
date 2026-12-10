@@ -1,0 +1,100 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence",
+      "082-judges-and-decision",
+      "107-accept-runs-delivery-check"
+    ],
+    "created": "2026-12-10",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "082-judges-and-decision",
+      "107-accept-runs-delivery-check"
+    ],
+    "id": "138-acceptance-suite-detail",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-suite-member",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The acceptance record of spec 082 section 3.5 carries suite whenever accept ran or tried to run the spec's Verification commands: one entry per check in the order of the plan read at the base, each with command, state (passed, failed or unknown), exitCode when the command ran to an exit, and reason when the state is unknown. A record without the member reads suite not-recorded and never as a suite that passed."
+      },
+      {
+        "anchor": "3-2-the-output-tail",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "An entry whose check ran and did not pass carries output with stdout and stderr, each holding bytes (the stream's whole length), kept (the length of the tail kept, at most 16384) and sha256 of the kept bytes; the kept bytes are the last kept bytes of the stream, written to a file under the product home beside the repository's chain before the record is appended. A check that passed carries no output."
+      },
+      {
+        "anchor": "3-3-the-delivery-check",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The deliveryCheck member of spec 107 section 3.4 carries the same output member when the declared check ran and did not pass, and its tail files are written by the same rule."
+      },
+      {
+        "anchor": "3-4-what-is-shown",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "review show --json carries suite under acceptance as recorded; its human output, and accept's for a failed acceptance, print one line for the first entry that did not pass (its position, command, state and exit code) and the paths of its tail files when they exist. Neither verb prints tail bytes unless --output is given, and then prints only bytes whose digest matches the record; an operand that names no entry or an entry with no output is refused, exit 2, and a tail that is missing or does not match is exit 1."
+      },
+      {
+        "anchor": "3-5-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No tail byte is written into the run record, a receipt or any artifact a verb submits; the acceptance word, its reason, the receipt, every exit code of accept and review show's next and nextReason are what they were before this spec; a tail file that is missing or whose bytes do not match the recorded digest is reported as such and never printed as the check's output."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/review.rs",
+          "crates/statecraft-acceptance/src/independence.rs",
+          "crates/statecraft-cli/src/accept.rs",
+          "crates/statecraft-cli/src/decision.rs"
+        ],
+        "kind": "verification",
+        "text": "A suite of three commands whose second fails is recorded as three entries in order, the second failed with its exit code and an output member, the others passed without one; a stream longer than the bound keeps its last 16384 bytes and records the whole length; a stream within the bound is kept whole; a command that outlives the deadline is unknown with its reason and no output; the record serializes no tail byte; a record written before this spec reads not-recorded; a tail file altered after the record was written is reported as not matching and is not printed."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "a03e1cd3c597efdc48139fbf4c67f1decaf252ac44e5a5c3d4a8e4fb5a30f75e",
+      "138-the-acceptance-record-names-each-suite-check-and-a-check-that-did-not-pass-keeps-a-bounded-tail-of-its-output-on-the-host": "18bf7be9fadeb3bab2ac92b1135ccb3e667bcfb973441e7b04cb6ba442d639c7",
+      "2-territory": "a0a7525a55e457eee3485732ae6b7545d439754c8eeb4e39bce392bdbce9c03e",
+      "3-1-the-suite-member": "3639ddcedc23fb49c7e0af9b55a90e2a1f4cbc7c312d56402d2de0b449880197",
+      "3-2-the-output-tail": "d263c5fc7ccfb946182041045dc71d90a5eb8a52284585f33d97d64ef2833735",
+      "3-3-the-delivery-check": "c5c23319411c6ab89d7f9fd6cf980c7a018cc849fd7fa87f822e7e4bdf2e8d90",
+      "3-4-what-is-shown": "c906c50f607788e6c4e4265976cb88c89013b00a19d3c72db63667231e7e67e6",
+      "3-5-what-does-not-change": "08960f802aa786c2f289d40dde8ebea48b4fb9608b6ad334b33fbe3994b8dd16",
+      "3-behavior": "e32ce63ff0244c62026b0b75c1ecf0d6bf6306c849bf5e9ac1bd42cca55c9df4",
+      "4-out-of-scope": "598f1c90a5faf877148cd11df2f0f395679c3b7ef297e41c7884b216971eae3d",
+      "5-resolved-decisions": "19a0d83cd1db803c490d56342a3afae43491a4098296970a96649d9e695d73c6",
+      "6-open-for-the-owner": "2576347a2b38194f978680b7ab0e7e403f169c467795fbef260040e737737a91",
+      "verification": "4fd2c9305ecc57dbce29f39dfeb8479548eea23b6c73425819f769e1b0e98e4d"
+    },
+    "sectionHeadings": [
+      "138: The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The `suite` member",
+      "3.2 The output tail",
+      "3.3 The delivery check",
+      "3.4 What is shown",
+      "3.5 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/138-acceptance-suite-detail/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 005, 082 and 107. accept runs every Verification command of the spec and keeps, of all of it, one word: suite-did-not-pass. Which command failed, with what exit code, and what it printed are thrown away, so a person reading a not-accepted run has to run the suite again by hand to learn why. The acceptance record now carries one entry per suite check: the command, its state, its exit code and, for a check that did not pass, the size and digest of a bounded tail of each output stream. The tail bytes stay in a file on the host and are never part of the run record. The declared delivery check gains the same output member. review show passes the entries through and prints the first check that did not pass.\n",
+    "title": "The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host"
+  },
+  "shardHash": "0d30f0ebbd5fcc6183dd031bc598d4f3ac5455ba04d0c7f0d9361fc6539055c0",
+  "specVersion": "1.11.0"
+}
