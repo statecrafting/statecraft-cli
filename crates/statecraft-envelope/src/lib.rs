@@ -31,6 +31,7 @@ pub mod error;
 pub mod fact;
 pub mod hash;
 pub mod hlc;
+pub mod host;
 pub mod issuer;
 pub mod portable;
 pub mod reference;

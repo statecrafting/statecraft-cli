@@ -30,6 +30,16 @@ pub const DOMAIN_ISSUER_ENROLMENT: SignDomain = SignDomain("trust.issuer-enrolme
 pub const DOMAIN_ISSUER_ROTATION: SignDomain = SignDomain("trust.issuer-rotation");
 /// An owner root's authorization of an issuer key revocation (spec 035 section 3.1).
 pub const DOMAIN_ISSUER_REVOCATION: SignDomain = SignDomain("trust.issuer-revocation");
+/// A host key's signature over one run-record record's exact line bytes
+/// (spec 127 section 3.3).
+pub const DOMAIN_HOST_RUN_RECORD: SignDomain = SignDomain("host.run-record");
+/// A host key's signature over a run-record segment manifest's exact bytes
+/// (spec 127 section 3.3).
+pub const DOMAIN_HOST_RUN_RECORD_SEGMENT: SignDomain = SignDomain("host.run-record-segment");
+/// An owner root's authorization of a host key enrolment (spec 127 section 3.5).
+pub const DOMAIN_HOST_ENROLMENT: SignDomain = SignDomain("trust.host-enrolment");
+/// An owner root's authorization of a host key revocation (spec 127 section 3.5).
+pub const DOMAIN_HOST_REVOCATION: SignDomain = SignDomain("trust.host-revocation");
 
 /// Build the preimage.
 pub fn preimage(domain: SignDomain, bytes: &[u8]) -> Vec<u8> {
