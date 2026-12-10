@@ -302,6 +302,13 @@ declaration records the profile as selected, its fragment stays in the merge;
 a profile never applied contributes none. The governance report names any
 pattern a merge would remove from the managed block.
 
+**2026-12-10: a recorded revision newer than the binary is named as the
+cause (#437 item 3).** When the declaration records a revision above the one
+this binary renders and planning refuses, typically on a parameter only the
+newer revision knows, the refusal leads with both revisions and says to
+upgrade statecraft-cli, then keeps the original reason. A plan that does not
+refuse is unchanged.
+
 ## Verification
 
 Each line is one command. The binary suite is the acceptance anchor: section

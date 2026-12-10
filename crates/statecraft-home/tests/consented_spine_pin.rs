@@ -568,6 +568,47 @@ fn exact_resolution_keeps_exclusive_override_and_supervisor_and_never_acquires()
     assert_eq!(s.read("spec-spine.toml").unwrap(), source(&s));
     assert!(!s.exists(".statecraft"));
 }
+/// Issue #660: with no binary reporting the requested version, the refusal
+/// names a command that produces that version and the variable that selects
+/// it, and does not send the operator to `make tools`, which installs the pin
+/// being moved.
+#[test]
+fn a_missing_requested_judge_names_how_to_prepare_that_version() {
+    use statecraft_home::spec_spine::{self, ENV};
+    let s = Sandbox::new();
+    source(&s);
+    let spine = request().spine.unwrap();
+    let version = spine.trim_start_matches('=');
+    let selection = spec_spine::select_exact(&s.project(), &spine, &|_| None);
+    let tool = spec_spine::corpus_for(&selection);
+    let report = run(&s, tool.as_ref(), request(), false);
+    assert_eq!(report.outcome, Outcome::Refused, "{}", report.render());
+    let said = report.render();
+    // The resolver's own refusal names the same preparation.
+    let resolver = match &selection.outcome {
+        Err(spec_spine::Unselected::Refused(reason)) => reason.clone(),
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    assert!(
+        resolver.contains(&spec_spine::prepare_requested(version)),
+        "{resolver}"
+    );
+    assert!(
+        said.contains(&format!("no exact judge for ={version}")),
+        "{said}"
+    );
+    for wanted in [
+        format!("cargo install spec-spine-cli --version '={version}' --locked --root <dir>"),
+        format!("{ENV}=<dir>/bin/spec-spine"),
+        format!("make tools installs the current pin, not ={version}"),
+    ] {
+        assert!(said.contains(&wanted), "{wanted}: {said}");
+    }
+    assert!(!said.contains("separately with make tools"), "{said}");
+    assert!(report.mutations.is_empty());
+    assert_eq!(s.read("spec-spine.toml").unwrap(), source(&s));
+}
+
 #[test]
 fn rendered_installer_reads_supported_comment_crlf_forms_and_refuses_noncanonical_versions() {
     let s = Sandbox::new();

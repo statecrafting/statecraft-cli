@@ -224,6 +224,12 @@ Effective-pin resolution enables a read-only preview while retaining one judge,
 exclusive overrides and the prohibition on acquisition. Acceptance criteria
 specify required behavior, not evidence that the implementation exists.
 
+**2026-12-10: a missing judge names how to prepare the requested release
+(#660).** The refusal said to prepare the judge with `make tools`, which
+installs the pin being moved. It now names `cargo install spec-spine-cli
+--version '=X.Y.Z' --locked --root <dir>` and `STATECRAFT_SPEC_SPINE=<dir>/bin/spec-spine`.
+Naming a command is not acquisition: the plan still installs nothing.
+
 ## Verification
 
 The implementation adds the two acceptance suites below. Each exercises the

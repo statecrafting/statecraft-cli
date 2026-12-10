@@ -1549,7 +1549,18 @@ fn plan_setup(
         spec_spine_toml: toml.as_deref(),
         bound: &bound,
     })
-    .map_err(refused)?;
+    .map_err(|reason| {
+        // #437 item 3: a declaration recording a revision newer than this
+        // binary renders names parameters it does not know; the cause is the
+        // binary's age, so that is what the refusal says first.
+        match recorded.filter(|s| s.profile == id && s.revision > profile.revision) {
+            Some(s) => refused(format!(
+                "the declaration records setup profile {id} revision {}, and this statecraft-cli knows revisions up to {}; upgrade statecraft-cli ({reason})",
+                s.revision, profile.revision
+            )),
+            None => refused(reason),
+        }
+    })?;
     if let Some(approved) = &ctx.setup.plan
         && pin.is_none()
         && *approved != plan.plan_identity
@@ -1627,15 +1638,18 @@ fn pin_refusal(reason: String) -> StepReport {
 }
 
 fn verify_pin_judge(ctx: &Context<'_>, version: &str) -> Result<(), String> {
-    let judge = ctx.corpus.judge().ok_or_else(|| format!(
-        "no exact judge for ={version}; prepare the requested spec-spine separately with make tools"))?;
+    let prepare = crate::spec_spine::prepare_requested(version);
+    let judge = ctx
+        .corpus
+        .judge()
+        .ok_or_else(|| format!("no exact judge for ={version}; {prepare}"))?;
     let program = Path::new(&judge.program);
     if !program.is_absolute()
         || judge.version.as_deref() != Some(version)
         || ctx.corpus.version().as_deref() != Some(version)
     {
         return Err(format!(
-            "the selected absolute judge must report requested ={version}; prepare it separately with make tools"
+            "the selected absolute judge must report requested ={version}; {prepare}"
         ));
     }
     let bytes = std::fs::read(program).map_err(|e| format!("judge bytes unreadable: {e}"))?;
