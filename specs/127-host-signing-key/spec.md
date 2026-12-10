@@ -39,6 +39,9 @@ extends:
   # revocation payloads with their detached signature, root set version 3,
   # and the pure verifier of section 3.6.
   - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # Signing at append: the signer a chain holds, the signature file beside
+  # the chain, and the reader that joins its lines to the chain's records.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -477,6 +480,36 @@ The design was silent on each; none changes a requirement.
   instant written with `Z` or `+00:00` from 1970 on, truncates a fraction to
   milliseconds, and answers nothing for anything else, which the verifier
   reports as `evidence-time-unknown`.
+
+**2026-12-10: choices of the append part (`crates/statecraft-run/src/host_signature.rs`).**
+The design was silent on each; none changes a requirement.
+
+- The signer reaches a chain through a hook installed once for the process
+  (`install_signer`; the first call wins), and `Chain::open` reads it.
+  `Chain::open` has about 200 call sites, and an argument added to each
+  would let one forgotten site append unsigned records without a word. A
+  process that installs no signer signs nothing, which is every process
+  before this spec. `Chain::sign_with` replaces the signer of one chain, for
+  a test or a caller that holds its own.
+- `statecraft-run` reads no seed. Custody belongs to the crate that
+  implements `RecordSigner` (section 3.2, `crates/statecraft-cli/`); this
+  crate hands it the line bytes and the record's hash and writes what comes
+  back.
+- A reader joins a signature line to its record by the `record_hash`
+  selector. The selector grants nothing: the verdict is computed over the
+  chain file's own line bytes for that record.
+- Four kinds of line join no record and are counted as orphans, never
+  reported as an error: a line that does not parse, a line under
+  `host.run-record-segment`, a line naming a hash the chain does not hold,
+  and each line after the first for one record. The first line for a record
+  is the one written when the record was appended, so a later line cannot
+  replace it.
+- A crash while a signature line is written leaves a line without its LF.
+  The next line is then written after an LF of its own, so the torn line
+  stays one malformed line (an orphan) and is never the prefix of a good
+  one. Its record reads unsigned, as section 3.3 rule 4 states.
+- A failed signature write is told to the signer (`write_failed`), which
+  owns what the operator is told; the append's answer is unchanged.
 
 ## 6. Open for the owner
 

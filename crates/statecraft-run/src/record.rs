@@ -261,6 +261,9 @@ pub struct Chain {
     chain: RecordChain,
     records: Vec<LedgerRecord>,
     torn_tail: Option<TornTail>,
+    /// What signs each appended record's line bytes (spec 127 section 3.3),
+    /// or `None`, in which case every append is unsigned.
+    signer: Option<std::sync::Arc<dyn crate::host_signature::RecordSigner>>,
 }
 
 /// The chain file for a repository inside a product home.
@@ -394,9 +397,21 @@ impl Chain {
                 chain,
                 records,
                 torn_tail,
+                signer: crate::host_signature::process_signer(),
             },
             report,
         ))
+    }
+
+    /// Replace what signs this chain's appends: a signer, or `None` for
+    /// unsigned appends. A chain opens with the process's installed signer
+    /// ([`crate::host_signature::install_signer`]), which is none unless the
+    /// process installed one.
+    pub fn sign_with(
+        &mut self,
+        signer: Option<std::sync::Arc<dyn crate::host_signature::RecordSigner>>,
+    ) {
+        self.signer = signer;
     }
 
     /// The torn tail this chain opened with, if any.
@@ -468,6 +483,20 @@ impl Chain {
             path: self.path.display().to_string(),
             source,
         })?;
+
+        // Spec 127 section 3.3 rule 4: the record is durable; only now is
+        // its signature line written, over the in-memory bytes just written
+        // and never over bytes read back. Nothing below can change, delay
+        // or refuse this append: a signer that declines and a signature
+        // write that fails both leave the record unsigned.
+        if let Some(signer) = &self.signer {
+            crate::host_signature::sign_after_append(
+                signer.as_ref(),
+                &self.path,
+                &line[..line.len() - 1],
+                &record.record_hash,
+            );
+        }
 
         self.records.push(record);
         Ok(())
