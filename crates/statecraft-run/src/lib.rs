@@ -93,6 +93,7 @@ pub mod context;
 pub mod contract;
 pub mod documentation;
 pub mod halt;
+pub mod host_signature;
 pub mod input;
 pub mod lock;
 pub mod loop_record;
