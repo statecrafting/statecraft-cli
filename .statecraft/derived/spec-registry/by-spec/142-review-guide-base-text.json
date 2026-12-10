@@ -1,0 +1,78 @@
+{
+  "record": {
+    "amends": [
+      "056-review-guide"
+    ],
+    "created": "2026-12-10",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "056-review-guide",
+      "068-finding-severity"
+    ],
+    "id": "142-review-guide-base-text",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-base-text-is-not-evidence",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The managed .statecraft/REVIEW.md of revision 42 carries, in the reviewer's contract, a rule that the base text of a file under change is the text being replaced and is never by itself evidence that the change is wrong."
+      },
+      {
+        "anchor": "3-2-claims-about-external-state",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "It carries a rule that a claim about state outside the repository (a registry, a release, a hosted service, another repository) is reported at medium or high severity only when the supplied evidence beyond the diff contradicts it, and otherwise at most as a low finding in the category other, worded as a question."
+      },
+      {
+        "anchor": "3-3-the-revision-and-the-upgrade",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 42 line among its obligations; a revision 41 project upgrades in one ordinary plan in which .statecraft/REVIEW.md is the only template whose text changes beyond the revision and identity it names; the review's context, budget, severities and the gate are unchanged."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/profiles/github-actions-rust/REVIEW.md",
+          "crates/statecraft-home/src/setup.rs"
+        ],
+        "kind": "verification",
+        "text": "The rendered revision 42 guide carries both rules in its contract and stays within spec 041's context budget; a revision 41 project upgrades with only the guide's text, the workflow's revision and identity and the policy changing."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "2bf10b4ed8699ce068068788a33b5c8a495b9a0028b773a3d4ac5f0742f2093c",
+      "142-setup-profile-revision-42-the-base-text-of-a-changed-file-is-not-evidence-against-the-change": "f764926ce822e61f732c9efda580eca63f76e20025050d0d401aa21997e9ed92",
+      "2-territory": "70dfc097fa262032f9ee70018268ab1b31dc00dcdc47a4adfe98bbe601251825",
+      "3-1-the-base-text-is-not-evidence": "8cb70a47d7cb516de32bf95ee25aeb4e5561f0c1b308f63a9978cf004906816f",
+      "3-2-claims-about-external-state": "b6e4af1911af9d07ada53888d0969cd14f1e388a08b33635d5279b3e758fd59a",
+      "3-3-the-revision-and-the-upgrade": "4aecdcbadfd49f0744b02521c643cd680ef9002d45ac16da2cdf7671c8bcd068",
+      "3-behavior": "8f2b5b294a6319c783653813206d47e61eb1f8f9fa1014bfe8228ac4941f9a55",
+      "4-out-of-scope": "e1974c7b0ab88177eb81347e8b71ae146e07aa2eff17b50594f910a6dfff1873",
+      "5-resolved-decisions": "2ca994567642d87a1e932eed6181968a0cae1e90079af0131334c53785a9afd8",
+      "6-open-for-the-owner": "c3f34cc327e071f99c5f51483a85b1127d16c8e5140b3b7645275c937780c452",
+      "verification": "6c4af9b0c14c0beea5a5e5e30eb25edceeead89d22ed851283076d8cc97a5b59"
+    },
+    "sectionHeadings": [
+      "142: Setup profile revision 42: the base text of a changed file is not evidence against the change",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The base text is not evidence",
+      "3.2 Claims about external state",
+      "3.3 The revision and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/142-review-guide-base-text/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 056. On an adopter's README rewrite the AI review reported, as a medium correctness finding, that the new text says the crates are published, because the base README said nothing was. The base README was the stale text being replaced, and a medium finding costs an owner exception. Revision 42 adds two rules to the reviewer's contract in the managed .statecraft/REVIEW.md: the base text of a file the change rewrites is the thing under change, not evidence against it; and a factual claim about state outside the repository, such as what a registry or a release holds, is reported as a defect only with evidence beyond the diff, and otherwise as a low question in the category other.\n",
+    "title": "Setup profile revision 42: the managed review guide says the base text of a changed file is not evidence against the change"
+  },
+  "shardHash": "1f9bc48c535e5a3ef083d51da6915cee76ca2bcc614ee762f3511c2cdc0081ac",
+  "specVersion": "1.11.0"
+}
