@@ -294,6 +294,14 @@ apply has always left it alone. The preview now asks the same question, so a
 converged plan proposes zero target writes (section 3.5). This corrects the
 report under spec 002's one-plan rule and changes no write.
 
+**2026-12-10: a withheld profile keeps the ignore patterns it wrote (#661).**
+Withholding writes nothing of the profile, and the managed `.gitignore` block
+is rebuilt from the fragment it is given, so dropping the profile's fragment
+removed `.tooling/` and `.bin/` while the engine they ignore stayed. While the
+declaration records the profile as selected, its fragment stays in the merge;
+a profile never applied contributes none. The governance report names any
+pattern a merge would remove from the managed block.
+
 ## Verification
 
 Each line is one command. The binary suite is the acceptance anchor: section
