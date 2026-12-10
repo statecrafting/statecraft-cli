@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "010-profile-unresolved-claims",
+      "023-contained-commit-walk",
+      "044-supply-chain-profile"
+    ],
+    "implementingPaths": [],
+    "specId": "144-governance-extra-checks",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "c81cb28491b9ee9ebbc2742a49fbcc0d0290923d42cc06364660198e281d8e63"
+}
