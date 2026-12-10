@@ -1,7 +1,7 @@
 ---
 id: "124-cockpit-read-server"
 title: "The dev verb serves one repository's typed reads on one loopback origin: session, query routes, chain subscriptions and an embedded verified bundle, with no write route"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -109,7 +109,7 @@ as spec 039 section 3.3 requires, every requirement and scenario it adopts.
 ## 2. Territory
 
 No file is claimed. The implementing change establishes the server crate
-(recommended `crates/statecraft-dev/`, open item 2) and declares an additive
+(`crates/statecraft-dev/`, section 5, 2026-12-09) and declares an additive
 `extends` edge on spec 006's `crates/statecraft-cli/` for the `dev` verb and
 for the read operations section 3.7 moves out of the binary. A draft that
 claimed the missing crate would make the gate refuse (`index check
@@ -625,12 +625,37 @@ typed operation and routes it as `registry.list` (section 3.6); `work list
 --json` is not widened (option (b)). Draft 122 R-1's rule that the cockpit
 reads spec-spine only through this server is met by that route.
 
+**2026-12-09 (owner's decision): one synchronous HTTP crate, pinned exactly.**
+Former open item 1, option (b), as recommended. The implementing change
+chooses the crate (such as `tiny_http`) after a maintenance and advisory
+review. No async runtime enters the workspace, parsing is not hand-written,
+and there is one dependency to audit.
+
+**2026-12-09 (owner's decision): the server lives in its own crate.** Former
+open item 2, option (a), as recommended and as the design record places it:
+`crates/statecraft-dev/`, owned by this spec and linked only by the `dev`
+verb. Core crates and the CLI crate gain no HTTP dependency, and `D-02`'s one
+owner per crate holds.
+
+**2026-12-09 (owner's decision): the bundle's sources and build live in this
+repository.** Former open item 3, option (a), as recommended, together with
+cli draft 122's open item 2: a pinned JavaScript toolchain builds the bundle
+in its own CI job, and the built tar is committed beside a reproducibility
+check. The bytes the binary embeds are reviewable and reproducible here, and
+`cargo build` needs no JavaScript toolchain. The CI job is a change to the
+check suite and is proposed on its own.
+
+**2026-12-09 (owner's decision): queries ship before M-4.** Former open item
+4, option (a), as recommended: `subscribe` arrives with cli draft 125's M-4.
+The protocol and its security are proven on reads before any live view, and no
+poller is built in the meantime.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence |
 |---|---|---|---|
-| 1. HTTP implementation | (a) a minimal HTTP/1.1 subset on `std::net`; (b) one synchronous crate such as `tiny_http`, pinned exactly; (c) `hyper` or `axum` with `tokio`, confined to the server crate | (b), chosen by the implementing change after a maintenance and advisory review | No async runtime anywhere; parsing is not hand-written; one dependency to audit. |
-| 2. Where the server lives | (a) a new crate `crates/statecraft-dev/` owned by this spec, linked only by the `dev` verb; (b) a module in `statecraft-cli` | (a), the design record's placement | Core crates and the CLI crate gain no HTTP dependency; `D-02`'s one owner per crate holds. |
-| 3. Where the bundle's sources and build live | (a) in this repository, built by a pinned JavaScript toolchain in its own CI job, the built tar committed beside a reproducibility check; (b) built elsewhere and vendored as bytes | (a), decided together with draft 122's open item 2 | The bytes the binary embeds are reviewable and reproducible here; `cargo build` needs no JavaScript toolchain. |
-| 4. Ship before M-4 | (a) ship queries first, `subscribe` arriving with draft 125's M-4; (b) wait for M-4 | (a) | The protocol and its security are proven on reads before any live view; no poller is built in the meantime. |
+| 1. HTTP implementation | Closed by the owner on 2026-12-09 (section 5): option (b), one synchronous crate pinned exactly, chosen by the implementing change after a maintenance and advisory review | (b) | Kept as a numbered row so later references stay stable. |
+| 2. Where the server lives | Closed by the owner on 2026-12-09 (section 5): option (a), a new crate `crates/statecraft-dev/` owned by this spec | (a) | Kept as a numbered row so later references stay stable. |
+| 3. Where the bundle's sources and build live | Closed by the owner on 2026-12-09 (section 5): option (a), in this repository, built by a pinned JavaScript toolchain in its own CI job | (a) | Kept as a numbered row so later references stay stable. |
+| 4. Ship before M-4 | Closed by the owner on 2026-12-09 (section 5): option (a), queries ship first and `subscribe` arrives with cli draft 125's M-4 | (a) | Kept as a numbered row so later references stay stable. |
 | 5. The lifecycle census (draft 125's open item 1) | Closed by the owner on 2026-12-06 (section 5): option (a), `registry.list` (section 3.6) | (a) | Kept as a numbered row so later references stay stable. |
