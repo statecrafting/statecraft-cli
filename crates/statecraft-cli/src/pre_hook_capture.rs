@@ -402,8 +402,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("h.log");
         let hook = dir.path().join("h.sh");
-        std::fs::write(&hook, hook_script(&log)).unwrap();
-        executable(&hook).unwrap();
+        // Staged and copied, never written in place: a script this process
+        // wrote and then exec'd is the `ETXTBSY` race spec 004 records.
+        statecraft_adapter::fixture::install_script(&hook, hook_script(&log), 0o755).unwrap();
         for input in [
             r#"{"tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{"command":"x"}}"#,
             r#"{"tool_name": "Read", "tool_use_id": "toolu_2"}"#,
