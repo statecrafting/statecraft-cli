@@ -378,7 +378,8 @@ fn admit_as(
                 // The records are named as well, because they may live outside
                 // the home; inside it, they are one of its entries already,
                 // and the duplicate is dropped here.
-                let mut protected = crate::home::protected_entries(roots.home)?;
+                // Spec 127 section 3.2 rule 4: and the host directory.
+                let mut protected = crate::home::protected_roots(roots.home)?;
                 protected.push(roots.records.into());
                 protected.sort();
                 protected.dedup();

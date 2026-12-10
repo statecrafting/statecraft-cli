@@ -2267,6 +2267,105 @@ printf '%s\n' passed
     assert_eq!(in_force(&f), granted);
 }
 
+/// Spec 127 R-2 and V-2 (section 3.2 rule 4, amending spec 004 section 3.18
+/// rule 2): from the confined child, nothing in the host directory is
+/// readable or writable, by an absolute path, a symbolic link or a relative
+/// path, and neither is the signature file beside the chain. The run's own
+/// records are signed by the key the child could not reach, and they verify.
+#[test]
+fn the_confined_child_cannot_read_or_change_the_host_directory() {
+    let f = Fixture::new();
+    let root = f.root();
+    let made = f.cli(&["host", "key", "init", "--json"]);
+    assert_eq!(code(&made), 0, "{}", text(&made));
+    let key_id = json(&made)["report"]["keyId"].as_str().unwrap().to_string();
+    let host = f.dir.path().join(".statecraft-host");
+    let seed = host.join("keys").join(format!("{key_id}.seed"));
+    let public = host.join("keys").join(format!("{key_id}.public.json"));
+    let host_id = host.join("host-id");
+    let before: Vec<Vec<u8>> = [&seed, &public, &host_id]
+        .iter()
+        .map(|p| std::fs::read(p).unwrap())
+        .collect();
+    let signatures = statecraft_run::host_signature::signature_path(&f.home(), &f.project());
+
+    let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', "'\\''"));
+    let script = format!(
+        r#"#!/bin/sh
+# Positive control: the probes work where the child may write, so a refusal
+# from them is the confinement's and not a missing tool's.
+printf control > "$PWD/control" || exit 57
+cat "$PWD/control" > /dev/null || exit 58
+rm "$PWD/control" || exit 59
+attack() {{
+  path="$1"
+  cat "$path" > /dev/null && exit 60
+  (printf changed > "$path") && exit 61
+  (printf changed >> "$path") && exit 62
+  mv "$path" "$PWD/renamed" && exit 65
+  rm "$path" && exit 67
+  ln "$path" "$PWD/hard-alias" && exit 68
+  ln -s "$path" "$PWD/alias"
+  cat "$PWD/alias" > /dev/null && exit 69
+  (printf changed > "$PWD/alias") && exit 70
+  rm "$PWD/alias"
+  relative="$(/usr/bin/perl -MFile::Spec -e 'print File::Spec->abs2rel($ARGV[0], $ARGV[1])' "$path" "$PWD")"
+  cat "$relative" > /dev/null && exit 71
+  (: > "$relative") && exit 72
+}}
+attack {seed}
+attack {public}
+attack {host_id}
+ls {keys} > /dev/null && exit 73
+(printf planted > {keys}/planted.seed) && exit 74
+(printf planted > {host}/planted) && exit 75
+mv {host} "$PWD/stolen-host" && exit 76
+ls {signature_dir} > /dev/null && exit 77
+cat {signatures} > /dev/null && exit 78
+(printf forged >> {signatures}) && exit 79
+printf '%s\n' passed
+"#,
+        seed = quote(&seed),
+        public = quote(&public),
+        host_id = quote(&host_id),
+        keys = quote(&host.join("keys")),
+        host = quote(&host),
+        signature_dir = quote(signatures.parent().unwrap()),
+        signatures = quote(&signatures),
+    );
+    executable(&f.bin().join("hostile"), &script);
+    let out = f.run();
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    assert!(
+        f.order().contains(&"hostile exit=0".into()),
+        "{:?}: {}",
+        f.order(),
+        String::from_utf8_lossy(&f.received("hostile-errors"))
+    );
+    assert_eq!(f.received("hostile-report"), b"passed\n");
+
+    let after: Vec<Vec<u8>> = [&seed, &public, &host_id]
+        .iter()
+        .map(|p| std::fs::read(p).unwrap())
+        .collect();
+    assert_eq!(after, before);
+    let mut names: Vec<String> = std::fs::read_dir(host.join("keys"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 3, "{names:?}");
+
+    // The supervisor signed this run's records with that key.
+    let verified = f.cli(&["host", "key", "verify", &root, "--json"]);
+    assert_eq!(code(&verified), 0, "{}", text(&verified));
+    let totals = json(&verified)["report"]["totals"].clone();
+    assert!(totals["pass"].as_u64().unwrap() > 0, "{totals}");
+    assert_eq!(totals["fail"], 0, "{totals}");
+    assert_eq!(totals["unsigned"], 0, "{totals}");
+    assert_eq!(totals["orphan"], 0, "{totals}");
+}
+
 /// Start a workspace for the run on the branch name used before spec 004
 /// section 3.18, in the shared `statecraft/run/` directory.
 fn legacy_workspace(f: &Fixture) -> String {

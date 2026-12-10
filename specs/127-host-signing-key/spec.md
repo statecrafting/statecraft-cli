@@ -45,6 +45,9 @@ extends:
   # Key custody in the host directory, the signer installed at startup, and
   # the `host key` verbs.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The host directory among the protected roots of every confinement the
+  # launch code assembles, and the one function that resolves it.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -573,6 +576,18 @@ The design was silent on each; none changes a requirement.
   does not enrol answers `unknown`, `self-anchored`. Anything but `pass`
   exits 1.
 
+**2026-12-10: choices of the protected-set part (`crates/statecraft-home/src/home.rs`).**
+None changes a requirement.
+
+- A confinement's policy is assembled in `crates/statecraft-home/`, not in
+  the crate section 2 names, so the entry is made there (both sites, under
+  an `extends` edge on spec 002) with the one function that resolves the
+  host directory. It is a protected root when it exists; a host without
+  one is unchanged.
+- On a host with a host directory, the home's `record-signatures/` is
+  created before the roots are listed, since an entry first created by a
+  later signed append would be readable by that launch's child.
+
 ## 6. Open for the owner
 
 1. **Lift `F-03` for this purpose only.** Closed by the owner on 2026-12-09
@@ -618,3 +633,17 @@ Missing, and who should own each:
 | The cell loading a version 3 root set and recording `trust.root-set-changed` for host enrolments | platform 004 (B-4, B-5) |
 | The intake computing `signature` and `issuerTrust` for a host-signed record instead of B-19's fixed `unsigned` | platform 003 (B-17, B-19), through platform draft 012 B-9 |
 | Checking that an enrolled host id belongs to the submitting tenant | platform draft 008 (B-6), with platform 004 B-2 |
+
+## Verification
+
+Each line is one command. The first two are the envelope and run halves of
+V-1; the next two are custody, the verbs and the two trust kinds; the last
+launches a confined child against a host directory (R-2, V-2).
+
+```verify:cli
+cargo test -p statecraft-envelope --locked --test host_key
+cargo test -p statecraft-run --locked --test host_signature
+cargo test -p statecraft-cli --locked --test host_key
+cargo test -p statecraft-cli --locked --test host_trust
+cargo test -p statecraft-cli --locked --test run_startup the_confined_child_cannot_read_or_change_the_host_directory
+```

@@ -31,7 +31,7 @@ use crate::render::{Answer, ErrorKind};
 use crate::trust::{Outcome, parse_opts, refused, require};
 
 /// The host directory's name under the user's home (spec 127 section 3.1).
-pub const HOST_DIR: &str = ".statecraft-host";
+pub use statecraft_home::home::HOST_DIR;
 /// The file the host id is kept in: the UUID and one LF.
 pub const HOST_ID_FILE: &str = "host-id";
 /// The directory the key files are in.
@@ -53,11 +53,7 @@ pub const VERIFY_USAGE: &str = "usage: host key verify <path>";
 /// Where the host directory is for this process: `$HOME/.statecraft-host`.
 /// With no `HOME` there is none, and nothing is signed.
 pub fn host_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    if home.is_empty() {
-        return None;
-    }
-    Some(Path::new(&home).join(HOST_DIR))
+    statecraft_home::home::host_directory()
 }
 
 fn keys_dir(host: &Path) -> PathBuf {

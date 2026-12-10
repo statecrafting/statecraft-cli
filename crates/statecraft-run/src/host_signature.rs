@@ -65,17 +65,20 @@ pub(crate) fn process_signer() -> Option<Arc<dyn RecordSigner>> {
     PROCESS_SIGNER.get().cloned()
 }
 
+/// The directory of a product home that holds every chain's signature file.
+pub const SIGNATURES_DIR: &str = "record-signatures";
+
 /// The signature file beside a repository's chain: the same key, in a
 /// directory of its own so that no reader of `records/` sees it.
 pub fn signature_path(home: &Path, target: &Path) -> PathBuf {
     let key = crate::repository::key(target);
-    home.join("record-signatures").join(format!("{key}.jsonl"))
+    home.join(SIGNATURES_DIR).join(format!("{key}.jsonl"))
 }
 
 /// The signature file for a chain file `<home>/records/<key>.jsonl`.
 pub(crate) fn signature_path_for_chain(chain: &Path) -> Option<PathBuf> {
     let home = chain.parent()?.parent()?;
-    Some(home.join("record-signatures").join(chain.file_name()?))
+    Some(home.join(SIGNATURES_DIR).join(chain.file_name()?))
 }
 
 /// Sign one appended record and append its signature line. Called only after
