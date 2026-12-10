@@ -40,7 +40,7 @@ obligations:
     anchor: "3-3-the-delivery-check"
   - id: "R-4"
     kind: requirement
-    text: "review show --json carries suite under acceptance as recorded; its human output, and accept's for a failed acceptance, print one line for the first entry that did not pass (its position, command, state and exit code) and the paths of its tail files when they exist. Neither verb prints tail bytes unless --output is given, and then prints only bytes whose digest matches the record."
+    text: "review show --json carries suite under acceptance as recorded; its human output, and accept's for a failed acceptance, print one line for the first entry that did not pass (its position, command, state and exit code) and the paths of its tail files when they exist. Neither verb prints tail bytes unless --output is given, and then prints only bytes whose digest matches the record; an operand that names no entry or an entry with no output is refused, exit 2, and a tail that is missing or does not match is exit 1."
     anchor: "3-4-what-is-shown"
   - id: "I-1"
     kind: invariant
@@ -184,8 +184,10 @@ equals the recorded `sha256`. Otherwise the line reads `tail missing` or
 the delivery check, for `--output delivery-check`), stdout then stderr, each
 under a one-line heading, and only bytes that match the record. With
 `--json` it prints nothing more than the record: tail bytes are never put
-in a JSON answer. An entry with no `output`, an unknown `<n>`, and a tail
-that is missing or does not match are each exit 1, a finding, naming which.
+in a JSON answer. An unknown `<n>` and an entry with no `output` are refused, exit 2, with
+the reasons `no-such-entry` and `no-output`: the operand names nothing to
+print. A tail that is missing or does not match the record is exit 1, a
+finding about the host, naming which.
 
 ### 3.5 What does not change
 
