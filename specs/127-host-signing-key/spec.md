@@ -2,7 +2,7 @@
 id: "127-host-signing-key"
 title: "A host holds one Ed25519 key in its host directory, signs the exact line bytes of each run-record record beside the chain, and is trusted by a cell only after an owner root enrols it"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-05"
 summary: >
   Amends specs 003, 004, 005, 006, 035 and 036, and proposes lifting founding
@@ -33,6 +33,12 @@ depends_on:
   - "007-family-envelope"
   - "035-offline-issuer-contract"
   - "036-offline-issuer-verbs"
+extends:
+  # The two host signing domains and the two owner-root domains for a host,
+  # the signature line and its strict parser, the host enrolment and
+  # revocation payloads with their detached signature, root set version 3,
+  # and the pure verifier of section 3.6.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -440,6 +446,37 @@ same signature format.
 6 item 4. The owner took the recommendation: signing `statecraft-cli/receipt`
 bytes under a third domain is a later amendment of spec 038, once this spec
 lands.
+
+**2026-12-10: choices of the envelope part (`crates/statecraft-envelope/src/host.rs`).**
+The design was silent on each; none changes a requirement.
+
+- A host id is accepted in one spelling only: the UUID's canonical text
+  form, 36 characters, lowercase hexadecimal in groups of 8, 4, 4, 4 and 12
+  joined by hyphens. Section 3.4 refuses non-canonical hex in a signature
+  line, and a second spelling of one host would make `host-id-mismatch`
+  depend on letter case. The same rule holds in both payloads.
+- `record_hash` in a signature line is `sha256:` and 64 lowercase
+  hexadecimal characters, the form attest-ledger writes. Any other value
+  makes the line malformed.
+- A signature line is read by parsing it strictly and writing it again: a
+  line whose bytes differ from that writing is malformed. This is how member
+  order, whitespace and the integer's form are held to one spelling.
+- A host enrolment's `not_before` is required, as section 3.5 rule 1 writes
+  it without a question mark, and it is the time the owner root's
+  authorization is judged at. A host has no identity fact to supply another.
+- The detached signature over a host kind is spec 035 section 3.3's record
+  with `kind` `host-enrolment` or `host-revocation`. The issuer kinds'
+  reader refuses those two words and the host kinds' reader refuses the
+  three issuer words, so the closed list of each stays closed.
+- A version 3 document is verified whole. Its digest covers
+  `host_enrolments` and `host_revocations`, so it is never read as its
+  version 2 part, and a version 2 reader refuses it for its two unknown
+  members.
+- The verifier takes the evidence time as an argument. A record's
+  `timestamp` is read by a separate pure function that accepts an RFC 3339
+  instant written with `Z` or `+00:00` from 1970 on, truncates a fraction to
+  milliseconds, and answers nothing for anything else, which the verifier
+  reports as `evidence-time-unknown`.
 
 ## 6. Open for the owner
 

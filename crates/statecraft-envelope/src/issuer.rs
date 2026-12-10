@@ -30,6 +30,7 @@ use crate::cbor;
 use crate::fact::FactEnvelope;
 use crate::hash::{Hash, KeyId};
 use crate::hlc::Hlc;
+use crate::host::{HostKey, ROOT_SET_SCHEMA_VERSION_3, RootSetV3};
 use crate::roots::{RootSet, RootStatus};
 use crate::sign::{
     DOMAIN_ISSUER_ENROLMENT, DOMAIN_ISSUER_REVOCATION, DOMAIN_ISSUER_ROTATION, PublicKey,
@@ -52,7 +53,7 @@ const FACT_KEY_REVOKED: &str = "identity.key_revoked";
 // Strict scalars
 // ---------------------------------------------------------------------------
 
-fn invalid(msg: impl Into<String>) -> Error {
+pub(crate) fn invalid(msg: impl Into<String>) -> Error {
     Error::Validation(msg.into())
 }
 
@@ -82,7 +83,7 @@ pub fn strict_public_key(s: &str) -> Result<PublicKey, Error> {
     Ok(PublicKey(a))
 }
 
-fn check_public_key(pk: &PublicKey) -> Result<(), Error> {
+pub(crate) fn check_public_key(pk: &PublicKey) -> Result<(), Error> {
     let vk = ed25519_dalek::VerifyingKey::from_bytes(&pk.0)
         .map_err(|_| invalid("public key is not a valid Ed25519 point"))?;
     if vk.is_weak() {
@@ -104,7 +105,7 @@ pub fn strict_hash(s: &str, what: &str) -> Result<Hash, Error> {
 /// An HLC inside the range spec 035 section 3.2 admits: physical in
 /// `0..=2^53-1` (the canonical decoder's portable range, which bounds the
 /// proposal's `i64::MAX`), logical in `0..=u32::MAX`.
-fn check_hlc(h: Hlc, what: &str) -> Result<(), Error> {
+pub(crate) fn check_hlc(h: Hlc, what: &str) -> Result<(), Error> {
     if h.physical > PORTABLE_MAX as u64 {
         return Err(invalid(format!(
             "{what}.physical exceeds the portable range"
@@ -114,7 +115,7 @@ fn check_hlc(h: Hlc, what: &str) -> Result<(), Error> {
 }
 
 /// Exactly the keys named, no others; the required ones present.
-fn exact_keys(
+pub(crate) fn exact_keys(
     m: &BTreeMap<String, Value>,
     required: &[&str],
     optional: &[&str],
@@ -133,7 +134,11 @@ fn exact_keys(
     Ok(())
 }
 
-fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str, what: &str) -> Result<&'a str, Error> {
+pub(crate) fn text<'a>(
+    m: &'a BTreeMap<String, Value>,
+    k: &str,
+    what: &str,
+) -> Result<&'a str, Error> {
     match m.get(k) {
         Some(Value::Text(t)) => Ok(t),
         _ => Err(invalid(format!("{what}.{k} is not text"))),
@@ -141,7 +146,7 @@ fn text<'a>(m: &'a BTreeMap<String, Value>, k: &str, what: &str) -> Result<&'a s
 }
 
 /// An HLC from its canonical value form, with no member beyond the two.
-fn strict_hlc(v: &Value, what: &str) -> Result<Hlc, Error> {
+pub(crate) fn strict_hlc(v: &Value, what: &str) -> Result<Hlc, Error> {
     let m = v
         .as_map()
         .ok_or_else(|| invalid(format!("{what} is not a map")))?;
@@ -152,7 +157,7 @@ fn strict_hlc(v: &Value, what: &str) -> Result<Hlc, Error> {
 }
 
 /// The canonical bytes must re-encode to themselves.
-fn decode_canonical(bytes: &[u8], what: &str) -> Result<Value, Error> {
+pub(crate) fn decode_canonical(bytes: &[u8], what: &str) -> Result<Value, Error> {
     let v = cbor::decode(bytes)?;
     if cbor::encode(&v) != bytes {
         return Err(Error::Decode(format!("{what} is not canonical")));
@@ -630,7 +635,7 @@ impl IssuerPayload {
 // Strict JSON
 // ---------------------------------------------------------------------------
 
-type JsonMap = serde_json::Map<String, serde_json::Value>;
+pub(crate) type JsonMap = serde_json::Map<String, serde_json::Value>;
 
 /// Parse JSON bytes strictly: no duplicate member at any depth, no
 /// non-integer or non-portable number, no byte-order mark.
@@ -640,7 +645,7 @@ pub fn strict_json(bytes: &[u8], what: &str) -> Result<serde_json::Value, Error>
     serde_json::from_slice(bytes).map_err(|e| invalid(format!("{what} is not JSON: {e}")))
 }
 
-fn jobj<'a>(
+pub(crate) fn jobj<'a>(
     v: &'a serde_json::Value,
     required: &[&str],
     optional: &[&str],
@@ -662,13 +667,13 @@ fn jobj<'a>(
     Ok(m)
 }
 
-fn jstr<'a>(m: &'a JsonMap, k: &str, what: &str) -> Result<&'a str, Error> {
+pub(crate) fn jstr<'a>(m: &'a JsonMap, k: &str, what: &str) -> Result<&'a str, Error> {
     m.get(k)
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| invalid(format!("{what}.{k} is not a string")))
 }
 
-fn jint(m: &JsonMap, k: &str, what: &str) -> Result<i64, Error> {
+pub(crate) fn jint(m: &JsonMap, k: &str, what: &str) -> Result<i64, Error> {
     m.get(k)
         .and_then(serde_json::Value::as_i64)
         .filter(|i| *i >= 0)
@@ -679,7 +684,7 @@ fn jhlc(v: &serde_json::Value, what: &str) -> Result<Hlc, Error> {
     strict_hlc(&Value::from_json(v)?, what)
 }
 
-fn to_line(v: &serde_json::Value) -> Vec<u8> {
+pub(crate) fn to_line(v: &serde_json::Value) -> Vec<u8> {
     let mut out = serde_json::to_vec_pretty(v).expect("json serializes");
     out.push(b'\n');
     out
@@ -759,9 +764,9 @@ impl OwnerRootPublic {
 /// payload_digest, signature}`. `root_key_id` and `payload_digest` are checked
 /// selectors; they grant no authority.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DetachedSignature {
+pub struct Detached<K> {
     /// Which kind, and therefore which domain.
-    pub kind: IssuerRecordKind,
+    pub kind: K,
     /// The owner root that signed.
     pub root_key_id: KeyId,
     /// BLAKE3 of the exact canonical payload bytes.
@@ -770,11 +775,38 @@ pub struct DetachedSignature {
     pub signature: Signature,
 }
 
-impl DetachedSignature {
+/// The detached signature over one of the three issuer kinds.
+pub type DetachedSignature = Detached<IssuerRecordKind>;
+
+/// A kind an owner root authorizes. The kind alone fixes the signing domain
+/// and the wire word; spec 127 adds the two host kinds beside the three
+/// issuer kinds, each a closed enumeration of its own.
+pub trait RecordKind: Copy + Eq + std::fmt::Debug {
+    /// The fixed signing domain.
+    fn domain(self) -> SignDomain;
+    /// The wire word.
+    fn word(self) -> &'static str;
+    /// From the wire word; nothing else is accepted.
+    fn from_word(s: &str) -> Result<Self, Error>;
+}
+
+impl RecordKind for IssuerRecordKind {
+    fn domain(self) -> SignDomain {
+        IssuerRecordKind::domain(self)
+    }
+    fn word(self) -> &'static str {
+        IssuerRecordKind::word(self)
+    }
+    fn from_word(s: &str) -> Result<Self, Error> {
+        IssuerRecordKind::parse(s)
+    }
+}
+
+impl<K: RecordKind> Detached<K> {
     /// Sign a payload as the given kind. The caller has validated the payload
     /// and obtained the owner's confirmation; this only signs.
-    pub fn sign(signer: &Signer, kind: IssuerRecordKind, payload: &[u8]) -> Self {
-        DetachedSignature {
+    pub fn sign(signer: &Signer, kind: K, payload: &[u8]) -> Self {
+        Detached {
             kind,
             root_key_id: signer.public().id(),
             payload_digest: Hash::of(payload),
@@ -816,8 +848,8 @@ impl DetachedSignature {
         if jint(m, "schema_version", "signature record")? != RECORD_SCHEMA_VERSION {
             return Err(invalid("signature record schema_version is not 1"));
         }
-        Ok(DetachedSignature {
-            kind: IssuerRecordKind::parse(jstr(m, "kind", "signature record")?)?,
+        Ok(Detached {
+            kind: K::from_word(jstr(m, "kind", "signature record")?)?,
             root_key_id: KeyId(strict_hash(
                 jstr(m, "root_key_id", "signature record")?,
                 "root_key_id",
@@ -833,12 +865,7 @@ impl DetachedSignature {
     /// Verify against an independently pinned owner key, as the expected kind,
     /// over the exact payload bytes. Selectors are checked first; the
     /// signature covers the full payload through the fixed domain.
-    pub fn verify(
-        &self,
-        root: &PublicKey,
-        kind: IssuerRecordKind,
-        payload: &[u8],
-    ) -> Result<(), Error> {
+    pub fn verify(&self, root: &PublicKey, kind: K, payload: &[u8]) -> Result<(), Error> {
         if self.kind != kind {
             return Err(Error::Crypto(format!(
                 "signature is for {}, not {}",
@@ -1036,6 +1063,12 @@ impl RootSetV2 {
         if jint(m, "schema_version", "root set")? != ROOT_SET_SCHEMA_VERSION {
             return Err(invalid("root set schema_version is not 2"));
         }
+        Self::read_members(m)
+    }
+
+    /// The members version 2 and version 3 share, read from an object whose
+    /// key set and `schema_version` the caller has already checked.
+    pub(crate) fn read_members(m: &JsonMap) -> Result<Self, Error> {
         if jstr(m, "origin", "root set")? != "pinned" {
             return Err(invalid("root set origin is not pinned"));
         }
@@ -1117,6 +1150,7 @@ impl RootSetV2 {
             digest: self.digest(),
             roots,
             issuers: BTreeMap::new(),
+            hosts: BTreeMap::new(),
         };
         for a in &self.enrolments {
             let IssuerPayload::Enrolment(e) = &a.payload else {
@@ -1262,6 +1296,9 @@ pub struct VerifiedRootSet {
     pub roots: BTreeMap<KeyId, OwnerRoot>,
     /// Issuers by identity.
     pub issuers: BTreeMap<Hash, IssuerHistory>,
+    /// Enrolled host keys by key id (spec 127 section 3.5). Empty for a
+    /// version 2 set, which enrols no host.
+    pub hosts: BTreeMap<KeyId, HostKey>,
 }
 
 /// What the verified set says about an issuer key at a time and scope.
@@ -1290,7 +1327,7 @@ impl IssuerEligibility {
 }
 
 impl VerifiedRootSet {
-    fn all_keys(&self) -> impl Iterator<Item = (Hash, &KeySpan)> {
+    pub(crate) fn all_keys(&self) -> impl Iterator<Item = (Hash, &KeySpan)> {
         self.issuers
             .iter()
             .flat_map(|(id, h)| h.keys.iter().map(move |k| (*id, k)))
@@ -1543,18 +1580,25 @@ pub enum RootSetDocument {
     LegacyV1(RootSet),
     /// A V2 set.
     V2(RootSetV2),
+    /// A version 3 set (spec 127 section 3.5): version 2 with host enrolments
+    /// and host revocations.
+    V3(RootSetV3),
 }
 
 impl RootSetDocument {
     /// Read a root-set document. Duplicate or unknown members are refused in
-    /// both shapes; a `schema_version` other than 2 is refused; a document
-    /// without one is read as V1, strictly.
+    /// every shape; `schema_version` 3 goes to the version 3 reader and any
+    /// other present value to the version 2 reader, which refuses all but 2;
+    /// a document without one is read as V1, strictly.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         let v = strict_json(bytes, "root set")?;
         let m = v
             .as_object()
             .ok_or_else(|| invalid("root set is not an object"))?;
-        if m.contains_key("schema_version") {
+        if let Some(version) = m.get("schema_version") {
+            if version.as_i64() == Some(ROOT_SET_SCHEMA_VERSION_3) {
+                return Ok(RootSetDocument::V3(RootSetV3::from_json(&v)?));
+            }
             return Ok(RootSetDocument::V2(RootSetV2::from_json(&v)?));
         }
         jobj(
@@ -1580,11 +1624,21 @@ impl RootSetDocument {
     }
 
     /// The V2 set, if this is one. A legacy set answers `None`: it cannot
-    /// establish a hosted trusted issuer.
+    /// establish a hosted trusted issuer. A version 3 set answers `None`
+    /// too: its digest covers its host members, so it is verified whole
+    /// through [`RootSetDocument::v3`] and never as its version 2 part.
     pub fn v2(&self) -> Option<&RootSetV2> {
         match self {
             RootSetDocument::V2(s) => Some(s),
-            RootSetDocument::LegacyV1(_) => None,
+            RootSetDocument::LegacyV1(_) | RootSetDocument::V3(_) => None,
+        }
+    }
+
+    /// The version 3 set, if this is one.
+    pub fn v3(&self) -> Option<&RootSetV3> {
+        match self {
+            RootSetDocument::V3(s) => Some(s),
+            RootSetDocument::LegacyV1(_) | RootSetDocument::V2(_) => None,
         }
     }
 }
