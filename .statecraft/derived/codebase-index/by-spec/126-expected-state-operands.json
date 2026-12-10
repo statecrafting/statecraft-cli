@@ -16,8 +16,8 @@
     ],
     "implementingPaths": [],
     "specId": "126-expected-state-operands",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "5cba5b84047402353f7ca2fa502b5a051518ca4f06298b76f0a9c70be1afe7d4"
+  "shardHash": "12cd219eccea14a535b535d6ef787958e04212cb26b1aa7e80fc6302ab749cc2"
 }
