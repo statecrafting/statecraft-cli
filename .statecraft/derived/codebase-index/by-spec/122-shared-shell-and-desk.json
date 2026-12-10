@@ -18,8 +18,8 @@
     ],
     "implementingPaths": [],
     "specId": "122-shared-shell-and-desk",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "fac187b77d5bef6f9fef9831eb72c0516284348c16e73b6ff216d5116aeafd28"
+  "shardHash": "6f2500be34faf218cfd370a5831687d91969c31c46a4729012bd3f1a7c01ed01"
 }
