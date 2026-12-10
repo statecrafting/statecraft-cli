@@ -29,7 +29,7 @@ obligations:
     anchor: "3-1-the-derived-prefixes"
   - id: "R-2"
     kind: requirement
-    text: "A derived prefix is added only when it is a plain repository-relative path of letters, digits, '.', '_', '-' and '/', not empty, not '.', not absolute, with no '..' segment, and is not a prefix of specs/, .github/, scripts/statecraft/, the policy file, spec-spine.toml or the export request itself; any other value is not added, and SUBJECT says which and why."
+    text: "A derived prefix is added only when it is a plain repository-relative path of letters, digits, '.', '_', '-' and '/', not empty, not '.', not absolute, with no '..' segment, and neither lies inside nor contains any protected path: specs/, standards/, .github/, .claude/, scripts/, the .statecraft/ area other than the declared derived directory, AGENTS.md, REVIEW.md, spec-spine.toml, the policy file, every governance-context document the review reads at the base (spec 041), and the export request itself; any other value is not added, and SUBJECT says which and why."
     anchor: "3-2-the-guard"
   - id: "R-3"
     kind: requirement
@@ -41,7 +41,7 @@ obligations:
     anchor: "3-4-the-revision-and-the-upgrade"
   - id: "V-1"
     kind: verification
-    text: "With a base declaring a derived directory and one reference check whose request names an outputDir, a change touching both and a source file shows only the source file in PR DIFF and lists both prefixes with their sources in SUBJECT; a candidate that changes spec-spine.toml, the policy or the request changes nothing about the exclusion; each guarded value (., empty, traversal, absolute, specs/, .github/, an unreadable or non-JSON request) is not added and is named; with no extra checks the input is revision 43's apart from the derived directory already in review.exclude."
+    text: "With a base declaring a derived directory and one reference check whose request names an outputDir, a change touching both and a source file shows only the source file in PR DIFF and lists both prefixes with their sources in SUBJECT; a candidate that changes spec-spine.toml, the policy or the request changes nothing about the exclusion; each guarded value (., empty, traversal, absolute, specs/, standards/spec/, .github/, .claude/, a governance-context document, an unreadable or non-JSON request) is not added and is named; with no extra checks the input is revision 43's apart from the derived directory already in review.exclude."
     anchor: "verification"
     inputs:
       - "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh"
@@ -101,9 +101,20 @@ governance job does not run excludes nothing.
 A value is added only when it is a plain repository-relative prefix: only
 letters, digits, `.`, `_`, `-` and `/`; not empty and not `.`; not absolute;
 no `..` and no empty segment. It must also not cover what the review exists
-to read: a value that is equal to or a prefix of `specs/`, `.github/`,
-`scripts/statecraft/`, the policy file, `spec-spine.toml` or the request
-document itself is not added. A request that is absent at the base, not
+to read or the rules it is judged by. A value is not added when it is
+equal to, contains, or lies inside any protected path:
+
+- `specs/`, `standards/`, `.github/`, `.claude/` and `scripts/`;
+- the `.statecraft/` area, except the derived directory `spec-spine.toml`
+  declares, which is item 1 of section 3.1;
+- `AGENTS.md`, `REVIEW.md`, `spec-spine.toml` and the policy file;
+- every governance-context document the review reads at the base (spec
+  041: the defaults and `review.context_paths`); and
+- the request document itself.
+
+The list protects by location, so a reference output placed among
+governance or agent-instruction files is reviewed like any other change
+there. A request that is absent at the base, not
 JSON, or without a string `outputDir` adds nothing. In each case SUBJECT
 carries one line naming the value, its source and why it was not added, and
 the review proceeds.
@@ -158,7 +169,8 @@ leaves the review without a check that judges it.
    pull request cannot widen its own exclusion, but a merged change to the
    request widens the next one's, and spec 144 drafts the request out of the
    authority set. Recommendation: keep it out; section 3.2's guard keeps
-   specs, the authority set and the whole tree in the review, and every
+   specs, standards, agent instructions, governance documents, the
+   authority set and the whole tree in the review, and every
    excluded changed path is still named in SUBJECT.
 
 ## Verification
