@@ -84,7 +84,7 @@ fn the_captured_rejections_are_exempted_on_the_listed_version_only() {
         let calls = calls_of(&capture(name));
         assert_eq!(calls.len(), 1, "{name}");
         assert!(exempted(&calls), "{name}: {calls:?}");
-        for other in [Some("2.1.337"), Some("2.1.341"), Some("2.1.33"), None] {
+        for other in [Some("2.1.337"), Some("2.1.342"), Some("2.1.33"), None] {
             let judged = judge_on(&calls, &[], other);
             assert!(judged.rejected.is_none(), "{name} on {other:?}");
             assert_eq!(judged.bypassed.unwrap().calls, calls, "{name} on {other:?}");

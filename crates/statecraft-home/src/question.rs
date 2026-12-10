@@ -1254,8 +1254,12 @@ impl Drop for Desk {
 /// in seconds, by the version its `--version` line leads with. Each entry is
 /// a capture taken under spec 052's rules and committed with the change that
 /// adds it. A version with no entry has been measured holding nothing.
-pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] =
-    &[("2.1.337", 1830), ("2.1.339", 1830), ("2.1.340", 1830)];
+pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] = &[
+    ("2.1.337", 1830),
+    ("2.1.339", 1830),
+    ("2.1.340", 1830),
+    ("2.1.341", 1830),
+];
 
 /// The measured hold for a provider version, as its version line or its init
 /// event reports it: the first word is compared.
@@ -1716,7 +1720,7 @@ mod tests {
             none.contains("for 0 seconds") && !none.contains("  "),
             "{none}"
         );
-        // The committed table: 2.1.337, 2.1.339 and 2.1.340 were each measured holding
+        // The committed table: 2.1.337, 2.1.339, 2.1.340 and 2.1.341 were each measured holding
         // 1830 seconds, so the default expiry of 1800 passes this first step
         // and a longer one than any measurement does not.
         assert_eq!(refuses_every_version(1800), None);
@@ -1724,6 +1728,7 @@ mod tests {
         assert_eq!(measured_hold("2.1.337"), Some(1830));
         assert_eq!(measured_hold("2.1.339 (Claude Code)"), Some(1830));
         assert_eq!(measured_hold("2.1.340 (Claude Code)"), Some(1830));
+        assert_eq!(measured_hold("2.1.341 (Claude Code)"), Some(1830));
         assert_eq!(measured_hold("2.1.336"), None);
         assert_eq!(measured_hold("2.1.338"), None);
     }
