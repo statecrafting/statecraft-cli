@@ -559,6 +559,20 @@ The design was silent on each; none changes a requirement.
 - The four verbs that read only the host directory (`init`, `show`,
   `request`, `rotate`) are dispatched before the product home is read.
 
+**2026-12-10: choices of the two trust kinds (`crates/statecraft-cli/src/host_trust.rs`).**
+The design was silent on each; none changes a requirement.
+
+- A host kind's history is a root set of version 2 or 3; a legacy version 1
+  set is refused. `host-enrolment` takes `--history-root-set` as an option
+  and is then checked against it before the fields are shown; a version 2
+  set enrols no host, so a host revocation against one is refused.
+- `--identity` given with a host kind is a usage error (exit 3).
+- `issuer-verify` with the eligibility options answers section 3.6's rows
+  that follow a passing signature. A `--scope` other than `host` answers
+  `fail`, reason `scope-mismatch`, spec 035's word (R-6); a key the set
+  does not enrol answers `unknown`, `self-anchored`. Anything but `pass`
+  exits 1.
+
 ## 6. Open for the owner
 
 1. **Lift `F-03` for this purpose only.** Closed by the owner on 2026-12-09
