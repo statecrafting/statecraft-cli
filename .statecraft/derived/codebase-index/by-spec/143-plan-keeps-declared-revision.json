@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "006-command-surface",
+      "018-governed-bootstrap-inputs"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "006-command-surface",
+      "018-governed-bootstrap-inputs",
+      "033-consented-spine-pin",
+      "086-declared-runner"
+    ],
+    "implementingPaths": [],
+    "specId": "143-plan-keeps-declared-revision",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "faffbe931ef717b42257b2e7eeb291be8cd7873c73fd4f85464e8e61f996adcd"
+}
