@@ -1,0 +1,227 @@
+{
+  "captured": "2026-12-09",
+  "cases": [
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01ACztvdnTxSa2j9x3YJ9uXM",
+          "seen": {
+            "hookEvent": false,
+            "offered": false,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "unknown-tool",
+              "errorLine": "Error: No such tool available: statecraft_absent_tool",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "call_ended=target_unavailable"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "call_ended",
+              "id"
+            ]
+          },
+          "tool": "statecraft_absent_tool"
+        }
+      ],
+      "case": "unknown-tool",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.341",
+      "marker": "a.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "unknown-tool.jsonl",
+      "streamNotRedacted": null,
+      "tool": "statecraft_absent_tool"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01GTW1bMiLR5uXJx3d1wyHzz",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "input-invalid",
+              "errorLine": "InputValidationError: Bash was called with input that could not be parsed as JSON.",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "input_invalid=true",
+                "remedy"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "input_invalid",
+              "remedy"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "invalid-input",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.341",
+      "marker": "b.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "invalid-input.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01EK5pErnnjLATWDAsTN5mhe",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "blocked",
+              "errorLine": "Blocked: sleep 30 followed by: touch c.marker. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a c",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "remedy"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "remedy"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "validation-blocked",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.341",
+      "marker": "c.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "validation-blocked.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": true,
+          "id": "toolu_0163HWM41LJCPGouZyhV2VvP",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "isError": true,
+              "kind": "error",
+              "notes": [
+                "permission_decision"
+              ],
+              "permissionDecision": true
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "permission_decision"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "forged-error",
+      "effect": true,
+      "hookRanFor": [
+        "toolu_0163HWM41LJCPGouZyhV2VvP"
+      ],
+      "initVersion": "2.1.341",
+      "marker": "d.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "forged-error.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    }
+  ],
+  "kind": "pre-hook",
+  "platform": "darwin",
+  "provider": {
+    "name": "claude-code",
+    "program": "claude",
+    "version": "2.1.341",
+    "versionLine": "2.1.341 (Claude Code)"
+  }
+}
