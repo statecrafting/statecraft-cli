@@ -15,8 +15,8 @@
     ],
     "implementingPaths": [],
     "specId": "130-ratify-verb",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d73c251d32c7f40adceb8fa2c44db7ba6a4abfa48f1cb78cde443c75f4db1786"
+  "shardHash": "1e76e8fa568b271aa7de04e2234c6fc6263d2c47de114ec6f771e23b8743025f"
 }
