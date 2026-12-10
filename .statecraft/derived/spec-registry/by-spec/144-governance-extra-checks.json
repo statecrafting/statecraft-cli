@@ -1,0 +1,94 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle"
+    ],
+    "created": "2026-12-10",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "010-profile-unresolved-claims",
+      "023-contained-commit-walk",
+      "044-supply-chain-profile"
+    ],
+    "id": "144-governance-extra-checks",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-parameter",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "governance.extra_checks is a list of one to eight objects, each exactly {\"verb\":\"reference check\",\"request\":<path>} while the closed list holds only that verb; the path is a plain repository-relative path of letters, digits, '.', '_', '-' and '/', not absolute, not beginning with '-', holding no '..' segment, and naming a regular file git tracks at the target; a repeated entry, an unknown verb, an extra key or any other value refuses the plan; a project that runs none omits the parameter."
+      },
+      {
+        "anchor": "3-1-the-parameter",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The plan refuses an entry whose verb the selected spec-spine does not list in its capabilities document, naming the verb and the pinned release."
+      },
+      {
+        "anchor": "3-2-what-the-gate-runs",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The governance job runs, after its existing checks and on every event, gate.sh extra, which reads the entries from the policy at the base, validates each again by R-1's shape, and runs each in order as the pinned spec-spine with exactly the argument vector of section 3.2, never through a shell; each result is translated by the gate's family table, a nonzero result fails the job with its code after every entry has run, and the job summary names each entry and its result."
+      },
+      {
+        "anchor": "3-3-authority-and-scope",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The entries are rendered into the policy as parameters.extraChecks; a pull request that adds, removes or changes one is an authority change judged by the base; the commit walk of spec 023 does not run them."
+      },
+      {
+        "anchor": "3-4-the-revision-and-the-upgrade",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 43 line among its obligations; a revision 42 project that does not set the parameter upgrades in one ordinary plan in which gate.sh and the CI workflow are the only templates that change beyond the revision and identity they name, and with none declared the step reports that none is declared and exits 0; no required remote check and no branch-protection authority changes."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/gate.sh",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml"
+        ],
+        "kind": "verification",
+        "text": "Each malformed entry (unknown verb, extra key, flag-like or traversing or absolute path, shell metacharacter, untracked or absent request, nine entries, a repeat) refuses the plan; a pin whose capabilities lack the verb refuses; the rendered gate, with a stub spec-spine recording its argv, runs each base entry in order with exactly the closed vector, maps exit 1, 2, 3 and 4 to 1, 2, 4 and 4, runs every entry before failing, ignores entries the candidate's policy adds, and with none declared exits 0; a revision 42 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "e29e2d2c134a29039e7dbe17d090fc31a46338ee6951fb698f13b310fef316c9",
+      "144-setup-profile-revision-43-governance-extra-checks": "ff0d4cfff3fd259b5bfc3a6812d18dadc79a236544d653ae3237d0b034684e2d",
+      "2-territory": "902ae32fcbdb9c885f47c86c10b0236b8fd50265a6b8b158a595b9c505579ba6",
+      "3-1-the-parameter": "fcd2b0b6cbd9661a189ae10d5da8a18ee07bc35bf11cb5daddf452d21a7c73a0",
+      "3-2-what-the-gate-runs": "2d0c53f4fd6983fd6a4efb3c6862893d39dccaf5703faddea8b19dcb60b50c58",
+      "3-3-authority-and-scope": "de881ebb0e3d6b3a5ddc91a3e792ec7038d7d9c32ea7a069f0a9bdef22eec03d",
+      "3-4-the-revision-and-the-upgrade": "cd5679909ff608740e8dd7a6de8fbf8606a2e9947c5d6d10d739ad49d9b2c23b",
+      "3-behavior": "973820402cc1e4a804a9ffb03aa172e221bcfe83954250118d52024f0d3160f6",
+      "4-out-of-scope": "54d9e36a69206d04892653b9182326e5c8e41bfa6bbfde88370aefd65e43af45",
+      "5-resolved-decisions": "2abf0000114c914c611826e9d4b0fa5668ee8e34d0974094f5cbce9a9ce9f133",
+      "6-open-for-the-owner": "0269e966b5eb218a28c65e13dfa01495a88f3a99aab032085ec0d09c2f7cc42d",
+      "verification": "4f5ef2a7ce6aa5db4729c64d16bf9cfa8067e91f204787fa7251f210183b2ea9"
+    },
+    "sectionHeadings": [
+      "144: Setup profile revision 43: governance.extra_checks",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The parameter",
+      "3.2 What the gate runs",
+      "3.3 Authority and scope",
+      "3.4 The revision and the upgrade",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/144-governance-extra-checks/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 002. The managed governance job runs spec-spine check, lint, index coverage and index check, and nothing else of spec-spine. rustev also needs reference check, which check does not cover, so it runs it from a hand-owned required workflow with its own spec-spine install. Revision 43 adds governance.extra_checks: at most eight entries, each one verb from a closed list of read-only spec-spine checks with its arguments in a closed form, run by the rendered gate after the existing checks with the pinned spec-spine and under the family exit contract. The list holds one verb today, reference check with one request file. No entry can carry a shell word, a flag or a path outside the repository. The list is read from the policy at the base, so changing it is an authority change.\n",
+    "title": "Setup profile revision 43: governance.extra_checks runs a closed set of read-only spec-spine checks in the managed governance job"
+  },
+  "shardHash": "e2f23da994ce7068d461f778ea3e917e1fe5d00dd9504bc0f6c7fd3adb29b00a",
+  "specVersion": "1.11.0"
+}
