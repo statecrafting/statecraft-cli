@@ -165,7 +165,7 @@ pub(crate) fn envelope_refusal(what: &str, e: &EnvelopeError) -> Answer<Value> {
 
 /// An output path must not exist in any form, a dangling link included, and
 /// its parent must be an existing directory. Nothing is created to make it so.
-fn check_new_output(path: &Path, what: &str) -> Result<(), Answer<Value>> {
+pub(crate) fn check_new_output(path: &Path, what: &str) -> Result<(), Answer<Value>> {
     match std::fs::symlink_metadata(path) {
         Ok(_) => {
             return Err(refused(
@@ -203,7 +203,7 @@ fn check_new_output(path: &Path, what: &str) -> Result<(), Answer<Value>> {
 /// Create a new file exclusively (never following or replacing anything)
 /// with the given mode, write it and flush it to disk.
 #[cfg(unix)]
-fn create_new(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
+pub(crate) fn create_new(path: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new()
         .write(true)
@@ -244,7 +244,7 @@ pub(crate) fn read_input(path: &Path, what: &str) -> Result<Vec<u8>, Answer<Valu
 /// owner only, holding exactly 64 lowercase hex characters and one LF. No
 /// message names any byte of its content.
 #[cfg(unix)]
-fn load_seed(path: &Path) -> Result<Signer, Answer<Value>> {
+pub(crate) fn load_seed(path: &Path) -> Result<Signer, Answer<Value>> {
     use std::os::unix::fs::MetadataExt;
     let refuse = |msg: &str| {
         refused(

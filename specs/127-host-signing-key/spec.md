@@ -42,6 +42,9 @@ extends:
   # Signing at append: the signer a chain holds, the signature file beside
   # the chain, and the reader that joins its lines to the chain's records.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # Key custody in the host directory, the signer installed at startup, and
+  # the `host key` verbs.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -510,6 +513,48 @@ The design was silent on each; none changes a requirement.
   one. Its record reads unsigned, as section 3.3 rule 4 states.
 - A failed signature write is told to the signer (`write_failed`), which
   owns what the operator is told; the append's answer is unchanged.
+
+**2026-12-10: choices of the custody part (`crates/statecraft-cli/src/host_key.rs`).**
+The design was silent on each; none changes a requirement.
+
+- The host directory is `$HOME/.statecraft-host`, with no variable that moves
+  it. With no `HOME` there is no host directory: the verbs refuse and nothing
+  is signed.
+- The host id is kept in `~/.statecraft-host/host-id`, as the UUID's
+  canonical text and one LF, written by exclusive creation with mode `0600`.
+  It is the file and form the prototype's host worker reads, so a host that
+  ran the prototype keeps its id. `host key init` generates a version 4
+  UUID when the file is absent. A file that holds anything else is refused
+  and never replaced: replacing it would silently change which host the
+  next enrolment names.
+- The public record is written as its five members in the order section 3.2
+  rule 1 lists them, with no insignificant whitespace and one LF, and with
+  mode `0600` like every other file in `keys/`. A reader accepts exactly
+  those five members, `schema_version` 1, and a `key_id` derived from
+  `public_key`.
+- A seed file with more than one hard link is unusable. R-1 refuses "a key
+  file that is a link"; a second name is a path the `keys/` directory's
+  permissions do not govern.
+- `host-key-unusable` and its reason are written to standard error, once per
+  process, by the first append that finds the key unusable. An absent key
+  (no `current` file) is not unusable: nothing is signed and nothing is
+  said, which is every host before `host key init`. A signature line that
+  could not be written is reported the same way, once, as
+  `host-signature-unwritten`.
+- `host key init` checks both directories and the absence of a current key
+  before it creates anything, so a refusal writes nothing. `host key rotate`
+  refuses when there is no current key. If the retired seed cannot be
+  removed after the new key is current, the verb fails (exit 4) and names
+  the file to remove by hand; the new key stays current.
+- `host key show` with no key answers `current: null` and exits 0: the
+  question was asked and answered. It reports the seed file's mode and never
+  opens it.
+- `host key verify <path>` reads the chain under the spelling the register
+  stores for `<path>`, or the absolute path when it is not registered. It
+  exits 1 when any record's signature fails and 0 otherwise; an unsigned
+  record and an orphan line are counted and are never a finding.
+- The four verbs that read only the host directory (`init`, `show`,
+  `request`, `rotate`) are dispatched before the product home is read.
 
 ## 6. Open for the owner
 

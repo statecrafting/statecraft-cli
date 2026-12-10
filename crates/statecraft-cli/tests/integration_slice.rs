@@ -468,6 +468,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // names, outside the run's workspace, and publishes nothing; and one
     // more with spec 131's `spec return`, which appends one entry to the
     // return record in the product home, writes nothing in the repository,
-    // and publishes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 90);
+    // and publishes nothing; and five more with spec 127's `host key init`,
+    // `show`, `request`, `rotate` and `verify`, which write only the host
+    // directory's key files and the one file `request` is given, send
+    // nothing anywhere, and publish nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 95);
 }
