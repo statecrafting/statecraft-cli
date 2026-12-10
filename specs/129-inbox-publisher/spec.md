@@ -1,7 +1,7 @@
 ---
 id: "129-inbox-publisher"
 title: "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
-status: draft
+status: approved
 implementation: deferred
 created: "2026-12-05"
 summary: >
@@ -488,25 +488,38 @@ and never stored, and platform draft 011 B-13 defines the read of one
 host's open published items. R-5 and section 3.10 use those names; the
 replay itself is unchanged.
 
+**2026-12-09 (owner's decision): two hosts publishing one repository.** Former
+section 6 item 2. The owner took the recommendation: platform draft 011 is to
+keep, per repository, the host whose snapshot it holds, and take another
+host's only when the first has been silent past the silence window (011 B-11);
+until then the second host's repository-wide publishes are answered as not
+taken, and its run items are unaffected. The rule is the platform draft's to
+state; nothing in this spec's behaviour changes.
+
+**2026-12-09 (owner's decision): needs platform draft 011 does not name.**
+Former section 6 item 3. The owner took the recommendation: platform draft 011
+is to widen `candidate`'s trigger to every `operator` `nextReason`, keyed as
+now. Until it does, the publisher raises no item for those needs and names the gap;
+afterwards only its table changes.
+
+**2026-12-09 (owner's decision): the worker publishes while a halt stands.**
+Former section 6 item 4. The owner took the recommendation: as this spec has
+it. A halted host that goes quiet is the case open ends exists for.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform
    draft 009's `actor.operator` string, matched by draft 011 section 3.4
    (section 3.6). Kept as a numbered entry so later references stay stable.
-2. **Two hosts publishing one repository.** Both publish `ratify` items and
-   snapshots for the same repository, at commits the hub cannot order.
-   Recommendation: draft 011 keeps, per repository, the host whose snapshot
-   it holds, and takes another host's only when the first has been silent
-   past the silence window (011 B-11); until then the second host's
-   repository-wide publishes are answered as not taken, and its run items
-   are unaffected.
-3. **Needs 011 does not name.** A hand-started run whose attempt failed
-   (`attempt-not-completed`), or whose delivery is `unreviewed` with no loop,
-   needs a person and raises no item. Recommendation: draft 011 widens
-   `candidate`'s trigger to every `operator` `nextReason`, keyed as now; the
-   publisher then needs only its table changed.
-4. **Publishing while a halt stands.** Recommendation: as here, publish;
-   a halted host that goes quiet is the case open ends exists for.
+2. **Two hosts publishing one repository.** Closed by the owner on 2026-12-09
+   (section 5): the recommendation is taken and is platform draft 011's to
+   state. Kept as a numbered entry so later references stay stable.
+3. **Needs 011 does not name.** Closed by the owner on 2026-12-09 (section 5):
+   the recommendation is taken and is platform draft 011's to state. Kept as a
+   numbered entry so later references stay stable.
+4. **Publishing while a halt stands.** Closed by the owner on 2026-12-09
+   (section 5): the worker publishes while a halt stands. Kept as a numbered
+   entry so later references stay stable.
 5. **One host's close of a shared `host-update` item.** Closed by the
    owner on 2026-12-06 (section 5): option A, the hub drops that host and
    withdraws the item when its list is empty. Kept as a numbered entry so
