@@ -1,7 +1,7 @@
 ---
 id: "138-acceptance-suite-detail"
 title: "The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-10"
 summary: >
@@ -246,19 +246,38 @@ surface is still covered by the repository's own `code` job, where the
 implementing change adds a `review_decision` case; that case is not listed
 below.
 
+**2026-12-10 (owner's decision): the bound is 16384 bytes per stream, fixed.**
+Former section 6 item 1. The owner took the recommendation: a
+repository-chosen bound would be one more committed value to validate, and a
+person who needs more reruns the command.
+
+**2026-12-10 (owner's decision): the delivery check is included.** Former
+section 6 item 2. The owner took the recommendation, as section 3.3 has it: it
+is the slower check and the one whose failure is hardest to reproduce by hand.
+
+**2026-12-10 (owner's decision): `accept` prints no tail bytes.** Former
+section 6 item 3. The owner took the recommendation: `accept` prints the
+paths, and `review show --output` prints bytes on request, so an unattended
+log holds no repository content by default.
+
+**2026-12-10 (owner's decision): tail files are left in place.** Former
+section 6 item 4. The owner took the recommendation: they stay until the
+product home's records gain a retention rule, and removal is specified there.
+
 ## 6. Open for the owner
 
-1. **The bound.** Recommendation: 16384 bytes per stream, fixed. A
-   repository-chosen bound is one more committed value to validate, and a
-   person who needs more reruns the command.
-2. **Whether the delivery check is included.** Recommendation: yes
-   (section 3.3). It is the slower check and the one whose failure is
-   hardest to reproduce by hand.
-3. **Whether `accept` prints tail bytes itself.** Recommendation: no; it
-   prints the paths, and `review show --output` prints bytes on request, so
-   an unattended log holds no repository content by default.
-4. **Retention of the tail files.** Recommendation: leave them until the
-   product home's records gain a retention rule, and specify removal there.
+1. **The bound.** Closed by the owner on 2026-12-10 (section 5): 16384 bytes
+   per stream, fixed. Kept as a numbered entry so later references stay
+   stable.
+2. **Whether the delivery check is included.** Closed by the owner on
+   2026-12-10 (section 5): the delivery check is included. Kept as a numbered
+   entry so later references stay stable.
+3. **Whether `accept` prints tail bytes itself.** Closed by the owner on
+   2026-12-10 (section 5): `accept` prints the paths and no tail bytes. Kept
+   as a numbered entry so later references stay stable.
+4. **Retention of the tail files.** Closed by the owner on 2026-12-10 (section
+   5): tail files are left in place for now. Kept as a numbered entry so later
+   references stay stable.
 
 ## Verification
 

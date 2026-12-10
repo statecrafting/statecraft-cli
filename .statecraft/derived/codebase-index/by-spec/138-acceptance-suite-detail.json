@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "138-acceptance-suite-detail",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0d30f0ebbd5fcc6183dd031bc598d4f3ac5455ba04d0c7f0d9361fc6539055c0"
+  "shardHash": "58eef5ed50135924abe634c187a1313a960de114197feb0b71ff1d62dc8781aa"
 }

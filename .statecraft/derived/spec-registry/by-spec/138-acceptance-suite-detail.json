@@ -62,7 +62,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "a03e1cd3c597efdc48139fbf4c67f1decaf252ac44e5a5c3d4a8e4fb5a30f75e",
-      "138-the-acceptance-record-names-each-suite-check-and-a-check-that-did-not-pass-keeps-a-bounded-tail-of-its-output-on-the-host": "18bf7be9fadeb3bab2ac92b1135ccb3e667bcfb973441e7b04cb6ba442d639c7",
+      "138-the-acceptance-record-names-each-suite-check-and-a-check-that-did-not-pass-keeps-a-bounded-tail-of-its-output-on-the-host": "b304e4d6acb2e0c7e6ff0a19327edf736813bb2147b9990361351b43a70769c3",
       "2-territory": "a0a7525a55e457eee3485732ae6b7545d439754c8eeb4e39bce392bdbce9c03e",
       "3-1-the-suite-member": "3639ddcedc23fb49c7e0af9b55a90e2a1f4cbc7c312d56402d2de0b449880197",
       "3-2-the-output-tail": "d263c5fc7ccfb946182041045dc71d90a5eb8a52284585f33d97d64ef2833735",
@@ -71,8 +71,8 @@
       "3-5-what-does-not-change": "08960f802aa786c2f289d40dde8ebea48b4fb9608b6ad334b33fbe3994b8dd16",
       "3-behavior": "e32ce63ff0244c62026b0b75c1ecf0d6bf6306c849bf5e9ac1bd42cca55c9df4",
       "4-out-of-scope": "598f1c90a5faf877148cd11df2f0f395679c3b7ef297e41c7884b216971eae3d",
-      "5-resolved-decisions": "19a0d83cd1db803c490d56342a3afae43491a4098296970a96649d9e695d73c6",
-      "6-open-for-the-owner": "2576347a2b38194f978680b7ab0e7e403f169c467795fbef260040e737737a91",
+      "5-resolved-decisions": "54a2f0138221667f6933da9fe549e7bc1c7e095ac37e27f013f239e4c92d4922",
+      "6-open-for-the-owner": "640e825be14213ff05f23322fe31d503bed46badfb13eb60325a9d3de87afd59",
       "verification": "4fd2c9305ecc57dbce29f39dfeb8479548eea23b6c73425819f769e1b0e98e4d"
     },
     "sectionHeadings": [
@@ -91,10 +91,10 @@
       "Verification"
     ],
     "specPath": "specs/138-acceptance-suite-detail/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 005, 082 and 107. accept runs every Verification command of the spec and keeps, of all of it, one word: suite-did-not-pass. Which command failed, with what exit code, and what it printed are thrown away, so a person reading a not-accepted run has to run the suite again by hand to learn why. The acceptance record now carries one entry per suite check: the command, its state, its exit code and, for a check that did not pass, the size and digest of a bounded tail of each output stream. The tail bytes stay in a file on the host and are never part of the run record. The declared delivery check gains the same output member. review show passes the entries through and prints the first check that did not pass.\n",
     "title": "The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host"
   },
-  "shardHash": "0d30f0ebbd5fcc6183dd031bc598d4f3ac5455ba04d0c7f0d9361fc6539055c0",
+  "shardHash": "58eef5ed50135924abe634c187a1313a960de114197feb0b71ff1d62dc8781aa",
   "specVersion": "1.11.0"
 }
