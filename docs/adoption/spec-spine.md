@@ -37,6 +37,25 @@ waiver. A change that must also alter code or a spec's requirements because the
 release changed behavior is not only an adoption, and carries that spec's
 authoring edit as usual.
 
+## Preparing the judge for a pin move
+
+A consented pin move (`init plan <path> --spine '=X.Y.Z'`, spec 033) is judged
+by a binary that reports the requested version, and the plan never installs
+one. `make tools` is not that binary: it installs the version
+`spec-spine.toml` pins now, which is the pin being moved. The sequence:
+
+```sh
+cargo install spec-spine-cli --version '=X.Y.Z' --locked --root <scratch>
+STATECRAFT_SPEC_SPINE=<scratch>/bin/spec-spine statecraft-cli init plan <path> --spine '=X.Y.Z'
+STATECRAFT_SPEC_SPINE=<scratch>/bin/spec-spine statecraft-cli init apply <path> --spine '=X.Y.Z' --plan <identity>
+make tools
+```
+
+`<scratch>` is outside the repository, so the repository-local `.bin` copy
+keeps matching the committed pin until the apply moves it; `make tools` then
+installs the new pin there. The refusal for a missing judge names the first
+two commands.
+
 ## Constraint history relocated from the decision record
 
 Rows `C-01` and `C-02` of the decision record's section 2 were restated on
