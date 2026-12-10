@@ -71,7 +71,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "ce99f9e8e11e30f27a54cb3c5e95aaf9e6a9af8d44a2f78e21928ef470b57e63",
-      "128-a-candidate-that-changes-a-path-outside-its-spec-s-territory-goes-to-a-person": "8a82b77ee1a9f0d047122b252de976510c8d01e28f383f3d70c0a57af7a5afd7",
+      "128-a-candidate-that-changes-a-path-outside-its-spec-s-territory-goes-to-a-person": "26756b75555ed243bfd6d7ac7b167213810a21796421db3fa860539f23a5ad36",
       "2-territory": "e98780d9390d0efc5b302da1eec11403baa6df82b75983d31dbaa5542b5421f2",
       "3-1-where-the-rule-runs": "afd1616e410f71c9192be4b725b5e9137a5f12284ae718a06982ce2b3d9a7f2f",
       "3-10-observable-negative-cases": "263de192b7d304c688df2bbcaca0977d953bcbbb03b92ee01336369814d2ab7f",
@@ -84,9 +84,8 @@
       "3-8-spec-085-delivery-completes-the-spec": "835f9a5a6a786b0cc468023b11c36300aa6bc7939dfccced2d3ebcf770194395",
       "3-9-spec-spine-219-planned-territory": "c4a01e048934815334b17280a13f80018f70da77eaf570b6834e4a6731ce0c7a",
       "3-behavior": "018473d1afcc042acbd8b33645beb730267e6fb5c1467fd232df3715b4b48061",
-      "4-out-of-scope": "3e82b157c3e89726daaee9ed9eef7f8d1be691ed397e63327e5260b217fb647a",
-      "5-resolved-decisions": "3b18cddc0aa4f0e710879419407f7cdea693515f41ee47e5bb2fd80ba51a7dc1",
-      "6-open-for-the-owner": "842c251ff1041b97a71b56f22e0568dc040e89777dbfbb8fb33dd3121095f8a1"
+      "4-out-of-scope": "a1c23f5ee1c179294872e12439a8f33f2a047b5e2ee2bbf5067c5d149ad746e1",
+      "5-resolved-decisions": "919e159dbf28d547555802a13442b3a5b0ef1ecc140d4645cb9a2fb081d2f753"
     },
     "sectionHeadings": [
       "128: A candidate that changes a path outside its spec's territory goes to a person",
@@ -104,14 +103,13 @@
       "3.9 Spec-spine 219: planned territory",
       "3.10 Observable negative cases",
       "4. Out of scope",
-      "5. Resolved decisions",
-      "6. Open for the owner"
+      "5. Resolved decisions"
     ],
     "specPath": "specs/128-scope-held/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 005 and 082, in the manner of spec 105, and covers the canvas Review row \"Scope held\". At acceptance every path the candidate adds, modifies or removes is classed against the ownership the base's committed index records, in draft 120's words: own, shared-output, other-spec or unclaimed. An other-spec path, and an unclaimed path the candidate's own spec does not claim, is an authority change: acceptance withholds the receipt, the path is listed in authorityPaths, no policy lands it, and a person decides. Ownership that cannot be read is never reported as held. The acceptance record carries the classification as a new scope member, and review show passes it through.\n",
     "title": "A candidate that changes a path outside its spec's territory goes to a person"
   },
-  "shardHash": "d2693fecac1e55c521cc015d5b728e6ada1b9a0e9756021b0297a9f5915a5e5c",
+  "shardHash": "1a43ecf75c0d28b119547bd8b718a6d7af2e2d7f47d79246bbbb70961192bf08",
   "specVersion": "1.11.0"
 }

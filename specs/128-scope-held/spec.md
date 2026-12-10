@@ -1,7 +1,7 @@
 ---
 id: "128-scope-held"
 title: "A candidate that changes a path outside its spec's territory goes to a person"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-05"
 summary: >
@@ -316,7 +316,7 @@ neither depends on it nor waits for it.
 - What a candidate may change inside its own `spec.md`: spec 085 section
   3.1 and spec 105 section 4.
 - A way for an operator to land an authority change through `review land`,
-  or a signed human release of one: see section 6 item 4.
+  or a signed human release of one: section 5, 2026-12-09.
 - Any declared work scope: the scope document here is built from the diff,
   so it declares nothing and clears nothing (spec-spine 108 section 3.7).
 - A target whose spec-spine configuration puts specs under another root.
@@ -362,23 +362,27 @@ reports draft 120 and this spec produce stay one table.
 spec 082; nothing here maps them onto the platform's approve and
 request-changes (platform spec 005), which is the platform hub's question.
 
-## 6. Open for the owner
+**2026-12-09: the classes are one table with draft 120.** The owner took the
+recommendation: section 3.4 is the shared table, and draft 120 reads its
+`other-spec` row for another spec's text and `scope evaluate` as its read,
+so a lane's report and its acceptance cannot disagree.
 
-1. **Ratify the classes jointly with draft 120.** Recommendation: ratify
-   section 3.4 as the shared table and have draft 120 adopt its
-   `other-spec` row for another spec's text and `scope evaluate` as its read,
-   so a lane's report and its acceptance cannot disagree.
-2. **Whether `unknown` refuses.** Recommendation: yes, as section 5 records.
-   The cost falls on a target whose pinned spec-spine has no `scope` verb;
-   such a target already lacks parts of spec 005 section 3.3.
-3. **Whether a candidate that adds a spec is held.** Recommendation: yes. A
-   work order builds one spec; adding another is authoring, which this corpus
-   gives to a person.
-4. **How a person releases a strayed candidate.** Today only by hand or by a
-   new run (spec 083). Recommendation: leave `review land` refusing a
-   non-`accepted` acceptance until platform draft 009's signed human acts
-   settle, then specify an operator release of an authority change as one
-   such act, not here.
-5. **No default shared output.** Recommendation: keep it: a repository
-   without `landing.generated` sees its derived shards held until it declares
-   them, which is one line in its project declaration.
+**2026-12-09: `unknown` refuses.** The owner took the recommendation, as the
+2026-12-05 entry above records it. The cost falls on a target whose pinned
+spec-spine has no `scope` verb; such a target already lacks parts of spec
+005 section 3.3.
+
+**2026-12-09: a candidate that adds a spec is held.** The owner took the
+recommendation: a work order builds one spec, and adding another is
+authoring, which this corpus gives to a person.
+
+**2026-12-09: no release of a strayed candidate is specified here.** The
+owner took the recommendation: a person releases one by hand or by a new
+run (spec 083), and `review land` keeps refusing an acceptance that is not
+`accepted`. An operator release of an authority change is to be specified
+as one of platform draft 009's signed human acts once those settle.
+
+**2026-12-09: no default shared output.** The owner took the
+recommendation: a repository without `landing.generated` sees its derived
+shards held until it declares them, which is one line in its project
+declaration.
