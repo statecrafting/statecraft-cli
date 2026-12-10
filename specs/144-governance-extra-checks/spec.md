@@ -34,7 +34,7 @@ obligations:
     anchor: "3-1-the-parameter"
   - id: "R-3"
     kind: requirement
-    text: "The governance job runs, after its existing checks and on every event, gate.sh extra, which reads the entries from the policy at the base, validates each again by R-1's shape, and runs each in order as the pinned spec-spine with exactly the argument vector of section 3.2, never through a shell; each result is translated by the gate's family table, a nonzero result fails the job with its code after every entry has run, and the job summary names each entry and its result."
+    text: "The governance job runs, after its existing checks and on every event, gate.sh extra, which reads the entries from the policy at the base, validates each again by R-1's shape, and runs each in order as the pinned spec-spine with exactly the argument vector of section 3.2, never through a shell; each result is translated by the gate's family table, every entry runs whatever an earlier one returned, and the step then exits with the highest translated code among them, so any nonzero result fails the job, and the job summary names each entry and its result."
     anchor: "3-2-what-the-gate-runs"
   - id: "R-4"
     kind: requirement

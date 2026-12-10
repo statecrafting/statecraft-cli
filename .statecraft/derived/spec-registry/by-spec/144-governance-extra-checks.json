@@ -30,7 +30,7 @@
         "anchor": "3-2-what-the-gate-runs",
         "id": "R-3",
         "kind": "requirement",
-        "text": "The governance job runs, after its existing checks and on every event, gate.sh extra, which reads the entries from the policy at the base, validates each again by R-1's shape, and runs each in order as the pinned spec-spine with exactly the argument vector of section 3.2, never through a shell; each result is translated by the gate's family table, a nonzero result fails the job with its code after every entry has run, and the job summary names each entry and its result."
+        "text": "The governance job runs, after its existing checks and on every event, gate.sh extra, which reads the entries from the policy at the base, validates each again by R-1's shape, and runs each in order as the pinned spec-spine with exactly the argument vector of section 3.2, never through a shell; each result is translated by the gate's family table, every entry runs whatever an earlier one returned, and the step then exits with the highest translated code among them, so any nonzero result fails the job, and the job summary names each entry and its result."
       },
       {
         "anchor": "3-3-authority-and-scope",
@@ -89,6 +89,6 @@
     "summary": "Amends spec 002. The managed governance job runs spec-spine check, lint, index coverage and index check, and nothing else of spec-spine. rustev also needs reference check, which check does not cover, so it runs it from a hand-owned required workflow with its own spec-spine install. Revision 43 adds governance.extra_checks: at most eight entries, each one verb from a closed list of read-only spec-spine checks with its arguments in a closed form, run by the rendered gate after the existing checks with the pinned spec-spine and under the family exit contract. The list holds one verb today, reference check with one request file. No entry can carry a shell word, a flag or a path outside the repository. The list is read from the policy at the base, so changing it is an authority change.\n",
     "title": "Setup profile revision 43: governance.extra_checks runs a closed set of read-only spec-spine checks in the managed governance job"
   },
-  "shardHash": "e2f23da994ce7068d461f778ea3e917e1fe5d00dd9504bc0f6c7fd3adb29b00a",
+  "shardHash": "ec594ae7e116a0bc3bb25922a141f8eb49765e558fc7ce78d1db9b2017441dd7",
   "specVersion": "1.11.0"
 }
