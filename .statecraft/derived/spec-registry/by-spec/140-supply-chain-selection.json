@@ -40,7 +40,7 @@
         "anchor": "3-4-none",
         "id": "R-4",
         "kind": "requirement",
-        "text": "Under none the supply-chain job checks out nothing, installs nothing and runs one step that writes supply-chain: off (ci.supply_chain is none) to the job summary and exits 0; ci-gate, on every event, reads the selection from the policy at the base and writes one summary line stating that the supply-chain check is off whenever it is none."
+        "text": "Under none the supply-chain job checks out nothing, installs nothing and runs one step that writes the line - supply-chain: off (ci.supply_chain is none) to the job summary, prints supply-chain: off (ci.supply_chain is none) to its log, and exits 0; ci-gate, on every event, reads the selection from the policy at the base and writes one summary line stating that the supply-chain check is off whenever it is none."
       },
       {
         "anchor": "3-5-authority",
@@ -105,6 +105,6 @@
     "summary": "Amends specs 002 and 044. From revision 22 the required supply-chain job runs cargo-deny, cargo-audit and cargo-vet, and the profile is withheld without a committed deny.toml, so a governed repository with no Cargo workspace cannot select any revision from 22 on: deny.toml does not help, because cargo deny has no manifest to read. Revision 40 adds the setup parameter ci.supply_chain, mirroring ci.code: cargo, the default, keeps revision 39's job and its deny.toml prerequisite; external renders the required supply-chain job as a call of a reusable workflow the project owns; none renders a job that passes and says so, and ci-gate's summary states on every run that the check is off. The selection is never inferred from the tree. It is rendered into the policy, so changing it is an authority change.\n",
     "title": "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
   },
-  "shardHash": "3457fc1e3eca0a27bb9d6c3509210c4a82aa601644357844595d1e74f465f860",
+  "shardHash": "6588181b079c729430cd763e326f8052603aa9f3862a5219fd570b1db9d24c63",
   "specVersion": "1.11.0"
 }

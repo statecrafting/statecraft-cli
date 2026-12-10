@@ -43,7 +43,7 @@ obligations:
     anchor: "3-3-external"
   - id: "R-4"
     kind: requirement
-    text: "Under none the supply-chain job checks out nothing, installs nothing and runs one step that writes supply-chain: off (ci.supply_chain is none) to the job summary and exits 0; ci-gate, on every event, reads the selection from the policy at the base and writes one summary line stating that the supply-chain check is off whenever it is none."
+    text: "Under none the supply-chain job checks out nothing, installs nothing and runs one step that writes the line - supply-chain: off (ci.supply_chain is none) to the job summary, prints supply-chain: off (ci.supply_chain is none) to its log, and exits 0; ci-gate, on every event, reads the selection from the policy at the base and writes one summary line stating that the supply-chain check is off whenever it is none."
     anchor: "3-4-none"
   - id: "R-5"
     kind: requirement
