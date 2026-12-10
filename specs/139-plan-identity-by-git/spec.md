@@ -190,8 +190,10 @@ configured monitor command from running inside the plan. git decides what
 is ignored from its standard sources (`.gitignore` files, `.git/info/exclude`
 and `core.excludesFile`), as `status` does.
 
-A git command that exits nonzero, or prints a record the planner cannot
-parse, refuses the plan with exit 2, naming the command and its exit code.
+The one expected nonzero exit is `rev-parse --verify --quiet HEAD`
+exiting 1 with no output, which is an unborn branch and binds `head` as
+`absent`. Any other git command that exits nonzero, or a record the planner
+cannot parse, refuses the plan with exit 2, naming the command and its exit code.
 The planner never falls back to the walk for a git work tree: a target git
 cannot describe is not one the plan can bind by git, and silently binding it
 another way would let plan and apply use different rules.
