@@ -58,16 +58,16 @@
     ],
     "sectionDigests": {
       "1-purpose": "e29e2d2c134a29039e7dbe17d090fc31a46338ee6951fb698f13b310fef316c9",
-      "144-setup-profile-revision-43-governance-extra-checks": "ff0d4cfff3fd259b5bfc3a6812d18dadc79a236544d653ae3237d0b034684e2d",
+      "144-setup-profile-revision-43-governance-extra-checks": "80f7fb7d12714a69b011daf56284569e921b7802f33ec573bbc276e3bd1a5e91",
       "2-territory": "902ae32fcbdb9c885f47c86c10b0236b8fd50265a6b8b158a595b9c505579ba6",
       "3-1-the-parameter": "fcd2b0b6cbd9661a189ae10d5da8a18ee07bc35bf11cb5daddf452d21a7c73a0",
       "3-2-what-the-gate-runs": "2d0c53f4fd6983fd6a4efb3c6862893d39dccaf5703faddea8b19dcb60b50c58",
-      "3-3-authority-and-scope": "de881ebb0e3d6b3a5ddc91a3e792ec7038d7d9c32ea7a069f0a9bdef22eec03d",
+      "3-3-authority-and-scope": "1af82b930e8a4833d1aa00461aa3a35da65e5f7ffbdf43ea07ba986d8c2b4631",
       "3-4-the-revision-and-the-upgrade": "cd5679909ff608740e8dd7a6de8fbf8606a2e9947c5d6d10d739ad49d9b2c23b",
-      "3-behavior": "973820402cc1e4a804a9ffb03aa172e221bcfe83954250118d52024f0d3160f6",
+      "3-behavior": "c46ea56fa4cc710b9a78bdb6aa23417f152211dd25b7b1f3637651c361d5e22d",
       "4-out-of-scope": "54d9e36a69206d04892653b9182326e5c8e41bfa6bbfde88370aefd65e43af45",
       "5-resolved-decisions": "2abf0000114c914c611826e9d4b0fa5668ee8e34d0974094f5cbce9a9ce9f133",
-      "6-open-for-the-owner": "0269e966b5eb218a28c65e13dfa01495a88f3a99aab032085ec0d09c2f7cc42d",
+      "6-open-for-the-owner": "7ae4e3e0f9933503331f76f7a4d30dc11ff5126da92a2081678a19d6c36e21c2",
       "verification": "4f5ef2a7ce6aa5db4729c64d16bf9cfa8067e91f204787fa7251f210183b2ea9"
     },
     "sectionHeadings": [
@@ -89,6 +89,6 @@
     "summary": "Amends spec 002. The managed governance job runs spec-spine check, lint, index coverage and index check, and nothing else of spec-spine. rustev also needs reference check, which check does not cover, so it runs it from a hand-owned required workflow with its own spec-spine install. Revision 43 adds governance.extra_checks: at most eight entries, each one verb from a closed list of read-only spec-spine checks with its arguments in a closed form, run by the rendered gate after the existing checks with the pinned spec-spine and under the family exit contract. The list holds one verb today, reference check with one request file. No entry can carry a shell word, a flag or a path outside the repository. The list is read from the policy at the base, so changing it is an authority change.\n",
     "title": "Setup profile revision 43: governance.extra_checks runs a closed set of read-only spec-spine checks in the managed governance job"
   },
-  "shardHash": "ec594ae7e116a0bc3bb25922a141f8eb49765e558fc7ce78d1db9b2017441dd7",
+  "shardHash": "c81cb28491b9ee9ebbc2742a49fbcc0d0290923d42cc06364660198e281d8e63",
   "specVersion": "1.11.0"
 }

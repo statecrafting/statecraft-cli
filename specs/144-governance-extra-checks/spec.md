@@ -158,9 +158,11 @@ policy is in the authority set, so a pull request that adds, removes or
 changes an entry is an authority change, and because `gate.sh extra` reads
 the base, the candidate's list judges nothing until it lands.
 
-The request file an entry names is the project's own content and is not
-added to the authority set: it is judged by the check it configures, and by
-the review.
+The request file an entry names is the project's own content. This draft
+does not add it to the authority set, pending the owner's answer to section
+6 item 1: it is judged by the check it configures, and by the review. If the
+owner decides otherwise, the file joins the authority set as the external
+code script does (spec 032 section 3.3).
 
 The commit walk of spec 023 runs `gate.sh governance` at each commit; it
 does not run `gate.sh extra`. An older commit's pin may predate a verb, and
@@ -206,8 +208,8 @@ with the worst.
 
 ## 6. Open for the owner
 
-1. **The request file and the authority set.** Recommendation: leave it out
-   (section 3.3). It configures what `reference check` compares, a change to
+1. **The request file and the authority set.** Recommendation: leave it out,
+   as section 3.3 drafts it. It configures what `reference check` compares, a change to
    it changes the generated pages it is checked against in the same pull
    request, and putting it in the authority set would make every reference
    export change cost an owner exception.
