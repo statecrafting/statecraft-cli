@@ -17,6 +17,10 @@ summary: >
   as spec 088 names every excluded path.
 amends:
   - "088-review-names-what-it-excludes"
+extends:
+  # The ai-review.sh template, the revision and its obligation line, and the
+  # tests. Declared ahead of the code: see section 5, 2026-12-11.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "041-review-authority-context"
   - "077-guard-reads-derived-dir"
@@ -169,6 +173,13 @@ recommendation: the request file stays out of the authority set, as spec 144
 has it. Section 3.2's guard keeps specs, standards, agent instructions,
 governance documents, the authority set and the whole tree in the review,
 and every excluded changed path is still named in SUBJECT.
+
+**2026-12-11: the `extends` edge is declared ahead of the code.** Section 2
+has the implementing change declare the edge on `crates/statecraft-home/`.
+This spec is to be built by `loop run` (spec 083), and a candidate that adds
+an `extends` edge to its own spec is an authority change that stops the loop
+(spec 083 section 3.15), so the edge is on `main` before the run. It is the
+edge section 2 names and no other; what the spec requires is unchanged.
 
 ## 6. Open for the owner
 
