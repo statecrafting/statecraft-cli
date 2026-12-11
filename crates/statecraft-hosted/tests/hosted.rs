@@ -542,6 +542,71 @@ fn registering_twice_is_success_and_says_which() {
     );
 }
 
+/// Spec 123 section 3.6 rules 5 and 6: a caller that records each outcome
+/// is given a `4xx` as a refusal with the digest of the cell's answer and the
+/// key the request carried; a `5xx` is a failure with no outcome; a `2xx` is
+/// what `submit` returns.
+#[test]
+fn a_recorded_submission_answers_a_refusal_with_its_response_digest() {
+    let (cell, origin) = api_cell(|_, _, n| match n {
+        0 => answer(422, json!({"error": "unknown evidence type"})),
+        1 => answer(401, json!({})),
+        2 => answer(503, json!({"error": "unavailable"})),
+        _ => answer(200, json!({"attestations": ["a"]})),
+    });
+    let c = credential(&origin, 0);
+    let http = Http::new();
+    let submission =
+        serde_json::to_vec(&json!({"repository": REPO, "revision": REV, "manifest": {}})).unwrap();
+    let send = || {
+        api::submit_recorded(
+            &http,
+            &origin,
+            &c,
+            REPO,
+            REV,
+            &submission,
+            &[b"line".to_vec()],
+        )
+    };
+    let key = api::idempotency_key(REPO, REV, &submission);
+    let api::SubmissionOutcome::Refused(refused) = send().unwrap() else {
+        panic!("a 422 is a refusal");
+    };
+    assert_eq!(refused.status, 422);
+    assert_eq!(refused.error.exit_code(), 2);
+    assert!(matches!(refused.error, Error::Refused(_)));
+    assert_eq!(refused.idempotency_key, key);
+    assert_eq!(
+        refused.response_digest,
+        statecraft_hosted::sha256_hex(br#"{"error":"unknown evidence type"}"#)
+    );
+    let api::SubmissionOutcome::Refused(login) = send().unwrap() else {
+        panic!("a 401 is a refusal");
+    };
+    assert!(matches!(login.error, Error::LoginRequired(_)));
+    let failed = send().unwrap_err();
+    assert_eq!(failed.exit_code(), 4);
+    assert!(matches!(failed, Error::Failed { .. }));
+    let api::SubmissionOutcome::Accepted(accepted) = send().unwrap() else {
+        panic!("a 200 is accepted");
+    };
+    assert_eq!(accepted.idempotency_key, key);
+    // Every attempt carried the same key and the same body.
+    let reqs = cell.requests();
+    assert_eq!(reqs.len(), 4);
+    assert!(reqs.iter().all(|r| r.body == reqs[0].body));
+    assert!(
+        reqs.iter()
+            .all(|r| r.header("idempotency-key") == Some(key.as_str()))
+    );
+    // `submit` keeps answering a refusal as its error.
+    let (_cell, origin) = api_cell(|_, _, _| answer(409, json!({})));
+    let c = credential(&origin, 0);
+    let plain = api::submit(&http, &origin, &c, REPO, REV, &submission, &[]).unwrap_err();
+    assert_eq!(plain.exit_code(), 2);
+}
+
 #[test]
 fn a_submission_is_idempotent_by_construction() {
     let (cell, origin) =

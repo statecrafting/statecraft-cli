@@ -173,6 +173,30 @@ pub struct Submitted {
     pub response_digest: String,
 }
 
+/// A submission the cell refused with a `4xx` (section 3.4): the refusal,
+/// and what a caller that keeps a record of each outcome needs of it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Refusal {
+    /// The refusal [`classify`] names: a login, a scope, or the route and
+    /// status. Never the body.
+    pub error: Error,
+    /// The HTTP status.
+    pub status: u16,
+    /// The key the request carried.
+    pub idempotency_key: String,
+    /// SHA-256 of the answer's bytes.
+    pub response_digest: String,
+}
+
+/// How the cell answered a submission that reached it.
+#[derive(Debug, PartialEq)]
+pub enum SubmissionOutcome {
+    /// A `2xx`.
+    Accepted(Submitted),
+    /// A `4xx`: final, and not retried.
+    Refused(Refusal),
+}
+
 /// Submit the `submission` field (repository, revision and manifest, as
 /// JSON) and each artifact's bytes in manifest order, as one multipart body
 /// (platform 003 B-21).
@@ -185,6 +209,27 @@ pub fn submit(
     submission: &[u8],
     artifacts: &[Vec<u8>],
 ) -> Result<Submitted, Error> {
+    match submit_recorded(
+        http, origin, credential, repository, revision, submission, artifacts,
+    )? {
+        SubmissionOutcome::Accepted(submitted) => Ok(submitted),
+        SubmissionOutcome::Refused(refusal) => Err(refusal.error),
+    }
+}
+
+/// As [`submit`], for a caller that records each outcome (spec 123 section
+/// 3.6 rule 6): a `4xx` is answered as a [`Refusal`] carrying the digest of
+/// the cell's answer, instead of as an error. A transport failure or a `5xx`
+/// is still [`Error::Failed`], and nothing is known of its outcome.
+pub fn submit_recorded(
+    http: &Http,
+    origin: &Origin,
+    credential: &Credential,
+    repository: &str,
+    revision: &str,
+    submission: &[u8],
+    artifacts: &[Vec<u8>],
+) -> Result<SubmissionOutcome, Error> {
     require_id("repository", repository)?;
     require_id("revision", revision)?;
     let key = idempotency_key(repository, revision, submission);
@@ -199,15 +244,28 @@ pub fn submit(
             bytes: &body,
         },
     )?;
-    let reply = classify(origin, SUBMIT, reply)?;
+    let status = reply.status;
+    let response_digest = crate::sha256_hex(&reply.body);
+    let reply = match classify(origin, SUBMIT, reply) {
+        Ok(reply) => reply,
+        Err(failed @ Error::Failed { .. }) => return Err(failed),
+        Err(error) => {
+            return Ok(SubmissionOutcome::Refused(Refusal {
+                error,
+                status,
+                idempotency_key: key,
+                response_digest,
+            }));
+        }
+    };
     let answer: Value = serde_json::from_slice(&reply.body)
         .map_err(|_| Error::Refused("the submission answer is not JSON".to_string()))?;
-    Ok(Submitted {
-        status: reply.status,
+    Ok(SubmissionOutcome::Accepted(Submitted {
+        status,
         answer,
         idempotency_key: key,
-        response_digest: crate::sha256_hex(&reply.body),
-    })
+        response_digest,
+    }))
 }
 
 /// A `multipart/form-data` body: one `submission` field, then one
