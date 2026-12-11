@@ -138,7 +138,8 @@ pub fn admit_sidecar(
                 // Every entry of the home but the operator's (spec 064
                 // section 3.1, amending spec 004 section 3.18 rule 2).
                 inaccessible: {
-                    let mut protected = crate::home::protected_entries(roots.home)?;
+                    // Spec 127 section 3.2 rule 4: and the host directory.
+                    let mut protected = crate::home::protected_roots(roots.home)?;
                     protected.extend([
                         roots.records.into(),
                         roots.target.into(),

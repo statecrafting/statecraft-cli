@@ -192,6 +192,45 @@ pub fn protected_entries(home: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(roots)
 }
 
+/// The host directory's name under the user's home (spec 127 section 3.1).
+pub const HOST_DIR: &str = ".statecraft-host";
+
+/// Where the host directory is for this process: `$HOME/.statecraft-host`.
+/// The one function that resolves it. With no `HOME` there is none.
+pub fn host_directory() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    if home.is_empty() {
+        return None;
+    }
+    Some(Path::new(&home).join(HOST_DIR))
+}
+
+/// The protected roots a launch's confinement names for this host: every
+/// entry [`protected_entries`] answers for the product home, and the host
+/// directory when it exists (spec 127 section 3.2 rule 4, amending spec 004
+/// section 3.18 rule 2), so the host key's seed and whatever else the host
+/// directory holds are neither readable nor writable by a supervised process.
+///
+/// On a host that has a host directory, the home's signature directory is
+/// created first. A run's first signed append may come after its
+/// confinement is prepared, and an entry created then would not be among the
+/// roots; created here, it is. A host with no host directory signs nothing,
+/// and its home is left as it was.
+pub fn protected_roots(home: &Path) -> std::io::Result<Vec<PathBuf>> {
+    protected_roots_with(home, host_directory().as_deref())
+}
+
+/// [`protected_roots`] over an explicit host directory, or none.
+pub fn protected_roots_with(home: &Path, host: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
+    let host = host.filter(|h| std::fs::symlink_metadata(h).is_ok());
+    if host.is_some() {
+        std::fs::create_dir_all(home.join(statecraft_run::host_signature::SIGNATURES_DIR))?;
+    }
+    let mut roots = protected_entries(home)?;
+    roots.extend(host.map(Path::to_path_buf));
+    Ok(roots)
+}
+
 /// The operator's personal defaults.
 ///
 /// A default is the weakest layer in section 3.6: it supplies a value for a key
@@ -544,6 +583,36 @@ mod tests {
         assert_eq!(
             names,
             ["an-unknown-entry", "home.json", "records", "sealed"]
+        );
+    }
+
+    // Spec 127 section 3.2 rule 4: a host directory that exists is a
+    // protected root, and the home's signature directory is created before
+    // the roots are listed so it is among them. With no host directory the
+    // roots are the home's entries and the home is left as it was.
+    #[test]
+    fn the_host_directory_joins_the_protected_roots_when_it_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        std::fs::create_dir_all(home.join("records")).unwrap();
+        let host = dir.path().join(HOST_DIR);
+
+        for absent in [None, Some(host.as_path())] {
+            assert_eq!(
+                protected_roots_with(&home, absent).unwrap(),
+                vec![home.join("records")]
+            );
+            assert!(!home.join("record-signatures").exists());
+        }
+
+        std::fs::create_dir(&host).unwrap();
+        assert_eq!(
+            protected_roots_with(&home, Some(&host)).unwrap(),
+            vec![
+                home.join("record-signatures"),
+                home.join("records"),
+                host.clone()
+            ]
         );
     }
 
