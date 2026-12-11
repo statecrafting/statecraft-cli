@@ -2,7 +2,7 @@
 id: "144-governance-extra-checks"
 title: "Setup profile revision 43: governance.extra_checks runs a closed set of read-only spec-spine checks in the managed governance job"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends spec 002. The managed governance job runs spec-spine check, lint,
@@ -18,6 +18,10 @@ summary: >
   from the policy at the base, so changing it is an authority change.
 amends:
   - "002-environment-lifecycle"
+extends:
+  # The gate and CI workflow templates, the parameter and its validation,
+  # the revision and its obligation line, and the tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "010-profile-unresolved-claims"
@@ -210,6 +214,41 @@ set.** Former section 6 item 1. The owner took the recommendation, as section
 it changes the generated pages it is checked against in the same pull
 request, and putting it in the authority set would make every reference
 export change cost an owner exception.
+
+**2026-12-11: choices of the implementation.** The design was silent on
+each; none changes a requirement.
+
+- *The capabilities document asked (section 3.1, R-2).* The plan asks the
+  spec-spine core it links (`spec_spine_core::capability_catalog`) and reads
+  a verb as the words of an operation's command line. The plan already
+  requires an exact pin to name the linked producer's release, so the
+  selected spec-spine and the linked core are one release and their catalog
+  is one document; no binary is run to plan. `Bound.spine_verbs` lets a
+  caller that did read another document bind it, and is how the refusal is
+  tested. The refusal names the verb and `Bound.producer_version`.
+- *An untracked or absent request (section 3.1, V-1).* It is a prerequisite
+  observed as `deny.toml` is, as section 3.1 says, so the plan is withheld
+  and writes nothing, naming the path; it is not an error of the parameter's
+  value. A malformed value is.
+- *The step (section 3.2).* It carries the `BASE_SHA` environment of the
+  `Governance` step before it, which is how `gate.sh` learns the base. Its
+  `run` first asks whether the base's `gate.sh` has the `extra` verb and,
+  when it has not, says so and passes, as `preflight` does (revision 18):
+  on the pull request that adopts revision 43 the gate is the base's,
+  revision 42's, and its usage error would fail the adoption. Such a base
+  carries no policy that could declare a check.
+- *What `gate.sh extra` reads with no base.* A local run names no base and
+  reads the working tree's policy, as every mode does. A base that carries
+  no policy (the adoption) declares none. A base that is named and cannot
+  be read refuses (2).
+- *The second judgement (section 3.2).* Besides the shape, the gate refuses
+  (2) and does not run: a list over eight or not a list, where nothing
+  runs; a repeated entry; and a request that is not a regular file git
+  tracks in the tree being judged. A refused entry gets a summary line too,
+  with the words `not run, refused`.
+- *The result words.* `ok`, `finding`, `refused`, `failed`, by the
+  translated code. The lines go to the log and, when `GITHUB_STEP_SUMMARY`
+  is set, to the job summary.
 
 ## 6. Open for the owner
 

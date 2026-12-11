@@ -1604,6 +1604,7 @@ fn bound(
             format!("producer {}", identity.describe()),
             format!("scaffold {}", scaffold_digest(starter)),
         ],
+        spine_verbs: None,
     }
 }
 

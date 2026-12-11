@@ -238,6 +238,12 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
         ("ci.code.free_disk", json!(p.free_disk)),
         // Spec 140 section 3.1: absent means cargo, and the plan says so.
         ("ci.supply_chain", json!(p.supply_chain)),
+        // Unset when the project declares none: an empty list is not a value
+        // the validator accepts (spec 144 section 3.1).
+        (
+            "governance.extra_checks",
+            json!((!p.extra_checks.is_empty()).then_some(&p.extra_checks)),
+        ),
         ("ci.runner", json!(p.runner)),
         (
             "ci.extra_required_jobs",
@@ -289,6 +295,10 @@ pub struct Bound {
     /// Further facts the plan identity commits to (section 3.5 item 3): the
     /// producer's identity and the digest of its pinned scaffold.
     pub facts: Vec<String>,
+    /// The verbs the selected spec-spine's capabilities document lists (spec
+    /// 144 section 3.1), when the caller read one; `None` asks the linked
+    /// producer, whose release an exact pin must name.
+    pub spine_verbs: Option<BTreeSet<String>>,
 }
 
 impl Bound {
@@ -300,6 +310,7 @@ impl Bound {
             supplied: BTreeSet::new(),
             producer_version: crate::producer::PRODUCER_VERSION.to_string(),
             facts: Vec::new(),
+            spine_verbs: None,
         }
     }
 
