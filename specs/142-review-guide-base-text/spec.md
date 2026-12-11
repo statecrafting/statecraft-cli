@@ -2,7 +2,7 @@
 id: "142-review-guide-base-text"
 title: "Setup profile revision 42: the managed review guide says the base text of a changed file is not evidence against the change"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends spec 056. On an adopter's README rewrite the AI review reported, as
