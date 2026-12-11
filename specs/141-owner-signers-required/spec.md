@@ -2,7 +2,7 @@
 id: "141-owner-signers-required"
 title: "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends specs 012 and 119. The owner exception is an Environment approval,

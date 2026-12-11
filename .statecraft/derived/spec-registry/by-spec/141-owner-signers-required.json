@@ -31,7 +31,7 @@
       }
     ],
     "id": "141-owner-signers-required",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-doctor-names-an-exception-that-fails-open",
@@ -108,6 +108,6 @@
     "summary": "Amends specs 012 and 119. The owner exception is an Environment approval, and on a private repository below GitHub Enterprise the Environment can ask no one, so the exception passes by itself (issue #440). Spec 119's signature closes that where governance.owner_signers is pinned, and a project that pins none admits no owner act at all. Revision 41 makes the signers a prerequisite: without them the profile is withheld, with a message naming the parameter and the line to add. doctor --remote reports, as a finding, an exception Environment that asks no reviewer or lets the author approve, whenever the policy pins no signer. And a signer may be marked verify-required. The gate reads a security-key signature's flags itself, because OpenSSH checks neither: it requires user presence of every security-key signature, and user verification of a marked signer's.\n",
     "title": "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
   },
-  "shardHash": "09ee36a0fa4b28d37a97bc35807911aa782963f21f939654c1e385f0fad51095",
+  "shardHash": "496a5f653ae4fb161a5e279ca38ec2eeba7f632cd390aee7c50632952ebfea82",
   "specVersion": "1.11.0"
 }
