@@ -481,6 +481,10 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // docs/decisions/00-founding-decisions.md, spec 001 section 5): it
     // pushes one branch holding the bounded ratification change and opens
     // one pull request, outside a run attempt, never by `loop run`, and
-    // never arms, merges or approves an Environment.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 97);
+    // never arms, merges or approves an Environment; and one more with
+    // spec 123's `hosted submit-records`, which sends run-record records to
+    // the project's one cell on the operator's explicit invocation, inside
+    // F-01's lift of 2026-10-12 as the owner read it on 2026-12-09, and
+    // publishes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 98);
 }

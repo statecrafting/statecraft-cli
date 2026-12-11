@@ -336,6 +336,21 @@ impl RecordSigner for HostSigner {
     }
 }
 
+/// Sign a segment manifest's exact bytes under `host.run-record-segment`
+/// (section 3.3 rule 2; spec 123 section 3.5): the signature line without
+/// its newline, or `None` when this host has no usable current key. Never an
+/// error and never reported: a segment with no signature is submitted
+/// unsigned.
+pub fn sign_segment(bytes: &[u8]) -> Option<Vec<u8>> {
+    let Current::Usable(key) = load_current(&host_dir()?) else {
+        return None;
+    };
+    let (signer, host_id) = *key;
+    HostSignatureLine::sign(&signer, HostDomain::RunRecordSegment, &host_id, bytes, None)
+        .ok()
+        .map(|line| line.line_bytes())
+}
+
 // ---------------------------------------------------------------------------
 // Writing a key
 // ---------------------------------------------------------------------------

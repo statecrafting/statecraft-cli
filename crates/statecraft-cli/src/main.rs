@@ -729,6 +729,19 @@ fn run(args: &[String]) -> i32 {
                 Err(message) => usage(format, message),
             }
         }
+        // Spec 123: the one caller of run-record submission, reached only by
+        // the operator's explicit invocation (section 3.1 item 4).
+        Verb::HostedSubmitRecords => {
+            match statecraft_cli::hosted::submit_records(
+                &home,
+                &registry,
+                &invocation.rest,
+                absolute,
+            ) {
+                Ok(answer) => emit(&answer, format),
+                Err(message) => usage(format, message),
+            }
+        }
         Verb::HostedLogin | Verb::HostedLogout | Verb::HostedSubmit | Verb::HostedDecision => {
             use statecraft_cli::hosted;
             let outcome = match invocation.verb {
