@@ -625,6 +625,9 @@ fn short(s: &str) -> &str {
     &s[..s.char_indices().nth(12).map_or(s.len(), |(i, _)| i)]
 }
 
+/// The field spec 141 section 3.1 adds beside the document's own.
+pub const OWNER_ACT: &str = "reviewException.ownerAct";
+
 /// The comparison, from the local read and the host. The host is asked
 /// nothing when the local side is a finding or has no document.
 pub fn compare(
@@ -647,7 +650,22 @@ pub fn compare(
     let Some(slug) = slug else {
         let mut c = Comparison::without_fields(None, None);
         c.schema = Some(doc.schema.clone());
-        c.fields = leaves(&doc)
+        let mut all = leaves(&doc);
+        // Spec 141 section 3.1: the field about the gate, beside the
+        // document's own.
+        let at = all
+            .iter()
+            .rposition(|(field, _, _)| field.starts_with("reviewException."))
+            .map_or(all.len(), |i| i + 1);
+        all.insert(
+            at,
+            (
+                OWNER_ACT.to_string(),
+                true,
+                Some(serde_json::json!(OWNER_ACT_ENFORCED)),
+            ),
+        );
+        c.fields = all
             .into_iter()
             .map(|(field, declared, expected)| FieldResult {
                 field,
@@ -677,6 +695,7 @@ pub fn compare(
     code_owner_leaves(&doc, &reads, &rules, &mut out);
     merge_queue_leaves(&doc, &repo, &rules, &mut out);
     exception_leaves(&doc, &reads, &repo, &mut out, &mut extras);
+    out.push(owner_act(&doc, &reads));
     token_leaves(&doc, &reads, &repo, &mut out);
     secret_leaves(&doc, &reads, &repo, &mut out);
     property_leaves(&doc, &reads, &repo, &mut out, &mut extras);
@@ -1635,6 +1654,94 @@ fn exception_leaves(
         json!(rule["prevent_self_review"] == json!(true)),
         "self-review prevention",
     ));
+}
+
+const OWNER_ACT_ENFORCED: &str = "an owner act cannot pass by itself";
+
+/// Spec 141 section 3.1: whether the owner exception can pass with no one
+/// asked. The policy read is the one the gate judges by, the default
+/// branch's, which the `profile` field already reads. Where it pins a signer
+/// the gate requires spec 119's signature whatever the Environment asks.
+/// Where it pins none, the Environment is the only party, and it must exist,
+/// ask a reviewer and refuse the author. The state is about the gate, so an
+/// Environment that cannot have reviewers on this plan is `drifted` like any
+/// other: pinning a signer is open on every plan. The Environment is the one
+/// the existing fields read, from the same cache.
+fn owner_act(doc: &DesiredState, reads: &Reads<'_>) -> FieldResult {
+    use serde_json::json;
+    let expected = Some(json!(OWNER_ACT_ENFORCED));
+    let branch = &doc.default_branch;
+    // A policy that is absent or is not JSON pins no signer; one that cannot
+    // be read says nothing either way.
+    let signer_pinned = match reads.file(crate::setup::POLICY_PATH, branch) {
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|policy| {
+            policy["parameters"]["ownerSigners"]
+                .as_array()
+                .is_some_and(|signers| !signers.is_empty())
+        }),
+        Err(HostError::NotFound) => false,
+        Err(e) => return from_error(OWNER_ACT, expected, "the default branch's policy", &e),
+    };
+    if signer_pinned {
+        return result(
+            OWNER_ACT,
+            FieldState::Matching,
+            expected.clone(),
+            expected,
+            format!(
+                "the policy on {branch} pins an owner signer, so an owner act needs the owner's signature whatever the Environment asks"
+            ),
+        );
+    }
+    let name = &doc.review_exception.environment;
+    let open = |what: String| {
+        result(
+            OWNER_ACT,
+            FieldState::Drifted,
+            expected.clone(),
+            Some(json!("the owner exception fails open")),
+            format!(
+                "the owner exception fails open: the policy on {branch} pins no owner signer and {what}, so the exception passes with no one asked; pin governance.owner_signers"
+            ),
+        )
+    };
+    let env = match reads.get(&format!("/environments/{name}")) {
+        Ok(env) => env,
+        Err(HostError::NotFound) => {
+            return open(format!("the Environment {name} does not exist"));
+        }
+        Err(HostError::Unsupported(why)) => {
+            return open(format!(
+                "the Environment {name} is not supported here ({why})"
+            ));
+        }
+        Err(e) => return from_error(OWNER_ACT, expected, "the exception Environment", &e),
+    };
+    let rule = env["protection_rules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r["type"] == "required_reviewers");
+    let Some(rule) = rule else {
+        return open(format!("the Environment {name} has no required reviewers"));
+    };
+    if rule["reviewers"].as_array().is_none_or(Vec::is_empty) {
+        return open(format!(
+            "the Environment {name} has a required-reviewers rule naming no reviewer"
+        ));
+    }
+    if rule["prevent_self_review"] != json!(true) {
+        return open(format!(
+            "the Environment {name} lets the author approve (prevent_self_review is false)"
+        ));
+    }
+    result(
+        OWNER_ACT,
+        FieldState::Matching,
+        expected.clone(),
+        expected,
+        format!("the Environment {name} asks a reviewer who is not the author"),
+    )
 }
 
 fn token_leaves(

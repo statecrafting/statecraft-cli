@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const PROFILE: &str = "github-actions-rust";
+/// The key the fixture pins (spec 141).
+const OWNER_SIGNER: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey";
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -207,10 +209,66 @@ impl Fixture {
         cmd.output().unwrap()
     }
 
+    /// Revision 41 (spec 141): a pinned owner signer is a prerequisite of
+    /// the profile, so the fixture declares one, as a setup input beside the
+    /// project.
+    fn signer_input(&self) -> String {
+        let path = self.dir.path().join("owner-signer.json");
+        if !path.exists() {
+            let input = serde_json::json!({
+                "schema": "statecraft/setup-input/1",
+                "profile": PROFILE,
+                "parameters": {"governance.owner_signers": [OWNER_SIGNER]},
+            });
+            std::fs::write(&path, input.to_string()).unwrap();
+        }
+        path.display().to_string()
+    }
+
+    /// The identity of the registered profile's plan as the project stands,
+    /// when the plan has one.
+    fn plan_identity(&self) -> Option<String> {
+        let project = self.project().display().to_string();
+        let input = self.signer_input();
+        let out = self.cli(
+            &[
+                "init",
+                "plan",
+                &project,
+                "--profile",
+                PROFILE,
+                "--setup-input",
+                &input,
+                "--json",
+            ],
+            &[],
+        );
+        let answer: serde_json::Value = json_naming::from_output(&out.stdout).ok()?;
+        json_naming::payload(&answer)["value"]["setup"]["planIdentity"]
+            .as_str()
+            .map(str::to_string)
+    }
+
     fn init(&self, verb: &str, flags: &[&str]) -> (i32, serde_json::Value, String) {
         let project = self.project().display().to_string();
         let mut args = vec!["init", verb, project.as_str()];
         args.extend_from_slice(flags);
+        // The registered profile is planned and applied with the fixture's
+        // signer. An apply under a setup input names the plan it approves
+        // (spec 018), so one that names none approves the plan as it stands.
+        let input = self.signer_input();
+        let registered = flags.windows(2).any(|w| w == ["--profile", PROFILE]);
+        let approved = if registered && verb == "apply" && !flags.contains(&"--plan") {
+            self.plan_identity()
+        } else {
+            None
+        };
+        if registered && (verb != "apply" || flags.contains(&"--plan") || approved.is_some()) {
+            args.extend(["--setup-input", input.as_str()]);
+        }
+        if let Some(identity) = &approved {
+            args.extend(["--plan", identity.as_str()]);
+        }
         args.push("--json");
         let out = self.cli(&args, &[]);
         let text = format!(
@@ -717,7 +775,18 @@ fn the_plan_names_the_authority_set_and_the_credential_by_name_only() {
     let sentinel = "sentinel-credential-value-5f1c";
     let project = f.project().display().to_string();
     let out = f.cli(
-        &["init", "apply", &project, "--profile", PROFILE, "--json"],
+        &[
+            "init",
+            "apply",
+            &project,
+            "--profile",
+            PROFILE,
+            "--setup-input",
+            &f.signer_input(),
+            "--plan",
+            &f.plan_identity().expect("a plan to approve"),
+            "--json",
+        ],
         &[("CLAUDE_CODE_OAUTH_TOKEN", sentinel)],
     );
     let text = format!(
@@ -727,7 +796,15 @@ fn the_plan_names_the_authority_set_and_the_credential_by_name_only() {
     );
     assert!(!text.contains(sentinel));
     let human = f.cli(
-        &["init", "plan", &project, "--profile", PROFILE],
+        &[
+            "init",
+            "plan",
+            &project,
+            "--profile",
+            PROFILE,
+            "--setup-input",
+            &f.signer_input(),
+        ],
         &[("CLAUDE_CODE_OAUTH_TOKEN", sentinel)],
     );
     assert!(!String::from_utf8_lossy(&human.stdout).contains(sentinel));

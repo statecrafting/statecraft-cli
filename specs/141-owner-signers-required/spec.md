@@ -2,7 +2,7 @@
 id: "141-owner-signers-required"
 title: "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends specs 012 and 119. The owner exception is an Environment approval,
@@ -20,6 +20,13 @@ summary: >
 amends:
   - "012-remote-desired-state"
   - "119-signed-owner-exception"
+extends:
+  # The revision and its obligation line, the prerequisite, the signer
+  # shape, doctor's ownerAct field, ci-gate.sh's flag check, and the tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The command-surface tests whose fixtures apply the registered profile:
+  # they declare a signer, because a plan without one is now withheld.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "012-remote-desired-state"
@@ -247,6 +254,43 @@ every security-key signature and bit `0x04` only of a key marked
 Mac key signs with flags `0x21`, presence without verification, and would be
 refused. Every key, the phone key included, is approved by a touch or Face
 ID and is pinned bare; the mark stays as a per-key option that no key uses.
+
+**2026-12-11: choices of the implementation.** The design was silent on
+each; none changes a requirement.
+
+- `reviewException.ownerAct` reads `parameters.ownerSigners` from the policy
+  on the default branch, through the host: the policy the gate judges by, and
+  the one the `profile` field already reads, so no read is added. A policy
+  absent there, or not JSON, pins no signer. A policy that cannot be read
+  gives the field the state of that failed read, as an Environment that
+  cannot be read does. An Environment read the host calls unsupported is
+  `drifted`, under section 3.1's "on every plan". With no host to ask, the
+  field is `unverified` like every other.
+- The CI workflow template is unchanged: it names its revision and identity
+  and nothing else of it moves. `ci-gate.sh` is the one template whose body
+  changes, and revision 41 only adds lines to it.
+- The prerequisite is observed as `absent` or `<n> pinned`. Its remedy is the
+  three lines of section 3.2, and a plan prints each line of an unmet
+  prerequisite's consequence on its own indented line.
+- The gate finds the key that signed by comparing the fingerprint
+  `ssh-keygen -Y verify` reports with `ssh-keygen -l` of each pinned key. A
+  verified signature whose key it cannot find that way is not admitted. A
+  signature refused for its flags does not end the search: older signatures
+  are still tried, and when none is admitted the gate reports the newest
+  refusal. The blob is decoded with `base64` and read with `od`.
+- A policy at the base that marks `verify-required` a key that is not a
+  security key, which no revision 41 plan renders, admits nothing.
+- The tests' software authenticator is an Ed25519 key behind the `ring`
+  provider this crate already links through `rustls`, signing as
+  `sk-ssh-ed25519@openssh.com`; no dependency is added. The ECDSA
+  security-key type shares the blob layout the gate reads and has no
+  signature test of its own. `ssh-keygen` itself refuses a blob that ends
+  before the flags, so the gate's own refusal of one is tested under an
+  `ssh-keygen` stub that admits it.
+- A test fixture that plans revision 41 pins a fixture key, because a plan
+  without one is now withheld. That reaches two test files of
+  `crates/statecraft-cli/`, hence the second `extends` edge; no verb of the
+  product changes.
 
 ## 6. Open for the owner
 

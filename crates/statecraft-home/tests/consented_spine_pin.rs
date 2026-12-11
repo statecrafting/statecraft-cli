@@ -179,6 +179,9 @@ fn missing_non_utf8_and_nonregular_configuration_and_missing_judge_refuse_read_o
     }
 }
 
+/// Revision 41 (spec 141): a pinned owner signer is a prerequisite.
+const OWNER_SIGNER: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey";
+
 #[test]
 fn rust_and_external_checks_survive_the_explicit_pin_move_and_drift_stays_withheld() {
     for external in [false, true] {
@@ -197,11 +200,14 @@ fn rust_and_external_checks_survive_the_explicit_pin_move_and_drift_stays_withhe
             )
             .unwrap();
             let input = s.dir.path().join("setup.json");
-            std::fs::write(&input, serde_json::json!({"schema":statecraft_home::setup_input::SCHEMA, "profile":"github-actions-rust", "parameters":{"ci.code":{"kind":"external", "workflow":".github/workflows/project-code.yml", "script":"scripts/project-code.sh"}}}).to_string()).unwrap();
+            std::fs::write(&input, serde_json::json!({"schema":statecraft_home::setup_input::SCHEMA, "profile":"github-actions-rust", "parameters":{"governance.owner_signers":[OWNER_SIGNER], "ci.code":{"kind":"external", "workflow":".github/workflows/project-code.yml", "script":"scripts/project-code.sh"}}}).to_string()).unwrap();
             req.input = Some(input);
         } else {
             s.write("rust-toolchain.toml", "[toolchain]\nchannel=\"1.96.0\"\n");
             s.write("Cargo.lock", "version = 4\n");
+            let input = s.dir.path().join("setup.json");
+            std::fs::write(&input, serde_json::json!({"schema":statecraft_home::setup_input::SCHEMA, "profile":"github-actions-rust", "parameters":{"governance.owner_signers":[OWNER_SIGNER]}}).to_string()).unwrap();
+            req.input = Some(input);
         }
         assert!(
             std::process::Command::new("git")

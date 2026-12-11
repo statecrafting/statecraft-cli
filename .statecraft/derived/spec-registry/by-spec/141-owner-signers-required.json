@@ -12,8 +12,26 @@
       "018-governed-bootstrap-inputs",
       "119-signed-owner-exception"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "141-owner-signers-required",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-doctor-names-an-exception-that-fails-open",
@@ -59,7 +77,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "59d8c60f10fb53a9513ae5a62f47eb9db6fa7c0ac9d58e7dccf7b0c72f2b8521",
-      "141-setup-profile-revision-41-owner-signers-are-a-prerequisite-doctor-names-an-exception-that-fails-open-and-a-signer-may-require-user-verification": "e8fedaab0544d4ff4c69ae9166712a6d893bc7344ff2849cda8012decd68339e",
+      "141-setup-profile-revision-41-owner-signers-are-a-prerequisite-doctor-names-an-exception-that-fails-open-and-a-signer-may-require-user-verification": "f1a93db2f8eff1167d4f2886364973bf5b820dc3ad938ec9e1e046c7dc11231b",
       "2-territory": "f0fade48a18757e031ec227a96b644505700a55598fd0e7b38ea5d999069a2df",
       "3-1-doctor-names-an-exception-that-fails-open": "cf11ed0987e4b3d3b223394ed4ec293a1133bb2641df17b098885898f48855c4",
       "3-2-owner-signers-are-a-prerequisite": "f7c972e869f728966dcaaf333f3e5587151a94f4f76bbbd966152bb4c376d0d4",
@@ -67,7 +85,7 @@
       "3-4-the-revision-and-the-upgrade": "927989b0297f801b057f35b120930f7a963006a6cca6d06f4d3e03531d44b433",
       "3-behavior": "6c7103f14cfce1dfb2aa352fc9117a9b2df6a4aab3c07b8e4f799063c14c79f7",
       "4-out-of-scope": "3cb4440eb5ec9bd320e173cf02e1711253d73a0eaf489cf8420cb6d0e0bb16e3",
-      "5-resolved-decisions": "af34a3e86b9f9c9ece228eb3908dcef4c6a8129666bd7a7655af2e7d3c90099d",
+      "5-resolved-decisions": "1c5b926e13973fc1c95289a41f658de48650129e0d634f5b8e26551bd6c39936",
       "6-open-for-the-owner": "fa3b0e8b1a3778a1d7c3d3749dbf1c950c367ff109e102341fab768927ec3d01",
       "verification": "05b633e23b0fee7f5d036baef3b43a42007d5c4b7f15779ce91f335d3d54fc49"
     },
@@ -90,6 +108,6 @@
     "summary": "Amends specs 012 and 119. The owner exception is an Environment approval, and on a private repository below GitHub Enterprise the Environment can ask no one, so the exception passes by itself (issue #440). Spec 119's signature closes that where governance.owner_signers is pinned, and a project that pins none admits no owner act at all. Revision 41 makes the signers a prerequisite: without them the profile is withheld, with a message naming the parameter and the line to add. doctor --remote reports, as a finding, an exception Environment that asks no reviewer or lets the author approve, whenever the policy pins no signer. And a signer may be marked verify-required. The gate reads a security-key signature's flags itself, because OpenSSH checks neither: it requires user presence of every security-key signature, and user verification of a marked signer's.\n",
     "title": "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
   },
-  "shardHash": "2cfb003f7ca8cb0ee842fd47f94d228a9b072549728bc5cb8d3fa14ed816704e",
+  "shardHash": "09ee36a0fa4b28d37a97bc35807911aa782963f21f939654c1e385f0fad51095",
   "specVersion": "1.11.0"
 }
