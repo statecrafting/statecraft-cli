@@ -226,7 +226,9 @@ errors after the profile half, it carries `environmentError` beside `setup`.
 Section 3.1's
 unknown-parameter refusal at an earlier revision and its newer-revision line
 cannot arise while the list holds the newest alone; the line is rendered
-when a plan is given an older profile.
+when a plan is given an older profile. For the same reason V-1's renderable
+older revision is tested against a stated list (`Profile::declared_among`),
+and the registered list is tested as holding the newest.
 
 ## 6. Open for the owner
 
