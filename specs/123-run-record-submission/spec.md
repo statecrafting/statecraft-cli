@@ -2,7 +2,7 @@
 id: "123-run-record-submission"
 title: "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends spec 038 with the CLI half that platform draft 012 (evidence record

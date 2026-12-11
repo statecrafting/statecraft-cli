@@ -44,7 +44,7 @@
       }
     ],
     "id": "123-run-record-submission",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-verb",
@@ -162,6 +162,6 @@
     "summary": "Amends spec 038 with the CLI half that platform draft 012 (evidence record kinds) names as missing. `hosted submit-records` reads the repository's run record from the product home, selects records by a fixed allowlist of subjects, withholds any record that holds session text, a known secret value or a local path, registers each revision the records name, and submits each record as one `statecraft-cli/run-record` artifact of its exact line bytes, plus one `statecraft-cli/run-record-segment` artifact naming the chain range, through the platform's existing intake. It is idempotent and resumes after a partial failure from a local submission ledger in the product home. The local chain stays authoritative; nothing is appended to it, and nothing submits except the operator's explicit invocation.\n",
     "title": "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
   },
-  "shardHash": "7d00bf4f62a7da85921e19a435439aca9da7e70ece69a3cab01539cb43b980fb",
+  "shardHash": "f332f4a75117b0943ae45fae3c115fd7a7a8ac185154229c7e1aff6a99a87f22",
   "specVersion": "1.11.0"
 }
