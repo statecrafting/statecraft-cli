@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "144-governance-extra-checks",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "c81cb28491b9ee9ebbc2742a49fbcc0d0290923d42cc06364660198e281d8e63"
+  "shardHash": "ec3c95f9753169e2c9ecc63e1df47dfe64947456285f064b26d833745e71c39e"
 }
