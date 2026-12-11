@@ -266,6 +266,13 @@
         "schema": "statecraft/remote-desired-state/1"
       }
     },
+    "acceptance": {
+      "delivery_check": [
+        "sh",
+        "-c",
+        "set -eu; base=$(git merge-base HEAD main); if [ \"$base\" = \"$(git rev-parse HEAD)\" ]; then echo \"delivery check: HEAD is on main, so there is no candidate commit to judge\" >&2; exit 2; fi; pin=$(sed -n 's/^required_version = \"=\\(.*\\)\"$/\\1/p' spec-spine.toml); if [ -z \"$pin\" ] || [ \"$(spec-spine --version)\" != \"spec-spine $pin\" ]; then echo \"delivery check: the spec-spine on PATH is not the pinned $pin; put the repository's .bin first on PATH\" >&2; exit 2; fi; spec-spine check --fail-on-warn; spec-spine lint --fail-on-warn; spec-spine index coverage --fail-on-untraced; spec-spine index check --fail-on-unresolved; authored=$(mktemp \"${TMPDIR:-/tmp}/delivery-authored.XXXXXX\"); trap 'rm -f \"$authored\"' EXIT; git show \"$base:scripts/check-authored-content.sh\" > \"$authored\"; bash \"$authored\"; spec-spine couple --base \"$base\" --head HEAD"
+      ]
+    },
     "landing": {
       "default_branch": "main",
       "generated": [
