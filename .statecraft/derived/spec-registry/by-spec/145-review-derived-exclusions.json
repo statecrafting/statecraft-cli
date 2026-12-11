@@ -51,7 +51,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "a64530ad822f761421ef4450272d3f030b43209908a47b96cbb79d04abd3d4dc",
-      "145-setup-profile-revision-44-review-exclusions-derived-from-declared-generated-outputs": "ac4b8304ec118034530c4c6fb2b63436318f06a6ae4d7b6a28cb61b0c4591fbc",
+      "145-setup-profile-revision-44-review-exclusions-derived-from-declared-generated-outputs": "4dd87bfd48ba5c0735fa42a40d65064c07a8be42c799d05fdbff2065c30cd7b6",
       "2-territory": "c1917d650fda125c9cd61438f8e0f66dd8a549eae9f24ff2d2a1f240d2273eaa",
       "3-1-the-derived-prefixes": "fc5fa75d2b33811d65d43bebb4ddb8574f0288536ac080acc190b765232dab68",
       "3-2-the-guard": "1952c5dce8edc8c7e3dd581abc8cb870a471be09a83f6e552bc63f50b074b8cd",
@@ -59,8 +59,8 @@
       "3-4-the-revision-and-the-upgrade": "966c347d9a760289b8823c7abb0389c1e09351a30565db6a7f796bce7579bf23",
       "3-behavior": "1784c4861cb1d0215dbcc4bec3df8a9d9f31904e9ad4f5994a483999da8f2c90",
       "4-out-of-scope": "6df12b9f12eaf2fd00a6590c78fa3e203613e1af4a4a13e70f96be7bc62e1141",
-      "5-resolved-decisions": "49cba0be46bba6953a95c3bedb1da5acb83161f1b5659ed947f04984e28eaa55",
-      "6-open-for-the-owner": "be7519bbc3165260b2c78f127bc16a590faa160bf2c1721405fd7e35aeba61e7",
+      "5-resolved-decisions": "055c2ff81e29939a98de7607ec1e3bebcf9546342c0d5f04208f29ff7f0a67ae",
+      "6-open-for-the-owner": "0d08e8c8ef090e8f5d9b32683afc9294af5f483cc4ac56455d7066aafcdd0940",
       "verification": "2734e861932a8081163d92c7079b7c1d477de1ff53ff2e353174a75989983087"
     },
     "sectionHeadings": [
@@ -78,10 +78,10 @@
       "Verification"
     ],
     "specPath": "specs/145-review-derived-exclusions/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 088. The AI review leaves out the prefixes review.exclude names, rendered into the workflow, so each generated tree an adopter adds costs a re-render and an owner exception; rustev lists seven. Revision 44 derives two more kinds of exclusion at review time from the base commit: the derived directory spec-spine.toml declares, and the outputDir of each reference export request that governance.extra_checks runs reference check on. Each is a tree another required check verifies. They are added to review.exclude's prefixes, guarded so that none can hide a spec, the authority set or the whole tree, and named in SUBJECT with their source, as spec 088 names every excluded path.\n",
     "title": "Setup profile revision 44: the AI review also excludes the generated outputs the base declares and another required check verifies"
   },
-  "shardHash": "9f5701eac2b64c64ef026c9b94775b760887833d93927a1a325d1289fe1aa9a3",
+  "shardHash": "9246dbd0eb942f00178b3061e749f659762fe0f7398886ebd68a5a46941f2a69",
   "specVersion": "1.11.0"
 }
