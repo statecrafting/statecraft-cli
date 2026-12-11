@@ -59,7 +59,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "59d8c60f10fb53a9513ae5a62f47eb9db6fa7c0ac9d58e7dccf7b0c72f2b8521",
-      "141-setup-profile-revision-41-owner-signers-are-a-prerequisite-doctor-names-an-exception-that-fails-open-and-a-signer-may-require-user-verification": "66bf13d7b7db22158a4d0dc514dabd928ffac1cac5bbc6629b637c12802e72d9",
+      "141-setup-profile-revision-41-owner-signers-are-a-prerequisite-doctor-names-an-exception-that-fails-open-and-a-signer-may-require-user-verification": "e8fedaab0544d4ff4c69ae9166712a6d893bc7344ff2849cda8012decd68339e",
       "2-territory": "f0fade48a18757e031ec227a96b644505700a55598fd0e7b38ea5d999069a2df",
       "3-1-doctor-names-an-exception-that-fails-open": "cf11ed0987e4b3d3b223394ed4ec293a1133bb2641df17b098885898f48855c4",
       "3-2-owner-signers-are-a-prerequisite": "f7c972e869f728966dcaaf333f3e5587151a94f4f76bbbd966152bb4c376d0d4",
@@ -67,8 +67,8 @@
       "3-4-the-revision-and-the-upgrade": "927989b0297f801b057f35b120930f7a963006a6cca6d06f4d3e03531d44b433",
       "3-behavior": "6c7103f14cfce1dfb2aa352fc9117a9b2df6a4aab3c07b8e4f799063c14c79f7",
       "4-out-of-scope": "3cb4440eb5ec9bd320e173cf02e1711253d73a0eaf489cf8420cb6d0e0bb16e3",
-      "5-resolved-decisions": "35b70f40440a0b0a107f0eac83c4b80c10dc85fc735527ed67850c1bc6dff4d4",
-      "6-open-for-the-owner": "474d22bc27026e68d718ba6a88c8fd7d52d0b04373a6619ad70428ef6ceec6d6",
+      "5-resolved-decisions": "af34a3e86b9f9c9ece228eb3908dcef4c6a8129666bd7a7655af2e7d3c90099d",
+      "6-open-for-the-owner": "fa3b0e8b1a3778a1d7c3d3749dbf1c950c367ff109e102341fab768927ec3d01",
       "verification": "05b633e23b0fee7f5d036baef3b43a42007d5c4b7f15779ce91f335d3d54fc49"
     },
     "sectionHeadings": [
@@ -86,10 +86,10 @@
       "Verification"
     ],
     "specPath": "specs/141-owner-signers-required/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 012 and 119. The owner exception is an Environment approval, and on a private repository below GitHub Enterprise the Environment can ask no one, so the exception passes by itself (issue #440). Spec 119's signature closes that where governance.owner_signers is pinned, and a project that pins none admits no owner act at all. Revision 41 makes the signers a prerequisite: without them the profile is withheld, with a message naming the parameter and the line to add. doctor --remote reports, as a finding, an exception Environment that asks no reviewer or lets the author approve, whenever the policy pins no signer. And a signer may be marked verify-required. The gate reads a security-key signature's flags itself, because OpenSSH checks neither: it requires user presence of every security-key signature, and user verification of a marked signer's.\n",
     "title": "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
   },
-  "shardHash": "53f84a8a9f0da331578f11948cb637ec7e927df493e696c89ab6f5fcbfd6eea8",
+  "shardHash": "2cfb003f7ca8cb0ee842fd47f94d228a9b072549728bc5cb8d3fa14ed816704e",
   "specVersion": "1.11.0"
 }

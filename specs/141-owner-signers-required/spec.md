@@ -1,7 +1,7 @@
 ---
 id: "141-owner-signers-required"
 title: "Setup profile revision 41: owner signers are a prerequisite, doctor names an exception that fails open, and a signer may require user verification"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-10"
 summary: >
@@ -233,22 +233,30 @@ security-key signature, and the verification bit of a marked one. OpenSSH
 10.2p1 is also what GitHub's `ubuntu-latest` (Ubuntu 26) runs; 9.6p1 is
 `ubuntu-24.04`. Section 6 item 2 asks the owner to confirm.
 
+**2026-12-10 (owner's decision): the gate reads the signature's flags.**
+Former section 6 item 1. The owner took the recommendation: the gate reads
+the flags byte itself (section 3.3), which works with every OpenSSH that
+verifies SSHSIG today. An owner certificate would wait on an OpenSSH release
+with the 2026-11-25 check on every runner and add a CA to the trust root.
+
+**2026-12-10 (owner's decision): user presence is required of every
+security-key signature, and no key is marked.** Former section 6 item 2. The
+owner decided for section 3.3 as drafted: the gate requires bit `0x01` of
+every security-key signature and bit `0x04` only of a key marked
+`verify-required`. Verification is not required of every key: the owner's
+Mac key signs with flags `0x21`, presence without verification, and would be
+refused. Every key, the phone key included, is approved by a touch or Face
+ID and is pinned bare; the mark stays as a per-key option that no key uses.
+
 ## 6. Open for the owner
 
-1. **Where user verification is checked.** The decided rendering cannot
-   work (section 5). Recommendation: the gate reads the signature's flags
-   byte itself (section 3.3), which works with every OpenSSH that verifies
-   SSHSIG today. The alternative, an owner certificate carrying the
-   `verify-required` critical option and an allowed-signers line marked
-   `cert-authority`, waits on an OpenSSH release with the 2026-11-25 check on
-   every runner and adds a CA to the trust root.
-2. **Which flags the gate requires.** Recommendation: the gate checks the
-   flags of every security-key signature itself, presence and verification
-   both set, rather than leaving either to OpenSSH or to the host. As
-   drafted (section 3.3) presence is required of every security key and
-   verification only of a key marked `verify-required`, keeping the owner's
-   decided mark; requiring verification of every security key would make
-   the mark redundant, and is the owner's choice.
+1. **Where user verification is checked.** Closed by the owner on 2026-12-10
+   (section 5): the gate reads the signature's flags byte itself. Kept as a
+   numbered entry so later references stay stable.
+2. **Which flags the gate requires.** Closed by the owner on 2026-12-10
+   (section 5): user presence of every security-key signature, user
+   verification only of a key marked `verify-required`, and no key is
+   marked. Kept as a numbered entry so later references stay stable.
 
 ## Verification
 
