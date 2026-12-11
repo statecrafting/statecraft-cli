@@ -2,7 +2,7 @@
 id: "138-acceptance-suite-detail"
 title: "The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends specs 005, 082 and 107. accept runs every Verification command of
@@ -25,6 +25,17 @@ depends_on:
   - "006-command-surface"
   - "082-judges-and-decision"
   - "107-accept-runs-delivery-check"
+extends:
+  # The `suite` member of the acceptance record, the `output` member of an
+  # entry and of the delivery check, the tail and its bound, and the
+  # directory the tail files of an attempt live in.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # A check keeps the tails of its output when it ran to an exit and did not
+  # pass, and reads as the entry the record names.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-acceptance/" }, nature: additive }
+  # `accept` writes the tail files and fills the members; `review show`
+  # prints the first check that did not pass and takes `--output`.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -263,6 +274,34 @@ log holds no repository content by default.
 **2026-12-10 (owner's decision): tail files are left in place.** Former
 section 6 item 4. The owner took the recommendation: they stay until the
 product home's records gain a retention rule, and removal is specified there.
+
+**2026-12-10: choices of the implementing change.** The design was silent on
+each; none changes a requirement.
+
+- The implementation is the candidate of `loop run` invocation
+  `loop-1796950738-40114` (run `138-acceptance-suite-detail`, attempt 2,
+  after one rework). Its delivery stopped at `delivery-failed`, because the
+  candidate declared no `extends` edge and the coupling gate refused it. A
+  person reviewed the candidate and shipped it by hand with the three edges
+  above, this entry and the `review_decision` cases section 5 names; the
+  candidate's code is otherwise unchanged.
+- The bound and the tail types live in `crates/statecraft-run/` beside the
+  record, and `crates/statecraft-acceptance/` only attaches them to a check.
+  The tail bytes are held in a member that has no serialization, so no code
+  path can write one into a record.
+- An entry's `state` uses the three words the delivery check already
+  serializes (`passed`, `failed`, `unknown`).
+- `accept` removes the attempt's directory of tail files before it writes
+  the new ones, so a later acceptance that keeps nothing leaves none behind.
+- `review show --output` with `--json` answers exactly as `review show
+  --json` does, exit code included, when the tails match the record. A tail
+  that is missing or does not match is exit 1 in either form, with the
+  reason `tail-unreadable`.
+- An operand that is not a positive number and not `delivery-check` names
+  no entry and is refused `no-such-entry`, as is `delivery-check` when the
+  record holds no delivery check.
+- A revision judged by spec 131's checks records no `suite`, as section 3.1
+  has it.
 
 ## 6. Open for the owner
 

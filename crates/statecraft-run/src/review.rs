@@ -77,6 +77,143 @@ pub struct Acceptance {
     /// record written before that spec has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_check: Option<DeliveryCheck>,
+    /// Spec 138 section 3.1: one entry per check of the suite, in the order
+    /// of the plan read at the base. Absent when the acceptance was decided
+    /// before the suite and in every record written before that spec; absent
+    /// reads `not-recorded` and is never an empty or a passing suite.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suite: Option<Vec<SuiteEntry>>,
+}
+
+/// The most bytes of one output stream kept on the host (spec 138 section
+/// 3.2).
+pub const TAIL_BOUND: usize = 16384;
+
+/// What the record says of one kept tail: the stream's whole length, the
+/// length kept and the SHA-256 of the kept bytes. Never the bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputTail {
+    /// The whole length of the stream, in bytes.
+    pub bytes: u64,
+    /// The length of the tail kept: at most [`TAIL_BOUND`].
+    pub kept: u64,
+    /// The SHA-256 of the kept bytes, lower-case hexadecimal.
+    pub sha256: String,
+}
+
+/// The two tails of one check that ran to an exit and did not pass.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Output {
+    /// Standard output.
+    pub stdout: OutputTail,
+    /// Standard error.
+    pub stderr: OutputTail,
+}
+
+/// The end of one stream, as the process wrote it. Held in memory only until
+/// the file is written; it has no serialization, so no tail byte can reach
+/// the run record.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tail {
+    whole: u64,
+    kept: Vec<u8>,
+}
+
+impl Tail {
+    /// The last [`TAIL_BOUND`] bytes of `stream`, exactly.
+    #[must_use]
+    pub fn of(stream: &[u8]) -> Self {
+        let from = stream.len().saturating_sub(TAIL_BOUND);
+        Self {
+            whole: stream.len() as u64,
+            kept: stream[from..].to_vec(),
+        }
+    }
+
+    /// The kept bytes.
+    #[must_use]
+    pub fn kept(&self) -> &[u8] {
+        &self.kept
+    }
+
+    /// What the record says of it.
+    #[must_use]
+    pub fn record(&self) -> OutputTail {
+        OutputTail {
+            bytes: self.whole,
+            kept: self.kept.len() as u64,
+            sha256: statecraft_environment::digest::digest_bytes(&self.kept),
+        }
+    }
+}
+
+/// The two tails of one check, bytes included.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Streams {
+    /// Standard output's tail.
+    pub stdout: Tail,
+    /// Standard error's tail.
+    pub stderr: Tail,
+}
+
+impl Streams {
+    /// The tails of two whole streams.
+    #[must_use]
+    pub fn of(stdout: &[u8], stderr: &[u8]) -> Self {
+        Self {
+            stdout: Tail::of(stdout),
+            stderr: Tail::of(stderr),
+        }
+    }
+
+    /// What the record says of them.
+    #[must_use]
+    pub fn output(&self) -> Output {
+        Output {
+            stdout: self.stdout.record(),
+            stderr: self.stderr.record(),
+        }
+    }
+}
+
+/// One check of the suite as the acceptance record names it (spec 138
+/// section 3.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuiteEntry {
+    /// The command as the plan gave it.
+    pub command: String,
+    /// `passed`, `failed` or `unknown`.
+    pub state: DeliveryCheckState,
+    /// The exit code, when the command ran to an exit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    /// Why the check did not run to an answer, when `state` is `unknown`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The tails, for a check that ran to an exit and did not pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Output>,
+}
+
+/// Where the tail files of one attempt live (spec 138 section 3.2): beside
+/// the repository's chain, in the product home.
+#[must_use]
+pub fn output_dir(
+    home: &std::path::Path,
+    target: &std::path::Path,
+    run_id: &str,
+    attempt: u32,
+) -> std::path::PathBuf {
+    home.join("records")
+        .join(format!(
+            "{}.acceptance-output",
+            crate::repository::key(target)
+        ))
+        .join(run_id)
+        .join(attempt.to_string())
 }
 
 /// What the repository's declared delivery check did (spec 107 section 3.4).
@@ -94,6 +231,14 @@ pub struct DeliveryCheck {
     /// Why the check did not run to an answer, when `state` is `unknown`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Spec 138 section 3.3: the tails, when the check ran to an exit and
+    /// failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<Box<Output>>,
+    /// The tail bytes, until they are written to their files. Never
+    /// serialized.
+    #[serde(skip)]
+    pub streams: Option<Box<Streams>>,
 }
 
 /// The words of spec 005 section 3.2, for the delivery check.
@@ -121,7 +266,21 @@ impl DeliveryCheck {
             },
             exit_code: Some(exit_code),
             reason: None,
+            output: None,
+            streams: None,
         }
+    }
+
+    /// Keep the tails of a check that ran and failed (spec 138 section
+    /// 3.3); a check that passed keeps nothing.
+    #[must_use]
+    pub fn with_streams(mut self, stdout: &[u8], stderr: &[u8]) -> Self {
+        if self.state == DeliveryCheckState::Failed {
+            let streams = Streams::of(stdout, stderr);
+            self.output = Some(Box::new(streams.output()));
+            self.streams = Some(Box::new(streams));
+        }
+        self
     }
 
     /// A check that did not run to an answer, and why.
@@ -132,6 +291,8 @@ impl DeliveryCheck {
             state: DeliveryCheckState::Unknown,
             exit_code: None,
             reason: Some(reason.to_string()),
+            output: None,
+            streams: None,
         }
     }
 
@@ -790,5 +951,67 @@ pub fn tamper(chain: &Chain, run_id: &str, attempt: u32) -> Tamper {
         Tamper::Clean
     } else {
         Tamper::Unchecked
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn suite_detail_a_stream_within_the_bound_is_kept_whole() {
+        let tail = Tail::of(b"short output");
+        let record = tail.record();
+        assert_eq!(tail.kept(), b"short output");
+        assert_eq!((record.bytes, record.kept), (12, 12));
+        assert_eq!(
+            record.sha256,
+            statecraft_environment::digest::digest_bytes(b"short output")
+        );
+    }
+
+    #[test]
+    fn suite_detail_a_longer_stream_keeps_its_last_bytes_and_its_whole_length() {
+        let stream: Vec<u8> = (0..40_000u32).map(|n| (n % 251) as u8).collect();
+        let tail = Tail::of(&stream);
+        let record = tail.record();
+        assert_eq!(record.bytes, 40_000);
+        assert_eq!(record.kept, TAIL_BOUND as u64);
+        assert_eq!(tail.kept(), &stream[40_000 - TAIL_BOUND..]);
+    }
+
+    #[test]
+    fn suite_detail_an_empty_stream_keeps_the_digest_of_the_empty_string() {
+        let record = Tail::of(b"").record();
+        assert_eq!((record.bytes, record.kept), (0, 0));
+        assert_eq!(
+            record.sha256,
+            statecraft_environment::digest::digest_bytes(b"")
+        );
+    }
+
+    #[test]
+    fn suite_detail_the_serialized_record_holds_no_tail_byte() {
+        let check = DeliveryCheck::ran(&["make".to_string()], 2)
+            .with_streams(b"SECRET-STDOUT", b"SECRET-STDERR");
+        assert!(check.output.is_some());
+        let text = serde_json::to_string(&check).unwrap();
+        assert!(!text.contains("SECRET"));
+        assert!(text.contains("sha256"));
+        let passed = DeliveryCheck::ran(&["make".to_string()], 0).with_streams(b"a", b"b");
+        assert!(passed.output.is_none(), "a pass keeps nothing");
+    }
+
+    #[test]
+    fn suite_detail_a_record_without_the_member_reads_not_recorded() {
+        let text = r#"{"word":"failed","candidate":null,"tree":null,"base":"b",
+            "policyDigest":null,"receiptDigest":null}"#;
+        let acceptance: Acceptance = serde_json::from_str(text).unwrap();
+        assert!(acceptance.suite.is_none());
+        assert!(
+            !serde_json::to_string(&acceptance)
+                .unwrap()
+                .contains("suite")
+        );
     }
 }
