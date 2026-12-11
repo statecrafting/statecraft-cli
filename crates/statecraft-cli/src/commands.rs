@@ -207,6 +207,8 @@ pub enum Verb {
     RunExport,
     /// `spec return <path> <spec-id> <operator> <reason...> --expect-digest <sha256> --finding <finding>...`
     SpecReturn,
+    /// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>] <operator> <reason...>`
+    SpecRatify,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -324,6 +326,7 @@ impl Verb {
             Verb::RunAnswer => "run answer",
             Verb::RunExport => "run export",
             Verb::SpecReturn => "spec return",
+            Verb::SpecRatify => "spec ratify",
             Verb::Help => "--help",
         }
     }
@@ -466,6 +469,9 @@ impl Verb {
             Verb::RunExport => "102-accepted-runs-as-agent-trajectories",
             // Spec 131: a draft returned with findings bound to its bytes.
             Verb::SpecReturn => "131-spec-return",
+            // Spec 130: the owner's ratification of a draft's bytes, recorded
+            // in the run crate's record and published by nothing here.
+            Verb::SpecRatify => "130-ratify-verb",
             Verb::Help => "006-command-surface",
         }
     }
@@ -571,6 +577,7 @@ impl Verb {
             Verb::RunAnswer,
             Verb::RunExport,
             Verb::SpecReturn,
+            Verb::SpecRatify,
         ]
     }
 
@@ -659,6 +666,7 @@ impl Verb {
             ("run", Some("answer")) => Some((Verb::RunAnswer, 2)),
             ("run", Some("export")) => Some((Verb::RunExport, 2)),
             ("spec", Some("return")) => Some((Verb::SpecReturn, 2)),
+            ("spec", Some("ratify")) => Some((Verb::SpecRatify, 2)),
             ("run", Some("show")) => Some((Verb::RunShow, 2)),
             ("run", Some("reconcile")) => Some((Verb::RunReconcile, 2)),
             ("run", _) => Some((Verb::Run, 1)),

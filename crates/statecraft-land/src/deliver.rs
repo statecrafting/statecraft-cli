@@ -66,6 +66,30 @@ pub fn base_on(root: &Path, base: &str, branch: &str) -> Result<bool, String> {
     }
 }
 
+/// The tip of `origin`'s `branch`, read by fetching that branch (spec 130
+/// sections 3.2 and 3.5): the commit the fetch brought, resolved before
+/// anything else can move `FETCH_HEAD`.
+///
+/// # Errors
+///
+/// The fetch failed, or what it fetched names no commit.
+pub fn fetch_tip(root: &Path, branch: &str) -> Result<String, String> {
+    let fetched = git(
+        root,
+        &[
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "origin",
+            &format!("refs/heads/{branch}"),
+        ],
+    )?;
+    if !fetched.status.success() {
+        return Err(format!("git fetch of origin's {branch} failed"));
+    }
+    git_text(root, &["rev-parse", "--verify", "FETCH_HEAD^{commit}"])
+}
+
 /// Why a commit was not made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommitError {

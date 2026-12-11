@@ -2,7 +2,7 @@
 id: "130-ratify-verb"
 title: "spec ratify records the owner's ratification of a spec.md digest at a named head, and land ratify opens the one change that flips it to approved"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-05"
 summary: >
   Amends specs 003, 006 and 063. Ratification today is a hand-written pull
@@ -34,6 +34,14 @@ depends_on:
   - "063-land-verbs"
   - "082-judges-and-decision"
   - "085-delivery-completes-the-spec"
+extends:
+  # The `ratification` record kind, its strict fold and the record in force,
+  # beside the `halt` kind; the run fold skips the kind.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The fetch that reads the remote default branch's tip.
+  - { spec: "063-land-verbs", unit: { kind: directory, path: "crates/statecraft-land/" }, nature: additive }
+  # The `spec ratify` verb.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -513,6 +521,22 @@ the desk.** Former section 6 item 4. The owner took the recommendation: the
 unauthenticated operator name is accepted for now, because section 3.9 keeps
 the exception as the authority. It is revisited when cli draft 121's hub login
 gives the host an authenticated person.
+
+**2026-12-10: choices of the implementation.** The design was silent on
+each; none changes a requirement. `landing.default_branch` is read from the
+declaration committed at HEAD, as spec 063's verbs read it, and its refusal
+word is `land open`'s `landing-unsupplied`. `--head` takes anything Git
+resolves to a commit except a word beginning with `-`, and the record holds
+the commit id. A spec id that is not one path component of letters, digits,
+`-`, `_` and `.` is `unknown-spec`. `--expect-digest` and `sha256` are 64
+lowercase hexadecimal digits. The record's `act` member is the string
+`not-recorded` or a map `{ id, assurance, credential, record }`. The record
+digest is the SHA-256 of the record's payload as stored, as spec 082's
+record digests are. A fetch that fails, a held repository lock and a
+ratification record that does not read are the product's ordinary failure
+(exit 4), lock refusal (exit 2) and failure (exit 4); none appends. The
+implementation lands in parts: the record and the desk `spec ratify` first,
+then `land ratify`, then `--act`, which the verb takes as usage until then.
 
 ## 6. Open for the owner
 

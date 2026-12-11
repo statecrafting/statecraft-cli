@@ -101,6 +101,7 @@ pub mod operation;
 pub mod overrides;
 pub mod policy;
 pub mod question;
+pub mod ratification;
 pub mod reconcile;
 pub mod record;
 pub mod recovery;
