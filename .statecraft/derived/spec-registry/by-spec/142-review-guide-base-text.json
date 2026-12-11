@@ -69,10 +69,10 @@
       "Verification"
     ],
     "specPath": "specs/142-review-guide-base-text/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 056. On an adopter's README rewrite the AI review reported, as a medium correctness finding, that the new text says the crates are published, because the base README said nothing was. The base README was the stale text being replaced, and a medium finding costs an owner exception. Revision 42 adds two rules to the reviewer's contract in the managed .statecraft/REVIEW.md: the base text of a file the change rewrites is the thing under change, not evidence against it; and a factual claim about state outside the repository, such as what a registry or a release holds, is reported as a defect only with evidence beyond the diff, and otherwise as a low question in the category other.\n",
     "title": "Setup profile revision 42: the managed review guide says the base text of a changed file is not evidence against the change"
   },
-  "shardHash": "1f9bc48c535e5a3ef083d51da6915cee76ca2bcc614ee762f3511c2cdc0081ac",
+  "shardHash": "3c5cc3b8f0855586a205e2b23d4e64f5ac88c626be3e83cf84a5cf38c3f52e16",
   "specVersion": "1.11.0"
 }
