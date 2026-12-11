@@ -40,6 +40,10 @@ pub struct Check {
     pub structured_pass: Option<bool>,
     /// What this check amounts to.
     pub state: CheckState,
+    /// Spec 138: the tails of the output of a check that ran to an exit and
+    /// did not pass. Never serialized: the bytes go to a file on the host.
+    #[serde(skip)]
+    pub streams: Option<statecraft_run::review::Streams>,
 }
 
 impl Check {
@@ -61,6 +65,7 @@ impl Check {
             } else {
                 CheckState::Failed
             },
+            streams: None,
         }
     }
 
@@ -73,6 +78,7 @@ impl Check {
             state: CheckState::Unknown {
                 reason: reason.to_string(),
             },
+            streams: None,
         }
     }
 
@@ -91,12 +97,43 @@ impl Check {
                      its exit code {exit_code} is recorded and is not read as the verdict"
                 ),
             },
+            streams: None,
         }
     }
 
     /// Whether this check passed.
     pub fn passed(&self) -> bool {
         matches!(self.state, CheckState::Passed)
+    }
+
+    /// Keep the tails of this check's output, when it did not pass and ran to
+    /// an exit (spec 138 section 3.2).
+    #[must_use]
+    pub fn with_streams(mut self, stdout: &[u8], stderr: &[u8]) -> Self {
+        if !self.passed() && self.exit_code.is_some() {
+            self.streams = Some(statecraft_run::review::Streams::of(stdout, stderr));
+        }
+        self
+    }
+
+    /// This check as the acceptance record names it (spec 138 section 3.1).
+    pub fn entry(&self) -> statecraft_run::review::SuiteEntry {
+        use statecraft_run::review::DeliveryCheckState as State;
+        let (state, reason) = match &self.state {
+            CheckState::Passed => (State::Passed, None),
+            CheckState::Failed => (State::Failed, None),
+            CheckState::Unknown { reason } => (State::Unknown, Some(reason.clone())),
+        };
+        statecraft_run::review::SuiteEntry {
+            command: self.command.clone(),
+            state,
+            exit_code: self.exit_code,
+            reason,
+            output: self
+                .streams
+                .as_ref()
+                .map(statecraft_run::review::Streams::output),
+        }
     }
 
     /// Whether this check did not run.
@@ -203,6 +240,34 @@ mod tests {
         assert!(suite.agent_claim.is_some(), "retained");
         let json = serde_json::to_string(&suite).unwrap();
         assert!(json.contains("agent_claim"), "in a field named for a claim");
+    }
+
+    #[test]
+    fn suite_detail_three_commands_whose_second_fails_are_three_entries_in_order() {
+        use statecraft_run::review::DeliveryCheckState as State;
+        let long: Vec<u8> = (0..20_000u32).map(|n| (n % 200) as u8).collect();
+        let checks = [
+            Check::ran("one", 0, None).with_streams(b"fine", b""),
+            Check::ran("two", 101, None).with_streams(&long, b"boom"),
+            Check::ran("three", 0, None),
+            Check::did_not_run("four", "suite deadline").with_streams(b"x", b"y"),
+        ];
+        let entries: Vec<_> = checks.iter().map(Check::entry).collect();
+        let states: Vec<_> = entries.iter().map(|e| e.state).collect();
+        assert_eq!(
+            states,
+            [State::Passed, State::Failed, State::Passed, State::Unknown]
+        );
+        assert_eq!(entries[1].exit_code, Some(101));
+        let output = entries[1].output.as_ref().expect("a failure keeps tails");
+        assert_eq!(output.stdout.bytes, 20_000);
+        assert_eq!(output.stdout.kept, 16_384);
+        assert_eq!((output.stderr.bytes, output.stderr.kept), (4, 4));
+        assert!(entries[0].output.is_none() && entries[2].output.is_none());
+        assert!(entries[3].output.is_none(), "an unknown check keeps none");
+        assert!(entries[3].reason.is_some());
+        let text = serde_json::to_string(&entries).unwrap();
+        assert!(!text.contains("boom"), "no tail byte in the record");
     }
 
     #[test]

@@ -42,6 +42,7 @@ fn fold(decision: decision::Decision) -> Fold {
                 authority_paths: Vec::new(),
                 contract: Value::Null,
                 delivery_check: None,
+                suite: None,
             },
         )],
         decisions: vec![recorded("decision-000001", "dec", decision)],
@@ -193,6 +194,7 @@ fn hosted_path(target: &std::path::Path, summary: &str) -> (String, rework::Rewo
         authority_paths: Vec::new(),
         contract: Value::Null,
         delivery_check: None,
+        suite: None,
     };
     records::append(
         &mut chain,

@@ -279,6 +279,9 @@ pub struct Formed {
     /// Spec 107 section 3.4: the declared delivery check's outcome, when one
     /// was declared and the spec's Verification passed.
     pub delivery_check: Option<DeliveryCheck>,
+    /// Spec 138 section 3.1: the suite's checks, tails included, set when the
+    /// declared suite was run to its end.
+    pub suite: Option<Vec<Check>>,
 }
 
 /// Everything `accept` needs that is not read from the record.
@@ -686,11 +689,13 @@ pub fn judge_with_diagnostic(
                                 .map(|word| matches!(word, "ok" | "passed"))
                         })
                 });
-                if invokes_spec_spine_json(command) && structured.is_none() {
-                    checks.push(Check::missing_report(command, output.code.unwrap_or(-1)));
+                let code = output.code.unwrap_or(-1);
+                let check = if invokes_spec_spine_json(command) && structured.is_none() {
+                    Check::missing_report(command, code)
                 } else {
-                    checks.push(Check::ran(command, output.code.unwrap_or(-1), structured));
-                }
+                    Check::ran(command, code, structured)
+                };
+                checks.push(check.with_streams(&output.stdout, &output.stderr));
             }
             Ok(_) => checks.push(Check::did_not_run(
                 command,
@@ -698,6 +703,9 @@ pub fn judge_with_diagnostic(
             )),
             Err(error) => return boundary_unavailable("suite-launch", error.to_string()),
         }
+    }
+    if context.revise.is_none() {
+        formed.suite = Some(checks.clone());
     }
     let mut suite = SuiteResult::new(checks, None);
     suite.confinement = Some(admitted.boundary.record().clone());
@@ -849,7 +857,8 @@ impl Runner<'_> {
             &self.admitted.boundary,
         ) {
             Ok(output) if !output.timed_out && output.surviving_processes.is_none() => Ok(Some(
-                DeliveryCheck::ran(&command, output.code.unwrap_or(-1)),
+                DeliveryCheck::ran(&command, output.code.unwrap_or(-1))
+                    .with_streams(&output.stdout, &output.stderr),
             )),
             Ok(_) => unknown("deadline or surviving process".into()),
             Err(error) => unknown(format!("could not be started: {error}")),
@@ -955,6 +964,147 @@ fn identify_private_candidate(
     ))
 }
 
+/// The stem of the tail files of the delivery check (spec 138 section 3.3).
+pub const DELIVERY_STEM: &str = "delivery-check";
+
+/// Write each check's tails to its files, flushed, replacing the attempt's
+/// earlier files (spec 138 section 3.2). `files` pairs a stem (`<n>` or
+/// [`DELIVERY_STEM`]) with the tails to keep. Nothing is written when there
+/// is nothing to keep.
+///
+/// # Errors
+///
+/// What could not be written, in words: the caller appends no record.
+pub fn write_tails(
+    dir: &Path,
+    files: &[(String, &statecraft_run::review::Streams)],
+) -> Result<(), String> {
+    use std::io::Write as _;
+    let fail = |what: &Path, error: std::io::Error| {
+        format!(
+            "the output tail {} could not be kept: {error}",
+            what.display()
+        )
+    };
+    match std::fs::remove_dir_all(dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(fail(dir, error)),
+    }
+    if files.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| fail(dir, e))?;
+    for (stem, streams) in files {
+        for (stream, tail) in [("stdout", &streams.stdout), ("stderr", &streams.stderr)] {
+            let path = dir.join(format!("{stem}.{stream}"));
+            let mut file = std::fs::File::create(&path).map_err(|e| fail(&path, e))?;
+            file.write_all(tail.kept()).map_err(|e| fail(&path, e))?;
+            file.sync_all().map_err(|e| fail(&path, e))?;
+        }
+    }
+    Ok(())
+}
+
+/// What a tail file holds, against what the record says of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TailFile {
+    /// The file exists and its bytes hash to the recorded digest.
+    Matches(Vec<u8>),
+    /// There is no such file.
+    Missing,
+    /// The file exists and its bytes do not hash to the recorded digest.
+    Mismatch,
+}
+
+/// Read one tail file and compare it with the record (spec 138 section 3.4).
+#[must_use]
+pub fn read_tail(path: &Path, recorded: &statecraft_run::review::OutputTail) -> TailFile {
+    match std::fs::read(path) {
+        Err(_) => TailFile::Missing,
+        Ok(bytes)
+            if bytes.len() as u64 == recorded.kept
+                && statecraft_environment::digest::digest_bytes(&bytes) == recorded.sha256 =>
+        {
+            TailFile::Matches(bytes)
+        }
+        Ok(_) => TailFile::Mismatch,
+    }
+}
+
+/// The lines naming the first check that did not pass (spec 138 section
+/// 3.4): the suite's entry, or failing that the delivery check. `dir` is the
+/// attempt's directory of tail files. `None` when everything recorded passed.
+#[must_use]
+pub fn unpassed_lines(
+    dir: &Path,
+    acceptance: &statecraft_run::review::Acceptance,
+) -> Option<String> {
+    use statecraft_run::review::{DeliveryCheckState as State, Output};
+    let state = |s: State| match s {
+        State::Passed => "passed",
+        State::Failed => "failed",
+        State::Unknown => "unknown",
+    };
+    let tails = |stem: &str, output: Option<&Output>| -> String {
+        let Some(output) = output else {
+            return String::new();
+        };
+        let mut lines = String::new();
+        for (stream, recorded) in [("stdout", &output.stdout), ("stderr", &output.stderr)] {
+            let path = dir.join(format!("{stem}.{stream}"));
+            let shown = match read_tail(&path, recorded) {
+                TailFile::Matches(_) => format!(
+                    "{} ({} of {} bytes)",
+                    path.display(),
+                    recorded.kept,
+                    recorded.bytes
+                ),
+                TailFile::Missing => "tail missing".to_string(),
+                TailFile::Mismatch => "tail does not match the record".to_string(),
+            };
+            lines.push_str(&format!("  {stream} tail: {shown}\n"));
+        }
+        lines
+    };
+    let suite = acceptance.suite.as_deref().unwrap_or_default();
+    if let Some((index, entry)) = suite
+        .iter()
+        .enumerate()
+        .find(|(_, e)| e.state != State::Passed)
+    {
+        let exit = entry
+            .exit_code
+            .map_or(String::new(), |c| format!(", exit {c}"));
+        let why = entry
+            .reason
+            .as_ref()
+            .map_or(String::new(), |r| format!(" ({r})"));
+        return Some(format!(
+            "Suite: {} of {} did not pass: `{}` {}{exit}{why}\n{}",
+            index + 1,
+            suite.len(),
+            entry.command,
+            state(entry.state),
+            tails(&(index + 1).to_string(), entry.output.as_ref()),
+        ));
+    }
+    let check = acceptance.delivery_check.as_ref().filter(|c| !c.passed())?;
+    let exit = check
+        .exit_code
+        .map_or(String::new(), |c| format!(", exit {c}"));
+    let why = check
+        .reason
+        .as_ref()
+        .map_or(String::new(), |r| format!(" ({r})"));
+    Some(format!(
+        "Delivery check: `{}` {}{exit}{why}\n{}",
+        check.command.join(" "),
+        state(check.state),
+        tails(DELIVERY_STEM, check.output.as_deref()),
+    ))
+}
+
 fn absent() -> Recorded<String> {
     Recorded::Absent(Absence::NotRecorded)
 }
@@ -962,6 +1112,81 @@ fn absent() -> Recorded<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn failed_acceptance(checks: &[Check]) -> statecraft_run::review::Acceptance {
+        statecraft_run::review::Acceptance {
+            word: "failed".into(),
+            reason: Some("suite-did-not-pass".into()),
+            candidate: None,
+            tree: None,
+            base: "b".into(),
+            policy_digest: None,
+            receipt_digest: None,
+            authority_paths: Vec::new(),
+            contract: serde_json::Value::Null,
+            delivery_check: None,
+            suite: Some(checks.iter().map(Check::entry).collect()),
+        }
+    }
+
+    #[test]
+    fn suite_detail_tails_are_written_shown_and_checked_against_the_record() {
+        let long: Vec<u8> = (0..30_000u32).map(|n| b'a' + (n % 26) as u8).collect();
+        let checks = [
+            Check::ran("one", 0, None),
+            Check::ran("two", 101, None).with_streams(&long, b"error: boom\n"),
+            Check::ran("three", 0, None),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let attempt = dir.path().join("run").join("1");
+        let streams = checks[1].streams.as_ref().unwrap();
+        write_tails(&attempt, &[("2".to_string(), streams)]).unwrap();
+        assert_eq!(
+            std::fs::read(attempt.join("2.stdout")).unwrap(),
+            &long[long.len() - 16_384..]
+        );
+        assert_eq!(
+            std::fs::read(attempt.join("2.stderr")).unwrap(),
+            b"error: boom\n"
+        );
+
+        let acceptance = failed_acceptance(&checks);
+        let lines = unpassed_lines(&attempt, &acceptance).unwrap();
+        assert!(lines.starts_with("Suite: 2 of 3 did not pass: `two` failed, exit 101\n"));
+        assert!(lines.contains("stdout tail:") && lines.contains("(16384 of 30000 bytes)"));
+        assert!(lines.contains("(12 of 12 bytes)"));
+
+        // A file altered after the record was written is reported and not shown.
+        std::fs::write(attempt.join("2.stderr"), b"error: forged\n").unwrap();
+        let lines = unpassed_lines(&attempt, &acceptance).unwrap();
+        assert!(lines.contains("stderr tail: tail does not match the record"));
+        let recorded = acceptance.suite.as_ref().unwrap()[1]
+            .output
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            read_tail(&attempt.join("2.stderr"), &recorded.stderr),
+            TailFile::Mismatch
+        );
+        std::fs::remove_file(attempt.join("2.stdout")).unwrap();
+        let lines = unpassed_lines(&attempt, &acceptance).unwrap();
+        assert!(lines.contains("stdout tail: tail missing"));
+    }
+
+    #[test]
+    fn suite_detail_a_command_past_the_deadline_is_unknown_with_a_reason_and_no_output() {
+        let checks = [Check::did_not_run(
+            "slow",
+            "suite deadline or surviving process",
+        )];
+        let acceptance = failed_acceptance(&checks);
+        let entry = &acceptance.suite.as_ref().unwrap()[0];
+        assert!(entry.output.is_none() && entry.exit_code.is_none());
+        let lines = unpassed_lines(Path::new("/nonexistent"), &acceptance).unwrap();
+        assert!(lines.contains("`slow` unknown (suite deadline or surviving process)"));
+        let json = serde_json::to_string(&acceptance).unwrap();
+        assert!(!json.contains("stdoutBytes"));
+    }
 
     #[test]
     fn spec_spine_json_is_recognised_by_words_not_substrings() {
