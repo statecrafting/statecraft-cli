@@ -546,6 +546,63 @@ impl Profile {
         (id == PROFILE_ID).then(Profile::registered)
     }
 
+    /// The profile `init plan` and `init apply` render for a repository whose
+    /// manifest records `declared` (spec 143 sections 3.1 to 3.3): exactly
+    /// the recorded revision, when this binary renders it, which it
+    /// establishes by reproducing the recorded identity at every plan. With
+    /// no recorded selection, the newest revision. A supplied input, a
+    /// declared parameter and a `--spine` request are not arguments here:
+    /// none of them changes the revision.
+    pub fn declared(declared: Option<&SetupSelection>) -> Result<Profile, Unrenderable> {
+        let renderable: Vec<Profile> = RENDERABLE.into_iter().filter_map(Profile::at).collect();
+        Profile::declared_among(&renderable, declared)
+    }
+
+    /// [`Profile::declared`] over a stated list of renderable profiles: the
+    /// rule itself, apart from which revisions this binary carries. The
+    /// newest revision named in a refusal is always [`REVISION`].
+    pub fn declared_among(
+        renderable: &[Profile],
+        declared: Option<&SetupSelection>,
+    ) -> Result<Profile, Unrenderable> {
+        let Some(selection) = declared else {
+            return Ok(Profile::registered());
+        };
+        if selection.revision > REVISION {
+            return Err(Unrenderable::Newer {
+                declared: selection.revision,
+            });
+        }
+        let Some(profile) = renderable
+            .iter()
+            .find(|p| p.id == selection.profile && p.revision == selection.revision)
+        else {
+            return Err(Unrenderable::NotRetained {
+                declared: selection.revision,
+            });
+        };
+        // Checked at every plan: a list entry whose identity does not
+        // reproduce the recorded one would render different bytes under the
+        // same number, and silently change the authority set.
+        let computed = profile.identity();
+        if computed != selection.identity {
+            return Err(Unrenderable::Identity {
+                declared: selection.revision,
+                recorded: selection.identity.clone(),
+                computed,
+            });
+        }
+        Ok(profile.clone())
+    }
+
+    /// The profile at `revision`, when [`RENDERABLE`] holds it.
+    pub fn at(revision: u32) -> Option<Profile> {
+        RENDERABLE
+            .contains(&revision)
+            .then(Profile::registered)
+            .filter(|p| p.revision == revision)
+    }
+
     /// The content identity: a digest over every template, the ignore
     /// fragment and the static policy. A changed byte is a different revision.
     pub fn identity(&self) -> String {
@@ -2289,6 +2346,11 @@ pub struct Plan {
     /// target has no `Cargo.toml` at its root. Reported, and nothing else.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub supply_chain_note: Option<String>,
+    /// A newer revision this binary renders, when the plan renders an older
+    /// one: the plan keeps the declared revision and never renders this one
+    /// (spec 143 section 3.1); `env upgrade` is the step to it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newer_renderable: Option<u32>,
     /// The ignore patterns the profile adds.
     pub ignore_fragment: String,
     /// The six results.
@@ -2344,6 +2406,11 @@ impl Plan {
             &self.identity[..12],
             self.plan_identity
         );
+        if let Some(newer) = self.newer_renderable {
+            out.push_str(&format!(
+                "setup      revision {newer} is renderable by this binary and is not rendered here: run env upgrade <path> to move to it\n"
+            ));
+        }
         match (&self.input.supplied, &self.input.digest) {
             (true, Some(digest)) => out.push_str(&format!(
                 "setup      input {} ({}, digest {})\n",
@@ -3354,6 +3421,10 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
         recovered_runner: recovered.as_ref().map(Runner::rendered),
         uncovered_derived,
         supply_chain_note,
+        newer_renderable: RENDERABLE
+            .into_iter()
+            .max()
+            .filter(|newest| *newest > profile.revision),
         ignore_fragment: IGNORE_FRAGMENT.to_string(),
         results,
         selection: Some(SetupSelection {
