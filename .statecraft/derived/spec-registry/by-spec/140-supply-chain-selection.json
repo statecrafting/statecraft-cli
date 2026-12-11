@@ -68,7 +68,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "9aaf7d09367b5fe08a8d64bf5269ef0f7020877d5e7e466c228a7ee0443d4eba",
-      "140-setup-profile-revision-40-ci-supply-chain-selects-cargo-external-or-none": "0b2570d2988451263c619854e454a4e8c3cb6663e327c868761b5484f3a9cecf",
+      "140-setup-profile-revision-40-ci-supply-chain-selects-cargo-external-or-none": "9df005a22669bca69b3da42b50145cc077d7348e46258ff6bad2418341e8fdde",
       "2-territory": "1f257bbfd6cc8be6d1fd897a38711b3f694aa1b1c7235c9c8d1a7369ac9a860f",
       "3-1-the-parameter": "ac5834e2c121cdb4fa18c2655d787b8dc97279f1c33530f2d27a775c9ca0e0c4",
       "3-2-cargo": "78ce29d824ce7e5ee5c37fca334d6c84d33489f20b6ddd85cb1eec6c778c8739",
@@ -79,8 +79,8 @@
       "3-7-the-other-revision-22-jobs-on-a-tree-with-no-cargo-workspace": "7c3293e4f78f62df41d34fab92e444e7df5859d38e858b8ae16e55f9535eba6d",
       "3-behavior": "1e0118d5215ca85cfecb5ba58b1b244580d5e082b2fb0b0895f55d536f74841a",
       "4-out-of-scope": "59d3d2d6684c74b287e401ea7e26b20bebeabfb8fd28edde56297a158c0ddca4",
-      "5-resolved-decisions": "5c56bb644224fc56effb3d62f68cc6d3ed459b5bd2e21bc3884665084cbe8e71",
-      "6-open-for-the-owner": "c52f47587d94c8006db6d4debf6caa55efe2bdcf1d2ae12bd5c349a402500c5f",
+      "5-resolved-decisions": "3a5513b7d401bd9c1a932e39683f0d1834d6813a5771be88bb77f4556700f07c",
+      "6-open-for-the-owner": "3561175fd167ad8b614a8cdbe8a131e57cd0796b9dd83d342224ecb3ee63d405",
       "verification": "b586734d4148c3f5d6a717c5b2feb6d86b82b9853e7bf6308eaf805dc56517d1"
     },
     "sectionHeadings": [
@@ -101,10 +101,10 @@
       "Verification"
     ],
     "specPath": "specs/140-supply-chain-selection/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002 and 044. From revision 22 the required supply-chain job runs cargo-deny, cargo-audit and cargo-vet, and the profile is withheld without a committed deny.toml, so a governed repository with no Cargo workspace cannot select any revision from 22 on: deny.toml does not help, because cargo deny has no manifest to read. Revision 40 adds the setup parameter ci.supply_chain, mirroring ci.code: cargo, the default, keeps revision 39's job and its deny.toml prerequisite; external renders the required supply-chain job as a call of a reusable workflow the project owns; none renders a job that passes and says so, and ci-gate's summary states on every run that the check is off. The selection is never inferred from the tree. It is rendered into the policy, so changing it is an authority change.\n",
     "title": "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
   },
-  "shardHash": "6588181b079c729430cd763e326f8052603aa9f3862a5219fd570b1db9d24c63",
+  "shardHash": "31d035b23c1c199c3b9ec544438016289dbf160fe4489939c155ca759b848382",
   "specVersion": "1.11.0"
 }

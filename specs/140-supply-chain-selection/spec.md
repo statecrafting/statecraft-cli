@@ -1,7 +1,7 @@
 ---
 id: "140-supply-chain-selection"
 title: "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-10"
 summary: >
@@ -232,13 +232,18 @@ gate's shape and leaves a line in every run that a reader cannot miss.
 **2026-12-10: an object, like `ci.code`.** `external` needs a workflow, and
 one shape for all three kinds keeps the parameter one key.
 
+**2026-12-10 (owner's decision): `cargo` on a tree with no `Cargo.toml` is a
+note only.** Former section 6 item 1. The owner took the recommendation: the
+plan reports one line (`ci.supply_chain is cargo and the target has no
+Cargo.toml at its root; the supply-chain job will fail`) and changes nothing
+else, no withholding and no selection. It names the parameter without
+inferring a value for it.
+
 ## 6. Open for the owner
 
-1. **A note for `cargo` on a tree with no `Cargo.toml`.** Recommendation:
-   the plan reports one line (`ci.supply_chain is cargo and the target has
-   no Cargo.toml at its root; the supply-chain job will fail`) and changes
-   nothing else: no withholding, no selection. It names the parameter
-   without inferring a value for it.
+1. **A note for `cargo` on a tree with no `Cargo.toml`.** Closed by the owner
+   on 2026-12-10 (section 5): the plan reports one line and changes nothing
+   else. Kept as a numbered entry so later references stay stable.
 
 ## Verification
 

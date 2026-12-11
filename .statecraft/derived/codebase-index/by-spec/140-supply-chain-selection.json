@@ -15,8 +15,8 @@
     ],
     "implementingPaths": [],
     "specId": "140-supply-chain-selection",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "6588181b079c729430cd763e326f8052603aa9f3862a5219fd570b1db9d24c63"
+  "shardHash": "31d035b23c1c199c3b9ec544438016289dbf160fe4489939c155ca759b848382"
 }
