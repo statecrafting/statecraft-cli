@@ -26,7 +26,7 @@
       }
     ],
     "id": "140-supply-chain-selection",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-parameter",
@@ -115,6 +115,6 @@
     "summary": "Amends specs 002 and 044. From revision 22 the required supply-chain job runs cargo-deny, cargo-audit and cargo-vet, and the profile is withheld without a committed deny.toml, so a governed repository with no Cargo workspace cannot select any revision from 22 on: deny.toml does not help, because cargo deny has no manifest to read. Revision 40 adds the setup parameter ci.supply_chain, mirroring ci.code: cargo, the default, keeps revision 39's job and its deny.toml prerequisite; external renders the required supply-chain job as a call of a reusable workflow the project owns; none renders a job that passes and says so, and ci-gate's summary states on every run that the check is off. The selection is never inferred from the tree. It is rendered into the policy, so changing it is an authority change.\n",
     "title": "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
   },
-  "shardHash": "12cd193c78726cef32e6080851c5faf6475b7f9e77cfe6501b8bafdd88fcb384",
+  "shardHash": "4730b66f3ab99cf952633ed1fdc07293bc2b86211815d3869dc71ccadddecc29",
   "specVersion": "1.11.0"
 }
