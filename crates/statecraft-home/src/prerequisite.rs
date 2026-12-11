@@ -68,6 +68,15 @@ pub fn observe(root: &Path, pin: &Pin<'_>, params: &Parameters) -> Vec<Prerequis
             out.push(executable);
         }
     }
+    // Spec 140 section 3.3: an external supply-chain selection's workflow is
+    // a prerequisite, as an external code selection's is.
+    if let Some(workflow) = params.supply_chain.workflow() {
+        out.push(tracked_file(
+            root,
+            workflow,
+            "commit the project's reusable supply-chain workflow",
+        ));
+    }
     if let Some(rel) = &params.authored_content {
         out.push(checker(root, rel));
     }
