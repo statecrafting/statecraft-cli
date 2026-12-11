@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use statecraft_envelope::Error as EnvelopeError;
 use statecraft_envelope::hash::{Hash, KeyId};
 use statecraft_envelope::hlc::Hlc;
+use statecraft_envelope::host::HostRecordKind;
 use statecraft_envelope::issuer::{
     DetachedSignature, IssuerEligibility, IssuerIdentity, IssuerPayload, IssuerRecordKind,
     OwnerRootPublic, RootSetPin, RootSetV2, admit_pinned, lower_hex, strict_hash, verify_detached,
@@ -43,12 +44,19 @@ pub const ROOT_GENERATE_USAGE: &str = "usage: trust root-generate --out <new-off
 /// `trust issuer-sign`'s usage line.
 pub const ISSUER_SIGN_USAGE: &str = "usage: trust issuer-sign --kind <enrolment|rotation|revocation> --seed-file <offline-seed-file> \
      --root-key-id <pinned-id> --request <canonical.cbor> --identity <identity.created.cbor> \
-     --out <new-signature.json> [--history-root-set <pinned-v2.json>] [--confirm <payload-digest>]";
+     --out <new-signature.json> [--history-root-set <pinned-v2.json>] [--confirm <payload-digest>]\n\
+     \x20      trust issuer-sign --kind <host-enrolment|host-revocation> --seed-file <offline-seed-file> \
+     --root-key-id <pinned-id> --request <canonical.cbor> --out <new-signature.json> \
+     [--history-root-set <pinned.json>] [--confirm <payload-digest>]";
 /// `trust issuer-verify`'s usage line.
 pub const ISSUER_VERIFY_USAGE: &str = "usage: trust issuer-verify --kind <kind> --root-public <pinned-public.json> \
      --request <canonical.cbor> --identity <identity.created.cbor> --signature <signature.json> \
      [--history-root-set <pinned-v2.json> --pin-version <n> --pin-digest <hex> \
-     --at-physical <n> --at-logical <n> --scope <scope>]";
+     --at-physical <n> --at-logical <n> --scope <scope>]\n\
+     \x20      trust issuer-verify --kind <host-enrolment|host-revocation> --root-public <pinned-public.json> \
+     --request <canonical.cbor> --signature <signature.json> \
+     [--history-root-set <pinned.json> --pin-version <n> --pin-digest <hex> \
+     --at-physical <n> --at-logical <n> --scope host]";
 
 // ---------------------------------------------------------------------------
 // Options
@@ -147,7 +155,7 @@ pub(crate) fn refused(
     Answer::new(details, Exit::Refused, summary).with_kind(kind)
 }
 
-fn failed(summary: impl Into<String>, details: Value) -> Answer<Value> {
+pub(crate) fn failed(summary: impl Into<String>, details: Value) -> Answer<Value> {
     Answer::new(details, Exit::Failed, summary).with_kind(ErrorKind::Io)
 }
 
@@ -296,7 +304,7 @@ pub(crate) fn load_seed(path: &Path) -> Result<Signer, Answer<Value>> {
 }
 
 #[cfg(not(unix))]
-fn unsupported() -> Answer<Value> {
+pub(crate) fn unsupported() -> Answer<Value> {
     refused(
         ErrorKind::Refused,
         "the offline trust verbs need owner-only file permissions, which this platform does not provide",
@@ -308,7 +316,7 @@ fn unsupported() -> Answer<Value> {
 // Reports
 // ---------------------------------------------------------------------------
 
-fn hlc_json(h: Hlc) -> Value {
+pub(crate) fn hlc_json(h: Hlc) -> Value {
     json!({ "physical": h.physical, "logical": h.logical })
 }
 
@@ -484,20 +492,26 @@ pub fn issuer_sign(rest: &[String]) -> Outcome {
         &[],
         ISSUER_SIGN_USAGE,
     )?;
+    require(&o, &["kind"], ISSUER_SIGN_USAGE)?;
+    // Spec 127 section 3.5: the two host kinds take no identity and are
+    // signed under their own domains.
+    if let Ok(kind) = HostRecordKind::parse(o.get("kind").expect("required")) {
+        require(
+            &o,
+            &["seed-file", "root-key-id", "request", "out"],
+            ISSUER_SIGN_USAGE,
+        )?;
+        return crate::host_trust::issuer_sign(kind, &o);
+    }
     require(
         &o,
-        &[
-            "kind",
-            "seed-file",
-            "root-key-id",
-            "request",
-            "identity",
-            "out",
-        ],
+        &["seed-file", "root-key-id", "request", "identity", "out"],
         ISSUER_SIGN_USAGE,
     )?;
     let kind = IssuerRecordKind::parse(o.get("kind").expect("required")).map_err(|_| {
-        format!("--kind must be enrolment, rotation or revocation\n{ISSUER_SIGN_USAGE}")
+        format!(
+            "--kind must be enrolment, rotation, revocation, host-enrolment or host-revocation\n{ISSUER_SIGN_USAGE}"
+        )
     })?;
     match (kind, o.get("history-root-set")) {
         (IssuerRecordKind::Enrolment, Some(_)) => {
@@ -651,7 +665,7 @@ pub fn issuer_verify(rest: &[String]) -> Outcome {
     let o = parse_opts(rest, &valued, &[], ISSUER_VERIFY_USAGE)?;
     require(
         &o,
-        &["kind", "root-public", "request", "identity", "signature"],
+        &["kind", "root-public", "request", "signature"],
         ISSUER_VERIFY_USAGE,
     )?;
     let given = FULL.iter().filter(|k| o.get(k).is_some()).count();
@@ -661,8 +675,14 @@ pub fn issuer_verify(rest: &[String]) -> Outcome {
             FULL.join(", --")
         ));
     }
+    if let Ok(kind) = HostRecordKind::parse(o.get("kind").expect("required")) {
+        return crate::host_trust::issuer_verify(kind, &o, given != 0);
+    }
+    require(&o, &["identity"], ISSUER_VERIFY_USAGE)?;
     let kind = IssuerRecordKind::parse(o.get("kind").expect("required")).map_err(|_| {
-        format!("--kind must be enrolment, rotation or revocation\n{ISSUER_VERIFY_USAGE}")
+        format!(
+            "--kind must be enrolment, rotation, revocation, host-enrolment or host-revocation\n{ISSUER_VERIFY_USAGE}"
+        )
     })?;
     Ok(verify(kind, &o, given != 0).unwrap_or_else(|a| a))
 }
