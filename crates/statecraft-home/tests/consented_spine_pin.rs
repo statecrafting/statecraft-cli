@@ -84,15 +84,24 @@ fn run_with_producer(
     setup: SetupRequest,
     apply: bool,
 ) -> flow::Report {
+    run_with_probe(s, judge, producer, &StatedProbe::default(), setup, apply)
+}
+fn run_with_probe(
+    s: &Sandbox,
+    judge: &dyn Corpus,
+    producer: &dyn producer::Producer,
+    probe: &dyn statecraft_environment::qualify::TargetProbe,
+    setup: SetupRequest,
+    apply: bool,
+) -> flow::Report {
     let root = s.project();
     let home = s.layout();
-    let probe = StatedProbe::default();
     let ctx = Context {
         home: &home,
         root: &root,
         producer,
         corpus: judge,
-        target_probe: &probe,
+        target_probe: probe,
         clock: &FixedClock(1_760_000_000),
         product_version: "test".into(),
         setup,
@@ -676,4 +685,535 @@ fn rendered_installer_reads_supported_comment_crlf_forms_and_refuses_noncanonica
             String::from_utf8_lossy(&out.stderr)
         );
     }
+}
+
+// Spec 139: the observed target of a git work tree is HEAD, the index, and
+// what `git status` reports changed or untracked-and-not-ignored; every path
+// the plan reads or writes is bound beside it; an ignored path outside that
+// set is never opened. A target that is not a git work tree keeps the walk.
+
+/// The identity of a plan that was not refused.
+fn identity(s: &Sandbox, j: &dyn Corpus) -> String {
+    approved(s, j).0.plan.unwrap()
+}
+/// Ignore `patterns` through `.git/info/exclude`, which no plan reads or
+/// writes, so only git's answer about the path changes.
+fn exclude(s: &Sandbox, patterns: &str) {
+    let info = s.project().join(".git/info");
+    std::fs::create_dir_all(&info).unwrap();
+    std::fs::write(info.join("exclude"), patterns).unwrap();
+}
+fn unreadable(path: &Path) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+}
+fn empty_commit(s: &Sandbox) {
+    support::git(
+        &s.project(),
+        &[
+            "-c",
+            "user.email=suite@example.invalid",
+            "-c",
+            "user.name=suite",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "later",
+        ],
+    );
+}
+
+/// Section 3.4 and I-1: an ignored path the plan neither reads nor writes is
+/// outside the identity, created, edited or removed, and it is never opened:
+/// a file no process can read sits in the ignored tree and nothing refuses.
+/// The state directory is outside it too, whatever git says of it.
+#[test]
+fn plan_identity_by_git_is_unchanged_by_ignored_paths_and_never_opens_them() {
+    let s = Sandbox::new();
+    source(&s);
+    let j = Judge::new(&s);
+    exclude(&s, "ignored/\n*.swp\n");
+    let (req, _) = approved(&s, &j);
+    let base = req.plan.clone().unwrap();
+
+    // Created: a large ignored tree with a dependency install and a worktree.
+    for i in 0..40 {
+        s.write(
+            &format!("ignored/worktrees/w{i}/node_modules/pkg/index.js"),
+            &"x".repeat(4096),
+        );
+    }
+    s.write("ignored/build.bin", "one");
+    s.write("notes.swp", "swap");
+    s.write("ignored/sealed", "never read");
+    unreadable(&s.project().join("ignored/sealed"));
+    assert_eq!(identity(&s, &j), base, "an ignored path was created");
+    // Edited.
+    s.write("ignored/build.bin", "two");
+    s.write("notes.swp", "swapped");
+    assert_eq!(identity(&s, &j), base, "an ignored path was edited");
+    // Removed.
+    std::fs::remove_file(s.project().join("notes.swp")).unwrap();
+    std::fs::remove_file(s.project().join("ignored/build.bin")).unwrap();
+    assert_eq!(identity(&s, &j), base, "an ignored path was removed");
+    // The state directory is not ignored here, and is still not bound.
+    s.write(".statecraft/state/scratch", "runtime");
+    assert_eq!(identity(&s, &j), base, "the state directory is never bound");
+
+    // So the apply of the plan reviewed before all of it is not refused.
+    let report = run(&s, &j, req, true);
+    assert_ne!(report.outcome, Outcome::Refused, "{}", report.render());
+    assert_eq!(report.spine_pin.unwrap().outcome, "written");
+}
+
+/// Section 3.4 and I-1: each of these changes the identity, and the apply of
+/// the plan reviewed before it refuses before any target write.
+#[test]
+fn plan_identity_by_git_changes_and_the_apply_refuses_for_each_bound_change() {
+    for case in [
+        "untracked-created",
+        "untracked-edited",
+        "untracked-removed",
+        "tracked-edited",
+        "tracked-staged",
+        "tracked-unstaged",
+        "tracked-deleted",
+        "new-commit",
+        "stops-being-ignored",
+        "becomes-ignored",
+    ] {
+        let s = Sandbox::new();
+        let before = source(&s);
+        let j = Judge::new(&s);
+        let root = s.project();
+        // What the reviewed plan saw.
+        match case {
+            "untracked-edited" | "untracked-removed" | "becomes-ignored" => {
+                s.write("notes.txt", "one")
+            }
+            "tracked-staged" => s.write("README.md", "# edited, not staged\n"),
+            "tracked-unstaged" => {
+                s.write("README.md", "# edited and staged\n");
+                support::git(&root, &["add", "README.md"]);
+            }
+            "stops-being-ignored" => {
+                exclude(&s, "notes.txt\n");
+                s.write("notes.txt", "one");
+            }
+            _ => {}
+        }
+        let (req, _) = approved(&s, &j);
+        let reviewed = req.plan.clone().unwrap();
+        // What happened between the plan and the apply.
+        match case {
+            "untracked-created" => s.write("notes.txt", "one"),
+            "untracked-edited" => s.write("notes.txt", "two"),
+            "untracked-removed" => std::fs::remove_file(root.join("notes.txt")).unwrap(),
+            "tracked-edited" => s.write("README.md", "# edited\n"),
+            "tracked-staged" => support::git(&root, &["add", "README.md"]),
+            "tracked-unstaged" => support::git(&root, &["reset", "--quiet", "--", "README.md"]),
+            "tracked-deleted" => std::fs::remove_file(root.join("README.md")).unwrap(),
+            "new-commit" => empty_commit(&s),
+            "stops-being-ignored" => exclude(&s, ""),
+            "becomes-ignored" => exclude(&s, "notes.txt\n"),
+            _ => unreachable!(),
+        }
+        assert_ne!(identity(&s, &j), reviewed, "{case}: the identity is bound");
+        let report = run(&s, &j, req, true);
+        assert!(
+            report.render().contains("review a new plan"),
+            "{case}: {}",
+            report.render()
+        );
+        unchanged(&s, &before, &report);
+        assert!(!s.exists(".statecraft/environment.json"), "{case}");
+    }
+}
+
+/// Section 3.3 and R-3: a path the plan reads or writes is bound by content
+/// although git ignores it, so only the `own` member can see the change.
+#[test]
+fn plan_identity_by_git_binds_an_ignored_path_the_plan_reads_or_writes() {
+    for (path, why) in [
+        ("AGENTS.md", "the root instructions"),
+        ("deny.toml", "a prerequisite the profile observes"),
+        (".statecraft/environment.json", "the manifest"),
+        (
+            "scripts/statecraft/gate.sh",
+            "a managed write of the setup profile",
+        ),
+        ("spec-spine.toml", "the pin the move edits"),
+        ("setup.json", "the setup input under the target"),
+    ] {
+        let s = Sandbox::new();
+        let before = source(&s);
+        let j = Judge::new(&s);
+        exclude(&s, &format!("/{path}\n/setup.json\n"));
+        let mut req = request();
+        let document = serde_json::json!({"schema": statecraft_home::setup_input::SCHEMA, "profile": "github-actions-rust", "parameters": {}});
+        if path == "setup.json" {
+            s.write(path, &document.to_string());
+            req.input = Some(s.project().join(path));
+        }
+        let plan = run(&s, &j, req.clone(), false);
+        assert_ne!(plan.outcome, Outcome::Refused, "{path}: {}", plan.render());
+        req.plan = Some(plan.spine_pin.unwrap().plan_identity);
+        match path {
+            "spec-spine.toml" => s.write(path, &(before.clone() + "# later\r\n")),
+            "setup.json" => s.write(path, &format!("{document}\n")),
+            _ => s.write(path, "ignored by git, read by the plan\n"),
+        }
+        let now = s.read("spec-spine.toml").unwrap();
+        let report = run(&s, &j, req, true);
+        assert_eq!(
+            report.outcome,
+            Outcome::Refused,
+            "{path} ({why}): {}",
+            report.render()
+        );
+        assert_eq!(s.read("spec-spine.toml").unwrap(), now, "{path}");
+        assert!(report.mutations.iter().all(|m| m.step == "lock"), "{path}");
+    }
+}
+
+/// Section 3.2 and R-2: git lists an untracked nested repository as one entry
+/// ending in `/`. It is bound as `nested-repository` by its path and never
+/// descended: nothing inside it changes the identity, and a file no process
+/// can read inside it does not refuse the plan.
+#[test]
+fn plan_identity_by_git_binds_an_untracked_nested_repository_by_path_only() {
+    let s = Sandbox::new();
+    source(&s);
+    let j = Judge::new(&s);
+    let without = identity(&s, &j);
+    let clone = s.project().join("vendor/clone");
+    s.init_repo(clone.clone());
+    let with = identity(&s, &j);
+    assert_ne!(with, without, "the nested repository's path is bound");
+
+    std::fs::write(clone.join("README.md"), "# changed inside\n").unwrap();
+    std::fs::create_dir_all(clone.join("node_modules/pkg")).unwrap();
+    std::fs::write(clone.join("node_modules/pkg/index.js"), "x").unwrap();
+    std::fs::write(clone.join("sealed"), "never read").unwrap();
+    unreadable(&clone.join("sealed"));
+    assert_eq!(
+        identity(&s, &j),
+        with,
+        "a nested repository is not descended"
+    );
+
+    std::fs::remove_dir_all(&clone).unwrap();
+    assert_eq!(identity(&s, &j), without, "its path is what was bound");
+}
+
+/// Section 3.1: an unborn branch binds `head` as `absent`, and the first
+/// commit moves it.
+#[test]
+fn plan_identity_by_git_binds_an_unborn_branch_as_absent_and_the_first_commit_moves_it() {
+    let s = Sandbox::new();
+    source(&s);
+    let j = Judge::new(&s);
+    std::fs::remove_dir_all(s.project().join(".git")).unwrap();
+    support::git(&s.project(), &["init", "--quiet"]);
+    let (req, plan) = approved(&s, &j);
+    assert_ne!(plan.outcome, Outcome::Refused, "{}", plan.render());
+    empty_commit(&s);
+    assert_ne!(identity(&s, &j), req.plan.unwrap());
+}
+
+/// Section 3.1: when the target is a subdirectory of a work tree only entries
+/// under it are bound, with the prefix `status` prints removed; `head` is the
+/// work tree's.
+#[test]
+fn plan_identity_by_git_binds_only_entries_under_a_subdirectory_target() {
+    let s = Sandbox::new();
+    source(&s);
+    let j = Judge::new(&s);
+    // The work tree is the sandbox directory; the target is `project/` in it.
+    std::fs::remove_dir_all(s.project().join(".git")).unwrap();
+    let top = s.dir.path();
+    support::git(top, &["init", "--quiet"]);
+    support::git(top, &["add", "project/README.md"]);
+    let commit = |message: &str| {
+        support::git(
+            top,
+            &[
+                "-c",
+                "user.email=suite@example.invalid",
+                "-c",
+                "user.name=suite",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "-m",
+                message,
+            ],
+        );
+    };
+    commit("initial");
+    let base = identity(&s, &j);
+
+    // Outside the target: untracked, then tracked and staged.
+    std::fs::write(top.join("outside.txt"), "one").unwrap();
+    assert_eq!(
+        identity(&s, &j),
+        base,
+        "an untracked path outside the target"
+    );
+    support::git(top, &["add", "outside.txt"]);
+    assert_eq!(identity(&s, &j), base, "an index entry outside the target");
+    // Under the target: tracked edited, then untracked created.
+    s.write("README.md", "# edited\n");
+    let edited = identity(&s, &j);
+    assert_ne!(edited, base, "a tracked file under the target was edited");
+    s.write("docs/new.md", "new");
+    let created = identity(&s, &j);
+    assert_ne!(created, edited, "an untracked file under the target");
+    // The work tree's HEAD.
+    commit("later");
+    assert_ne!(identity(&s, &j), created, "the work tree's HEAD moved");
+
+    // Section 3.5: an entry that does not begin with the target's prefix is
+    // refused, never bound as if it were under the target.
+    let probe = ScriptedGit::new(&s, "status", "printf '? elsewhere/file\\0'; exit 0");
+    let report = run_with_probe(&s, &j, &producer::Library, &probe, request(), false);
+    assert_eq!(report.outcome, Outcome::Refused, "{}", report.render());
+    assert!(
+        report
+            .render()
+            .contains("an entry outside the target's prefix"),
+        "{}",
+        report.render()
+    );
+}
+
+/// A probe whose git is a script: every read but the one named goes to the
+/// real git, and the named one ends as the script says.
+struct ScriptedGit {
+    program: PathBuf,
+}
+impl ScriptedGit {
+    fn new(s: &Sandbox, verb: &str, then: &str) -> Self {
+        let program = s.dir.path().join("scripted-git");
+        std::fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\ncase \" $* \" in\n*\" {verb} \"*) {then} ;;\nesac\nexec git \"$@\"\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Self { program }
+    }
+}
+impl statecraft_environment::qualify::TargetProbe for ScriptedGit {
+    fn is_git_work_tree(&self, _: &Path) -> bool {
+        true
+    }
+    fn has_base_revision(&self, _: &Path) -> bool {
+        true
+    }
+    fn git_program(&self) -> String {
+        self.program.display().to_string()
+    }
+    fn corpus(&self, _: &Path) -> statecraft_environment::qualify::CorpusState {
+        statecraft_environment::qualify::CorpusState::Compiles
+    }
+}
+
+/// Section 3.5 and R-4: a git read that fails, or prints a record the planner
+/// cannot parse, refuses the plan naming the command and its exit code. It
+/// never falls back to the walk, and no identity is reported.
+#[test]
+fn plan_identity_by_git_refuses_naming_the_command_when_a_git_read_fails_or_cannot_be_parsed() {
+    const READ: &str = "git --no-optional-locks -c core.fsmonitor=false";
+    for (verb, then, command, said) in [
+        (
+            "ls-files",
+            "echo 'fatal: stated failure' >&2; exit 128",
+            "ls-files --stage -z -- .",
+            "failed with exit code 128: fatal: stated failure",
+        ),
+        (
+            "status",
+            "exit 3",
+            "status --porcelain=v2 -z --untracked-files=all --ignore-submodules=none -- .",
+            "failed with exit code 3",
+        ),
+        (
+            "--show-prefix",
+            "exit 1",
+            "rev-parse --show-prefix",
+            "failed with exit code 1",
+        ),
+        (
+            "HEAD",
+            "exit 128",
+            "rev-parse --verify --quiet HEAD",
+            "failed with exit code 128",
+        ),
+        (
+            "HEAD",
+            "echo not-an-object-id; exit 0",
+            "rev-parse --verify --quiet HEAD",
+            "exited 0 and printed a record the planner cannot parse",
+        ),
+        (
+            "status",
+            "printf '# branch.oid x\\0'; exit 0",
+            "status --porcelain=v2 -z --untracked-files=all --ignore-submodules=none -- .",
+            "exited 0 and printed a record the planner cannot parse",
+        ),
+        (
+            "ls-files",
+            "printf '100644 short 0\\tREADME.md\\0'; exit 0",
+            "ls-files --stage -z -- .",
+            "exited 0 and printed a record the planner cannot parse",
+        ),
+    ] {
+        let s = Sandbox::new();
+        let before = source(&s);
+        let j = Judge::new(&s);
+        let probe = ScriptedGit::new(&s, verb, then);
+        let report = run_with_probe(&s, &j, &producer::Library, &probe, request(), false);
+        assert_eq!(report.outcome, Outcome::Refused, "{}", report.render());
+        let text = report.render();
+        assert!(text.contains(&format!("`{READ} {command}`")), "{text}");
+        assert!(text.contains(said), "{said}: {text}");
+        assert!(text.contains("never by the walk"), "{text}");
+        assert!(report.spine_pin.is_none(), "no identity: {text}");
+        assert!(report.mutations.is_empty());
+        assert_eq!(s.read("spec-spine.toml").unwrap(), before);
+        assert!(!s.exists(".statecraft"));
+    }
+    // The real git, on an index it cannot read: exit 128, and no walk.
+    let s = Sandbox::new();
+    source(&s);
+    let j = Judge::new(&s);
+    std::fs::write(s.project().join(".git/index"), "not an index").unwrap();
+    let report = run(&s, &j, request(), false);
+    assert_eq!(report.outcome, Outcome::Refused, "{}", report.render());
+    let text = report.render();
+    assert!(
+        text.contains(&format!(
+            "`{READ} ls-files --stage -z -- .` failed with exit code 128"
+        )),
+        "{text}"
+    );
+}
+
+/// The probe's answer for a target that is not a git work tree.
+fn no_git() -> StatedProbe {
+    StatedProbe {
+        git: false,
+        base: false,
+        ..StatedProbe::default()
+    }
+}
+fn walk(s: &Sandbox, j: &dyn Corpus, setup: SetupRequest, apply: bool) -> flow::Report {
+    run_with_probe(s, j, &producer::Library, &no_git(), setup, apply)
+}
+fn walked(s: &Sandbox, j: &dyn Corpus) -> String {
+    let report = walk(s, j, request(), false);
+    assert_ne!(report.outcome, Outcome::Refused, "{}", report.render());
+    report.spine_pin.unwrap().plan_identity
+}
+
+/// Section 3.6 and R-5: the walk does not descend a directory holding a
+/// `.git` entry, `.claude/worktrees`, or a `node_modules` directory, at any
+/// depth, and binds each by name: nothing inside one changes the identity or
+/// is opened, and removing one changes it.
+#[test]
+fn plan_identity_by_walk_skips_nested_repositories_worktrees_and_node_modules_at_any_depth() {
+    let s = Sandbox::new();
+    source(&s);
+    let j = Judge::new(&s);
+    let root = s.project();
+    // A nested clone (a `.git` directory) and a nested worktree (a `.git` file).
+    s.write("a/b/clone/.git/HEAD", "ref: refs/heads/main\n");
+    s.write("a/b/clone/src/lib.rs", "one");
+    s.write("a/worktree/.git", "gitdir: elsewhere\n");
+    s.write("a/worktree/file", "one");
+    s.write("a/b/node_modules/pkg/index.js", "one");
+    s.write("node_modules/pkg/index.js", "one");
+    s.write(".claude/worktrees/w1/node_modules/pkg/index.js", "one");
+    s.write(".claude/worktrees/w1/file", "one");
+    let base = walked(&s, &j);
+
+    for inside in [
+        "a/b/clone/src/lib.rs",
+        "a/worktree/file",
+        "a/b/node_modules/pkg/index.js",
+        "node_modules/pkg/index.js",
+        ".claude/worktrees/w1/file",
+    ] {
+        s.write(inside, "two");
+        let sealed = root.join(inside).with_file_name("sealed");
+        std::fs::write(&sealed, "never read").unwrap();
+        unreadable(&sealed);
+        assert_eq!(walked(&s, &j), base, "{inside} is not descended");
+    }
+    for (dir, why) in [
+        ("a/b/clone", "a nested repository is bound by name"),
+        ("a/worktree", "a nested worktree is bound by name"),
+        ("a/b/node_modules", "node_modules is bound by name"),
+        (".claude/worktrees", ".claude/worktrees is bound by name"),
+    ] {
+        let before = walked(&s, &j);
+        std::fs::remove_dir_all(root.join(dir)).unwrap();
+        assert_ne!(walked(&s, &j), before, "{why}");
+    }
+}
+
+/// Section 3.6: every other file is still read and bound, ignored by git or
+/// not, and a directory named `target` below the top level can be authored.
+/// The top-level skips of spec 033 stay, and the apply refuses on a change.
+#[test]
+fn plan_identity_by_walk_still_binds_every_other_file_and_the_apply_refuses_on_a_change() {
+    let s = Sandbox::new();
+    let before = source(&s);
+    let j = Judge::new(&s);
+    exclude(&s, "ignored/\n");
+    s.write("docs/deep/er/note.md", "one");
+    s.write("crates/x/target/authored.rs", "one");
+    s.write("ignored/file", "one");
+    s.write(".claude/settings.json", "{}");
+    let mut last = walked(&s, &j);
+    for path in [
+        "docs/deep/er/note.md",
+        "crates/x/target/authored.rs",
+        "ignored/file",
+        ".claude/settings.json",
+        "docs/created.md",
+    ] {
+        s.write(path, "two");
+        let now = walked(&s, &j);
+        assert_ne!(now, last, "{path} is bound by content");
+        last = now;
+    }
+    // Spec 033's top-level skips, and the state directory, are outside it.
+    for path in [
+        "target/debug/build.bin",
+        ".bin/spec-spine",
+        ".tooling/cache",
+        ".statecraft/state/scratch",
+    ] {
+        s.write(path, "transient");
+        assert_eq!(walked(&s, &j), last, "{path} is not bound");
+    }
+    // Section 3.3 holds here too: a path the plan reads is bound in `own`.
+    let mut req = request();
+    req.plan = Some(last);
+    s.write("docs/deep/er/note.md", "three");
+    let report = walk(&s, &j, req, true);
+    assert!(
+        report.render().contains("review a new plan"),
+        "{}",
+        report.render()
+    );
+    unchanged(&s, &before, &report);
 }

@@ -2,7 +2,7 @@
 id: "139-plan-identity-by-git"
 title: "The consented initialization plan binds a git target by its index and status, and reads no ignored path the plan does not itself read or write"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends spec 033. A plan made with an explicit --spine request binds the
@@ -24,6 +24,15 @@ depends_on:
   - "002-environment-lifecycle"
   - "018-governed-bootstrap-inputs"
   - "033-consented-spine-pin"
+extends:
+  # The observed target of the consented plan identity (`pin_git`, the walk
+  # of `pin_tree`, the `own` member) and the list of prerequisite paths.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # `TargetProbe::git_program`: the git the target probe runs, which the
+  # planner runs too. `is_git_work_tree` is unchanged.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # The binary's cases in `tests/consented_spine_pin.rs`.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -247,6 +256,19 @@ different rules without saying so.
 `core.excludesFile` is host configuration, and plan and apply run on the
 same host; a change to it that moves a path in or out of `untracked` changes
 the identity and refuses, which fails closed.
+
+**2026-12-10: choices of the implementation.** The design was silent on
+each; none changes a requirement. The probe names its git through a new
+`TargetProbe::git_program` (default `git`), which is how the planner runs
+"the git the target probe resolves". A path that is not UTF-8 is bound as
+its byte values. A changed submodule's state is `submodule:` with the `<XY>`
+and `<sub>` fields git printed. A rename's source is bound as a changed path
+when it is under the target. A path under the state directory is left out of
+`changed` and `untracked`; `index` stays as git prints it. `own` also holds
+the written, withheld, kept and retired paths of the governance and adapter
+plan and a customized file's intended copy. In the walk, `.claude/worktrees`
+and a `node_modules` are bound as `directory`. A file that cannot be read
+where its content is bound refuses the plan, as the walk already did.
 
 ## 6. Open for the owner
 

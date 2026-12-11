@@ -154,6 +154,13 @@ pub trait TargetProbe {
     fn is_git_work_tree(&self, path: &Path) -> bool;
     /// True when a base revision resolves in that work tree.
     fn has_base_revision(&self, path: &Path) -> bool;
+    /// The `git` program this probe runs. A caller that must read the same
+    /// repository the probe answered about runs this one (spec 139 section
+    /// 3.5: "the git the target probe resolves"). A probe that answers from
+    /// stated facts runs no git, and the name `git` is resolved from `PATH`.
+    fn git_program(&self) -> String {
+        "git".to_string()
+    }
     /// Whether a corpus is present, and whether it compiles.
     fn corpus(&self, path: &Path) -> CorpusState;
 }

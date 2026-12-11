@@ -1659,9 +1659,15 @@ fn verify_pin_judge(ctx: &Context<'_>, version: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Observe authored inputs without following links or reading transient state.
-/// Directories are traversed, but state created by taking the manifest lock
-/// is excluded from the identity, as are tool caches and dependency installs.
+/// The walk of a target that is not a git work tree (spec 033 section 3.2 as
+/// spec 139 section 3.6 amends it): every file is read and digested, without
+/// following links or reading transient state.
+///
+/// Not descended and not bound: `.git`, `.bin`, `.tooling` and `target` at the
+/// top level, and the declared state directory, which taking the manifest
+/// lock creates. Not descended and bound by name only: a directory holding a
+/// `.git` entry at any depth (`nested-repository`), `.claude/worktrees`, and
+/// a `node_modules` directory at any depth (each `directory`).
 fn pin_tree(root: &Path) -> Result<Vec<(String, String)>, String> {
     let mut rows = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -1674,7 +1680,7 @@ fn pin_tree(root: &Path) -> Result<Vec<(String, String)>, String> {
             let rel = path.strip_prefix(root).map_err(|e| e.to_string())?;
             if matches!(
                 rel.components().next().and_then(|c| c.as_os_str().to_str()),
-                Some(".git" | ".bin" | ".tooling" | "target" | "node_modules")
+                Some(".git" | ".bin" | ".tooling" | "target")
             ) || rel.starts_with(project::STATE)
             {
                 continue;
@@ -1688,13 +1694,23 @@ fn pin_tree(root: &Path) -> Result<Vec<(String, String)>, String> {
                         .display()
                 )
             } else if kind.is_dir() {
-                stack.push(path.clone());
-                // The manifest lock can create this parent. Its meaningful
-                // children, plus every planned target observation, are bound.
-                if rel == Path::new(".statecraft") {
-                    continue;
+                if entry.file_name() == "node_modules" || rel == Path::new(".claude/worktrees") {
+                    // A dependency install or an agent harness's checkouts:
+                    // never authored here, bound by name only.
+                    "directory".into()
+                } else if std::fs::symlink_metadata(path.join(".git")).is_ok() {
+                    // A nested clone or worktree: its content is another
+                    // repository's, so it is bound by name and not descended.
+                    NESTED_REPOSITORY.into()
+                } else {
+                    stack.push(path.clone());
+                    // The manifest lock can create this parent. Its meaningful
+                    // children, plus every planned target observation, are bound.
+                    if rel == Path::new(".statecraft") {
+                        continue;
+                    }
+                    "directory".into()
                 }
-                "directory".into()
             } else if kind.is_file() {
                 digest_bytes(
                     &std::fs::read(&path)
@@ -1708,6 +1724,367 @@ fn pin_tree(root: &Path) -> Result<Vec<(String, String)>, String> {
     }
     rows.sort();
     Ok(rows)
+}
+
+/// The state of a directory that is another repository's work tree (spec 139
+/// sections 3.2 and 3.6). It is never descended.
+const NESTED_REPOSITORY: &str = "nested-repository";
+
+/// What precedes the verb in every git read of the plan (spec 139 section
+/// 3.5): `status` refreshes no index, so the read writes nothing in the
+/// repository, and a configured file-system monitor command does not run.
+const GIT_READ: [&str; 3] = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
+
+/// One git read of the canonical target. A read that fails, or prints what
+/// cannot be parsed, is an `Err` naming the command and its exit code; the
+/// caller refuses the plan with it and never falls back to the walk.
+struct GitRead<'a> {
+    program: &'a str,
+    root: &'a Path,
+}
+
+impl GitRead<'_> {
+    fn named(args: &[&str]) -> String {
+        format!("`git {} {}`", GIT_READ.join(" "), args.join(" "))
+    }
+
+    fn run(&self, args: &[&str]) -> Result<std::process::Output, String> {
+        std::process::Command::new(self.program)
+            .args(GIT_READ)
+            .args(args)
+            .current_dir(self.root)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| {
+                format!(
+                    "{} could not be run ({e}); a git work tree is bound by git and never by the walk",
+                    Self::named(args)
+                )
+            })
+    }
+
+    fn failed(args: &[&str], out: &std::process::Output) -> String {
+        let code = out.status.code().map_or_else(
+            || "no exit code (ended by a signal)".to_string(),
+            |c| format!("exit code {c}"),
+        );
+        let said = String::from_utf8_lossy(&out.stderr);
+        let said = said.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+        format!(
+            "{} failed with {code}{}{said}; a git work tree is bound by git and never by the walk",
+            Self::named(args),
+            if said.is_empty() { "" } else { ": " },
+        )
+    }
+
+    fn unparsed(args: &[&str], what: &str) -> String {
+        format!(
+            "{} exited 0 and printed a record the planner cannot parse ({what}); a git work tree is bound by git and never by the walk",
+            Self::named(args)
+        )
+    }
+
+    /// The standard output of a read that must exit 0.
+    fn stdout(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        let out = self.run(args)?;
+        if !out.status.success() {
+            return Err(Self::failed(args, &out));
+        }
+        Ok(out.stdout)
+    }
+}
+
+/// Whether `text` is a git object id: SHA-1 or SHA-256, lowercase hex.
+fn is_object_id(text: &[u8]) -> bool {
+    matches!(text.len(), 40 | 64)
+        && text
+            .iter()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+}
+
+/// A path as the bytes git printed it, in the identity. Text when the bytes
+/// are UTF-8 and the byte values otherwise, so no two paths read the same.
+fn path_value(path: &[u8]) -> serde_json::Value {
+    match std::str::from_utf8(path) {
+        Ok(text) => serde_json::Value::from(text),
+        Err(_) => serde_json::Value::from(path.to_vec()),
+    }
+}
+
+#[cfg(unix)]
+fn path_of(bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    use std::os::unix::ffi::OsStrExt;
+    Ok(std::ffi::OsStr::from_bytes(bytes).into())
+}
+
+#[cfg(not(unix))]
+fn path_of(bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    std::str::from_utf8(bytes)
+        .map(Into::into)
+        .map_err(|_| "git printed a path that is not UTF-8".to_string())
+}
+
+/// Spec 139 section 3.2: the state of a path git reports changed or
+/// untracked, observed without following a link.
+fn path_state(path: &Path) -> Result<String, String> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let meta = match std::fs::symlink_metadata(path) {
+        // A tracked file deleted, or one whose parent is a file now.
+        Err(e) if matches!(e.kind(), NotFound | NotADirectory) => return Ok("absent".into()),
+        Err(e) => return Err(format!("observe {}: {e}", path.display())),
+        Ok(meta) => meta,
+    };
+    let kind = meta.file_type();
+    Ok(if kind.is_symlink() {
+        format!(
+            "link:{}",
+            std::fs::read_link(path)
+                .map_err(|e| format!("observe {}: {e}", path.display()))?
+                .display()
+        )
+    } else if kind.is_dir() {
+        "directory".into()
+    } else if kind.is_file() {
+        digest_bytes(&std::fs::read(path).map_err(|e| format!("observe {}: {e}", path.display()))?)
+    } else {
+        "special-file".into()
+    })
+}
+
+/// Whether a target-relative path is the declared state directory or under
+/// it. Spec 139 section 3.3: it is never bound, whatever git reports, because
+/// taking the manifest lock creates it.
+fn under_state(rel: &[u8]) -> bool {
+    rel.strip_prefix(project::STATE.as_bytes())
+        .is_some_and(|rest| rest.is_empty() || rest[0] == b'/')
+}
+
+/// The observed target of a git work tree (spec 139 section 3.1): `head`,
+/// `index`, `changed` and `untracked`, and nothing else from the tree.
+///
+/// No file git reports unchanged is opened: its index entry names its bytes.
+/// No ignored path is opened or listed: `status` is not asked for them. A
+/// nested repository and a submodule's work tree are never descended.
+fn pin_git(program: &str, root: &Path) -> Result<serde_json::Value, String> {
+    use std::collections::BTreeMap;
+    let git = GitRead { program, root };
+
+    // head: the one expected nonzero exit is 1 with no output, an unborn branch.
+    let args = ["rev-parse", "--verify", "--quiet", "HEAD"];
+    let out = git.run(&args)?;
+    let head = match out.status.code() {
+        Some(0) => {
+            let id = out.stdout.trim_ascii();
+            if !is_object_id(id) {
+                return Err(GitRead::unparsed(&args, "HEAD is not an object id"));
+            }
+            String::from_utf8_lossy(id).into_owned()
+        }
+        Some(1) if out.stdout.is_empty() && out.stderr.is_empty() => "absent".to_string(),
+        _ => return Err(GitRead::failed(&args, &out)),
+    };
+
+    // The target's place in its work tree: empty at the top level, else a
+    // path ending in `/`. `status --porcelain=v2` prints from the top level.
+    let args = ["rev-parse", "--show-prefix"];
+    let out = git.stdout(&args)?;
+    let prefix = out.strip_suffix(b"\n").unwrap_or(&out);
+    if !(prefix.is_empty() || prefix.ends_with(b"/")) || prefix.contains(&0) {
+        return Err(GitRead::unparsed(&args, "the prefix is not a directory"));
+    }
+
+    // index: path, mode, object id and stage, as git holds them. No file
+    // content is read to produce it.
+    let args = ["ls-files", "--stage", "-z", "--", "."];
+    let out = git.stdout(&args)?;
+    let mut index = Vec::new();
+    for record in records(&out).ok_or_else(|| GitRead::unparsed(&args, "no NUL terminator"))? {
+        let entry = index_entry(record)
+            .ok_or_else(|| GitRead::unparsed(&args, "not `<mode> <object> <stage>\\t<path>`"))?;
+        index.push(entry);
+    }
+    index.sort();
+
+    // changed and untracked: what `status` reports, each with its state.
+    let args = [
+        "status",
+        "--porcelain=v2",
+        "-z",
+        "--untracked-files=all",
+        "--ignore-submodules=none",
+        "--",
+        ".",
+    ];
+    let out = git.stdout(&args)?;
+    let mut changed: BTreeMap<Vec<u8>, String> = BTreeMap::new();
+    let mut untracked: BTreeMap<Vec<u8>, String> = BTreeMap::new();
+    let outside = || GitRead::unparsed(&args, "an entry outside the target's prefix");
+    let mut fields = records(&out)
+        .ok_or_else(|| GitRead::unparsed(&args, "no NUL terminator"))?
+        .into_iter();
+    while let Some(record) = fields.next() {
+        let malformed = || GitRead::unparsed(&args, "not a porcelain v2 entry");
+        let (kind, rest) = record.split_at_checked(2).ok_or_else(malformed)?;
+        match kind {
+            b"? " => {
+                let rel = rest.strip_prefix(prefix).ok_or_else(outside)?;
+                if rel.is_empty() {
+                    return Err(malformed());
+                }
+                if under_state(rel) {
+                    continue;
+                }
+                // With every untracked file listed, the one entry git ends
+                // in `/` is a nested repository: bound by path, not descended.
+                let state = if rel.ends_with(b"/") {
+                    NESTED_REPOSITORY.to_string()
+                } else {
+                    path_state(&root.join(path_of(rel)?))?
+                };
+                untracked.insert(rel.to_vec(), state);
+            }
+            // Ordinary, renamed or copied, and unmerged entries carry 7, 8
+            // and 9 fields between the `<XY> <sub>` pair and the path.
+            b"1 " | b"2 " | b"u " => {
+                let before_path = match kind[0] {
+                    b'1' => 7,
+                    b'2' => 8,
+                    _ => 9,
+                };
+                let parts: Vec<&[u8]> = rest.splitn(before_path + 1, |b| *b == b' ').collect();
+                if parts.len() != before_path + 1 || parts[0].len() != 2 || parts[1].len() != 4 {
+                    return Err(malformed());
+                }
+                let rel = parts[before_path]
+                    .strip_prefix(prefix)
+                    .ok_or_else(outside)?;
+                if rel.is_empty() {
+                    return Err(malformed());
+                }
+                // A rename's source is the next NUL-terminated field. One
+                // outside the target is not under it and is not bound.
+                let source = if kind[0] == b'2' {
+                    let from = fields.next().ok_or_else(malformed)?;
+                    from.strip_prefix(prefix)
+                } else {
+                    None
+                };
+                let submodule = parts[1][0] == b'S';
+                for rel in std::iter::once(rel).chain(source) {
+                    if under_state(rel) {
+                        continue;
+                    }
+                    // A submodule is bound by its index entry and, when git
+                    // reports it changed, by what git printed for it.
+                    let state = if submodule {
+                        format!(
+                            "submodule:{}:{}",
+                            String::from_utf8_lossy(parts[0]),
+                            String::from_utf8_lossy(parts[1])
+                        )
+                    } else {
+                        path_state(&root.join(path_of(rel)?))?
+                    };
+                    changed.insert(rel.to_vec(), state);
+                }
+            }
+            _ => return Err(malformed()),
+        }
+    }
+
+    let rows = |map: BTreeMap<Vec<u8>, String>| -> Vec<serde_json::Value> {
+        map.into_iter()
+            .map(|(path, state)| serde_json::json!([path_value(&path), state]))
+            .collect()
+    };
+    Ok(serde_json::json!({
+        "head": head,
+        "index": index
+            .iter()
+            .map(|(path, stage, mode, object)| serde_json::json!([path_value(path), mode, object, stage]))
+            .collect::<Vec<_>>(),
+        "changed": rows(changed),
+        "untracked": rows(untracked),
+    }))
+}
+
+/// The NUL-terminated records of a `-z` listing, or `None` when output that
+/// is not empty does not end in NUL.
+fn records(out: &[u8]) -> Option<Vec<&[u8]>> {
+    if out.is_empty() {
+        return Some(Vec::new());
+    }
+    Some(out.strip_suffix(&[0])?.split(|b| *b == 0).collect())
+}
+
+/// One `ls-files --stage -z` record, `<mode> <object> <stage>\t<path>`, as
+/// path, stage, mode and object id, which is the order entries sort in.
+fn index_entry(record: &[u8]) -> Option<(Vec<u8>, String, String, String)> {
+    let tab = record.iter().position(|b| *b == b'\t')?;
+    let (meta, path) = (&record[..tab], &record[tab + 1..]);
+    let mut parts = meta.split(|b| *b == b' ');
+    let (mode, object, stage) = (parts.next()?, parts.next()?, parts.next()?);
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    (parts.next().is_none()
+        && !path.is_empty()
+        && mode.len() == 6
+        && mode.iter().all(|b| (b'0'..=b'7').contains(b))
+        && is_object_id(object)
+        && matches!(stage, b"0" | b"1" | b"2" | b"3"))
+    .then(|| (path.to_vec(), text(stage), text(mode), text(object)))
+}
+
+/// Spec 139 section 3.3: every target path the plan reads or writes, observed
+/// by content whatever git says of it (tracked, untracked or ignored). The
+/// declared state directory is never bound.
+fn pin_own(
+    ctx: &Context<'_>,
+    root: &Path,
+    computed: &statecraft_environment::plan::Plan,
+    bridge: &bridge::Plan,
+    setup: &crate::setup::Plan,
+) -> Vec<(String, String)> {
+    let mut paths = std::collections::BTreeSet::new();
+    // Each managed write and each withheld path, of the governance and
+    // adapter plan and of the setup profile.
+    paths.extend(computed.writes.iter().map(|w| w.path.clone()));
+    paths.extend(computed.withheld.iter().map(|w| w.path.clone()));
+    paths.extend(computed.kept.iter().map(|k| k.path.clone()));
+    paths.extend(computed.retired.iter().map(|r| r.path.clone()));
+    for file in &setup.files {
+        paths.insert(file.path.clone());
+        paths.extend(file.intended_copy.clone());
+    }
+    // The pin the move edits, the manifest, the managed ignore file and the
+    // root instructions.
+    paths.insert("spec-spine.toml".to_string());
+    paths.insert(statecraft_environment::manifest::MANIFEST_PATH.to_string());
+    paths.insert(".gitignore".to_string());
+    paths.insert(bridge.path.clone());
+    paths.insert(project::ROOT_INSTRUCTIONS.to_string());
+    // Each path a profile prerequisite observes.
+    paths.extend(crate::prerequisite::observed_paths(
+        &setup.parameters,
+        setup.revision,
+    ));
+    // The setup input, when it lies under the target.
+    if let Some(rel) = ctx
+        .setup
+        .input
+        .as_ref()
+        .and_then(|input| std::fs::canonicalize(input).ok())
+        .and_then(|input| input.strip_prefix(root).ok().map(Path::to_path_buf))
+    {
+        paths.insert(rel.to_string_lossy().into_owned());
+    }
+    paths
+        .into_iter()
+        .filter(|rel| !under_state(rel.as_bytes()))
+        .map(|rel| {
+            let state = observe(&root.join(&rel));
+            (rel, state)
+        })
+        .collect()
 }
 
 fn pin_identity(
@@ -1744,17 +2121,27 @@ fn pin_identity(
             )
         })
         .collect();
+    // Spec 139: a git work tree is bound by what git holds and reports, with
+    // the git the target probe runs; any other target keeps the walk. A git
+    // read that fails is this function's error, never a walk instead.
+    let git = ctx.target_probe.is_git_work_tree(&root);
+    let target = if git {
+        pin_git(&ctx.target_probe.git_program(), &root)?
+    } else {
+        serde_json::json!(pin_tree(&root)?)
+    };
     let data = serde_json::json!({
         "contract": "033", "root": root, "request": ctx.setup.spine,
         "setupInputNow": ctx.setup.input.as_ref().map(|p| (p.display().to_string(), observe(p))),
         "judge": ctx.corpus.judge(), "producer": ctx.producer.identity().describe(),
         "productVersion": ctx.product_version, "scaffold": scaffold_digest(starter),
-        "target": pin_tree(&root)?, "manifest": observe(&root.join(statecraft_environment::manifest::MANIFEST_PATH)),
+        "target": target, "own": pin_own(ctx, &root, computed, bridge, setup),
+        "manifest": observe(&root.join(statecraft_environment::manifest::MANIFEST_PATH)),
         "home": home, "personalDefault": personal_absent,
         "orderedActions": ["pin", "home", "governance", "ignore", "setup", "bridge", "manifest", "compile", "index", "check", "register", "delivery", "local-checks"],
         "governanceWrites": writes, "setup": setup, "ignore": ignore.contents,
         "bridge": bridge, "verifyLocal": ctx.setup.verify_local,
-        "git": ctx.target_probe.is_git_work_tree(&root), "base": ctx.target_probe.has_base_revision(&root),
+        "git": git, "base": ctx.target_probe.has_base_revision(&root),
     });
     Ok(format!(
         "spine-init:{}",

@@ -216,3 +216,94 @@ fn invalid_requests_and_exclusive_wrong_version_judges_refuse_in_human_and_json(
     assert!(!f.root().join(".statecraft").exists());
     assert!(!f.dir.path().join("home").exists());
 }
+
+// Spec 139 through the binary: a git target is bound by its index and
+// status, and a git read that fails refuses with exit 2.
+const SPINE_FLAGS: [&str; 3] = ["--profile", "github-actions-rust", "--spine"];
+fn planned(f: &Fixture) -> String {
+    let request = request();
+    let (code, plan) = f.init("plan", &[&SPINE_FLAGS[..], &[request.as_str()]].concat());
+    assert!(code <= 1, "{plan}");
+    report(&plan)["spinePin"]["planIdentity"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+fn apply(f: &Fixture, identity: &str, json: bool) -> Output {
+    let request = request();
+    f.cli(
+        "apply",
+        &[&SPINE_FLAGS[..], &[request.as_str(), "--plan", identity]].concat(),
+        json,
+        &Fixture::bin(),
+    )
+}
+
+/// Spec 139 section 3.4: an ignored path created between plan and apply is
+/// outside the identity, so the reviewed plan still applies.
+#[test]
+fn plan_identity_by_git_an_ignored_path_created_after_the_plan_does_not_refuse_the_apply() {
+    let f = Fixture::new();
+    std::fs::write(f.root().join(".git/info/exclude"), "ignored/\n").unwrap();
+    let identity = planned(&f);
+    std::fs::create_dir_all(f.root().join("ignored/node_modules/pkg")).unwrap();
+    std::fs::write(f.root().join("ignored/node_modules/pkg/index.js"), "x").unwrap();
+    std::fs::write(f.root().join("ignored/build.bin"), "artifact").unwrap();
+    let out = apply(&f, &identity, true);
+    let done: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(out.status.code().unwrap() <= 1, "{done}");
+    assert_eq!(report(&done)["spinePin"]["outcome"], "written");
+}
+
+/// Spec 139 section 3.4: an untracked path that is not ignored, created
+/// between plan and apply, refuses the apply with exit 2 before any target
+/// write, in the human and the JSON answer.
+#[test]
+fn plan_identity_by_git_an_untracked_path_created_after_the_plan_refuses_the_apply_exit_2() {
+    for json in [false, true] {
+        let f = Fixture::new();
+        let before = std::fs::read(f.root().join("spec-spine.toml")).unwrap();
+        let identity = planned(&f);
+        std::fs::write(f.root().join("notes.txt"), "not ignored").unwrap();
+        let out = apply(&f, &identity, json);
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(2), "{text}");
+        assert!(text.contains("refused"), "{text}");
+        assert!(text.contains("review a new plan"), "{text}");
+        assert_eq!(
+            std::fs::read(f.root().join("spec-spine.toml")).unwrap(),
+            before
+        );
+        assert!(!f.root().join(".statecraft/environment.json").exists());
+        assert!(!f.dir.path().join("home").exists());
+    }
+}
+
+/// Spec 139 section 3.5: a git read that fails refuses the plan with exit 2,
+/// naming the command and its exit code, and writes nothing.
+#[test]
+fn plan_identity_by_git_a_failing_git_read_refuses_the_plan_exit_2_naming_the_command() {
+    for json in [false, true] {
+        let f = Fixture::new();
+        std::fs::write(f.root().join(".git/index"), "not an index").unwrap();
+        let request = request();
+        let out = f.cli(
+            "plan",
+            &[&SPINE_FLAGS[..], &[request.as_str()]].concat(),
+            json,
+            &Fixture::bin(),
+        );
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(2), "{text}");
+        assert!(text.contains("refused"), "{text}");
+        assert!(
+            text.contains(
+                "`git --no-optional-locks -c core.fsmonitor=false ls-files --stage -z -- .` failed with exit code 128"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("spine-init:"), "no identity: {text}");
+        assert!(!f.root().join(".statecraft").exists());
+        assert!(!f.dir.path().join("home").exists());
+    }
+}

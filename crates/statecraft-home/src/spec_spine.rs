@@ -785,6 +785,9 @@ impl TargetProbe for SelectedProbe {
     fn has_base_revision(&self, path: &Path) -> bool {
         self.inner.has_base_revision(path)
     }
+    fn git_program(&self) -> String {
+        self.inner.git_program()
+    }
     fn corpus(&self, path: &Path) -> CorpusState {
         match &self.refused {
             None => self.inner.corpus(path),

@@ -82,6 +82,31 @@ pub fn observe(root: &Path, pin: &Pin<'_>, params: &Parameters) -> Vec<Prerequis
     out
 }
 
+/// Every target path a prerequisite of `github-actions-rust` observes, for
+/// the consented plan identity (spec 139 section 3.3): the plan reads each
+/// one, so each is bound by content whatever git says of it. It names the
+/// paths [`observe`] and [`dependency_policy`] read, in the same order.
+pub fn observed_paths(params: &Parameters, revision: u32) -> Vec<String> {
+    let mut out = Vec::new();
+    match &params.code {
+        Code::Rust => {
+            out.push("rust-toolchain.toml".to_string());
+            out.push("Cargo.lock".to_string());
+        }
+        Code::External { workflow, script } => {
+            out.push(workflow.clone());
+            out.push(script.clone());
+        }
+    }
+    if let Some(rel) = &params.authored_content {
+        out.push(rel.clone());
+    }
+    if revision >= crate::setup::SUPPLY_CHAIN_SINCE {
+        out.push("deny.toml".to_string());
+    }
+    out
+}
+
 fn prerequisite(
     name: &str,
     observed: impl Into<String>,
