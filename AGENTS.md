@@ -315,7 +315,9 @@ candidate that is already a commit, from the candidate's merge base with `main`
 to its head, so both endpoints exist. It refuses, exit 2, when the head is on
 `main`, where the diff would be empty and a pass would mean nothing. It catches
 a candidate's missing `extends` edge before a pull request exists; CI's verdict
-on the pull request's frozen endpoints stays the authority.
+on the pull request's frozen endpoints stays the authority. The authored-content
+script it runs is the merge base's copy, read with `git show` as CI reads it,
+never the candidate's.
 
 It names a bare `spec-spine`, the one exception to the rule above, because the
 workspace `accept` prepares is a fresh work tree with no `.bin`. So it first
