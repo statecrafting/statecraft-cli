@@ -60,6 +60,10 @@ impl TargetProbe for CommandProbe {
             .unwrap_or(false)
     }
 
+    fn git_program(&self) -> String {
+        self.git.clone()
+    }
+
     fn corpus(&self, path: &Path) -> CorpusState {
         if !path.join("spec-spine.toml").exists() && !path.join("specs").is_dir() {
             return CorpusState::Absent;
