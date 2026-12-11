@@ -21,6 +21,8 @@ mod profile_r36;
 mod profile_r37;
 #[path = "support/profile_r38.rs"]
 mod profile_r38;
+#[path = "support/profile_r39.rs"]
+mod profile_r39;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -294,13 +296,30 @@ const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
 const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
 
+/// Revision 39 of the registered profile: revision 40 (spec 140) changed one
+/// template, `ci-gate.sh`, so revision 39 is the registered profile with it
+/// as revision 39 held it, byte for byte (`profile_r39`).
+fn revision_thirty_nine() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 40, "the registered profile is revision 40");
+    p.revision = 39;
+    for (path, _) in profile_r39::CHANGED {
+        let now = body(&mut p, path);
+        *now = profile_r39::before(path, now);
+    }
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 140"), "{}", t.path);
+    }
+    p
+}
+
 /// Revision 38 of the registered profile: revision 39 (spec 134) changed two
 /// templates, `ci-gate.sh` and the CI workflow, so revision 38 is the
 /// registered profile with each as revision 38 held it, byte for byte
 /// (`profile_r38`).
 fn revision_thirty_eight() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 39, "the registered profile is revision 39");
+    let mut p = revision_thirty_nine();
+    assert_eq!(p.revision, 39);
     p.revision = 38;
     for (path, _) in profile_r38::CHANGED {
         let now = body(&mut p, path);
@@ -2112,8 +2131,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 39 change no installer byte.
-    assert_eq!(next.revision, 39);
+    // Revisions 16 through 40 change no installer byte.
+    assert_eq!(next.revision, 40);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3537,7 +3556,7 @@ fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
         let old = revision_thirty_four();
         let next = revision_thirty_five();
         assert_eq!(next.revision, setup::RUNNER_ARCH_SINCE);
-        assert_eq!(next.revision + 4, setup::REVISION);
+        assert_eq!(next.revision + 5, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         let mut block = BTreeMap::new();
@@ -3640,7 +3659,7 @@ fn a_revision_thirty_five_project_upgrades_to_revision_thirty_six() {
     let old = revision_thirty_five();
     let next = revision_thirty_six();
     assert_eq!(next.revision, setup::DRAINED_PIPES_SINCE);
-    assert_eq!(next.revision + 3, setup::REVISION);
+    assert_eq!(next.revision + 4, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let runner = serde_json::json!(["self-hosted", "Linux"]);
     let mut manifest = fresh_manifest();
@@ -3705,7 +3724,7 @@ fn a_revision_thirty_six_project_upgrades_to_revision_thirty_seven() {
     let old = revision_thirty_six();
     let next = revision_thirty_seven();
     assert_eq!(next.revision, setup::OWNER_SIGNATURE_SINCE);
-    assert_eq!(next.revision + 2, setup::REVISION);
+    assert_eq!(next.revision + 3, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = fresh_manifest();
     assert!(plan_and_apply_with(root, &old, &mut manifest, &BTreeMap::new()).whole());
@@ -3790,7 +3809,7 @@ fn a_revision_thirty_seven_project_upgrades_to_revision_thirty_eight() {
     let old = revision_thirty_seven();
     let next = revision_thirty_eight();
     assert_eq!(next.revision, setup::COMPLETION_RULE_SINCE);
-    assert_eq!(next.revision + 1, setup::REVISION);
+    assert_eq!(next.revision + 2, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -3857,9 +3876,9 @@ fn a_revision_thirty_eight_project_upgrades_to_revision_thirty_nine() {
     let dir = project();
     let root = dir.path();
     let old = revision_thirty_eight();
-    let next = Profile::registered();
+    let next = revision_thirty_nine();
     assert_eq!(next.revision, setup::DELIVERY_SHAPE_SINCE);
-    assert_eq!(next.revision, setup::REVISION);
+    assert_eq!(next.revision + 1, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -3916,6 +3935,141 @@ fn a_revision_thirty_eight_project_upgrades_to_revision_thirty_nine() {
     let again = plan_and_apply_with(root, &next, &mut manifest, &block);
     assert!(again.files.iter().all(|f| !f.action.writes()));
 }
+
+/// Spec 140 section 3.6, R-6 and V-1: a revision-39 project that does not set
+/// `ci.supply_chain` upgrades to revision 40 in one ordinary plan. `ci-gate.sh`
+/// is replaced (the summary line), and no other managed file, the CI workflow
+/// among them, changes beyond the revision and identity it names; the policy
+/// records the selection as `cargo`; every plan carries the revision 40 line;
+/// the required remote checks and the branch-protection expectations are
+/// revision 39's; and a second identical plan writes nothing. A project held
+/// below revision 22 by the `deny.toml` prerequisite reaches 40 by declaring
+/// `none` in the same plan.
+#[test]
+fn a_revision_thirty_nine_project_upgrades_to_revision_forty() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_thirty_nine();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::SUPPLY_CHAIN_SELECTION_SINCE);
+    assert_eq!(next.revision, setup::REVISION);
+    assert_ne!(old.identity(), next.identity());
+    let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
+    let mut manifest = fresh_manifest();
+    let mut declared = BTreeMap::new();
+    declared.insert("governance.owner_signers".to_string(), key.clone());
+    assert!(plan_and_apply_with(root, &old, &mut manifest, &declared).whole());
+    let read = |rel: &str| std::fs::read_to_string(root.join(rel)).unwrap();
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    let changed: Vec<&str> = profile_r39::CHANGED.iter().map(|(p, _)| *p).collect();
+    assert_eq!(changed, ["scripts/statecraft/ci-gate.sh"]);
+    for path in &changed {
+        assert!(before.contains_key(*path), "{path}");
+        assert!(!before[*path].contains("supplyChain"), "{path}");
+    }
+    assert!(before.contains_key(CI_WORKFLOW));
+    // What the remote must hold, without the profile's own claim.
+    let remote = |root: &Path| {
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(REMOTE_STATE)).unwrap())
+                .unwrap();
+        assert!(doc.as_object_mut().unwrap().remove("profile").is_some());
+        doc
+    };
+    let remote_before = remote(root);
+    assert_eq!(remote_before["requiredChecks"][0]["name"], "ci-gate");
+
+    let block = recorded_block(&manifest);
+    assert!(!block.contains_key("ci.supply_chain"));
+    let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(upgraded.whole(), "{:?}", upgraded.shortfall());
+    for (path, was) in &before {
+        let now = read(path);
+        let named = now
+            .replace("revision 40", "revision 39")
+            .replace(&next.identity(), &old.identity());
+        if changed.contains(&path.as_str()) {
+            let file = upgraded.files.iter().find(|f| f.path == *path).unwrap();
+            assert_eq!(file.action, Action::Replace, "{path}");
+            assert_ne!(named, *was, "{path}: revision 40 changed it");
+            assert!(now.contains("(spec 140 section 3.4)"), "{path}");
+            assert!(
+                now.contains("supply-chain: off (ci.supply_chain is none in the policy at the base); no dependency check judged this change"),
+                "{path}"
+            );
+        } else {
+            // The CI workflow among them: under `cargo` its supply-chain job
+            // is revision 39's, byte for byte (R-2).
+            assert_eq!(named, *was, "{path}");
+        }
+    }
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 40);
+    assert_eq!(
+        policy["parameters"]["supplyChain"],
+        serde_json::json!({"kind": "cargo"})
+    );
+    assert_eq!(policy["jobs"]["supply-chain"]["mode"], "cargo");
+    assert!(policy["jobs"]["supply-chain"]["workflow"].is_null());
+    assert_eq!(policy["parameters"]["ownerSigners"], key);
+    // The selection was not declared, so it is not recorded either: absent
+    // still means cargo.
+    assert!(!recorded_block(&manifest).contains_key("ci.supply_chain"));
+    assert!(upgraded.prerequisites.iter().any(|p| p.name == "deny.toml"));
+    assert_eq!(remote(root), remote_before);
+    assert_eq!(
+        upgraded
+            .remote
+            .iter()
+            .filter(|o| o.starts_with("revision 40: the setup parameter ci.supply_chain selects"))
+            .count(),
+        1
+    );
+    let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+
+    // Held below revision 22: no deny.toml, so the registered revision is
+    // withheld under the default, and `none` in the same plan reaches it.
+    let dir = project();
+    let root = dir.path();
+    let removed = std::process::Command::new("git")
+        .args(["rm", "--quiet", "--cached", "deny.toml"])
+        .current_dir(root)
+        .status()
+        .unwrap();
+    assert!(removed.success());
+    std::fs::remove_file(root.join("deny.toml")).unwrap();
+    let mut manifest = fresh_manifest();
+    assert!(plan_and_apply(root, &revision_twenty_one(), &mut manifest).whole());
+    let held = plan_and_apply(root, &next, &mut manifest);
+    let why = held.withheld.clone().expect("withheld under cargo");
+    assert!(why.contains("deny.toml: absent"), "{why}");
+    let mut none = recorded_block(&manifest);
+    none.insert(
+        "ci.supply_chain".to_string(),
+        serde_json::json!({"kind": "none"}),
+    );
+    let reached = plan_and_apply_with(root, &next, &mut manifest, &none);
+    assert!(reached.whole(), "{:?}", reached.shortfall());
+    assert!(reached.prerequisites.iter().all(|p| p.name != "deny.toml"));
+    let policy: serde_json::Value =
+        serde_json::from_str(&read_at(root, setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 40);
+    assert_eq!(policy["jobs"]["supply-chain"]["mode"], "none");
+    assert!(!root.join("deny.toml").exists(), "nothing is created");
+}
+
+fn read_at(root: &Path, rel: &str) -> String {
+    std::fs::read_to_string(root.join(rel)).unwrap()
+}
+
+/// The remote desired-state document (spec 012).
+const REMOTE_STATE: &str = ".statecraft/setup/github-actions-rust.remote.json";
 
 /// A project at `old`, applied, whose two managed workflows are then edited
 /// by `edit`.
@@ -4077,7 +4231,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 39"), "{what} {path}");
+            assert!(now.contains("revision 40"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root

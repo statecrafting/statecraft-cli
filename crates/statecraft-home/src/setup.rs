@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 39;
+pub const REVISION: u32 = 40;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -219,6 +219,17 @@ pub const COMPLETION_RULE_SINCE: u32 = 38;
 /// requires the owner exception for a move to `complete` unless the candidate
 /// has the shape of `land open`'s completion commit (spec 134).
 pub const DELIVERY_SHAPE_SINCE: u32 = 39;
+/// The revision whose setup parameter `ci.supply_chain` selects the cargo
+/// supply-chain job, a project-owned workflow behind it, or none (spec 140).
+pub const SUPPLY_CHAIN_SELECTION_SINCE: u32 = 40;
+/// What the `none` job writes to its summary and, without the list marker,
+/// prints to its log (spec 140 section 3.4).
+pub const SUPPLY_CHAIN_OFF: &str = "supply-chain: off (ci.supply_chain is none)";
+/// The one line a plan reports when `ci.supply_chain` is `cargo` and the
+/// target has no `Cargo.toml` at its root (spec 140 section 5, the owner's
+/// decision of 2026-12-10). A note only: it withholds nothing and selects
+/// nothing.
+pub const SUPPLY_CHAIN_CARGO_NOTE: &str = "ci.supply_chain is cargo and the target has no Cargo.toml at its root; the supply-chain job will fail";
 /// The most keys `governance.owner_signers` may pin (spec 119 section 3.1).
 pub const MAX_OWNER_SIGNERS: usize = 8;
 /// The SSH public key types `governance.owner_signers` admits (spec 119
@@ -269,6 +280,10 @@ const POST_MERGE_JOBS: [&str; 7] = [
 /// The first line of the supply-chain job's comment in the rendered workflow,
 /// where an external code selection's replacement of the code job ends.
 const SUPPLY_CHAIN_MARK: &str = "  # Revision 22 (spec 044 section 3.2)";
+/// The first line of the workflow-lint job's comment, where the supply-chain
+/// job ends and a `ci.supply_chain` selection's replacement of it ends too
+/// (spec 140).
+const WORKFLOW_LINT_MARK: &str = "  # Revision 22 (spec 044 section 3.4)";
 /// The job ids the profile renders, which a declared extra job may not reuse.
 const PROFILE_JOB_IDS: [&str; 10] = [
     "governance",
@@ -625,6 +640,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision 37: where ci-gate requires the owner exception (an authority change, a ratification, a review with findings not all answered, a release candidate whose review was skipped) and finds it approved, it also requires an SSH signature, made with ssh-keygen -Y sign under the namespace statecraft-reserved-act, over the four-line statement naming the repository, the pull request and its head commit, verifying against a key the policy at the base pins; the signature is read from the pull request's comments, whose author is never read, and a new head needs a new signature; in the merge queue an entry whose recorded exception was approved is verified again over its pull request's head; the setup parameter governance.owner_signers pins one to {MAX_OWNER_SIGNERS} SSH public keys, each a key type and its base64 with no options and no comment, and a base whose policy pins none admits no such pull request, so the plan that adopts this revision declares it; the environment approval is still required, and this changes no required remote check or branch-protection authority (spec 119)"),
         "revision 38: ci-gate reads from the base and the candidate each changed spec.md whose frontmatter implementation is complete at the head and anything else, or absent, at the base, and reads the completion policy, the member project.review.completion of .statecraft/environment.json, at the base only; where that policy is owner, which an absent declaration or member and any value other than delivery also mean, such a move to complete requires the owner exception on a pull request and in the merge queue exactly as a ratification does, whatever the AI review reported, and so the owner's signature (revision 37), and one exception and one signature cover a pull request that is also a ratification; under owner the pull request that sets the policy to delivery requires it too; where the policy at the base is delivery the move is reported and the gate asks nothing for it (spec 085); the governance job reports the same reading as its completion output, which only decides whether the review-exception job runs, and this changes no required remote check or branch-protection authority (spec 133)".to_string(),
         "revision 39: where the completion policy at the base is delivery, a move of a spec to complete requires the owner exception and the owner's signature as under owner, on a pull request and in the merge queue, unless the candidate has the shape of the completion commit land open makes (spec 085 section 3.4): its head has one parent, which is not the fork point; the head changes one specs/<id>/spec.md, in the one implementation line of its front matter, and otherwise only paths under the derived directory spec-spine.toml declares at the fork point; its message is statecraft: <id> implementation complete; the spec is approved and pending or in-progress at the fork point; the commits under the head change no spec's status or implementation; and the pull request's body carries a Statecraft-Completion: delivery line naming the head; a queue entry is one squashed commit, so there the gate requires the pull request's own ci-gate to have passed at its head with the exception skipped, the group's two trees to show that one move and no other lifecycle change, and the pull request's head commit, read through the API, to have that shape, and anything it cannot establish requires the recorded owner exception; the gate proves a shape and not who made the commit, so a hand-made commit of that shape passes, and this changes no required remote check or branch-protection authority (spec 134)".to_string(),
+        format!("revision {SUPPLY_CHAIN_SELECTION_SINCE}: the setup parameter ci.supply_chain selects what the required supply-chain job runs, and nothing about the target's files chooses it: {{\"kind\":\"cargo\"}}, the default, keeps revision 39's job (cargo deny, cargo audit, cargo vet) and its deny.toml prerequisite; {{\"kind\":\"external\",\"workflow\":<path>}} renders the job as a call of the project's own reusable workflow directly under .github/workflows/ (on: workflow_call), with contents: read and no inherited secret, and that workflow is a prerequisite; {{\"kind\":\"none\"}} renders a job that installs nothing, says `{SUPPLY_CHAIN_OFF}` and passes, and ci-gate states in its summary on every event that no dependency check judged the change whenever the policy at the base says none; under external and none deny.toml is not a prerequisite; the selection is recorded in the policy as parameters.supplyChain and jobs.supply-chain.mode, so changing it is an authority change that needs the owner exception; supply-chain stays a required need of ci-gate under every kind, and this changes no required remote check or branch-protection authority (spec 140)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -634,6 +650,11 @@ pub fn remote_obligations() -> Vec<String> {
 pub struct Parameters {
     /// Project-owned code selection, required locally and in CI (spec 032).
     pub code: Code,
+    /// `ci.supply_chain`: what the required supply-chain job runs (revision
+    /// 40, spec 140). Named in camelCase in JSON, as spec 006's convention
+    /// asks of a new key; the rendered gate reads it at the base.
+    #[serde(rename = "supplyChain")]
+    pub supply_chain: SupplyChain,
     /// The branch a push is gated on.
     pub default_branch: String,
     /// The added-line backstop (revision 12, spec 024; changed lines before).
@@ -857,7 +878,11 @@ pub enum Code {
     },
 }
 
-fn workflow_path(workflow: &str) -> Result<(), String> {
+/// The keys whose workflows the two earlier callers of [`workflow_path`]
+/// validate, as their refusals have always named them.
+const CALLED_KEYS: &str = "ci.code or ci.extra_required_jobs";
+
+fn workflow_path(key: &str, workflow: &str) -> Result<(), String> {
     let name = workflow.strip_prefix(WORKFLOW_DIR).unwrap_or("");
     let wf_ok = safe_path_chars(workflow)
         && !name.is_empty()
@@ -866,7 +891,7 @@ fn workflow_path(workflow: &str) -> Result<(), String> {
         && (name.ends_with(".yml") || name.ends_with(".yaml"));
     if !wf_ok {
         return Err(format!(
-            "ci.code or ci.extra_required_jobs: `{workflow}` is not a workflow file directly under {WORKFLOW_DIR}"
+            "{key}: `{workflow}` is not a workflow file directly under {WORKFLOW_DIR}"
         ));
     }
     if Profile::registered()
@@ -875,10 +900,128 @@ fn workflow_path(workflow: &str) -> Result<(), String> {
         .any(|t| t.path == workflow)
     {
         return Err(format!(
-            "ci.code or ci.extra_required_jobs: `{workflow}` is a workflow the profile renders"
+            "{key}: `{workflow}` is a workflow the profile renders"
         ));
     }
     Ok(())
+}
+
+/// What a called workflow must be once it is a regular file contained in the
+/// target: `on: workflow_call` and a nonempty `jobs`, read by the one YAML
+/// reader (spec 045). `key` names the parameter in a refusal. A missing,
+/// linked or escaping file is not judged here: it stays an unmet
+/// prerequisite of the plan.
+fn reusable_workflow(root: &Path, key: &str, workflow: &str) -> Result<(), String> {
+    // Missing, linked or escaping project inputs remain unmet
+    // prerequisites. Never parse bytes outside the target to decide
+    // whether a profile can be installed inside it.
+    let path = root.join(workflow);
+    let contained = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file())
+        && path
+            .canonicalize()
+            .ok()
+            .zip(root.canonicalize().ok())
+            .is_some_and(|(p, r)| p.starts_with(r));
+    if !contained {
+        return Ok(());
+    }
+    // Spec 045 section 3.1: the one YAML reader the adopted
+    // producer carries. Bytes that are not UTF-8 are as invalid
+    // as they were to the previous reader, under the same refusal.
+    let bytes = std::fs::read(root.join(workflow)).map_err(|e| format!("{key} unreadable: {e}"))?;
+    let text = String::from_utf8(bytes).map_err(|e| format!("{key} invalid YAML: {e}"))?;
+    let document = yaml::parse(&text).map_err(|e| format!("{key} invalid YAML: {e}"))?;
+    // Spec 045 section 3.2: `workflow_call` as a string, a
+    // sequence entry or a mapping key; an absent `on` or a
+    // non-mapping document declares nothing.
+    let call = match document.get("on") {
+        Some(YamlValue::String(name)) => name == "workflow_call",
+        Some(YamlValue::Sequence(names)) => names
+            .iter()
+            .any(|name| name.as_str() == Some("workflow_call")),
+        Some(on @ YamlValue::Mapping(_)) => on.get("workflow_call").is_some(),
+        _ => false,
+    };
+    if !call
+        || document
+            .get("jobs")
+            .and_then(YamlValue::as_mapping)
+            .is_none_or(|jobs| jobs.is_empty())
+    {
+        return Err(format!(
+            "{key} needs structured on: workflow_call and nonempty jobs"
+        ));
+    }
+    Ok(())
+}
+
+/// `ci.supply_chain` (spec 140 section 3.1): what the required supply-chain
+/// job runs. The declaration alone chooses it; nothing about the target's
+/// files does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum SupplyChain {
+    /// Revision 39's job: cargo-deny, cargo-audit and cargo-vet, with the
+    /// `deny.toml` prerequisite of spec 044.
+    Cargo,
+    /// A job that installs nothing, says the check is off and passes.
+    None,
+    /// A call of the project's own reusable workflow.
+    External {
+        /// A direct reusable workflow under `.github/workflows/`.
+        workflow: String,
+    },
+}
+
+impl SupplyChain {
+    /// The word the policy records as `jobs.supply-chain.mode`.
+    pub fn mode(&self) -> &'static str {
+        match self {
+            SupplyChain::Cargo => "cargo",
+            SupplyChain::None => "none",
+            SupplyChain::External { .. } => "external",
+        }
+    }
+
+    /// The workflow an `external` selection calls.
+    pub fn workflow(&self) -> Option<&str> {
+        match self {
+            SupplyChain::External { workflow } => Some(workflow),
+            _ => None,
+        }
+    }
+}
+
+/// Validate `ci.supply_chain` (spec 140 section 3.1, R-1): an object whose
+/// `kind` is `cargo`, `none` or `external`; the first two carry no other
+/// key, and `external` carries exactly `workflow`, validated as `ci.code`'s
+/// workflow is. Every refusal names the key and the reason.
+fn supply_chain_selection(root: &Path, value: &serde_json::Value) -> Result<SupplyChain, String> {
+    const KEY: &str = "ci.supply_chain";
+    let obj = value
+        .as_object()
+        .ok_or_else(|| format!("{KEY} must be an object with a kind"))?;
+    match obj.get("kind").and_then(|v| v.as_str()) {
+        Some("cargo") if obj.len() == 1 => Ok(SupplyChain::Cargo),
+        Some("none") if obj.len() == 1 => Ok(SupplyChain::None),
+        Some("external") => {
+            if obj.len() != 2 || !obj.contains_key("workflow") {
+                return Err(format!("{KEY} external needs exactly kind and workflow"));
+            }
+            let workflow = obj
+                .get("workflow")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| format!("{KEY}.workflow must be a string"))?;
+            workflow_path(KEY, workflow)?;
+            reusable_workflow(root, "ci.supply_chain.workflow", workflow)?;
+            Ok(SupplyChain::External {
+                workflow: workflow.into(),
+            })
+        }
+        _ => Err(format!(
+            "{KEY}.kind must be cargo, none or external; cargo and none have no additional fields"
+        )),
+    }
 }
 
 fn code_selection(root: &Path, value: &serde_json::Value) -> Result<Code, String> {
@@ -897,50 +1040,8 @@ fn code_selection(root: &Path, value: &serde_json::Value) -> Result<Code, String
                 .get("workflow")
                 .and_then(|v| v.as_str())
                 .ok_or("ci.code.workflow must be a string")?;
-            workflow_path(workflow)?;
-            // Missing, linked or escaping project inputs remain unmet
-            // prerequisites. Never parse bytes outside the target to decide
-            // whether a profile can be installed inside it.
-            let path = root.join(workflow);
-            let contained = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file())
-                && path
-                    .canonicalize()
-                    .ok()
-                    .zip(root.canonicalize().ok())
-                    .is_some_and(|(p, r)| p.starts_with(r));
-            if contained {
-                // Spec 045 section 3.1: the one YAML reader the adopted
-                // producer carries. Bytes that are not UTF-8 are as invalid
-                // as they were to the previous reader, under the same refusal.
-                let bytes = std::fs::read(root.join(workflow))
-                    .map_err(|e| format!("ci.code.workflow unreadable: {e}"))?;
-                let text = String::from_utf8(bytes)
-                    .map_err(|e| format!("ci.code.workflow invalid YAML: {e}"))?;
-                let document = yaml::parse(&text)
-                    .map_err(|e| format!("ci.code.workflow invalid YAML: {e}"))?;
-                // Spec 045 section 3.2: `workflow_call` as a string, a
-                // sequence entry or a mapping key; an absent `on` or a
-                // non-mapping document declares nothing.
-                let call = match document.get("on") {
-                    Some(YamlValue::String(name)) => name == "workflow_call",
-                    Some(YamlValue::Sequence(names)) => names
-                        .iter()
-                        .any(|name| name.as_str() == Some("workflow_call")),
-                    Some(on @ YamlValue::Mapping(_)) => on.get("workflow_call").is_some(),
-                    _ => false,
-                };
-                if !call
-                    || document
-                        .get("jobs")
-                        .and_then(YamlValue::as_mapping)
-                        .is_none_or(|jobs| jobs.is_empty())
-                {
-                    return Err(
-                        "ci.code.workflow needs structured on: workflow_call and nonempty jobs"
-                            .into(),
-                    );
-                }
-            }
+            workflow_path(CALLED_KEYS, workflow)?;
+            reusable_workflow(root, "ci.code.workflow", workflow)?;
             let script = obj
                 .get("script")
                 .and_then(|v| v.as_str())
@@ -1022,7 +1123,7 @@ fn extra_required_jobs(root: &Path, value: &serde_json::Value) -> Result<Vec<Ext
         if out.iter().any(|e| e.job == job) {
             return Err(format!("{KEY}: `{job}` is declared twice"));
         }
-        workflow_path(workflow)?;
+        workflow_path(CALLED_KEYS, workflow)?;
         if !root.join(workflow).is_file() {
             return Err(format!(
                 "{KEY}: `{workflow}` does not exist; write the reusable workflow (on: workflow_call) first"
@@ -1128,6 +1229,7 @@ impl Parameters {
     fn defaults(default_branch: String, exclude: Vec<String>) -> Parameters {
         Parameters {
             code: Code::Rust,
+            supply_chain: SupplyChain::Cargo,
             default_branch,
             diff_cap: DEFAULT_DIFF_CAP,
             context_tokens: DEFAULT_CONTEXT_TOKENS,
@@ -1401,6 +1503,7 @@ pub fn parameters(
             "review.max_calls" => p.max_calls = bounded(key, value, MAX_CALLS_RANGE)?,
             "review.deletion_cap" => p.deletion_cap = bounded(key, value, DELETION_CAP_RANGE)?,
             "ci.code" => p.code = code_selection(root, value)?,
+            "ci.supply_chain" => p.supply_chain = supply_chain_selection(root, value)?,
             "ci.code.free_disk" => p.free_disk = flag(key, value)?,
             "ci.runner" => p.runner = runner(value)?,
             "ci.extra_required_jobs" => p.extra_required_jobs = extra_required_jobs(root, value)?,
@@ -1549,6 +1652,23 @@ pub fn parameters(
         return Err(
             "ci.code.free_disk applies to the managed code job, which an external ci.code replaces: free disk in the project's own workflow (spec 069)".to_string(),
         );
+    }
+    // Spec 140 section 3.1: the supply-chain workflow is its own, not the one
+    // another parameter already calls.
+    if let Some(workflow) = p.supply_chain.workflow() {
+        let other = match &p.code {
+            Code::External { workflow: code, .. } if code == workflow => Some("ci.code"),
+            _ => p
+                .extra_required_jobs
+                .iter()
+                .any(|e| e.workflow == workflow)
+                .then_some("ci.extra_required_jobs"),
+        };
+        if let Some(other) = other {
+            return Err(format!(
+                "ci.supply_chain: `{workflow}` is the workflow {other} names; the supply-chain job calls a workflow of its own"
+            ));
+        }
     }
     if p.authored_content_text && p.authored_content.is_none() {
         return Err(
@@ -1926,6 +2046,10 @@ pub struct Plan {
     /// that is recorded or supplied does not cover it (spec 088 section 3.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub uncovered_derived: Option<String>,
+    /// The note of spec 140 section 5: `ci.supply_chain` is `cargo` and the
+    /// target has no `Cargo.toml` at its root. Reported, and nothing else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supply_chain_note: Option<String>,
     /// The ignore patterns the profile adds.
     pub ignore_fragment: String,
     /// The six results.
@@ -2023,6 +2147,9 @@ impl Plan {
                 "setup      review.exclude = {} does not cover the derived directory spec-spine.toml declares, {dir}; the value is kept, and the AI review is shown the paths under {dir} (spec 088)\n",
                 serde_json::json!(self.parameters.exclude)
             ));
+        }
+        if let Some(note) = &self.supply_chain_note {
+            out.push_str(&format!("setup      note: {note}\n"));
         }
         for f in &self.files {
             out.push_str(&format!(
@@ -2171,8 +2298,9 @@ pub struct Inputs<'a> {
 }
 
 /// The paths code-owner review must cover: every rendered file but
-/// CODEOWNERS itself, the policy, the desired-state document, and an
-/// external code selection's workflow and script.
+/// CODEOWNERS itself, the policy, the desired-state document, an external
+/// code selection's workflow and script, and an external supply-chain
+/// selection's workflow (spec 140).
 fn owned_paths(profile: &Profile, params: &Parameters) -> Vec<String> {
     let mut owned: Vec<String> = profile
         .templates
@@ -2186,6 +2314,9 @@ fn owned_paths(profile: &Profile, params: &Parameters) -> Vec<String> {
         .collect();
     if let Code::External { workflow, script } = &params.code {
         owned.extend([workflow.clone(), script.clone()]);
+    }
+    if let Some(workflow) = params.supply_chain.workflow() {
+        owned.push(workflow.to_string());
     }
     owned
 }
@@ -2321,7 +2452,65 @@ fn rendered(
             + start;
         text.replace_range(start..end, &format!("  code:\n    name: code\n    needs: [preflight]\n{}{}    uses: ./{workflow} # zizmor: ignore[self-repository]\n{}    permissions:\n      contents: read\n\n", if post_merge { AFTER_PREFLIGHT_IF } else { "" }, job_concurrency("code"), if post_merge { post_merge_with() } else { String::new() }));
     }
+    if t.path == ".github/workflows/statecraft-ci.yml" && params.supply_chain != SupplyChain::Cargo
+    {
+        // Spec 140 sections 3.3 and 3.4: under `external` and `none` the
+        // required job keeps its id and name and loses revision 22's body.
+        // Under `cargo` nothing here runs, so that job is revision 39's.
+        let start = text
+            .find(SUPPLY_CHAIN_MARK)
+            .ok_or("supply-chain absent from profile")?;
+        let end = text[start..]
+            .find(WORKFLOW_LINT_MARK)
+            .ok_or("workflow-lint absent from profile")?
+            + start;
+        let job = match &params.supply_chain {
+            SupplyChain::External { workflow } => supply_chain_call(workflow, post_merge),
+            _ => supply_chain_off(&text[start..end])?,
+        };
+        text.replace_range(start..end, &job);
+    }
     Ok(text)
+}
+
+/// Spec 140 section 3.3: the required supply-chain job as a call of the
+/// project's workflow, with `contents: read`, no inherited secret and the
+/// job concurrency of spec 059. Under a post-merge push it carries the
+/// condition and the `post_merge` input an external code call carries (spec
+/// 067); that condition reads `needs.preflight.result`, so the call needs
+/// preflight there, as an external code call does.
+fn supply_chain_call(workflow: &str, post_merge: bool) -> String {
+    let (after_preflight, with) = if post_merge {
+        (
+            format!("    needs: [preflight]\n{AFTER_PREFLIGHT_IF}"),
+            post_merge_with(),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    format!(
+        "  # Revision {SUPPLY_CHAIN_SELECTION_SINCE} (spec 140 section 3.3): ci.supply_chain is external. The required\n  # job is a call of the project's own workflow, which judges its own\n  # ecosystem's dependencies; a skipped or cancelled call blocks ci-gate.\n  supply-chain:\n    name: supply-chain\n{after_preflight}{}    uses: ./{workflow} # zizmor: ignore[self-repository]\n{with}    permissions:\n      contents: read\n\n",
+        job_concurrency("supply-chain")
+    )
+}
+
+/// Spec 140 section 3.4: the supply-chain job under `none`, from the cargo
+/// job as rendered (`cargo`, from its comment to the next job's): its id,
+/// name, post-merge condition, concurrency and runner are kept as they are,
+/// and its steps become the one step that says the check is off. It checks
+/// out nothing and installs nothing.
+fn supply_chain_off(cargo: &str) -> Result<String, String> {
+    let from = cargo
+        .find("  supply-chain:\n")
+        .ok_or("supply-chain job absent from profile")?;
+    let steps = cargo[from..]
+        .find("    steps:\n")
+        .ok_or("supply-chain steps absent from profile")?
+        + from;
+    Ok(format!(
+        "  # Revision {SUPPLY_CHAIN_SELECTION_SINCE} (spec 140 section 3.4): ci.supply_chain is none. The required job\n  # stays and passes: it checks out nothing, installs nothing and says that\n  # no dependency check runs. ci-gate says the same in its summary.\n{}    steps:\n      - name: supply-chain is off\n        run: |\n          echo \"- {SUPPLY_CHAIN_OFF}\" >> \"$GITHUB_STEP_SUMMARY\"\n          echo \"{SUPPLY_CHAIN_OFF}\"\n\n",
+        &cargo[from..steps]
+    ))
 }
 
 /// The CI workflow template of revisions 33 and 34, which revision 35 changed
@@ -2448,7 +2637,15 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
             .chain(match &params.code {
                 Code::External { workflow, .. } => Some(("ci.code.workflow", workflow.as_str())),
                 Code::Rust => None,
-            });
+            })
+            // Spec 140 section 3.1: an external supply-chain call is passed
+            // the input as an external code call is.
+            .chain(
+                params
+                    .supply_chain
+                    .workflow()
+                    .map(|workflow| ("ci.supply_chain.workflow", workflow)),
+            );
         for (key, workflow) in called {
             if !declares_post_merge(root, workflow) {
                 return Err(format!(
@@ -2473,9 +2670,19 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
     );
     // Spec 044 section 3.2, O-1: the supply-chain job judges against a
     // committed deny.toml, so a revision that runs it is withheld without one.
-    if profile.revision >= SUPPLY_CHAIN_SINCE {
+    // Spec 140 section 3.2: only under `cargo`. Under `external` and `none`
+    // deny.toml is not observed: an absent one withholds nothing and a
+    // present one is not read.
+    if profile.revision >= SUPPLY_CHAIN_SINCE && params.supply_chain == SupplyChain::Cargo {
         prerequisites.push(crate::prerequisite::dependency_policy(root));
     }
+    // Spec 140 section 5 (the owner's decision of 2026-12-10): a note and
+    // nothing else. It is the only read of Cargo.toml here; it neither
+    // withholds the profile nor selects a kind, and the plan identity does
+    // not carry it.
+    let supply_chain_note = (params.supply_chain == SupplyChain::Cargo
+        && std::fs::symlink_metadata(root.join("Cargo.toml")).is_err())
+    .then(|| SUPPLY_CHAIN_CARGO_NOTE.to_string());
     let unmet: Vec<String> = prerequisites
         .iter()
         .filter(|p| !p.met)
@@ -2699,6 +2906,16 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
         ]);
         policy["jobs"]["code"]["workflow"] = serde_json::json!(workflow);
     }
+    // Spec 140 section 3.5: the selection is in the policy, which is in the
+    // authority set, so a change of kind or of workflow is an authority
+    // change the base judges. `parameters.supplyChain` carries it as well.
+    policy["jobs"]["supply-chain"]["mode"] = serde_json::json!(params.supply_chain.mode());
+    if let Some(workflow) = params.supply_chain.workflow() {
+        policy["jobs"]["supply-chain"]["workflow"] = serde_json::json!(workflow);
+        if let Some(local) = policy["prerequisites"]["local"].as_array_mut() {
+            local.insert(local.len() - 1, serde_json::json!(workflow));
+        }
+    }
     // Revision 7: a declared extra job is required on every event, by the
     // same rule as the profile's own required jobs.
     for e in &params.extra_required_jobs {
@@ -2807,6 +3024,14 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
             ));
         }
     }
+    // Spec 140 section 3.3: the called workflow's bytes are part of what the
+    // operator consents to.
+    if let Some(workflow) = params.supply_chain.workflow() {
+        id_text.push_str(&format!(
+            "external-read {workflow} {}\n",
+            observe(&root.join(workflow))
+        ));
+    }
     if let Some(text) = inputs.spec_spine_toml {
         id_text.push_str(&format!("pin-source {}\n", digest_bytes(text.as_bytes())));
     }
@@ -2853,6 +3078,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
             .collect(),
         recovered_runner: recovered.as_ref().map(Runner::rendered),
         uncovered_derived,
+        supply_chain_note,
         ignore_fragment: IGNORE_FRAGMENT.to_string(),
         results,
         selection: Some(SetupSelection {

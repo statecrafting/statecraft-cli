@@ -35,6 +35,8 @@ mod profile_r36;
 mod profile_r37;
 #[path = "support/profile_r38.rs"]
 mod profile_r38;
+#[path = "support/profile_r39.rs"]
+mod profile_r39;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -6243,7 +6245,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 39, "the registered profile is revision 39");
+    assert_eq!(p.revision, 40, "the registered profile is revision 40");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10617,12 +10619,25 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// The revision-39 profile: the one template revision 40 changed (spec 140),
+/// `ci-gate.sh`, as revision 39 held it, byte for byte (`profile_r39`).
+fn revision_thirty_nine() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 40, "the registered profile is revision 40");
+    p.revision = 39;
+    for (path, _) in profile_r39::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r39::before(path, &t.body);
+    }
+    p
+}
+
 /// The revision-38 profile: the two templates revision 39 changed (spec
 /// 134), `ci-gate.sh` and the CI workflow, each as revision 38 held it, byte
 /// for byte (`profile_r38`).
 fn revision_thirty_eight() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 39, "the registered profile is revision 39");
+    let mut p = revision_thirty_nine();
+    assert_eq!(p.revision, 39);
     p.revision = 38;
     for (path, _) in profile_r38::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13892,5 +13907,1046 @@ fn a_queued_delivery_is_established_again_or_needs_the_recorded_exception() {
             "{signed:?}: {}",
             ran.text
         );
+    }
+}
+
+// ------------------------------------------------- revision 40 (spec 140)
+
+const SUPPLY_CHAIN: &str = "ci.supply_chain";
+const SUPPLY_WORKFLOW: &str = ".github/workflows/project-supply-chain.yml";
+const BARE_CODE_WORKFLOW: &str = ".github/workflows/project-code.yml";
+const BARE_CODE_SCRIPT: &str = "scripts/project-code.sh";
+/// The Cargo files issue #658's repository does not have.
+const NO_CARGO: [&str; 4] = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "deny.toml",
+];
+/// Spec 140 section 3.4: what the `none` job prints, and with the list
+/// marker writes to its summary.
+const SUPPLY_CHAIN_OFF: &str = "supply-chain: off (ci.supply_chain is none)";
+/// Spec 140 section 3.4: ci-gate's one line under a base that says `none`.
+const GATE_SAYS_OFF: &str = "supply-chain: off (ci.supply_chain is none in the policy at the base); no dependency check judged this change";
+/// Spec 140 section 5, the owner's decision: the note's exact text.
+const CARGO_NOTE: &str = "ci.supply_chain is cargo and the target has no Cargo.toml at its root; the supply-chain job will fail";
+
+fn kind(word: &str) -> serde_json::Value {
+    serde_json::json!({ "kind": word })
+}
+
+fn external_supply_chain() -> serde_json::Value {
+    serde_json::json!({"kind": "external", "workflow": SUPPLY_WORKFLOW})
+}
+
+/// A governed tree with no Cargo workspace, as issue #658 reports one: no
+/// `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` or `deny.toml`, the code
+/// job already the project's own, and a reusable workflow for its own
+/// dependency check, all tracked. `called` is the text of both workflows.
+fn bare_tree(called: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for args in [
+        vec!["init", "--quiet", "--initial-branch=main"],
+        vec!["config", "user.email", "fixture@example.invalid"],
+        vec!["config", "user.name", "fixture"],
+        vec!["config", "commit.gpgsign", "false"],
+    ] {
+        git(root, &args);
+    }
+    write(root, "spec-spine.toml", TOML);
+    write(root, "README.md", "# two pnpm workspaces\n");
+    write(root, "package.json", "{\"private\": true}\n");
+    write(root, BARE_CODE_WORKFLOW, called);
+    write(root, SUPPLY_WORKFLOW, called);
+    std::fs::create_dir_all(root.join("scripts")).unwrap();
+    statecraft_adapter::fixture::install_script(
+        &root.join(BARE_CODE_SCRIPT),
+        "#!/bin/sh\nexit 0\n",
+        0o755,
+    )
+    .unwrap();
+    git(root, &["add", "."]);
+    dir
+}
+
+/// The declared block of [`bare_tree`]: `ci.code` external, and the
+/// supply-chain selection when one is declared.
+fn bare_block(supply_chain: Option<serde_json::Value>) -> Vec<(&'static str, serde_json::Value)> {
+    let mut block = vec![(
+        "ci.code",
+        serde_json::json!({"kind": "external", "workflow": BARE_CODE_WORKFLOW, "script": BARE_CODE_SCRIPT}),
+    )];
+    if let Some(value) = supply_chain {
+        block.push((SUPPLY_CHAIN, value));
+    }
+    block
+}
+
+/// Plan the registered profile for `root` exactly as it stands: unlike
+/// [`plan_profile`], this writes no prerequisite into the target.
+fn plan_bare(root: &Path, extra: &[(&str, serde_json::Value)]) -> Result<setup::Plan, String> {
+    let mut block = BTreeMap::new();
+    block.insert("default_branch".to_string(), serde_json::json!("main"));
+    for (k, v) in extra {
+        block.insert(k.to_string(), v.clone());
+    }
+    setup::plan(&Inputs {
+        root,
+        profile: &Profile::registered(),
+        block: &block,
+        manifest: &empty_manifest(),
+        spec_spine_toml: Some(TOML),
+        bound: &statecraft_home::setup_input::Bound::with_producer("0.26.0"),
+    })
+}
+
+/// Plan and apply, for a plan that is not withheld.
+fn render_bare(root: &Path, extra: &[(&str, serde_json::Value)]) -> setup::Plan {
+    let plan = plan_bare(root, extra).unwrap();
+    assert!(plan.withheld.is_none(), "{:?}", plan.withheld);
+    let mut manifest = empty_manifest();
+    setup::apply(
+        root,
+        &plan,
+        &mut manifest,
+        "2026-12-10T00:00:00Z",
+        &mut |p, b| {
+            std::fs::create_dir_all(p.parent().unwrap())?;
+            std::fs::write(p, b)
+        },
+    )
+    .unwrap();
+    setup::finish(root).unwrap();
+    plan
+}
+
+fn policy_of(root: &Path) -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(root.join(POLICY)).unwrap()).unwrap()
+}
+
+/// The keys of a rendered job, in the order the workflow writes them.
+fn job_keys(wf: &Yaml, job: &str) -> Vec<String> {
+    wf["jobs"][job]
+        .as_mapping()
+        .unwrap_or_else(|| panic!("no job {job}"))
+        .keys()
+        .map(|k| k.as_str().unwrap().to_string())
+        .collect()
+}
+
+/// The text of the rendered supply-chain job, from its comment to the next
+/// job's.
+fn supply_chain_job(root: &Path) -> String {
+    let text = std::fs::read_to_string(root.join(".github/workflows/statecraft-ci.yml")).unwrap();
+    let end = text.find("  # Revision 22 (spec 044 section 3.4)").unwrap();
+    let start = text[..end].trim_end_matches('\n').rfind("\n\n").unwrap() + 2;
+    text[start..end].to_string()
+}
+
+/// Spec 140 sections 3.1, 3.2 and 5, R-1, R-2 and V-1: a target with no
+/// `Cargo.toml`, no `Cargo.lock` and no `deny.toml` plans revision 40
+/// unwithheld under `external` and under `none`, and is withheld under
+/// `cargo`, declared or absent, naming `deny.toml`. Under `cargo` with no
+/// `Cargo.toml` the plan carries the owner's one-line note and changes
+/// nothing else. Nothing about the target's files chooses the kind, and a
+/// `deny.toml` is neither required nor read under `external` and `none`.
+#[test]
+fn supply_chain_selection_plans_a_tree_with_no_cargo_workspace() {
+    let dir = bare_tree(REUSABLE);
+    let root = dir.path();
+    for value in [kind("none"), external_supply_chain()] {
+        let plan = plan_bare(root, &bare_block(Some(value.clone()))).unwrap();
+        assert_eq!(plan.revision, 40);
+        assert_eq!(plan.withheld, None, "{value}");
+        for p in &plan.prerequisites {
+            assert!(p.met, "{value}: {p:?}");
+            assert_ne!(p.name, "deny.toml", "{value}");
+        }
+        assert_eq!(plan.supply_chain_note, None, "{value}");
+        assert!(!plan.render().contains("the supply-chain job will fail"));
+        assert_eq!(
+            serde_json::to_value(&plan.parameters).unwrap()["supplyChain"],
+            value
+        );
+        let effective = plan
+            .effective
+            .iter()
+            .find(|e| e.name == SUPPLY_CHAIN)
+            .unwrap();
+        assert_eq!(effective.value, value);
+        assert_eq!(effective.provenance.word(), "recorded");
+    }
+    // Under external the project's workflow is a prerequisite, and met.
+    let plan = plan_bare(root, &bare_block(Some(external_supply_chain()))).unwrap();
+    let called = plan
+        .prerequisites
+        .iter()
+        .find(|p| p.name == SUPPLY_WORKFLOW)
+        .expect("the workflow is a prerequisite");
+    assert_eq!(called.observed, "a regular tracked file");
+
+    // cargo, declared or absent: withheld, naming deny.toml, with the note.
+    assert_eq!(setup::SUPPLY_CHAIN_CARGO_NOTE, CARGO_NOTE);
+    for value in [None, Some(kind("cargo"))] {
+        let plan = plan_bare(root, &bare_block(value.clone())).unwrap();
+        let why = plan.withheld.clone().expect("withheld under cargo");
+        assert!(why.contains("deny.toml: absent"), "{value:?}: {why}");
+        assert!(plan.files.iter().all(|f| !f.action.writes()), "{value:?}");
+        assert_eq!(
+            serde_json::to_value(&plan.parameters).unwrap()["supplyChain"],
+            kind("cargo"),
+            "absent means cargo"
+        );
+        assert_eq!(plan.supply_chain_note.as_deref(), Some(CARGO_NOTE));
+        assert_eq!(
+            plan.render()
+                .lines()
+                .filter(|l| *l == format!("setup      note: {CARGO_NOTE}"))
+                .count(),
+            1
+        );
+        let effective = plan
+            .effective
+            .iter()
+            .find(|e| e.name == SUPPLY_CHAIN)
+            .unwrap();
+        assert_eq!(effective.value, kind("cargo"));
+        assert_eq!(
+            effective.provenance.word(),
+            if value.is_some() {
+                "recorded"
+            } else {
+                "default"
+            }
+        );
+    }
+    for rel in NO_CARGO {
+        assert!(!root.join(rel).exists(), "{rel}: a plan creates nothing");
+    }
+
+    // The note is a note only: with deny.toml committed the cargo plan is
+    // whole and still noted, and a Cargo.toml removes the line and changes
+    // nothing else, neither the plan identity nor one intended byte.
+    write(root, "deny.toml", "[advisories]\n");
+    git(root, &["add", "deny.toml"]);
+    let noted = plan_bare(root, &bare_block(None)).unwrap();
+    assert_eq!(noted.withheld, None);
+    assert_eq!(noted.supply_chain_note.as_deref(), Some(CARGO_NOTE));
+    write(root, "Cargo.toml", "[workspace]\nmembers = []\n");
+    let quiet = plan_bare(root, &bare_block(None)).unwrap();
+    assert_eq!(quiet.supply_chain_note, None);
+    assert!(!quiet.render().contains("setup      note:"));
+    assert_eq!(quiet.plan_identity, noted.plan_identity);
+    let intended = |plan: &setup::Plan| -> Vec<(String, String)> {
+        plan.files
+            .iter()
+            .map(|f| (f.path.clone(), f.intended.clone()))
+            .collect()
+    };
+    assert_eq!(intended(&quiet), intended(&noted));
+
+    // Nothing about the files chooses the kind: a tree that has every Cargo
+    // file is `none` when it declares none, and its deny.toml is not read:
+    // the plan is the one a tree without deny.toml gets.
+    let with_deny = plan_bare(root, &bare_block(Some(kind("none")))).unwrap();
+    assert_eq!(
+        serde_json::to_value(&with_deny.parameters).unwrap()["supplyChain"],
+        kind("none")
+    );
+    assert!(
+        with_deny
+            .prerequisites
+            .iter()
+            .all(|p| p.name != "deny.toml")
+    );
+    git(root, &["rm", "--quiet", "--cached", "deny.toml"]);
+    std::fs::remove_file(root.join("deny.toml")).unwrap();
+    let without_deny = plan_bare(root, &bare_block(Some(kind("none")))).unwrap();
+    assert_eq!(with_deny.plan_identity, without_deny.plan_identity);
+    assert_eq!(intended(&with_deny), intended(&without_deny));
+
+    // The external workflow is a prerequisite as ci.code's is: missing,
+    // untracked or a link out of the target withholds the whole profile.
+    for mutation in ["untracked", "linked", "missing"] {
+        let dir = bare_tree(REUSABLE);
+        let root = dir.path();
+        let outside = tempfile::NamedTempFile::new().unwrap();
+        match mutation {
+            "untracked" => drop(git(root, &["rm", "--quiet", "--cached", SUPPLY_WORKFLOW])),
+            "linked" => {
+                std::fs::write(outside.path(), REUSABLE).unwrap();
+                std::fs::remove_file(root.join(SUPPLY_WORKFLOW)).unwrap();
+                std::os::unix::fs::symlink(outside.path(), root.join(SUPPLY_WORKFLOW)).unwrap();
+            }
+            _ => std::fs::remove_file(root.join(SUPPLY_WORKFLOW)).unwrap(),
+        }
+        let plan = plan_bare(root, &bare_block(Some(external_supply_chain()))).unwrap();
+        let why = plan.withheld.clone().expect(mutation);
+        assert!(why.contains(SUPPLY_WORKFLOW), "{mutation}: {why}");
+        assert!(plan.files.iter().all(|f| !f.action.writes()), "{mutation}");
+        let unmet = plan
+            .prerequisites
+            .iter()
+            .find(|p| p.name == SUPPLY_WORKFLOW)
+            .unwrap();
+        assert!(!unmet.met, "{mutation}");
+        assert!(
+            unmet
+                .consequence
+                .contains("commit the project's reusable supply-chain workflow"),
+            "{mutation}: {unmet:?}"
+        );
+    }
+}
+
+/// Spec 140 section 3.1, R-1 and V-1: each malformed `ci.supply_chain`
+/// refuses the plan with the key and the reason, and `supply-chain` cannot be
+/// disabled under any kind (section 3.5, R-5).
+#[test]
+fn supply_chain_selection_refuses_each_malformed_declaration() {
+    let at = |workflow: &str| serde_json::json!({"kind": "external", "workflow": workflow});
+    let shapes = [
+        (serde_json::json!("cargo"), "must be an object with a kind"),
+        (serde_json::json!(["none"]), "must be an object with a kind"),
+        (serde_json::json!(null), "must be an object with a kind"),
+        (
+            serde_json::json!({}),
+            "kind must be cargo, none or external",
+        ),
+        (kind("rust"), "kind must be cargo, none or external"),
+        (kind("auto"), "kind must be cargo, none or external"),
+        (
+            serde_json::json!({"kind": 1}),
+            "kind must be cargo, none or external",
+        ),
+        (
+            serde_json::json!({"kind": "cargo", "workflow": SUPPLY_WORKFLOW}),
+            "cargo and none have no additional fields",
+        ),
+        (
+            serde_json::json!({"kind": "none", "reason": "pnpm"}),
+            "cargo and none have no additional fields",
+        ),
+        (kind("external"), "external needs exactly kind and workflow"),
+        (
+            serde_json::json!({"kind": "external", "workflow": SUPPLY_WORKFLOW, "script": "scripts/audit.sh"}),
+            "external needs exactly kind and workflow",
+        ),
+        (
+            serde_json::json!({"kind": "external", "script": "scripts/audit.sh"}),
+            "external needs exactly kind and workflow",
+        ),
+        (
+            serde_json::json!({"kind": "external", "workflow": 7}),
+            "ci.supply_chain.workflow must be a string",
+        ),
+        (at("project-supply-chain.yml"), "directly under"),
+        (at(".github/workflows/sub/audit.yml"), "directly under"),
+        (at(".github/workflows/../audit.yml"), "directly under"),
+        (at(".github/workflows/audit.txt"), "directly under"),
+        (at("/etc/audit.yml"), "directly under"),
+        (
+            at(".github/workflows/statecraft-ci.yml"),
+            "is a workflow the profile renders",
+        ),
+        (
+            at(".github/workflows/statecraft-ai-review.yml"),
+            "is a workflow the profile renders",
+        ),
+        (
+            at(BARE_CODE_WORKFLOW),
+            "is the workflow ci.code names; the supply-chain job calls a workflow of its own",
+        ),
+    ];
+    let dir = bare_tree(REUSABLE);
+    let root = dir.path();
+    for (value, reason) in shapes {
+        let err = plan_bare(root, &bare_block(Some(value.clone()))).unwrap_err();
+        assert!(err.starts_with(SUPPLY_CHAIN), "{value}: {err}");
+        assert!(err.contains(reason), "{value}: {err}");
+    }
+
+    // The workflow's own content, read by the one YAML reader.
+    for (text, reason) in [
+        (
+            "on: push\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: true\n",
+            "ci.supply_chain.workflow needs structured on: workflow_call and nonempty jobs",
+        ),
+        (
+            "# on: workflow_call\non: push\njobs: {}\n",
+            "ci.supply_chain.workflow needs structured on: workflow_call and nonempty jobs",
+        ),
+        (
+            "on: workflow_call\njobs: {}\n",
+            "ci.supply_chain.workflow needs structured on: workflow_call and nonempty jobs",
+        ),
+        (
+            "on:\n  workflow_call:\n",
+            "ci.supply_chain.workflow needs structured on: workflow_call and nonempty jobs",
+        ),
+        ("not: [valid: yaml", "ci.supply_chain.workflow invalid YAML"),
+    ] {
+        write(root, SUPPLY_WORKFLOW, text);
+        let err = plan_bare(root, &bare_block(Some(external_supply_chain()))).unwrap_err();
+        assert!(err.contains(reason), "{text}: {err}");
+    }
+    write(root, SUPPLY_WORKFLOW, REUSABLE);
+    assert!(plan_bare(root, &bare_block(Some(external_supply_chain()))).is_ok());
+
+    // Not the workflow a declared extra job calls.
+    let mut block = bare_block(Some(external_supply_chain()));
+    block.push((
+        "ci.extra_required_jobs",
+        serde_json::json!([{"job": "audit", "workflow": SUPPLY_WORKFLOW}]),
+    ));
+    let err = plan_bare(root, &block).unwrap_err();
+    assert!(
+        err.contains(&format!(
+            "ci.supply_chain: `{SUPPLY_WORKFLOW}` is the workflow ci.extra_required_jobs names"
+        )),
+        "{err}"
+    );
+
+    // Spec 067: where the merge queue is required the called workflow must
+    // declare the post_merge input, as ci.code's must.
+    let dir = bare_tree(REUSABLE_POST_MERGE);
+    let root = dir.path();
+    write(root, SUPPLY_WORKFLOW, REUSABLE);
+    let mut block = bare_block(Some(external_supply_chain()));
+    block.push(queue_param());
+    let err = plan_bare(root, &block).unwrap_err();
+    assert!(
+        err.contains(&format!(
+            "ci.supply_chain.workflow: `{SUPPLY_WORKFLOW}` must declare the boolean workflow_call input `post_merge`"
+        )),
+        "{err}"
+    );
+    write(root, SUPPLY_WORKFLOW, REUSABLE_POST_MERGE);
+    assert_eq!(plan_bare(root, &block).unwrap().withheld, None);
+
+    // Section 3.5: the job cannot be disabled, whatever the kind.
+    for value in [kind("cargo"), kind("none"), external_supply_chain()] {
+        let mut block = bare_block(Some(value.clone()));
+        block.push(("jobs.supply-chain.enabled", serde_json::json!(false)));
+        let err = plan_bare(root, &block).unwrap_err();
+        assert!(
+            err.contains(
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 40"
+            ),
+            "{value}: {err}"
+        );
+    }
+}
+
+/// Spec 140 section 3.3, R-3 and V-1: under `external` the required job
+/// keeps its id and name and is a call of the declared workflow with
+/// `contents: read`, no inherited secret and the job concurrency of spec
+/// 059; the workflow is recorded in the policy, covered by code-owner review
+/// and bound into the plan identity. Under a post-merge push the call
+/// carries the condition and the input an external code call carries.
+#[test]
+fn supply_chain_selection_external_renders_the_call_and_records_the_workflow() {
+    let dir = bare_tree(REUSABLE);
+    let root = dir.path();
+    let mut block = bare_block(Some(external_supply_chain()));
+    block.push(("review.code_owners", serde_json::json!(["@owner"])));
+    let before = plan_bare(root, &block).unwrap().plan_identity;
+    render_bare(root, &block);
+    let job = supply_chain_job(root);
+    assert!(
+        job.ends_with(
+            "  supply-chain:
+    name: supply-chain
+    concurrency:
+      group: statecraft-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}-supply-chain
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/project-supply-chain.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
+"
+        ),
+        "{job}"
+    );
+    assert!(
+        job.starts_with("  # Revision 40 (spec 140 section 3.3)"),
+        "{job}"
+    );
+    for absent in [
+        "cargo",
+        "deny.toml",
+        "secrets",
+        "runs-on",
+        "steps",
+        "checkout",
+    ] {
+        assert!(!job.contains(absent), "{absent}: {job}");
+    }
+    let wf = workflow(root, "statecraft-ci.yml");
+    assert_eq!(
+        job_keys(&wf, "supply-chain"),
+        ["name", "concurrency", "uses", "permissions"]
+    );
+    let called = &wf["jobs"]["supply-chain"];
+    assert_eq!(called["name"], "supply-chain");
+    assert_eq!(called["uses"], format!("./{SUPPLY_WORKFLOW}").as_str());
+    let permissions = called["permissions"].as_mapping().unwrap();
+    assert_eq!(permissions.len(), 1);
+    assert_eq!(called["permissions"]["contents"], "read");
+    assert!(needs_of(&wf, "ci-gate").contains(&"supply-chain".to_string()));
+
+    let policy = policy_of(root);
+    assert_eq!(policy["revision"], 40);
+    assert_eq!(policy["parameters"]["supplyChain"], external_supply_chain());
+    let recorded = &policy["jobs"]["supply-chain"];
+    assert_eq!(recorded["mode"], "external");
+    assert_eq!(recorded["workflow"], SUPPLY_WORKFLOW);
+    assert_eq!(recorded["required"], true);
+    assert_eq!(recorded["optional"], false);
+    for event in ["pull_request", "push", "merge_group"] {
+        assert_eq!(recorded[event], "required", "{event}");
+    }
+    assert!(
+        policy["prerequisites"]["local"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!(SUPPLY_WORKFLOW))
+    );
+    let owners = std::fs::read_to_string(root.join(".github/CODEOWNERS")).unwrap();
+    assert!(
+        owners.contains(&format!("/{SUPPLY_WORKFLOW} @owner")),
+        "{owners}"
+    );
+
+    // The workflow's bytes are part of what the operator consents to.
+    let dir = bare_tree(REUSABLE);
+    let root = dir.path();
+    assert_eq!(plan_bare(root, &block).unwrap().plan_identity, before);
+    write(
+        root,
+        SUPPLY_WORKFLOW,
+        "on: workflow_call\njobs:\n  audit:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm audit\n",
+    );
+    assert_ne!(plan_bare(root, &block).unwrap().plan_identity, before);
+
+    // Spec 067, as an external code call has them: on a post-merge push the
+    // call runs where preflight is skipped and is passed post_merge.
+    let dir = bare_tree(REUSABLE_POST_MERGE);
+    let root = dir.path();
+    let mut block = bare_block(Some(external_supply_chain()));
+    block.push(queue_param());
+    render_bare(root, &block);
+    let wf = workflow(root, "statecraft-ci.yml");
+    let keys = [
+        "name",
+        "needs",
+        "if",
+        "concurrency",
+        "uses",
+        "with",
+        "permissions",
+    ];
+    assert_eq!(job_keys(&wf, "supply-chain"), keys);
+    assert_eq!(job_keys(&wf, "code"), keys);
+    for job in ["supply-chain", "code"] {
+        assert_eq!(needs_of(&wf, job), ["preflight"], "{job}");
+        assert_eq!(
+            wf["jobs"][job]["if"].as_str(),
+            Some(AFTER_PREFLIGHT),
+            "{job}"
+        );
+        assert_eq!(
+            wf["jobs"][job]["with"]["post_merge"].as_str(),
+            Some(POST_MERGE_WITH),
+            "{job}"
+        );
+        assert_eq!(wf["jobs"][job]["with"].as_mapping().unwrap().len(), 1);
+        assert_eq!(wf["jobs"][job]["permissions"]["contents"], "read", "{job}");
+    }
+    let policy = policy_of(root);
+    assert_eq!(policy["jobs"]["supply-chain"]["push"], "post-merge");
+    assert_eq!(policy["jobs"]["supply-chain"]["pull_request"], "required");
+    assert_eq!(policy["jobs"]["supply-chain"]["merge_group"], "required");
+}
+
+/// The summary a step wrote.
+fn summary_of(ran: &Ran) -> String {
+    std::fs::read_to_string(ran.runner.path().join("summary")).unwrap_or_default()
+}
+
+/// Spec 140 section 3.4, R-4 and V-1: under `none` the job stays with its
+/// id, name, runner and concurrency, checks out nothing, installs nothing,
+/// and its one step writes the off line to the summary, prints it and exits
+/// 0. ci-gate says, on every event and whatever else it decides, that the
+/// check is off, under a base whose policy says `none` and not otherwise.
+#[test]
+fn supply_chain_selection_none_renders_the_passing_step_and_the_gates_off_line() {
+    assert_eq!(setup::SUPPLY_CHAIN_OFF, SUPPLY_CHAIN_OFF);
+    let dir = bare_tree(REUSABLE);
+    let root = dir.path();
+    let mut block = bare_block(Some(kind("none")));
+    block.push(("ci.runner", serde_json::json!(["self-hosted", "Linux"])));
+    render_bare(root, &block);
+    let job = supply_chain_job(root);
+    assert!(
+        job.starts_with("  # Revision 40 (spec 140 section 3.4)"),
+        "{job}"
+    );
+    for absent in [
+        "cargo", "deny", "uses:", "checkout", "fetch", "curl", "tar ",
+    ] {
+        assert!(!job.contains(absent), "{absent}: {job}");
+    }
+    let wf = workflow(root, "statecraft-ci.yml");
+    assert_eq!(
+        job_keys(&wf, "supply-chain"),
+        ["name", "concurrency", "runs-on", "steps"]
+    );
+    let off = &wf["jobs"]["supply-chain"];
+    assert_eq!(off["name"], "supply-chain");
+    assert_eq!(
+        off["runs-on"],
+        Yaml::Sequence(vec![
+            Yaml::String("self-hosted".into()),
+            Yaml::String("Linux".into())
+        ])
+    );
+    assert_eq!(off["runs-on"], wf["jobs"]["workflow-lint"]["runs-on"]);
+    assert!(
+        off["concurrency"]["group"]
+            .as_str()
+            .unwrap()
+            .ends_with("-supply-chain")
+    );
+    let steps = off["steps"].as_sequence().unwrap();
+    assert_eq!(steps.len(), 1);
+    assert!(steps[0]["uses"].is_null(), "it checks out nothing");
+    assert_eq!(
+        steps[0]["run"].as_str(),
+        Some(
+            "echo \"- supply-chain: off (ci.supply_chain is none)\" >> \"$GITHUB_STEP_SUMMARY\"\necho \"supply-chain: off (ci.supply_chain is none)\"\n"
+        )
+    );
+    let (run, env) = step(&wf, "supply-chain", "supply-chain is off");
+    let ran = run_step(root, &run, &env, &BTreeMap::new(), &[], |_| {});
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert_eq!(ran.text, format!("{SUPPLY_CHAIN_OFF}\n"));
+    assert_eq!(summary_of(&ran), format!("- {SUPPLY_CHAIN_OFF}\n"));
+    assert!(needs_of(&wf, "ci-gate").contains(&"supply-chain".to_string()));
+
+    let policy = policy_of(root);
+    assert_eq!(policy["parameters"]["supplyChain"], kind("none"));
+    let recorded = &policy["jobs"]["supply-chain"];
+    assert_eq!(recorded["mode"], "none");
+    assert!(recorded["workflow"].is_null());
+    assert_eq!(recorded["required"], true);
+    assert_eq!(recorded["optional"], false);
+    for event in ["pull_request", "push", "merge_group"] {
+        assert_eq!(recorded[event], "required", "{event}");
+    }
+
+    // A post-merge push skips the job as it skips the cargo job (spec 067).
+    let dir = bare_tree(REUSABLE_POST_MERGE);
+    let root = dir.path();
+    let mut block = bare_block(Some(kind("none")));
+    block.push(queue_param());
+    render_bare(root, &block);
+    let wf = workflow(root, "statecraft-ci.yml");
+    assert_eq!(
+        job_keys(&wf, "supply-chain"),
+        ["name", "if", "concurrency", "runs-on", "steps"]
+    );
+    assert_eq!(
+        wf["jobs"]["supply-chain"]["if"].as_str(),
+        Some("github.event_name != 'push'")
+    );
+    assert_eq!(
+        policy_of(root)["jobs"]["supply-chain"]["push"],
+        "post-merge"
+    );
+
+    // ci-gate under a base that says none: every case of the gate's own
+    // suite, on a pull request, a push and an event with no rule, and every
+    // merge-queue case, ends as it does under cargo and says the line once,
+    // in its log and in its summary.
+    let said = |ran: &Ran| ran.text.lines().filter(|l| *l == GATE_SAYS_OFF).count();
+    let none = Repo::new_with(&[(SUPPLY_CHAIN, kind("none"))], &[POLICY, CI_GATE], &[]);
+    let cargo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let mut exits = std::collections::BTreeSet::new();
+    for (label, event, needs_json, head_ref, want) in gate_cases() {
+        let ran = run_gate(&none, event, &needs_json, head_ref);
+        assert_eq!(ran.exit, want, "{label}:\n{}", ran.text);
+        assert_eq!(said(&ran), 1, "{label}:\n{}", ran.text);
+        assert!(
+            summary_of(&ran).contains(&format!("{GATE_SAYS_OFF}\n")),
+            "{label}"
+        );
+        exits.insert((event, want));
+        let ran = run_gate(&cargo, event, &needs_json, head_ref);
+        assert_eq!(ran.exit, want, "{label}:\n{}", ran.text);
+        assert!(
+            !ran.text.contains("supply-chain: off"),
+            "{label}: {}",
+            ran.text
+        );
+    }
+    // Passed, blocked and refused, on a pull request and on a push.
+    for seen in [
+        ("pull_request", 0),
+        ("pull_request", 1),
+        ("push", 0),
+        ("push", 1),
+        ("workflow_dispatch", 2),
+    ] {
+        assert!(exits.contains(&seen), "{seen:?}: {exits:?}");
+    }
+    for q in queue_cases() {
+        let ran = run_queue(&none, &q);
+        assert_eq!(ran.exit, q.want, "{}:\n{}", q.label, ran.text);
+        assert_eq!(said(&ran), 1, "{}:\n{}", q.label, ran.text);
+        let ran = run_queue(&cargo, &q);
+        assert!(!ran.text.contains("supply-chain: off"), "{}", q.label);
+    }
+
+    // And not otherwise. The rendered policy of each kind, as the base holds
+    // it; then a base policy with no supplyChain member, which reads as
+    // cargo, and members that are not the object the profile writes.
+    let passing = needs(&ALL_OK, Some("no-findings"), false);
+    let rendered = std::fs::read_to_string(cargo.root().join(POLICY)).unwrap();
+    let with_member = |member: Option<serde_json::Value>| {
+        let mut policy: serde_json::Value = serde_json::from_str(&rendered).unwrap();
+        let parameters = policy["parameters"].as_object_mut().unwrap();
+        assert_eq!(parameters["supplyChain"], kind("cargo"));
+        match member {
+            Some(value) => parameters.insert("supplyChain".into(), value),
+            None => parameters.remove("supplyChain"),
+        };
+        serde_json::to_string_pretty(&policy).unwrap()
+    };
+    for (member, says) in [
+        (None, false),
+        (Some(kind("cargo")), false),
+        (Some(external_supply_chain()), false),
+        (Some(serde_json::json!("none")), false),
+        (Some(serde_json::json!(["none"])), false),
+        (Some(serde_json::json!({"kind": "NONE"})), false),
+        (Some(serde_json::json!(null)), false),
+        (Some(kind("none")), true),
+    ] {
+        let repo = repo_with_base(&[(POLICY, &with_member(member.clone()))]);
+        let ran = run_gate(&repo, "pull_request", &passing, "topic");
+        assert_eq!(ran.exit, 0, "{member:?}:\n{}", ran.text);
+        assert_eq!(said(&ran), usize::from(says), "{member:?}:\n{}", ran.text);
+    }
+
+    // The adoption: the base carries no policy, so none says none, and the
+    // candidate's own selection is not reported as the base's.
+    let adoption = Repo::new_with(&[(SUPPLY_CHAIN, kind("none"))], &[], &[]);
+    let ran = run_gate(&adoption, "pull_request", &passing, "topic");
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(ran.text.contains("the base carries none"), "{}", ran.text);
+    assert_eq!(said(&ran), 0, "{}", ran.text);
+}
+
+/// The policy the registered profile renders under `params`, with the
+/// fixture owner's key pinned as every [`Repo`] pins it.
+fn policy_under(params: &[(&str, serde_json::Value)]) -> String {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    let mut params = params.to_vec();
+    params.push((OWNER_SIGNERS, serde_json::json!([keys().owner_public])));
+    render_with(tmp.path(), &params);
+    std::fs::read_to_string(tmp.path().join(POLICY)).unwrap()
+}
+
+/// Spec 140 section 3.5, R-5 and V-1: the selection is in the policy, so a
+/// pull request that changes the kind changes the authority set. It blocks
+/// without the owner exception and passes with it, signed; the base's
+/// selection judges it, so a move to `none` is not yet said to be off and a
+/// move away from `none` still is; and the workflow asks for the exception
+/// job.
+#[test]
+fn supply_chain_selection_is_an_authority_change() {
+    let cargo = policy_under(&[]);
+    let none = policy_under(&[(SUPPLY_CHAIN, kind("none"))]);
+    let differs = |a: &str, b: &str| {
+        let (a, b): (serde_json::Value, serde_json::Value) = (
+            serde_json::from_str(a).unwrap(),
+            serde_json::from_str(b).unwrap(),
+        );
+        assert_ne!(
+            a["parameters"]["supplyChain"],
+            b["parameters"]["supplyChain"]
+        );
+        assert_ne!(
+            a["jobs"]["supply-chain"]["mode"],
+            b["jobs"]["supply-chain"]["mode"]
+        );
+        assert_eq!(a["jobs"]["supply-chain"]["required"], true);
+        assert_eq!(b["jobs"]["supply-chain"]["required"], true);
+    };
+    differs(&cargo, &none);
+    for (from, to, base_says_off) in [
+        (vec![], none.as_str(), 0),
+        (vec![(SUPPLY_CHAIN, kind("none"))], cargo.as_str(), 1),
+    ] {
+        let repo = Repo::new_with(&from, &[POLICY, CI_GATE], &[(POLICY, to)]);
+        for (exception, want) in [
+            ("skipped", 1),
+            ("failure", 1),
+            ("cancelled", 1),
+            ("success", 0),
+        ] {
+            let ran = run_gate(
+                &repo,
+                "pull_request",
+                &excepted(exception, "no-findings", false),
+                "topic",
+            );
+            assert_eq!(ran.exit, want, "{from:?}, {exception}:\n{}", ran.text);
+            assert!(ran.text.contains("authority change"), "{}", ran.text);
+            assert!(ran.text.contains(POLICY), "{}", ran.text);
+            if want == 1 {
+                assert!(
+                    ran.text
+                        .contains("changes the authority set and the owner exception"),
+                    "{from:?}, {exception}: {}",
+                    ran.text
+                );
+            }
+            // The base judges: its selection, not the candidate's, is said.
+            assert_eq!(
+                ran.text.lines().filter(|l| *l == GATE_SAYS_OFF).count(),
+                base_says_off,
+                "{from:?}: {}",
+                ran.text
+            );
+        }
+        // Approved and not signed by the owner is not the owner's act.
+        let ran = run_gate_signed(
+            &repo,
+            "pull_request",
+            &approved("no-findings", false),
+            "topic",
+            Signed::Stranger,
+        );
+        assert_eq!(ran.exit, 1, "{from:?}:\n{}", ran.text);
+        let ran = authority_output(&repo);
+        assert_eq!(ran.exit, 0, "{from:?}: {}", ran.text);
+        assert_eq!(ran.output("authority_change"), "true", "{}", ran.text);
+    }
+}
+
+// --------------------------------- spec 140 section 3.7: no Cargo workspace
+
+/// One stub for every tool the three scanning jobs run: each call is
+/// recorded; `uname` answers a Linux x86_64 runner, and `unzip` leaves an
+/// `ast-grep` that records its own call.
+const SCAN_STUB: &str = r#"#!/bin/sh
+name="${0##*/}"
+echo "$name $*" >> "$STUB_STATE/calls"
+case "$name" in
+  uname)
+    case "$1" in
+      -s) echo Linux ;;
+      -m) echo x86_64 ;;
+      *) exit 9 ;;
+    esac ;;
+  unzip)
+    for last in "$@"; do :; done
+    printf '#!/bin/sh\necho "ast-grep $*" >> "$STUB_STATE/calls"\n' > "$last/ast-grep"
+    chmod 755 "$last/ast-grep" ;;
+esac
+"#;
+
+fn scan_stub_bin() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        for name in ["uname", "unzip", "tar", "cargo", "zizmor", "gitleaks"] {
+            statecraft_adapter::fixture::install_script(&dir.join(name), SCAN_STUB, 0o755).unwrap();
+        }
+        dir
+    })
+}
+
+/// The check steps of the three scanning jobs of revision 22 (spec 044
+/// sections 3.4 to 3.6): what judges, not what installs.
+const SCAN_CHECKS: [(&str, &str); 4] = [
+    ("workflow-lint", "zizmor"),
+    ("workflow-lint", "Every action pinned by digest"),
+    ("sg-scan", "ast-grep scan (sgconfig.yml)"),
+    ("secret-scan", "gitleaks"),
+];
+
+/// A committed target, rendered: the base is the rendered tree and the head
+/// one more commit, so a step that reads a script at the base finds it.
+fn committed(dir: tempfile::TempDir) -> Repo {
+    let root = dir.path().to_path_buf();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "--quiet", "-m", "base"]);
+    let base = git(&root, &["rev-parse", "HEAD"]);
+    git(&root, &["checkout", "--quiet", "-b", "topic"]);
+    write(&root, "README.md", "# a change\n");
+    git(&root, &["add", "README.md"]);
+    git(&root, &["commit", "--quiet", "-m", "head"]);
+    let head = git(&root, &["rev-parse", "HEAD"]);
+    Repo { dir, base, head }
+}
+
+/// What one check step did: its exit, its output and the tools it ran, with
+/// this repository's commits and temporary paths named rather than spelled.
+fn scan_check(repo: &Repo, job: &str, name: &str) -> (i32, String, Vec<String>) {
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, job, name);
+    // No download: the pinned fetch is replaced by one that records.
+    let function = pinned_fetch_in_a_step();
+    let run = run.replace(
+        &function,
+        r#"fetch() { echo "fetch $1 $2 $3" >> "$STUB_STATE/calls"; }"#,
+    );
+    assert!(
+        !run.contains("curl "),
+        "{job} {name}: a step that downloads"
+    );
+    let path = format!(
+        "{}:{}",
+        scan_stub_bin().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let ran = run_step(
+        repo.root(),
+        &run,
+        &env,
+        &gate_ctx(repo, "pull_request", "{}", "topic"),
+        &[("PATH", &path)],
+        |_| {},
+    );
+    let named = |text: &str| {
+        text.replace(&repo.base, "<base>")
+            .replace(&repo.head, "<head>")
+            .replace(ran.runner.path().to_str().unwrap(), "<runner>")
+    };
+    let calls = ran
+        .stub_file("calls")
+        .map(|t| named(&t).lines().map(str::to_string).collect())
+        .unwrap_or_default();
+    (ran.exit, named(&ran.text), calls)
+}
+
+/// Spec 140 section 3.7 and V-1: in a tree with no `Cargo.toml`, no
+/// `Cargo.lock`, no `rust-toolchain.toml` and `ci.code` external, rendered at
+/// revision 40 under `none`, no run script of workflow-lint, sg-scan,
+/// secret-scan, governance or preflight names `cargo` or a Cargo file; and
+/// the check steps of the three scanning jobs, run there with stub tools on
+/// `PATH`, end as they do in a Rust target, tool call for tool call.
+#[test]
+fn a_tree_with_no_cargo_workspace_runs_the_other_revision_twenty_two_jobs() {
+    let dir = bare_tree(REUSABLE);
+    render_bare(dir.path(), &bare_block(Some(kind("none"))));
+    let bare = committed(dir);
+    for rel in NO_CARGO {
+        assert!(!bare.root().join(rel).exists(), "{rel}");
+    }
+    assert_eq!(policy_of(bare.root())["revision"], 40);
+    assert_eq!(
+        policy_of(bare.root())["jobs"]["supply-chain"]["mode"],
+        "none"
+    );
+
+    let wf = workflow(bare.root(), "statecraft-ci.yml");
+    for job in [
+        "workflow-lint",
+        "sg-scan",
+        "secret-scan",
+        "governance",
+        "preflight",
+    ] {
+        let steps = wf["jobs"][job]["steps"]
+            .as_sequence()
+            .unwrap_or_else(|| panic!("{job} has steps"));
+        let runs: Vec<&str> = steps.iter().filter_map(|s| s["run"].as_str()).collect();
+        assert!(!runs.is_empty(), "{job}");
+        for run in runs {
+            assert!(
+                !run.to_lowercase().contains("cargo"),
+                "{job} names cargo or a Cargo file:\n{run}"
+            );
+            assert!(!run.contains("rust-toolchain"), "{job}:\n{run}");
+            assert!(!run.contains("deny.toml"), "{job}:\n{run}");
+        }
+    }
+
+    // A Rust target: every Cargo file, the managed code job and the cargo
+    // supply-chain job.
+    let dir = tempfile::tempdir().unwrap();
+    for args in [
+        vec!["init", "--quiet", "--initial-branch=main"],
+        vec!["config", "user.email", "fixture@example.invalid"],
+        vec!["config", "user.name", "fixture"],
+        vec!["config", "commit.gpgsign", "false"],
+    ] {
+        git(dir.path(), &args);
+    }
+    write(dir.path(), "spec-spine.toml", TOML);
+    write(dir.path(), "README.md", "# a crate\n");
+    write(dir.path(), "Cargo.toml", "[workspace]\nmembers = []\n");
+    render(dir.path());
+    let rust = committed(dir);
+    for rel in NO_CARGO {
+        assert!(rust.root().join(rel).exists(), "{rel}");
+    }
+    assert_eq!(
+        policy_of(rust.root())["jobs"]["supply-chain"]["mode"],
+        "cargo"
+    );
+
+    for configured in [false, true] {
+        if configured {
+            for repo in [&bare, &rust] {
+                write(repo.root(), "sgconfig.yml", "ruleDirs: [rules]\n");
+            }
+        }
+        for (job, name) in SCAN_CHECKS {
+            let there = scan_check(&bare, job, name);
+            let here = scan_check(&rust, job, name);
+            assert_eq!(there.0, 0, "{job} {name}:\n{}", there.1);
+            assert_eq!(there, here, "{job} {name}: a Rust target gets the same");
+            assert!(
+                !there.2.iter().any(|c| c.starts_with("cargo ")),
+                "{job} {name} ran cargo: {:?}",
+                there.2
+            );
+        }
+    }
+    // Each check ran its tool, and ast-grep only once it was configured.
+    let calls = |job: &str, name: &str| scan_check(&bare, job, name).2;
+    assert_eq!(
+        calls("workflow-lint", "zizmor"),
+        ["zizmor --offline --format plain .github/workflows"]
+    );
+    assert_eq!(
+        calls("secret-scan", "gitleaks"),
+        ["gitleaks git --no-banner --no-color --redact --verbose --log-opts=<base>..<head> ."]
+    );
+    let scanned = calls("sg-scan", "ast-grep scan (sgconfig.yml)");
+    assert_eq!(scanned.last().map(String::as_str), Some("ast-grep scan"));
+    assert!(scanned.iter().any(|c| c.starts_with("fetch ast-grep.zip ")));
+    let listed = scan_check(&bare, "workflow-lint", "Every action pinned by digest");
+    assert!(
+        listed
+            .1
+            .contains("verify-action-pins.sh: read at the base <base>"),
+        "{}",
+        listed.1
+    );
+    std::fs::remove_file(bare.root().join("sgconfig.yml")).unwrap();
+    let off = scan_check(&bare, "sg-scan", "ast-grep scan (sgconfig.yml)");
+    assert_eq!(off.0, 0);
+    assert!(off.1.contains("ast-grep: not-configured"), "{}", off.1);
+    assert!(off.2.is_empty(), "{:?}", off.2);
+    for rel in NO_CARGO {
+        assert!(!bare.root().join(rel).exists(), "{rel}: no step made one");
     }
 }

@@ -57,6 +57,11 @@
 # comment is never read, only whether a signature in it verifies. A base
 # whose policy pins no signer admits no such pull request.
 #
+# The supply-chain selection is read at the base as every rule is (revision
+# 40, spec 140): where the policy at the base records ci.supply_chain as
+# `none`, the required supply-chain job passed without judging anything, and
+# the gate says so in its summary on every event, whatever else it decides.
+#
 # Inputs, all from the environment: NEEDS_JSON (toJSON(needs)), EVENT_NAME,
 # HEAD_SHA, BASE_SHA (the pull request base, or the push's previous head),
 # HEAD_REF (the pull request head ref; empty on push). On merge_group also
@@ -125,6 +130,17 @@ else
   fi
   cp "$POLICY" "$work/policy.json"
   say "policy: the base carries none, so the candidate's is read; this pull request adopts the gate and is an authority change"
+fi
+
+# Revision 40 (spec 140 section 3.4): the supply-chain selection, read from the
+# policy at the base. A base policy with no supplyChain member reads as cargo,
+# and so does the adoption, whose base carries no policy to say none.
+supply_chain=cargo
+if [ "$trusted" = yes ]; then
+  supply_chain="$(jq -r '.parameters.supplyChain.kind? // "cargo"' "$work/policy.json" 2> /dev/null || echo cargo)"
+fi
+if [ "$supply_chain" = none ]; then
+  say "supply-chain: off (ci.supply_chain is none in the policy at the base); no dependency check judged this change"
 fi
 
 if ! jq -e --arg e "$EVENT_NAME" '.jobs | to_entries | all(.value | has($e))' "$work/policy.json" > /dev/null; then

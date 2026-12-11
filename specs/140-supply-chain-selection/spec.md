@@ -2,7 +2,7 @@
 id: "140-supply-chain-selection"
 title: "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends specs 002 and 044. From revision 22 the required supply-chain job
@@ -20,6 +20,11 @@ summary: >
 amends:
   - "002-environment-lifecycle"
   - "044-supply-chain-profile"
+extends:
+  # The parameter, the prerequisite rule, the revision and its obligation
+  # line, the two rendered supply-chain jobs, ci-gate.sh's summary line, and
+  # the tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "032-external-code-profile"
@@ -238,6 +243,29 @@ plan reports one line (`ci.supply_chain is cargo and the target has no
 Cargo.toml at its root; the supply-chain job will fail`) and changes nothing
 else, no withholding and no selection. It names the parameter without
 inferring a value for it.
+
+**2026-12-10: choices of the implementation.** The design was silent on
+each; none changes a requirement.
+
+- The CI workflow template is unchanged. The planner renders the `external`
+  and `none` jobs in place of the cargo job, as it renders an external
+  `code` call, so under `cargo` the whole workflow is revision 39's apart
+  from its revision and identity, and `ci-gate.sh` is the one template
+  that changed.
+- Under a post-merge push the `external` call also carries
+  `needs: [preflight]`: the condition an external `code` call carries reads
+  `needs.preflight.result` and is false on every pull request without it.
+  Without a required queue the call has no `needs`, as section 3.3 shows.
+- `none` keeps the cargo job's post-merge condition with its other job
+  keys.
+- On the adoption the base carries no policy, so `ci-gate.sh` writes no
+  off line: nothing at the base says `none`.
+- Like `ci.code`'s, the `external` workflow is covered by code-owner
+  review, listed in the policy's local prerequisites, and refused when it
+  is malformed; one that is missing, untracked or a link withholds.
+- The plan lists `ci.supply_chain` among its effective parameters; the note
+  of the entry above is the line `setup      note: <text>`, read from
+  nothing but whether `Cargo.toml` exists, and is not in the plan identity.
 
 ## 6. Open for the owner
 
