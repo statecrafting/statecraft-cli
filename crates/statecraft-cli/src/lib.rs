@@ -78,6 +78,7 @@ pub mod host_trust;
 pub mod hosted;
 pub mod judge;
 pub mod judging;
+pub mod land_ratify;
 pub mod launch;
 pub mod loop_run;
 pub mod loops;

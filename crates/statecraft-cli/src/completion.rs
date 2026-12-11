@@ -222,6 +222,7 @@ fn build(
         probe: &probe,
         path: &path,
         spec_id,
+        expect: statecraft_home::refresh::Expect::Complete,
     })
     .map_err(failed)?;
     // 4. The bound, over the tree read as data.

@@ -7,6 +7,10 @@
 //! directory are the only writable roots, and nothing else of the home, the
 //! records or the operator's checkout is writable. The producer is asked in
 //! the same confinement whether the tree is fresh and the spec complete.
+//!
+//! `land ratify`'s ratification commit (spec 130 section 3.6 step 3) runs
+//! the same refresh in the same confinement, and asks instead whether the
+//! producer reports the spec `approved`.
 
 use crate::confinement::{Roots, admit};
 use statecraft_adapter::supervisor::capture_confined;
@@ -15,6 +19,15 @@ use std::time::{Duration, Instant};
 
 /// The most one refresh may take, every producer process together.
 pub const DEADLINE: Duration = Duration::from_secs(300);
+
+/// What the producer must report of the spec once the tree is fresh.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expect {
+    /// `implementation: complete` (spec 085 section 3.4 step 3).
+    Complete,
+    /// `status: approved` (spec 130 section 3.6 step 3).
+    Approved,
+}
 
 /// What one refresh is given.
 pub struct Refresh<'a> {
@@ -35,8 +48,10 @@ pub struct Refresh<'a> {
     pub probe: &'a Path,
     /// The search path the producer is given.
     pub path: &'a str,
-    /// The spec the refresh must report complete.
+    /// The spec the refresh must report as [`Refresh::expect`] says.
     pub spec_id: &'a str,
+    /// What the producer must report of it.
+    pub expect: Expect,
 }
 
 /// Run `compile` and `index` over the scratch tree, then ask `check` and
@@ -46,7 +61,7 @@ pub struct Refresh<'a> {
 ///
 /// In words: the boundary could not be established, a process failed or
 /// exceeded [`DEADLINE`], the tree is not fresh, or the spec is not reported
-/// complete.
+/// as expected.
 pub fn refresh(r: &Refresh<'_>) -> Result<(), String> {
     let started = Instant::now();
     let admitted = admit(
@@ -118,16 +133,18 @@ pub fn refresh(r: &Refresh<'_>) -> Result<(), String> {
         .map_err(|e| format!("`registry list --json` is not JSON: {e}"))?;
     let rows = statecraft_run::report::parse_lifecycle(&listed, "")
         .map_err(|e| format!("`registry list --json`: {e}"))?;
-    let implementation = rows
-        .into_iter()
-        .find(|row| row.id == r.spec_id)
-        .and_then(|row| row.implementation);
-    match implementation.as_deref() {
-        Some("complete") => Ok(()),
-        other => Err(format!(
+    let row = rows.into_iter().find(|row| row.id == r.spec_id);
+    let (reported, wanted) = match r.expect {
+        Expect::Complete => (row.and_then(|row| row.implementation), "complete"),
+        Expect::Approved => (row.map(|row| row.status), "approved"),
+    };
+    if reported.as_deref() == Some(wanted) {
+        Ok(())
+    } else {
+        Err(format!(
             "after the refresh the producer reports {} as {}",
             r.spec_id,
-            other.unwrap_or("absent")
-        )),
+            reported.as_deref().unwrap_or("absent")
+        ))
     }
 }

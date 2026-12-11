@@ -22,12 +22,16 @@ pub(crate) struct PullRequest {
     pub(crate) head_repository: Value,
     pub(crate) auto_merge_request: Option<Value>,
     pub(crate) merge_queue_entry: Option<Value>,
+    /// The body, which `land status` reads only for a ratification pull
+    /// request's record line (spec 130 section 3.7).
+    #[serde(default)]
+    pub(crate) body: Option<String>,
 }
 pub(crate) fn open(remote: &Remote, repo: &str) -> Result<Vec<PullRequest>, HostError> {
     let mut result = Vec::new();
     let mut cursor = None;
     for _ in 0..100 {
-        let v = remote.query(repo, &format!("pullRequests(states:OPEN,first:100{}) {{ nodes {{ number title url createdAt isDraft baseRefName headRefName headRefOid headRepository {{ nameWithOwner }} mergeStateStatus autoMergeRequest {{ enabledAt }} mergeQueueEntry {{ state position }} }} pageInfo {{ hasNextPage endCursor }} }}", after(&cursor)))?;
+        let v = remote.query(repo, &format!("pullRequests(states:OPEN,first:100{}) {{ nodes {{ number title url createdAt isDraft baseRefName headRefName headRefOid headRepository {{ nameWithOwner }} mergeStateStatus autoMergeRequest {{ enabledAt }} mergeQueueEntry {{ state position }} body }} pageInfo {{ hasNextPage endCursor }} }}", after(&cursor)))?;
         let connection = &v["pullRequests"];
         let rows = connection["nodes"].as_array().ok_or_else(malformed)?;
         for row in rows {

@@ -7,6 +7,8 @@ pub mod completion;
 /// `land open` and `land record` effects (spec 082).
 pub mod deliver;
 pub mod push;
+/// `land ratify`'s edit, entry, message and body (spec 130).
+pub mod ratify;
 pub mod restack;
 pub use action::{Attempt, UsedPolicy};
 mod observation;

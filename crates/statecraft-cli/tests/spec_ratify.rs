@@ -17,6 +17,9 @@ mod provider_token;
 #[path = "support/review_fixture.rs"]
 mod review_fixture;
 
+#[path = "support/delivery_gh.rs"]
+mod delivery_gh;
+
 #[path = "support/ratify_fixture.rs"]
 mod ratify_fixture;
 

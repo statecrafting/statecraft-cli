@@ -206,3 +206,54 @@ fn a_record_that_binds_no_sha256_is_not_appended() {
         assert!(!ratification::is_spec_id(id), "{id}");
     }
 }
+
+#[test]
+fn a_delivery_effect_is_done_only_by_its_latest_settled_record_for_that_ratification() {
+    use ratification::{Delivery, Effect};
+    let home = tempfile::tempdir().unwrap();
+    let target = repo();
+    let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+    let recorded = ratification::append(&mut chain, &ratified("107-x", b"text", "t1")).unwrap();
+    let mut note = |effect, state: &str, facts: serde_json::Value| {
+        let delivery = Delivery {
+            record: recorded.digest.clone(),
+            spec: "107-x".into(),
+            effect,
+            state: state.into(),
+            facts: serde_json::from_value(facts).unwrap(),
+        };
+        ratification::append_delivery(&mut chain, &delivery, "t2").unwrap();
+    };
+    note(Effect::Commit, "intent", serde_json::json!({}));
+    note(Effect::Commit, "done", serde_json::json!({"commit": "c1"}));
+    note(Effect::Push, "intent", serde_json::json!({}));
+    note(
+        Effect::Push,
+        "failed",
+        serde_json::json!({"failure": "git push failed"}),
+    );
+    note(Effect::PullRequest, "intent", serde_json::json!({}));
+
+    let folded = ratification::deliveries(&chain).unwrap();
+    assert_eq!(folded.len(), 5);
+    let done = |effect| ratification::done(&folded, &recorded.digest, effect);
+    assert_eq!(done(Effect::Commit).unwrap()["commit"], "c1");
+    // A failed outcome is not done, and an intent alone settles nothing.
+    assert!(done(Effect::Push).is_none());
+    assert!(done(Effect::PullRequest).is_none());
+    // Another ratification record's delivery is not this one's.
+    assert!(ratification::done(&folded, "another-record", Effect::Commit).is_none());
+    // The ratification fold reads only its own subject, and the run fold
+    // skips the kind whole.
+    assert_eq!(ratification::fold(&chain).unwrap().len(), 1);
+    assert!(runs(&chain).is_empty());
+    // As stored: the kind and the delivery subject.
+    let payload = &chain.records()[1].payload;
+    assert_eq!(payload["kind"], "ratification");
+    assert_eq!(payload["subject"], "ratification-delivery");
+    assert_eq!(payload["detail"]["effect"], "commit");
+    assert_eq!(
+        chain.records()[5].payload["detail"]["effect"],
+        "pull-request"
+    );
+}

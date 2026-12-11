@@ -602,6 +602,15 @@ fn collect(
         let spec = spec(&pr.title);
         let cap = cap(spec, caps, depth_cap);
         let mut item = json!({"pullRequest":pr.number,"title":pr.title,"url":pr.url,"spec":spec,"unlocks":spec.and_then(|s| unlocks.get(s)).copied().unwrap_or(0),"base":pr.base_ref_name,"depth":depth,"bottom":bottom,"cap":cap,"landFirst":if depth as u64 > cap {Some(bottom)} else {None},"action":action,"detail":detail,"review":verdict,"created":pr.created_at});
+        // Spec 130 section 3.7: an open ratification pull request is listed
+        // with its spec id, read from the one branch `land ratify` pushes,
+        // and the record digest its body's fixed line names.
+        if let Some(ratified) = crate::ratify::spec_of_branch(&pr.head_ref_name) {
+            item["ratification"] = json!({
+                "spec": ratified,
+                "record": pr.body.as_deref().and_then(crate::ratify::record_of_body),
+            });
+        }
         if action == "approve" {
             let run = wait.ok_or_else(malformed)?;
             item["reason"] = json!(approval_reason(

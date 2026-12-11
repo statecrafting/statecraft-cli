@@ -86,9 +86,9 @@ fn run(args: &[String]) -> i32 {
     {
         return emit(&answer, format);
     }
-    // Spec 130 section 3.8: `spec ratify` reads the attempt binding before
-    // any other read or write, usage included.
-    if invocation.verb == Verb::SpecRatify
+    // Spec 130 section 3.8: `spec ratify` and `land ratify` read the attempt
+    // binding before any other read or write, usage included.
+    if matches!(invocation.verb, Verb::SpecRatify | Verb::LandRatify)
         && let Some(answer) =
             statecraft_cli::spec_ratify::inside_run_attempt(invocation.verb.spelling())
     {
@@ -657,6 +657,8 @@ fn run(args: &[String]) -> i32 {
         Verb::SpecReturn => spec_return_verb(&invocation.rest, &registry, &home, format),
         // Spec 130: the owner's ratification of a draft's bytes, recorded.
         Verb::SpecRatify => spec_ratify_verb(&invocation.rest, &registry, &home, format),
+        // Spec 130: the record in force, delivered as one pull request.
+        Verb::LandRatify => land_ratify_verb(&invocation.rest, &registry, &home, format),
         // Spec 006 section 3.11.7: the transfer verbs of 002 section 3.35. A
         // registered target, as for the environment verbs whose manifest they
         // change; usage is 3, everything else is the library's answer.
@@ -1548,6 +1550,35 @@ fn spec_ratify_verb(
         reason: &reason,
     };
     match execute(&ctx, &operands) {
+        Ok(answer) => emit(&answer, format),
+        Err(u) => usage(format, u.0),
+    }
+}
+
+/// `land ratify <path> <spec-id>` (spec 130 section 3.1). The library
+/// decides every refusal; this reads the operands.
+fn land_ratify_verb(
+    rest: &[String],
+    registry: &Registry,
+    home: &std::path::Path,
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::Context;
+    use statecraft_cli::land_ratify::{USAGE, execute};
+    if rest.len() > 2 || rest.iter().any(|a| a.starts_with("--")) {
+        return usage(format, USAGE.to_string());
+    }
+    let Some(path) = rest.first() else {
+        return usage(format, USAGE.to_string());
+    };
+    let path = absolute(path);
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    match execute(&ctx, &path, rest.get(1).map(String::as_str)) {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
     }

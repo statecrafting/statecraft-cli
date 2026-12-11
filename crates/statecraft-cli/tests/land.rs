@@ -1704,6 +1704,63 @@ fn status_041_chain_caps_pagination_and_superseded_runs() {
         assert!(!calls.contains(write));
     }
 }
+// Spec 130 section 3.7: `land status` lists an open ratification pull
+// request with its spec id and record digest, read from the branch `land
+// ratify` pushes and the fixed record line of its body. A body line that is
+// not a digest names no record, and another pull request carries no such
+// member.
+#[test]
+fn status_lists_an_open_ratification_pull_request_with_its_spec_id_and_record_digest() {
+    let f = status_fixture();
+    let record = "c".repeat(64);
+    let ratification = |number: u64, body: &str| {
+        let mut pr = open_pr(&f, number, "trunk");
+        pr["title"] = json!("spec(107): ratification by the owner's review-exception approval");
+        pr["headRefName"] = json!("statecraft/ratify/107-x");
+        pr["body"] = json!(body);
+        pr
+    };
+    let body = format!(
+        "Statecraft-Ratification: 107-x sha256 {} blob b10b head 4ead\n\
+         Statecraft-Ratification-Record: {record}\n\
+         Statecraft-Ratification-Act: not-recorded\n",
+        "a".repeat(64)
+    );
+    f.write(
+        "open",
+        json!({"data":{"repository":{"pullRequests":{"nodes":[
+        open_pr(&f, 7, "trunk"),
+        ratification(8, &body),
+        ratification(9, "Statecraft-Ratification-Record: typed words\n"),
+    ],"pageInfo":{"hasNextPage":false}}}}}),
+    );
+    // The fixture's review verdict is pull request 7's alone, so the two
+    // listed beside it read `review absent`: a finding, exit 1.
+    let a = f.run("status", &["--repo", "o/r"], 1, "finding");
+    let item = |number: u64| {
+        a["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["pullRequest"] == number)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        item(8)["ratification"],
+        json!({"spec": "107-x", "record": record})
+    );
+    assert_eq!(
+        item(9)["ratification"],
+        json!({"spec": "107-x", "record": null})
+    );
+    assert!(item(7).get("ratification").is_none(), "{}", item(7));
+    // Still a read: nothing is written.
+    let calls = f.calls();
+    for write in ["-X POST", "pr merge", "pr edit", "git push"] {
+        assert!(!calls.contains(write), "{calls}");
+    }
+}
 #[test]
 fn status_approval_reasons_and_findings() {
     let f = status_fixture();

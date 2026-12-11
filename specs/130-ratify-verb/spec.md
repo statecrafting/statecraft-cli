@@ -38,10 +38,15 @@ extends:
   # The `ratification` record kind, its strict fold and the record in force,
   # beside the `halt` kind; the run fold skips the kind.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
-  # The fetch that reads the remote default branch's tip.
+  # The fetch that reads the remote default branch's tip, the edit, entry,
+  # title and body of the ratification change, and `land status`'s listing
+  # of an open ratification pull request.
   - { spec: "063-land-verbs", unit: { kind: directory, path: "crates/statecraft-land/" }, nature: additive }
-  # The `spec ratify` verb.
+  # The `spec ratify` and `land ratify` verbs.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The confined refresh of spec 085 section 3.4 step 3, asked whether the
+  # producer reports the spec approved.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -537,6 +542,16 @@ ratification record that does not read are the product's ordinary failure
 (exit 4), lock refusal (exit 2) and failure (exit 4); none appends. The
 implementation lands in parts: the record and the desk `spec ratify` first,
 then `land ratify`, then `--act`, which the verb takes as usage until then.
+For `land ratify`: `already-delivered` is answered before any remote read. A
+commit recorded done is reused only while its parent is still the tip; on a
+moved tip a new one is made. `spec-not-draft`, `no-decisions-section` and
+`land open`'s `origin-not-github` are exit 2, decided before the first
+effect. The entry follows the section's last line that is not blank, a
+heading inside fenced code is no heading, and `<NNN>` is the digits the id
+begins with. The scratch tree lies under `ratify/<spec-id>` of the
+repository's exchange area. `land status` reads the spec id from the branch
+name and the record digest from the body's record line, as a `ratification`
+member of the pull request's row.
 
 ## 6. Open for the owner
 

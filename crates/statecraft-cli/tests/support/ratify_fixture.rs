@@ -2,8 +2,8 @@
 //! 130's suites through the built binary. The review fixture's repository
 //! declares `landing.default_branch`; `origin` is a bare repository beside
 //! the scripts, reached by the operator's own `git`. Nothing reaches the
-//! network. Each suite declares `json_naming`, `provider_token` and
-//! `review_fixture` beside it.
+//! network. Each suite declares `json_naming`, `provider_token`,
+//! `review_fixture` and `delivery_gh` beside it.
 
 #![allow(dead_code)]
 
@@ -39,12 +39,45 @@ pub fn out(at: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// What the producer answers in the scratch tree of `land ratify`'s confined
+/// refresh (spec 130 section 3.6 step 3), sourced ahead of the review
+/// fixture's own answers: `registry list` reads the status from the spec
+/// file of the tree it runs in, and `compile` and `index` write two files
+/// under the derived directory the base declares. A file beside the stub
+/// makes a step fail, leave the tree stale or write outside the bound.
+pub const PRODUCER: &str = r#"case "$*" in
+  'registry list --json')
+    status="$(/usr/bin/sed -n 's/^status: *//p' specs/107-x/spec.md 2>/dev/null | /usr/bin/head -n 1)"
+    printf '{"items":[{"id":"107-x","status":"%s","implementation":"pending"}]}' "${status:-draft}"
+    exit 0 ;;
+  compile)
+    [ -f "$here/compile-fails" ] && exit 1
+    /bin/mkdir -p .statecraft/derived && /bin/cp specs/107-x/spec.md .statecraft/derived/registry.txt
+    [ -f "$here/compile-strays" ] && printf stray > stray.txt
+    exit 0 ;;
+  index) printf indexed > .statecraft/derived/index.txt; exit 0 ;;
+  check) [ -f "$here/check-stale" ] && exit 1; exit 0 ;;
+esac
+"#;
+
 impl Fixture {
     /// A repository declaring `landing.default_branch: main`, whose `origin`
     /// is a local bare repository holding the draft on `main`.
     pub fn ratifiable() -> (Fixture, String) {
-        let f = Fixture::with_project(Some(json!({"landing": {"default_branch": "main"}})));
-        let text = f.commit_spec(&text(""));
+        Self::ratifiable_with(json!({"landing": {"default_branch": "main"}}), &text(""))
+    }
+
+    /// [`Fixture::ratifiable`], with the declaration's whole `project` block
+    /// and the draft's text given. The base declares the producer's derived
+    /// directory.
+    pub fn ratifiable_with(project: Value, text: &str) -> (Fixture, String) {
+        let f = Fixture::with_project(Some(project));
+        std::fs::write(
+            f.target.path().join("spec-spine.toml"),
+            "[layout]\nderived_dir = \".statecraft/derived\"\n",
+        )
+        .unwrap();
+        let text = f.commit_spec(text);
         git(f.bin.path(), &["init", "--quiet", "--bare", "origin.git"]);
         git(
             f.target.path(),
@@ -52,6 +85,53 @@ impl Fixture {
         );
         f.publish();
         (f, text)
+    }
+
+    /// From here on the operator's own `git` and `gh`, as `land ratify`
+    /// reaches them: a wrapper answers `remote get-url origin` with a GitHub
+    /// URL, so the repository is `o/r`, and records each push, which a file
+    /// beside it makes fail; `gh` is the shared scripted one
+    /// (`support/delivery_gh.rs`); the producer answers for the scratch
+    /// tree. Nothing reaches the network.
+    pub fn with_operator_tools(&self) {
+        let real = Command::new("which").arg("git").output().unwrap();
+        let real = String::from_utf8(real.stdout).unwrap();
+        let wrapper = format!(
+            r#"#!/bin/sh
+here="$(dirname "$0")"
+case "$*" in
+  'remote get-url origin') echo git@github.com:o/r.git; exit 0 ;;
+  push*) printf 'git %s\n' "$*" >> "$here/calls"
+         if [ -f "$here/push-failure" ]; then echo 'fatal: unreachable' >&2; exit 128; fi ;;
+esac
+exec '{}' "$@"
+"#,
+            real.trim()
+        );
+        statecraft_adapter::fixture::install_script(&self.bin.path().join("git"), &wrapper, 0o755)
+            .unwrap();
+        super::delivery_gh::install(self.bin.path());
+        std::fs::write(self.bin.path().join("producer.sh"), PRODUCER).unwrap();
+    }
+
+    /// `land ratify` of the fixture's spec.
+    pub fn land_ratify(&self) -> (i32, Value) {
+        self.json(&["land", "ratify", &self.root(), SPEC])
+    }
+
+    /// Every call the scripted `git push` and `gh` recorded, in order.
+    pub fn calls(&self) -> String {
+        std::fs::read_to_string(self.bin.path().join("calls")).unwrap_or_default()
+    }
+
+    /// A Git read of the bare `origin`.
+    pub fn remote(&self, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(self.origin())
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
     pub fn origin(&self) -> PathBuf {
