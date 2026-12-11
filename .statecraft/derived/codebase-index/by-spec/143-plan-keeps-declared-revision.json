@@ -12,10 +12,47 @@
       "033-consented-spine-pin",
       "086-declared-runner"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "143-plan-keeps-declared-revision",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "8f3518e40203532f07e52ee2032c2765a408833ea04569ccd274640019cbc7bc"
+  "shardHash": "2ffe80ae60b7a6509a8a7bab3169dcf3ab70b2e06e1d1a630f581b40cedb8c69"
 }

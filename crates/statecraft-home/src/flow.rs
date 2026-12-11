@@ -596,6 +596,13 @@ impl Report {
                 Some(Phase::Late) => " (late)",
                 None => "",
             };
+            // Spec 143 section 3.3 gives this refusal's line as it is read.
+            if let (UNRENDERABLE, StepState::Refused { reason }) =
+                (step.detail.as_str(), &step.state)
+            {
+                out.push_str(&format!("setup      refused   {reason}\n"));
+                continue;
+            }
             let reason = match &step.state {
                 StepState::Failed { reason } | StepState::Refused { reason }
                     if !step.detail.contains(reason) =>
@@ -765,7 +772,21 @@ pub struct SetupRequest {
     /// The setup input document (spec 018 section 3.1), read-only and read
     /// again by an apply: never copied into the target or recorded.
     pub input: Option<std::path::PathBuf>,
+    /// `env upgrade` (spec 143 section 3.4): plan the move of the recorded
+    /// selection to the newest revision this binary renders, with the
+    /// recorded parameters, under the identity `setup-upgrade:<digest>`.
+    /// Every other request keeps the revision the repository declares.
+    pub upgrade: bool,
 }
+
+/// The detail of the plan step that refuses a declared profile revision this
+/// binary does not render (spec 143 section 3.3). Its reason is the message.
+pub const UNRENDERABLE: &str = "the declared setup profile revision is not rendered by this binary";
+
+/// The prefix of the plan identity `env upgrade` reports and applies (spec
+/// 143 section 3.4). What follows it is the setup plan identity of spec 018
+/// section 3.5, computed for the newest revision.
+pub const UPGRADE_PLAN: &str = "setup-upgrade:";
 
 /// Compute the initialization: the preflight alone. Writes nothing, takes no
 /// lock and creates no file or directory.
@@ -1511,11 +1532,45 @@ fn plan_setup(
         }
         return Ok(None);
     };
-    let Some(profile) = crate::setup::Profile::named(&id) else {
+    if crate::setup::Profile::named(&id).is_none() {
         return Err(refused(format!(
             "unknown setup profile `{id}`; this build knows {}",
             crate::setup::PROFILE_ID
         )));
+    }
+    // Spec 143 section 3.4: `env upgrade` plans the move of the recorded
+    // selection to the newest revision this binary renders, whatever
+    // revision is recorded, and refuses a recorded newer one with section
+    // 3.3's first message.
+    let unrenderable = |why: crate::setup::Unrenderable| {
+        StepReport::new(
+            Step::Plan,
+            StepState::Refused {
+                reason: why.message(ctx.root),
+            },
+            UNRENDERABLE,
+        )
+    };
+    let profile = if ctx.setup.upgrade {
+        use crate::setup::UpgradeState;
+        match crate::setup::upgrade_state(recorded) {
+            UpgradeState::Due { .. } => crate::setup::Profile::registered(),
+            UpgradeState::Newer(why) => return Err(unrenderable(why)),
+            UpgradeState::Current => {
+                return Err(refused(format!(
+                    "the repository declares profile revision {}, the newest this binary renders, and its identity reproduces: there is no profile upgrade to plan",
+                    crate::setup::REVISION
+                )));
+            }
+            UpgradeState::NotSelected => {
+                return Err(refused(
+                    "the repository records no setup profile: there is no profile upgrade to plan"
+                        .to_string(),
+                ));
+            }
+        }
+    } else {
+        crate::setup::Profile::registered()
     };
     // The recorded parameters, with the input's named ones over them: a
     // requested upgrade under spec 002's managed reconciliation (spec 018
@@ -1561,6 +1616,13 @@ fn plan_setup(
             None => refused(reason),
         }
     })?;
+    let mut plan = plan;
+    if ctx.setup.upgrade {
+        // Spec 143 section 3.4: the upgrade's identity is the setup plan
+        // identity of the newest revision, marked as an upgrade so that it
+        // approves nothing but `env upgrade --plan`.
+        plan.plan_identity = format!("{UPGRADE_PLAN}{}", plan.plan_identity);
+    }
     if let Some(approved) = &ctx.setup.plan
         && pin.is_none()
         && *approved != plan.plan_identity
@@ -2184,6 +2246,20 @@ fn run(ctx: &Context<'_>, mode: Mode) -> Report {
     {
         report.steps.push(pin_refusal(
             "this plan requires the same explicit --spine request".into(),
+        ));
+        return report.finish(true);
+    }
+
+    // Spec 143 section 3.4: a profile upgrade is a change to the authority
+    // set, so it is applied only as the plan the operator reviewed. Refused
+    // before the lock, so nothing at all is written.
+    if writing && ctx.setup.upgrade && ctx.setup.plan.is_none() {
+        report.steps.push(StepReport::new(
+            Step::Plan,
+            StepState::Refused {
+                reason: "a profile upgrade is applied only with --plan <identity>, the plan `env upgrade <path>` reported".to_string(),
+            },
+            "the profile upgrade's plan was not approved",
         ));
         return report.finish(true);
     }

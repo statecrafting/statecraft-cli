@@ -37,6 +37,119 @@ use std::path::Path;
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
 pub const REVISION: u32 = 43;
+/// The revisions this binary renders: a closed list, which always holds the
+/// newest (spec 143 section 3.2). A revision joins it only by a change that
+/// carries that revision's templates and every rule whose outcome depends on
+/// the revision; the retained revision 34 workflow alone does not make
+/// revision 34 renderable. The owner keeps no older revision renderable
+/// (spec 143 section 5, 2026-12-10), so the list is the newest alone.
+pub const RENDERABLE: [u32; 1] = [REVISION];
+
+/// Why this binary does not render the revision a repository declares (spec
+/// 143 section 3.3), with the message its refusal carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unrenderable {
+    /// The declared revision is newer than any this binary renders.
+    Newer {
+        /// The revision the manifest records.
+        declared: u32,
+    },
+    /// The declared revision is older and not on [`RENDERABLE`].
+    NotRetained {
+        /// The revision the manifest records.
+        declared: u32,
+    },
+    /// The revision is on the list and the identity this binary computes for
+    /// it is not the recorded one: the bytes are not the ones the repository
+    /// adopted.
+    Identity {
+        /// The revision the manifest records.
+        declared: u32,
+        /// The identity the manifest records with it.
+        recorded: String,
+        /// The identity this binary computes for that revision.
+        computed: String,
+    },
+}
+
+impl Unrenderable {
+    /// The refusal, naming the recorded revision, the newest this binary
+    /// renders and `env upgrade` for the target at `root`.
+    pub fn message(&self, root: &Path) -> String {
+        let upgrade = format!("env upgrade {}", root.display());
+        match self {
+            Unrenderable::Newer { declared } => format!(
+                "the repository declares profile revision {declared}; this binary renders at most {REVISION}: upgrade statecraft-cli, or run {upgrade} with a binary that renders {declared} or later"
+            ),
+            Unrenderable::NotRetained { declared } => format!(
+                "the repository declares profile revision {declared}; this binary renders only revision {}: run {upgrade} to move to {REVISION}, or use a statecraft-cli that renders {declared}",
+                RENDERABLE.map(|r| r.to_string()).join(", ")
+            ),
+            Unrenderable::Identity {
+                declared,
+                recorded,
+                computed,
+            } => format!(
+                "the repository declares profile revision {declared} with identity {recorded}; this binary renders {declared} as {computed}: run {upgrade} to re-record it"
+            ),
+        }
+    }
+}
+
+/// What `env upgrade` finds for the recorded setup selection (spec 143
+/// section 3.4). It renders only the newest revision, so it is available
+/// whatever revision is recorded, one this binary cannot render included.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpgradeState {
+    /// The manifest records no selection of this profile: nothing to move.
+    NotSelected,
+    /// The recorded revision is the newest and its identity reproduces:
+    /// nothing to do for the profile.
+    Current,
+    /// The recorded revision is newer than this binary renders: refused.
+    Newer(Unrenderable),
+    /// A move to the newest revision is due.
+    Due {
+        /// The recorded revision.
+        from: u32,
+        /// The newest revision this binary renders.
+        to: u32,
+    },
+}
+
+/// Read what `env upgrade` has to do for `recorded`.
+pub fn upgrade_state(recorded: Option<&SetupSelection>) -> UpgradeState {
+    let Some(selection) = recorded.filter(|s| s.profile == PROFILE_ID) else {
+        return UpgradeState::NotSelected;
+    };
+    if selection.revision > REVISION {
+        return UpgradeState::Newer(Unrenderable::Newer {
+            declared: selection.revision,
+        });
+    }
+    if selection.revision == REVISION && selection.identity == Profile::registered().identity() {
+        return UpgradeState::Current;
+    }
+    UpgradeState::Due {
+        from: selection.revision,
+        to: REVISION,
+    }
+}
+
+/// The obligation lines of each revision an upgrade from `from` passes over
+/// (spec 143 section 3.4): every line of [`remote_obligations`] that names a
+/// revision after `from`, up to the newest.
+pub fn obligations_passed_over(from: u32) -> Vec<String> {
+    remote_obligations()
+        .into_iter()
+        .filter(|line| {
+            line.strip_prefix("revision ")
+                .and_then(|rest| rest.split_once(':'))
+                .and_then(|(n, _)| n.parse::<u32>().ok())
+                .is_some_and(|n| n > from && n <= REVISION)
+        })
+        .collect()
+}
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.

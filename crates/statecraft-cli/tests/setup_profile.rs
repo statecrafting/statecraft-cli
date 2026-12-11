@@ -851,6 +851,258 @@ fn a_declared_revision_newer_than_the_binary_says_to_upgrade() {
     assert_eq!(f.walk(), before, "a refused plan writes nothing");
 }
 
+// Spec 143 section 3.4 through the binary: `env upgrade` is the explicit
+// step to the newest profile revision.
+
+impl Fixture {
+    /// `env upgrade <project> <flags> --json`: the exit, the answer's value
+    /// and everything printed.
+    fn env_upgrade(&self, flags: &[&str]) -> (i32, serde_json::Value, String) {
+        let project = self.project().display().to_string();
+        let mut args = vec!["env", "upgrade", project.as_str()];
+        args.extend_from_slice(flags);
+        args.push("--json");
+        let out = self.cli(&args, &[]);
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let answer: serde_json::Value =
+            json_naming::from_output(&out.stdout).unwrap_or_else(|e| panic!("{e}: {text}"));
+        let value = json_naming::payload(&answer).clone();
+        (out.status.code().unwrap(), value, text)
+    }
+
+    /// The `project.setup` block the manifest records.
+    fn recorded_setup(&self) -> serde_json::Value {
+        let manifest: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(self.at(".statecraft/environment.json")).unwrap(),
+        )
+        .unwrap();
+        manifest["project"]["setup"].clone()
+    }
+
+    /// A project with the profile applied and committed, whose manifest is
+    /// then made to record what `edit` leaves.
+    fn recording(edit: impl FnOnce(&mut serde_json::Value)) -> Fixture {
+        let f = Fixture::new();
+        let (exit, _, text) = f.init("apply", &["--profile", PROFILE]);
+        assert_eq!(exit, 0, "{text}");
+        let path = f.at(".statecraft/environment.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        edit(&mut manifest["project"]["setup"]);
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&manifest).unwrap() + "\n",
+        )
+        .unwrap();
+        git(&f.project(), &["add", "-A"]);
+        git(&f.project(), &["commit", "--quiet", "-m", "as recorded"]);
+        f
+    }
+}
+
+/// R-4: for a repository recording revision 27, which this binary does not
+/// render, `env upgrade <path>` reports the move and writes no profile file; a stale identity refuses (exit 2) before any write; an
+/// identity of another kind is a usage error (exit 3); `init apply` does not
+/// take the upgrade's identity; and `env upgrade <path> --plan <identity>`
+/// applies exactly that plan and records the newest revision.
+#[test]
+fn env_upgrade_moves_the_profile_only_with_its_reviewed_identity() {
+    let newest = statecraft_home::setup::REVISION;
+    let f = Fixture::recording(|setup| {
+        setup["revision"] = serde_json::json!(27);
+        setup["identity"] = serde_json::json!("the-identity-revision-27-had");
+    });
+    let project = f.project().display().to_string();
+    let before = f.walk();
+    let recorded = f.recorded_setup();
+
+    // The report: both revisions, the paths, the obligations passed over and
+    // an identity. Nothing of the profile is written, and 27 stays recorded.
+    let (exit, value, text) = f.env_upgrade(&[]);
+    assert!(exit <= 1, "{text}");
+    let setup = &value["setup"];
+    assert_eq!(setup["state"], "planned", "{text}");
+    assert_eq!(setup["from"], 27, "{text}");
+    assert_eq!(setup["to"], newest, "{text}");
+    let identity = setup["planIdentity"].as_str().unwrap().to_string();
+    assert!(identity.starts_with("setup-upgrade:"), "{identity}");
+    let files = setup["files"].as_array().unwrap();
+    assert!(
+        files
+            .iter()
+            .any(|f| f["path"] == ".github/workflows/statecraft-ci.yml"),
+        "{text}"
+    );
+    let obligations: Vec<&str> = setup["obligations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o.as_str().unwrap())
+        .collect();
+    assert!(obligations.iter().any(|o| o.starts_with("revision 28:")));
+    assert!(
+        obligations
+            .iter()
+            .any(|o| o.starts_with(&format!("revision {newest}:")))
+    );
+    assert!(!obligations.iter().any(|o| o.starts_with("revision 27:")));
+    assert_eq!(f.recorded_setup(), recorded, "the plan records nothing");
+    // The adapter half does what it did before, and that writes the manifest;
+    // no other file moved, so no profile file was written.
+    let manifest = ".statecraft/environment.json";
+    let mut after = f.walk();
+    let mut expected = before.clone();
+    assert!(after.remove(manifest).is_some() && expected.remove(manifest).is_some());
+    assert_eq!(after, expected, "the plan writes no profile file");
+    let before = f.walk();
+    // The human form names the command that applies it.
+    let human = f.cli(&["env", "upgrade", &project], &[]);
+    let said = String::from_utf8_lossy(&human.stdout).to_string();
+    assert!(
+        said.contains(&format!(
+            "setup      upgrade   {PROFILE} revision 27 to {newest}, plan {identity}"
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!("env upgrade {project} --plan {identity}")),
+        "{said}"
+    );
+
+    // A stale identity: refused, exit 2, before any write.
+    let stale = format!("setup-upgrade:{}", "0".repeat(64));
+    let (exit, value, text) = f.env_upgrade(&["--plan", &stale]);
+    assert_eq!(exit, 2, "{text}");
+    assert_eq!(value["setup"]["state"], "refused", "{text}");
+    assert!(text.contains("is not the plan now"), "{text}");
+    assert_eq!(f.recorded_setup(), recorded);
+    assert_eq!(f.walk(), before, "a stale identity writes nothing");
+    // An identity of another kind is not an upgrade's: a usage error.
+    for other in ["0".repeat(64), "spine-init:abc".to_string(), String::new()] {
+        let out = f.cli(
+            &["env", "upgrade", &project, "--plan", &other, "--json"],
+            &[],
+        );
+        assert_eq!(out.status.code(), Some(3), "{other}");
+    }
+    let out = f.cli(&["env", "apply", &project, "--plan", &identity], &[]);
+    assert_eq!(out.status.code(), Some(3), "env apply takes no --plan");
+    // init apply does not take the upgrade's identity (section 3.4: the
+    // upgrade's plan is applied by `env upgrade --plan` and by nothing else).
+    let (exit, _, text) = f.init("apply", &["--plan", &identity]);
+    assert_eq!(exit, 2, "{text}");
+    assert_eq!(
+        f.recorded_setup(),
+        recorded,
+        "I-1: init apply moved nothing"
+    );
+    assert_eq!(f.walk(), before);
+
+    // The reviewed plan, applied: the newest revision and identity recorded.
+    let (exit, value, text) = f.env_upgrade(&["--plan", &identity]);
+    assert!(exit <= 1, "{text}");
+    assert_eq!(value["setup"]["state"], "applied", "{text}");
+    assert_eq!(value["setup"]["recorded"], newest, "{text}");
+    let now = f.recorded_setup();
+    assert_eq!(now["revision"], newest);
+    assert_eq!(
+        now["identity"],
+        statecraft_home::setup::Profile::registered().identity()
+    );
+    assert_eq!(now["parameters"], recorded["parameters"]);
+
+    // Nothing is left to move, and the declared revision renders again.
+    let (exit, value, text) = f.env_upgrade(&[]);
+    assert!(exit <= 1, "{text}");
+    assert_eq!(value["setup"]["state"], "current", "{text}");
+    let (exit, value, text) = f.env_upgrade(&["--plan", &identity]);
+    assert_eq!(exit, 2, "{text}");
+    assert_eq!(value["setup"]["state"], "refused", "{text}");
+    assert!(text.contains("approves no profile upgrade"), "{text}");
+    let (exit, report, text) = f.init("plan", &[]);
+    assert!(exit <= 1, "{text}");
+    assert_eq!(report["setup"]["revision"], newest, "{text}");
+}
+
+/// R-4: `env upgrade` is available for a recorded revision this binary
+/// cannot render because its identity is not reproduced, and re-records it;
+/// a recorded revision newer than this binary renders refuses (exit 2) with
+/// section 3.3's first message and writes nothing.
+#[test]
+fn env_upgrade_moves_the_profile_from_an_unreproduced_identity_and_refuses_a_newer_revision() {
+    let newest = statecraft_home::setup::REVISION;
+    let f = Fixture::recording(|setup| {
+        setup["identity"] = serde_json::json!("adopted-from-other-bytes");
+    });
+    let (exit, value, text) = f.env_upgrade(&[]);
+    assert!(exit <= 1, "{text}");
+    assert_eq!(value["setup"]["state"], "planned", "{text}");
+    assert_eq!(value["setup"]["from"], newest);
+    assert_eq!(value["setup"]["to"], newest);
+    assert_eq!(
+        value["setup"]["obligations"],
+        serde_json::json!([]),
+        "no revision is passed over"
+    );
+    let identity = value["setup"]["planIdentity"].as_str().unwrap().to_string();
+    assert_eq!(
+        f.recorded_setup()["identity"],
+        "adopted-from-other-bytes",
+        "the plan records nothing"
+    );
+    let (exit, value, text) = f.env_upgrade(&["--plan", &identity]);
+    assert!(exit <= 1, "{text}");
+    assert_eq!(value["setup"]["state"], "applied", "{text}");
+    assert_eq!(
+        f.recorded_setup()["identity"],
+        statecraft_home::setup::Profile::registered().identity()
+    );
+
+    let newer = newest + 1;
+    let f = Fixture::recording(|setup| setup["revision"] = serde_json::json!(newer));
+    let project = f.project().display().to_string();
+    let before = f.walk();
+    for flags in [
+        vec![],
+        vec![
+            "--plan".to_string(),
+            format!("setup-upgrade:{}", "0".repeat(64)),
+        ],
+    ] {
+        let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
+        let (exit, value, text) = f.env_upgrade(&flags);
+        assert_eq!(exit, 2, "{text}");
+        assert_eq!(value["setup"]["state"], "refused", "{text}");
+        assert!(
+            text.contains(&format!(
+                "the repository declares profile revision {newer}; this binary renders at most {newest}: upgrade statecraft-cli, or run env upgrade {project} with a binary that renders {newer} or later"
+            )),
+            "{text}"
+        );
+        assert_eq!(f.walk(), before, "a refused upgrade writes nothing");
+    }
+}
+
+/// Section 3.4: a repository that records no setup profile has nothing to
+/// move, and `env upgrade` does for the adapters what it did before.
+#[test]
+fn env_upgrade_moves_the_profile_only_where_one_is_recorded() {
+    let f = Fixture::new();
+    let (exit, _, text) = f.init("apply", &[]);
+    assert!(exit <= 1, "{text}");
+    let (exit, value, text) = f.env_upgrade(&[]);
+    assert!(exit <= 1, "{text}");
+    assert_eq!(value["setup"]["state"], "not-selected", "{text}");
+    assert!(
+        value["outcome"].is_string(),
+        "the adapter half answers as before: {text}"
+    );
+}
+
 #[test]
 fn unknown_parameters_and_profiles_refuse_before_any_write() {
     let f = Fixture::new();

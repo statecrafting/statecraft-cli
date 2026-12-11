@@ -29,6 +29,7 @@ mod profile_r40;
 mod profile_r41;
 #[path = "support/profile_r42.rs"]
 mod profile_r42;
+mod support;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -4972,5 +4973,244 @@ fn a_hand_edited_runner_beside_any_other_difference_is_customized() {
             declared.as_ref(),
             "{what}"
         );
+    }
+}
+
+// Spec 143 section 3.4: `env upgrade` (the flow's upgrade request) is the
+// explicit step to the newest profile revision.
+
+mod declared_revision {
+    use super::support::{self, FixedClock, Sandbox, StatedCorpus, StatedProbe};
+    use super::{Profile, setup};
+    use statecraft_environment::manifest::Manifest;
+    use statecraft_home::flow::{self, Context, Outcome, SetupRequest};
+    use statecraft_home::setup::{REVISION, Unrenderable};
+    use std::collections::BTreeMap;
+
+    fn run(s: &Sandbox, setup: SetupRequest, apply: bool) -> flow::Report {
+        let root = s.project();
+        let home = s.layout();
+        let producer = support::conforming_producer();
+        let ctx = Context {
+            home: &home,
+            root: &root,
+            producer: &producer,
+            corpus: &StatedCorpus::fine(),
+            target_probe: &StatedProbe::default(),
+            clock: &FixedClock(1_760_000_000),
+            product_version: "test".into(),
+            setup,
+        };
+        if apply {
+            flow::apply(&ctx)
+        } else {
+            flow::plan(&ctx)
+        }
+    }
+    fn upgrade(plan: Option<String>) -> SetupRequest {
+        SetupRequest {
+            upgrade: true,
+            plan,
+            ..Default::default()
+        }
+    }
+    /// A repository with every local prerequisite, the profile applied and
+    /// committed: its manifest records the newest revision and its identity.
+    fn applied() -> Sandbox {
+        let s = Sandbox::new();
+        s.write("rust-toolchain.toml", "[toolchain]\nchannel = \"1.96.0\"\n");
+        s.write("Cargo.lock", "version = 4\n");
+        s.write("deny.toml", "[advisories]\n");
+        support::git(&s.project(), &["add", "."]);
+        // Revision 41 (spec 141): a pinned owner signer is a prerequisite, so
+        // the selection is made with one, as a setup input beside the project.
+        let signer = s.dir.path().join("owner-signer.json");
+        std::fs::write(
+            &signer,
+            serde_json::json!({
+                "schema": statecraft_home::setup_input::SCHEMA,
+                "profile": setup::PROFILE_ID,
+                "parameters": {super::OWNER_SIGNERS: [super::FIXTURE_SIGNER]},
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let mut request = SetupRequest {
+            input: Some(signer),
+            ..Default::default()
+        };
+        // An input is applied only with the identity of its reviewed plan.
+        let planned = run(&s, request.clone(), false);
+        request.plan = Some(planned.setup.expect("a setup plan").plan_identity);
+        let report = run(&s, request, true);
+        assert_ne!(report.outcome, Outcome::Refused, "{}", report.render());
+        assert_ne!(report.outcome, Outcome::Failed, "{}", report.render());
+        let recorded = recorded(&s);
+        assert_eq!(recorded.revision, REVISION);
+        assert_eq!(recorded.identity, Profile::registered().identity());
+        s.commit("the profile");
+        s
+    }
+    fn recorded(s: &Sandbox) -> statecraft_environment::manifest::SetupSelection {
+        Manifest::read(&s.project())
+            .unwrap()
+            .unwrap()
+            .project
+            .setup
+            .expect("a recorded selection")
+    }
+    /// Rewrite what the manifest records for the selection.
+    fn record(s: &Sandbox, edit: impl FnOnce(&mut serde_json::Value)) {
+        let path = s.project().join(".statecraft/environment.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        edit(&mut manifest["project"]["setup"]);
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&manifest).unwrap() + "\n",
+        )
+        .unwrap();
+    }
+    /// Every file of the project outside `.git` and the runtime state.
+    fn tree(s: &Sandbox) -> BTreeMap<String, Vec<u8>> {
+        let root = s.project();
+        let mut out = BTreeMap::new();
+        let mut stack = vec![root.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                let rel = path.strip_prefix(&root).unwrap().display().to_string();
+                if rel == ".git" || rel.starts_with(".statecraft/state") {
+                    continue;
+                }
+                if entry.file_type().unwrap().is_dir() {
+                    stack.push(path);
+                } else {
+                    out.insert(rel, std::fs::read(&path).unwrap());
+                }
+            }
+        }
+        out
+    }
+    /// Section 3.4 and R-4: the upgrade request plans the move of the
+    /// recorded selection to the newest revision under `setup-upgrade:` and
+    /// writes nothing; it is applied only with that identity, a stale or
+    /// missing one refuses before any write, and the apply records the newest
+    /// revision and its identity. I-1: until then no verb moved the revision.
+    #[test]
+    fn an_unrenderable_declared_revision_refuses_until_the_upgrade_applies_its_reviewed_plan() {
+        for case in ["older", "identity"] {
+            let s = applied();
+            record(&s, |setup| {
+                if case == "older" {
+                    setup["revision"] = serde_json::json!(27);
+                }
+                setup["identity"] = serde_json::json!("adopted-from-other-bytes");
+            });
+            let from = recorded(&s);
+            let before = tree(&s);
+
+            let planned = run(&s, upgrade(None), false);
+            assert_ne!(planned.outcome, Outcome::Refused, "{}", planned.render());
+            let plan = planned.setup.expect("the upgrade's plan");
+            assert_eq!(plan.revision, REVISION, "{case}: the newest revision");
+            let digest = plan
+                .plan_identity
+                .strip_prefix(flow::UPGRADE_PLAN)
+                .expect("an upgrade identity");
+            assert_eq!(digest.len(), 64, "{}", plan.plan_identity);
+            assert_eq!(tree(&s), before, "{case}: the plan writes nothing");
+            assert_eq!(recorded(&s), from);
+
+            // No identity, a stale one, and the identity given to init apply.
+            let stale = format!("{}{}", flow::UPGRADE_PLAN, "0".repeat(64));
+            for (request, why) in [
+                (upgrade(None), "applied only with --plan"),
+                (upgrade(Some(stale)), "is not the plan now"),
+                (
+                    SetupRequest {
+                        plan: Some(plan.plan_identity.clone()),
+                        ..Default::default()
+                    },
+                    "is not the plan now",
+                ),
+            ] {
+                let report = run(&s, request, true);
+                assert_eq!(
+                    report.outcome,
+                    Outcome::Refused,
+                    "{case}: {}",
+                    report.render()
+                );
+                assert!(report.render().contains(why), "{why}: {}", report.render());
+                assert_eq!(tree(&s), before, "{case}: {why}: nothing is written");
+            }
+
+            let applied = run(&s, upgrade(Some(plan.plan_identity.clone())), true);
+            assert_ne!(applied.outcome, Outcome::Refused, "{}", applied.render());
+            assert_ne!(applied.outcome, Outcome::Failed, "{}", applied.render());
+            let now = recorded(&s);
+            assert_eq!(now.revision, REVISION, "{case}: the newest is recorded");
+            assert_eq!(now.identity, Profile::registered().identity());
+            assert_eq!(now.parameters, from.parameters, "the recorded parameters");
+            // The declared revision renders again, and nothing is left to move.
+            let again = run(&s, SetupRequest::default(), false);
+            assert_ne!(again.outcome, Outcome::Refused, "{}", again.render());
+            let nothing = run(&s, upgrade(None), false);
+            assert_eq!(nothing.outcome, Outcome::Refused, "{}", nothing.render());
+            assert!(
+                nothing
+                    .render()
+                    .contains("there is no profile upgrade to plan"),
+                "{}",
+                nothing.render()
+            );
+        }
+    }
+
+    /// Section 3.4: a recorded revision newer than this binary renders
+    /// refuses the upgrade too, with section 3.3's first message; and the
+    /// obligation lines an upgrade reports are those of each revision passed
+    /// over, never the recorded one's.
+    #[test]
+    fn an_unrenderable_declared_revision_refuses_the_upgrade_when_it_is_newer_than_the_binary() {
+        let s = applied();
+        let newer = REVISION + 1;
+        record(&s, |setup| setup["revision"] = serde_json::json!(newer));
+        let before = tree(&s);
+        for apply in [false, true] {
+            let plan = apply.then(|| format!("{}{}", flow::UPGRADE_PLAN, "0".repeat(64)));
+            let report = run(&s, upgrade(plan), apply);
+            assert_eq!(report.outcome, Outcome::Refused, "{}", report.render());
+            assert!(
+                report.render().contains(&format!(
+                    "setup      refused   the repository declares profile revision {newer}; this binary renders at most {REVISION}: upgrade statecraft-cli, or run env upgrade {}",
+                    s.project().display()
+                )),
+                "{}",
+                report.render()
+            );
+            assert_eq!(tree(&s), before);
+        }
+        assert_eq!(
+            setup::upgrade_state(Some(&recorded(&s))),
+            setup::UpgradeState::Newer(Unrenderable::Newer { declared: newer })
+        );
+        let lines = setup::obligations_passed_over(27);
+        assert!(
+            lines.iter().any(|l| l.starts_with("revision 28:")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with(&format!("revision {REVISION}:"))),
+            "{lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|l| l.starts_with("revision 27:")),
+            "{lines:?}"
+        );
+        assert!(setup::obligations_passed_over(REVISION).is_empty());
     }
 }
