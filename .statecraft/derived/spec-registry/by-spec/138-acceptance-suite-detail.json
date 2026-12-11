@@ -41,7 +41,7 @@
       }
     ],
     "id": "138-acceptance-suite-detail",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-suite-member",
@@ -121,6 +121,6 @@
     "summary": "Amends specs 005, 082 and 107. accept runs every Verification command of the spec and keeps, of all of it, one word: suite-did-not-pass. Which command failed, with what exit code, and what it printed are thrown away, so a person reading a not-accepted run has to run the suite again by hand to learn why. The acceptance record now carries one entry per suite check: the command, its state, its exit code and, for a check that did not pass, the size and digest of a bounded tail of each output stream. The tail bytes stay in a file on the host and are never part of the run record. The declared delivery check gains the same output member. review show passes the entries through and prints the first check that did not pass.\n",
     "title": "The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host"
   },
-  "shardHash": "88540637d0a9c3e55d712c840d1eb7c2216470627594aea44f32a6f485d69d17",
+  "shardHash": "0b64cf092f3e5c8cb7476cbe073e325530c29e48b467fb90ae5d5c4b42451153",
   "specVersion": "1.11.0"
 }
