@@ -309,6 +309,14 @@ became meaningful with the first crate and judges every `crates/**` change
 today. `make couple` exists for reproducing a CI verdict locally, against a
 commit, not for gating a commit you are about to make.
 
+The one other place it runs is the delivery check `.statecraft/environment.json`
+declares (spec 107). That is not a pre-commit check: `accept` runs it on a
+candidate that is already a commit, from the candidate's merge base with `main`
+to its head, so both endpoints exist. It refuses, exit 2, when the head is on
+`main`, where the diff would be empty and a pass would mean nothing. It catches
+a candidate's missing `extends` edge before a pull request exists; CI's verdict
+on the pull request's frozen endpoints stays the authority.
+
 ## Working the backlog
 
 One spec per pull request, then stop.

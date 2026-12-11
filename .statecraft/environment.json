@@ -270,7 +270,7 @@
       "delivery_check": [
         "sh",
         "-c",
-        "set -eu; spec-spine check --fail-on-warn; spec-spine lint --fail-on-warn; spec-spine index coverage --fail-on-untraced; spec-spine index check --fail-on-unresolved; ./scripts/check-authored-content.sh; spec-spine couple --base \"$(git merge-base HEAD main)\" --head HEAD"
+        "set -eu; base=$(git merge-base HEAD main); if [ \"$base\" = \"$(git rev-parse HEAD)\" ]; then echo \"delivery check: HEAD is on main, so there is no candidate commit to judge\" >&2; exit 2; fi; spec-spine check --fail-on-warn; spec-spine lint --fail-on-warn; spec-spine index coverage --fail-on-untraced; spec-spine index check --fail-on-unresolved; ./scripts/check-authored-content.sh; spec-spine couple --base \"$base\" --head HEAD"
       ]
     },
     "landing": {
