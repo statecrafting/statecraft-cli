@@ -9,10 +9,30 @@
       "088-review-names-what-it-excludes",
       "144-governance-extra-checks"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "145-review-derived-exclusions",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "9246dbd0eb942f00178b3061e749f659762fe0f7398886ebd68a5a46941f2a69"
+  "shardHash": "4d04040b375c648c0ebdfc68fe6dd0eca7fad172298a6649a0a8d1753dab6cfa"
 }
