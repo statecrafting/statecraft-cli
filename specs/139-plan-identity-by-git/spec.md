@@ -1,7 +1,7 @@
 ---
 id: "139-plan-identity-by-git"
 title: "The consented initialization plan binds a git target by its index and status, and reads no ignored path the plan does not itself read or write"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-10"
 summary: >
