@@ -2,7 +2,7 @@
 id: "144-governance-extra-checks"
 title: "Setup profile revision 43: governance.extra_checks runs a closed set of read-only spec-spine checks in the managed governance job"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends spec 002. The managed governance job runs spec-spine check, lint,
