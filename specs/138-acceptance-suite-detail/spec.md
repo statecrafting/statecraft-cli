@@ -2,7 +2,7 @@
 id: "138-acceptance-suite-detail"
 title: "The acceptance record names each suite check, and a check that did not pass keeps a bounded tail of its output on the host"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends specs 005, 082 and 107. accept runs every Verification command of
