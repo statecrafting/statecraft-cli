@@ -575,4 +575,22 @@ member of the pull request's row.
 
 ## Verification
 
-Pending ratification and implementation; nothing runs until the tests exist.
+Each line is one command. The first is the record and its folds (R-2). The
+second is the desk `spec ratify` through the built binary: the binding and
+each refusal of section 3.2, and `inside-run-attempt` (the desk half of V-1
+and V-2). The third is the ratification change's edit, entry, title and
+body. The fourth is `land ratify` through the built binary: the change on an
+unchanged tip, each refusal of sections 3.5 to 3.7, the resumes and
+`already-delivered` (R-4 to R-7, the delivery half of V-1 and V-2). The
+last is `land status`'s listing.
+
+The `--act` cases of V-1 (R-3) have no command here: section 3.4 is not
+built, and until it is the verb takes `--act` as usage.
+
+```verify:cli
+cargo test -p statecraft-run --locked --test ratification
+cargo test -p statecraft-cli --locked --test spec_ratify
+cargo test -p statecraft-land --locked --lib ratify
+cargo test -p statecraft-cli --locked --test land_ratify
+cargo test -p statecraft-cli --locked --test land status_lists_an_open_ratification_pull_request
+```
