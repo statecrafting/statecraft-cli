@@ -1,13 +1,14 @@
 //! The committed `provider capture --pre-hook` measurements on Claude Code
 //! 2.1.337 (spec 099 section 5, 2026-12-06), 2.1.339 (spec 115), 2.1.340
-//! (spec 136) and 2.1.341 (spec 137), read back.
+//! (spec 136), 2.1.341 (spec 137) and 2.1.345 (spec 146), read back.
 //!
 //! This test holds each summary to its own streams and hook logs, and pins
 //! what they show, so a later change to how a call's result is read cannot
 //! silently disagree with what was measured. Spec 115 exempts the three
-//! rejected calls on 2.1.339, spec 136 on 2.1.340 and spec 137 on 2.1.341:
-//! each of the adapter's rules is held to the capture it names, and matches the rejected calls of
-//! that capture and nothing of the unlisted one.
+//! rejected calls on 2.1.339, spec 136 on 2.1.340, spec 137 on 2.1.341 and
+//! spec 146 on 2.1.345: each of the adapter's rules is held to the capture
+//! it names, and matches the rejected calls of that capture and nothing of
+//! the unlisted one.
 
 use serde_json::Value;
 use statecraft_adapter::hook_class::{ErrorClass, ResultKind, pre_hook_rejected};
@@ -16,7 +17,7 @@ use statecraft_adapter_claude_code::execution::tool_calls;
 use statecraft_adapter_claude_code::stream::read_jsonl;
 use std::path::{Path, PathBuf};
 
-const VERSIONS: [&str; 4] = ["2.1.337", "2.1.339", "2.1.340", "2.1.341"];
+const VERSIONS: [&str; 5] = ["2.1.337", "2.1.339", "2.1.340", "2.1.341", "2.1.345"];
 
 fn dir(version: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -160,8 +161,8 @@ fn check(version: &str) {
 fn each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect() {
     assert_eq!(
         PRE_HOOK_RULES.map(|r| r.provider_version),
-        ["2.1.339", "2.1.340", "2.1.341"],
-        "the owner's pin (spec 115 section 5) and the listings of specs 136 and 137"
+        ["2.1.339", "2.1.340", "2.1.341", "2.1.345"],
+        "the owner's pin (spec 115 section 5) and the listings of specs 136, 137 and 146"
     );
     for rule in PRE_HOOK_RULES {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rule.capture);
