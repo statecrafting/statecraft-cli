@@ -2,7 +2,7 @@
 id: "140-supply-chain-selection"
 title: "Setup profile revision 40: ci.supply_chain selects the cargo supply-chain job, a project-owned workflow behind it, or none"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends specs 002 and 044. From revision 22 the required supply-chain job
