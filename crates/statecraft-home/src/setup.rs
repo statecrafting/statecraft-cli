@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 40;
+pub const REVISION: u32 = 41;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -230,6 +230,19 @@ pub const SUPPLY_CHAIN_OFF: &str = "supply-chain: off (ci.supply_chain is none)"
 /// decision of 2026-12-10). A note only: it withholds nothing and selects
 /// nothing.
 pub const SUPPLY_CHAIN_CARGO_NOTE: &str = "ci.supply_chain is cargo and the target has no Cargo.toml at its root; the supply-chain job will fail";
+/// The revision from which `governance.owner_signers` is a prerequisite of
+/// the profile, an entry may be marked [`VERIFY_REQUIRED`], and the aggregate
+/// gate reads a security-key signature's flags itself (spec 141).
+pub const OWNER_SIGNERS_REQUIRED_SINCE: u32 = 41;
+/// The one option an owner signer may carry, and only before a key of a type
+/// in [`SECURITY_KEY_TYPES`] (spec 141 section 3.3): the word and one space.
+pub const VERIFY_REQUIRED: &str = "verify-required ";
+/// The security-key types: the ones whose signature carries a flags byte,
+/// and the only ones [`VERIFY_REQUIRED`] is admitted before.
+pub const SECURITY_KEY_TYPES: [&str; 2] = [
+    "sk-ssh-ed25519@openssh.com",
+    "sk-ecdsa-sha2-nistp256@openssh.com",
+];
 /// The most keys `governance.owner_signers` may pin (spec 119 section 3.1).
 pub const MAX_OWNER_SIGNERS: usize = 8;
 /// The SSH public key types `governance.owner_signers` admits (spec 119
@@ -641,6 +654,7 @@ pub fn remote_obligations() -> Vec<String> {
         "revision 38: ci-gate reads from the base and the candidate each changed spec.md whose frontmatter implementation is complete at the head and anything else, or absent, at the base, and reads the completion policy, the member project.review.completion of .statecraft/environment.json, at the base only; where that policy is owner, which an absent declaration or member and any value other than delivery also mean, such a move to complete requires the owner exception on a pull request and in the merge queue exactly as a ratification does, whatever the AI review reported, and so the owner's signature (revision 37), and one exception and one signature cover a pull request that is also a ratification; under owner the pull request that sets the policy to delivery requires it too; where the policy at the base is delivery the move is reported and the gate asks nothing for it (spec 085); the governance job reports the same reading as its completion output, which only decides whether the review-exception job runs, and this changes no required remote check or branch-protection authority (spec 133)".to_string(),
         "revision 39: where the completion policy at the base is delivery, a move of a spec to complete requires the owner exception and the owner's signature as under owner, on a pull request and in the merge queue, unless the candidate has the shape of the completion commit land open makes (spec 085 section 3.4): its head has one parent, which is not the fork point; the head changes one specs/<id>/spec.md, in the one implementation line of its front matter, and otherwise only paths under the derived directory spec-spine.toml declares at the fork point; its message is statecraft: <id> implementation complete; the spec is approved and pending or in-progress at the fork point; the commits under the head change no spec's status or implementation; and the pull request's body carries a Statecraft-Completion: delivery line naming the head; a queue entry is one squashed commit, so there the gate requires the pull request's own ci-gate to have passed at its head with the exception skipped, the group's two trees to show that one move and no other lifecycle change, and the pull request's head commit, read through the API, to have that shape, and anything it cannot establish requires the recorded owner exception; the gate proves a shape and not who made the commit, so a hand-made commit of that shape passes, and this changes no required remote check or branch-protection authority (spec 134)".to_string(),
         format!("revision {SUPPLY_CHAIN_SELECTION_SINCE}: the setup parameter ci.supply_chain selects what the required supply-chain job runs, and nothing about the target's files chooses it: {{\"kind\":\"cargo\"}}, the default, keeps revision 39's job (cargo deny, cargo audit, cargo vet) and its deny.toml prerequisite; {{\"kind\":\"external\",\"workflow\":<path>}} renders the job as a call of the project's own reusable workflow directly under .github/workflows/ (on: workflow_call), with contents: read and no inherited secret, and that workflow is a prerequisite; {{\"kind\":\"none\"}} renders a job that installs nothing, says `{SUPPLY_CHAIN_OFF}` and passes, and ci-gate states in its summary on every event that no dependency check judged the change whenever the policy at the base says none; under external and none deny.toml is not a prerequisite; the selection is recorded in the policy as parameters.supplyChain and jobs.supply-chain.mode, so changing it is an authority change that needs the owner exception; supply-chain stays a required need of ci-gate under every kind, and this changes no required remote check or branch-protection authority (spec 140)"),
+        format!("revision {OWNER_SIGNERS_REQUIRED_SINCE}: governance.owner_signers is a prerequisite, so a project that pins no owner signer is withheld until it pins one; an entry is a bare key or exactly `verify-required`, one space and a security key; ci-gate itself reads the flags of a security-key signature ssh-keygen verified, because OpenSSH checks neither, and admits it only with user presence (0x01) and, for a key marked verify-required, user verification (0x04); doctor --remote reports reviewException.ownerAct, drifted when no signer is pinned and the exception Environment asks no reviewer or lets the author approve; no required check and no branch-protection expectation changes (spec 141)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -1423,6 +1437,11 @@ pub fn effective_parameters(
 /// [`OWNER_SIGNER_TYPES`], one space and the key's base64. An option, a
 /// comment or any other text is refused, because the rendered gate writes
 /// each entry into an allowed-signers line.
+///
+/// Spec 141 section 3.3 admits one option: exactly [`VERIFY_REQUIRED`] before
+/// a key of a type in [`SECURITY_KEY_TYPES`]. The entry is kept with its
+/// prefix, so the policy carries it, and a key pinned once with and once
+/// without the prefix is the same key twice.
 fn owner_signers(value: &serde_json::Value) -> Result<Vec<String>, String> {
     let list = value
         .as_array()
@@ -1438,9 +1457,14 @@ fn owner_signers(value: &serde_json::Value) -> Result<Vec<String>, String> {
         let v = item
             .as_str()
             .ok_or("governance.owner_signers entries must be strings")?;
-        let shaped = v.split_once(' ').is_some_and(|(kind, key)| {
+        let (marked, bare) = match v.strip_prefix(VERIFY_REQUIRED) {
+            Some(bare) => (true, bare),
+            None => (false, v),
+        };
+        let shaped = bare.split_once(' ').is_some_and(|(kind, key)| {
             let body = key.trim_end_matches('=');
             OWNER_SIGNER_TYPES.contains(&kind)
+                && (!marked || SECURITY_KEY_TYPES.contains(&kind))
                 && !body.is_empty()
                 && key.len() - body.len() <= 2
                 && body
@@ -1449,11 +1473,14 @@ fn owner_signers(value: &serde_json::Value) -> Result<Vec<String>, String> {
         });
         if !shaped {
             return Err(format!(
-                "governance.owner_signers entry `{v}` is not a key type and its base64, with no options and no comment"
+                "governance.owner_signers entry `{v}` is not a key type and its base64, with no comment and no option but `verify-required` and one space before a security key (sk-ssh-ed25519@openssh.com or sk-ecdsa-sha2-nistp256@openssh.com)"
             ));
         }
-        if out.iter().any(|o| o == v) {
-            return Err(format!("governance.owner_signers names `{v}` twice"));
+        if out
+            .iter()
+            .any(|o| o.strip_prefix(VERIFY_REQUIRED).unwrap_or(o) == bare)
+        {
+            return Err(format!("governance.owner_signers names `{bare}` twice"));
         }
         out.push(v.to_string());
     }
@@ -2131,7 +2158,10 @@ impl Plan {
                 p.owner
             ));
             if !p.met {
-                out.push_str(&format!("             {}\n", p.consequence));
+                // One line each: spec 141's remedy shows the line to add.
+                for line in p.consequence.lines() {
+                    out.push_str(&format!("             {line}\n"));
+                }
             }
         }
         if let Some(why) = &self.withheld {
@@ -2675,6 +2705,12 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
     // present one is not read.
     if profile.revision >= SUPPLY_CHAIN_SINCE && params.supply_chain == SupplyChain::Cargo {
         prerequisites.push(crate::prerequisite::dependency_policy(root));
+    }
+    // Spec 141 section 3.2: from revision 41 a pinned owner signer is a
+    // prerequisite, observed from the effective parameters and never from
+    // the candidate's policy.
+    if profile.revision >= OWNER_SIGNERS_REQUIRED_SINCE {
+        prerequisites.push(crate::prerequisite::owner_signers(&params));
     }
     // Spec 140 section 5 (the owner's decision of 2026-12-10): a note and
     // nothing else. It is the only read of Cargo.toml here; it neither

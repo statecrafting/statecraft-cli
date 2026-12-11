@@ -59,6 +59,14 @@ fn plan_with(
     manifest: &Manifest,
     block: &BTreeMap<String, serde_json::Value>,
 ) -> Result<setup::Plan, String> {
+    // Revision 41 (spec 141): a pinned owner signer is a prerequisite.
+    let mut block = block.clone();
+    block
+        .entry("governance.owner_signers".to_string())
+        .or_insert_with(|| {
+            serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"])
+        });
+    let block = &block;
     setup::plan(&Inputs {
         root,
         profile: &Profile::registered(),
@@ -1167,4 +1175,220 @@ fn legacy_remote_results_distinguish_denied_unsupported_and_unanswered_reads() {
             assert!(outcome.detail.contains(expected), "{}", outcome.detail);
         }
     }
+}
+
+// ------------------------------------------------ the owner act (spec 141)
+
+const OWNER_ACT: &str = "reviewException.ownerAct";
+
+fn environment() -> String {
+    r(&format!("/environments/{}", setup::EXCEPTION_ENVIRONMENT))
+}
+
+/// The default branch's policy as [`matching`] answers it, pinning `signers`.
+fn pin(host: &mut Fake, doc: &DesiredState, signers: serde_json::Value) {
+    let policy = serde_json::json!({
+        "id": doc.profile.id, "revision": doc.profile.revision, "identity": doc.profile.identity,
+        "jobs": {"platform": {"required": true, "workflow": ".github/workflows/platform.yml"}},
+        "parameters": {"ownerSigners": signers},
+    });
+    host.answers.insert(
+        r(&format!("/contents/{}?ref=main", setup::POLICY_PATH)),
+        Ok(contents(&policy.to_string())),
+    );
+}
+
+/// Every exception Environment that asks no one, or lets the author approve.
+fn open_environments() -> Vec<(
+    &'static str,
+    Result<serde_json::Value, HostError>,
+    &'static str,
+)> {
+    use serde_json::json;
+    let reviewer = json!([{"type": "User", "reviewer": {"login": "owner"}}]);
+    vec![
+        ("absent", Err(HostError::NotFound), "does not exist"),
+        (
+            "no rule at all",
+            Ok(json!({"protection_rules": []})),
+            "has no required reviewers",
+        ),
+        (
+            "another rule only",
+            Ok(json!({"protection_rules": [{"type": "wait_timer", "wait_timer": 5}]})),
+            "has no required reviewers",
+        ),
+        (
+            "a rule naming no reviewer",
+            Ok(
+                json!({"protection_rules": [{"type": "required_reviewers", "prevent_self_review": true, "reviewers": []}]}),
+            ),
+            "naming no reviewer",
+        ),
+        (
+            "self-review allowed",
+            Ok(
+                json!({"protection_rules": [{"type": "required_reviewers", "prevent_self_review": false, "reviewers": reviewer}]}),
+            ),
+            "lets the author approve",
+        ),
+        (
+            "self-review unstated",
+            Ok(
+                json!({"protection_rules": [{"type": "required_reviewers", "reviewers": reviewer}]}),
+            ),
+            "lets the author approve",
+        ),
+    ]
+}
+
+/// Spec 141 R-1 and V-1: with no signer pinned in the default branch's
+/// policy, an exception Environment that is absent, has no reviewers rule,
+/// names no reviewer or lets the author approve is `drifted`, a finding whose
+/// reason names the remedy; on every plan, one where required reviewers are
+/// `unsupported` included. The existing fields say what they said.
+#[test]
+fn the_owner_act_fails_open_where_no_signer_is_pinned_and_the_environment_asks_no_one() {
+    for (what, answer, why) in open_environments() {
+        for signers in [None, Some(serde_json::json!([]))] {
+            let doc = render(&full_remote());
+            let mut host = matching(&doc);
+            if let Some(signers) = signers {
+                pin(&mut host, &doc, signers);
+            }
+            host.answers.insert(environment(), answer.clone());
+            let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+            assert_eq!(state(&c, OWNER_ACT), FieldState::Drifted, "{what}");
+            let said = reason(&c, OWNER_ACT);
+            assert!(said.contains("the owner exception fails open"), "{said}");
+            assert!(said.contains("pins no owner signer"), "{what}: {said}");
+            assert!(said.contains(why), "{what}: {said}");
+            assert!(
+                said.ends_with("pin governance.owner_signers"),
+                "{what}: {said}"
+            );
+            assert!(c.has_findings(), "{what}");
+            // One read of the Environment serves the old fields and the new.
+            assert_eq!(
+                host.asked
+                    .borrow()
+                    .iter()
+                    .filter(|p| **p == environment())
+                    .count(),
+                1,
+                "{what}"
+            );
+        }
+    }
+
+    // A private personal repository cannot have required reviewers at all:
+    // the reviewers are `unsupported`, and the gate still fails open.
+    let doc = render(&full_remote());
+    let mut host = matching(&doc);
+    host.answers.insert(
+        r(""),
+        Ok(serde_json::json!({"default_branch": "main", "private": true, "owner": {"login": "owner", "type": "User"}})),
+    );
+    host.answers.insert(
+        environment(),
+        Ok(serde_json::json!({"protection_rules": []})),
+    );
+    let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+    assert_eq!(
+        state(&c, "reviewException.preventSelfReview"),
+        FieldState::Unsupported
+    );
+    assert_eq!(state(&c, OWNER_ACT), FieldState::Drifted);
+
+    // A policy absent from the default branch pins no signer.
+    let doc = render(&full_remote());
+    let mut host = matching(&doc);
+    host.answers.insert(
+        r(&format!("/contents/{}?ref=main", setup::POLICY_PATH)),
+        Err(HostError::NotFound),
+    );
+    host.answers.insert(environment(), Err(HostError::NotFound));
+    let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+    assert_eq!(state(&c, OWNER_ACT), FieldState::Drifted);
+}
+
+/// Spec 141 R-1 and V-1: with a signer pinned the field is `matching`
+/// whatever the Environment asks, because the gate requires the signature;
+/// and with none pinned it is `matching` only where the Environment names a
+/// reviewer and refuses the author.
+#[test]
+fn the_owner_act_fails_open_nowhere_a_signer_is_pinned_or_the_environment_asks_another() {
+    let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
+    for (what, answer, _) in open_environments() {
+        let doc = render(&full_remote());
+        let mut host = matching(&doc);
+        pin(&mut host, &doc, key.clone());
+        host.answers.insert(environment(), answer);
+        let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+        assert_eq!(state(&c, OWNER_ACT), FieldState::Matching, "{what}");
+        assert!(
+            reason(&c, OWNER_ACT).contains("pins an owner signer"),
+            "{what}"
+        );
+    }
+    // Pinned, and the Environment cannot even be read: still the signature.
+    let doc = render(&full_remote());
+    let mut host = matching(&doc);
+    pin(&mut host, &doc, key);
+    host.answers.insert(
+        environment(),
+        Err(HostError::Unreachable("HTTP 502".into())),
+    );
+    let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+    assert_eq!(state(&c, OWNER_ACT), FieldState::Matching);
+
+    // None pinned, and the Environment asks someone who is not the author.
+    let doc = render(&full_remote());
+    let host = matching(&doc);
+    let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+    assert_eq!(state(&c, OWNER_ACT), FieldState::Matching);
+    assert!(reason(&c, OWNER_ACT).contains("asks a reviewer who is not the author"));
+    assert!(!c.has_findings());
+}
+
+/// Spec 141 R-1 and V-1: a failed read is not a claim. With no signer pinned
+/// and an Environment that cannot be read the field is `unavailable` or
+/// `unauthorized`, as the existing fields report the same failure; so is a
+/// default-branch policy that cannot be read; and with no host to ask it is
+/// `unverified` like every other field.
+#[test]
+fn the_owner_act_fails_open_is_not_said_of_a_failed_read() {
+    for (error, expected) in [
+        (
+            HostError::Unreachable("HTTP 502".into()),
+            FieldState::Unavailable,
+        ),
+        (
+            HostError::Unauthorized("HTTP 403".into()),
+            FieldState::Unauthorized,
+        ),
+    ] {
+        let doc = render(&full_remote());
+        let mut host = matching(&doc);
+        host.answers.insert(environment(), Err(error.clone()));
+        let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+        assert_eq!(state(&c, OWNER_ACT), expected);
+        assert_eq!(state(&c, "reviewException.environment"), expected);
+        assert!(c.has_findings());
+
+        let doc = render(&full_remote());
+        let mut host = matching(&doc);
+        host.answers.insert(
+            r(&format!("/contents/{}?ref=main", setup::POLICY_PATH)),
+            Err(error),
+        );
+        let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+        assert_eq!(state(&c, OWNER_ACT), expected);
+        assert_eq!(state(&c, "profile"), expected);
+    }
+    let doc = render(&full_remote());
+    let host = matching(&doc);
+    let c = remote_state::compare(Ok(Some(doc)), None, &host);
+    assert_eq!(state(&c, OWNER_ACT), FieldState::Unverified);
+    assert!(host.asked.borrow().is_empty());
 }

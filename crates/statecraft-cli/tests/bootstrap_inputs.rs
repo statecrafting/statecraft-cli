@@ -196,7 +196,9 @@ fn choices() -> serde_json::Value {
             "governance.authored_content": CHECKER,
             "governance.authored_content_text": true,
             "governance.gate_each_commit": true,
-            "governance.require_signed_commits": true
+            "governance.require_signed_commits": true,
+            // Revision 41 (spec 141): a pinned owner signer is a prerequisite.
+            "governance.owner_signers": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]
         }
     })
 }

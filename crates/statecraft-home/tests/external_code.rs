@@ -43,10 +43,17 @@ fn project() -> tempfile::TempDir {
 }
 
 fn block() -> BTreeMap<String, serde_json::Value> {
-    BTreeMap::from([(
-        "ci.code".into(),
-        serde_json::json!({"kind":"external", "workflow":WORKFLOW, "script":SCRIPT}),
-    )])
+    BTreeMap::from([
+        (
+            "ci.code".into(),
+            serde_json::json!({"kind":"external", "workflow":WORKFLOW, "script":SCRIPT}),
+        ),
+        // Revision 41 (spec 141): a pinned owner signer is a prerequisite.
+        (
+            "governance.owner_signers".into(),
+            serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]),
+        ),
+    ])
 }
 
 fn manifest() -> Manifest {

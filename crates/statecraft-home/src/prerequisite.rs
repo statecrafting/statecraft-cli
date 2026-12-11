@@ -178,6 +178,26 @@ pub fn dependency_policy(root: &Path) -> Prerequisite {
     )
 }
 
+/// Spec 141 section 3.2: `governance.owner_signers` among the effective
+/// parameters. Met when the parameter pins at least one entry; the entries'
+/// shape is the parameter's own refusal. Observed from the parameters, never
+/// from a policy file. The remedy is three lines: the instruction, a line of
+/// the accepted shape, and where the key comes from.
+pub fn owner_signers(params: &Parameters) -> Prerequisite {
+    let pinned = params.owner_signers.len();
+    prerequisite(
+        "governance.owner_signers",
+        if pinned == 0 {
+            "absent".to_string()
+        } else {
+            format!("{pinned} pinned")
+        },
+        pinned > 0,
+        PROJECT_OWNER,
+        "revision 41 admits an owner act only with the owner's signature: add to the project.setup block of .statecraft/environment.json (or the setup input) a line such as\n\"governance.owner_signers\": [\"ssh-ed25519 AAAAC3Nza...\"]\nwith the public key printed by ssh-keygen -y -f <your signing key>, without its comment",
+    )
+}
+
 /// A regular file the git index tracks: what CI checks out is what the gate
 /// runs with.
 fn tracked_file(root: &Path, rel: &str, remedy: &str) -> Prerequisite {

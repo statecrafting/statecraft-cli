@@ -37,6 +37,8 @@ mod profile_r37;
 mod profile_r38;
 #[path = "support/profile_r39.rs"]
 mod profile_r39;
+#[path = "support/profile_r40.rs"]
+mod profile_r40;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -148,8 +150,21 @@ fn plan_profile_toml(
     );
     let mut block = BTreeMap::new();
     block.insert("default_branch".to_string(), serde_json::json!("main"));
+    // Revision 41 (spec 141): a pinned owner signer is a prerequisite, so a
+    // plan of that revision pins the fixture owner's key unless the caller
+    // states the parameter; `null` states that none is pinned.
+    if profile.revision >= setup::OWNER_SIGNERS_REQUIRED_SINCE {
+        block.insert(
+            OWNER_SIGNERS.to_string(),
+            serde_json::json!([keys().owner_public]),
+        );
+    }
     for (k, v) in extra {
-        block.insert(k.to_string(), v.clone());
+        if *k == OWNER_SIGNERS && v.is_null() {
+            block.remove(*k);
+        } else {
+            block.insert(k.to_string(), v.clone());
+        }
     }
     setup::plan(&Inputs {
         root,
@@ -189,9 +204,17 @@ impl Repo {
         // Spec 119: every fixture pins the fixture owner's key, as a project
         // on revision 37 does, so a case whose owner exception is approved is
         // also signed (`run_gate`). A case passes `null` to pin none.
+        //
+        // Revision 41 (spec 141) withholds a plan that pins none, so the
+        // `null` case is rendered with the key and its policy then pins
+        // none, as a policy rendered before revision 41 may.
         let mut params = params.to_vec();
+        let mut unpinned = false;
         match params.iter().position(|(k, _)| *k == OWNER_SIGNERS) {
-            Some(i) if params[i].1.is_null() => drop(params.remove(i)),
+            Some(i) if params[i].1.is_null() => {
+                params.remove(i);
+                unpinned = true;
+            }
             Some(_) => {}
             None => params.push((OWNER_SIGNERS, serde_json::json!([keys().owner_public]))),
         }
@@ -236,6 +259,20 @@ impl Repo {
             }
         }
         render_with(root, params);
+        if unpinned {
+            let mut policy: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(root.join(POLICY)).unwrap()).unwrap();
+            let pinned = policy["parameters"]
+                .as_object_mut()
+                .unwrap()
+                .remove("ownerSigners");
+            assert!(pinned.is_some(), "the fixture pinned a key");
+            write(
+                root,
+                POLICY,
+                &format!("{}\n", serde_json::to_string_pretty(&policy).unwrap()),
+            );
+        }
         git(root, &["add", "src", "README.md", "spec-spine.toml"]);
         for rel in at_base {
             git(root, &["add", rel]);
@@ -6245,7 +6282,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 40, "the registered profile is revision 40");
+    assert_eq!(p.revision, 41, "the registered profile is revision 41");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10619,11 +10656,28 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// Revision 40 of the registered profile: revision 41 (spec 141) changed one
+/// template, `ci-gate.sh`, so revision 40 is the registered profile with it
+/// as revision 40 held it, byte for byte (`profile_r40`).
+fn revision_forty() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 41, "the registered profile is revision 41");
+    p.revision = 40;
+    for (path, _) in profile_r40::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r40::before(path, &t.body);
+    }
+    for t in &p.templates {
+        assert!(!t.body.contains("spec 141"), "{}", t.path);
+    }
+    p
+}
+
 /// The revision-39 profile: the one template revision 40 changed (spec 140),
 /// `ci-gate.sh`, as revision 39 held it, byte for byte (`profile_r39`).
 fn revision_thirty_nine() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 40, "the registered profile is revision 40");
+    let mut p = revision_forty();
+    assert_eq!(p.revision, 40);
     p.revision = 39;
     for (path, _) in profile_r39::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13988,6 +14042,11 @@ fn bare_block(supply_chain: Option<serde_json::Value>) -> Vec<(&'static str, ser
 fn plan_bare(root: &Path, extra: &[(&str, serde_json::Value)]) -> Result<setup::Plan, String> {
     let mut block = BTreeMap::new();
     block.insert("default_branch".to_string(), serde_json::json!("main"));
+    // Revision 41 (spec 141): a pinned owner signer is a prerequisite.
+    block.insert(
+        OWNER_SIGNERS.to_string(),
+        serde_json::json!([keys().owner_public]),
+    );
     for (k, v) in extra {
         block.insert(k.to_string(), v.clone());
     }
@@ -14057,7 +14116,7 @@ fn supply_chain_selection_plans_a_tree_with_no_cargo_workspace() {
     let root = dir.path();
     for value in [kind("none"), external_supply_chain()] {
         let plan = plan_bare(root, &bare_block(Some(value.clone()))).unwrap();
-        assert_eq!(plan.revision, 40);
+        assert_eq!(plan.revision, setup::REVISION);
         assert_eq!(plan.withheld, None, "{value}");
         for p in &plan.prerequisites {
             assert!(p.met, "{value}: {p:?}");
@@ -14332,7 +14391,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 40"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 41"
             ),
             "{value}: {err}"
         );
@@ -14397,7 +14456,7 @@ fn supply_chain_selection_external_renders_the_call_and_records_the_workflow() {
     assert!(needs_of(&wf, "ci-gate").contains(&"supply-chain".to_string()));
 
     let policy = policy_of(root);
-    assert_eq!(policy["revision"], 40);
+    assert_eq!(policy["revision"], setup::REVISION);
     assert_eq!(policy["parameters"]["supplyChain"], external_supply_chain());
     let recorded = &policy["jobs"]["supply-chain"];
     assert_eq!(recorded["mode"], "external");
@@ -14849,7 +14908,7 @@ fn a_tree_with_no_cargo_workspace_runs_the_other_revision_twenty_two_jobs() {
     for rel in NO_CARGO {
         assert!(!bare.root().join(rel).exists(), "{rel}");
     }
-    assert_eq!(policy_of(bare.root())["revision"], 40);
+    assert_eq!(policy_of(bare.root())["revision"], setup::REVISION);
     assert_eq!(
         policy_of(bare.root())["jobs"]["supply-chain"]["mode"],
         "none"
@@ -14949,4 +15008,626 @@ fn a_tree_with_no_cargo_workspace_runs_the_other_revision_twenty_two_jobs() {
     for rel in NO_CARGO {
         assert!(!bare.root().join(rel).exists(), "{rel}: no step made one");
     }
+}
+
+// ------------------------------------------------- revision 41 (spec 141)
+
+/// The key a fixture pins when it names no security key.
+const FIXTURE_KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey";
+
+/// Spec 141 R-2 and V-1: from revision 41 a plan whose effective parameters
+/// pin no owner signer is withheld whole, and the prerequisite says which
+/// parameter, which block and what line. It is observed from the parameters:
+/// a policy already in the tree that pins a key meets nothing. Revision 40
+/// has no such prerequisite.
+#[test]
+fn owner_signers_prerequisite_withholds_a_plan_that_pins_no_signer() {
+    let none = [(OWNER_SIGNERS, serde_json::Value::Null)];
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "spec-spine.toml", TOML);
+    let plan = plan_profile(root, &Profile::registered(), &none).unwrap();
+    let why = plan.withheld.clone().expect("withheld");
+    assert!(why.contains("governance.owner_signers: absent"), "{why}");
+    let unmet: Vec<_> = plan.prerequisites.iter().filter(|p| !p.met).collect();
+    assert_eq!(unmet.len(), 1, "{unmet:?}");
+    let p = unmet[0];
+    assert_eq!(p.name, OWNER_SIGNERS);
+    assert_eq!(p.observed, "absent");
+    assert_eq!(p.owner, "target project");
+    assert!(
+        plan.files.iter().all(|f| !f.action.writes()),
+        "the whole profile is withheld"
+    );
+    // The lines of spec 141 section 3.2, as the plan prints them.
+    let said = plan.render();
+    let expected = "setup      prerequisite governance.owner_signers: UNMET (absent; owner target project)\n             the whole profile is withheld; revision 41 admits an owner act only with the owner's signature: add to the project.setup block of .statecraft/environment.json (or the setup input) a line such as\n             \"governance.owner_signers\": [\"ssh-ed25519 AAAAC3Nza...\"]\n             with the public key printed by ssh-keygen -y -f <your signing key>, without its comment\n";
+    assert!(said.contains(expected), "{said}");
+    assert!(
+        plan.remote
+            .iter()
+            .any(|o| o.starts_with("revision 41: governance.owner_signers is a prerequisite")),
+        "every plan carries the line"
+    );
+
+    // Pinned: met, and the plan is whole.
+    let pinned = [(OWNER_SIGNERS, serde_json::json!([FIXTURE_KEY]))];
+    let plan = plan_profile(root, &Profile::registered(), &pinned).unwrap();
+    assert!(plan.withheld.is_none(), "{:?}", plan.withheld);
+    let p = plan
+        .prerequisites
+        .iter()
+        .find(|p| p.name == OWNER_SIGNERS)
+        .unwrap();
+    assert!(p.met && p.observed == "1 pinned", "{p:?}");
+    assert!(!plan.render().contains("UNMET"), "{}", plan.render());
+
+    // The candidate's policy is not where it is observed: a tree whose policy
+    // pins a key, planned with no such parameter, is withheld all the same.
+    render_with(root, &pinned);
+    let policy = std::fs::read_to_string(root.join(POLICY)).unwrap();
+    assert!(policy.contains("ownerSigners"), "{policy}");
+    let plan = plan_profile(root, &Profile::registered(), &none).unwrap();
+    assert!(plan.withheld.is_some());
+
+    // Revision 40 asked for none.
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "spec-spine.toml", TOML);
+    let plan = plan_profile(dir.path(), &revision_forty(), &none).unwrap();
+    assert!(plan.withheld.is_none(), "{:?}", plan.withheld);
+    assert!(plan.prerequisites.iter().all(|p| p.name != OWNER_SIGNERS));
+}
+
+/// Spec 141 R-3 and V-1: an entry is a bare key or exactly `verify-required`,
+/// one space and a security key. The prefix is part of the entry the policy
+/// carries; every other option, spacing or key type refuses the plan, and so
+/// does a key pinned once bare and once with the prefix.
+#[test]
+fn owner_signers_prerequisite_admits_the_one_mark_and_refuses_every_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "spec-spine.toml", TOML);
+    let plan = |entries: serde_json::Value| {
+        plan_profile(root, &Profile::registered(), &[(OWNER_SIGNERS, entries)])
+    };
+    let ed = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t";
+    let ecdsa = "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=";
+    let marked = serde_json::json!([
+        format!("verify-required {ed}"),
+        format!("verify-required {ecdsa}"),
+        FIXTURE_KEY,
+    ]);
+    let made = plan(marked.clone()).unwrap();
+    assert!(made.withheld.is_none(), "{:?}", made.withheld);
+    let rendered = tempfile::tempdir().unwrap();
+    write(rendered.path(), "spec-spine.toml", TOML);
+    render_with(rendered.path(), &[(OWNER_SIGNERS, marked.clone())]);
+    let policy: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(rendered.path().join(POLICY)).unwrap())
+            .unwrap();
+    assert_eq!(policy["parameters"]["ownerSigners"], marked);
+
+    for entry in [
+        format!("verify-required {FIXTURE_KEY}"),
+        "verify-required ecdsa-sha2-nistp256 AAAA".to_string(),
+        "verify-required ssh-rsa AAAA".to_string(),
+        format!("verify-required  {ed}"),
+        format!("verify-required\t{ed}"),
+        format!(" verify-required {ed}"),
+        format!("verify-required {ed} "),
+        format!("verify-required verify-required {ed}"),
+        format!("Verify-Required {ed}"),
+        format!("verify-required,no-touch-required {ed}"),
+        format!("no-touch-required {ed}"),
+        format!("verify-required={ed}"),
+        format!("verify-required{ed}"),
+        "verify-required".to_string(),
+        "verify-required ".to_string(),
+        "verify-required sk-ssh-ed25519@openssh.com".to_string(),
+        format!("verify-required {ed} owner@phone"),
+    ] {
+        let refused = plan(serde_json::json!([entry])).expect_err(&entry);
+        assert!(refused.contains(OWNER_SIGNERS), "{entry}: {refused}");
+        assert!(refused.contains("verify-required"), "{entry}: {refused}");
+    }
+    for twice in [
+        serde_json::json!([ed, format!("verify-required {ed}")]),
+        serde_json::json!([format!("verify-required {ed}"), ed]),
+        serde_json::json!([
+            format!("verify-required {ed}"),
+            format!("verify-required {ed}")
+        ]),
+    ] {
+        let refused = plan(twice.clone()).expect_err("a repeated key");
+        assert!(refused.contains("twice"), "{twice}: {refused}");
+    }
+}
+
+/// SSH wire form: a 32-bit length and the bytes.
+fn put(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend(u32::try_from(bytes.len()).unwrap().to_be_bytes());
+    out.extend(bytes);
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let v = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(A[((v >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+const SK_TYPE: &str = "sk-ssh-ed25519@openssh.com";
+const SK_APPLICATION: &str = "ssh:";
+
+/// How a software authenticator's signature blob is finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Blob {
+    /// As a security key makes it: the flags and the counter follow the
+    /// signature.
+    Whole,
+    /// It ends where the flags byte would begin.
+    NoFlags,
+    /// The signature's length says more bytes than the blob has.
+    Overrun,
+}
+
+/// A software authenticator: a throwaway Ed25519 key that signs as an
+/// `sk-ssh-ed25519@openssh.com` security key does, with whatever flags the
+/// test states. A real authenticator sets them from what the user did; this
+/// one is how a signature with a flag clear is made at all. The key is
+/// rustls's ring one, which this crate already links.
+struct SoftKey {
+    key: std::sync::Arc<dyn rustls::sign::SigningKey>,
+    public: Vec<u8>,
+}
+
+impl SoftKey {
+    fn new(seed: u8) -> SoftKey {
+        // PKCS#8 version 1 around a 32-byte Ed25519 seed.
+        let mut der = vec![
+            0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+            0x04, 0x20,
+        ];
+        der.extend([seed; 32]);
+        let key = rustls::crypto::ring::sign::any_eddsa_type(
+            &rustls::pki_types::PrivatePkcs8KeyDer::from(der),
+        )
+        .unwrap();
+        let spki = key.public_key().unwrap();
+        let public = spki.as_ref()[spki.as_ref().len() - 32..].to_vec();
+        SoftKey { key, public }
+    }
+
+    fn blob(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        put(&mut out, SK_TYPE.as_bytes());
+        put(&mut out, &self.public);
+        put(&mut out, SK_APPLICATION.as_bytes());
+        out
+    }
+
+    /// The key as `governance.owner_signers` pins it, bare.
+    fn line(&self) -> String {
+        format!("{SK_TYPE} {}", base64(&self.blob()))
+    }
+
+    /// An armored SSHSIG signature of `text` under `namespace`, made with
+    /// `flags` in the signed data and in the blob.
+    fn sign(&self, namespace: &str, text: &str, flags: u8, shape: Blob) -> String {
+        use sha2::{Digest, Sha256, Sha512};
+        let mut message = b"SSHSIG".to_vec();
+        put(&mut message, namespace.as_bytes());
+        put(&mut message, b"");
+        put(&mut message, b"sha512");
+        put(&mut message, &Sha512::digest(text.as_bytes()));
+        let counter = 7u32.to_be_bytes();
+        let mut signed = Sha256::digest(SK_APPLICATION.as_bytes()).to_vec();
+        signed.push(flags);
+        signed.extend(counter);
+        signed.extend(Sha256::digest(&message));
+        let signature = self
+            .key
+            .choose_scheme(&[rustls::SignatureScheme::ED25519])
+            .unwrap()
+            .sign(&signed)
+            .unwrap();
+        let mut inner = Vec::new();
+        put(&mut inner, SK_TYPE.as_bytes());
+        if shape == Blob::Overrun {
+            inner.extend(u32::try_from(signature.len() + 64).unwrap().to_be_bytes());
+            inner.extend(&signature);
+        } else {
+            put(&mut inner, &signature);
+        }
+        if shape != Blob::NoFlags {
+            inner.push(flags);
+            inner.extend(counter);
+        }
+        let mut blob = b"SSHSIG".to_vec();
+        blob.extend(1u32.to_be_bytes());
+        put(&mut blob, &self.blob());
+        put(&mut blob, namespace.as_bytes());
+        put(&mut blob, b"");
+        put(&mut blob, b"sha512");
+        put(&mut blob, &inner);
+        let body = base64(&blob);
+        let mut armored = String::from("-----BEGIN SSH SIGNATURE-----\n");
+        for line in body.as_bytes().chunks(70) {
+            armored.push_str(std::str::from_utf8(line).unwrap());
+            armored.push('\n');
+        }
+        armored.push_str("-----END SSH SIGNATURE-----\n");
+        armored
+    }
+
+    /// Its signature over the statement for the fixture pull request at
+    /// `head`.
+    fn act(&self, head: &str, flags: u8) -> String {
+        self.sign(
+            SIGN_NAMESPACE,
+            &statement("owner/fixture", PR_NUMBER, head),
+            flags,
+            Blob::Whole,
+        )
+    }
+
+    /// The fingerprint `ssh-keygen` reports for it.
+    fn fingerprint(&self) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("key.pub");
+        std::fs::write(&file, format!("{}\n", self.line())).unwrap();
+        let out = Command::new("ssh-keygen")
+            .args(["-l", "-E", "sha256", "-f"])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .to_string()
+    }
+}
+
+/// A repository whose base pins `signers` and carries the gate, with a head
+/// that needs the owner exception.
+fn pinning(signers: serde_json::Value) -> Repo {
+    Repo::new_with(&[(OWNER_SIGNERS, signers)], &[POLICY, CI_GATE], &[])
+}
+
+/// Run the gate on a pull request whose owner exception is approved and
+/// whose comments are `comments`, with `extra` in the step's environment.
+fn run_gate_commented(repo: &Repo, comments: &str, extra: &[(&str, &str)]) -> Ran {
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, "ci-gate", "Aggregate");
+    let mut all = vec![("GITHUB_REF", PR_REF)];
+    all.extend_from_slice(extra);
+    run_step(
+        repo.root(),
+        &run,
+        &env,
+        &gate_ctx(repo, "pull_request", &approved("findings", false), "topic"),
+        &all,
+        |state| std::fs::write(state.join("gh-comments"), comments).unwrap(),
+    )
+}
+
+fn admitted(ran: &Ran, what: &str) {
+    assert_eq!(ran.exit, 0, "{what}:\n{}", ran.text);
+    assert!(
+        ran.text.contains("owner signature: verified for #7"),
+        "{what}:\n{}",
+        ran.text
+    );
+}
+
+fn refused(ran: &Ran, why: &str, what: &str) {
+    assert_eq!(ran.exit, 1, "{what}:\n{}", ran.text);
+    assert!(
+        ran.text.contains("no owner signature admits #7"),
+        "{what}:\n{}",
+        ran.text
+    );
+    assert!(
+        ran.text.contains(why),
+        "{what}: wants `{why}`\n{}",
+        ran.text
+    );
+    assert!(
+        !ran.text.contains("owner signature: verified"),
+        "{what}:\n{}",
+        ran.text
+    );
+}
+
+const NO_PRESENCE: &str = "a security-key signature verified and is not admitted: its flags do not have user presence (0x01)";
+const NO_VERIFICATION: &str = "a signature by a key pinned verify-required verified and is not admitted: its flags do not have user verification (0x04)";
+const NONE_VERIFIES: &str = "none verifies against a pinned owner key for this head";
+
+/// Spec 141 R-4 and V-1: a signer marked `verify-required` is admitted only
+/// by a signature whose flags have user presence and user verification.
+/// `ssh-keygen` verifies every one of these signatures: the flags are in the
+/// signed data, and OpenSSH judges neither. The allowed-signers line carries
+/// no option, or nothing would verify at all.
+#[test]
+fn a_verify_required_signer_is_admitted_only_with_presence_and_verification() {
+    let key = SoftKey::new(41);
+    let repo = pinning(serde_json::json!([format!(
+        "verify-required {}",
+        key.line()
+    )]));
+    let policy = std::fs::read_to_string(repo.root().join(POLICY)).unwrap();
+    assert!(policy.contains("verify-required sk-ssh-ed25519@openssh.com "));
+    for (flags, why) in [
+        (0x05, None),
+        // Other bits a real authenticator may set do not matter.
+        (0x45, None),
+        (0x01, Some(NO_VERIFICATION)),
+        // The owner's Mac key signs with 0x21: presence, no verification.
+        (0x21, Some(NO_VERIFICATION)),
+        (0x04, Some(NO_PRESENCE)),
+        (0x00, Some(NO_PRESENCE)),
+    ] {
+        let what = format!("marked, flags {flags:#04x}");
+        let ran = run_gate_commented(&repo, &key.act(&repo.head, flags), &[]);
+        match why {
+            None => {
+                admitted(&ran, &what);
+                assert!(ran.text.contains(&key.fingerprint()), "{}", ran.text);
+            }
+            Some(why) => refused(&ran, why, &what),
+        }
+    }
+
+    // A refused signature does not hide an admitted one posted before it,
+    // and the gate reports the newest refusal when none is admitted.
+    let good = key.act(&repo.head, 0x05);
+    let tapped = key.act(&repo.head, 0x01);
+    let absent = key.act(&repo.head, 0x04);
+    let ran = run_gate_commented(&repo, &format!("{good}\nand again:\n{tapped}"), &[]);
+    admitted(&ran, "an admitted signature under a refused one");
+    let ran = run_gate_commented(&repo, &format!("{absent}{tapped}"), &[]);
+    refused(&ran, NO_VERIFICATION, "two refused signatures");
+    assert!(
+        ran.text.contains("carry 2 SSH signature(s)"),
+        "{}",
+        ran.text
+    );
+
+    // The right flags over another head, or by another security key, verify
+    // nothing: the flag check follows spec 119's and replaces none of it.
+    let ran = run_gate_commented(&repo, &key.act(EARLIER_HEAD, 0x05), &[]);
+    refused(&ran, NONE_VERIFIES, "another head");
+    let ran = run_gate_commented(&repo, &SoftKey::new(42).act(&repo.head, 0x05), &[]);
+    refused(&ran, NONE_VERIFIES, "a security key that is not pinned");
+}
+
+/// Spec 141 R-4 and V-1, and the owner's decision of 2026-12-10: user
+/// presence is required of every security-key signature, marked or not, and
+/// user verification only of a marked key. No key is marked in practice, so
+/// this is the case every owner key is in.
+#[test]
+fn a_verify_required_signer_unmarked_needs_user_presence_alone() {
+    let key = SoftKey::new(43);
+    let repo = pinning(serde_json::json!([key.line()]));
+    for (flags, why) in [
+        (0x01, None),
+        (0x05, None),
+        (0x21, None),
+        (0x04, Some(NO_PRESENCE)),
+        (0x00, Some(NO_PRESENCE)),
+        (0xfe, Some(NO_PRESENCE)),
+    ] {
+        let what = format!("unmarked, flags {flags:#04x}");
+        let ran = run_gate_commented(&repo, &key.act(&repo.head, flags), &[]);
+        match why {
+            None => admitted(&ran, &what),
+            Some(why) => refused(&ran, why, &what),
+        }
+    }
+}
+
+/// An `ssh-keygen` that says every signature is a good one by the key whose
+/// fingerprint the test wrote, and is the real one for everything else. It
+/// stands for an OpenSSH that admits a blob the gate cannot read to the
+/// flags byte: the gate must refuse it on its own reading.
+const ADMITTING_KEYGEN: &str = "#!/bin/sh\nif [ \"$1\" = -Y ] && [ \"$2\" = verify ]; then\n  cat > /dev/null\n  echo \"Good \\\"statecraft-reserved-act\\\" signature for owner with ED25519-SK key $(cat \"$STUB_STATE/fingerprint\")\"\n  exit 0\nfi\nexec \"$REAL_SSH_KEYGEN\" \"$@\"\n";
+
+fn admitting_keygen() -> &'static Path {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        statecraft_adapter::fixture::install_script(
+            &dir.join("ssh-keygen"),
+            ADMITTING_KEYGEN,
+            0o755,
+        )
+        .unwrap();
+        dir
+    })
+}
+
+/// The `ssh-keygen` on `PATH`.
+fn real_keygen() -> PathBuf {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("ssh-keygen"))
+        .find(|p| p.is_file())
+        .expect("ssh-keygen is needed to test the owner signature")
+}
+
+/// Spec 141 R-4 and V-1: a blob that ends before the flags byte, or whose
+/// lengths run past its end, admits nothing, and the gate says which. The
+/// real `ssh-keygen` refuses such a blob itself; under one that would admit
+/// it, the gate's own reading still refuses, for a marked key and an
+/// unmarked one, and still admits a whole signature.
+#[test]
+fn a_verify_required_signer_whose_blob_ends_before_the_flags_admits_nothing() {
+    let key = SoftKey::new(44);
+    let text = |repo: &Repo| statement("owner/fixture", PR_NUMBER, &repo.head);
+    for mark in ["verify-required ", ""] {
+        let repo = pinning(serde_json::json!([format!("{mark}{}", key.line())]));
+        let short = key.sign(SIGN_NAMESPACE, &text(&repo), 0x05, Blob::NoFlags);
+        let long = key.sign(SIGN_NAMESPACE, &text(&repo), 0x05, Blob::Overrun);
+        let whole = key.sign(SIGN_NAMESPACE, &text(&repo), 0x05, Blob::Whole);
+        // Cut inside the outer strings, and to nothing but the preamble.
+        let cut = |keep: usize| {
+            let body: String = whole.lines().filter(|l| !l.starts_with("-----")).collect();
+            format!(
+                "-----BEGIN SSH SIGNATURE-----\n{}\n-----END SSH SIGNATURE-----\n",
+                &body[..keep]
+            )
+        };
+
+        // As OpenSSH judges them today: not signatures.
+        for (what, signature) in [("no flags", &short), ("overrun", &long)] {
+            let ran = run_gate_commented(&repo, signature, &[]);
+            refused(
+                &ran,
+                NONE_VERIFIES,
+                &format!("{mark}{what}, real ssh-keygen"),
+            );
+        }
+
+        // Under an ssh-keygen that admits anything.
+        let path = format!(
+            "{}:{}:{}",
+            admitting_keygen().display(),
+            stub_bin().display(),
+            std::env::var("PATH").unwrap()
+        );
+        let real = real_keygen();
+        let extra = [
+            ("PATH", path.as_str()),
+            ("REAL_SSH_KEYGEN", real.to_str().unwrap()),
+        ];
+        let fingerprint = key.fingerprint();
+        let run = |comments: &str| {
+            let wf = workflow(repo.root(), "statecraft-ci.yml");
+            let (run, env) = step(&wf, "ci-gate", "Aggregate");
+            let mut all = vec![("GITHUB_REF", PR_REF)];
+            all.extend_from_slice(&extra);
+            run_step(
+                repo.root(),
+                &run,
+                &env,
+                &gate_ctx(&repo, "pull_request", &approved("findings", false), "topic"),
+                &all,
+                |state| {
+                    std::fs::write(state.join("gh-comments"), comments).unwrap();
+                    std::fs::write(state.join("fingerprint"), &fingerprint).unwrap();
+                },
+            )
+        };
+        admitted(&run(&whole), &format!("{mark}whole, admitting ssh-keygen"));
+        for (what, signature, why) in [
+            ("no flags", short.clone(), "its blob ends before the flags byte"),
+            ("overrun", long.clone(), "a length in its blob runs past its end"),
+            ("cut in the key", cut(40), "a length in its blob runs past its end"),
+            ("cut in the preamble", cut(12), "its blob ends before the flags byte"),
+            (
+                "not an SSHSIG blob",
+                "-----BEGIN SSH SIGNATURE-----\nQUFBQUFBQUFBQUFBQUFBQUFBQUE=\n-----END SSH SIGNATURE-----\n".to_string(),
+                "its blob ends before the flags byte (it is not an SSHSIG blob)",
+            ),
+            (
+                "not base64",
+                "-----BEGIN SSH SIGNATURE-----\n!!!!\n-----END SSH SIGNATURE-----\n".to_string(),
+                "its blob",
+            ),
+        ] {
+            let ran = run(&signature);
+            refused(
+                &ran,
+                "a security-key signature verified and is not admitted: ",
+                &format!("{mark}{what}"),
+            );
+            assert!(ran.text.contains(why), "{mark}{what}: {}", ran.text);
+        }
+    }
+}
+
+/// Spec 141 R-4 and V-1: a key that is not a security key has no flags and
+/// is judged as spec 119 judges it, beside a security key and alone; and a
+/// base whose policy marks such a key, which no revision 41 plan renders,
+/// admits nothing.
+#[test]
+fn a_verify_required_signer_leaves_other_keys_as_spec_119_judges_them() {
+    let sk = SoftKey::new(45);
+    let k = keys();
+    let repo = pinning(serde_json::json!([
+        format!("verify-required {}", sk.line()),
+        k.owner_public
+    ]));
+    let allowed = std::fs::read_to_string(repo.root().join(CI_GATE)).unwrap();
+    assert!(
+        allowed.contains(r#"printf 'owner namespaces="%s" %s\n' "$SIGN_NAMESPACE" "$signer""#),
+        "the allowed-signers line is spec 119's, with no option"
+    );
+    let right = statement("owner/fixture", PR_NUMBER, &repo.head);
+    let plain = sign(&k.owner, SIGN_NAMESPACE, &right);
+    admitted(&run_gate_commented(&repo, &plain, &[]), "the plain key");
+    // The plain key's signature is newer than a refused security-key one.
+    let tapped = sk.act(&repo.head, 0x01);
+    admitted(
+        &run_gate_commented(&repo, &format!("{tapped}{plain}"), &[]),
+        "plain over refused",
+    );
+    refused(
+        &run_gate_commented(&repo, &tapped, &[]),
+        NO_VERIFICATION,
+        "the marked key beside a plain one",
+    );
+    refused(
+        &run_gate_commented(&repo, &sign(&k.stranger, SIGN_NAMESPACE, &right), &[]),
+        NONE_VERIFIES,
+        "a stranger",
+    );
+    for signed in [Signed::Owner, Signed::OwnerThenOthers] {
+        let ran = run_gate_signed(
+            &repo,
+            "pull_request",
+            &approved("findings", false),
+            "topic",
+            signed,
+        );
+        admitted(&ran, &format!("{signed:?}"));
+    }
+
+    // A base that marks a key with no flags to read.
+    let mut odd = Repo::new(&[], &[]);
+    let mut policy: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(odd.root().join(POLICY)).unwrap()).unwrap();
+    policy["parameters"]["ownerSigners"] =
+        serde_json::json!([format!("verify-required {}", k.owner_public)]);
+    let root = odd.root().to_path_buf();
+    git(&root, &["checkout", "--quiet", "main"]);
+    write(&root, POLICY, &policy.to_string());
+    git(&root, &["add", POLICY, CI_GATE]);
+    git(&root, &["commit", "--quiet", "-m", "a policy"]);
+    odd.base = git(&root, &["rev-parse", "HEAD"]);
+    git(&root, &["checkout", "--quiet", "topic"]);
+    git(&root, &["merge", "--quiet", "--no-edit", "main"]);
+    odd.head = git(&root, &["rev-parse", "HEAD"]);
+    let ran = run_gate(&odd, "pull_request", &approved("findings", false), "topic");
+    refused(
+        &ran,
+        "marks verify-required a signer that is not a security key",
+        "a marked plain key at the base",
+    );
 }
