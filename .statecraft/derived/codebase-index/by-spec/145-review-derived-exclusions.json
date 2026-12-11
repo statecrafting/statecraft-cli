@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "145-review-derived-exclusions",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "9f5701eac2b64c64ef026c9b94775b760887833d93927a1a325d1289fe1aa9a3"
+  "shardHash": "9246dbd0eb942f00178b3061e749f659762fe0f7398886ebd68a5a46941f2a69"
 }

@@ -1,7 +1,7 @@
 ---
 id: "145-review-derived-exclusions"
 title: "Setup profile revision 44: the AI review also excludes the generated outputs the base declares and another required check verifies"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-10"
 summary: >
@@ -163,15 +163,19 @@ session on 2026-12-10 (issue #682).
 is excluded only through a `reference check` entry of spec 144, so no tree
 leaves the review without a check that judges it.
 
+**2026-12-10 (owner's decision): moving the request's `outputDir` is not an
+authority change.** Former section 6 item 1. The owner took the
+recommendation: the request file stays out of the authority set, as spec 144
+has it. Section 3.2's guard keeps specs, standards, agent instructions,
+governance documents, the authority set and the whole tree in the review,
+and every excluded changed path is still named in SUBJECT.
+
 ## 6. Open for the owner
 
-1. **A request file that moves `outputDir`.** It is read at the base, so a
-   pull request cannot widen its own exclusion, but a merged change to the
-   request widens the next one's, and spec 144 drafts the request out of the
-   authority set. Recommendation: keep it out; section 3.2's guard keeps
-   specs, standards, agent instructions, governance documents, the
-   authority set and the whole tree in the review, and every
-   excluded changed path is still named in SUBJECT.
+1. **A request file that moves `outputDir`.** Closed by the owner on
+   2026-12-10 (section 5): the request file stays out of the authority set,
+   so moving its `outputDir` is not an authority change. Kept as a numbered
+   entry so later references stay stable.
 
 ## Verification
 
