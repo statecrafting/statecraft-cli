@@ -1736,12 +1736,17 @@ fn review_verb(
     };
     let mut findings = Vec::new();
     let mut words: Vec<&str> = Vec::new();
+    let mut output: Option<String> = None;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--finding" if verb == Verb::ReviewHold => match args.next() {
                 Some(id) => findings.push(id.clone()),
                 None => return wrong(""),
+            },
+            "--output" if verb == Verb::ReviewShow => match args.next() {
+                Some(operand) => output = Some(operand.clone()),
+                None => return wrong("; --output needs an entry"),
             },
             flag if flag.starts_with("--") => return wrong(&format!("; unknown {flag}")),
             word => words.push(word),
@@ -1774,7 +1779,16 @@ fn review_verb(
     let watch = matches!(verb, Verb::LandOpen | Verb::LandRecord)
         .then(|| statecraft_cli::trace::watch_typed(home, registry, &path, &mut std::io::stderr()));
     let answer = match verb {
-        Verb::ReviewShow => decision::show(&ctx, &path, run_id),
+        Verb::ReviewShow => match &output {
+            Some(operand) => decision::show_output(
+                &ctx,
+                &path,
+                run_id,
+                operand,
+                matches!(format, Format::Json(_)),
+            ),
+            None => decision::show(&ctx, &path, run_id),
+        },
         Verb::ReviewDecide => decision::decide(&ctx, &path, run_id),
         Verb::ReviewLand => decision::land(&ctx, &operands),
         Verb::LandOpen => statecraft_cli::delivery::open(&ctx, &path, run_id),

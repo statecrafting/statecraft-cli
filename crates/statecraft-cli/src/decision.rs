@@ -370,7 +370,33 @@ pub fn record_acceptance(
         authority_paths: formed.authority_paths.clone(),
         contract: answer.value.get("contract").cloned().unwrap_or(Value::Null),
         delivery_check: formed.delivery_check.clone(),
+        suite: formed.suite.as_ref().map(|checks| {
+            checks
+                .iter()
+                .map(statecraft_acceptance::independence::Check::entry)
+                .collect()
+        }),
     };
+    // Spec 138 section 3.2: the tails are kept, flushed, before the record
+    // naming them is appended; a tail that cannot be kept appends nothing.
+    let tails_dir = review::output_dir(ctx.home, root, run_id, attempt.number);
+    let mut kept: Vec<(String, &statecraft_run::review::Streams)> = formed
+        .suite
+        .iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, check)| Some(((index + 1).to_string(), check.streams.as_ref()?)))
+        .collect();
+    if let Some(streams) = formed
+        .delivery_check
+        .as_ref()
+        .and_then(|c| c.streams.as_ref())
+    {
+        kept.push((crate::accept::DELIVERY_STEM.to_string(), streams));
+    }
+    if let Err(error) = crate::accept::write_tails(&tails_dir, &kept) {
+        return failed(&error);
+    }
     match review::append(
         &mut chain,
         run_id,
@@ -387,10 +413,113 @@ pub fn record_acceptance(
             ));
             answer.value["acceptanceRecord"] =
                 json!({ "id": recorded.id, "digest": recorded.digest });
+            let named = matches!(
+                acceptance.reason.as_deref(),
+                Some("suite-did-not-pass" | "delivery-check-did-not-pass")
+            );
+            if let Some(lines) = named
+                .then(|| crate::accept::unpassed_lines(&tails_dir, &acceptance))
+                .flatten()
+            {
+                answer.summary.push_str(&lines);
+            }
             answer
         }
         Err(e) => failed(&e.to_string()),
     }
+}
+
+/// `review show <path> <run-id> --output <n|delivery-check>` (spec 138
+/// section 3.4): print the two tails of one check, and only bytes that match
+/// the record. With `json` it prints nothing more than the record.
+///
+/// # Errors
+///
+/// [`Usage`] when no run id was given.
+pub fn show_output(
+    ctx: &Context<'_>,
+    path: &Path,
+    run_id: Option<&str>,
+    operand: &str,
+    json: bool,
+) -> Result<Response, Usage> {
+    use crate::accept::{DELIVERY_STEM, TailFile, read_tail};
+    let Some(run_id) = run_id else {
+        return Err(Usage(
+            "usage: review show <path> <run-id> [--output <n|delivery-check>]".to_string(),
+        ));
+    };
+    let l = match load(ctx, path, run_id, false) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let record = l.acceptance().map(|a| &a.detail);
+    let (stem, output) = if operand == DELIVERY_STEM {
+        (
+            DELIVERY_STEM.to_string(),
+            record
+                .and_then(|a| a.delivery_check.as_ref())
+                .map(|c| c.output.as_deref()),
+        )
+    } else {
+        let entry = operand
+            .parse::<usize>()
+            .ok()
+            .filter(|n| *n >= 1)
+            .and_then(|n| {
+                record
+                    .and_then(|a| a.suite.as_ref())
+                    .and_then(|suite| suite.get(n - 1))
+            });
+        (
+            operand.parse::<usize>().unwrap_or(0).to_string(),
+            entry.map(|e| e.output.as_ref()),
+        )
+    };
+    let Some(output) = output else {
+        return Ok(refused(
+            "no-such-entry",
+            format!("`{operand}` names no entry of the acceptance in force"),
+        ));
+    };
+    let Some(output) = output else {
+        return Ok(refused(
+            "no-output",
+            format!("`{operand}` kept no output: the check passed or did not run to an exit"),
+        ));
+    };
+    let dir = review::output_dir(ctx.home, &l.root, run_id, l.attempt.number);
+    let mut text = String::new();
+    let mut findings = Vec::new();
+    for (stream, recorded) in [("stdout", &output.stdout), ("stderr", &output.stderr)] {
+        match read_tail(&dir.join(format!("{stem}.{stream}")), recorded) {
+            TailFile::Matches(bytes) => {
+                text.push_str(&format!(
+                    "== {stream} ({} of {} bytes) ==\n{}",
+                    recorded.kept,
+                    recorded.bytes,
+                    String::from_utf8_lossy(&bytes)
+                ));
+                if !bytes.ends_with(b"\n") {
+                    text.push('\n');
+                }
+            }
+            TailFile::Missing => findings.push(format!("{stream} tail missing")),
+            TailFile::Mismatch => findings.push(format!("{stream} tail does not match the record")),
+        }
+    }
+    if !findings.is_empty() {
+        let detail = findings.join("; ");
+        return Ok(Answer::new(
+            json!({ "outcome": "finding", "reason": "tail-unreadable", "detail": detail }),
+            Exit::Finding,
+            format!("{detail}\n"),
+        ));
+    }
+    if json {
+        return show(ctx, path, Some(run_id));
+    }
+    Ok(Answer::new(json!({ "output": operand }), Exit::Ok, text))
 }
 
 /// `review show <path> <run-id>`: the account of section 3.11. Writes
@@ -518,6 +647,9 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
             Some(a) => {
                 let mut value = serde_json::to_value(a).unwrap_or_default();
                 value["stale"] = Value::from(stale);
+                if a.detail.suite.is_none() {
+                    value["suite"] = Value::from("not-recorded");
+                }
                 value
             }
             None => Value::from("not-recorded"),
@@ -571,6 +703,14 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         ),
         None => "  acceptance  not-recorded\n".to_string(),
     });
+    // Spec 138 section 3.4: the first check that did not pass, and where its
+    // tails are, when they still match the record.
+    if let Some(a) = acceptance.filter(|a| !a.detail.accepted()) {
+        let dir = review::output_dir(ctx.home, &l.root, run_id, n);
+        if let Some(lines) = crate::accept::unpassed_lines(&dir, &a.detail) {
+            summary.push_str(&lines);
+        }
+    }
     for entry in value["reviewList"].as_array().into_iter().flatten().skip(1) {
         summary.push_str(&format!(
             "  check       {} {}\n",

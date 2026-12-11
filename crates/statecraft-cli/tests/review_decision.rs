@@ -751,3 +751,189 @@ fn a_rework_of_a_hold_with_no_finding_has_nothing_to_rework() {
     );
     assert_eq!(g.attempt(), 1);
 }
+
+/// Spec 138 through the verbs: a suite check that fails is named in the
+/// record with the size and digest of its tails, the bytes are in files
+/// under the product home and in no JSON answer, and `review show --output`
+/// prints only bytes that match the record.
+#[test]
+fn suite_detail_a_failed_check_is_named_and_its_tails_are_shown_only_on_request() {
+    let f = Fixture::new(None);
+    f.run();
+    let suite = "printf 'TAIL%sOUT' -; printf 'TAIL%sERR' - >&2; exit 7";
+    let (code, answer) = f.accept(suite);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["reason"]["reason"], "suite-did-not-pass", "{answer}");
+    assert!(!answer.to_string().contains("TAIL-"), "{answer}");
+
+    let record = review::fold(&f.chain(), RUN).acceptance(1).unwrap().clone();
+    let entries = record.detail.suite.clone().expect("the suite was reached");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].command, suite);
+    assert_eq!(entries[0].state, review::DeliveryCheckState::Failed);
+    assert_eq!(entries[0].exit_code, Some(7));
+    let output = entries[0]
+        .output
+        .clone()
+        .expect("a failed check keeps tails");
+    assert_eq!((output.stdout.bytes, output.stdout.kept), (8, 8));
+    assert_eq!((output.stderr.bytes, output.stderr.kept), (8, 8));
+    assert!(
+        !serde_json::to_string(&record).unwrap().contains("TAIL-"),
+        "no tail byte in the run record"
+    );
+
+    // The files are beside the chain, in the product home.
+    let dir = review::output_dir(f.home.path(), f.target.path(), RUN, 1);
+    assert_eq!(std::fs::read(dir.join("1.stdout")).unwrap(), b"TAIL-OUT");
+    assert_eq!(std::fs::read(dir.join("1.stderr")).unwrap(), b"TAIL-ERR");
+
+    // `review show --json` passes the entries through, without a byte.
+    let (_, shown) = f.show();
+    assert_eq!(shown["acceptance"]["suite"][0]["state"], "failed");
+    assert_eq!(shown["acceptance"]["suite"][0]["exitCode"], 7);
+    assert_eq!(
+        shown["acceptance"]["suite"][0]["output"]["stdout"]["sha256"],
+        output.stdout.sha256
+    );
+    assert_eq!(shown["next"], "operator", "{shown}");
+    assert_eq!(shown["nextReason"], "not-accepted", "{shown}");
+    assert!(!shown.to_string().contains("TAIL-"), "{shown}");
+
+    // Its human output names the first check that did not pass and where
+    // its tails are, and prints no byte of them.
+    let root = f.root();
+    let human = |rest: &[&str]| {
+        let mut args = vec!["review", "show", root.as_str(), RUN];
+        args.extend_from_slice(rest);
+        let out = f.cli(&args);
+        (
+            out.status.code().unwrap(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let (_, text) = human(&[]);
+    assert!(
+        text.contains(&format!(
+            "Suite: 1 of 1 did not pass: `{suite}` failed, exit 7\n"
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "  stdout tail: {} (8 of 8 bytes)\n",
+            dir.join("1.stdout").display()
+        )),
+        "{text}"
+    );
+    assert!(
+        !text.contains("TAIL-OUT") && !text.contains("TAIL-ERR"),
+        "{text}"
+    );
+
+    // `--output 1` prints the two tails; with `--json`, no byte of them.
+    let (code, text) = human(&["--output", "1"]);
+    assert_eq!(code, 0, "{text}");
+    let (out, err) = (
+        text.find("TAIL-OUT").unwrap(),
+        text.find("TAIL-ERR").unwrap(),
+    );
+    assert!(out < err, "stdout then stderr: {text}");
+    let (code, answer) = f.verb(&["review", "show"], &["--output", "1"]);
+    assert_eq!(
+        (code, &answer),
+        (f.show().0, &shown),
+        "the record and no more"
+    );
+    assert!(!answer.to_string().contains("TAIL-"), "{answer}");
+
+    // An operand that names no entry is refused.
+    for operand in ["2", "0", "x", "delivery-check"] {
+        let out = f.cli(&["review", "show", &root, RUN, "--output", operand, "--json"]);
+        assert_eq!(out.status.code(), Some(2), "{operand}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("no-such-entry"),
+            "{operand}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+
+    // A tail altered after the record was written is a finding, and its
+    // bytes are not printed as the check's output.
+    std::fs::write(dir.join("1.stderr"), b"FORGED!!").unwrap();
+    let (code, text) = human(&["--output", "1"]);
+    assert_eq!(code, 1, "{text}");
+    assert!(!text.contains("FORGED"), "{text}");
+    let (_, text) = human(&[]);
+    assert!(
+        text.contains("  stderr tail: tail does not match the record\n"),
+        "{text}"
+    );
+    std::fs::remove_file(dir.join("1.stdout")).unwrap();
+    let (_, text) = human(&[]);
+    assert!(text.contains("  stdout tail: tail missing\n"), "{text}");
+
+    // Accepting again replaces the attempt's files: a check that passes
+    // keeps nothing, and there is then no output to print.
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 0, "{answer}");
+    let record = review::fold(&f.chain(), RUN).acceptance(1).unwrap().clone();
+    let entries = record.detail.suite.expect("the suite was reached");
+    assert_eq!(entries[0].state, review::DeliveryCheckState::Passed);
+    assert!(entries[0].output.is_none());
+    assert!(!dir.exists(), "the earlier tails are gone");
+    let out = f.cli(&["review", "show", &root, RUN, "--output", "1", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("no-output"));
+}
+
+/// Spec 138 section 3.3: a declared delivery check that fails keeps its
+/// tails under the same rule, and the suite's entries beside it passed.
+#[test]
+fn suite_detail_a_failed_delivery_check_keeps_its_tails() {
+    let f = with_delivery_check(
+        json!([
+            "sh",
+            "-c",
+            "printf 'CHECK%sOUT' -; printf 'CHECK%sERR' - >&2; exit 3"
+        ]),
+        "",
+    );
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 1, "{answer}");
+    assert!(!answer.to_string().contains("CHECK-"), "{answer}");
+    let record = review::fold(&f.chain(), RUN).acceptance(1).unwrap().clone();
+    let entries = record.detail.suite.clone().expect("the suite was reached");
+    assert_eq!(entries[0].state, review::DeliveryCheckState::Passed);
+    let check = record.detail.delivery_check.clone().unwrap();
+    let output = check.output.expect("a failed check keeps tails");
+    assert_eq!((output.stdout.bytes, output.stdout.kept), (9, 9));
+    let dir = review::output_dir(f.home.path(), f.target.path(), RUN, 1);
+    assert_eq!(
+        std::fs::read(dir.join("delivery-check.stdout")).unwrap(),
+        b"CHECK-OUT"
+    );
+    assert_eq!(
+        std::fs::read(dir.join("delivery-check.stderr")).unwrap(),
+        b"CHECK-ERR"
+    );
+    let root = f.root();
+    let out = f.cli(&["review", "show", &root, RUN]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        text.contains("Delivery check: `sh -c printf 'CHECK%sOUT' -; printf 'CHECK%sERR' - >&2; exit 3` failed, exit 3\n"),
+        "{text}"
+    );
+    assert!(!text.contains("CHECK-OUT"), "{text}");
+    let out = f.cli(&["review", "show", &root, RUN, "--output", "delivery-check"]);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        text.contains("CHECK-OUT") && text.contains("CHECK-ERR"),
+        "{text}"
+    );
+    // The suite's own entry passed, so it has no output to print.
+    let out = f.cli(&["review", "show", &root, RUN, "--output", "1", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("no-output"));
+}
