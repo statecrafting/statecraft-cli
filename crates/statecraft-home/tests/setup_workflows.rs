@@ -39,6 +39,8 @@ mod profile_r38;
 mod profile_r39;
 #[path = "support/profile_r40.rs"]
 mod profile_r40;
+#[path = "support/profile_r41.rs"]
+mod profile_r41;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -6282,7 +6284,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 41, "the registered profile is revision 41");
+    assert_eq!(p.revision, 42, "the registered profile is revision 42");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10656,12 +10658,26 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// Revision 41 of the registered profile: revision 42 (spec 142) changed one
+/// template, the review guide, so revision 41 is the registered profile with
+/// it as revision 41 held it, byte for byte (`profile_r41`).
+fn revision_forty_one() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 42, "the registered profile is revision 42");
+    p.revision = 41;
+    for (path, _) in profile_r41::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r41::before(path, &t.body);
+    }
+    p
+}
+
 /// Revision 40 of the registered profile: revision 41 (spec 141) changed one
 /// template, `ci-gate.sh`, so revision 40 is the registered profile with it
 /// as revision 40 held it, byte for byte (`profile_r40`).
 fn revision_forty() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 41, "the registered profile is revision 41");
+    let mut p = revision_forty_one();
+    assert_eq!(p.revision, 41);
     p.revision = 40;
     for (path, _) in profile_r40::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14391,7 +14407,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 41"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 42"
             ),
             "{value}: {err}"
         );
