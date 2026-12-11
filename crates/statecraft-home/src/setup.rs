@@ -46,17 +46,31 @@ pub const REVISION: u32 = 43;
 pub const RENDERABLE: [u32; 1] = [REVISION];
 
 /// Why this binary does not render the revision a repository declares (spec
-/// 143 section 3.3), with the message its refusal carries. `env upgrade`
-/// refuses only a recorded newer revision (section 3.4), so that is the one
-/// case here; the two cases only `init plan` meets (an older revision that
-/// is not retained, an identity that does not reproduce) arrive with the
-/// change that makes `init` keep the declared revision.
+/// 143 section 3.3), with the message its refusal carries. Each is a refusal
+/// of `init plan` and `init apply`, exit 2, before any write; `env upgrade`
+/// refuses only the first (section 3.4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unrenderable {
     /// The declared revision is newer than any this binary renders.
     Newer {
         /// The revision the manifest records.
         declared: u32,
+    },
+    /// The declared revision is older and not on [`RENDERABLE`].
+    NotRetained {
+        /// The revision the manifest records.
+        declared: u32,
+    },
+    /// The revision is on the list and the identity this binary computes for
+    /// it is not the recorded one: the bytes are not the ones the repository
+    /// adopted.
+    Identity {
+        /// The revision the manifest records.
+        declared: u32,
+        /// The identity the manifest records with it.
+        recorded: String,
+        /// The identity this binary computes for that revision.
+        computed: String,
     },
 }
 
@@ -68,6 +82,17 @@ impl Unrenderable {
         match self {
             Unrenderable::Newer { declared } => format!(
                 "the repository declares profile revision {declared}; this binary renders at most {REVISION}: upgrade statecraft-cli, or run {upgrade} with a binary that renders {declared} or later"
+            ),
+            Unrenderable::NotRetained { declared } => format!(
+                "the repository declares profile revision {declared}; this binary renders only revision {}: run {upgrade} to move to {REVISION}, or use a statecraft-cli that renders {declared}",
+                RENDERABLE.map(|r| r.to_string()).join(", ")
+            ),
+            Unrenderable::Identity {
+                declared,
+                recorded,
+                computed,
+            } => format!(
+                "the repository declares profile revision {declared} with identity {recorded}; this binary renders {declared} as {computed}: run {upgrade} to re-record it"
             ),
         }
     }
