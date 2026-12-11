@@ -43,6 +43,11 @@ pub enum Kind {
     /// confirmation. Not about any effect; the run fold skips it, and the
     /// halt fold reads nothing else.
     Halt,
+    /// Spec 130's ratification record: an owner's ratification of one
+    /// spec.md digest at a named head, and the delivery of that record. Not
+    /// about any run; the run fold skips it, and the ratification fold reads
+    /// nothing else.
+    Ratification,
 }
 
 /// A validated effect identity: a non-empty string.

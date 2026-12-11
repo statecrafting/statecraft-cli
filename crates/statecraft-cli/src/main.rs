@@ -86,6 +86,14 @@ fn run(args: &[String]) -> i32 {
     {
         return emit(&answer, format);
     }
+    // Spec 130 section 3.8: `spec ratify` reads the attempt binding before
+    // any other read or write, usage included.
+    if invocation.verb == Verb::SpecRatify
+        && let Some(answer) =
+            statecraft_cli::spec_ratify::inside_run_attempt(invocation.verb.spelling())
+    {
+        return emit(&answer, format);
+    }
 
     if !matches!(invocation.verb, Verb::InitPlan | Verb::InitApply)
         && invocation
@@ -647,6 +655,8 @@ fn run(args: &[String]) -> i32 {
         Verb::RunExport => export_verb(&invocation.rest, &registry, &home, format),
         // Spec 131: a draft returned with findings bound to its bytes.
         Verb::SpecReturn => spec_return_verb(&invocation.rest, &registry, &home, format),
+        // Spec 130: the owner's ratification of a draft's bytes, recorded.
+        Verb::SpecRatify => spec_ratify_verb(&invocation.rest, &registry, &home, format),
         // Spec 006 section 3.11.7: the transfer verbs of 002 section 3.35. A
         // registered target, as for the environment verbs whose manifest they
         // change; usage is 3, everything else is the library's answer.
@@ -1480,6 +1490,62 @@ fn spec_return_verb(
         reason: &reason,
         expect_digest: expect,
         findings: &findings,
+    };
+    match execute(&ctx, &operands) {
+        Ok(answer) => emit(&answer, format),
+        Err(u) => usage(format, u.0),
+    }
+}
+
+/// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>]
+/// <operator> <reason...>` (spec 130 section 3.1). The library decides every
+/// refusal; this reads the operands.
+fn spec_ratify_verb(
+    rest: &[String],
+    registry: &Registry,
+    home: &std::path::Path,
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::Context;
+    use statecraft_cli::spec_ratify::{Operands, USAGE, execute};
+    let mut words: Vec<&str> = Vec::new();
+    let (mut head, mut expect) = (None, None);
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        let flag = match arg.as_str() {
+            "--head" if head.is_none() => &mut head,
+            "--expect-digest" if expect.is_none() => &mut expect,
+            flag if flag.starts_with("--") => {
+                return usage(format, format!("{USAGE}; unknown or repeated {flag}"));
+            }
+            word => {
+                words.push(word);
+                continue;
+            }
+        };
+        match args.next() {
+            Some(value) => *flag = Some(value.as_str()),
+            None => return usage(format, USAGE.to_string()),
+        }
+    }
+    let Some(path) = words.first() else {
+        return usage(format, USAGE.to_string());
+    };
+    let path = absolute(path);
+    let reason = words.get(3..).unwrap_or_default().join(" ");
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    let operands = Operands {
+        path: &path,
+        spec_id: words.get(1).copied(),
+        head,
+        expect_digest: expect,
+        operator: words.get(2).copied(),
+        reason: &reason,
     };
     match execute(&ctx, &operands) {
         Ok(answer) => emit(&answer, format),

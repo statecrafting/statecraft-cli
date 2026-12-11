@@ -90,6 +90,7 @@ pub mod render;
 pub mod review;
 pub mod run_path;
 pub mod slice;
+pub mod spec_ratify;
 pub mod spec_return;
 pub mod trace;
 pub mod trajectory;

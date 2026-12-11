@@ -50,7 +50,10 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
     for entry in chain.entries() {
         // Spec 050: a halt entry is about the repository, not a run, and the
         // halt fold is its only reader. Spec 053: so is a control grant.
-        if entry.kind == Kind::Halt || crate::input::is_repository_record(&entry) {
+        // Spec 130 section 3.3: so is a ratification record.
+        if matches!(entry.kind, Kind::Halt | Kind::Ratification)
+            || crate::input::is_repository_record(&entry)
+        {
             continue;
         }
         let run = match out.iter_mut().find(|r| r.id == entry.run_id) {
