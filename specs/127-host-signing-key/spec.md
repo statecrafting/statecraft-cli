@@ -2,7 +2,7 @@
 id: "127-host-signing-key"
 title: "A host holds one Ed25519 key in its host directory, signs the exact line bytes of each run-record record beside the chain, and is trusted by a cell only after an owner root enrols it"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 003, 004, 005, 006, 035 and 036, and proposes lifting founding

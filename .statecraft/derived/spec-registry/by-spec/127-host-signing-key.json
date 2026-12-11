@@ -55,7 +55,7 @@
       }
     ],
     "id": "127-host-signing-key",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-the-key-and-its-custody",
@@ -169,6 +169,6 @@
     "summary": "Amends specs 003, 004, 005, 006, 035 and 036, and proposes lifting founding deferral F-03 for this one purpose. Platform draft 012 names a host-key signer for every host row of the Evidence ledger and finds that no host key exists. A host generates one Ed25519 key, held as a seed file with mode 0600 in ~/.statecraft-host/keys/, which the protected evidence boundary keeps from the supervised process. Each record's exact line bytes are signed under a host domain when it is appended, and the signature is written beside the chain, never inside it, so no record is re-encoded. A cell trusts the key only after an owner root signs its enrolment into a pinned root set; until then a signature reads pass with issuer trust unknown. Rotation and revocation are owner-root records. A record without a signature reads unsigned and never fails a read, a fold or a chain verification.\n",
     "title": "A host holds one Ed25519 key in its host directory, signs the exact line bytes of each run-record record beside the chain, and is trusted by a cell only after an owner root enrols it"
   },
-  "shardHash": "484753896d18e3afb515e44b0e89c720dca5687f950b6e4a73aba7594dd5923e",
+  "shardHash": "392ac0e5fe4db0c752f923cfc0f05fea7771991cda727f05222dd6bc87639392",
   "specVersion": "1.11.0"
 }
