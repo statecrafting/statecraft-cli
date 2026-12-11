@@ -137,6 +137,8 @@ pub enum Verb {
     HostedLogout,
     /// `hosted submit <path> --receipt <file> [--plan]`
     HostedSubmit,
+    /// `hosted submit-records <path> [--run <run-id>] [--plan] ...`
+    HostedSubmitRecords,
     /// `hosted decision <path> --revision <id> --root-set <file> ...`
     HostedDecision,
     /// `observe <path> [--ref <ref>]`
@@ -305,6 +307,7 @@ impl Verb {
             Verb::HostedLogin => "hosted login",
             Verb::HostedLogout => "hosted logout",
             Verb::HostedSubmit => "hosted submit",
+            Verb::HostedSubmitRecords => "hosted submit-records",
             Verb::HostedDecision => "hosted decision",
             Verb::Observe => "observe",
             Verb::ObserveShow => "observe show",
@@ -430,6 +433,8 @@ impl Verb {
             Verb::HostedLogin | Verb::HostedLogout | Verb::HostedSubmit | Verb::HostedDecision => {
                 "038-hosted-client"
             }
+            // Spec 123: run-record submission, amending 038.
+            Verb::HostedSubmitRecords => "123-run-record-submission",
             // Spec 027 section 3.9: observation and proposals, in its own
             // crate, reached through 027's edge on this crate.
             Verb::Observe
@@ -546,6 +551,7 @@ impl Verb {
             Verb::HostedLogin,
             Verb::HostedLogout,
             Verb::HostedSubmit,
+            Verb::HostedSubmitRecords,
             Verb::HostedDecision,
             Verb::Observe,
             Verb::ObserveShow,
@@ -708,6 +714,7 @@ impl Verb {
             ("hosted", Some("login")) => Some((Verb::HostedLogin, 2)),
             ("hosted", Some("logout")) => Some((Verb::HostedLogout, 2)),
             ("hosted", Some("submit")) => Some((Verb::HostedSubmit, 2)),
+            ("hosted", Some("submit-records")) => Some((Verb::HostedSubmitRecords, 2)),
             ("hosted", Some("decision")) => Some((Verb::HostedDecision, 2)),
             // `show` is reserved after `observe`, as `list` is after `run`.
             ("observe", Some("show")) => Some((Verb::ObserveShow, 2)),

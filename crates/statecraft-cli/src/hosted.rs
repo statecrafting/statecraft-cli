@@ -1,6 +1,7 @@
 //! The hosted verbs (spec 038): `hosted login`, `hosted logout`, `hosted
 //! submit` and `hosted decision`, against the one cell a project's committed
-//! `.statecraft/hosted.json` names.
+//! `.statecraft/hosted.json` names; and spec 123's `hosted submit-records`,
+//! which sends a repository's run-record records to that same cell.
 //!
 //! The HTTP, the grant and the credential custody are `statecraft-hosted`'s;
 //! the offline bundle reader is the envelope crate's. What lives here is the
@@ -15,6 +16,7 @@ use statecraft_envelope::dimensions::AdmissionPolicy;
 use statecraft_envelope::issuer::{RootSetPin, RootSetV2, admit_pinned, strict_hash};
 use statecraft_envelope::reference::Reference;
 use statecraft_envelope::value::PORTABLE_MAX;
+use statecraft_environment::registry::Registry;
 use statecraft_hosted::api::{self, Retrieved};
 use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::declaration::Declaration;
@@ -25,6 +27,7 @@ use statecraft_hosted::{Clock, Error as HostedError, Origin, SystemClock};
 use std::path::{Path, PathBuf};
 
 use crate::exit::Exit;
+use crate::record_submission;
 use crate::render::{Answer, ErrorKind};
 use crate::trust::{Opts, envelope_refusal, number, parse_opts, read_input, refused, require};
 
@@ -527,4 +530,552 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
     }
     let exit = if v.passes() { Exit::Ok } else { Exit::Finding };
     Ok(Answer::new(report, exit, summary))
+}
+
+// ---------------------------------------------------------------------------
+// Spec 123: `hosted submit-records`
+// ---------------------------------------------------------------------------
+
+/// `hosted submit-records`'s usage line.
+pub const SUBMIT_RECORDS_USAGE: &str = "usage: hosted submit-records <path> [--run <run-id>] \
+     [--cell <origin>] [--plan] [--include-repository-paths] [--withhold-operator-text]";
+
+/// The submission ledger of a repository's run records (spec 123 section
+/// 3.7): in the product home, keyed as the chain is, and never in the
+/// repository, where a supervised process could reach it.
+pub fn run_record_ledger(home: &Path, root: &Path) -> PathBuf {
+    home.join("hosted")
+        .join("run-records")
+        .join(format!("{}.jsonl", statecraft_run::repository::key(root)))
+}
+
+/// Whether a commit is an object in the repository, asked of Git. Only a
+/// lowercase hexadecimal object id is ever passed here.
+struct GitObjects<'a>(&'a Path);
+
+impl record_submission::Objects for GitObjects<'_> {
+    fn tree(&self, commit: &str) -> Option<String> {
+        git(self.0, &["cat-file", "-e", &format!("{commit}^{{commit}}")])?;
+        git(self.0, &["rev-parse", &format!("{commit}^{{tree}}")])
+    }
+}
+
+fn read_or_empty(path: &Path) -> std::io::Result<Vec<u8>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+/// One ledger line, durable before the verb goes on (section 3.7).
+fn append_ledger(path: &Path, line: &record_submission::LedgerLine) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    let mut bytes = serde_json::to_vec(line).expect("a ledger line serializes");
+    bytes.push(b'\n');
+    file.write_all(&bytes)?;
+    file.sync_all()
+}
+
+/// The counts withheld by local reason, for the operator. Never sent.
+fn withheld_counts(plan: &record_submission::Plan) -> Value {
+    plan.withheld_counts()
+        .into_iter()
+        .map(|(reason, count)| json!({"reason": reason, "count": count}))
+        .collect()
+}
+
+fn counts_text(plan: &record_submission::Plan) -> String {
+    let counts = plan.withheld_counts();
+    if counts.is_empty() {
+        return "withheld 0".to_string();
+    }
+    let each: Vec<String> = counts.iter().map(|(r, n)| format!("{r} {n}")).collect();
+    format!("withheld {} ({})", plan.withheld.len(), each.join(", "))
+}
+
+/// `hosted submit-records <path> [--run <run-id>] [--cell <origin>] [--plan]
+/// [--include-repository-paths] [--withhold-operator-text]` (spec 123).
+///
+/// Sends a repository's allowlisted run-record records to the project's
+/// cell, each as its exact line bytes against the revision it names, and one
+/// segment last. Only this function sends them, and only `main` calls it, on
+/// the operator's explicit invocation (section 3.1 item 4). It appends
+/// nothing to the chain (section 3.8).
+pub fn submit_records(
+    home: &Path,
+    registry: &Registry,
+    rest: &[String],
+    absolute: impl Fn(&str) -> PathBuf,
+) -> Outcome {
+    use record_submission::{Inputs, Known, LedgerLine, Options, Reason};
+    use statecraft_run::lock::LockError;
+    use statecraft_run::record::{Chain, RecordError};
+
+    let (typed, o) = options(
+        rest,
+        &["run", "cell"],
+        &["plan", "include-repository-paths", "withhold-operator-text"],
+        SUBMIT_RECORDS_USAGE,
+    )?;
+    // Section 3.1 item 1: one registered repository, as every run verb.
+    let root = match crate::application::registered(registry, &absolute(&typed.to_string_lossy())) {
+        Ok(root) => root,
+        Err(answer) => return Ok(answer),
+    };
+    let d = match declaration(&root, &o) {
+        Ok(d) => d,
+        Err(a) => return Ok(a),
+    };
+    let refusal = |reason: &str, detail: String| Ok(crate::decision::refused(reason, detail));
+    let failure = |summary: String| {
+        Ok(Answer::new(json!({}), Exit::Failed, summary).with_kind(ErrorKind::Io))
+    };
+    let plan_only = o.has("plan");
+    let ledger_path = run_record_ledger(home, &root);
+
+    // Section 3.6 rule 7: one invocation at a time, decided before the chain
+    // is read. A plan sends and writes nothing, so it takes no lock.
+    let _held = if plan_only {
+        None
+    } else {
+        match statecraft_run::lock::try_acquire_file(&ledger_path) {
+            Ok(held) => Some(held),
+            Err(LockError::Busy { .. }) => {
+                return refusal(
+                    "submission-in-progress",
+                    "another `hosted submit-records` holds this repository's submission ledger; \
+                     nothing was read or sent"
+                        .to_string(),
+                );
+            }
+            Err(e) => return failure(e.to_string()),
+        }
+    };
+
+    // Section 3.2: spec 003's reader, which refuses a chain filed under
+    // another spelling and one whose links do not verify. A read: nothing is
+    // created and nothing is appended.
+    let chain = match Chain::read(home, &root) {
+        Ok((chain, _)) => chain,
+        Err(e @ RecordError::Io { .. }) => return failure(e.to_string()),
+        Err(e) => {
+            let reason = match e {
+                RecordError::FiledElsewhere { .. } => "chain-filed-elsewhere",
+                RecordError::BrokenChain { .. } => "chain-does-not-verify",
+                _ => "chain-unreadable",
+            };
+            return refusal(reason, format!("{e}; nothing was sent"));
+        }
+    };
+    let records = record_submission::stored(&chain);
+    let run = o.get("run").map(str::to_string);
+    if let Some(run) = &run
+        && !records
+            .iter()
+            .any(|r| r.entry.as_ref().is_some_and(|e| &e.run_id == run))
+    {
+        return refusal(
+            "no-such-run",
+            format!("the record carries no run `{run}`; nothing was sent"),
+        );
+    }
+    let read = |path: PathBuf| read_or_empty(&path);
+    let (file, ledger) = match (
+        read(statecraft_run::record::chain_path(home, &root)),
+        read(ledger_path.clone()),
+    ) {
+        (Ok(file), Ok(ledger)) => (file, ledger),
+        (Err(e), _) | (_, Err(e)) => {
+            return failure(format!("the chain or its ledger cannot be read: {e}"));
+        }
+    };
+    // Signatures are optional (section 3.5): an unreadable file is none.
+    let signatures =
+        read(statecraft_run::host_signature::signature_path(home, &root)).unwrap_or_default();
+    let accepted = record_submission::accepted(&ledger, d.cell.as_str(), &d.repository);
+    let chosen = Options {
+        run,
+        include_repository_paths: o.has("include-repository-paths"),
+        withhold_operator_text: o.has("withhold-operator-text"),
+    };
+
+    // Section 3.4 rule 1: every secret this process can obtain, as spec 102's
+    // export collects them, borrowed for the length of the selection.
+    let (plan, secrets_known, unobtainable) = {
+        let token = statecraft_home::provider_token::resolve(home);
+        let credentials = Store::new(home).held();
+        let mut secrets: Vec<&str> = Vec::new();
+        let mut unobtainable: Vec<&str> = Vec::new();
+        match &token {
+            Ok((token, _)) => secrets.push(token.expose()),
+            Err(statecraft_home::provider_token::TokenError::Absent) => {}
+            Err(_) => unobtainable.push("provider-token"),
+        }
+        match &credentials {
+            Ok(held) => {
+                for c in held {
+                    secrets.push(c.access_token.expose());
+                    secrets.extend(c.refresh_token.as_ref().map(|t| t.expose()));
+                }
+            }
+            Err(_) => unobtainable.push("hosted-credentials"),
+        }
+        // Section 3.4 rule 2: the product home, the user's home, the system
+        // temporary directory and the repository's root.
+        let user = std::env::var_os("HOME")
+            .filter(|h| !h.is_empty())
+            .map(PathBuf::from);
+        let temporary = std::env::temp_dir();
+        let mut prefixes: Vec<&Path> = vec![home, &temporary];
+        prefixes.extend(user.as_deref());
+        let known = Known::new(secrets, &prefixes, &root);
+        let plan = record_submission::plan(
+            &Inputs {
+                records: &records,
+                file: &file,
+                signatures: &signatures,
+                accepted: &accepted,
+            },
+            &chosen,
+            &known,
+            &GitObjects(&root),
+        );
+        (plan, known.secrets(), unobtainable)
+    };
+
+    // Section 3.5: the Git subject needs the `origin` remote. Asked only
+    // when a record would be declared with it.
+    let named = if plan.groups.is_empty() {
+        None
+    } else {
+        match git(&root, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
+            Some(origin) => Some((
+                origin,
+                git(&root, &["rev-parse", "--show-object-format"]).unwrap_or_else(|| "sha1".into()),
+            )),
+            None => {
+                return refusal(
+                    "no-origin-remote",
+                    format!(
+                        "the Git subject cannot be named: {} has no `origin` remote; nothing was sent",
+                        root.display()
+                    ),
+                );
+            }
+        }
+    };
+    // Section 3.5, host signatures, rule 2: signed when a current host key
+    // is usable, and submitted unsigned otherwise.
+    let segment_signature = plan
+        .segment
+        .as_deref()
+        .and_then(crate::host_key::sign_segment);
+    let withheld = withheld_counts(&plan);
+    let no_revision = plan.withheld.iter().any(|w| w.reason == Reason::NoRevision);
+    // Section 3.9: a record with no revision is a finding; the others proceed.
+    let exit = if no_revision { Exit::Finding } else { Exit::Ok };
+
+    if plan_only {
+        // Section 3.1 item 3: every request it would make, and none made.
+        let submitted: Vec<&record_submission::Submit> =
+            plan.groups.iter().flat_map(|g| &g.records).collect();
+        let mut hosts: Vec<&str> = submitted.iter().filter_map(|r| r.host.as_deref()).collect();
+        hosts.sort_unstable();
+        hosts.dedup();
+        let typed = submitted.iter().filter(|r| r.operator_text).count();
+        let paths = plan
+            .withheld
+            .iter()
+            .filter(|w| w.reason == Reason::LocalPath)
+            .count();
+        let report = json!({"plan": {
+            "cell": d.cell.as_str(),
+            "repository": d.repository,
+            "origin": named.as_ref().map(|(origin, _)| record_submission::without_userinfo(origin)),
+            "revisions": plan.groups.iter().map(|g| json!({
+                "format": named.as_ref().map(|(_, format)| format),
+                "commit": g.target.commit,
+                "tree": g.tree,
+                "base": g.target.base,
+            })).collect::<Vec<_>>(),
+            "records": plan.groups.iter().flat_map(|g| g.records.iter().map(|r| json!({
+                "hash": r.hash,
+                "subject": r.subject,
+                "run": r.run,
+                "attempt": r.attempt,
+                "revision": g.target.commit,
+                "digest": statecraft_hosted::sha256_hex(&r.line),
+                "length": r.line.len(),
+                "signatures": r.signatures.len(),
+                "operatorText": r.operator_text,
+            }))).collect::<Vec<_>>(),
+            "withheld": plan.withheld.iter().map(|w| json!({
+                "hash": w.hash,
+                "reason": w.reason.word(),
+            })).collect::<Vec<_>>(),
+            "withheldCounts": withheld,
+            "segment": plan.segment.as_ref().map(|s| json!({
+                "digest": statecraft_hosted::sha256_hex(s),
+                "length": s.len(),
+                "signed": segment_signature.is_some(),
+            })),
+            "operatorText": typed,
+            "hosts": hosts,
+            "includeRepositoryPaths": chosen.include_repository_paths,
+            "secretsKnown": secrets_known,
+            "secretsUnobtainable": unobtainable,
+            "residual": record_submission::RESIDUAL,
+        }});
+        let mut summary = format!(
+            "would register {} revision(s) with {} and submit {} record(s) in {} submission(s); {}; \
+             nothing was sent\n",
+            plan.groups.len(),
+            d.cell,
+            plan.submitted(),
+            plan.groups.len(),
+            counts_text(&plan),
+        );
+        if paths > 0 && !chosen.include_repository_paths {
+            summary.push_str(&format!(
+                "{paths} record(s) hold a local path and are withheld; a path under the repository \
+                 root is submitted only with --include-repository-paths\n"
+            ));
+        }
+        if typed > 0 {
+            summary.push_str(&format!(
+                "{typed} record(s) carry operator-typed text (--withhold-operator-text withholds them)\n"
+            ));
+        }
+        if !hosts.is_empty() {
+            summary.push_str(&format!(
+                "the work order names the host: {}\n",
+                hosts.join(", ")
+            ));
+        }
+        summary.push_str(&format!("{}\n", record_submission::RESIDUAL));
+        return Ok(Answer::new(report, exit, summary));
+    }
+
+    let report = |outcome: &str, reason: Option<&str>, groups: &[Value], pending: Option<Value>| {
+        let mut report = json!({
+            "cell": d.cell.as_str(),
+            "repository": d.repository,
+            "outcome": outcome,
+            "groups": groups,
+            "withheld": withheld,
+            "secretsUnobtainable": unobtainable,
+            "residual": record_submission::RESIDUAL,
+        });
+        if let Some(reason) = reason {
+            report["reason"] = json!(reason);
+        }
+        if let Some(pending) = pending {
+            report["notRecorded"] = pending;
+        }
+        report
+    };
+    let Some((origin, format)) = named else {
+        // Section 3.9: nothing new, and no request.
+        return Ok(Answer::new(
+            report("nothing-to-submit", None, &[], None),
+            exit,
+            format!(
+                "nothing to submit; {}\n{}\n",
+                counts_text(&plan),
+                record_submission::RESIDUAL
+            ),
+        ));
+    };
+
+    let http = Http::new();
+    let clock = SystemClock;
+    let c = match credential(home, &http, &d, &clock) {
+        Ok(c) => c,
+        Err(e) => return Ok(hosted(&e)),
+    };
+    // Section 3.6 rule 2 (R-6): every group's revision is registered before
+    // any artifact is submitted. A refused or failed registration ends the
+    // invocation with nothing submitted and nothing recorded.
+    let mut revisions = Vec::new();
+    for group in &plan.groups {
+        match api::register_revision(
+            &http,
+            &d.cell,
+            &c,
+            &d.repository,
+            &api::Subject {
+                format: &format,
+                commit: &group.target.commit,
+                tree: Some(&group.tree),
+                base: group.target.base.as_deref(),
+            },
+        ) {
+            Ok(registered) => revisions.push(registered),
+            Err(e) => return Ok(hosted(&e)),
+        }
+    }
+    // Section 3.6 rule 3: one submission per group, in order. The segment
+    // rides in the last one, which is sent only after every earlier group
+    // was accepted: each arm below that is not an acceptance returns.
+    let mut done: Vec<Value> = Vec::new();
+    let last = plan.groups.len() - 1;
+    for (i, (group, registered)) in plan.groups.iter().zip(&revisions).enumerate() {
+        let segment = plan
+            .segment
+            .as_deref()
+            .filter(|_| i == last)
+            .map(|bytes| (bytes, segment_signature.as_deref()));
+        let (field, artifacts) = record_submission::submission(
+            &d.repository,
+            &registered.revision,
+            &origin,
+            &format,
+            group,
+            segment,
+        );
+        let hashes: Vec<String> = group.records.iter().map(|r| r.hash.clone()).collect();
+        let entry =
+            |outcome: &str, key: &str, digest: &str, attestations: Vec<String>| LedgerLine {
+                cell: d.cell.as_str().to_string(),
+                repository: d.repository.clone(),
+                revision: registered.revision.clone(),
+                registered: if registered.existed {
+                    "existing"
+                } else {
+                    "new"
+                }
+                .to_string(),
+                idempotency_key: key.to_string(),
+                response_digest: digest.to_string(),
+                outcome: outcome.to_string(),
+                records: hashes.clone(),
+                segment: segment.map(|(bytes, _)| statecraft_hosted::sha256_hex(bytes)),
+                attestations,
+            };
+        let shown = |line: &LedgerLine| {
+            let mut v = serde_json::to_value(line).expect("a ledger line serializes");
+            v["commit"] = json!(group.target.commit);
+            v["base"] = json!(group.target.base);
+            v
+        };
+        let sent = api::submit_recorded(
+            &http,
+            &d.cell,
+            &c,
+            &d.repository,
+            &registered.revision,
+            &field,
+            &artifacts,
+        );
+        let line = match sent {
+            // Section 3.6 rule 5: a transport failure or a 5xx records
+            // nothing for the group; the next invocation recomputes it and,
+            // unchanged, sends the same key and body.
+            Err(e) => {
+                let pending = json!({
+                    "group": i + 1,
+                    "of": plan.groups.len(),
+                    "commit": group.target.commit,
+                    "records": hashes,
+                });
+                let summary = format!(
+                    "{e}; submission {} of {} (against {}) was not recorded, and no segment was \
+                     sent; run the verb again to resume\n",
+                    i + 1,
+                    plan.groups.len(),
+                    group.target.commit
+                );
+                return Ok(match e.exit_code() {
+                    4 => Answer::new(
+                        report("failed", Some("submission-failed"), &done, Some(pending)),
+                        Exit::Failed,
+                        summary,
+                    )
+                    .with_kind(ErrorKind::Io),
+                    _ => Answer::new(
+                        report("refused", Some("cell-refused"), &done, Some(pending)),
+                        Exit::Refused,
+                        summary,
+                    )
+                    .with_kind(ErrorKind::Refused),
+                });
+            }
+            // Section 3.6 rule 6: a 4xx stops the invocation, sends no later
+            // group and no segment, and is recorded as refused.
+            Ok(api::SubmissionOutcome::Refused(refusal)) => {
+                let line = entry(
+                    record_submission::REFUSED,
+                    &refusal.idempotency_key,
+                    &refusal.response_digest,
+                    Vec::new(),
+                );
+                let recorded = append_ledger(&ledger_path, &line);
+                done.push(shown(&line));
+                let reason = match refusal.error {
+                    HostedError::LoginRequired(_) => "login-required",
+                    HostedError::InsufficientScope(_) => "insufficient-scope",
+                    _ => "cell-refused",
+                };
+                let mut summary = format!(
+                    "{}; submission {} of {} (against {}) was refused ({}); no later submission \
+                     and no segment was sent\n",
+                    refusal.error,
+                    i + 1,
+                    plan.groups.len(),
+                    group.target.commit,
+                    refusal.status
+                );
+                if let Err(e) = recorded {
+                    summary.push_str(&format!("the refusal could not be recorded: {e}\n"));
+                }
+                return Ok(Answer::new(
+                    report("refused", Some(reason), &done, None),
+                    Exit::Refused,
+                    summary,
+                )
+                .with_kind(ErrorKind::Refused));
+            }
+            Ok(api::SubmissionOutcome::Accepted(submitted)) => entry(
+                record_submission::ACCEPTED,
+                &submitted.idempotency_key,
+                &submitted.response_digest,
+                record_submission::attestations(&submitted.answer),
+            ),
+        };
+        done.push(shown(&line));
+        if let Err(e) = append_ledger(&ledger_path, &line) {
+            return Ok(Answer::new(
+                report("failed", Some("ledger-unwritten"), &done, None),
+                Exit::Failed,
+                format!(
+                    "submission {} of {} was accepted but could not be recorded: {e}; a rerun \
+                     sends it again, which the cell answers with the first outcome\n",
+                    i + 1,
+                    plan.groups.len()
+                ),
+            )
+            .with_kind(ErrorKind::Io));
+        }
+    }
+    Ok(Answer::new(
+        report("accepted", None, &done, None),
+        exit,
+        format!(
+            "submitted {} record(s) in {} submission(s) to {}; {}; admission is not reported here \
+             (`hosted decision`)\n{}\n",
+            plan.submitted(),
+            plan.groups.len(),
+            d.cell,
+            counts_text(&plan),
+            record_submission::RESIDUAL
+        ),
+    ))
 }

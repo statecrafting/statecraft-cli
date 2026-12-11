@@ -616,17 +616,16 @@ fn segment(records: &[Stored], plan: &Plan, accepted: &BTreeSet<String>) -> Opti
 }
 
 /// A Git remote's URL with its userinfo removed (section 3.5, `subject`):
-/// `https://user:token@host/path` and the scp-like `user@host:path` both
-/// lose everything up to the `@` of the authority. A claim, not a proof.
+/// `https://user:token@host/path` and the scp-like `user@host:path` (with or
+/// without a password) both lose everything up to the last `@` before the
+/// first `/` after the scheme. A claim, not a proof.
 #[must_use]
 pub fn without_userinfo(url: &str) -> String {
     let (scheme, rest) = match url.split_once("://") {
         Some((scheme, rest)) => (Some(scheme), rest),
         None => (None, url),
     };
-    let end = rest
-        .find(if scheme.is_some() { '/' } else { ':' })
-        .unwrap_or(rest.len());
+    let end = rest.find('/').unwrap_or(rest.len());
     let authority = &rest[..end];
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     match scheme {
@@ -1372,6 +1371,8 @@ mod tests {
             ),
             ("ssh://git@example.com/o/r.git", "ssh://example.com/o/r.git"),
             ("git@example.com:o/r.git", "example.com:o/r.git"),
+            ("user:secret@example.com:o/r.git", "example.com:o/r.git"),
+            ("example.com:o/r@v1", "example.com:o/r@v1"),
             ("https://example.com/o/r@v1", "https://example.com/o/r@v1"),
             ("/srv/git/r.git", "/srv/git/r.git"),
         ] {

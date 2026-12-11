@@ -587,7 +587,18 @@ Missing, and who should own each:
 
 ## Verification
 
-Pending implementation. V-1 is proved by a test in `crates/statecraft-cli/`
+Each line is one command. The first is the selection, the withholding and
+the encoding; the second is V-1 and every row of section 3.9 through the
+built binary; the last two are the recorded refusal and the ledger's lock.
+
+```verify:cli
+cargo test -p statecraft-cli --locked --lib record_submission
+cargo test -p statecraft-cli --locked --test hosted_submit_records
+cargo test -p statecraft-hosted --locked --test hosted a_recorded_submission
+cargo test -p statecraft-run --locked --lib a_named_file_is_locked
+```
+
+V-1 is proved by a test in `crates/statecraft-cli/`
 against a loopback test cell, as spec 038 section 5 admits plain `http` for
 one, over a fixture chain written through spec 003's `Chain::append`. The
 test also checks that the `payload` member's bytes in each fixture line hash

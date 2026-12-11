@@ -4,6 +4,7 @@
       "038-hosted-client"
     ],
     "created": "2026-12-05",
+    "declaresAcceptance": true,
     "dependsOn": [
       "003-work-and-run-semantics",
       "005-acceptance-and-evidence",
@@ -118,7 +119,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "4e0d3e3fc24204fee21e30d32c7f646df8999876955b10f09c19a3920f1d46d1",
-      "123-run-record-submission": "98864f4b20d8b999d4708fc6db7babba41a5b445efb8872aafe3edfa637d9b44",
+      "123-run-record-submission": "81ccfc504ffb1a774f90254d12d27b6fbc62be313d84f81d8582a12123bbcd82",
       "2-territory": "1140747f954e4562df99b3eec9ac492e415f8b9a468620eae411312e9eeffbb8",
       "3-1-the-verb": "7837119c3c069c15658d8b8384b173229f39831a48096b0e5089413773cd866a",
       "3-2-what-is-read": "582c4fb3635138072173cd95a4050563c91f640d1c8e1898df4bd49dd555290b",
@@ -134,7 +135,7 @@
       "5-resolved-decisions": "1850bf3078c8299eb8c709a5b9d201e49ca3bf222800118fbf212d043a87b294",
       "6-open-for-the-owner": "086cb00ab1d1e57d7b25f19f92fee13f406d5f01d25740b4b2989e06196fefec",
       "7-surfaces": "7550568b89a687b400d94e2cae18f0590273104ba908c5e8a89794f8e2084648",
-      "verification": "6fc3b650d843a7971b7a93d1c879fb7b5291c21cf4be724d8f35e2b591854640"
+      "verification": "2b3b48f2f9253ae452bdc7a7f11526a180b0261889b1fd570c44b7e064a20ce8"
     },
     "sectionHeadings": [
       "123: Run-record submission",
@@ -161,6 +162,6 @@
     "summary": "Amends spec 038 with the CLI half that platform draft 012 (evidence record kinds) names as missing. `hosted submit-records` reads the repository's run record from the product home, selects records by a fixed allowlist of subjects, withholds any record that holds session text, a known secret value or a local path, registers each revision the records name, and submits each record as one `statecraft-cli/run-record` artifact of its exact line bytes, plus one `statecraft-cli/run-record-segment` artifact naming the chain range, through the platform's existing intake. It is idempotent and resumes after a partial failure from a local submission ledger in the product home. The local chain stays authoritative; nothing is appended to it, and nothing submits except the operator's explicit invocation.\n",
     "title": "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
   },
-  "shardHash": "bc73b801eeb581afa431b0cac07e787bdc49753a4dbb79082b8eb49230c68cd5",
+  "shardHash": "7d00bf4f62a7da85921e19a435439aca9da7e70ece69a3cab01539cb43b980fb",
   "specVersion": "1.11.0"
 }
