@@ -2,7 +2,7 @@
 id: "139-plan-identity-by-git"
 title: "The consented initialization plan binds a git target by its index and status, and reads no ignored path the plan does not itself read or write"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends spec 033. A plan made with an explicit --spine request binds the

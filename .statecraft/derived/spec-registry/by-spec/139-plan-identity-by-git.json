@@ -37,7 +37,7 @@
       }
     ],
     "id": "139-plan-identity-by-git",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-a-git-work-tree",
@@ -123,6 +123,6 @@
     "summary": "Amends spec 033. A plan made with an explicit --spine request binds the observed target, and today that observation reads the bytes of every file under the target except a fixed top-level skip list: untracked trees, ignored trees, nested worktrees and their dependency installs included. On a target with 28 GB of ignored agent worktrees each of plan and apply took over five minutes. In a git work tree the identity now binds HEAD, the index entries git already holds, the content of each tracked file git reports changed, each untracked file that is not ignored, and always every path the plan itself reads or writes. An ignored path outside that set is never read, so changing one between plan and apply changes nothing; an untracked file that is not ignored still refuses the apply when it changes. A target that is not a git work tree keeps the walk, with nested repositories and dependency installs no longer descended.\n",
     "title": "The consented initialization plan binds a git target by its index and status, and reads no ignored path the plan does not itself read or write"
   },
-  "shardHash": "3d488142c09ac33c84dfa3b4a1c1d7564c2f2adc497b1fbcb6600e72e1b67a1f",
+  "shardHash": "80e35c8a7b4490d6364b226d1f46ab4dbba9d43be82fcf738aa9396bf1552c1c",
   "specVersion": "1.11.0"
 }
