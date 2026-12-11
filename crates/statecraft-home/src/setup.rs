@@ -2433,7 +2433,7 @@ impl Plan {
         );
         if let Some(newer) = self.newer_renderable {
             out.push_str(&format!(
-                "setup      revision {newer} is renderable by this binary and is not rendered here: run env upgrade <path> to move to it\n"
+                "setup      revision {newer} is renderable by this binary and is not rendered here: env upgrade moves to it\n"
             ));
         }
         match (&self.input.supplied, &self.input.digest) {

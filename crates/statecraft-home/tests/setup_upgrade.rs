@@ -5251,7 +5251,7 @@ mod declared_revision {
         let said = plan.render();
         assert!(
             said.contains(&format!(
-                "revision {REVISION} is renderable by this binary and is not rendered here: run env upgrade <path>"
+                "revision {REVISION} is renderable by this binary and is not rendered here: env upgrade moves to it"
             )),
             "{said}"
         );
