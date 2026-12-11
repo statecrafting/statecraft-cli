@@ -22,7 +22,7 @@
       }
     ],
     "id": "144-governance-extra-checks",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-parameter",
@@ -99,6 +99,6 @@
     "summary": "Amends spec 002. The managed governance job runs spec-spine check, lint, index coverage and index check, and nothing else of spec-spine. rustev also needs reference check, which check does not cover, so it runs it from a hand-owned required workflow with its own spec-spine install. Revision 43 adds governance.extra_checks: at most eight entries, each one verb from a closed list of read-only spec-spine checks with its arguments in a closed form, run by the rendered gate after the existing checks with the pinned spec-spine and under the family exit contract. The list holds one verb today, reference check with one request file. No entry can carry a shell word, a flag or a path outside the repository. The list is read from the policy at the base, so changing it is an authority change.\n",
     "title": "Setup profile revision 43: governance.extra_checks runs a closed set of read-only spec-spine checks in the managed governance job"
   },
-  "shardHash": "ea7c206a7c635f337fd280105a7efeb7e635e69ca0b6e40c794a797772e8ec33",
+  "shardHash": "4d3e6b4b6ba78ac0be3ce3fc7842a73dfd2ee42d752f38302891e3be6d68eb4a",
   "specVersion": "1.11.0"
 }
