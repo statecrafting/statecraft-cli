@@ -474,6 +474,13 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // nothing anywhere, and publish nothing; and one more with spec 130's
     // `spec ratify`, which fetches the default branch from `origin`, appends
     // one ratification record to the run record in the product home, writes
-    // nothing in the repository, and publishes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 96);
+    // nothing in the repository, and publishes nothing; and one more with
+    // spec 130's `land ratify`, which does reach the remote: F-02 narrowed
+    // on 2026-12-09 for it only (the F-02 row and the section 5 entry
+    // "2026-12-09: F-02 narrowed for spec 130's `land ratify`" in
+    // docs/decisions/00-founding-decisions.md, spec 001 section 5): it
+    // pushes one branch holding the bounded ratification change and opens
+    // one pull request, outside a run attempt, never by `loop run`, and
+    // never arms, merges or approves an Environment.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 97);
 }

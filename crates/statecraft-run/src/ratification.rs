@@ -11,6 +11,11 @@
 //! which text was read, beside the owner's approval of the review exception,
 //! which stays the ratification of record.
 //!
+//! `land ratify` delivers the record in force as one commit, one branch and
+//! one pull request (section 3.6). Each of those effects is bracketed here by
+//! a `ratification-delivery` record of the same kind: an `intent`, then
+//! `done` or `failed`.
+//!
 //! The fold fails closed, as the halt fold does: a ratification record that
 //! does not parse, or a chain that ended mid-record, is unreadable, and no
 //! record is then in force.
@@ -254,4 +259,129 @@ pub fn append(chain: &mut Chain, ratification: &Ratification) -> Result<Recorded
         digest: digest(&chain.records()[position].payload),
         detail: ratification.clone(),
     })
+}
+
+// ------------------------------------------------------------- delivery
+
+/// The subject a `ratification-delivery` record carries (section 3.6).
+pub const DELIVERY_SUBJECT: &str = "ratification-delivery";
+
+/// Which effect of `land ratify` a delivery record brackets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Effect {
+    /// The one ratification commit.
+    Commit,
+    /// The push of `statecraft/ratify/<spec-id>`.
+    Push,
+    /// The pull request.
+    PullRequest,
+}
+
+/// One `ratification-delivery` record: an effect's intent, or its outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Delivery {
+    /// The digest of the ratification record being delivered.
+    pub record: String,
+    /// The spec id.
+    pub spec: String,
+    /// Which effect.
+    pub effect: Effect,
+    /// `intent` before the effect; `done` or `failed` after it.
+    pub state: String,
+    /// What the effect records: the commit, its parent, the branch, the
+    /// repository, the pull request, a failure's words. Identifiers,
+    /// digests and closed words; never the operator's name or reason.
+    #[serde(default)]
+    pub facts: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// Every `ratification-delivery` record in the chain, oldest first.
+///
+/// # Errors
+///
+/// [`Unreadable`], as [`fold`].
+pub fn deliveries(chain: &Chain) -> Result<Vec<Delivery>, Unreadable> {
+    if let Some(t) = chain.torn_tail() {
+        return Err(Unreadable {
+            detail: format!(
+                "the record ends mid-entry: {} incomplete byte(s) at offset {}",
+                t.bytes, t.offset
+            ),
+        });
+    }
+    let mut out = Vec::new();
+    for (position, record) in chain.records().iter().enumerate() {
+        if record.payload.get("kind").and_then(|k| k.as_str()) != Some("ratification") {
+            continue;
+        }
+        let unreadable = |what: String| Unreadable {
+            detail: format!("ratification entry at record {position} {what}"),
+        };
+        let entry: Entry = serde_json::from_value(record.payload.clone())
+            .map_err(|e| unreadable(format!("does not parse: {e}")))?;
+        if entry.subject != DELIVERY_SUBJECT {
+            continue;
+        }
+        let detail: Delivery = serde_json::from_value(entry.detail)
+            .map_err(|e| unreadable(format!("does not parse: {e}")))?;
+        if !matches!(detail.state.as_str(), "intent" | "done" | "failed") {
+            return Err(unreadable(format!(
+                "has the unknown state `{}`",
+                detail.state
+            )));
+        }
+        out.push(detail);
+    }
+    Ok(out)
+}
+
+/// The facts of the latest settled record of `effect` for the ratification
+/// record `record`, when that record is `done` (spec 082 section 3.9's
+/// resumption: an effect recorded done is not repeated). A later `failed`
+/// outcome, or none, answers `None`; an `intent` alone settles nothing.
+#[must_use]
+pub fn done<'a>(
+    deliveries: &'a [Delivery],
+    record: &str,
+    effect: Effect,
+) -> Option<&'a std::collections::BTreeMap<String, serde_json::Value>> {
+    deliveries
+        .iter()
+        .rfind(|d| d.record == record && d.effect == effect && d.state != "intent")
+        .filter(|d| d.state == "done")
+        .map(|d| &d.facts)
+}
+
+/// Append one `ratification-delivery` record. The caller holds the
+/// repository lock.
+///
+/// # Errors
+///
+/// [`RecordError`]; nothing was appended.
+pub fn append_delivery(
+    chain: &mut Chain,
+    delivery: &Delivery,
+    timestamp: &str,
+) -> Result<(), RecordError> {
+    let position = chain.records().len();
+    let detail = serde_json::to_value(delivery).map_err(|e| RecordError::Unreadable {
+        path: String::new(),
+        line: 0,
+        detail: e.to_string(),
+    })?;
+    chain.append(
+        &format!("{DELIVERY_SUBJECT}/{position}"),
+        timestamp,
+        &Entry {
+            kind: Kind::Ratification,
+            run_id: String::new(),
+            attempt: 0,
+            subject: DELIVERY_SUBJECT.to_string(),
+            idempotency_key: None,
+            detail,
+            effect_id: Identity::Absent,
+        },
+    )
 }

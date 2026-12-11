@@ -209,6 +209,8 @@ pub enum Verb {
     SpecReturn,
     /// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>] <operator> <reason...>`
     SpecRatify,
+    /// `land ratify <path> <spec-id>`
+    LandRatify,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -327,6 +329,7 @@ impl Verb {
             Verb::RunExport => "run export",
             Verb::SpecReturn => "spec return",
             Verb::SpecRatify => "spec ratify",
+            Verb::LandRatify => "land ratify",
             Verb::Help => "--help",
         }
     }
@@ -470,8 +473,9 @@ impl Verb {
             // Spec 131: a draft returned with findings bound to its bytes.
             Verb::SpecReturn => "131-spec-return",
             // Spec 130: the owner's ratification of a draft's bytes, recorded
-            // in the run crate's record and published by nothing here.
-            Verb::SpecRatify => "130-ratify-verb",
+            // in the run crate's record, and its delivery as one commit, one
+            // branch and one pull request through the land crate's effects.
+            Verb::SpecRatify | Verb::LandRatify => "130-ratify-verb",
             Verb::Help => "006-command-surface",
         }
     }
@@ -578,6 +582,7 @@ impl Verb {
             Verb::RunExport,
             Verb::SpecReturn,
             Verb::SpecRatify,
+            Verb::LandRatify,
         ]
     }
 
@@ -627,6 +632,7 @@ impl Verb {
             ("land", Some("restack")) => Some((Verb::LandRestack, 2)),
             ("land", Some("open")) => Some((Verb::LandOpen, 2)),
             ("land", Some("record")) => Some((Verb::LandRecord, 2)),
+            ("land", Some("ratify")) => Some((Verb::LandRatify, 2)),
             ("review", Some("status")) => Some((Verb::ReviewStatus, 2)),
             ("review", Some("show")) => Some((Verb::ReviewShow, 2)),
             ("review", Some("decide")) => Some((Verb::ReviewDecide, 2)),

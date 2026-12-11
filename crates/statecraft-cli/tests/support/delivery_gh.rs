@@ -104,6 +104,8 @@ case "$1 $2" in
 esac
 case "$3 $4" in
   'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x/'*) serve open-prs.json '[]' ;;
+  # Spec 130: the one branch `land ratify` pushes for a spec.
+  'GET repos/o/r/pulls?state=open&head=o:statecraft/ratify/107-x') serve open-prs.json '[]' ;;
   'POST repos/o/r/pulls')
     if [ -f "$here/create-failure" ]; then echo 'gh: HTTP 502' >&2; exit 1; fi
     for a in "$@"; do

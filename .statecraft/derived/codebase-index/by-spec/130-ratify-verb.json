@@ -19,6 +19,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-land/",
         "source": "spec-edge"
       },
@@ -39,6 +43,19 @@
         "unit": {
           "kind": "directory",
           "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
         }
       },
       {
@@ -72,5 +89,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "92643711a34adf4a9a6e3669da89e80f42aba2cdfba00a6e9bbe44cbb3030b83"
+  "shardHash": "35c661ccb9f8293b208ed3518d359945e62b7a4207ff3b8996b5f19e65056a6a"
 }
