@@ -2,7 +2,7 @@
 id: "142-review-guide-base-text"
 title: "Setup profile revision 42: the managed review guide says the base text of a changed file is not evidence against the change"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends spec 056. On an adopter's README rewrite the AI review reported, as
@@ -17,6 +17,10 @@ summary: >
   otherwise as a low question in the category other.
 amends:
   - "056-review-guide"
+extends:
+  # The guide template's two rules, the revision and its obligation line,
+  # and the tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "056-review-guide"
@@ -129,6 +133,18 @@ in session on 2026-12-10.
 without the exception only when it is `low` and `other`. A `low`
 `correctness` finding would still cost the owner approval the decision is
 meant to save, so the guide names both.
+
+**2026-12-11: choices of the implementation.** The design was silent on
+each; none changes a requirement.
+
+- The two rules are rules 6 and 7 of the contract, in the words of sections
+  3.1 and 3.2. Rule 7 ends with one sentence more, taken from section 3.2's
+  last paragraph: it lowers no finding about the repository's own content
+  and none in the categories `security`, `authority` or `ratification`. The
+  reviewer reads the guide and not this spec, so the limit is stated where
+  it is read.
+- The budget test counts the guide whole, at three bytes a token, against a
+  quarter of the smallest `review.context_tokens` a project may declare.
 
 ## 6. Open for the owner
 
