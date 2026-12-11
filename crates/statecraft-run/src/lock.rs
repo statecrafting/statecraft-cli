@@ -84,6 +84,14 @@ pub fn try_acquire(home: &Path, target: &Path) -> Result<Held, LockError> {
     acquire_at(lock_path(home, target))
 }
 
+/// Take an exclusive lock on the file at `path` without waiting, creating
+/// the file, and its directory, when absent. For a lock that is not the
+/// repository's: spec 123 section 3.6 rule 7 holds one on a repository's
+/// submission ledger for the length of an invocation.
+pub fn try_acquire_file(path: &Path) -> Result<Held, LockError> {
+    acquire_at(path.to_path_buf())
+}
+
 fn acquire_at(path: PathBuf) -> Result<Held, LockError> {
     let failed = |detail: String| LockError::Failed {
         path: path.display().to_string(),
@@ -124,6 +132,23 @@ mod tests {
         assert!(try_acquire(home.path(), Path::new("/fixture/b")).is_ok());
         drop(first);
         assert!(try_acquire(home.path(), target).is_ok());
+    }
+
+    /// Spec 123 section 3.6 rule 7: a named file is locked like the
+    /// repository's, its directory is created, and its content is kept.
+    #[test]
+    fn a_named_file_is_locked_exclusively_and_keeps_its_content() {
+        let home = tempfile::tempdir().unwrap();
+        let ledger = home.path().join("hosted/run-records/key.jsonl");
+        let first = try_acquire_file(&ledger).unwrap();
+        assert!(matches!(
+            try_acquire_file(&ledger),
+            Err(LockError::Busy { .. })
+        ));
+        drop(first);
+        std::fs::write(&ledger, "one line\n").unwrap();
+        let _again = try_acquire_file(&ledger).unwrap();
+        assert_eq!(std::fs::read_to_string(&ledger).unwrap(), "one line\n");
     }
 
     #[test]

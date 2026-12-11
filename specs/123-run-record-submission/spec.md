@@ -2,7 +2,7 @@
 id: "123-run-record-submission"
 title: "An operator submits a repository's run-record records and a chain segment to the platform cell, as exact line bytes, against the revisions they name"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-05"
 summary: >
   Amends spec 038 with the CLI half that platform draft 012 (evidence record
@@ -30,6 +30,16 @@ depends_on:
   - "053-operator-input-record"
   - "080-work-order-and-questions"
   - "082-judges-and-decision"
+extends:
+  # The verb beside spec 038's `hosted` group, and the selection, the
+  # withholding and the encoding of what it sends.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # A submission whose `4xx` is answered with the digest of the cell's
+  # answer, so that section 3.6 rule 6 can record it.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # The exclusive lock on a named file that section 3.6 rule 7 holds on the
+  # submission ledger.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -505,6 +515,31 @@ the pilot.** Former section 6 item 3. The owner took the recommendation: they
 are submitted while platform spec 004 B-14 limits the pilot to the operator's
 own tenants, `--withhold-operator-text` is kept, and withholding becomes the
 default before any other tenant is enrolled.
+
+**2026-12-10: choices of the implementation.** The design was silent on
+each; none changes a requirement. (1) Local reason words beside the three
+the text names: `subject`, `operator-text`, and `line-changed` for a line
+that is no longer the record the reader verified. (2) A prefix or secret is
+searched for as its bytes and as its spelling inside a JSON string. Under
+`--include-repository-paths` an occurrence is allowed when it lies inside
+an occurrence of the repository root, so a root's other spelling does not
+withhold it. (3) Known values are the provider token and every held hosted
+credential's tokens, as spec 102's export collects them; spec 046 defines
+a type and no store, so no further value exists to collect. (4) A commit
+is used only when it is a lowercase hexadecimal object id; a candidate's
+base must be an object too, and a record whose attempt has no intent
+`baseCommit` is `no-revision` even when it names a candidate. (5) The
+segment and a signature line are declared with their evidence type,
+version, construction, digest and length only; `subject` and
+`producer_digest` are the record's. (6) Userinfo is removed from an
+scp-like remote (`user@host:path`) as from a URL. (7) `--plan` takes no
+lock and writes nothing; the lock of section 3.6 rule 7 is on the ledger
+file itself. The chain is read with `Chain::read`, the same reader, which
+creates no directory. (8) Every `4xx` of the submission route is recorded
+as refused, a `401` included; a refused registration records nothing,
+because no submission was made. (9) Exit 1 whenever a considered record is
+`no-revision` and nothing failed. (10) The ledger's accepted set is
+matched on the cell's origin and the repository id.
 
 ## 6. Open for the owner
 
