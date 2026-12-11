@@ -266,6 +266,13 @@
         "schema": "statecraft/remote-desired-state/1"
       }
     },
+    "acceptance": {
+      "delivery_check": [
+        "sh",
+        "-c",
+        "set -eu; spec-spine check --fail-on-warn; spec-spine lint --fail-on-warn; spec-spine index coverage --fail-on-untraced; spec-spine index check --fail-on-unresolved; ./scripts/check-authored-content.sh; spec-spine couple --base \"$(git merge-base HEAD main)\" --head HEAD"
+      ]
+    },
     "landing": {
       "default_branch": "main",
       "generated": [
