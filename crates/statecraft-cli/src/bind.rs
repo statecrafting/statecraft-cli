@@ -658,6 +658,10 @@ pub struct UpgradeView {
     /// The adapter half.
     #[serde(flatten)]
     pub environment: Option<ConsentedView>,
+    /// Why the adapter half has no fields although the profile half did not
+    /// stop it: the environment library's error, as `env apply` words it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub environment_error: Option<String>,
     /// The setup profile's half.
     pub setup: ProfileUpgradeView,
 }
@@ -680,6 +684,33 @@ pub fn upgrade_answer(
     Answer::new(
         UpgradeView {
             environment: value,
+            environment_error: None,
+            setup,
+        },
+        exit,
+        summary,
+    )
+}
+
+/// `env upgrade` whose adapter half ended in an environment library error
+/// after the profile half was planned or applied. The answer still carries
+/// `setup` (spec 143 section 3.4: the profile's report is part of every
+/// `env upgrade` answer for a repository that records a profile), so a caller
+/// can tell a profile that was planned or applied before the adapter half
+/// stopped from a profile that refused. The exit is the graver of the two,
+/// and the error's own exit is [`apply_error_answer`]'s.
+pub fn upgrade_error_answer(e: &ApplyError, setup: ProfileUpgradeView) -> Answer<UpgradeView> {
+    let error = apply_error_answer(e);
+    let exit = if setup.exit.code() > error.exit.code() {
+        setup.exit
+    } else {
+        error.exit
+    };
+    let summary = format!("{}\n{}", error.summary, setup.detail);
+    Answer::new(
+        UpgradeView {
+            environment: None,
+            environment_error: Some(error.value),
             setup,
         },
         exit,
@@ -1129,6 +1160,46 @@ mod tests {
     use statecraft_environment::manifest::{Manifest, Pins};
     use statecraft_environment::plan::{WithheldWrite, Withholding};
     use std::collections::BTreeMap;
+
+    // Spec 143 section 3.4: when the adapter half of `env upgrade` ends in an
+    // environment error after the profile half was planned, the answer keeps
+    // `setup` beside the error, with the error's exit (2 for a busy manifest,
+    // 4 for an i/o failure) and both halves in the summary.
+    #[test]
+    fn env_upgrade_keeps_the_profile_half_when_the_adapter_half_errors() {
+        use statecraft_environment::manifest::ManifestError;
+        let planned = ProfileUpgradeView {
+            state: "planned",
+            profile: Some("github-actions-rust".into()),
+            from: Some(27),
+            to: Some(28),
+            plan_identity: Some(format!("setup-upgrade:{}", "a".repeat(64))),
+            files: Vec::new(),
+            withheld: None,
+            obligations: Vec::new(),
+            recorded: Some(27),
+            detail: "setup      planned   no profile file was written".into(),
+            exit: Exit::Ok,
+        };
+        let busy = ApplyError::Manifest(ManifestError::Busy { root: "/r".into() });
+        let io = ApplyError::Io {
+            path: "p".into(),
+            source: std::io::Error::other("x"),
+        };
+        for (error, code) in [(busy, 2), (io, 4)] {
+            let answer = upgrade_error_answer(&error, planned.clone());
+            assert_eq!(answer.exit.code(), code);
+            let json = serde_json::to_value(&answer.value).unwrap();
+            assert_eq!(json["setup"]["state"], "planned", "{json}");
+            assert_eq!(json["setup"]["from"], 27, "{json}");
+            assert_eq!(json["environmentError"], error.to_string(), "{json}");
+            assert!(answer.summary.contains(&error.to_string()));
+            assert!(answer.summary.contains("setup      planned"));
+        }
+        // With no error the field is absent, so the success contract is as it was.
+        let fine = serde_json::to_value(upgrade_answer(None, planned).value).unwrap();
+        assert!(fine.get("environmentError").is_none(), "{fine}");
+    }
 
     // A writer that timed out on the manifest lock wrote nothing: refused (2),
     // not failed (4). Likewise a manifest changed since it was read.

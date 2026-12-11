@@ -2128,7 +2128,12 @@ fn environment_verb(
                     ),
                     None => emit(&bind::consented_answer(consented), format),
                 },
-                Err(e) => emit(&bind::apply_error_answer(&e), format),
+                // The profile half was planned or applied before the adapter
+                // half stopped: the answer keeps `setup` (section 3.4).
+                Err(e) => match profile {
+                    Some(profile) => emit(&bind::upgrade_error_answer(&e, profile), format),
+                    None => emit(&bind::apply_error_answer(&e), format),
+                },
             }
         }
         Verb::Doctor => {

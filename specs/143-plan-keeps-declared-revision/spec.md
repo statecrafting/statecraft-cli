@@ -221,7 +221,9 @@ any other form after `--plan` is a usage error, and `init apply` does not
 take it. The refusal's `<path>` is the target as given; in the report it is
 the plan step, printed as section 3.3's line. With nothing to move (no
 recorded selection, or the newest reproduced) `--plan` refuses. The JSON
-answer keeps the adapter fields and adds `setup`. Section 3.1's
+answer keeps the adapter fields and adds `setup`; when the adapter half
+errors after the profile half, it carries `environmentError` beside `setup`.
+Section 3.1's
 unknown-parameter refusal at an earlier revision and its newer-revision line
 cannot arise while the list holds the newest alone; the line is rendered
 when a plan is given an older profile.
