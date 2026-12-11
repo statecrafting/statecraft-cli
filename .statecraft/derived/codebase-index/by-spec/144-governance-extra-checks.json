@@ -9,10 +9,30 @@
       "023-contained-commit-walk",
       "044-supply-chain-profile"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "144-governance-extra-checks",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "ec3c95f9753169e2c9ecc63e1df47dfe64947456285f064b26d833745e71c39e"
+  "shardHash": "ea7c206a7c635f337fd280105a7efeb7e635e69ca0b6e40c794a797772e8ec33"
 }

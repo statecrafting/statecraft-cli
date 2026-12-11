@@ -41,6 +41,8 @@ mod profile_r39;
 mod profile_r40;
 #[path = "support/profile_r41.rs"]
 mod profile_r41;
+#[path = "support/profile_r42.rs"]
+mod profile_r42;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -145,6 +147,25 @@ fn plan_profile_toml(
     // prerequisites. A repository the caller built is used as it is.
     if !root.join(".git").exists() {
         git(root, &["init", "--quiet"]);
+    }
+    // Revision 43 (spec 144): each request document a declared extra check
+    // names is the project's, tracked as `deny.toml` is.
+    for (k, v) in extra {
+        if *k != EXTRA_CHECKS {
+            continue;
+        }
+        for request in v
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["request"].as_str())
+            .filter(|request| setup::plain_path(request))
+        {
+            if !root.join(request).exists() {
+                write(root, request, "{}\n");
+            }
+            git(root, &["add", request]);
+        }
     }
     git(
         root,
@@ -6284,7 +6305,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 42, "the registered profile is revision 42");
+    assert_eq!(p.revision, 43, "the registered profile is revision 43");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10658,12 +10679,25 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// Revision 42 of the registered profile: revision 43 (spec 144) changed two
+/// templates, `gate.sh` and the CI workflow, so revision 42 is the registered
+/// profile with both as revision 42 held them, byte for byte (`profile_r42`).
+fn revision_forty_two() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 43, "the registered profile is revision 43");
+    p.revision = 42;
+    for (path, _) in profile_r42::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r42::before(path, &t.body);
+    }
+    p
+}
+
 /// Revision 41 of the registered profile: revision 42 (spec 142) changed one
 /// template, the review guide, so revision 41 is the registered profile with
 /// it as revision 41 held it, byte for byte (`profile_r41`).
 fn revision_forty_one() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 42, "the registered profile is revision 42");
+    let mut p = revision_forty_two();
     p.revision = 41;
     for (path, _) in profile_r41::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14407,7 +14441,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 42"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 43"
             ),
             "{value}: {err}"
         );
@@ -15646,4 +15680,605 @@ fn a_verify_required_signer_leaves_other_keys_as_spec_119_judges_them() {
         "marks verify-required a signer that is not a security key",
         "a marked plain key at the base",
     );
+}
+
+// ------------------------------------------------------------ revision 43
+
+/// The setup parameter revision 43 adds (spec 144).
+const EXTRA_CHECKS: &str = "governance.extra_checks";
+
+/// One `reference check` entry of `governance.extra_checks`.
+fn reference_check(request: &str) -> serde_json::Value {
+    serde_json::json!({"verb": "reference check", "request": request})
+}
+
+/// A spec-spine that records each invocation one argument to a line, closed
+/// by `--`, in `.bin/calls`, and answers the code the case set for the
+/// request it was given (`/` written `_`), 0 when it set none.
+const EXTRA_SPEC_SPINE: &str = r#"#!/bin/sh
+for a in "$@"; do printf '%s\n' "$a"; done >> .bin/calls
+echo -- >> .bin/calls
+f="$STUB_STATE/$(printf '%s' "${4:-}" | tr / _)"
+if [ -f "$f" ]; then exit "$(cat "$f")"; fi
+exit 0
+"#;
+
+/// What one run of `gate.sh extra` did.
+struct ExtraRun {
+    code: i32,
+    text: String,
+    /// The argument vectors spec-spine was run with, in order.
+    calls: Vec<Vec<String>>,
+    /// The job summary's lines.
+    summary: Vec<String>,
+}
+
+/// A governance fixture whose base declares `checks`, with the recording
+/// spec-spine installed.
+fn extra_gov(checks: &[serde_json::Value]) -> Gov {
+    let params: Vec<(&str, serde_json::Value)> = if checks.is_empty() {
+        Vec::new()
+    } else {
+        vec![(EXTRA_CHECKS, serde_json::json!(checks))]
+    };
+    let gov = Gov::new(&params);
+    statecraft_adapter::fixture::install_script(
+        &gov.root().join(".bin/spec-spine"),
+        EXTRA_SPEC_SPINE,
+        0o755,
+    )
+    .unwrap();
+    gov
+}
+
+/// Run the rendered `gate.sh extra` in `root`, against `base` when one is
+/// named, with the stub codes in `state`.
+fn extra_run(root: &Path, base: Option<&str>, state: &[(&str, &str)]) -> ExtraRun {
+    let out = tempfile::tempdir().unwrap();
+    let summary = out.path().join("summary");
+    let calls = root.join(".bin/calls");
+    let _ = std::fs::remove_file(&calls);
+    let summary_at = summary.to_string_lossy().to_string();
+    let mut env = vec![("GITHUB_STEP_SUMMARY", summary_at.as_str())];
+    if let Some(base) = base {
+        env.push(("BASE_SHA", base));
+    }
+    let (code, text) = gate_sh(root, &["extra"], &env, state);
+    let lines = |p: &Path| -> Vec<String> {
+        std::fs::read_to_string(p)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect()
+    };
+    ExtraRun {
+        code,
+        text,
+        calls: lines(&calls)
+            .split(|l| l == "--")
+            .filter(|c| !c.is_empty())
+            .map(<[String]>::to_vec)
+            .collect(),
+        summary: lines(&summary),
+    }
+}
+
+/// The argument vector a `reference check` entry is run with.
+fn reference_argv(request: &str) -> Vec<String> {
+    ["reference", "check", "--request", request]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// Spec 144 section 3.1, R-1: `governance.extra_checks` is one to eight
+/// objects, each exactly a verb of the closed list and the one argument that
+/// verb takes, a plain repository-relative path. Every other value refuses
+/// at plan time and names the parameter; an accepted value is rendered into
+/// the policy as `parameters.extraChecks` (R-4), and its request document is
+/// a prerequisite, observed as `deny.toml` is.
+#[test]
+fn governance_extra_checks_admits_only_the_closed_form() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let plan = |value: serde_json::Value| {
+        plan_profile_toml(
+            root,
+            &Profile::registered(),
+            &[(EXTRA_CHECKS, value)],
+            Some(TOML),
+        )
+    };
+    let ok = "specs/reference.json";
+    let nine: Vec<serde_json::Value> = (0..9)
+        .map(|i| reference_check(&format!("specs/r{i}.json")))
+        .collect();
+    let refused = [
+        ("not a list", serde_json::json!("reference check")),
+        ("an object", reference_check(ok)),
+        ("empty", serde_json::json!([])),
+        ("nine entries", serde_json::json!(nine)),
+        ("a string entry", serde_json::json!(["reference check"])),
+        ("no verb", serde_json::json!([{"request": ok}])),
+        (
+            "a verb outside the list",
+            serde_json::json!([{"verb": "compile", "request": ok}]),
+        ),
+        (
+            "a verb with a flag",
+            serde_json::json!([{"verb": "reference check --json", "request": ok}]),
+        ),
+        (
+            "a verb that is not a string",
+            serde_json::json!([{"verb": ["reference", "check"], "request": ok}]),
+        ),
+        (
+            "no request",
+            serde_json::json!([{"verb": "reference check"}]),
+        ),
+        (
+            "an extra key",
+            serde_json::json!([{"verb": "reference check", "request": ok, "args": ["--json"]}]),
+        ),
+        (
+            "another key in place of request",
+            serde_json::json!([{"verb": "reference check", "path": ok}]),
+        ),
+        (
+            "a request that is not a string",
+            serde_json::json!([{"verb": "reference check", "request": 1}]),
+        ),
+        (
+            "a repeat",
+            serde_json::json!([reference_check(ok), reference_check(ok)]),
+        ),
+    ];
+    for (what, value) in refused {
+        let err = plan(value).expect_err(what);
+        assert!(err.contains(EXTRA_CHECKS), "{what}: {err}");
+    }
+    for request in [
+        "",
+        "/etc/passwd",
+        "-x",
+        "--request",
+        "../outside.json",
+        "specs/../../outside.json",
+        "specs/..",
+        "specs//reference.json",
+        "specs/",
+        "specs/a b.json",
+        "specs/a;b.json",
+        "specs/$(id).json",
+        "specs/`id`.json",
+        "specs/a\nb.json",
+        "specs/a'b.json",
+        "specs/a\"b.json",
+        "specs/a*.json",
+        "specs/a\\b.json",
+        "specs/é.json",
+    ] {
+        assert!(!setup::plain_path(request), "{request:?}");
+        let err = plan(serde_json::json!([reference_check(request)])).expect_err(request);
+        assert!(
+            err.contains(EXTRA_CHECKS) && err.contains("plain repository-relative path"),
+            "{request:?}: {err}"
+        );
+    }
+    for request in [
+        "a",
+        "specs/reference.json",
+        "docs/x_y-z.1/Ref.JSON",
+        ".hidden/r",
+        "a/.../b",
+    ] {
+        assert!(setup::plain_path(request), "{request}");
+    }
+
+    // An accepted value: in the policy, in the order declared, and each
+    // request a met prerequisite.
+    let two = [reference_check(ok), reference_check("docs/second.json")];
+    let plan_ok = plan(serde_json::json!(two)).unwrap();
+    assert!(plan_ok.withheld.is_none(), "{:?}", plan_ok.withheld);
+    for request in [ok, "docs/second.json"] {
+        let p = plan_ok
+            .prerequisites
+            .iter()
+            .find(|p| p.name == request)
+            .unwrap();
+        assert!(p.met, "{request}: {p:?}");
+    }
+    render_profile(
+        root,
+        &Profile::registered(),
+        &[(EXTRA_CHECKS, serde_json::json!(two))],
+    );
+    let policy = policy_of(root);
+    assert_eq!(policy["parameters"]["extraChecks"], serde_json::json!(two));
+    // Eight is the most.
+    let eight: Vec<serde_json::Value> = nine[..8].to_vec();
+    assert!(plan(serde_json::json!(eight)).is_ok());
+
+    // A request git does not track withholds the profile and names the path.
+    let bare = tempfile::tempdir().unwrap();
+    plan_profile_toml(bare.path(), &Profile::registered(), &[], Some(TOML)).unwrap();
+    let absent = setup::plan(&Inputs {
+        root: bare.path(),
+        profile: &Profile::registered(),
+        block: &BTreeMap::from([
+            ("default_branch".to_string(), serde_json::json!("main")),
+            (
+                OWNER_SIGNERS.to_string(),
+                serde_json::json!([keys().owner_public]),
+            ),
+            (
+                EXTRA_CHECKS.to_string(),
+                serde_json::json!([reference_check(ok)]),
+            ),
+        ]),
+        manifest: &empty_manifest(),
+        spec_spine_toml: Some(TOML),
+        bound: &statecraft_home::setup_input::Bound::with_producer("0.26.0"),
+    })
+    .unwrap();
+    assert!(absent.withheld.is_some());
+    let unmet = |plan: &setup::Plan| {
+        let p = plan.prerequisites.iter().find(|p| p.name == ok).unwrap();
+        assert!(!p.met, "{p:?}");
+        format!("{p:?}")
+    };
+    assert!(unmet(&absent).contains("absent"));
+    write(bare.path(), ok, "{}\n");
+    let untracked = plan_bare(
+        bare.path(),
+        &[(EXTRA_CHECKS, serde_json::json!([reference_check(ok)]))],
+    )
+    .unwrap();
+    assert!(untracked.withheld.is_some());
+    assert!(unmet(&untracked).contains("not tracked by git"));
+
+    // A project that declares none carries no member, and a plan of the
+    // registered revision says what the revision added.
+    let none = tempfile::tempdir().unwrap();
+    let plain = plan_profile_toml(none.path(), &Profile::registered(), &[], Some(TOML)).unwrap();
+    assert_eq!(
+        plain
+            .remote
+            .iter()
+            .filter(|o| o.starts_with("revision 43: ") && o.contains(EXTRA_CHECKS))
+            .count(),
+        1
+    );
+    render(none.path());
+    assert!(
+        policy_of(none.path())["parameters"]
+            .get("extraChecks")
+            .is_none()
+    );
+}
+
+/// Spec 144 section 3.1, R-2: the plan refuses a verb the selected
+/// spec-spine's capabilities document does not list, naming the verb and the
+/// pinned release. The linked producer, whose release an exact pin names,
+/// lists `reference check`.
+#[test]
+fn governance_extra_checks_refuses_a_verb_the_pinned_spec_spine_lacks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let checks = [(
+        EXTRA_CHECKS,
+        serde_json::json!([reference_check("specs/reference.json")]),
+    )];
+    // The helper tracks the request and plans against the linked producer.
+    let linked = plan_profile_toml(root, &Profile::registered(), &checks, Some(TOML)).unwrap();
+    assert!(linked.withheld.is_none(), "{:?}", linked.withheld);
+
+    let plan_with = |verbs: &[&str], extra: &[(&str, serde_json::Value)]| {
+        let mut block = BTreeMap::from([
+            ("default_branch".to_string(), serde_json::json!("main")),
+            (
+                OWNER_SIGNERS.to_string(),
+                serde_json::json!([keys().owner_public]),
+            ),
+        ]);
+        for (k, v) in extra {
+            block.insert(k.to_string(), v.clone());
+        }
+        let mut bound = statecraft_home::setup_input::Bound::with_producer("0.26.0");
+        bound.spine_verbs = Some(verbs.iter().map(|v| v.to_string()).collect());
+        setup::plan(&Inputs {
+            root,
+            profile: &Profile::registered(),
+            block: &block,
+            manifest: &empty_manifest(),
+            spec_spine_toml: Some(TOML),
+            bound: &bound,
+        })
+    };
+    let err = plan_with(&["check", "lint", "reference list"], &checks).unwrap_err();
+    assert!(
+        err.contains(EXTRA_CHECKS)
+            && err.contains("`reference check`")
+            && err.contains("spec-spine 0.26.0")
+            && err.contains("capabilities"),
+        "{err}"
+    );
+    assert!(plan_with(&["check", "reference check"], &checks).is_ok());
+    // A project that declares no check is not asked the question.
+    assert!(plan_with(&[], &[]).is_ok());
+}
+
+/// Spec 144 section 3.2, R-3: `gate.sh extra` runs each declared entry as
+/// the pinned spec-spine with an argument vector, word by word, maps each
+/// result through the family table, runs every entry whatever an earlier one
+/// returned, leaves with the worst code, and says one line an entry. With
+/// none declared it says so and passes without asking for spec-spine.
+#[test]
+fn governance_extra_checks_run_every_entry_under_the_family_contract() {
+    let (one, two) = ("specs/reference.json", "docs/second.json");
+    let gov = extra_gov(&[reference_check(one), reference_check(two)]);
+    let root = gov.root();
+    let (key_one, key_two) = ("specs_reference.json", "docs_second.json");
+    let line = |n: u32, request: &str, word: &str| {
+        format!("- extra check {n}: reference check --request {request}: {word}")
+    };
+    // (first entry's code, second's, the step's code, each result word).
+    for (first, second, want, words) in [
+        ("0", "0", 0, ["ok", "ok"]),
+        ("1", "0", 1, ["finding", "ok"]),
+        ("0", "1", 1, ["ok", "finding"]),
+        ("1", "2", 2, ["finding", "refused"]),
+        ("2", "1", 2, ["refused", "finding"]),
+        ("3", "0", 4, ["failed", "ok"]),
+        ("4", "2", 4, ["failed", "refused"]),
+        ("1", "4", 4, ["finding", "failed"]),
+        ("9", "0", 4, ["failed", "ok"]),
+    ] {
+        let what = format!("{first} then {second}");
+        for base in [Some(gov.base.as_str()), None] {
+            let ran = extra_run(root, base, &[(key_one, first), (key_two, second)]);
+            assert_eq!(ran.code, want, "{what}: {}", ran.text);
+            assert_eq!(
+                ran.calls,
+                [reference_argv(one), reference_argv(two)],
+                "{what}: every entry runs, as an argument vector"
+            );
+            assert_eq!(
+                ran.summary,
+                [line(1, one, words[0]), line(2, two, words[1])],
+                "{what}"
+            );
+            for l in &ran.summary {
+                assert!(ran.text.contains(&l[2..]), "{what}: {}", ran.text);
+            }
+        }
+    }
+
+    // None declared: a line, a pass, and spec-spine is neither run nor
+    // required.
+    let none = extra_gov(&[]);
+    std::fs::remove_file(none.root().join(".bin/spec-spine")).unwrap();
+    for base in [Some(none.base.as_str()), None] {
+        let ran = extra_run(none.root(), base, &[]);
+        assert_eq!(ran.code, 0, "{}", ran.text);
+        assert_eq!(ran.text.trim(), setup::NO_EXTRA_CHECKS);
+        assert_eq!(ran.summary, [format!("- {}", setup::NO_EXTRA_CHECKS)]);
+        assert!(ran.calls.is_empty());
+    }
+    // Declared and no spec-spine: a prerequisite the operator supplies.
+    std::fs::remove_file(root.join(".bin/spec-spine")).unwrap();
+    let ran = extra_run(root, Some(&gov.base), &[]);
+    assert_eq!(ran.code, 2, "{}", ran.text);
+    assert!(ran.text.contains("is not installed"), "{}", ran.text);
+}
+
+/// Spec 144 sections 3.2 and 3.3, R-3 and R-4: the entries are read from the
+/// policy at the base, never from the candidate, and judged again by the
+/// shape the plan admits. An entry that is not one this gate runs is not run,
+/// is named, and makes the step refuse with 2, while the entries beside it
+/// still run. The commit walk runs none.
+#[test]
+fn governance_extra_checks_are_read_at_the_base_and_judged_again() {
+    let one = "specs/reference.json";
+    let gov = extra_gov(&[reference_check(one)]);
+    let root = gov.root();
+    let base = gov.base.clone();
+    let policy = |checks: serde_json::Value| {
+        let mut p = policy_of(root);
+        if checks.is_null() {
+            p["parameters"]
+                .as_object_mut()
+                .unwrap()
+                .remove("extraChecks");
+        } else {
+            p["parameters"]["extraChecks"] = checks;
+        }
+        p.to_string()
+    };
+
+    // A candidate that removes the entry, or names another, is still judged
+    // by the base's entry; the same tree with no base reads its own policy.
+    write(root, "docs/other.json", "{}\n");
+    git(root, &["add", "docs/other.json"]);
+    for (what, candidate, local) in [
+        ("removed", policy(serde_json::Value::Null), Vec::new()),
+        (
+            "replaced",
+            policy(serde_json::json!([reference_check("docs/other.json")])),
+            vec![reference_argv("docs/other.json")],
+        ),
+    ] {
+        gov.commit(&[(POLICY, Some(&candidate))], what);
+        let ran = extra_run(root, Some(&base), &[]);
+        assert_eq!(ran.code, 0, "{what}: {}", ran.text);
+        assert_eq!(ran.calls, [reference_argv(one)], "{what}");
+        let ran = extra_run(root, None, &[]);
+        assert_eq!(ran.code, 0, "{what}: {}", ran.text);
+        assert_eq!(ran.calls, local, "{what}");
+    }
+    // A base that cannot be read refuses; it is never read as "none".
+    let ran = extra_run(root, Some("1111111111111111111111111111111111111111"), &[]);
+    assert_eq!(ran.code, 2, "{}", ran.text);
+    assert!(ran.calls.is_empty());
+
+    // A policy at the base with an entry the plan would not have admitted:
+    // each is refused by number and not run, and a good entry beside it runs.
+    let good = reference_check(one);
+    for (what, bad) in [
+        (
+            "another verb",
+            serde_json::json!({"verb": "compile", "request": one}),
+        ),
+        (
+            "a verb with words added",
+            serde_json::json!({"verb": "reference check --json", "request": one}),
+        ),
+        (
+            "an extra key",
+            serde_json::json!({"verb": "reference check", "request": one, "args": "--json"}),
+        ),
+        ("no request", serde_json::json!({"verb": "reference check"})),
+        ("a string", serde_json::json!("reference check")),
+        (
+            "a request that is not a string",
+            serde_json::json!({"verb": "reference check", "request": ["a"]}),
+        ),
+        ("a flag", reference_check("--json")),
+        ("an absolute path", reference_check("/etc/passwd")),
+        ("a parent segment", reference_check("specs/../../x")),
+        ("an empty segment", reference_check("specs//reference.json")),
+        ("a trailing slash", reference_check("specs/")),
+        ("a space", reference_check("specs/a b.json")),
+        (
+            "a shell word",
+            reference_check("specs/$(touch${IFS}pwned).json"),
+        ),
+        (
+            "a command separator",
+            reference_check("specs/a;touch pwned"),
+        ),
+        (
+            "a line break",
+            reference_check("specs/reference.json\n--json"),
+        ),
+        ("an untracked document", reference_check("docs/absent.json")),
+        ("a repeat", reference_check(one)),
+    ] {
+        let at = gov.commit(
+            &[(POLICY, Some(&policy(serde_json::json!([good, bad]))))],
+            what,
+        );
+        let ran = extra_run(root, Some(&at), &[]);
+        assert_eq!(ran.code, 2, "{what}: {}", ran.text);
+        assert_eq!(ran.calls, [reference_argv(one)], "{what}: {}", ran.text);
+        assert_eq!(ran.summary.len(), 2, "{what}: {:?}", ran.summary);
+        assert!(
+            ran.summary[0].ends_with(": ok"),
+            "{what}: {:?}",
+            ran.summary
+        );
+        assert!(
+            ran.summary[1].starts_with("- extra check 2: ")
+                && ran.summary[1].contains("not run, refused"),
+            "{what}: {:?}",
+            ran.summary
+        );
+        assert!(!root.join("pwned").exists(), "{what}");
+        // The bad entry first: the good one after it still runs.
+        let at = gov.commit(
+            &[(POLICY, Some(&policy(serde_json::json!([bad, good]))))],
+            what,
+        );
+        let ran = extra_run(root, Some(&at), &[("specs_reference.json", "1")]);
+        assert_eq!(ran.code, 2, "{what}: {}", ran.text);
+        if what == "a repeat" {
+            // The first of the two runs; the second is the repeat.
+            assert_eq!(ran.calls, [reference_argv(one)], "{what}");
+            assert!(ran.summary[0].ends_with(": finding"), "{:?}", ran.summary);
+        } else {
+            assert_eq!(ran.calls, [reference_argv(one)], "{what}: {}", ran.text);
+            assert!(
+                ran.summary[0].contains("not run, refused"),
+                "{:?}",
+                ran.summary
+            );
+            assert!(ran.summary[1].ends_with(": finding"), "{:?}", ran.summary);
+        }
+    }
+    // A list that is not one, and one over the bound: nothing runs.
+    let nine: Vec<serde_json::Value> = (0..9).map(|_| good.clone()).collect();
+    for (what, value) in [
+        ("an object", good.clone()),
+        ("a string", serde_json::json!("reference check")),
+        ("nine entries", serde_json::json!(nine)),
+    ] {
+        let at = gov.commit(&[(POLICY, Some(&policy(value)))], what);
+        let ran = extra_run(root, Some(&at), &[]);
+        assert_eq!(ran.code, 2, "{what}: {}", ran.text);
+        assert!(ran.calls.is_empty(), "{what}");
+    }
+    let at = gov.commit(&[(POLICY, Some("not json"))], "a policy that is not JSON");
+    let ran = extra_run(root, Some(&at), &[]);
+    assert_eq!(ran.code, 2, "{}", ran.text);
+    assert!(ran.calls.is_empty());
+
+    // Section 3.3: the commit walk does not run them, and no other mode does.
+    let gate = std::fs::read_to_string(root.join("scripts/statecraft/gate.sh")).unwrap();
+    assert_eq!(
+        gate.matches("extra_checks\n").count(),
+        1,
+        "one call, in `extra`"
+    );
+    let walk = gate
+        .split_once("\n  commits)\n")
+        .unwrap()
+        .1
+        .split_once("\n  couple)\n")
+        .unwrap()
+        .0;
+    assert!(!walk.contains("extra"), "{walk}");
+    assert!(!gate.contains("eval \"$xt"), "no entry reaches eval");
+}
+
+/// Spec 144 section 3.2, R-3: the step is in the governance job, directly
+/// after the governance verbs, on every event, and in no other job; the
+/// required checks are unchanged (section 3.4).
+#[test]
+fn governance_extra_checks_step_follows_governance_in_its_job_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    render(tmp.path());
+    let wf = workflow(tmp.path(), "statecraft-ci.yml");
+    let mut found = Vec::new();
+    for (job, def) in wf["jobs"].as_mapping().unwrap() {
+        let steps: Vec<&Yaml> = def["steps"].as_sequence().into_iter().flatten().collect();
+        for (i, s) in steps.iter().enumerate() {
+            let run = s["run"].as_str().unwrap_or_default();
+            if run.contains("\" extra") {
+                found.push(format!("{job:?}"));
+                assert_eq!(s["name"].as_str(), Some("Extra governance checks"));
+                assert!(s["if"].as_str().is_none(), "on every event");
+                assert!(
+                    run.trim_end()
+                        .ends_with("sh \"${STATECRAFT_GATE:?}\" extra"),
+                    "{run}"
+                );
+                assert_eq!(steps[i - 1]["name"].as_str(), Some("Governance"));
+                assert!(s["env"]["BASE_SHA"].as_str().is_some());
+                assert_eq!(
+                    s["env"]["BASE_SHA"].as_str(),
+                    steps[i - 1]["env"]["BASE_SHA"].as_str()
+                );
+            }
+        }
+    }
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("governance"), "{found:?}");
+    // Revision 42 had no such step, and the two revisions require the same
+    // checks.
+    let old = tempfile::tempdir().unwrap();
+    render_profile(old.path(), &revision_forty_two(), &[]);
+    let before =
+        std::fs::read_to_string(old.path().join(".github/workflows/statecraft-ci.yml")).unwrap();
+    assert!(!before.contains("Extra governance checks"));
+    assert_eq!(policy_of(old.path())["jobs"], policy_of(tmp.path())["jobs"]);
 }

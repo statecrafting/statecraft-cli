@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 42;
+pub const REVISION: u32 = 43;
 /// Where the rendered policy document lives in the target.
 pub const POLICY_PATH: &str = ".statecraft/setup/github-actions-rust.json";
 /// The resume record, under the project's runtime state.
@@ -238,6 +238,21 @@ pub const OWNER_SIGNERS_REQUIRED_SINCE: u32 = 41;
 /// file is not evidence against the change, and how a claim about state
 /// outside the repository is reported (spec 142).
 pub const REVIEW_BASE_TEXT_SINCE: u32 = 42;
+/// The revision whose setup parameter `governance.extra_checks` names
+/// read-only spec-spine checks the managed governance job runs after its
+/// own, from a closed list of verbs with closed arguments (spec 144).
+pub const EXTRA_CHECKS_SINCE: u32 = 43;
+/// The most entries `governance.extra_checks` may hold (spec 144 section
+/// 3.1); the rendered gate applies the same bound at run time.
+pub const MAX_EXTRA_CHECKS: usize = 8;
+/// The verbs a `governance.extra_checks` entry may name (spec 144 section
+/// 3.1). Each fixes its entry's keys and its argument vector: `reference
+/// check` takes `request` and runs `reference check --request <request>`. A
+/// verb joins only by a profile revision whose spec shows it reads and
+/// never writes.
+pub const EXTRA_CHECK_VERBS: [&str; 1] = ["reference check"];
+/// What `gate.sh extra` prints when the policy at the base declares none.
+pub const NO_EXTRA_CHECKS: &str = "no extra governance check is declared (governance.extra_checks)";
 /// The one option an owner signer may carry, and only before a key of a type
 /// in [`SECURITY_KEY_TYPES`] (spec 141 section 3.3): the word and one space.
 pub const VERIFY_REQUIRED: &str = "verify-required ";
@@ -660,6 +675,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision {SUPPLY_CHAIN_SELECTION_SINCE}: the setup parameter ci.supply_chain selects what the required supply-chain job runs, and nothing about the target's files chooses it: {{\"kind\":\"cargo\"}}, the default, keeps revision 39's job (cargo deny, cargo audit, cargo vet) and its deny.toml prerequisite; {{\"kind\":\"external\",\"workflow\":<path>}} renders the job as a call of the project's own reusable workflow directly under .github/workflows/ (on: workflow_call), with contents: read and no inherited secret, and that workflow is a prerequisite; {{\"kind\":\"none\"}} renders a job that installs nothing, says `{SUPPLY_CHAIN_OFF}` and passes, and ci-gate states in its summary on every event that no dependency check judged the change whenever the policy at the base says none; under external and none deny.toml is not a prerequisite; the selection is recorded in the policy as parameters.supplyChain and jobs.supply-chain.mode, so changing it is an authority change that needs the owner exception; supply-chain stays a required need of ci-gate under every kind, and this changes no required remote check or branch-protection authority (spec 140)"),
         format!("revision {OWNER_SIGNERS_REQUIRED_SINCE}: governance.owner_signers is a prerequisite, so a project that pins no owner signer is withheld until it pins one; an entry is a bare key or exactly `verify-required`, one space and a security key; ci-gate itself reads the flags of a security-key signature ssh-keygen verified, because OpenSSH checks neither, and admits it only with user presence (0x01) and, for a key marked verify-required, user verification (0x04); doctor --remote reports reviewException.ownerAct, drifted when no signer is pinned and the exception Environment asks no reviewer or lets the author approve; no required check and no branch-protection expectation changes (spec 141)"),
         format!("revision {REVIEW_BASE_TEXT_SINCE}: the managed review guide {GUIDE_PATH} gains two rules in the reviewer's contract: the base text of a file a change rewrites is what the change replaces and is never by itself evidence against it; and a claim about state outside the repository (a registry, a release, a hosted service, another repository) is reported at medium or high only when supplied evidence beyond the diff contradicts it, and otherwise at most as a low finding in the category other, worded as a question; the guide is the only template whose text changes, and the review's context, budget, severities and the gate are unchanged (spec 142)"),
+        format!("revision {EXTRA_CHECKS_SINCE}: the setup parameter governance.extra_checks names up to {MAX_EXTRA_CHECKS} read-only spec-spine checks the governance job runs after its own, as `gate.sh extra`; each entry is one verb from a closed list with its arguments in a closed form (today {{\"verb\":\"reference check\",\"request\":<path>}}, run as `spec-spine reference check --request <path>`), never a shell word, a flag or a path outside the repository; the entries are read from the policy at the base, so changing them is an authority change, every entry runs under the family exit contract and the step fails with the worst result; with none declared the step says so and passes; no required check and no branch-protection expectation changes (spec 144)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -674,6 +690,12 @@ pub struct Parameters {
     /// asks of a new key; the rendered gate reads it at the base.
     #[serde(rename = "supplyChain")]
     pub supply_chain: SupplyChain,
+    /// `governance.extra_checks`: the read-only spec-spine checks the
+    /// governance job runs after its own (revision 43, spec 144), in the
+    /// order declared. Absent from the policy when none is declared; the
+    /// rendered gate reads it at the base.
+    #[serde(rename = "extraChecks", skip_serializing_if = "Vec::is_empty")]
+    pub extra_checks: Vec<ExtraCheck>,
     /// The branch a push is gated on.
     pub default_branch: String,
     /// The added-line backstop (revision 12, spec 024; changed lines before).
@@ -1249,6 +1271,7 @@ impl Parameters {
         Parameters {
             code: Code::Rust,
             supply_chain: SupplyChain::Cargo,
+            extra_checks: Vec::new(),
             default_branch,
             diff_cap: DEFAULT_DIFF_CAP,
             context_tokens: DEFAULT_CONTEXT_TOKENS,
@@ -1437,6 +1460,99 @@ pub fn effective_parameters(
     parameters(root, block, &default_exclude)
 }
 
+/// One entry of `governance.extra_checks` (spec 144 section 3.1): a verb of
+/// [`EXTRA_CHECK_VERBS`] and the one argument that verb takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExtraCheck {
+    /// The spec-spine verb, as its capabilities document names it.
+    pub verb: String,
+    /// The request document, a plain repository-relative path.
+    pub request: String,
+}
+
+/// Whether `path` is the plain repository-relative path spec 144 section 3.1
+/// admits: only letters, digits, `.`, `_`, `-` and `/`; not absolute; not
+/// beginning with `-`; no `..` segment and no empty one. The rendered gate
+/// applies the same rule to what it reads at the base.
+pub fn plain_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('-')
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+        && path
+            .split('/')
+            .all(|segment| !segment.is_empty() && segment != "..")
+}
+
+/// `governance.extra_checks` (spec 144 section 3.1): one to
+/// [`MAX_EXTRA_CHECKS`] objects, each exactly the keys its verb fixes. Every
+/// other value refuses, because the rendered gate runs each entry as an
+/// argument vector in a job that holds the gate's trust.
+fn extra_checks(value: &serde_json::Value) -> Result<Vec<ExtraCheck>, String> {
+    const KEY: &str = "governance.extra_checks";
+    let list = value
+        .as_array()
+        .ok_or_else(|| format!("{KEY} must be a list of checks"))?;
+    if list.is_empty() || list.len() > MAX_EXTRA_CHECKS {
+        return Err(format!(
+            "{KEY} names {} checks; it names 1 to {MAX_EXTRA_CHECKS}, and a project that runs none omits it",
+            list.len()
+        ));
+    }
+    let mut out: Vec<ExtraCheck> = Vec::new();
+    for item in list {
+        let entry = item
+            .as_object()
+            .ok_or_else(|| format!("{KEY} entries must be objects with a verb: `{item}`"))?;
+        let verb = entry
+            .get("verb")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("{KEY} entry `{item}` needs a verb, a string"))?;
+        if !EXTRA_CHECK_VERBS.contains(&verb) {
+            return Err(format!(
+                "{KEY}: `{verb}` is not a verb this profile runs; the closed list is {}",
+                EXTRA_CHECK_VERBS.join(", ")
+            ));
+        }
+        // `reference check`, the one verb, takes exactly `request`.
+        if entry.len() != 2 || !entry.contains_key("request") {
+            return Err(format!(
+                "{KEY}: a `{verb}` entry has exactly the keys verb and request: `{item}`"
+            ));
+        }
+        let request = entry["request"]
+            .as_str()
+            .ok_or_else(|| format!("{KEY}: the request of `{item}` must be a string"))?;
+        if !plain_path(request) {
+            return Err(format!(
+                "{KEY}: the request `{request}` is not a plain repository-relative path (letters, digits, `.`, `_`, `-` and `/`; not absolute, not beginning with `-`, no `..` and no empty segment)"
+            ));
+        }
+        let check = ExtraCheck {
+            verb: verb.to_string(),
+            request: request.to_string(),
+        };
+        if out.contains(&check) {
+            return Err(format!("{KEY} names `{verb}` with `{request}` twice"));
+        }
+        out.push(check);
+    }
+    Ok(out)
+}
+
+/// The verbs the linked producer's capabilities document lists (spec-spine's
+/// spec 170), as `reference check` is written.
+fn producer_verbs() -> Result<std::collections::BTreeSet<String>, String> {
+    Ok(spec_spine_core::capability_catalog()
+        .map_err(|e| format!("the linked spec-spine's capabilities cannot be read: {e}"))?
+        .operations
+        .iter()
+        .filter_map(|operation| operation.cli.as_ref())
+        .map(|cli| cli.argv.join(" "))
+        .collect())
+}
+
 /// `governance.owner_signers` (spec 119 section 3.1): one to
 /// [`MAX_OWNER_SIGNERS`] SSH public keys, each exactly a key type from
 /// [`OWNER_SIGNER_TYPES`], one space and the key's base64. An option, a
@@ -1536,6 +1652,7 @@ pub fn parameters(
             "review.deletion_cap" => p.deletion_cap = bounded(key, value, DELETION_CAP_RANGE)?,
             "ci.code" => p.code = code_selection(root, value)?,
             "ci.supply_chain" => p.supply_chain = supply_chain_selection(root, value)?,
+            "governance.extra_checks" => p.extra_checks = extra_checks(value)?,
             "ci.code.free_disk" => p.free_disk = flag(key, value)?,
             "ci.runner" => p.runner = runner(value)?,
             "ci.extra_required_jobs" => p.extra_required_jobs = extra_required_jobs(root, value)?,
@@ -2710,6 +2827,33 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
     // present one is not read.
     if profile.revision >= SUPPLY_CHAIN_SINCE && params.supply_chain == SupplyChain::Cargo {
         prerequisites.push(crate::prerequisite::dependency_policy(root));
+    }
+    // Spec 144 section 3.1: each request document is the project's, and a
+    // prerequisite as deny.toml is.
+    for check in &params.extra_checks {
+        prerequisites.push(crate::prerequisite::extra_check_request(
+            root,
+            &check.request,
+        ));
+    }
+    // Spec 144 section 3.1, R-2: a pin too old for a verb fails here and not
+    // in CI. The selected spec-spine is the release the exact pin names,
+    // which is the linked producer's or the plan is withheld above; so the
+    // capabilities asked are the linked producer's own, unless the flow
+    // bound another document.
+    if !params.extra_checks.is_empty() {
+        let listed = match &inputs.bound.spine_verbs {
+            Some(verbs) => verbs.clone(),
+            None => producer_verbs()?,
+        };
+        for check in &params.extra_checks {
+            if !listed.contains(&check.verb) {
+                return Err(format!(
+                    "governance.extra_checks: spec-spine {} does not list the verb `{}` in its capabilities document; pin a release that has it, or remove the entry",
+                    inputs.bound.producer_version, check.verb
+                ));
+            }
+        }
     }
     // Spec 141 section 3.2: from revision 41 a pinned owner signer is a
     // prerequisite, observed from the effective parameters and never from

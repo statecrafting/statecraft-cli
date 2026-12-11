@@ -324,6 +324,19 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: sh "${STATECRAFT_GATE:?}" governance
+      # Revision 43 (spec 144): the read-only spec-spine checks the project
+      # names in governance.extra_checks, read from the policy at the base
+      # and run by the base's gate.sh, on every event. A base gate.sh without
+      # the verb (the adoption) carries no policy that could declare one.
+      - name: Extra governance checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if ! grep -q '^  extra)' "${STATECRAFT_GATE:?}"; then
+            echo "the base's gate.sh predates revision 43 (the adoption): it declares no extra governance check"
+            exit 0
+          fi
+          sh "${STATECRAFT_GATE:?}" extra
       # Revision 4, rule 3: the title and body become the landed commit's
       # message (governance.authored_content_text).
       - name: Authored-content rules (title and body)

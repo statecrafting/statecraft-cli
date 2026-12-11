@@ -198,6 +198,17 @@ pub fn owner_signers(params: &Parameters) -> Prerequisite {
     )
 }
 
+/// Spec 144 section 3.1: the request document a `governance.extra_checks`
+/// entry names, a regular file git tracks, as `deny.toml` is observed.
+/// Statecraft never writes one.
+pub fn extra_check_request(root: &Path, rel: &str) -> Prerequisite {
+    tracked_file(
+        root,
+        rel,
+        "Statecraft never writes a check's request: commit the document governance.extra_checks names, or remove the entry",
+    )
+}
+
 /// A regular file the git index tracks: what CI checks out is what the gate
 /// runs with.
 fn tracked_file(root: &Path, rel: &str, remedy: &str) -> Prerequisite {
