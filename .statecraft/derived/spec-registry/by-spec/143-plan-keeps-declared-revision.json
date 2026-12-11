@@ -61,7 +61,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "352c80bdd6c2dc61dc0f85d06ca72ca6d4d078c09a752d83ee6cd564b47f9b9a",
-      "143-init-plan-keeps-the-declared-profile-revision-env-upgrade-is-the-explicit-upgrade": "f3be035e5fdb0d0bc77cbb07e78a17f1702d9f3d7c4c34e265a3cb7b35afea0e",
+      "143-init-plan-keeps-the-declared-profile-revision-env-upgrade-is-the-explicit-upgrade": "1bf1f9cb548994f1b65c0e919a79530d063db546be2ec54cb6200a7b242da852",
       "2-territory": "fa696d078f760b5166a99f6ebfbf4e91af91ab7292858de6a36540284593bb05",
       "3-1-the-declared-revision-is-kept": "ef6a3801e64f9d4b32edf65e459563f9d32776e31d5128d94c1a948351e0ace3",
       "3-2-what-can-render-means": "b287d974e914a391eb9b3f59d24f5a8eef9301bbde20b14bb13856398f4faa44",
@@ -70,8 +70,8 @@
       "3-5-what-does-not-change": "5ada66a2a96c8e72c1dfa1e5c89788141ee0655f8012aa4cdff644b5fa1e61bc",
       "3-behavior": "075ced8c5a293424be8f2afa1f4c99a881f2c84bb0fdb1646bbe17f1193ba4a1",
       "4-out-of-scope": "00788bd242722743b782e9875bd4a9fc46e6a53e36e14229626cda5816473f5d",
-      "5-resolved-decisions": "0661f91d6f0c1ca6318bcda05a84199d3b848f0ed89165e5dc895ee0f9d6bcc2",
-      "6-open-for-the-owner": "dccd1a948db8afb2fbb6e9cce0b353c582c779cdcfd865cc7381fd7a6a5de20e",
+      "5-resolved-decisions": "f5f0759a8cde7738e76dcfbefbe663f971f88d77641db8ce54f9a71c0899d47d",
+      "6-open-for-the-owner": "78a286dd2291b7ce4d028d448afccc29567b06f6bd741ad2b692ae8bfba0dae7",
       "verification": "df9ed80278b6eba6cf0d459bf2684e983e61600016a0f151afa639779c500ed0"
     },
     "sectionHeadings": [
@@ -90,10 +90,10 @@
       "Verification"
     ],
     "specPath": "specs/143-plan-keeps-declared-revision/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 006 and 018. init plan renders the one revision the binary registers, so on a repository that declares an older revision any parameter change is also a profile upgrade: on rustev, at revision 27, changing one parameter planned revision 28 and rewrote 12 managed files. init plan now keeps the revision the repository declares. It renders that revision when this binary can, which it establishes by reproducing the recorded profile identity, and otherwise refuses, naming env upgrade and the two revisions. env upgrade gains the setup profile: it plans the move to the newest revision this binary renders, under a plan identity, and applies only that reviewed plan. A parameter change never moves the revision.\n",
     "title": "init plan keeps the profile revision the repository declares, and env upgrade is the explicit step to the newest"
   },
-  "shardHash": "faffbe931ef717b42257b2e7eeb291be8cd7873c73fd4f85464e8e61f996adcd",
+  "shardHash": "8f3518e40203532f07e52ee2032c2765a408833ea04569ccd274640019cbc7bc",
   "specVersion": "1.11.0"
 }
