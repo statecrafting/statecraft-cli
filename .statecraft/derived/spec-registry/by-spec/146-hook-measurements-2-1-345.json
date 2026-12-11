@@ -1,0 +1,112 @@
+{
+  "record": {
+    "amends": [
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls"
+    ],
+    "created": "2026-12-10",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "052-provider-golden-captures",
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls",
+      "118-hook-measurements-2-1-339",
+      "136-hook-measurements-2-1-340",
+      "137-hook-measurements-2-1-341"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "146-hook-measurements-2-1-345",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-hook-hold",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The measured-hold table holds (\"2.1.345\", 1830) beside the 2.1.337, 2.1.339, 2.1.340 and 2.1.341 entries, and every entry is backed by its committed hook-hold capture for that version, verdict held, at that hold; tested by every_measured_hold_is_its_committed_capture and hook_hold_dispatch_refuses_only_an_expiry_no_version_holds."
+      },
+      {
+        "anchor": "3-2-the-hook-failure-declaration",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The Claude Code adapter's hookFailure declaration names provider version 2.1.345 and its committed capture, proceeds in all three cases; the 2.1.337, 2.1.339, 2.1.340 and 2.1.341 captures stay as evidence, and a run that can ask is admitted on 2.1.345 and refused hook-failure-unmeasured on 2.1.341; tested by hook_failure_is_the_committed_capture and an_attempt_that_can_ask_is_refused_without_a_measured_hook_failure."
+      },
+      {
+        "anchor": "3-3-the-pre-hook-rejections",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The adapter's pre-hook rules list 2.1.345 beside 2.1.339, 2.1.340 and 2.1.341, each naming its own committed capture, in which every listed shape's call had no hook run and no effect; a version no rule lists exempts nothing; tested by each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect, the_pre_hook_captures_agree_with_their_streams_and_hook_logs and the_captured_rejections_are_exempted_on_the_listed_version_only."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/question.rs",
+          "crates/statecraft-home/tests/pre_hook_rejected.rs",
+          "crates/statecraft-adapter-claude-code/src/capabilities.rs",
+          "crates/statecraft-adapter-claude-code/tests/pre_hook_capture.rs",
+          "crates/statecraft-cli/src/launch.rs",
+          "crates/statecraft-cli/tests/run_startup.rs"
+        ],
+        "kind": "verification",
+        "text": "The table, the declaration and each pre-hook rule read their committed capture; the launch admits the declared version and refuses 2.1.341; an asking run on a provider reporting 2.1.345 is dispatched and its question answered."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "997cf17e79ce2fa4e95e446252a23129b4ecfafee90160a9c518680f993d4902",
+      "146-the-hook-hold-the-hook-failure-declaration-and-the-pre-hook-rejections-are-measured-on-claude-code-2-1-345": "7dc0aad64bb933a38ad0aa83904d69d2533746dfc87cd246491f5749155963f6",
+      "2-territory": "9ce0f598ccbcc7f0379ff7c2d14b86d6f4d59530e5a74f00caa671bf753968e9",
+      "3-1-the-hook-hold": "f204f0e45c4728f3ebc497af57bd3df2ddd22aa289fe328e32377ff85fad2fdf",
+      "3-2-the-hook-failure-declaration": "348a9605b4cb73552fc64410562134cd47799dbddc43674ff616b87a956566e8",
+      "3-3-the-pre-hook-rejections": "9a30ff1eae29c171b6cd732cd6785c026f1da404728d183b86e693f6f714b769",
+      "3-behavior": "5d59f9f66f2a38cf68694b4516ef069272c501cf92f169684a33ba842172f29c",
+      "4-out-of-scope": "5d7036d8bac009998c31bb8551365456de5ef87644959ca088a63594b7cfbdaf",
+      "5-resolved-decisions": "852515731570576df9fa4fc89ab448de33320c95a1e3fe33c9c2e23ebbf03dab",
+      "verification": "7b7e1cc5ca08e92879e80748caf9dd416ca611cdba09f8e43ac8743ceadc1cce"
+    },
+    "sectionHeadings": [
+      "146: The hook hold, the hook-failure declaration and the pre-hook rejections are measured on Claude Code 2.1.345",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The hook hold",
+      "3.2 The hook-failure declaration",
+      "3.3 The pre-hook rejections",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/146-hook-measurements-2-1-345/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 080, 099 and 115. The installed provider moved to Claude Code 2.1.345 on 2026-12-10, and the three hook measurements the product relies on were taken on 2.1.341 (spec 137): spec 080's measured hook hold, spec 099 section 3.3's hook-failure declaration, and spec 115's calls rejected before their hooks. All three are measured again on 2.1.345 with the product's own capture verbs: the hold joins the measured table, the declaration, which names the one pinned version, moves to 2.1.345, and 2.1.345 is listed beside 2.1.339, 2.1.340 and 2.1.341 for the pre-hook exemption. Each rests on its committed capture and a test that reads it.\n",
+    "title": "The hook hold, the hook-failure declaration and the pre-hook rejections are measured on Claude Code 2.1.345"
+  },
+  "shardHash": "4cb02b7f8de2a4672e0b796724bc17b1db46f6126f29b96eb6199bd7863ff0ba",
+  "specVersion": "1.11.0"
+}
