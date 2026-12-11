@@ -281,6 +281,19 @@ fn run(args: &[String]) -> i32 {
             } else {
                 (None, invocation.rest[1..].to_vec())
             };
+            // Spec 143 section 3.4: `env upgrade <path> --plan <identity>`
+            // applies the profile upgrade the operator reviewed. Only that
+            // verb takes it.
+            let (upgrade_plan, rest) = if invocation.verb == Verb::EnvUpgrade {
+                match bind::upgrade_plan_argument(&rest) {
+                    Ok(split) => split,
+                    Err(detail) => {
+                        return usage(format, format!("usage: {detail}"));
+                    }
+                }
+            } else {
+                (None, rest)
+            };
             let named = match bind::replace_arguments(consenting, &rest) {
                 Ok(named) => named,
                 Err(detail) => {
@@ -296,7 +309,15 @@ fn run(args: &[String]) -> i32 {
                     ),
                 );
             }
-            environment_verb(invocation.verb, &root, &home, &named, remote, format)
+            environment_verb(
+                invocation.verb,
+                &root,
+                &home,
+                &named,
+                remote,
+                upgrade_plan.as_deref(),
+                format,
+            )
         }
         // Spec 082: the local review verbs, each a callable operation that
         // resolves its own registration.
@@ -1982,6 +2003,7 @@ fn environment_verb(
     home: &std::path::Path,
     named: &[statecraft_environment::replace::Consent],
     remote: Option<bind::RemoteAsk>,
+    upgrade_plan: Option<&str>,
     format: Format,
 ) -> i32 {
     let declarations = adapters::declarations_for(root);
@@ -2048,6 +2070,45 @@ fn environment_verb(
         // for the operator, not for the machine, and giving them different code
         // paths is how their conflict rules would drift.
         Verb::EnvApply | Verb::EnvUpgrade => {
+            // Spec 143 section 3.4: `env upgrade` gains the setup profile.
+            // The profile half is planned, or with `--plan` applied, before
+            // the adapter half, so that a stale or unknown identity refuses
+            // before any write of either half.
+            let profile = (verb == Verb::EnvUpgrade).then(|| {
+                let recorded = manifest.as_ref().and_then(|m| m.project.setup.as_ref());
+                let state = statecraft_home::setup::upgrade_state(recorded);
+                let report = matches!(state, statecraft_home::setup::UpgradeState::Due { .. })
+                    .then(|| {
+                        let answer = statecraft_cli::manage::execute(
+                            home,
+                            statecraft_home::service::Operation::InitWithSetup {
+                                root: root.to_path_buf(),
+                                mode: if upgrade_plan.is_some() {
+                                    statecraft_home::flow::Mode::Apply
+                                } else {
+                                    statecraft_home::flow::Mode::Plan
+                                },
+                                setup: statecraft_home::flow::SetupRequest {
+                                    plan: upgrade_plan.map(str::to_string),
+                                    upgrade: true,
+                                    ..Default::default()
+                                },
+                            },
+                        );
+                        let exit = answer.exit;
+                        (
+                            exit,
+                            match answer.value {
+                                statecraft_home::service::Answer::Init(report) => Ok(*report),
+                                _ => Err(answer.summary),
+                            },
+                        )
+                    });
+                bind::profile_upgrade(root, recorded, &state, report, upgrade_plan)
+            });
+            if let Some(profile) = profile.as_ref().filter(|p| p.stops()) {
+                return emit(&bind::upgrade_answer(None, profile.clone()), format);
+            }
             // Read again, planned and written by one library operation, so the
             // manifest it writes is the one it planned against.
             let _ = manifest;
@@ -2060,8 +2121,19 @@ fn environment_verb(
                 || adapters::pins(root),
                 named,
             ) {
-                Ok(consented) => emit(&bind::consented_answer(consented), format),
-                Err(e) => emit(&bind::apply_error_answer(&e), format),
+                Ok(consented) => match profile {
+                    Some(profile) => emit(
+                        &bind::upgrade_answer(Some(bind::consented_answer(consented)), profile),
+                        format,
+                    ),
+                    None => emit(&bind::consented_answer(consented), format),
+                },
+                // The profile half was planned or applied before the adapter
+                // half stopped: the answer keeps `setup` (section 3.4).
+                Err(e) => match profile {
+                    Some(profile) => emit(&bind::upgrade_error_answer(&e, profile), format),
+                    None => emit(&bind::apply_error_answer(&e), format),
+                },
             }
         }
         Verb::Doctor => {

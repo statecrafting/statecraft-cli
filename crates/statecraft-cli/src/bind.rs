@@ -371,6 +371,353 @@ pub fn consented_answer(
     )
 }
 
+/// `env upgrade`'s `--plan <identity>` (spec 143 section 3.4), split from the
+/// arguments that follow the target: the identity, and what is left for
+/// [`replace_arguments`]. Given twice, without a value, or with a value that
+/// is not `setup-upgrade:` and 64 lowercase hexadecimal digits, it is a usage
+/// error (`Err`): an identity of another kind approves no profile upgrade.
+pub fn upgrade_plan_argument(rest: &[String]) -> Result<(Option<String>, Vec<String>), String> {
+    let prefix = statecraft_home::flow::UPGRADE_PLAN;
+    let mut plan: Option<String> = None;
+    let mut left = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        let value = if rest[i] == "--plan" {
+            i += 1;
+            rest.get(i).cloned().ok_or_else(|| {
+                "--plan needs the identity `env upgrade <path>` reported".to_string()
+            })?
+        } else if let Some(value) = rest[i].strip_prefix("--plan=") {
+            value.to_string()
+        } else {
+            left.push(rest[i].clone());
+            i += 1;
+            continue;
+        };
+        if plan.is_some() {
+            return Err("--plan is given once".to_string());
+        }
+        let is_identity = value.strip_prefix(prefix).is_some_and(|digest| {
+            digest.len() == 64
+                && digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        });
+        if !is_identity {
+            return Err(format!(
+                "--plan {value}: not a profile upgrade identity ({prefix} and 64 hexadecimal digits), which `env upgrade <path>` reports"
+            ));
+        }
+        plan = Some(value);
+        i += 1;
+    }
+    Ok((plan, left))
+}
+
+/// One path of a profile upgrade's plan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileUpgradeFile {
+    /// Repository-relative.
+    pub path: String,
+    /// What the plan does with it: `write`, `replace`, `unchanged`,
+    /// `withheld`, `left-alone` or a named conflict.
+    pub action: String,
+    /// Whether it is a member of the target's authority set.
+    pub authority_set: bool,
+}
+
+/// The setup profile's half of `env upgrade` (spec 143 section 3.4), as the
+/// JSON contract carries it under `setup`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileUpgradeView {
+    /// `not-selected`, `current`, `planned`, `applied`, `refused` or `failed`.
+    pub state: &'static str,
+    /// The recorded profile, when one is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// The revision recorded before the verb ran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<u32>,
+    /// The newest revision this binary renders, which the upgrade moves to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<u32>,
+    /// The plan identity: apply exactly this plan with `--plan <identity>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_identity: Option<String>,
+    /// Every path of the plan, written or withheld.
+    pub files: Vec<ProfileUpgradeFile>,
+    /// Why the whole profile is withheld, when a prerequisite is unmet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<String>,
+    /// The obligation lines of each revision passed over.
+    pub obligations: Vec<String>,
+    /// The revision the manifest records after an apply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<u32>,
+    /// What a person should read about this half.
+    pub detail: String,
+    /// The exit this half implies.
+    #[serde(skip)]
+    pub exit: Exit,
+}
+
+impl ProfileUpgradeView {
+    /// Whether this half stops the verb before the adapter half writes: a
+    /// refusal or a failure of the profile upgrade.
+    pub fn stops(&self) -> bool {
+        matches!(self.exit, Exit::Refused | Exit::Failed)
+    }
+
+    fn bare(state: &'static str, exit: Exit, detail: String) -> Self {
+        Self {
+            state,
+            profile: None,
+            from: None,
+            to: None,
+            plan_identity: None,
+            files: Vec::new(),
+            withheld: None,
+            obligations: Vec::new(),
+            recorded: None,
+            detail,
+            exit,
+        }
+    }
+}
+
+/// Map the profile half of `env upgrade` (spec 143 section 3.4).
+///
+/// `state` is what the recorded selection needs; `report` is the
+/// initialization flow's answer in upgrade mode, present only when a move is
+/// due: its plan when `approved` is `None`, its apply of exactly the approved
+/// plan otherwise. A plan writes no profile file. A recorded revision newer
+/// than this binary renders refuses with section 3.3's first message; an
+/// identity given where no upgrade is due approves nothing and refuses.
+pub fn profile_upgrade(
+    root: &Path,
+    recorded: Option<&statecraft_environment::manifest::SetupSelection>,
+    state: &statecraft_home::setup::UpgradeState,
+    report: Option<(Exit, Result<statecraft_home::flow::Report, String>)>,
+    approved: Option<&str>,
+) -> ProfileUpgradeView {
+    use statecraft_home::flow::Outcome as Init;
+    use statecraft_home::setup::UpgradeState;
+    let nothing = |state: &'static str, said: String| match approved {
+        Some(identity) => ProfileUpgradeView::bare(
+            "refused",
+            Exit::Refused,
+            format!(
+                "setup      refused   {said}; --plan {identity} approves no profile upgrade and nothing was written"
+            ),
+        ),
+        None => ProfileUpgradeView::bare(
+            state,
+            Exit::Ok,
+            format!("setup      {said}: nothing to do for the profile"),
+        ),
+    };
+    let (from, to) = match state {
+        UpgradeState::NotSelected => {
+            return nothing(
+                "not-selected",
+                "the repository records no setup profile".to_string(),
+            );
+        }
+        UpgradeState::Current => {
+            let mut view = nothing(
+                "current",
+                format!(
+                    "the repository declares profile revision {}, the newest this binary renders, and its identity reproduces",
+                    statecraft_home::setup::REVISION
+                ),
+            );
+            view.profile = recorded.map(|s| s.profile.clone());
+            view.from = recorded.map(|s| s.revision);
+            view.to = Some(statecraft_home::setup::REVISION);
+            return view;
+        }
+        UpgradeState::Newer(why) => {
+            let mut view = ProfileUpgradeView::bare(
+                "refused",
+                Exit::Refused,
+                format!("setup      refused   {}", why.message(root)),
+            );
+            view.profile = recorded.map(|s| s.profile.clone());
+            view.from = recorded.map(|s| s.revision);
+            return view;
+        }
+        UpgradeState::Due { from, to } => (*from, *to),
+    };
+    let mut view = ProfileUpgradeView::bare("failed", Exit::Failed, String::new());
+    view.profile = recorded.map(|s| s.profile.clone());
+    view.from = Some(from);
+    view.to = Some(to);
+    let (exit, report) = match report {
+        Some((exit, Ok(report))) => (exit, report),
+        Some((_, Err(said))) => {
+            view.detail = format!("setup      failed    {said}");
+            return view;
+        }
+        None => {
+            view.detail = "setup      failed    the profile upgrade was not planned".to_string();
+            return view;
+        }
+    };
+    view.exit = exit;
+    let Some(plan) = report
+        .setup
+        .as_ref()
+        .filter(|_| !matches!(report.outcome, Init::Refused | Init::Failed))
+    else {
+        // A refusal or a failure of the flow, in its own words: a stale
+        // identity, a parameter the newest revision refuses, a store that
+        // could not be read. Nothing of the profile was written.
+        view.state = if report.outcome == Init::Failed {
+            "failed"
+        } else {
+            "refused"
+        };
+        view.exit = if report.outcome == Init::Failed {
+            Exit::Failed
+        } else {
+            Exit::Refused
+        };
+        view.detail = report.render();
+        return view;
+    };
+    view.plan_identity = Some(plan.plan_identity.clone());
+    view.withheld = plan.withheld.clone();
+    view.obligations = statecraft_home::setup::obligations_passed_over(from);
+    view.files = plan
+        .files
+        .iter()
+        .map(|f| ProfileUpgradeFile {
+            path: f.path.clone(),
+            action: f.action.word(),
+            authority_set: f.authority_set,
+        })
+        .collect();
+    let mut said = format!(
+        "setup      upgrade   {} revision {from} to {to}, plan {}\n",
+        plan.profile, plan.plan_identity
+    );
+    for f in &view.files {
+        said.push_str(&format!(
+            "setup      {:<11} {}{}\n",
+            f.action,
+            f.path,
+            if f.authority_set {
+                " [authority set]"
+            } else {
+                ""
+            }
+        ));
+    }
+    if let Some(why) = &view.withheld {
+        said.push_str(&format!("setup      withheld: {why}\n"));
+    }
+    for line in &view.obligations {
+        said.push_str(&format!("setup      obligation: {line}\n"));
+    }
+    if approved.is_some() {
+        view.state = "applied";
+        view.recorded = statecraft_environment::manifest::Manifest::read(root)
+            .ok()
+            .flatten()
+            .and_then(|m| m.project.setup.map(|s| s.revision));
+        said.push_str(&match view.recorded {
+            Some(now) if now == to => {
+                format!("setup      applied   revision {to} is recorded")
+            }
+            Some(now) => format!(
+                "setup      applied   revision {now} is still recorded: the profile was not written whole"
+            ),
+            None => "setup      applied   no revision is recorded".to_string(),
+        });
+    } else {
+        view.state = "planned";
+        said.push_str(&format!(
+            "setup      planned   no profile file was written; apply exactly this plan with: env upgrade {} --plan {}",
+            root.display(),
+            plan.plan_identity
+        ));
+    }
+    view.detail = said;
+    view
+}
+
+/// `env upgrade`, as the JSON contract carries it: the adapter half as
+/// before, with the fields [`ConsentedView`] carries, and the setup profile's
+/// half under `setup`. The adapter half is absent when the profile half
+/// refused or failed, because nothing of either half was then written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpgradeView {
+    /// The adapter half.
+    #[serde(flatten)]
+    pub environment: Option<ConsentedView>,
+    /// Why the adapter half has no fields although the profile half did not
+    /// stop it: the environment library's error, as `env apply` words it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub environment_error: Option<String>,
+    /// The setup profile's half.
+    pub setup: ProfileUpgradeView,
+}
+
+/// Join the two halves of `env upgrade`. The exit is the graver of the two.
+pub fn upgrade_answer(
+    environment: Option<Answer<ConsentedView>>,
+    setup: ProfileUpgradeView,
+) -> Answer<UpgradeView> {
+    let (value, exit, mut summary) = match environment {
+        Some(answer) => (Some(answer.value), answer.exit, answer.summary + "\n"),
+        None => (None, Exit::Ok, String::new()),
+    };
+    let exit = if setup.exit.code() > exit.code() {
+        setup.exit
+    } else {
+        exit
+    };
+    summary.push_str(&setup.detail);
+    Answer::new(
+        UpgradeView {
+            environment: value,
+            environment_error: None,
+            setup,
+        },
+        exit,
+        summary,
+    )
+}
+
+/// `env upgrade` whose adapter half ended in an environment library error
+/// after the profile half was planned or applied. The answer still carries
+/// `setup` (spec 143 section 3.4: the profile's report is part of every
+/// `env upgrade` answer for a repository that records a profile), so a caller
+/// can tell a profile that was planned or applied before the adapter half
+/// stopped from a profile that refused. The exit is the graver of the two,
+/// and the error's own exit is [`apply_error_answer`]'s.
+pub fn upgrade_error_answer(e: &ApplyError, setup: ProfileUpgradeView) -> Answer<UpgradeView> {
+    let error = apply_error_answer(e);
+    let exit = if setup.exit.code() > error.exit.code() {
+        setup.exit
+    } else {
+        error.exit
+    };
+    let summary = format!("{}\n{}", error.summary, setup.detail);
+    Answer::new(
+        UpgradeView {
+            environment: None,
+            environment_error: Some(error.value),
+            setup,
+        },
+        exit,
+        summary,
+    )
+}
+
 /// A removal, as the JSON contract carries it: the outcome, plus notes that
 /// are not findings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -813,6 +1160,46 @@ mod tests {
     use statecraft_environment::manifest::{Manifest, Pins};
     use statecraft_environment::plan::{WithheldWrite, Withholding};
     use std::collections::BTreeMap;
+
+    // Spec 143 section 3.4: when the adapter half of `env upgrade` ends in an
+    // environment error after the profile half was planned, the answer keeps
+    // `setup` beside the error, with the error's exit (2 for a busy manifest,
+    // 4 for an i/o failure) and both halves in the summary.
+    #[test]
+    fn env_upgrade_keeps_the_profile_half_when_the_adapter_half_errors() {
+        use statecraft_environment::manifest::ManifestError;
+        let planned = ProfileUpgradeView {
+            state: "planned",
+            profile: Some("github-actions-rust".into()),
+            from: Some(27),
+            to: Some(28),
+            plan_identity: Some(format!("setup-upgrade:{}", "a".repeat(64))),
+            files: Vec::new(),
+            withheld: None,
+            obligations: Vec::new(),
+            recorded: Some(27),
+            detail: "setup      planned   no profile file was written".into(),
+            exit: Exit::Ok,
+        };
+        let busy = ApplyError::Manifest(ManifestError::Busy { root: "/r".into() });
+        let io = ApplyError::Io {
+            path: "p".into(),
+            source: std::io::Error::other("x"),
+        };
+        for (error, code) in [(busy, 2), (io, 4)] {
+            let answer = upgrade_error_answer(&error, planned.clone());
+            assert_eq!(answer.exit.code(), code);
+            let json = serde_json::to_value(&answer.value).unwrap();
+            assert_eq!(json["setup"]["state"], "planned", "{json}");
+            assert_eq!(json["setup"]["from"], 27, "{json}");
+            assert_eq!(json["environmentError"], error.to_string(), "{json}");
+            assert!(answer.summary.contains(&error.to_string()));
+            assert!(answer.summary.contains("setup      planned"));
+        }
+        // With no error the field is absent, so the success contract is as it was.
+        let fine = serde_json::to_value(upgrade_answer(None, planned).value).unwrap();
+        assert!(fine.get("environmentError").is_none(), "{fine}");
+    }
 
     // A writer that timed out on the manifest lock wrote nothing: refused (2),
     // not failed (4). Likewise a manifest changed since it was read.

@@ -2,7 +2,7 @@
 id: "143-plan-keeps-declared-revision"
 title: "init plan keeps the profile revision the repository declares, and env upgrade is the explicit step to the newest"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-10"
 summary: >
   Amends specs 002, 006 and 018. init plan renders the one revision the
@@ -26,6 +26,13 @@ depends_on:
   - "018-governed-bootstrap-inputs"
   - "033-consented-spine-pin"
   - "086-declared-runner"
+extends:
+  # The closed list of renderable revisions, the declared-revision rule and
+  # its three refusals, and the flow's upgrade request and its identity.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # `env upgrade` gains the setup profile: `--plan <identity>`, the profile
+  # half of the answer, and the order of the two halves.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -204,6 +211,22 @@ Former section 6 item 1. The owner took the recommendation: the list holds
 the newest, so a repository behind it runs `env upgrade` before a parameter
 change, and the refusal says so. Retaining a revision is its own change when
 an adopter needs one.
+
+**2026-12-10: choices of the implementation.** The design was silent on
+each; none changes a requirement. `env upgrade` runs the profile half first,
+through the initialization flow in an upgrade mode, then the adapter half,
+so a refused identity stops both before any write. The identity is
+`setup-upgrade:` and spec 018's setup plan identity for the newest revision;
+any other form after `--plan` is a usage error, and `init apply` does not
+take it. The refusal's `<path>` is the target as given; in the report it is
+the plan step, printed as section 3.3's line. With nothing to move (no
+recorded selection, or the newest reproduced) `--plan` refuses. The JSON
+answer keeps the adapter fields and adds `setup`; when the adapter half
+errors after the profile half, it carries `environmentError` beside `setup`.
+Section 3.1's
+unknown-parameter refusal at an earlier revision and its newer-revision line
+cannot arise while the list holds the newest alone; the line is rendered
+when a plan is given an older profile.
 
 ## 6. Open for the owner
 
