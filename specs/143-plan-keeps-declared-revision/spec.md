@@ -1,7 +1,7 @@
 ---
 id: "143-plan-keeps-declared-revision"
 title: "init plan keeps the profile revision the repository declares, and env upgrade is the explicit step to the newest"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-10"
 summary: >
@@ -199,12 +199,17 @@ is the one test that the bytes are the ones the repository adopted.
 change to the authority set; it gets the same reviewed-plan consent as
 `init apply`, rather than writing on the first invocation.
 
+**2026-12-10 (owner's decision): no older revision is kept renderable.**
+Former section 6 item 1. The owner took the recommendation: the list holds
+the newest, so a repository behind it runs `env upgrade` before a parameter
+change, and the refusal says so. Retaining a revision is its own change when
+an adopter needs one.
+
 ## 6. Open for the owner
 
-1. **How many older revisions a binary keeps renderable.** Recommendation:
-   none is required now; the list holds the newest, so a repository behind
-   it runs `env upgrade` before a parameter change, and the refusal says so.
-   Retaining a revision is its own change when an adopter needs one.
+1. **How many older revisions a binary keeps renderable.** Closed by the
+   owner on 2026-12-10 (section 5): none; the list holds the newest. Kept as
+   a numbered entry so later references stay stable.
 
 ## Verification
 
