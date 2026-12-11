@@ -5009,6 +5009,12 @@ mod declared_revision {
             flow::plan(&ctx)
         }
     }
+    fn profile() -> SetupRequest {
+        SetupRequest {
+            profile: Some(setup::PROFILE_ID.into()),
+            ..Default::default()
+        }
+    }
     fn upgrade(plan: Option<String>) -> SetupRequest {
         SetupRequest {
             upgrade: true,
