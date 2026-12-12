@@ -1,0 +1,138 @@
+---
+id: "148-schema-invalid-pre-hook"
+title: "A call whose input fails its tool's schema, rejected before its hooks, is measured on Claude Code 2.1.345 and exempted there"
+status: draft
+implementation: pending
+created: "2026-12-11"
+summary: >
+  Amends specs 115 and 146. Loop run 145, attempt 2, on Claude Code 2.1.345
+  was refused gate-bypassed for one Monitor call the provider rejected before
+  its hooks: the result was InputValidationError with the line "Monitor failed
+  due to the following issue:" and the provider's notes held only remedy.
+  Spec 115's input-invalid shape requires the notes input_invalid=true and
+  remedy, the form 2.1.345's capture measured for an input that could not be
+  parsed as JSON. The schema form is a second, unmeasured rejection. This spec
+  adds a pre-hook capture case for it, and lists it as a shape of the 2.1.345
+  rule only if that capture shows no hook run and no effect.
+amends:
+  - "115-pre-hook-rejected-calls"
+  - "146-hook-measurements-2-1-345"
+depends_on:
+  - "052-provider-golden-captures"
+  - "099-hook-failure-classes"
+  - "115-pre-hook-rejected-calls"
+  - "146-hook-measurements-2-1-345"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one Bash call whose input is well-formed JSON without the required command member, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
+    anchor: "3-1-the-capture-case"
+  - id: "R-2"
+    kind: requirement
+    text: "Each pre-hook rule names its own list of shapes. The 2.1.345 rule lists a fourth shape, input-invalid with the tool offered, the notes exactly remedy, any tool, and an error line beginning InputValidationError: <tool> failed due to the following issue, only when its committed capture shows that case's call with no hook run, no effect and exactly that shape; the 2.1.339, 2.1.340 and 2.1.341 rules keep the three shapes, and a version no rule lists exempts nothing."
+    anchor: "3-2-the-shape"
+  - id: "V-1"
+    kind: verification
+    text: "The 2.1.345 capture is read back against its streams and hook logs with five cases; the schema-invalid call is exempted on 2.1.345 and refused on 2.1.341 and on an unnamed version; the forged-error control and a forged wrapper with that line are refused; a call matching the new shape on a version whose rule does not list it is refused."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-adapter-claude-code/src/capabilities.rs"
+      - "crates/statecraft-adapter-claude-code/tests/pre_hook_capture.rs"
+      - "crates/statecraft-cli/src/pre_hook_capture.rs"
+      - "crates/statecraft-home/tests/pre_hook_rejected.rs"
+---
+
+# 148: A schema-invalid call rejected before its hooks is measured on 2.1.345
+
+## 1. Purpose
+
+Loop run `145-review-derived-exclusions`, attempt 2 (2026-12-12, Claude Code
+2.1.345), built a candidate and was refused `gate-bypassed` for one governed
+call with no gate verdict: `Monitor`, rejected by the provider before its
+hooks. Its record reads error class `input-invalid`, error line
+`InputValidationError: Monitor failed due to the following issue:`, notes
+`remedy`, no permission decision, tool offered.
+
+Spec 115 section 3.1 rule 5 lists `input-invalid` with the notes
+`input_invalid=true` and `remedy`, and says the shapes are the measured ones
+and nothing wider. The 2.1.345 capture (spec 146) measured that form for an
+input the provider could not parse as JSON: its `invalid-input` case asked
+for a schema mismatch and the provider answered `InputValidationError: Bash
+was called with input that could not be parsed as JSON.` A call whose JSON
+parses and fails the tool's schema is a different rejection, with different
+notes, and nothing has measured it. The refusal was correct, and only a
+measurement can change it.
+
+## 2. Territory
+
+This spec establishes no file. The implementing change adds the capture
+case in `crates/statecraft-cli/`, the shape and the new committed capture
+under `crates/statecraft-adapter-claude-code/`, and tests in both and in
+`crates/statecraft-home/tests/`, declaring its additive `extends` edges; a
+draft declares none.
+
+## 3. Behavior
+
+### 3.1 The capture case
+
+`provider capture <out-dir> --pre-hook` gains `schema-invalid`: a prompt
+asking for one `Bash` call with exactly the input `{"description": "touch
+e.marker"}`, well-formed JSON without the required `command`, `--max-turns
+1`, under the same hook, settings and marker rules as the other four cases.
+The existing four are unchanged. The case spends one more provider session.
+
+### 3.2 The shape
+
+The rule for a version becomes a list of shapes of its own. On 2.1.345 it
+gains, if and only if the new committed capture shows the `schema-invalid`
+call with no hook run, no marker and this shape:
+
+| Error class | Tool offered | The provider's notes | Tool | Error line |
+|---|---|---|---|---|
+| `input-invalid` | yes | `remedy` | any | begins `InputValidationError: <tool> failed due to the following issue` |
+
+If the capture shows another shape, the measured one is listed instead,
+under the same conditions; if it shows a hook run or an effect, nothing is
+listed and this spec says so in section 5. Every other condition of spec 115
+section 3.1 applies unchanged. The notes are written by the provider beside
+the result, so a tool that ran can print the line but not the notes.
+
+### 3.3 What does not change
+
+The gate, the record of spec 115 section 3.2, the three listed shapes, and
+the rules for 2.1.339, 2.1.340 and 2.1.341.
+
+## 4. Out of scope
+
+- Measuring the schema form on 2.1.339 to 2.1.341, or on 2.1.346.
+- Any shape the capture does not show.
+
+## 5. Resolved decisions
+
+None yet.
+
+## 6. Open for the owner
+
+1. **Earlier versions.** The schema form may have existed on 2.1.339 to
+   2.1.341. Recommendation: measure only 2.1.345, the pinned provider;
+   consequence: a run on an older pin is still refused for such a call.
+2. **Which tool the case calls.** The rejected call was `Monitor`; the case
+   uses `Bash`, as the other cases do, and the shape matches any tool.
+   Recommendation: `Bash`; consequence: the shape for `Monitor` rests on the
+   provider rejecting every tool's schema the same way, which the line's
+   `<tool>` form assumes as spec 115's `input-invalid` already does.
+3. **Run 145's last attempt.** Recommendation: none is spent on 145, which
+   ships by hand; spec 083's run to `merged` is taken on the next loop
+   candidate after this spec is built.
+
+## Verification
+
+The adapter's tests read the 2.1.345 capture back against its streams and
+hook logs, now five cases; the schema-invalid call is exempted on 2.1.345
+and refused on 2.1.341 and on an unnamed version; the forged control and a
+forged wrapper carrying the new line are refused.
+
+```sh
+cargo test -p statecraft-adapter-claude-code --locked --test pre_hook_capture
+cargo test -p statecraft-home --locked --test pre_hook_rejected
+```

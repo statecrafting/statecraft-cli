@@ -1,0 +1,19 @@
+{
+  "mapping": {
+    "amends": [
+      "115-pre-hook-rejected-calls",
+      "146-hook-measurements-2-1-345"
+    ],
+    "dependsOn": [
+      "052-provider-golden-captures",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls",
+      "146-hook-measurements-2-1-345"
+    ],
+    "implementingPaths": [],
+    "specId": "148-schema-invalid-pre-hook",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "d803885b553477475fb685d9528f63144cdb39323fc63a17a73f981444a9ff36"
+}
