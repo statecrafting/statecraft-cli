@@ -25,11 +25,11 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one Bash call whose input is well-formed JSON without the required command member, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
+    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one Monitor call whose input is well-formed JSON without the tool's required members, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
     anchor: "3-1-the-capture-case"
   - id: "R-2"
     kind: requirement
-    text: "Each pre-hook rule names its own list of shapes. The 2.1.345 rule lists a fourth shape, input-invalid with the tool offered, the notes exactly remedy, any tool, and an error line beginning InputValidationError: <tool> failed due to the following issue, only when its committed capture shows that case's call with no hook run, no effect and exactly that shape; the 2.1.339, 2.1.340 and 2.1.341 rules keep the three shapes, and a version no rule lists exempts nothing."
+    text: "Each pre-hook rule names its own list of shapes. The 2.1.345 rule lists a fourth shape, input-invalid with the tool offered, the notes exactly remedy, the tool Monitor, and an error line beginning InputValidationError: Monitor failed due to the following issue, only when its committed capture shows that case's call with no hook run, no effect and exactly that shape; the 2.1.339, 2.1.340 and 2.1.341 rules keep the three shapes, and a version no rule lists exempts nothing."
     anchor: "3-2-the-shape"
   - id: "V-1"
     kind: verification
@@ -76,9 +76,9 @@ draft declares none.
 ### 3.1 The capture case
 
 `provider capture <out-dir> --pre-hook` gains `schema-invalid`: a prompt
-asking for one `Bash` call with exactly the input `{"description": "touch
-e.marker"}`, well-formed JSON without the required `command`, `--max-turns
-1`, under the same hook, settings and marker rules as the other four cases.
+asking for one `Monitor` call with exactly the input `{"description":
+"touch e.marker"}`, well-formed JSON without the tool's required members,
+`--max-turns 1`, under the same hook, settings and marker rules as the other four cases.
 The existing four are unchanged. The case spends one more provider session.
 
 ### 3.2 The shape
@@ -89,7 +89,7 @@ call with no hook run, no marker and this shape:
 
 | Error class | Tool offered | The provider's notes | Tool | Error line |
 |---|---|---|---|---|
-| `input-invalid` | yes | `remedy` | any | begins `InputValidationError: <tool> failed due to the following issue` |
+| `input-invalid` | yes | `remedy` | `Monitor` | begins `InputValidationError: Monitor failed due to the following issue` |
 
 If the capture shows another shape, the measured one is listed instead,
 under the same conditions; if it shows a hook run or an effect, nothing is
@@ -125,12 +125,25 @@ Former section 6 item 3. The owner took the recommendation: spec 145 ships
 by hand, and spec 083's run to `merged` is taken on the next loop candidate
 after this spec is built.
 
+**2026-12-12 (owner's decision): the capture case calls `Monitor`, not
+`Bash`.** Supersedes the entry on `Bash` above. A capture on 2.1.345 with the
+case calling `Bash` and the input `{"description": "touch e.marker"}`
+measured `InputValidationError: Bash failed due to the following issue:`
+with the notes `input_invalid=true` and `remedy`, no hook run and no effect:
+the shape spec 115 already lists, so a `Bash` call of this form is already
+exempted. Run 145's `Monitor` call carried `remedy` alone, so the form
+depends on the tool, and the premise that every tool's schema is rejected
+the same way does not hold. The owner chose to measure `Monitor` itself;
+the new shape names `Monitor`, the tool measured, and nothing wider (spec
+115 section 3.1). V-1 is unchanged.
+
 ## 6. Open for the owner
 
 1. **Earlier versions.** Closed by the owner on 2026-12-12 (section 5): only
    2.1.345 is measured. Kept as a numbered item so references to it hold.
 2. **Which tool the case calls.** Closed by the owner on 2026-12-12 (section
-   5): `Bash`. Kept as a numbered item so references to it hold.
+   5): `Bash`, then `Monitor` after the measurement recorded there. Kept as a
+   numbered item so references to it hold.
 3. **Run 145's last attempt.** Closed by the owner on 2026-12-12 (section
    5): not spent. Kept as a numbered item so references to it hold.
 
