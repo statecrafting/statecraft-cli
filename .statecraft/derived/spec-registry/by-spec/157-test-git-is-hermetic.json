@@ -1,0 +1,75 @@
+{
+  "record": {
+    "amends": [
+      "004-execution-adapter"
+    ],
+    "created": "2026-12-12",
+    "dependsOn": [
+      "004-execution-adapter"
+    ],
+    "id": "157-test-git-is-hermetic",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-variables-removed-in-one-place",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Test code obtains a git command only through one test-support constructor per crate, which removes GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES from the command's environment before any setting the caller adds."
+      },
+      {
+        "anchor": "3-2-the-check",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A workspace test reads every test source and every test module and refuses any Command::new(\"git\") outside a crate's constructor, naming the file and line, so a new test cannot reintroduce the defect."
+      },
+      {
+        "anchor": "3-3-what-does-not-change",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The product's own launch and acceptance environments are unchanged."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/tests/ratification.rs",
+          "crates/statecraft-cli/src/launch.rs"
+        ],
+        "kind": "verification",
+        "text": "The check passes on the workspace and refuses a sample without the removal; the run, cli and home tests that make repositories pass with those variables set to a scratch repository, and the scratch repository's configuration is unchanged afterwards."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "7d07efa2a9ed789ec8f701e3bae47563c5b8206955fa3035d35a94cc36602344",
+      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "692e273203d4ef7e24a0ec417eb6fe60ce4c4d555f627da1ab515896587651ea",
+      "2-territory": "e8675a04dfccc99d5af19512f9ecaee38183f49f4e664c689552cefc2d63f92c",
+      "3-1-the-variables-removed-in-one-place": "476833efb41fadf76d12e0faf951edc80c79c52ffa5390cd0b88d47cc305b17f",
+      "3-2-the-check": "983057ea221393bcf0ed731451d5f36de981b48e11d256eba1372fb8321d241b",
+      "3-3-what-does-not-change": "da72d288302f759853f208a8e2846b670205fb8f4182286b4621bb0b1405bf10",
+      "3-behavior": "afb29e412491c78a1af08e3e08adaa7edcca4b60ad7d3d5b87f9b6e3607b644c",
+      "4-out-of-scope": "dec253495ae723ff0b913b24c34c438f044e74dfdff42fcbd990914cf8c0f207",
+      "5-resolved-decisions": "5405f4fa56c14b21a6d95e1a034ec99830002aeefc83396c558d603b59091b6f",
+      "6-open-for-the-owner": "08e1a40cd723ce9ccff4507f8c70a6e4e66303edeb78d052fe6f11f66d4addc7",
+      "verification": "7a06ed8a01fb94a690a266f766745228a030e78e57e46fe99e7ab4d803579932"
+    },
+    "sectionHeadings": [
+      "157: A test that makes its own Git repository is hermetic",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The variables removed, in one place",
+      "3.2 The check",
+      "3.3 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/157-test-git-is-hermetic/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires test code to obtain git only through one constructor per crate that removes those five and GIT_INDEX_FILE, which Git sets for a hook, and a check that refuses any other git command in test code.\n",
+    "title": "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
+  },
+  "shardHash": "bee9f3ec461f6b64678eb187dfb3d47b1ab726f813af2389e5f5f3f1954133ba",
+  "specVersion": "1.11.0"
+}
