@@ -1,0 +1,15 @@
+{
+  "mapping": {
+    "amends": [
+      "024-review-budget-and-ratification"
+    ],
+    "dependsOn": [
+      "024-review-budget-and-ratification"
+    ],
+    "implementingPaths": [],
+    "specId": "158-draft-extends-does-not-freeze",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "635da6bbf1f9e4c8870f7b220a154fab33fac3b66b2f29f3b5be09d29c932b36"
+}
