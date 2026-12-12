@@ -192,7 +192,11 @@ managed, and their ownership is recorded in `.statecraft/environment.json`:
 **Do not edit them by hand**: change a parameter in the `project.setup` block of
 `.statecraft/environment.json` and re-render with `statecraft-cli init plan`
 then `init apply --plan <identity>`, or change the profile itself under spec
-`002`. A hand edit is drift that `doctor` reports.
+`002`. A hand edit is drift that `doctor` reports. That re-render keeps the
+profile revision the repository declares (spec `143`): a move to a newer
+revision is `statecraft-cli env upgrade <path>` then
+`env upgrade <path> --plan <identity>`, and `init plan` refuses a declared
+revision the binary no longer renders by naming that step.
 
 The parameters this repository sets keep every check the hand-written
 `govern.yml` had: coverage enforced, `scripts/check-authored-content.sh`

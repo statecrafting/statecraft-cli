@@ -1538,10 +1538,13 @@ fn plan_setup(
             crate::setup::PROFILE_ID
         )));
     }
-    // Spec 143 section 3.4: `env upgrade` plans the move of the recorded
-    // selection to the newest revision this binary renders, whatever
-    // revision is recorded, and refuses a recorded newer one with section
-    // 3.3's first message.
+    // Spec 143 section 3.1: the declared revision is kept. A supplied input,
+    // a declared parameter and a --spine request never change it, so none of
+    // them is consulted here. Only `env upgrade` renders the newest revision
+    // over a recorded older one, and it refuses a recorded newer one
+    // (section 3.4). A revision this binary does not render is refused
+    // before any write, naming both revisions and `env upgrade` (section
+    // 3.3); the unknown-parameter message never stands in for it.
     let unrenderable = |why: crate::setup::Unrenderable| {
         StepReport::new(
             Step::Plan,
@@ -1570,7 +1573,8 @@ fn plan_setup(
             }
         }
     } else {
-        crate::setup::Profile::registered()
+        crate::setup::Profile::declared(recorded.filter(|s| s.profile == id))
+            .map_err(unrenderable)?
     };
     // The recorded parameters, with the input's named ones over them: a
     // requested upgrade under spec 002's managed reconciliation (spec 018
@@ -1604,18 +1608,7 @@ fn plan_setup(
         spec_spine_toml: toml.as_deref(),
         bound: &bound,
     })
-    .map_err(|reason| {
-        // #437 item 3: a declaration recording a revision newer than this
-        // binary renders names parameters it does not know; the cause is the
-        // binary's age, so that is what the refusal says first.
-        match recorded.filter(|s| s.profile == id && s.revision > profile.revision) {
-            Some(s) => refused(format!(
-                "the declaration records setup profile {id} revision {}, and this statecraft-cli knows revisions up to {}; upgrade statecraft-cli ({reason})",
-                s.revision, profile.revision
-            )),
-            None => refused(reason),
-        }
-    })?;
+    .map_err(refused)?;
     let mut plan = plan;
     if ctx.setup.upgrade {
         // Spec 143 section 3.4: the upgrade's identity is the setup plan

@@ -417,30 +417,27 @@ fn governance_detail(report: &serde_json::Value) -> String {
         .unwrap_or_default()
 }
 
-/// Issue #661: a project whose declaration records an older revision of the
-/// profile (17, before deny.toml was a prerequisite) and that has no
-/// deny.toml has the profile withheld. The withheld profile changes nothing
-/// it previously wrote, so `.tooling/` and `.bin/` stay in the managed
-/// block, and the report names no pattern as removed.
+/// Issue #661: a project whose declaration records the profile and that has
+/// no deny.toml has the profile withheld. The withheld profile changes
+/// nothing it previously wrote, so `.tooling/` and `.bin/` stay in the
+/// managed block, and the report names no pattern as removed.
+///
+/// The declaration once recorded revision 17 here, from before deny.toml was
+/// a prerequisite. Since spec 143 `init apply` renders exactly the recorded
+/// revision and refuses one this binary does not render, so the withholding
+/// is reached at the recorded revision this binary renders; the refusal of
+/// revision 17 is `an_unrenderable_declared_revision_refuses_` in
+/// statecraft-home and `env_upgrade_moves_the_profile_` below.
 #[test]
 fn a_withheld_recorded_profile_keeps_its_ignore_patterns() {
     let f = Fixture::new();
     let (exit, _, text) = f.init("apply", &["--profile", PROFILE]);
     assert_eq!(exit, 0, "{text}");
-    let manifest_path = f.at(".statecraft/environment.json");
-    let mut manifest: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&manifest_path).unwrap()).unwrap();
-    manifest["project"]["setup"]["revision"] = serde_json::json!(17);
-    std::fs::write(
-        &manifest_path,
-        serde_json::to_string_pretty(&manifest).unwrap() + "\n",
-    )
-    .unwrap();
     git(&f.project(), &["rm", "--quiet", "deny.toml"]);
     git(&f.project(), &["add", "-A"]);
     git(
         &f.project(),
-        &["commit", "--quiet", "-m", "recorded revision 17"],
+        &["commit", "--quiet", "-m", "the dependency policy is gone"],
     );
     let before = std::fs::read_to_string(f.at(".gitignore")).unwrap();
     for pattern in [".tooling/", ".bin/"] {
@@ -819,8 +816,9 @@ fn the_plan_names_the_authority_set_and_the_credential_by_name_only() {
 
 /// Issue #437 item 3: a declaration recording a profile revision newer than
 /// this binary renders, with a parameter only that revision knows, is
-/// refused as a binary too old for the declaration, naming both revisions,
-/// rather than as an unknown parameter alone.
+/// refused as a binary too old for the declaration, naming both revisions.
+/// Spec 143 section 3.3: the refusal is its first message, exit 2, and it
+/// replaces the unknown-parameter message, which is no longer printed.
 #[test]
 fn a_declared_revision_newer_than_the_binary_says_to_upgrade() {
     let f = Fixture::new();
@@ -838,16 +836,16 @@ fn a_declared_revision_newer_than_the_binary_says_to_upgrade() {
     )
     .unwrap();
     let before = f.walk();
-    let (exit, _, text) = f.init("plan", &[]);
-    assert_ne!(exit, 0, "{text}");
-    for wanted in [
-        format!("revision {newer}"),
-        format!("knows revisions up to {}", statecraft_home::setup::REVISION),
-        "upgrade statecraft-cli".to_string(),
-        "ci.code.a_later_knob".to_string(),
-    ] {
-        assert!(text.contains(&wanted), "{wanted}: {text}");
-    }
+    let (exit, report, text) = f.init("plan", &[]);
+    assert_eq!(exit, 2, "{text}");
+    assert_eq!(report["outcome"], "refused");
+    let wanted = format!(
+        "the repository declares profile revision {newer}; this binary renders at most {}: upgrade statecraft-cli, or run env upgrade {} with a binary that renders {newer} or later",
+        statecraft_home::setup::REVISION,
+        f.project().display()
+    );
+    assert!(text.contains(&wanted), "{wanted}: {text}");
+    assert!(!text.contains("ci.code.a_later_knob"), "{text}");
     assert_eq!(f.walk(), before, "a refused plan writes nothing");
 }
 
@@ -904,8 +902,10 @@ impl Fixture {
     }
 }
 
-/// R-4: for a repository recording revision 27, which this binary does not
-/// render, `env upgrade <path>` reports the move and writes no profile file; a stale identity refuses (exit 2) before any write; an
+/// R-3 and R-4: a repository recording revision 27, which this binary does
+/// not render, is refused by `init plan` (exit 2) naming both revisions and
+/// `env upgrade <path>`. `env upgrade <path>` reports the move and writes no
+/// profile file; a stale identity refuses (exit 2) before any write; an
 /// identity of another kind is a usage error (exit 3); `init apply` does not
 /// take the upgrade's identity; and `env upgrade <path> --plan <identity>`
 /// applies exactly that plan and records the newest revision.
@@ -919,6 +919,20 @@ fn env_upgrade_moves_the_profile_only_with_its_reviewed_identity() {
     let project = f.project().display().to_string();
     let before = f.walk();
     let recorded = f.recorded_setup();
+
+    // init plan and init apply refuse, and say which step moves the revision.
+    for verb in ["plan", "apply"] {
+        let (exit, report, text) = f.init(verb, &[]);
+        assert_eq!(exit, 2, "{verb}: {text}");
+        assert_eq!(report["outcome"], "refused", "{verb}: {text}");
+        assert!(
+            text.contains(&format!(
+                "the repository declares profile revision 27; this binary renders only revision {newest}: run env upgrade {project} to move to {newest}, or use a statecraft-cli that renders 27"
+            )),
+            "{verb}: {text}"
+        );
+        assert_eq!(f.walk(), before, "{verb}: a refusal writes nothing");
+    }
 
     // The report: both revisions, the paths, the obligations passed over and
     // an identity. Nothing of the profile is written, and 27 stays recorded.
@@ -991,8 +1005,8 @@ fn env_upgrade_moves_the_profile_only_with_its_reviewed_identity() {
     }
     let out = f.cli(&["env", "apply", &project, "--plan", &identity], &[]);
     assert_eq!(out.status.code(), Some(3), "env apply takes no --plan");
-    // init apply does not take the upgrade's identity (section 3.4: the
-    // upgrade's plan is applied by `env upgrade --plan` and by nothing else).
+    // init apply does not take the upgrade's identity: the revision it would
+    // render is still the declared one, which it does not render.
     let (exit, _, text) = f.init("apply", &["--plan", &identity]);
     assert_eq!(exit, 2, "{text}");
     assert_eq!(
@@ -1038,6 +1052,16 @@ fn env_upgrade_moves_the_profile_from_an_unreproduced_identity_and_refuses_a_new
     let f = Fixture::recording(|setup| {
         setup["identity"] = serde_json::json!("adopted-from-other-bytes");
     });
+    let project = f.project().display().to_string();
+    let (exit, _, text) = f.init("plan", &[]);
+    assert_eq!(exit, 2, "{text}");
+    assert!(
+        text.contains(&format!(
+            "the repository declares profile revision {newest} with identity adopted-from-other-bytes; this binary renders {newest} as {}: run env upgrade {project} to re-record it",
+            statecraft_home::setup::Profile::registered().identity()
+        )),
+        "{text}"
+    );
     let (exit, value, text) = f.env_upgrade(&[]);
     assert!(exit <= 1, "{text}");
     assert_eq!(value["setup"]["state"], "planned", "{text}");

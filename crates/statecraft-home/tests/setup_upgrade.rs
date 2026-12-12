@@ -4976,15 +4976,17 @@ fn a_hand_edited_runner_beside_any_other_difference_is_customized() {
     }
 }
 
-// Spec 143 section 3.4: `env upgrade` (the flow's upgrade request) is the
-// explicit step to the newest profile revision.
+// Spec 143: `init plan` keeps the profile revision the repository declares,
+// refuses one this binary does not render, and `env upgrade` (the flow's
+// upgrade request) is the explicit step to the newest.
 
 mod declared_revision {
     use super::support::{self, FixedClock, Sandbox, StatedCorpus, StatedProbe};
-    use super::{Profile, setup};
+    use super::{Inputs, Profile, plan_and_apply, project, revision_thirty_eight, setup};
     use statecraft_environment::manifest::Manifest;
     use statecraft_home::flow::{self, Context, Outcome, SetupRequest};
     use statecraft_home::setup::{REVISION, Unrenderable};
+    use statecraft_home::setup_input;
     use std::collections::BTreeMap;
 
     fn run(s: &Sandbox, setup: SetupRequest, apply: bool) -> flow::Report {
@@ -5005,6 +5007,12 @@ mod declared_revision {
             flow::apply(&ctx)
         } else {
             flow::plan(&ctx)
+        }
+    }
+    fn profile() -> SetupRequest {
+        SetupRequest {
+            profile: Some(setup::PROFILE_ID.into()),
+            ..Default::default()
         }
     }
     fn upgrade(plan: Option<String>) -> SetupRequest {
@@ -5092,6 +5100,261 @@ mod declared_revision {
         }
         out
     }
+    fn input(s: &Sandbox, parameters: serde_json::Value) -> std::path::PathBuf {
+        let path = s.dir.path().join("setup-input.json");
+        std::fs::write(
+            &path,
+            serde_json::json!({"schema": setup_input::SCHEMA, "profile": setup::PROFILE_ID, "parameters": parameters})
+                .to_string(),
+        )
+        .unwrap();
+        path
+    }
+
+    /// Section 3.1 and R-1: with a recorded selection the plan and the apply
+    /// render exactly its revision. A supplied input, the parameter it
+    /// declares and the apply of that plan never change it, and the plan
+    /// writes only what the parameter changes.
+    #[test]
+    fn the_declared_revision_is_kept_by_a_supplied_input_and_a_parameter_change() {
+        let s = applied();
+        let before = recorded(&s);
+        let mut request = SetupRequest {
+            input: Some(input(&s, serde_json::json!({"review.diff_cap": 1234}))),
+            ..Default::default()
+        };
+        let report = run(&s, request.clone(), false);
+        assert_ne!(report.outcome, Outcome::Refused, "{}", report.render());
+        let plan = report.setup.expect("a setup plan");
+        assert_eq!(plan.revision, before.revision, "the declared revision");
+        assert_eq!(plan.identity, before.identity);
+        assert_eq!(plan.newer_renderable, None, "no newer revision is named");
+        let changed: Vec<&str> = plan
+            .files
+            .iter()
+            .filter(|f| {
+                !matches!(
+                    f.action,
+                    setup::Action::Unchanged | setup::Action::LeftAlone { .. }
+                )
+            })
+            .map(|f| f.path.as_str())
+            .collect();
+        assert!(
+            !changed.is_empty() && changed.contains(&setup::POLICY_PATH),
+            "{changed:?}"
+        );
+        // Only files that carry the parameter move: the policy that records
+        // it and the review workflow that reads it.
+        for path in &changed {
+            assert!(
+                [
+                    setup::POLICY_PATH,
+                    ".github/workflows/statecraft-ai-review.yml"
+                ]
+                .contains(path),
+                "{path} does not carry review.diff_cap: {changed:?}"
+            );
+        }
+        request.plan = Some(plan.plan_identity);
+        let applied = run(&s, request, true);
+        assert_ne!(applied.outcome, Outcome::Refused, "{}", applied.render());
+        let after = recorded(&s);
+        assert_eq!(after.revision, before.revision, "I-1: no revision moved");
+        assert_eq!(after.identity, before.identity);
+        assert_eq!(
+            after.parameters.get("review.diff_cap"),
+            Some(&serde_json::json!(1234))
+        );
+    }
+
+    /// Section 3.1: with no recorded selection the plan renders the newest
+    /// revision this binary renders.
+    #[test]
+    fn the_declared_revision_is_kept_and_a_fresh_repository_plans_the_newest() {
+        let s = Sandbox::new();
+        let report = run(&s, profile(), false);
+        assert_ne!(report.outcome, Outcome::Refused, "{}", report.render());
+        let plan = report.setup.expect("a setup plan");
+        assert_eq!(plan.revision, REVISION);
+        assert_eq!(plan.identity, Profile::registered().identity());
+        assert_eq!(
+            setup::RENDERABLE.into_iter().max(),
+            Some(REVISION),
+            "the closed list always holds the newest"
+        );
+        assert_eq!(Profile::declared(None).unwrap().revision, REVISION);
+    }
+
+    /// Sections 3.1 and 3.2: where an older revision is renderable (its
+    /// templates and rules are carried, and its identity reproduces the
+    /// recorded one), the plan renders that revision, a parameter change
+    /// writes only what the parameter changes, and the report names the
+    /// newer revision and `env upgrade` in one line without rendering it.
+    /// This binary's list holds the newest alone (spec 143 section 5), so the
+    /// rule is put to a stated list here.
+    #[test]
+    fn the_declared_revision_is_kept_at_a_renderable_older_revision_and_only_the_parameter_moves() {
+        let dir = project();
+        let root = dir.path();
+        let older = revision_thirty_eight();
+        let mut manifest = Manifest::new(statecraft_environment::manifest::Pins {
+            product: "0.0.0".into(),
+            spec_spine: "unpinned".into(),
+            adapters: Default::default(),
+            producer: None,
+        });
+        let first = plan_and_apply(root, &older, &mut manifest);
+        manifest.project.setup = first.selection.clone();
+        let recorded = manifest.project.setup.clone().unwrap();
+        assert_eq!(recorded.revision, 38);
+
+        let list = [Profile::registered(), older.clone()];
+        let kept = Profile::declared_among(&list, Some(&recorded)).unwrap();
+        assert_eq!(kept.revision, 38, "the recorded revision is rendered");
+        assert_eq!(kept.identity(), recorded.identity);
+
+        let mut block = recorded.parameters.clone();
+        block.insert("review.diff_cap".into(), serde_json::json!(1234));
+        let plan = setup::plan(&Inputs {
+            root,
+            profile: &kept,
+            block: &block,
+            manifest: &manifest,
+            spec_spine_toml: Some(super::TOML),
+            bound: &setup_input::Bound::with_producer("0.26.0"),
+        })
+        .unwrap();
+        assert_eq!(plan.revision, 38, "a parameter change keeps the revision");
+        assert_eq!(plan.identity, recorded.identity);
+        for f in &plan.files {
+            let carries = [
+                setup::POLICY_PATH,
+                ".github/workflows/statecraft-ai-review.yml",
+            ]
+            .contains(&f.path.as_str());
+            if carries {
+                assert_eq!(f.action, setup::Action::Replace, "{}", f.path);
+            } else {
+                assert!(
+                    matches!(
+                        f.action,
+                        setup::Action::Unchanged | setup::Action::LeftAlone { .. }
+                    ),
+                    "{} does not carry review.diff_cap: {:?}",
+                    f.path,
+                    f.action
+                );
+            }
+        }
+        assert_eq!(plan.newer_renderable, Some(REVISION));
+        let said = plan.render();
+        assert!(
+            said.contains(&format!(
+                "revision {REVISION} is renderable by this binary and is not rendered here: env upgrade moves to it"
+            )),
+            "{said}"
+        );
+        assert!(said.contains("revision 38 (identity"), "{said}");
+
+        // The same list entry under another identity is not renderable.
+        let mut other = recorded.clone();
+        other.identity = "not-the-adopted-bytes".into();
+        assert_eq!(
+            Profile::declared_among(&list, Some(&other)),
+            Err(Unrenderable::Identity {
+                declared: 38,
+                recorded: "not-the-adopted-bytes".into(),
+                computed: older.identity(),
+            })
+        );
+        // And this binary's own list does not hold revision 38.
+        assert_eq!(
+            Profile::declared(Some(&recorded)),
+            Err(Unrenderable::NotRetained { declared: 38 })
+        );
+    }
+
+    /// Section 3.3 and R-3: a recorded revision this binary does not render
+    /// refuses `init plan` and `init apply` before any write, with the
+    /// message of its case: the recorded revision, the newest this binary
+    /// renders and `env upgrade <path>`. An input, a parameter and a profile
+    /// flag change nothing about it, and a parameter only a newer revision
+    /// knows is not reported as an unknown parameter.
+    #[test]
+    fn an_unrenderable_declared_revision_refuses_naming_env_upgrade_and_both_revisions() {
+        let newer = REVISION + 1;
+        let computed = Profile::registered().identity();
+        for (case, edit, want) in [
+            (
+                "newer than this binary renders",
+                Box::new(move |setup: &mut serde_json::Value| {
+                    setup["revision"] = serde_json::json!(newer);
+                    setup["parameters"]["ci.code.a_later_knob"] = serde_json::json!(true);
+                }) as Box<dyn FnOnce(&mut serde_json::Value)>,
+                format!(
+                    "the repository declares profile revision {newer}; this binary renders at most {REVISION}: upgrade statecraft-cli, or run env upgrade <path> with a binary that renders {newer} or later"
+                ),
+            ),
+            (
+                "older and not retained",
+                Box::new(|setup: &mut serde_json::Value| {
+                    setup["revision"] = serde_json::json!(27);
+                }),
+                format!(
+                    "the repository declares profile revision 27; this binary renders only revision {REVISION}: run env upgrade <path> to move to {REVISION}, or use a statecraft-cli that renders 27"
+                ),
+            ),
+            (
+                "the recorded identity is not reproduced",
+                Box::new(|setup: &mut serde_json::Value| {
+                    setup["identity"] = serde_json::json!("adopted-from-other-bytes");
+                }),
+                format!(
+                    "the repository declares profile revision {REVISION} with identity adopted-from-other-bytes; this binary renders {REVISION} as {computed}: run env upgrade <path> to re-record it"
+                ),
+            ),
+        ] {
+            let s = applied();
+            record(&s, edit);
+            let before = tree(&s);
+            let want = want.replace("<path>", &s.project().display().to_string());
+            let with_input = SetupRequest {
+                input: Some(input(&s, serde_json::json!({"review.diff_cap": 1234}))),
+                ..Default::default()
+            };
+            for (request, apply) in [
+                (SetupRequest::default(), false),
+                (SetupRequest::default(), true),
+                (profile(), false),
+                (profile(), true),
+                (with_input, false),
+            ] {
+                let report = run(&s, request, apply);
+                assert_eq!(
+                    report.outcome,
+                    Outcome::Refused,
+                    "{case}: {}",
+                    report.render()
+                );
+                let said = report.render();
+                assert!(
+                    said.contains(&format!("setup      refused   {want}\n")),
+                    "{case}: {said}"
+                );
+                assert!(!said.contains("a_later_knob"), "{case}: {said}");
+                assert!(report.setup.is_none(), "{case}: nothing is planned");
+                assert!(report.writes.is_empty(), "{case}: {:?}", report.writes);
+                assert!(
+                    report.mutations.iter().all(|m| m.step == "lock"),
+                    "{case}: {:?}",
+                    report.mutations
+                );
+                assert_eq!(tree(&s), before, "{case}: a refusal writes nothing");
+            }
+        }
+    }
+
     /// Section 3.4 and R-4: the upgrade request plans the move of the
     /// recorded selection to the newest revision under `setup-upgrade:` and
     /// writes nothing; it is applied only with that identity, a stale or
@@ -5132,7 +5395,7 @@ mod declared_revision {
                         plan: Some(plan.plan_identity.clone()),
                         ..Default::default()
                     },
-                    "is not the plan now",
+                    "the repository declares profile revision",
                 ),
             ] {
                 let report = run(&s, request, true);
