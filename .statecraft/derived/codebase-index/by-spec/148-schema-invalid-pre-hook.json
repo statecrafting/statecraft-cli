@@ -12,8 +12,8 @@
     ],
     "implementingPaths": [],
     "specId": "148-schema-invalid-pre-hook",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "c9e9d90409d1583a8480fd81603c80230ff597ae8caf737220b41a45c1e0562c"
+  "shardHash": "bbed851fa757cfcf9184a20315f0236b1ccb0b722a861fc2d2ec721a24856c51"
 }

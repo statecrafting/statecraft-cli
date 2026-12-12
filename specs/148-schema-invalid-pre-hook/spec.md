@@ -1,7 +1,7 @@
 ---
 id: "148-schema-invalid-pre-hook"
 title: "A call whose input fails its tool's schema, rejected before its hooks, is measured on Claude Code 2.1.345 and exempted there"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-11"
 summary: >
@@ -109,21 +109,30 @@ the rules for 2.1.339, 2.1.340 and 2.1.341.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-12 (owner's decision): only 2.1.345 is measured.** Former section
+6 item 1. The owner took the recommendation: the schema form is measured on
+the pinned provider alone, so a run on an older pin is still refused for
+such a call.
+
+**2026-12-12 (owner's decision): the capture case calls `Bash`.** Former
+section 6 item 2. The owner took the recommendation: the case calls `Bash`,
+as the other cases do, and the shape matches any tool, resting on the
+provider rejecting every tool's schema the same way, as spec 115's
+`input-invalid` shape already does.
+
+**2026-12-12 (owner's decision): run 145's last attempt is not spent.**
+Former section 6 item 3. The owner took the recommendation: spec 145 ships
+by hand, and spec 083's run to `merged` is taken on the next loop candidate
+after this spec is built.
 
 ## 6. Open for the owner
 
-1. **Earlier versions.** The schema form may have existed on 2.1.339 to
-   2.1.341. Recommendation: measure only 2.1.345, the pinned provider;
-   consequence: a run on an older pin is still refused for such a call.
-2. **Which tool the case calls.** The rejected call was `Monitor`; the case
-   uses `Bash`, as the other cases do, and the shape matches any tool.
-   Recommendation: `Bash`; consequence: the shape for `Monitor` rests on the
-   provider rejecting every tool's schema the same way, which the line's
-   `<tool>` form assumes as spec 115's `input-invalid` already does.
-3. **Run 145's last attempt.** Recommendation: none is spent on 145, which
-   ships by hand; spec 083's run to `merged` is taken on the next loop
-   candidate after this spec is built.
+1. **Earlier versions.** Closed by the owner on 2026-12-12 (section 5): only
+   2.1.345 is measured. Kept as a numbered item so references to it hold.
+2. **Which tool the case calls.** Closed by the owner on 2026-12-12 (section
+   5): `Bash`. Kept as a numbered item so references to it hold.
+3. **Run 145's last attempt.** Closed by the owner on 2026-12-12 (section
+   5): not spent. Kept as a numbered item so references to it hold.
 
 ## Verification
 

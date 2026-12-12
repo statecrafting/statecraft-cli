@@ -42,15 +42,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "346155685d6245ed1e3fcbc6e86a69b8c3308326a984de1e3a9c542b7f9442b8",
-      "148-a-schema-invalid-call-rejected-before-its-hooks-is-measured-on-2-1-345": "eb4be275701e7e55c778b2826f42919babc2929887ef2d3089777f21493e1490",
+      "148-a-schema-invalid-call-rejected-before-its-hooks-is-measured-on-2-1-345": "692e94f6b92aa51918b7aed557071d27c085e4221873461f5651edb0982edce2",
       "2-territory": "40b73ffb11c49f04b7b678f4944ba018a16c55611d605fb6cd232579bc091b68",
       "3-1-the-capture-case": "f725b392fe4c7c02951064d3ebfd8e288c190d34215af39b5b9948a5f106f83c",
       "3-2-the-shape": "243130277b888185031bcb698acf9f58cff3f8c081cb5aaf4a70f6b9b7d7c6b3",
       "3-3-what-does-not-change": "ccb1510f875d186c5943403ba781247eb5286ba6f0c31795734013e95b1ab1cb",
       "3-behavior": "1f7ac44d763209827789c04c0446fe849f1dcfcc3139408382cea72addc1c806",
       "4-out-of-scope": "01dbbe35f80561150371761502f5fe1188ef586162334a3d99d66cfc17df8be1",
-      "5-resolved-decisions": "9c789fde3b6cb0df8a23bcd71abe8e008f4c8435fd9bf5713e4972f1b8f332c9",
-      "6-open-for-the-owner": "9a5fbb117837601211f4a220604f9b7f88b4aa19e42f232026821f85f9b28273",
+      "5-resolved-decisions": "edf06849935db37c9716e8ca59a9e9a38bd0b245c031a49d920e2fa463e94ebf",
+      "6-open-for-the-owner": "e0919d726a96a8ef1d16fc79028de7aaaf559b386120e4492d0ac8a2ecda6b09",
       "verification": "8dcde6b787fcdc81061024fd1e5edf16f5ce41836e712f616518b9989ac192af"
     },
     "sectionHeadings": [
@@ -67,10 +67,10 @@
       "Verification"
     ],
     "specPath": "specs/148-schema-invalid-pre-hook/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 115 and 146. Loop run 145, attempt 2, on Claude Code 2.1.345 was refused gate-bypassed for one Monitor call the provider rejected before its hooks: the result was InputValidationError with the line \"Monitor failed due to the following issue:\" and the provider's notes held only remedy. Spec 115's input-invalid shape requires the notes input_invalid=true and remedy, the form 2.1.345's capture measured for an input that could not be parsed as JSON. The schema form is a second, unmeasured rejection. This spec adds a pre-hook capture case for it, and lists it as a shape of the 2.1.345 rule only if that capture shows no hook run and no effect.\n",
     "title": "A call whose input fails its tool's schema, rejected before its hooks, is measured on Claude Code 2.1.345 and exempted there"
   },
-  "shardHash": "c9e9d90409d1583a8480fd81603c80230ff597ae8caf737220b41a45c1e0562c",
+  "shardHash": "bbed851fa757cfcf9184a20315f0236b1ccb0b722a861fc2d2ec721a24856c51",
   "specVersion": "1.11.0"
 }
