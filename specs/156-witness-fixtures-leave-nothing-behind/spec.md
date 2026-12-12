@@ -1,7 +1,7 @@
 ---
 id: "156-witness-fixtures-leave-nothing-behind"
 title: "The witness sidecar test fixtures leave no process behind and run no external program after their input closes"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -123,16 +123,26 @@ and grace a test sets, every assertion, and the confined tests in
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-13 (owner's decision): ratified without a proven cause.** Former
+section 6 item 1. The owner took the recommendation: both fixture
+properties are measured defects, neither change loosens a test, and if the
+failure recurs after this spec is built, its cause is elsewhere and is
+diagnosed then, with these two ruled out.
+
+**2026-12-13 (owner's decision): this spec is spec 083's run to
+`merged`.** Former section 6 item 2. The owner took the recommendation: the
+loop builds it, and nobody builds it by hand first.
 
 ## 6. Open for the owner
 
-1. **Ratify without a proven cause.** Recommendation: yes. Both properties
+1. **Ratify without a proven cause.** Closed by the owner on 2026-12-13
+   (section 5). Recommendation: yes. Both properties
    are measured defects in the fixtures, neither change loosens a test, and
    together they remove the two mechanisms that can produce the failure;
    consequence: if the failure recurs after this, the cause is elsewhere and
    is diagnosed then, with these two ruled out.
-2. **This spec as spec 083's run to `merged`.** Recommendation: yes; it is
+2. **This spec as spec 083's run to `merged`.** Closed by the owner on
+   2026-12-13 (section 5). Recommendation: yes; it is
    one test file, its suite launches nothing but shell fixtures, and its
    candidate needs no reserved act to land; consequence: its build is the
    loop's evidence and nobody builds it by hand first.
