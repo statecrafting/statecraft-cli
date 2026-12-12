@@ -2,7 +2,7 @@
 id: "145-review-derived-exclusions"
 title: "Setup profile revision 44: the AI review also excludes the generated outputs the base declares and another required check verifies"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends spec 088. The AI review leaves out the prefixes review.exclude
