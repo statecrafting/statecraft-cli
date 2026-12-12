@@ -1,0 +1,97 @@
+{
+  "record": {
+    "amends": [
+      "038-hosted-client"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "007-family-envelope",
+      "035-offline-issuer-contract",
+      "038-hosted-client"
+    ],
+    "id": "153-offline-reader-via",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-via-is-the-fact",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The bundle reader reads via on a registration or evidence record, and on the submitting party of a policy-eval attestation, as part of the entry the issuer signed: it is trusted exactly when that entry's hash and signature verify under spec 038 section 3.6, and the reader never verifies the delegation chain, the chain digest, a block's signature or the delegation's revocation."
+      },
+      {
+        "anchor": "3-2-where-via-may-appear",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A via member whose actor is not a principal of kind human, or a via member on a human-act record (a decision), is a divergence naming the entry; a record without via reads exactly as it does under spec 038 today."
+      },
+      {
+        "anchor": "3-3-admission-keeps-the-delegation",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Re-evaluated admission never reads a submission that carries via as a direct submission: the delegation id is part of the submitting party the reader re-evaluates with, and where the reader cannot evaluate a delegated submission under the pinned policy it reports admission as not reproduced."
+      },
+      {
+        "anchor": "3-4-what-the-answer-says",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "hosted decision reports, for each entry carrying via, the human actor, the delegation id, the chain digest and the Execution block's members, and reports provider, account and model only under claimed, never as verified; the answer states that the reader saw no revocation and checked no chain."
+      },
+      {
+        "anchor": "3-5-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The envelope crate gains no delegation-chain, Biscuit or Datalog code and no dependency for one, and stays free of file, clock, entropy and network access."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/bundle.rs",
+          "crates/statecraft-envelope/tests/decision_bundle.rs",
+          "crates/statecraft-cli/src/hosted.rs",
+          "crates/statecraft-cli/tests/hosted.rs"
+        ],
+        "kind": "verification",
+        "text": "A bundle whose evidence entry carries via verifies and reports the actor, delegation, chain digest, execution members and claimed members; the same bundle with via altered fails the entry's signature; via on a decision, and via under an actor of kind service, are divergences; a delegated submission is never re-evaluated as direct; every existing bundle fixture without via reads unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "cc32cc00430cd231ba21e257e9287aed453e1fab2f98daa5ebd91f62964f0206",
+      "153-the-offline-reader-takes-via-as-the-fact": "52d8d31f8ea4a78efbcb4796fcecce698aa7127d986baf2d5b54c5d28e219af5",
+      "2-territory": "888293a261e68afb7e060ed6580d320ded7f8b0ad773328285cda5b136b26392",
+      "3-1-via-is-the-fact": "2b13d7c408f390ccccbad49b84a180e98b08c8b57cd8eab235788c662cd3cd24",
+      "3-2-where-via-may-appear": "5c505b3d27315529510b320bd17fe6658ece43c4c620b2a7633a6243eee3a5be",
+      "3-3-admission-keeps-the-delegation": "c30d18b8e2a02f313c60daab3918c6aed5222aa443415e4112a6484f7ce327fe",
+      "3-4-what-the-answer-says": "2147e956f561477f1bf0ed5ec774081e68d75236ad822bdcc9591e2ad6b9895a",
+      "3-5-what-does-not-change": "bff8371b4306a8a886f5cb4d9a7731f8bbfa670d9ac0359fd3e598160e2ce9f1",
+      "3-behavior": "e3602ef71e7f6239196607bc03eeda3aa3f92c7591b8cc4388dde4c7d03721b8",
+      "4-out-of-scope": "366d4175f9e3e3d38d94f15c368f1292140d88cbb8d0cd099760d9277463bc87",
+      "5-resolved-decisions": "d0b0c9f491ef1598e525833ee80f219aff77eb66a7183889d1b450a74e4b202f",
+      "6-open-for-the-owner": "23d8d73bdb85177e9677bcc4c6c00a37b3782f14bfe7660781ee8197c799f1bf",
+      "verification": "dcb1d096ff4f82725841fc0709be2709aab1a740bc1e7b83461273d881dc8e0c"
+    },
+    "sectionHeadings": [
+      "153: The offline reader takes via as the fact",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 `via` is the fact",
+      "3.2 Where `via` may appear",
+      "3.3 Admission keeps the delegation",
+      "3.4 What the answer says",
+      "3.5 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/153-offline-reader-via/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 038. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), has every submission made under a delegation carry one member, via: the delegation id, the digest of the chain as presented, the Execution block's members and the host's claimed provider, account and model. The issuer writes and signs it as part of the record it sits in. The design rules that the offline reader of spec 038 takes via, under that signature, as the fact, does not re-verify the chain, and admits no delegation code into the envelope crate. This spec makes the reader read, report and respect via under those rules. Nothing is built before ratification, and no delegated submission is admitted until G-09's later acceptance contract is ratified.\n",
+    "title": "The offline decision-bundle reader takes a submission's via member, signed by the issuer, as the fact and does not re-verify the delegation chain"
+  },
+  "shardHash": "12b920a57cf9c2af0f5bd552a6843a349d2029775225fb1afeca49999b345b69",
+  "specVersion": "1.11.0"
+}
