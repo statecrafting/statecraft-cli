@@ -41,7 +41,7 @@ obligations:
     anchor: "3-4-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422 and an empty body each yield the status-only refusal or failure with no reason and without the body's text; a detail over the bound or with a control character is dropped and the reason kept."
+    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422 and an empty body each yield the status-only refusal or failure with no reason and without the body's text; a detail over 512 bytes or with a control character is dropped and the reason kept."
     anchor: "verification"
     inputs:
       - "crates/statecraft-hosted/src/api.rs"
@@ -118,8 +118,11 @@ below also carry `detail`.
    `class`. It is an object today (`{}`), so these are added members, a
    compatible change under spec 007 section 3.1.
 2. `detail` is carried only on a `422` word and on `issuer-refused`, only
-   when it is a string, and is rendered as data, never interpreted. Its
-   bound is section 6 item 4. The `detail` of any other answer is ignored.
+   when it is a string of at most 512 bytes with no control character, and
+   is rendered as data, never interpreted; any other `detail` is dropped and
+   the reason kept. Section 6 item 4 asks the owner whether that bound is
+   right; the draft requires it until ratification says otherwise. The
+   `detail` of any other answer is ignored.
 3. The human output names the route template, the status and the word, and
    the `detail` where carried. For `unavailable` it says the same request
    may succeed later; it names no verb (section 6 item 1).
