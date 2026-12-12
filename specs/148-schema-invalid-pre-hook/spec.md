@@ -132,7 +132,9 @@ hook logs, now five cases; the schema-invalid call is exempted on 2.1.345
 and refused on 2.1.341 and on an unnamed version; the forged control and a
 forged wrapper carrying the new line are refused.
 
-```sh
-cargo test -p statecraft-adapter-claude-code --locked --test pre_hook_capture
-cargo test -p statecraft-home --locked --test pre_hook_rejected
+Each line is one command.
+
+```verify:cli
+cargo test -p statecraft-adapter-claude-code --test pre_hook_capture
+cargo test -p statecraft-home --test pre_hook_rejected
 ```
