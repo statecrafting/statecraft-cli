@@ -1,0 +1,16 @@
+{
+  "mapping": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "038-hosted-client"
+    ],
+    "implementingPaths": [],
+    "specId": "151-envelope-delegation-via",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "b1a3e4d3d50e8343d4086be5651ef56996a0cc87a8101893370b79dd9791522e"
+}
