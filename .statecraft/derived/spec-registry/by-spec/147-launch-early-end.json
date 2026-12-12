@@ -1,0 +1,100 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "094-run-dry-run-and-run-path-doctor",
+      "109-loop-stop-details"
+    ],
+    "created": "2026-12-11",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "083-loop-driver",
+      "094-run-dry-run-and-run-path-doctor",
+      "109-loop-stop-details",
+      "138-acceptance-suite-detail"
+    ],
+    "id": "147-launch-early-end",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-early-end",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "When a supervised child's event stream ends with no event read, the attempt's launch record carries earlyEnd with exit (the exit code, or the signal that ended the child) and stderr holding bytes (the stream's whole length), kept (the length of the tail kept, at most 4096) and sha256 of the kept bytes; the kept bytes are written to a file beside the attempt's launch records before the record is written, and the refusal's reason text names the exit."
+      },
+      {
+        "anchor": "3-2-the-provider-is-executed-inside-the-boundary",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The run-path report of spec 094 carries providerExecutable: present when the selected adapter's version query, run through the same boundary command the launch uses and under the policy the boundary self-test used, exits 0 and answers the version adapterVersion reported; refused with the exit and the first line of the error tail otherwise; unknown when adapterExecutable or boundarySelfTest is not present."
+      },
+      {
+        "anchor": "3-3-run-refuses-before-an-attempt-is-spent",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "run refuses provider-not-executable, exit 2, when providerExecutable is refused, before the attempt's intent is appended, so no attempt of the run is spent; run --dry-run reports the same refusal as a run-path fact."
+      },
+      {
+        "anchor": "3-4-the-loop-stop",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "When loop run stops operator-required, attempt-not-completed, and the run's latest attempt ended refused or failed, the stop's detail is the refusal or failure word the attempt's outcome records; and loop run's human output for every attempt-not-completed stop ends with one line naming the verb that starts a new attempt of that run."
+      },
+      {
+        "anchor": "3-5-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No byte of the error stream is written into the run record, a receipt or any artifact a verb submits; the error stream of a child that produced at least one event is discarded as before; no attempt is retried by any verb; the protected set of spec 004 section 3.18 and the boundary's rules are unchanged; a tail file that is missing or whose bytes do not match the recorded digest is reported as such and never printed."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter/src/supervisor.rs",
+          "crates/statecraft-cli/src/run_path.rs",
+          "crates/statecraft-cli/src/loop_run.rs"
+        ],
+        "kind": "verification",
+        "text": "A supervised fixture that writes to its error stream and exits 71 with no event leaves earlyEnd with that exit and a tail whose digest matches the file; a fixture that emits one event leaves none. A provider path that the boundary cannot execute reads providerExecutable refused in doctor and run --dry-run, and run refuses provider-not-executable with the chain unchanged. A loop over a refused attempt stops with the refusal word as its detail and prints the run verb."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "bd3ea89da637b3390279629feb874fb7d56b5e8a061f2808a787c1108a15e481",
+      "147-an-attempt-that-ends-before-its-first-event-says-why": "a3f495c6a04cf27a81a6a88dcfc0da75320b8b338a628f8442d82f641976f265",
+      "2-territory": "6e3ce6560b4e8d6c2c35306f82b3b69556f7860491cfc2afeaa13886099422a8",
+      "3-1-the-early-end": "0b9f78255b6f00b07c47505a2ce26c4ab193899b888e5e605b9d5f25f37a2031",
+      "3-2-the-provider-is-executed-inside-the-boundary": "229045d5bb920f41e5900203ff7eb7d85a2f2d6fe08506e9f4d7d807289f2d5c",
+      "3-3-run-refuses-before-an-attempt-is-spent": "60532e84e85a230c3d743f98964abbb534aa59596cbdc268da59238f8385f328",
+      "3-4-the-loop-stop": "bf434c97b462e0825910944512c256c8cb63e2e7e5abb5b50cd7b1b2e1b9ad6f",
+      "3-5-what-does-not-change": "0125a8bd802ddae0a8fb830bcfab9e26d8764227d6ea0ca7f1b37ef1806c61c3",
+      "3-behavior": "a8087564315aabf4584ee9009c837eaf6002b79522c1ea4a53bc7902609c1c16",
+      "4-out-of-scope": "09a9982e2b1473ff9b216d18b8a19a838df027bde5014d1a88eeab48afa6a561",
+      "5-resolved-decisions": "209bf4f687fb9172d52b0f9abbecff3498d6f0a14984c7ac768f991ec42094da",
+      "6-open-for-the-owner": "59e56a1da8b7bff58e34779ffb3040a9eb4b70c9da2865d128593583c26c1f25",
+      "verification": "bfdeb644dc77265800739e00686f01e44b87d1b85149303c6fc1bd758d07efa2"
+    },
+    "sectionHeadings": [
+      "147: An attempt that ends before its first event says why",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The early end",
+      "3.2 The provider is executed inside the boundary",
+      "3.3 `run` refuses before an attempt is spent",
+      "3.4 The loop stop",
+      "3.5 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/147-launch-early-end/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 094 and 109. On 2026-12-11 a run's provider could not be executed inside the macOS boundary, because the path it resolved through lay in the protected product home. The attempt was refused startup-admission with one fact: the event stream ended after 0 events. The child's exit status and its error stream, which named the failed exec, were discarded; doctor had reported the boundary self-test as passed, because it runs a fixed probe and never the provider; and a later loop run stopped attempt-not-completed without saying why or what to do. This spec keeps the exit and a bounded tail of the error stream of a child that ends before its first event, adds a run-path fact that executes the provider's version query inside the boundary, has run refuse before an attempt is spent when that fact is refused, and gives the loop stop a detail and a next verb.\n",
+    "title": "A supervised child that ends before its first event leaves its exit and a bounded error tail, doctor executes the provider inside the boundary, and a loop stop for an attempt that did not complete names why and the next verb"
+  },
+  "shardHash": "fea9639e16647f75c493cb608459636b49e84ef1827796c767e4370cf708bad4",
+  "specVersion": "1.11.0"
+}
