@@ -22,7 +22,7 @@
       }
     ],
     "id": "145-review-derived-exclusions",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-derived-prefixes",
@@ -92,6 +92,6 @@
     "summary": "Amends spec 088. The AI review leaves out the prefixes review.exclude names, rendered into the workflow, so each generated tree an adopter adds costs a re-render and an owner exception; rustev lists seven. Revision 44 derives two more kinds of exclusion at review time from the base commit: the derived directory spec-spine.toml declares, and the outputDir of each reference export request that governance.extra_checks runs reference check on. Each is a tree another required check verifies. They are added to review.exclude's prefixes, guarded so that none can hide a spec, the authority set or the whole tree, and named in SUBJECT with their source, as spec 088 names every excluded path.\n",
     "title": "Setup profile revision 44: the AI review also excludes the generated outputs the base declares and another required check verifies"
   },
-  "shardHash": "a2118ae3053c184b21dd07b836f1d8dcf6b86751049536a6e1586d7c868fd3d4",
+  "shardHash": "c7adb35bd56aa0e7391990d5cb3dffd9e80db0daaf3510a1ae55518672971d9f",
   "specVersion": "1.11.0"
 }
