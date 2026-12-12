@@ -1,0 +1,69 @@
+{
+  "record": {
+    "amends": [
+      "007-family-envelope"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "007-family-envelope",
+      "151-envelope-delegation-via"
+    ],
+    "id": "152-org-principal-kind",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-choice-and-where-it-lands",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The owner's answer to section 6 question 1 is recorded as a dated entry in section 5 at ratification, and the implementing change applies it to PrincipalKind in statecraft-envelope, under an extends edge on spec 005's unit, and to no other type."
+      },
+      {
+        "anchor": "3-2-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No --json answer gains, loses or renames a member (spec 007 section 3.4); the kinds human, service, runner and agent are as spec 151 leaves them; no record this product writes today changes a byte."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/attestation.rs"
+        ],
+        "kind": "verification",
+        "text": "The new test holds the chosen answer for the org wire word (decoded or refused, minted or not), and the family-envelope and compatibility suites pass unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "f8081a136b3ea2e631b8f7521e5ae075767204c0858aa96f5b69e5f5c0e737e3",
+      "152-what-becomes-of-org-as-a-principal-kind": "ba60a53cebee4798702bdd3da78e216e14cf369436e26eeaf682be540ed203ba",
+      "2-territory": "a9a9adef1c5cba4536b48732ee7b06eb26a6efdc4a1a94581bd61773dc03a76b",
+      "3-1-the-choice-and-where-it-lands": "2758e3469aabb14e68c34c8a4ac9613997e7ab236d0de5b3cad3d8affca505cb",
+      "3-2-what-does-not-change": "1d001bb4e3c561ccb49918801ff8fd4ca33b7862534d2d3480378f8bb29831b4",
+      "3-behavior": "43b4365f892bcfc67c08d4d193bf79548f36d9604bc0109f68d07d245bd91b10",
+      "4-out-of-scope": "8d35bce6841331728efb5b806b8c9852ea26b520a2c51981e3a2bb1ab74fb900",
+      "5-resolved-decisions": "79144b4a433aab39533ec9ffde6d31e1cc05ce1f9d7e59334182cfc90cbeb6b4",
+      "6-open-for-the-owner": "6710d92683f20a6793c026571e9c72a1e3d5950a895d8008ac374217988d7da7",
+      "verification": "82722f5d216a14353f181b070ac97c6b1ec82a215ff99bbaa6afe190da920933"
+    },
+    "sectionHeadings": [
+      "152: What becomes of org as a principal kind",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The choice and where it lands",
+      "3.2 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/152-org-principal-kind/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 007. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), fixes the principal kinds as human, service and runner, makes the envelope's Agent historical, and leaves what becomes of Org to this product under its spec 007. No record either product writes names an org principal today, and no --json answer of this product carries a principal kind. This spec asks the owner to choose among three answers, recommends one, and requires only that the choice is recorded at ratification and applied to PrincipalKind and nothing else. Nothing is built before ratification.\n",
+    "title": "What becomes of org as a principal kind, now that the platform's kinds are human, service and runner"
+  },
+  "shardHash": "c3c2d754507457fe5a2cda8554bc756200656573d2ff28d64b4cad3592f974f5",
+  "specVersion": "1.11.0"
+}
