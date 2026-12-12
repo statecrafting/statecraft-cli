@@ -1,0 +1,16 @@
+{
+  "mapping": {
+    "amends": [
+      "007-family-envelope"
+    ],
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "007-family-envelope"
+    ],
+    "implementingPaths": [],
+    "specId": "152-org-principal-kind",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "06639bd1cc8e9c0eede0d01815b1a452efc1eb0af666111b93b1cba7cce3d4cf"
+}
