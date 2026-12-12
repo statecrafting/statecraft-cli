@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "amends": [
+      "038-hosted-client"
+    ],
+    "dependsOn": [
+      "006-command-surface",
+      "007-family-envelope",
+      "038-hosted-client",
+      "123-run-record-submission"
+    ],
+    "implementingPaths": [],
+    "specId": "155-registration-refusal-words",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "0717ef59ff690677ca1715020480a13c09d8f608395e0ea5d62cf88425ec82d2"
+}

@@ -1,0 +1,88 @@
+{
+  "record": {
+    "amends": [
+      "038-hosted-client"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "006-command-surface",
+      "007-family-envelope",
+      "038-hosted-client",
+      "123-run-record-submission"
+    ],
+    "id": "155-registration-refusal-words",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-closed-list",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A non-2xx answer to POST /api/repositories/{id}/revisions carries a reason only when its body is a JSON object whose error member is a string equal, byte for byte, to a word section 3.1 lists for that answer's status; the word is passed through unchanged, and no other answer carries a reason."
+      },
+      {
+        "anchor": "3-2-the-class-and-the-exit",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A recognised reason maps to its class and exit: caller-input exits 2 with error.kind refused; not-found exits 2 with error.kind refused; unavailable exits 4 with error.kind io; internal exits 4 with error.kind io; error.details carries status, reason and class, and detail only where section 3.2 admits it."
+      },
+      {
+        "anchor": "3-3-an-answer-without-a-known-word",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "An answer with no recognised reason (an absent or non-JSON body, a word not listed, or a listed word under another status) is classified by spec 038 section 3.4 as today, error.details carries its status and neither reason nor class, and the body's text is never rendered."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No answer is retried; 401 and 403 are handled as spec 038 section 3.4 rule 2 says; the submission and decision routes are read as before; a refused or failed registration still ends hosted submit and hosted submit-records with nothing submitted and nothing recorded; no token byte reaches any output."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-hosted/src/api.rs",
+          "crates/statecraft-hosted/src/lib.rs",
+          "crates/statecraft-cli/src/hosted.rs"
+        ],
+        "kind": "verification",
+        "text": "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422 and an empty body each yield the status-only refusal or failure with no reason and without the body's text; a detail over the bound or with a control character is dropped and the reason kept."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "1a020558b04fa2fdc2eb74f59df7df510944af1a68d28e476b366314a549bc35",
+      "155-the-hosted-client-reads-the-registration-refusal-words": "588a3eb22afd8db218e8903b2d480d39d3e6e29b14ebdcaa5fa2f144258391ef",
+      "2-territory": "8dabc78555539cafa4accedba9dbf38f289866928ed62ad8088f1869b578b5d5",
+      "3-1-the-closed-list": "3d5ba7f975b5a745dc48440dbacc7136c8d0f62f5a55bf1606077d6129ad9ba8",
+      "3-2-the-class-and-the-exit": "88dcad7410d6835b66b61285f9ac9f8b425b2d5d0082f2e386d79b90a9cc6489",
+      "3-3-an-answer-without-a-known-word": "adbedb574dfe2875f376c12bb35e7a0b8346f1c24a7ea25015c9c476f200fd1d",
+      "3-4-what-does-not-change": "cb6864a73f27db5f9cedde7a408e004485ac1e5ff47e7979545ea60f7a0dee88",
+      "3-behavior": "f6c5c7e062cbd86c209678f7152530a06bad3cfd0d07577d594e58741a962726",
+      "4-out-of-scope": "dbcc66d5a80eb0ae28b9d5bbd7eaf65206807b0f9c28c0164f2c53d966987df3",
+      "5-resolved-decisions": "d449f6414161bdcd8c7ad5fc7861f793836ebbedbf3a23548d2943a63a72af03",
+      "6-open-for-the-owner": "2e9203d253409a922136b8e298fe8384571ecdc5f22d81f24ce5cbc9c2cf01ba",
+      "verification": "f5cda2742cb41fde2ab0cdfba604e61c2eec17bdd4fee237a4aa87a2a6d8a60b"
+    },
+    "sectionHeadings": [
+      "155: The hosted client reads the registration refusal words",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The closed list",
+      "3.2 The class and the exit",
+      "3.3 An answer without a known word",
+      "3.4 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/155-registration-refusal-words/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157, squash c2e9da4), which amends its spec 005 B-1, and #158 (squash 2996c92) made its two registration routes answer a refusal as a status and one closed word: 422 for the caller's input, 404 not found, 503 for a state of the cell, 500 internal. Spec 038 section 3.4 classifies by status alone and never reads the body. This spec has the client recognise the closed list per status on the registration answer it reads, pass the word through with its class in the family envelope, and keep every other answer a plain refusal or failure with its status, never a guessed word. The live cell predates 2996c92, so both the old and the new answers are read.\n",
+    "title": "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
+  },
+  "shardHash": "0717ef59ff690677ca1715020480a13c09d8f608395e0ea5d62cf88425ec82d2",
+  "specVersion": "1.11.0"
+}
