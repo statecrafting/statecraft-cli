@@ -1,0 +1,86 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "038-hosted-client"
+    ],
+    "id": "151-envelope-delegation-via",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-principal-kinds",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "PrincipalKind gains Runner, wire word runner. Agent is still decoded from agent, and no signing or encoding path of statecraft-envelope produces a new attestation, fact body or entry naming a principal of kind Agent: such a request fails with a validation error naming the historical kind, and a record already carrying agent decodes and verifies as before."
+      },
+      {
+        "anchor": "3-2-the-via-member",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "statecraft-envelope declares one typed via value, the single definition section 3.11 of spec 005 requires, with the members delegation, chain, execution (repository, spec, run, attempt, branchPrefix, host, hostKey) and claimed (provider, account, optional model), and reads and writes it as an optional member of the registration and evidence envelopes; a record without via reads exactly as today, and a via that is present but malformed is refused with a validation error, never ignored."
+      },
+      {
+        "anchor": "3-3-what-is-claimed",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "No function of statecraft-envelope or statecraft-acceptance reads claimed.provider, claimed.account or claimed.model to decide admission, a dimension or a refusal; account is carried as an opaque label and model may be absent."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Every value this product writes today serializes byte for byte as before; statecraft-envelope gains no dependency on a delegation-token library (Biscuit or another) and verifies no chain; hosted submit writes no via; nothing here admits a delegated submission."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/attestation.rs",
+          "crates/statecraft-envelope/src/fact.rs",
+          "crates/statecraft-envelope/src/admission.rs"
+        ],
+        "kind": "verification",
+        "text": "The new tests decode agent and runner, refuse minting an agent principal, round-trip a registration and an evidence envelope with and without via, refuse a malformed via, and show admission unchanged when only claimed differs; the compatibility and vector suites pass unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "9171375987f26677174409e4e0e071cc486fdabd6edf09393ed37b79860fb95c",
+      "151-the-envelope-records-a-delegated-submission-s-means": "1d3a8576733dc3e006b785712af3ce806c75360a64dade0e9fb86d8d2609423d",
+      "2-territory": "28130e110f6be5621f533c0eef01a4d9c9bdf63b80733966b1f3d01c591e3a7e",
+      "3-1-principal-kinds": "1791796a7ac987abafe4b8ee990b4c5a708b5664e20e558dfc82033dd2457503",
+      "3-2-the-via-member": "b94ec15f919b2e0184adf795d315d09dd66958939b1679ea5e9794a52e3a3dcb",
+      "3-3-what-is-claimed": "22ffa67ad0652512df063b86d4f168d7564e0876a2848348e3c2ef9a90fa2e26",
+      "3-4-what-does-not-change": "a53546e7ccdeae131a0a659bdfa4dafe2120af7d601419e072058f72791634d1",
+      "3-behavior": "6bd95a863a668d268c5cd5bbec214c8903ecb5d4a88d6ddfd6704a89c3e6a4bf",
+      "4-out-of-scope": "a021772e83a0166161df51ef402aa4df371ae2c4e49fda3512ab6408bdf2326c",
+      "5-resolved-decisions": "5f0bf12a4bd4dd3c235a6ed67fdccf2a0b0375517fff9bc0221ebd4dfd901e10",
+      "6-open-for-the-owner": "3e4673f9fc5464a280b3f6c9f329842ab01d5225c348e5b4d910435212c64712",
+      "verification": "d60925fde18b977e56e29d4eaafeaaeeb7b28c8c822d56d9dcc3dec662ce8735"
+    },
+    "sectionHeadings": [
+      "151: The envelope records a delegated submission's means",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Principal kinds",
+      "3.2 The via member",
+      "3.3 What is claimed",
+      "3.4 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/151-envelope-delegation-via/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 005. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), makes an agent a delegation from a human principal rather than a principal. Every submission made under a delegation names the human as the submitting party and the delegation as the means, in one member, via, on the registration and evidence envelopes and on the submitting party of the policy-eval attestation. The record's principal kinds are human, service and runner; the envelope's PrincipalKind is Human, Agent, Service and Org, and under the record Agent is historical: read, never minted. This spec gives the shared crate the typed via member and the runner kind, and stops it minting agent. Org is spec 152's. Nothing is built before ratification, and building it admits no delegated submission.\n",
+    "title": "The shared envelope records a delegated submission's means in via, gains the runner principal kind, and reads agent without ever minting it"
+  },
+  "shardHash": "b1a3e4d3d50e8343d4086be5651ef56996a0cc87a8101893370b79dd9791522e",
+  "specVersion": "1.11.0"
+}
