@@ -1,0 +1,219 @@
+---
+id: "153-offline-reader-via"
+title: "The offline decision-bundle reader takes a submission's via member, signed by the issuer, as the fact and does not re-verify the delegation chain"
+status: draft
+implementation: pending
+created: "2026-12-12"
+summary: >
+  Amends spec 038. The platform's design 12 (agent delegation), adopted
+  2026-12-11, statecrafting/statecraft #160 (894672d), has every submission
+  made under a delegation carry one member, via: the delegation id, the
+  digest of the chain as presented, the Execution block's members and the
+  host's claimed provider, account and model. The issuer writes and signs it
+  as part of the record it sits in. The design rules that the offline reader
+  of spec 038 takes via, under that signature, as the fact, does not
+  re-verify the chain, and admits no delegation code into the envelope crate.
+  This spec makes the reader read, report and respect via under those rules.
+  Nothing is built before ratification, and no delegated submission is
+  admitted until G-09's later acceptance contract is ratified.
+amends:
+  - "038-hosted-client"
+depends_on:
+  - "005-acceptance-and-evidence"
+  - "007-family-envelope"
+  - "035-offline-issuer-contract"
+  - "038-hosted-client"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "The bundle reader reads via on a registration or evidence record, and on the submitting party of a policy-eval attestation, as part of the entry the issuer signed: it is trusted exactly when that entry's hash and signature verify under spec 038 section 3.6, and the reader never verifies the delegation chain, the chain digest, a block's signature or the delegation's revocation."
+    anchor: "3-1-via-is-the-fact"
+  - id: "R-2"
+    kind: requirement
+    text: "A via member whose actor is not a principal of kind human, or a via member on a human-act record (a decision), is a divergence naming the entry; a record without via reads exactly as it does under spec 038 today."
+    anchor: "3-2-where-via-may-appear"
+  - id: "R-3"
+    kind: requirement
+    text: "Re-evaluated admission never reads a submission that carries via as a direct submission: the delegation id is part of the submitting party the reader re-evaluates with, and where the reader cannot evaluate a delegated submission under the pinned policy it reports admission as not reproduced."
+    anchor: "3-3-admission-keeps-the-delegation"
+  - id: "R-4"
+    kind: requirement
+    text: "hosted decision reports, for each entry carrying via, the human actor, the delegation id, the chain digest and the Execution block's members, and reports provider, account and model only under claimed, never as verified; the answer states that the reader saw no revocation and checked no chain."
+    anchor: "3-4-what-the-answer-says"
+  - id: "I-1"
+    kind: invariant
+    text: "The envelope crate gains no delegation-chain, Biscuit or Datalog code and no dependency for one, and stays free of file, clock, entropy and network access."
+    anchor: "3-5-what-does-not-change"
+  - id: "V-1"
+    kind: verification
+    text: "A bundle whose evidence entry carries via verifies and reports the actor, delegation, chain digest, execution members and claimed members; the same bundle with via altered fails the entry's signature; via on a decision, and via under an actor of kind service, are divergences; a delegated submission is never re-evaluated as direct; every existing bundle fixture without via reads unchanged."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-envelope/src/bundle.rs"
+      - "crates/statecraft-envelope/tests/decision_bundle.rs"
+      - "crates/statecraft-cli/src/hosted.rs"
+      - "crates/statecraft-cli/tests/hosted.rs"
+---
+
+# 153: The offline reader takes via as the fact
+
+## 1. Purpose
+
+The platform's design 12 (agent delegation), adopted 2026-12-11,
+statecrafting/statecraft #160 (894672d), makes an agent a delegation from a
+human principal, never a principal. Its section "Record shape" gives every
+submission made under a delegation one member, `via`, written and signed by
+the platform issuer as part of the record it sits in:
+
+```json
+{
+  "actor": { "sub": "bartekus", "kind": "human", "generation": 4 },
+  "via": {
+    "delegation": "dlg_...",
+    "chain": "sha256:...",
+    "execution": {
+      "repository": "...", "spec": "042-...", "run": "...", "attempt": 1,
+      "branchPrefix": "agent/042/r1",
+      "host": "<127 host id>", "hostKey": "ed25519:..."
+    },
+    "claimed": { "provider": "openai", "account": "acct-2", "model": "..." }
+  }
+}
+```
+
+Its paragraph "Offline reading" names this product: "The offline reader
+(statecraft-cli spec 038) takes `via`, signed by the issuer and carrying the
+chain digest, as the fact. It does not re-verify the chain, and no Biscuit
+code enters the envelope crate." Its section "Effect on the corpus" lists
+spec 038 among the specs this repository amends for it. This spec is that
+amendment.
+
+Spec 038 section 3.6 reads the cell's decision bundle and knows nothing of
+`via`: its reader ignores extra members, so a delegated submission would
+verify and read as the person's own, which the design's presence rule exists
+to prevent.
+
+Nothing in this spec is built before the owner ratifies it. No delegated
+submission is admitted by any cell until the design's acceptance contract
+(G-09's later contract) is ratified; until then a bundle with `via` exists
+only as a fixture.
+
+## 2. Territory
+
+This spec establishes no file. The implementing change extends the bundle
+reader in `crates/statecraft-envelope/` (spec 005's crate, which spec 038
+already extends) and the `hosted decision` answer in
+`crates/statecraft-cli/`, and declares its additive `extends` edges then; a
+draft declares none.
+
+## 3. Behavior
+
+### 3.1 `via` is the fact
+
+1. The reader reads `via` where the design places it: on the registration
+   and evidence records, and on the submitting party of a
+   `statecraft/policy-eval/v1` attestation.
+2. `via` is a member of the entry the issuer signed. Spec 038 section 3.6
+   rule 3 already recomputes that entry's hash and signature against the
+   operator's pinned root set; a `via` member is trusted exactly when that
+   check passes, and an altered `via` fails it like any altered byte.
+3. The reader does not verify the chain the `chain` digest names, a block's
+   signature, the Root's expiry, the human's generation or a revocation. It
+   holds no chain to verify: the design keeps Execution blocks with the
+   cell's run record, not in the bundle.
+
+### 3.2 Where `via` may appear
+
+The design fixes the shape, and the reader holds a bundle to it:
+
+| Entry | `via` | Reader |
+|---|---|---|
+| Registration or evidence record, `actor.kind` `human` | present | Reported (section 3.4). |
+| The same, no `via` | absent | Read exactly as spec 038 reads it today. |
+| Any record carrying `via` whose actor is not of kind `human` | present | Divergence naming the entry. |
+| A human-act record (a decision) | present | Divergence naming the entry: the design says a human-act record never carries `via`. |
+
+### 3.3 Admission keeps the delegation
+
+Spec 038 section 5 re-evaluates admission "with the submitter read from
+`registeredBy` as a human principal". The design makes the submitting party
+`{ sub, delegation? }` and has `AdmissionPolicy` version 2 judge a delegated
+submission differently from a direct one. So:
+
+1. When the submission carries `via`, the delegation id is part of the
+   submitting party the reader re-evaluates with. It is never dropped to
+   reproduce a direct submission's result.
+2. When the reader cannot evaluate that party under the pinned policy, it
+   reports admission as not reproduced, which spec 038 section 3.6 rule 4
+   already makes a finding (exit 1).
+
+### 3.4 What the answer says
+
+1. For each entry carrying `via`, `hosted decision` reports the human actor,
+   `via.delegation`, `via.chain` and every member of `via.execution`, as
+   recorded. The human output reads them aloud in the design's form:
+   "bartekus, via delegation dlg_..., on host mbp-2, using account acct-2
+   (claimed)".
+2. `provider`, `account` and `model` appear only under `claimed`, in the
+   `--json` answer and the human output alike. The design says the host
+   states them and the cell verifies the signature, not the claim; no reader
+   output presents them as verified.
+3. The answer states what it does not establish, as constitution X requires:
+   that the delegation was unrevoked when the submission was made, and that
+   the chain the digest names was valid. Only the cell's online check sees a
+   revocation (the design's residual "Offline verification is advisory").
+
+### 3.5 What does not change
+
+- The envelope crate's purity, and every check spec 038 section 3.6 and its
+  section 5 make. No delegation-chain, Biscuit or Datalog code, and no
+  dependency for one, enters it.
+- The pinned root set: `via` is read under the root set the operator pinned,
+  never one the bundle or the cell supplies.
+- `hosted submit`. The CLI never writes `via`; the issuer does.
+
+## 4. Out of scope
+
+- Verifying a delegation chain anywhere in this product.
+- The `via` type and `PrincipalKind` in the shared envelope, which the
+  design gives to an amendment of spec 005.
+- `AdmissionPolicy` version 2 in the shared evaluator.
+- Submitting under a delegation (the amendment of specs 083 and 003).
+- The `delegation.granted` and `delegation.revoked` facts, which the bundle
+  does not carry today.
+
+## 5. Resolved decisions
+
+**2026-12-11: the reader takes `via` as the fact and does not re-verify the
+chain.** Decided by the adopted design ("Offline reading"); this spec
+records it and does not reopen it.
+
+## 6. Open for the owner
+
+1. **Reproducing admission under version 2.** The shared evaluator knows
+   `AdmissionPolicy` version 1 only. Recommendation: this spec reports a
+   delegated submission's admission as not reproduced until the amendment
+   of spec 005 that carries version 2 lands, and the reader then
+   re-evaluates it with no further amendment here; consequence: until then
+   every bundle with a delegated submission exits 1, which no cell produces
+   before G-09's contract.
+2. **Order against the amendment of spec 005.** The reader needs the `via`
+   type that amendment defines. Recommendation: this spec depends on it and
+   is built after it; consequence: no second `via` type is written here.
+3. **The registration record.** The design puts `via` on "the registration
+   and evidence envelopes"; the bundle carries registration as the
+   `revision.registered` fact with `registeredBy`. Recommendation: read
+   `via` beside `registeredBy` in that fact, and confirm the member's place
+   with the platform before the build; consequence: if the platform places
+   it elsewhere, section 3.1 rule 1 changes before any code is written.
+
+## Verification
+
+The envelope tests read fixture bundles signed under a test issuer; the CLI
+test drives `hosted decision` over the same fixtures. Each line is one
+command; the tests are written by the implementation.
+
+```verify:cli
+cargo test -p statecraft-envelope --locked --test decision_bundle via_
+cargo test -p statecraft-cli --locked --test hosted hosted_decision_via_
+```
