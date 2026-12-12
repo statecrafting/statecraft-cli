@@ -40,7 +40,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "e662a40b7696393fa26e61c121d0584bedfafad7e6dadbf51966cb5d9e034201",
-      "158-a-draft-s-extends-edge-does-not-freeze-approved-code": "aad21201a4695491c129387e1cd1291e96b8650baa1b001877948ef543f2c337",
+      "158-a-draft-s-extends-edge-does-not-freeze-approved-code": "978534ff4867353278a4e7ef13dd7a8a4539b72065778034273b408e2f883f0d",
       "2-territory": "2f20ca903ba719ece656c9dfde307d951db93af0d9eb5e6a1078f2592f4200eb",
       "3-1-the-rule": "8f33f95830019d9d84a5c15c7066c91b613f0ae2c5aa597412999af220a13bff",
       "3-2-reading-the-edge": "be9733bbbaeb8b4e7bd08bb780ef37dfa9f5033b8c6c82321b01c971963e17d0",
@@ -48,8 +48,8 @@
       "3-4-the-designs-compared": "dcf6e0c0def3b3226c7322edd3b61e564f2f418f869caa38ce8373dfa6ebcc7a",
       "3-behavior": "a83a9ba2d134c96c25a6046e57da9bcdf7076e8ec7e7f2110c9ddff47fbc13ee",
       "4-out-of-scope": "8472f5402347ec81547bc908ac8480b367e2ee3d1dc5b0199dc4b047677950cd",
-      "5-resolved-decisions": "af180c700ca36a0f0ad2ba3506835ab5e6fad32b7bef5976545e831812c28d29",
-      "6-open-for-the-owner": "bc5fac88b9e331c68b6558b18618bc2fefb7fdcaf389a7872e55349d129fd3ab",
+      "5-resolved-decisions": "3ba0d5e7b517c23320d14aba5ca159b4f5536012055281434a30fd2ab46a5e71",
+      "6-open-for-the-owner": "974f1cd2071e392a33e6a7b7c97b8cb46a5f892d5056bbcc0b6952e02b8df57d",
       "verification": "e4c23744c7cca5656ea40a8847a4f3e4dac4755d8eed16579e0420287e33a8d5"
     },
     "sectionHeadings": [
@@ -67,10 +67,10 @@
       "Verification"
     ],
     "specPath": "specs/158-draft-extends-does-not-freeze/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 024 section 3.5. The ratification check refuses every changed path that any draft spec owns, and an additive extends edge makes a draft an owner, so a draft that declares its future edges freezes the approved crates it names: on 2026-12-12 three statecraft drafts froze four approved crates and failed an unrelated pull request, and the workaround moved the edges into YAML comments that nothing checks are restored. Revision 45 refuses a path a draft owns by extends only when the same change also changes that draft's spec.md; a draft's establishes claim refuses as before. Three designs are compared in section 3.4.\n",
     "title": "Setup profile revision 45: a draft spec's extends edge does not freeze the approved code it extends, and a draft still cannot carry its own code"
   },
-  "shardHash": "635da6bbf1f9e4c8870f7b220a154fab33fac3b66b2f29f3b5be09d29c932b36",
+  "shardHash": "d23d3889e190570a715240af185e6daf0522eaa11d391aa9c887a48c55c6b078",
   "specVersion": "1.11.0"
 }
