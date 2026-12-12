@@ -1,7 +1,7 @@
 ---
 id: "157-test-git-is-hermetic"
 title: "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -126,18 +126,29 @@ The launch's five variables, the acceptance environment, the product's own
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-13 (owner's decision): the test side.** Former section 6 item 1.
+The owner took the recommendation: the product keeps the launch variables
+spec 004 rule 3 is built on, and the tests become correct in every
+environment that sets them, a Git hook included.
+
+**2026-12-13 (owner's decision): two pull requests.** Former section 6
+item 2. The owner took the recommendation: the check and the constructors of
+`statecraft-run`, `statecraft-home`, `statecraft-adapter` and
+`statecraft-acceptance` first, then `statecraft-cli`'s sources, with the
+check made required in the second.
 
 ## 6. Open for the owner
 
-1. **Test side or launch side.** Recommendation: the test side, this spec;
+1. **Test side or launch side.** Closed by the owner on
+   2026-12-13 (section 5). Recommendation: the test side, this spec;
    consequence: the product keeps the variables spec 004 rule 3 is built
    on, and the tests become correct in every environment that sets them, a
    Git hook included. The alternative, dropping `GIT_DIR`, `GIT_COMMON_DIR`
    and `GIT_WORK_TREE` from the launch, would still leave
    `GIT_OBJECT_DIRECTORY` sending a test repository's objects into the
    attempt's object directory.
-2. **Size.** Recommendation: one pull request for the check and the
+2. **Size.** Closed by the owner on
+   2026-12-13 (section 5). Recommendation: one pull request for the check and the
    helpers of `statecraft-run`, `statecraft-home`, `statecraft-adapter` and
    `statecraft-acceptance`, and a second for `statecraft-cli`'s 52 sources,
    with the check made required in the second; consequence: each stays

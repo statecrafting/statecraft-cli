@@ -8,8 +8,8 @@
     ],
     "implementingPaths": [],
     "specId": "157-test-git-is-hermetic",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "bee9f3ec461f6b64678eb187dfb3d47b1ab726f813af2389e5f5f3f1954133ba"
+  "shardHash": "af4ebee2d605a485810d0da7f174c3b9321da53f3273645cca71aeb7eee111ac"
 }
