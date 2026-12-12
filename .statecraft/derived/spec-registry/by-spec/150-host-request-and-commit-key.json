@@ -1,0 +1,90 @@
+{
+  "record": {
+    "amends": [
+      "127-host-signing-key"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "035-offline-issuer-contract",
+      "036-offline-issuer-verbs",
+      "127-host-signing-key"
+    ],
+    "id": "150-host-request-and-commit-key",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-host-request-domain",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The closed domain list gains host.request, a third domain the host key signs under beside spec 127's two; a signature under host.request fails under every other domain, and a signature under any other domain fails under host.request."
+      },
+      {
+        "anchor": "3-2-what-a-request-signature-carries",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A request the host makes to the cell under a delegation's Execution block is signed under host.request by the host's current key, the key that Execution block names; the signed bytes include the instant the host signed them, so the cell can refuse the request outside its replay window, and the host neither sets nor widens that window."
+      },
+      {
+        "anchor": "3-3-the-commit-signing-key",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A host holds a commit-signing key separate from its spec 127 host key: a distinct Ed25519 key, never derived from or stored as the host seed, enrolled under the owner root as its own entry kind in root set version 3; a commit on an agent branch is signed by that key only, the host key never signs a commit, and the commit-signing key never signs under a host domain or host.request."
+      },
+      {
+        "anchor": "3-5-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Spec 127's run-record signing, its signature line, its verifier table and its custody rules are unchanged; a root set of version 2 reads as before; no delegated submission is admitted by this spec; nothing here claims that GitHub shows a commit signature as verified."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/sign.rs",
+          "crates/statecraft-envelope/src/host.rs",
+          "crates/statecraft-envelope/src/issuer.rs"
+        ],
+        "kind": "verification",
+        "text": "From test-only seeds: a request signed under host.request verifies under it and fails under host.run-record, host.run-record-segment and every issuer and enrolment domain, and a run-record signature fails under host.request; the signed request bytes carry the signing instant; a commit-signing key enrolled under the owner root in a version 3 root set is eligible for commit signing and not in scope host or platform; a commit-signing key equal to the host key is refused at enrolment; an agent-branch commit carries a signature by the commit-signing key and none by the host key."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "5936973007a12d191ddc497e8a16afe9f2901db587c96803272f31b7569562df",
+      "150-the-host-request-domain-and-a-separate-commit-signing-key": "a8358ba9bc35afff586225dcdd3374a5d884105f5d36227348a22f755d6410dc",
+      "2-territory": "5d713fea1a29cf655f4f137cc45953d54300bd672a185cb3d808e176cd3e31f5",
+      "3-1-the-host-request-domain": "af87550e77cb8baeb664c160ad57f8e8071c2c0a39268a25369578f698d4ed3d",
+      "3-2-what-a-request-signature-carries": "632c4b2b4068ad936cc3afca9b19f09c549d49ee70b9cb3707f036b027e9609c",
+      "3-3-the-commit-signing-key": "45815edbb9200d00f77046303ab2027402639af1cb4f541a9bb3f9f640e0dfb0",
+      "3-4-what-this-changes-in-spec-127": "465ccbb31ff2b8ec938d5fb3b3dd148f2098dcbdf697e6aa4b24bffbd9acf47b",
+      "3-5-what-does-not-change": "40fb5ed96dc1c529cf8e156afd96c65237132e02c653cff110fa7cf2ae663e05",
+      "3-behavior": "c75a4a7bf79fdb1e5f03345c11c3b6bfa520120b87431d7e1feb3c46e98fed82",
+      "4-out-of-scope": "0abd1c316a46b5b1eb1663c0af0b124017fb5a84ca2369ef8a893e849a4f5fee",
+      "5-resolved-decisions": "df7d298b78832ea3bbde33f2bae7348404185881e39c6bb112fbad7699b91379",
+      "6-open-for-the-owner": "5798ba7a42ab740adef2823c88a913c58fd8e880736fda50fd3144ad9cfea660",
+      "verification": "2f09f34453d6d02e61fe0e4ee1641c90d8a059114a4c053e5bb811c2c9c75da9"
+    },
+    "sectionHeadings": [
+      "150: The host.request domain and a separate commit-signing key",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The host.request domain",
+      "3.2 What a request signature carries",
+      "3.3 The commit-signing key",
+      "3.4 What this changes in spec 127",
+      "3.5 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/150-host-request-and-commit-key/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 127. The platform's design 12 (agent delegation), adopted 2026-12-11, makes a delegation a possession, not a bearer: each request under a delegation chain is signed by the host key the Execution block names, under a new closed signing domain, host.request, which an amending spec of this repository adds to spec 127's domains, and the cell refuses a revoked host and a request outside its replay window. The same design has commits on agent branches signed by a separate commit-signing key, enrolled under the owner root as its own entry kind in root set version 3, never by the host key or its seed. This spec states both for spec 127. Nothing is built before it is ratified, and no delegated submission is admitted until the design's acceptance contract (G-09's later contract) is ratified.\n",
+    "title": "A host signs its requests to the cell under a host.request domain the cell checks within a replay window, and signs agent-branch commits with a separate commit-signing key the owner root enrols, never with its host key"
+  },
+  "shardHash": "f136c0a137bfd856ea1f8bb3af9c91306f72ff6f4cab3d86d92d515015fb0147",
+  "specVersion": "1.11.0"
+}

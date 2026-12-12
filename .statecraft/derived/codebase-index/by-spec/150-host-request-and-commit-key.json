@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "amends": [
+      "127-host-signing-key"
+    ],
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "035-offline-issuer-contract",
+      "036-offline-issuer-verbs",
+      "127-host-signing-key"
+    ],
+    "implementingPaths": [],
+    "specId": "150-host-request-and-commit-key",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "f136c0a137bfd856ea1f8bb3af9c91306f72ff6f4cab3d86d92d515015fb0147"
+}
