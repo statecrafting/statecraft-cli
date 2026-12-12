@@ -141,15 +141,10 @@ the same way does not hold. The owner chose to measure `Monitor` itself;
 the new shape names `Monitor`, the tool measured, and nothing wider (spec
 115 section 3.1). V-1 is unchanged.
 
-**2026-12-12 (owner's decision): `Monitor`'s schema is loaded first.** A
-second capture on 2.1.345, with one `Monitor` call and nothing before it,
-measured another path: `Monitor` is a deferred tool whose schema the session
-had not loaded, and the provider answered `InputValidationError: [` with no
-notes, telling the model to load the tool with `ToolSearch` first. No hook
-ran and nothing happened. Run 145's form, `Monitor failed due to the
-following issue:` with `remedy`, comes after the schema is loaded, so the
-case now loads it first, under `--max-turns 2`. The not-loaded form is not
-listed.
+**2026-12-12 (owner's decision): `Monitor`'s schema is loaded first.**
+`Monitor` is a deferred tool. Called before its schema is loaded, it is
+rejected on a different path from run 145's, so the case loads it with
+`ToolSearch` first, under `--max-turns 2`. That rejection is not listed.
 
 ## 6. Open for the owner
 
