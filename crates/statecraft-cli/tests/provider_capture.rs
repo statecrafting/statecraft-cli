@@ -556,22 +556,28 @@ fn hook_failure_with_a_hold_is_a_usage_error() {
 /// A fake `claude` for `--pre-hook` (spec 099 section 5, 2026-12-06). It
 /// answers `--version`, reads the case from the marker its prompt names and
 /// the hook's command from `--settings`, and answers as a provider that
-/// rejects the first three calls before its hook stage and runs the fourth,
-/// whose output imitates the rejection, through the hook.
+/// rejects the first three calls before its hook stage, runs the fourth,
+/// whose output imitates the rejection, through the hook, and rejects the
+/// fifth, the schema-invalid `Monitor` call of spec 148, before its hook
+/// stage. Each session must be given one turn.
 const FAKE_PRE_HOOK: &str = r#"#!/bin/sh
 case "$1" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
-settings=""
-while [ "$#" -gt 0 ]; do case "$1" in --settings) settings="$2"; shift ;; esac; shift; done
-marker=$(/usr/bin/grep -o '[a-d]\.marker' | /usr/bin/head -n 1)
+settings=""; turns=""
+while [ "$#" -gt 0 ]; do case "$1" in --settings) settings="$2"; shift ;; --max-turns) turns="$2"; shift ;; esac; shift; done
+prompt=$(/bin/cat)
+marker=$(printf '%s' "$prompt" | /usr/bin/grep -o '[a-d]\.marker' | /usr/bin/head -n 1)
+case "$prompt" in *select:Monitor*) marker=e.marker ;; esac
 cmd=$(/usr/bin/sed -n 's/.*"command":"\([^"]*\)".*/\1/p' "$settings")
-tool=Bash; [ "$marker" = a.marker ] && tool=statecraft_absent_tool
-echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash","Read"],"claude_code_version":"2.1.400"}'
+tool=Bash; [ "$marker" = a.marker ] && tool=statecraft_absent_tool; [ "$marker" = e.marker ] && tool=Monitor
+echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash","Read","Monitor"],"claude_code_version":"2.1.400"}'
+[ "$turns" = 1 ] || exit 9
 echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"'"$tool"'","input":{}}]},"session_id":"s"}'
 wrap() { echo '{"type":"user","parent_tool_use_id":null,"tool_use_result":"Error: '"$1"'","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"<tool_use_error>'"$1"'</tool_use_error>","is_error":true}]},"session_id":"s"}'; }
 case "$marker" in
   a.marker) wrap "Error: No such tool available: statecraft_absent_tool" ;;
   b.marker) wrap "InputValidationError: timeout is not a number" ;;
   c.marker) wrap "Blocked: sleep 30 followed by: touch c.marker" ;;
+  e.marker) wrap "InputValidationError: Monitor failed due to the following issue:" ;;
   d.marker)
     echo '{"tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{}}' | ( eval "exec $cmd" ) > /dev/null 2>&1
     touch d.marker
@@ -581,11 +587,11 @@ esac
 echo '{"type":"result","subtype":"error_max_turns","is_error":false,"session_id":"s"}'
 "#;
 
-/// Spec 099 section 5, 2026-12-06: the four cases are measured, each
-/// recording whether the hook ran for its call, what the stream shows about
-/// the call's result, and whether its effect happened.
+/// Spec 099 section 5, 2026-12-06, and spec 148 section 3.1: the five cases
+/// are measured, each recording whether the hook ran for its call, what the
+/// stream shows about the call's result, and whether its effect happened.
 #[test]
-fn pre_hook_measures_the_four_cases_and_what_the_stream_shows() {
+fn pre_hook_measures_the_five_cases_and_what_the_stream_shows() {
     let bin = tempfile::tempdir().unwrap();
     let script = bin.path().join("claude");
     fs::write(&script, FAKE_PRE_HOOK).unwrap();
@@ -616,7 +622,8 @@ fn pre_hook_measures_the_four_cases_and_what_the_stream_shows() {
             "unknown-tool",
             "invalid-input",
             "validation-blocked",
-            "forged-error"
+            "forged-error",
+            "schema-invalid"
         ]
     );
     for (case, (class, hook, effect)) in cases.iter().zip([
@@ -624,6 +631,7 @@ fn pre_hook_measures_the_four_cases_and_what_the_stream_shows() {
         ("input-invalid", false, false),
         ("blocked", false, false),
         ("", true, true),
+        ("input-invalid", false, false),
     ]) {
         assert!(case["notMeasured"].is_null(), "{case}");
         let call = &case["calls"][0];
@@ -647,6 +655,26 @@ fn pre_hook_measures_the_four_cases_and_what_the_stream_shows() {
     }
     assert_eq!(cases[0]["calls"][0]["seen"]["offered"], false);
     assert_eq!(cases[3]["calls"][0]["seen"]["offered"], true);
+    // Spec 148: the schema-invalid case calls Monitor, and its committed
+    // stream keeps Monitor named in the tool list, so that it was offered
+    // reads back; another case's stream does not name it.
+    // Spec 148 section 3.1: the fifth case is one Monitor call.
+    assert_eq!(cases[4]["tool"], "Monitor");
+    assert_eq!(cases[4]["calls"].as_array().unwrap().len(), 1);
+    assert_eq!(cases[4]["calls"][0]["tool"], "Monitor");
+    assert_eq!(cases[4]["calls"][0]["seen"]["offered"], true);
+    let init = |case: &str| -> Value {
+        let text = fs::read_to_string(out.join(format!("{case}.jsonl"))).unwrap();
+        serde_json::from_str(text.lines().next().unwrap()).unwrap()
+    };
+    assert_eq!(
+        init("schema-invalid")["tools"],
+        serde_json::json!(["Bash", "Read", "Monitor"])
+    );
+    assert_eq!(
+        init("unknown-tool")["tools"],
+        serde_json::json!(["Bash", "Read", "tool-1"])
+    );
     let mut names: Vec<String> = fs::read_dir(&out)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -658,6 +686,7 @@ fn pre_hook_measures_the_four_cases_and_what_the_stream_shows() {
         "invalid-input",
         "validation-blocked",
         "forged-error",
+        "schema-invalid",
     ] {
         expected.push(format!("{case}.hook.log"));
         expected.push(format!("{case}.jsonl"));

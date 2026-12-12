@@ -131,7 +131,9 @@ pub fn hook_failure() -> statecraft_adapter::capabilities::HookFailure {
 /// hook did not run for them and their effect did not happen (spec 115
 /// section 3.1). 2.1.339 (section 5, 2026-12-07), 2.1.340 (spec 136),
 /// 2.1.341 (spec 137) and 2.1.345 (spec 146), whose captures show the same
-/// three shapes; any other version exempts nothing.
+/// three shapes; any other version exempts nothing. Each rule names its own
+/// shapes (spec 148 section 3.2): 2.1.345's capture also shows a `Monitor`
+/// call whose input lacks a required member, and only its rule lists it.
 pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 4] = {
     use statecraft_adapter::hook_class::PreHookRule;
     [
@@ -153,39 +155,63 @@ pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 4] = {
         PreHookRule {
             provider_version: "2.1.345",
             capture: "testdata/stream/captures/pre-hook/2.1.345/pre-hook.json",
-            shapes: PRE_HOOK_SHAPES,
+            shapes: PRE_HOOK_SHAPES_2_1_345,
         },
     ]
 };
 
-/// The three rejected shapes, the same on every listed version: each
+/// The three rejected shapes 2.1.339, 2.1.340 and 2.1.341 list: each
 /// version's own capture is held to them by the adapter's tests.
-const PRE_HOOK_SHAPES: &[statecraft_adapter::hook_class::PreHookShape] = {
-    use statecraft_adapter::hook_class::{ErrorClass, ErrorLine, PreHookShape};
-    &[
-        PreHookShape {
-            error_class: ErrorClass::UnknownTool,
-            offered: false,
-            notes: &["call_ended=target_unavailable"],
-            tool: None,
-            line: ErrorLine::EndsWithTool("Error: No such tool available: "),
-        },
-        PreHookShape {
-            error_class: ErrorClass::InputInvalid,
-            offered: true,
-            notes: &["input_invalid=true", "remedy"],
-            tool: None,
-            line: ErrorLine::NamesTool("InputValidationError: "),
-        },
-        PreHookShape {
-            error_class: ErrorClass::Blocked,
-            offered: true,
-            notes: &["remedy"],
-            tool: Some("Bash"),
-            line: ErrorLine::Begins("Blocked: "),
-        },
-    ]
-};
+const PRE_HOOK_SHAPES: &[statecraft_adapter::hook_class::PreHookShape] =
+    &[UNKNOWN_TOOL_SHAPE, INPUT_INVALID_SHAPE, BLOCKED_SHAPE];
+
+/// The shapes 2.1.345 lists: the three, and a `Monitor` call whose input
+/// lacks a required member (spec 148 section 3.2), which its capture's
+/// `schema-invalid` case shows with no hook run and no effect.
+const PRE_HOOK_SHAPES_2_1_345: &[statecraft_adapter::hook_class::PreHookShape] = &[
+    UNKNOWN_TOOL_SHAPE,
+    INPUT_INVALID_SHAPE,
+    BLOCKED_SHAPE,
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::InputInvalid,
+        offered: true,
+        notes: &["remedy"],
+        tool: Some("Monitor"),
+        line: statecraft_adapter::hook_class::ErrorLine::NamesToolThen(
+            "InputValidationError: ",
+            " failed due to the following issue",
+        ),
+    },
+];
+
+const UNKNOWN_TOOL_SHAPE: statecraft_adapter::hook_class::PreHookShape =
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::UnknownTool,
+        offered: false,
+        notes: &["call_ended=target_unavailable"],
+        tool: None,
+        line: statecraft_adapter::hook_class::ErrorLine::EndsWithTool(
+            "Error: No such tool available: ",
+        ),
+    };
+
+const INPUT_INVALID_SHAPE: statecraft_adapter::hook_class::PreHookShape =
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::InputInvalid,
+        offered: true,
+        notes: &["input_invalid=true", "remedy"],
+        tool: None,
+        line: statecraft_adapter::hook_class::ErrorLine::NamesTool("InputValidationError: "),
+    };
+
+const BLOCKED_SHAPE: statecraft_adapter::hook_class::PreHookShape =
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::Blocked,
+        offered: true,
+        notes: &["remedy"],
+        tool: Some("Bash"),
+        line: statecraft_adapter::hook_class::ErrorLine::Begins("Blocked: "),
+    };
 
 /// The provider version spec 089 section 3.4 measured the tool classes and
 /// the restricted launch against.

@@ -18,7 +18,7 @@
 //! ([`crate::hook_hold`], spec 080 section 3.6). With `--hook-failure` it
 //! measures, in three sessions, what the provider does with a gate hook that
 //! fails without answering ([`crate::hook_failure_capture`], spec 099
-//! section 3.3). With `--pre-hook` it measures, in four sessions, what the
+//! section 3.3). With `--pre-hook` it measures, in five sessions, what the
 //! provider does with a call it rejects before its `PreToolUse` stage, and
 //! whether a command's output can imitate one ([`crate::pre_hook_capture`],
 //! spec 099 section 5, 2026-12-06).

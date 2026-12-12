@@ -201,6 +201,14 @@ pub struct RedactError {
 /// `2026-09-17T00:00:00.000Z` is theirs. Blank lines are dropped; every other
 /// field is verbatim.
 pub fn redact(raw: &str, captured: &str) -> Result<String, RedactError> {
+    redact_keeping(raw, captured, &[])
+}
+
+/// [`redact`], with the names in `keep` also kept verbatim in the init
+/// event's `tools`, beside the verbatim ones: a pre-hook capture keeps its
+/// case's own tool so that whether the session offered it reads back from
+/// the committed stream (spec 148 section 3.1).
+pub fn redact_keeping(raw: &str, captured: &str, keep: &[&str]) -> Result<String, RedactError> {
     let timestamp = format!("{captured}T00:00:00.000Z");
     let roots = work_trees(raw);
     let mut out = String::new();
@@ -221,12 +229,17 @@ pub fn redact(raw: &str, captured: &str) -> Result<String, RedactError> {
         }
         for (key, value) in &mut event {
             if let Some((_, stem)) = PLACEHOLDER_LISTS.iter().find(|(list, _)| list == key) {
-                placeholders(value, stem, *key == "tools");
+                placeholders(value, stem, (*key == "tools").then_some(keep));
             }
         }
         let mut event = Ordered::Object(event);
         fixed(&mut event, &timestamp, &roots);
-        out.push_str(&serde_json::to_string(&event).map_err(|e| error(e.to_string()))?);
+        let line = serde_json::to_string(&event).map_err(|e| error(e.to_string()))?;
+        // The provider's own text can carry U+2014, which the repository's
+        // authored-content gate refuses in any tracked file. Written as its
+        // JSON escape, every value reads back unchanged (spec 148 section 5,
+        // 2026-12-12). Serialized JSON holds it only inside a string.
+        out.push_str(&line.replace('\u{2014}', "\\u2014"));
         out.push('\n');
     }
     Ok(out)
@@ -356,12 +369,15 @@ fn memory(value: &mut Ordered) {
 /// In `tools`, the verbatim names stay, first and in their order, and the
 /// placeholders follow, which is how the goldens lay the list out. An entry
 /// that is an object keeps its other fields and has its `name` replaced.
-fn placeholders(value: &mut Ordered, stem: &str, tools: bool) {
+fn placeholders(value: &mut Ordered, stem: &str, tools: Option<&[&str]>) {
     let Ordered::Array(items) = value else {
         return;
     };
     let verbatim = |item: &Ordered| {
-        tools && matches!(item, Ordered::String(s) if VERBATIM_TOOLS.contains(&s.as_str()))
+        tools.is_some_and(|keep| {
+            matches!(item, Ordered::String(s)
+                if VERBATIM_TOOLS.contains(&s.as_str()) || keep.contains(&s.as_str()))
+        })
     };
     let (mut kept, rest): (Vec<Ordered>, Vec<Ordered>) =
         std::mem::take(items).into_iter().partition(|i| verbatim(i));
@@ -486,6 +502,15 @@ mod tests {
 
     const DATE: &str = "2026-11-02";
 
+    #[test]
+    fn a_long_dash_is_written_as_its_escape_and_reads_back_unchanged() {
+        let raw = "{\"type\":\"user\",\"text\":\"a \u{2014} b\"}";
+        let out = redact(raw, DATE).unwrap();
+        assert!(!out.contains('\u{2014}'));
+        assert!(out.contains("a \\u2014 b"));
+        assert_eq!(lines(&out)[0]["text"], "a \u{2014} b");
+    }
+
     fn lines(text: &str) -> Vec<Value> {
         text.lines()
             .map(|l| serde_json::from_str(l).unwrap())
@@ -608,6 +633,17 @@ mod tests {
             json!([{"name": "server-1", "status": "connected"}, {"name": "server-2", "status": "failed"}])
         );
         assert_eq!(v["model"], "claude-x");
+
+        // A kept name stays verbatim in the tool list only, beside the
+        // verbatim tools; a kept name is not kept in another list.
+        let v = &lines(&redact_keeping(raw, DATE, &["WebFetch", "mine"]).unwrap())[0];
+        assert_eq!(
+            v["tools"],
+            json!([
+                "Bash", "Read", "Glob", "WebFetch", "Task", "tool-1", "tool-2"
+            ])
+        );
+        assert_eq!(v["skills"], json!(["skill-1", "skill-2"]));
     }
 
     #[test]
