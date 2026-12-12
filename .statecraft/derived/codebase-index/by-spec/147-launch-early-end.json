@@ -1,0 +1,22 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "094-run-dry-run-and-run-path-doctor",
+      "109-loop-stop-details"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "004-execution-adapter",
+      "083-loop-driver",
+      "094-run-dry-run-and-run-path-doctor",
+      "109-loop-stop-details",
+      "138-acceptance-suite-detail"
+    ],
+    "implementingPaths": [],
+    "specId": "147-launch-early-end",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "fea9639e16647f75c493cb608459636b49e84ef1827796c767e4370cf708bad4"
+}

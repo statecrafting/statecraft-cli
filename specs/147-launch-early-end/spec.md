@@ -1,0 +1,213 @@
+---
+id: "147-launch-early-end"
+title: "A supervised child that ends before its first event leaves its exit and a bounded error tail, doctor executes the provider inside the boundary, and a loop stop for an attempt that did not complete names why and the next verb"
+status: draft
+implementation: pending
+created: "2026-12-11"
+summary: >
+  Amends specs 002, 094 and 109. On 2026-12-11 a run's provider could not be
+  executed inside the macOS boundary, because the path it resolved through
+  lay in the protected product home. The attempt was refused
+  startup-admission with one fact: the event stream ended after 0 events.
+  The child's exit status and its error stream, which named the failed exec,
+  were discarded; doctor had reported the boundary self-test as passed,
+  because it runs a fixed probe and never the provider; and a later loop run
+  stopped attempt-not-completed without saying why or what to do. This spec
+  keeps the exit and a bounded tail of the error stream of a child that ends
+  before its first event, adds a run-path fact that executes the provider's
+  version query inside the boundary, has run refuse before an attempt is
+  spent when that fact is refused, and gives the loop stop a detail and a
+  next verb.
+amends:
+  - "002-environment-lifecycle"
+  - "094-run-dry-run-and-run-path-doctor"
+  - "109-loop-stop-details"
+depends_on:
+  - "002-environment-lifecycle"
+  - "004-execution-adapter"
+  - "083-loop-driver"
+  - "094-run-dry-run-and-run-path-doctor"
+  - "109-loop-stop-details"
+  - "138-acceptance-suite-detail"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "When a supervised child's event stream ends with no event read, the attempt's launch record carries earlyEnd with exit (the exit code, or the signal that ended the child) and stderr holding bytes (the stream's whole length), kept (the length of the tail kept, at most 4096) and sha256 of the kept bytes; the kept bytes are written to a file beside the attempt's launch records before the record is written, and the refusal's reason text names the exit."
+    anchor: "3-1-the-early-end"
+  - id: "R-2"
+    kind: requirement
+    text: "The run-path report of spec 094 carries providerExecutable: present when the selected adapter's version query, run through the same boundary command the launch uses and under the policy the boundary self-test used, exits 0 and answers the version adapterVersion reported; refused with the exit and the first line of the error tail otherwise; unknown when adapterExecutable or boundarySelfTest is not present."
+    anchor: "3-2-the-provider-is-executed-inside-the-boundary"
+  - id: "R-3"
+    kind: requirement
+    text: "run refuses provider-not-executable, exit 2, when providerExecutable is refused, before the attempt's intent is appended, so no attempt of the run is spent; run --dry-run reports the same refusal as a run-path fact."
+    anchor: "3-3-run-refuses-before-an-attempt-is-spent"
+  - id: "R-4"
+    kind: requirement
+    text: "When loop run stops operator-required, attempt-not-completed, and the run's latest attempt ended refused or failed, the stop's detail is the refusal or failure word the attempt's outcome records; and loop run's human output for every attempt-not-completed stop ends with one line naming the verb that starts a new attempt of that run."
+    anchor: "3-4-the-loop-stop"
+  - id: "I-1"
+    kind: invariant
+    text: "No byte of the error stream is written into the run record, a receipt or any artifact a verb submits; the error stream of a child that produced at least one event is discarded as before; no attempt is retried by any verb; the protected set of spec 004 section 3.18 and the boundary's rules are unchanged; a tail file that is missing or whose bytes do not match the recorded digest is reported as such and never printed."
+    anchor: "3-5-what-does-not-change"
+  - id: "V-1"
+    kind: verification
+    text: "A supervised fixture that writes to its error stream and exits 71 with no event leaves earlyEnd with that exit and a tail whose digest matches the file; a fixture that emits one event leaves none. A provider path that the boundary cannot execute reads providerExecutable refused in doctor and run --dry-run, and run refuses provider-not-executable with the chain unchanged. A loop over a refused attempt stops with the refusal word as its detail and prints the run verb."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-adapter/src/supervisor.rs"
+      - "crates/statecraft-cli/src/run_path.rs"
+      - "crates/statecraft-cli/src/loop_run.rs"
+---
+
+# 147: An attempt that ends before its first event says why
+
+## 1. Purpose
+
+On 2026-12-11 a loop run on spec 145 stopped at its first step. The provider
+had been placed first on `PATH` through a symbolic link inside the product
+home, which spec 004 section 3.18 rule 2 makes unreadable to the supervised
+process. On macOS the launch is `sandbox-exec -p <profile> <program>`, and
+`sandbox-exec` could not execute the program: it printed `execvp() of
+'<path>' failed: Operation not permitted` and exited 71.
+
+Three things then hid the cause:
+
+1. The supervisor gives the child's error stream to the null device
+   (`crates/statecraft-adapter/src/supervisor.rs`, `spawn_supervised`) and
+   records no exit status for a stream that ends without a result. The
+   launch record held `streamError: event stream ended after 0 event(s) with
+   no result event`, and the refusal read `startup-admission`, "no
+   SessionStart response in this attempt's stream".
+2. `doctor` had reported `boundarySelfTest` present with the same `PATH`.
+   The self-test (`Boundary::self_test`) runs a fixed probe under the
+   policy; it never executes the provider.
+3. A second `loop run` stopped `operator-required, attempt-not-completed`
+   with no detail. Spec 083 section 3.15 rightly has the loop retry nothing,
+   and spec 109 gives this stop a detail only for an expired question.
+
+The cause was found by reproducing the launch by hand. A person at a
+terminal, or at the platform's surface, had nothing to go on but "run again",
+which would have failed the same way and spent another attempt.
+
+## 2. Territory
+
+This spec establishes no file. It changes the supervisor in
+`crates/statecraft-adapter/`, the launch record and its reader in
+`crates/statecraft-home/`, the run-path facts and `run`'s admission in
+`crates/statecraft-cli/` and `crates/statecraft-environment/`, and the loop's
+stop detail in `crates/statecraft-cli/` and `crates/statecraft-loop/`. The
+implementing change declares its `extends` edges on those units; a draft
+declares none.
+
+## 3. Behavior
+
+### 3.1 The early end
+
+An **early end** is a supervised child whose event stream reaches its end
+with no event read.
+
+1. The supervisor reads the child's error stream into a ring of the last
+   4096 bytes and counts every byte. It keeps nothing else of it.
+2. On an early end the launch record of spec 002 section 3.37 carries
+
+   ```
+   earlyEnd: { exit: { code: <n> } | { signal: <n> },
+               stderr: { bytes, kept, sha256 } }
+   ```
+
+   `stderr` is absent when the stream was empty. The kept bytes are written
+   to `stderr.tail` beside the attempt's launch records, mode `0600`, before
+   the record is written, as spec 138 section 3.2 does for a suite check.
+3. The refusal's reason text, and `startup show`, name the exit: "the child
+   exited 71 before its first event", or the signal. `startup show` prints
+   the tail file's path, and its bytes only with `--output stderr`, and then
+   only when their digest matches the record.
+4. A child that produced at least one event has no `earlyEnd`, and its ring
+   is dropped. The provider's error stream during a working session is not
+   kept, because it is unbounded in kind and may quote what the session read.
+
+### 3.2 The provider is executed inside the boundary
+
+Spec 094 section 3.5's table gains one fact:
+
+| Fact | Present when |
+|---|---|
+| `providerExecutable` | The selected adapter's version query, run through the boundary command the launch uses (`Boundary::command`) under the policy `boundarySelfTest` used, exits 0 and answers the version `adapterVersion` reported. |
+
+It reads `refused` with the exit and the first line of the error tail
+otherwise, and `unknown` when `adapterExecutable` or `boundarySelfTest` is
+not `present`. The query is the one `adapterVersion` already runs outside
+the boundary; it sends nothing to the provider and reads no credential.
+
+### 3.3 `run` refuses before an attempt is spent
+
+`run` evaluates `providerExecutable` where it evaluates the boundary
+self-test. When it reads `refused`, `run` answers `refused`,
+`provider-not-executable`, exit 2, with the fact's reason, before the
+attempt's intent is appended: the run gains no attempt, and the workspace is
+not prepared. `run --dry-run` (spec 094) reports the fact and the same
+refusal word. `unknown` does not refuse; it is reported.
+
+### 3.4 The loop stop
+
+1. Spec 109 section 3.2 gave `attempt-not-completed` a detail for one case.
+   It gains a second: when the run's latest attempt ended `refused` or
+   `failed`, the detail is the refusal or failure word its outcome records
+   (`startup-admission`, for the stop of section 1). It is read from the
+   record; where the outcome holds no word there is no detail.
+2. `loop run`'s human output for an `attempt-not-completed` stop ends with
+   one line: `a new attempt is: statecraft-cli run <path> <spec>`. The loop
+   still starts none; spec 083 section 3.15 is unchanged. The `--json`
+   answer carries the same as `nextVerb`, an array of the arguments.
+
+### 3.5 What does not change
+
+- No verb retries an attempt. A new attempt is a person's `run`.
+- The protected set and every rule of the boundary. A provider that cannot
+  be executed is still not executed; it is now said so before the attempt.
+- The run record: `earlyEnd` is in the launch record, and no error byte
+  enters the chain, a receipt or anything submitted.
+- `boundarySelfTest`, and every other run-path fact.
+
+## 4. Out of scope
+
+- Keeping the error stream of a child that produced events.
+- An automatic retry of any kind, in the loop or in `run`.
+- Admitting a provider path inside the product home.
+- The same question for the acceptance suite's programs (spec 138 keeps
+  their output).
+
+## 5. Resolved decisions
+
+**2026-12-11: the cause is measured, not inferred.** Under a profile that
+denies reads of the product home, the provider reached through a symbolic
+link inside it fails with `execvp() ... Operation not permitted`, exit 71;
+the same binary reached through a link outside it answers its version.
+Run `145-review-derived-exclusions`, attempt 1, is the record.
+
+**2026-12-11: the tail is a file on the host.** As spec 138 decided for
+suite output: bounded, digested in the record, never in the chain.
+
+## 6. Open for the owner
+
+1. **Refuse in `run` (section 3.3), or report only.** Recommendation:
+   refuse. The check costs one process start, and without it the fault is
+   found only after the workspace is prepared and an attempt is spent.
+2. **The tail's bound.** Recommendation: 4096 bytes. The message that names
+   a failed exec is one line; spec 138's 16384 is sized for test output.
+3. **Whether the version query runs under the full boundary on every
+   platform.** It is measured under a profile that denies only the product
+   home. If the full profile refuses something the query needs, the fact
+   must read `unknown` with that reason and never `present`; the
+   implementation reports what it measures before the spec is built further.
+
+## Verification
+
+Each line is one command; the tests are written by the implementation.
+
+```verify:cli
+cargo test -p statecraft-adapter --locked --test early_end an_early_end_keeps_
+cargo test -p statecraft-cli --locked --test run_path_provider provider_executable_
+cargo test -p statecraft-cli --locked --test loop_stop_detail a_refused_attempt_stop_
+```
