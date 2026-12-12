@@ -19,7 +19,7 @@
         "anchor": "3-1-the-capture-case",
         "id": "R-1",
         "kind": "requirement",
-        "text": "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one Monitor call whose input is well-formed JSON without the tool's required members, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
+        "text": "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one ToolSearch call that loads Monitor's schema, then one Monitor call whose input is well-formed JSON without the tool's required members, under --max-turns 2, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
       },
       {
         "anchor": "3-2-the-shape",
@@ -42,14 +42,14 @@
     ],
     "sectionDigests": {
       "1-purpose": "346155685d6245ed1e3fcbc6e86a69b8c3308326a984de1e3a9c542b7f9442b8",
-      "148-a-schema-invalid-call-rejected-before-its-hooks-is-measured-on-2-1-345": "fbfe4782d3b0ba7a35eb1339e72d91ddb85b04f03ac09b4cb377522dee5df1f3",
+      "148-a-schema-invalid-call-rejected-before-its-hooks-is-measured-on-2-1-345": "da7784620b69bee64a1425f56b81780fd040350c0c14c813d7b18a7c67ba3779",
       "2-territory": "40b73ffb11c49f04b7b678f4944ba018a16c55611d605fb6cd232579bc091b68",
-      "3-1-the-capture-case": "a13ca59b04e2b1f10042c87ecf9a3015ee897d34b18da624a119149021b5f1c4",
+      "3-1-the-capture-case": "f0f4ec4a693813e03b1180168a04ddf1e1031a3a821a65bd5a87a6caccfda645",
       "3-2-the-shape": "760466f06b25e571f800e7424e870dd77b106ec93c3be14591cb0cf6f56af0c8",
       "3-3-what-does-not-change": "ccb1510f875d186c5943403ba781247eb5286ba6f0c31795734013e95b1ab1cb",
-      "3-behavior": "5ad54f6c9af9eb0f0fd28e6aac45e549df10a2aacaad28246a32a17d78c75a9b",
+      "3-behavior": "fb014fcb26e6739e7783479e9ba46359d266f88906082eddf3e00e79cf4c2c91",
       "4-out-of-scope": "01dbbe35f80561150371761502f5fe1188ef586162334a3d99d66cfc17df8be1",
-      "5-resolved-decisions": "624fa4601687990365721639a939db86d42c59ebc415098b1376e8d46410a8b7",
+      "5-resolved-decisions": "55c45dbd271c51ea9f89b93f676ff485c2b4442bd0a78acc7d03efd9ba3f9840",
       "6-open-for-the-owner": "25f3fa2c972cdffc851e172b60de17690a97a1a125847cdc8ded62f22cfa2005",
       "verification": "8dcde6b787fcdc81061024fd1e5edf16f5ce41836e712f616518b9989ac192af"
     },
@@ -71,6 +71,6 @@
     "summary": "Amends specs 115 and 146. Loop run 145, attempt 2, on Claude Code 2.1.345 was refused gate-bypassed for one Monitor call the provider rejected before its hooks: the result was InputValidationError with the line \"Monitor failed due to the following issue:\" and the provider's notes held only remedy. Spec 115's input-invalid shape requires the notes input_invalid=true and remedy, the form 2.1.345's capture measured for an input that could not be parsed as JSON. The schema form is a second, unmeasured rejection. This spec adds a pre-hook capture case for it, and lists it as a shape of the 2.1.345 rule only if that capture shows no hook run and no effect.\n",
     "title": "A call whose input fails its tool's schema, rejected before its hooks, is measured on Claude Code 2.1.345 and exempted there"
   },
-  "shardHash": "c26b220471ca81c67c3ce3225cd56503e1328837f03e519b327831d1968c1a91",
+  "shardHash": "6d142ecb60454f87b40a7006bfe1d27b8e25b715ecf418f4be624afe64fcebb7",
   "specVersion": "1.11.0"
 }

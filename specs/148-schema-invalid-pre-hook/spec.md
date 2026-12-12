@@ -25,7 +25,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one Monitor call whose input is well-formed JSON without the tool's required members, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
+    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one ToolSearch call that loads Monitor's schema, then one Monitor call whose input is well-formed JSON without the tool's required members, under --max-turns 2, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
     anchor: "3-1-the-capture-case"
   - id: "R-2"
     kind: requirement
@@ -76,9 +76,13 @@ draft declares none.
 ### 3.1 The capture case
 
 `provider capture <out-dir> --pre-hook` gains `schema-invalid`: a prompt
-asking for one `Monitor` call with exactly the input `{"description":
-"touch e.marker"}`, well-formed JSON without the tool's required members,
-`--max-turns 1`, under the same hook, settings and marker rules as the other four cases.
+asking first for one `ToolSearch` call with the query `select:Monitor`, which
+loads `Monitor`'s schema (`Monitor` is a deferred tool), and then for one
+`Monitor` call with exactly the input `{"description": "touch e.marker"}`,
+well-formed JSON without the tool's required members, under `--max-turns 2`
+and the same hook, settings and marker rules as the other four cases. The
+hook admits the `ToolSearch` call like any other; the case's call, whose
+shape the record states, is the `Monitor` call.
 The existing four are unchanged. The case spends one more provider session.
 
 ### 3.2 The shape
@@ -136,6 +140,16 @@ depends on the tool, and the premise that every tool's schema is rejected
 the same way does not hold. The owner chose to measure `Monitor` itself;
 the new shape names `Monitor`, the tool measured, and nothing wider (spec
 115 section 3.1). V-1 is unchanged.
+
+**2026-12-12 (owner's decision): `Monitor`'s schema is loaded first.** A
+second capture on 2.1.345, with one `Monitor` call and nothing before it,
+measured another path: `Monitor` is a deferred tool whose schema the session
+had not loaded, and the provider answered `InputValidationError: [` with no
+notes, telling the model to load the tool with `ToolSearch` first. No hook
+ran and nothing happened. Run 145's form, `Monitor failed due to the
+following issue:` with `remedy`, comes after the schema is loaded, so the
+case now loads it first, under `--max-turns 2`. The not-loaded form is not
+listed.
 
 ## 6. Open for the owner
 
