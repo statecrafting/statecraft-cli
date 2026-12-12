@@ -21,11 +21,11 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "Every git command a test runs against a repository the test made, in every crate of the workspace, runs with GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES removed from its environment, or with its environment cleared."
-    anchor: "3-1-the-variables-removed"
+    text: "Test code obtains a git command only through one test-support constructor per crate, which removes GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES from the command's environment before any setting the caller adds."
+    anchor: "3-1-the-variables-removed-in-one-place"
   - id: "R-2"
     kind: requirement
-    text: "A workspace test reads every test source and refuses a git command built without that removal, naming the file and line."
+    text: "A workspace test reads every test source and every test module and refuses any Command::new(\"git\") outside a crate's constructor, naming the file and line, so a new test cannot reintroduce the defect."
     anchor: "3-2-the-check"
   - id: "R-3"
     kind: requirement
@@ -49,7 +49,10 @@ child's Git, and the launch does it with five variables: `GIT_DIR` (the
 workspace's worktree administrative directory), `GIT_COMMON_DIR` (the
 target's `.git`), `GIT_WORK_TREE`, `GIT_OBJECT_DIRECTORY` and
 `GIT_ALTERNATE_OBJECT_DIRECTORIES` (`crates/statecraft-cli/src/launch.rs`).
-Every program the child starts inherits them, and that is the intent.
+Every program the child starts inherits them, and that is the intent: they
+are how the child's commits land in its own object directory and its own
+reference directory, without a grant on the shared store. The product side
+keeps them; this spec changes only the tests.
 
 The workspace's tests also start Git: 83 test sources in five crates make a
 repository in a temporary directory with `git init` and then run `git
@@ -86,22 +89,23 @@ an additive `extends` edge on each of those crates; a draft declares none.
 
 ## 3. Behavior
 
-### 3.1 The variables removed
+### 3.1 The variables removed, in one place
 
-A test's git command against a repository the test made removes
-`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`,
-`GIT_OBJECT_DIRECTORY` and `GIT_ALTERNATE_OBJECT_DIRECTORIES`, or clears
-its environment as some tests already do. A test that deliberately runs
-Git against a named repository through these variables names them itself
-on that command, and the removal is applied before those settings.
+Each crate whose tests run Git has one test-support constructor that
+returns a `git` command with `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
+`GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` and
+`GIT_ALTERNATE_OBJECT_DIRECTORIES` removed. Every test obtains Git through
+it. A test that deliberately runs Git against a named repository through
+these variables sets them on the command the constructor returned, so the
+removal always comes first. Eighty-three hand edits that each must stay
+right are replaced by one place per crate and the check of section 3.2.
 
 ### 3.2 The check
 
 One test reads every `.rs` file under each crate's `tests/` directory and
-every `#[cfg(test)]` module, finds each `Command::new("git")`, and refuses
-one whose builder neither removes the six variables nor clears the
-environment. Its message names the file and the line. A shared helper is
-allowed where a crate already has one; the check follows the call to it.
+every `#[cfg(test)]` module, and refuses any `Command::new("git")` that is
+not the body of its crate's constructor. Its message names the file and the
+line. A new test therefore cannot build Git any other way.
 
 ### 3.3 What does not change
 

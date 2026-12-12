@@ -11,16 +11,16 @@
     "implementation": "pending",
     "obligations": [
       {
-        "anchor": "3-1-the-variables-removed",
+        "anchor": "3-1-the-variables-removed-in-one-place",
         "id": "R-1",
         "kind": "requirement",
-        "text": "Every git command a test runs against a repository the test made, in every crate of the workspace, runs with GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES removed from its environment, or with its environment cleared."
+        "text": "Test code obtains a git command only through one test-support constructor per crate, which removes GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES from the command's environment before any setting the caller adds."
       },
       {
         "anchor": "3-2-the-check",
         "id": "R-2",
         "kind": "requirement",
-        "text": "A workspace test reads every test source and refuses a git command built without that removal, naming the file and line."
+        "text": "A workspace test reads every test source and every test module and refuses any Command::new(\"git\") outside a crate's constructor, naming the file and line, so a new test cannot reintroduce the defect."
       },
       {
         "anchor": "3-3-what-does-not-change",
@@ -40,13 +40,13 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "8526f740073bcf81d1a0d5be68618c7c358c04f19c6cb5fafe409cc247ec0bdf",
-      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "d2905010a303b388f75eb2d9a6f2516ee68d4b820dd2198a92bed4d56c5956f1",
+      "1-purpose": "7d07efa2a9ed789ec8f701e3bae47563c5b8206955fa3035d35a94cc36602344",
+      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "7a8c6d363ebb5101591aa959e23b4801517a3d8286279d36a3d1e2c91d4efa8f",
       "2-territory": "e8675a04dfccc99d5af19512f9ecaee38183f49f4e664c689552cefc2d63f92c",
-      "3-1-the-variables-removed": "d7db511c4e0dfb246846a7f3fc113417afa50374883cb29c0b273b6e242614b0",
-      "3-2-the-check": "802074ac97441623a8499ebb3ef4da6c5963a2a8f1606ea42732454076541cf5",
+      "3-1-the-variables-removed-in-one-place": "c5b1461786229ff4ecd1eb92b8094266dbbb99e15035bbbd22fe4484f759636a",
+      "3-2-the-check": "983057ea221393bcf0ed731451d5f36de981b48e11d256eba1372fb8321d241b",
       "3-3-what-does-not-change": "da72d288302f759853f208a8e2846b670205fb8f4182286b4621bb0b1405bf10",
-      "3-behavior": "d03711e9dec276a8454f4910ee38bbfb3a87ded9dec0c0d5d54b7c4cf744c617",
+      "3-behavior": "6b8e0ab29625a4e7d1c6b2927e79dcf02bb43d16dfb77621795ff7fc043cc0c2",
       "4-out-of-scope": "dec253495ae723ff0b913b24c34c438f044e74dfdff42fcbd990914cf8c0f207",
       "5-resolved-decisions": "5405f4fa56c14b21a6d95e1a034ec99830002aeefc83396c558d603b59091b6f",
       "6-open-for-the-owner": "08e1a40cd723ce9ccff4507f8c70a6e4e66303edeb78d052fe6f11f66d4addc7",
@@ -57,7 +57,7 @@
       "1. Purpose",
       "2. Territory",
       "3. Behavior",
-      "3.1 The variables removed",
+      "3.1 The variables removed, in one place",
       "3.2 The check",
       "3.3 What does not change",
       "4. Out of scope",
@@ -70,6 +70,6 @@
     "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires every test that runs git on a repository of its own to remove those variables, and a test that refuses one that does not.\n",
     "title": "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
   },
-  "shardHash": "b2600c83757fa1da683c55296f462d9e5366eccde72db805e1acbe9bd90180e8",
+  "shardHash": "f37e8bc82304d58bc67957be2530947d8522c3789e8600192abd93f2a9dbf5d2",
   "specVersion": "1.11.0"
 }
