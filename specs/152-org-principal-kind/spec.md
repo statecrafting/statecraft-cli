@@ -19,6 +19,7 @@ amends:
 depends_on:
   - "005-acceptance-and-evidence"
   - "007-family-envelope"
+  - "151-envelope-delegation-via"
 obligations:
   - id: "R-1"
     kind: requirement

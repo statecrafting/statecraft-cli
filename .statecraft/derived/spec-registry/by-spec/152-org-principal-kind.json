@@ -7,7 +7,8 @@
     "declaresAcceptance": true,
     "dependsOn": [
       "005-acceptance-and-evidence",
-      "007-family-envelope"
+      "007-family-envelope",
+      "151-envelope-delegation-via"
     ],
     "id": "152-org-principal-kind",
     "implementation": "pending",
@@ -63,6 +64,6 @@
     "summary": "Amends spec 007. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), fixes the principal kinds as human, service and runner, makes the envelope's Agent historical, and leaves what becomes of Org to this product under its spec 007. No record either product writes names an org principal today, and no --json answer of this product carries a principal kind. This spec asks the owner to choose among three answers, recommends one, and requires only that the choice is recorded at ratification and applied to PrincipalKind and nothing else. Nothing is built before ratification.\n",
     "title": "What becomes of org as a principal kind, now that the platform's kinds are human, service and runner"
   },
-  "shardHash": "06639bd1cc8e9c0eede0d01815b1a452efc1eb0af666111b93b1cba7cce3d4cf",
+  "shardHash": "c3c2d754507457fe5a2cda8554bc756200656573d2ff28d64b4cad3592f974f5",
   "specVersion": "1.11.0"
 }
