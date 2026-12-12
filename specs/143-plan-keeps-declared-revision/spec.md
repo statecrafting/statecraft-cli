@@ -2,7 +2,7 @@
 id: "143-plan-keeps-declared-revision"
 title: "init plan keeps the profile revision the repository declares, and env upgrade is the explicit step to the newest"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-10"
 summary: >
   Amends specs 002, 006 and 018. init plan renders the one revision the

@@ -33,7 +33,7 @@
       }
     ],
     "id": "143-plan-keeps-declared-revision",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-declared-revision-is-kept",
@@ -112,6 +112,6 @@
     "summary": "Amends specs 002, 006 and 018. init plan renders the one revision the binary registers, so on a repository that declares an older revision any parameter change is also a profile upgrade: on rustev, at revision 27, changing one parameter planned revision 28 and rewrote 12 managed files. init plan now keeps the revision the repository declares. It renders that revision when this binary can, which it establishes by reproducing the recorded profile identity, and otherwise refuses, naming env upgrade and the two revisions. env upgrade gains the setup profile: it plans the move to the newest revision this binary renders, under a plan identity, and applies only that reviewed plan. A parameter change never moves the revision.\n",
     "title": "init plan keeps the profile revision the repository declares, and env upgrade is the explicit step to the newest"
   },
-  "shardHash": "49928ba0cdd916aee6025fcdfd969a48b25f83688a9ca20b70649ed0220c0fda",
+  "shardHash": "9ee7a5572b1fe298caefa61502b100689f0c69a0f4200adf77aa40e10b6d18d5",
   "specVersion": "1.11.0"
 }
