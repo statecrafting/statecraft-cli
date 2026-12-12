@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 43;
+pub const REVISION: u32 = 44;
 /// The revisions this binary renders: a closed list, which always holds the
 /// newest (spec 143 section 3.2). A revision joins it only by a change that
 /// carries that revision's templates and every rule whose outcome depends on
@@ -357,6 +357,10 @@ pub const REVIEW_BASE_TEXT_SINCE: u32 = 42;
 /// read-only spec-spine checks the managed governance job runs after its
 /// own, from a closed list of verbs with closed arguments (spec 144).
 pub const EXTRA_CHECKS_SINCE: u32 = 43;
+/// The revision from which the AI review also excludes, read at the base, the
+/// derived directory and each reference export output a required `reference
+/// check` verifies (spec 145).
+pub const REVIEW_DERIVED_EXCLUSIONS_SINCE: u32 = 44;
 /// The most entries `governance.extra_checks` may hold (spec 144 section
 /// 3.1); the rendered gate applies the same bound at run time.
 pub const MAX_EXTRA_CHECKS: usize = 8;
@@ -848,6 +852,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision {OWNER_SIGNERS_REQUIRED_SINCE}: governance.owner_signers is a prerequisite, so a project that pins no owner signer is withheld until it pins one; an entry is a bare key or exactly `verify-required`, one space and a security key; ci-gate itself reads the flags of a security-key signature ssh-keygen verified, because OpenSSH checks neither, and admits it only with user presence (0x01) and, for a key marked verify-required, user verification (0x04); doctor --remote reports reviewException.ownerAct, drifted when no signer is pinned and the exception Environment asks no reviewer or lets the author approve; no required check and no branch-protection expectation changes (spec 141)"),
         format!("revision {REVIEW_BASE_TEXT_SINCE}: the managed review guide {GUIDE_PATH} gains two rules in the reviewer's contract: the base text of a file a change rewrites is what the change replaces and is never by itself evidence against it; and a claim about state outside the repository (a registry, a release, a hosted service, another repository) is reported at medium or high only when supplied evidence beyond the diff contradicts it, and otherwise at most as a low finding in the category other, worded as a question; the guide is the only template whose text changes, and the review's context, budget, severities and the gate are unchanged (spec 142)"),
         format!("revision {EXTRA_CHECKS_SINCE}: the setup parameter governance.extra_checks names up to {MAX_EXTRA_CHECKS} read-only spec-spine checks the governance job runs after its own, as `gate.sh extra`; each entry is one verb from a closed list with its arguments in a closed form (today {{\"verb\":\"reference check\",\"request\":<path>}}, run as `spec-spine reference check --request <path>`), never a shell word, a flag or a path outside the repository; the entries are read from the policy at the base, so changing them is an authority change, every entry runs under the family exit contract and the step fails with the worst result; with none declared the step says so and passes; no required check and no branch-protection expectation changes (spec 144)"),
+        format!("revision {REVIEW_DERIVED_EXCLUSIONS_SINCE}: the AI review adds to the prefixes review.exclude names, after them and without repeats, the derived_dir of the [layout] table of spec-spine.toml and the outputDir of the export request named by each reference check entry of governance.extra_checks, all read at the base and never the candidate; a value is added only when it is a plain repository-relative path that lies inside and contains none of specs/, standards/, .github/, .claude/, scripts/, the .statecraft/ area outside the derived directory, AGENTS.md, REVIEW.md, spec-spine.toml, the policy file, a governance-context document or the request, and SUBJECT names each one not added and why; SUBJECT lists the changed paths under each derived prefix with its source; ai-review.sh is the only template whose text changes, and review.exclude, its default and the gate are unchanged (spec 145)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
