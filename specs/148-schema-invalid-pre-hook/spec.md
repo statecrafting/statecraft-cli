@@ -25,7 +25,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one ToolSearch call that loads Monitor's schema, then one Monitor call whose input is well-formed JSON without the tool's required members, under --max-turns 2, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
+    text: "provider capture <out-dir> --pre-hook gains a fifth case, schema-invalid: one Monitor call, its schema not loaded, with exactly the input run 145 sent, {\"query\": \"select:Monitor\"}, which lacks the required description, under --max-turns 1, the marker touched only by a call that ran; the record states for it what spec 115 section 3.1 requires of every case."
     anchor: "3-1-the-capture-case"
   - id: "R-2"
     kind: requirement
@@ -76,13 +76,11 @@ draft declares none.
 ### 3.1 The capture case
 
 `provider capture <out-dir> --pre-hook` gains `schema-invalid`: a prompt
-asking first for one `ToolSearch` call with the query `select:Monitor`, which
-loads `Monitor`'s schema (`Monitor` is a deferred tool), and then for one
-`Monitor` call with exactly the input `{"description": "touch e.marker"}`,
-well-formed JSON without the tool's required members, under `--max-turns 2`
-and the same hook, settings and marker rules as the other four cases. The
-hook admits the `ToolSearch` call like any other; the case's call, whose
-shape the record states, is the `Monitor` call.
+asking for one `Monitor` call, with nothing loading its schema first, with
+exactly the input run 145's call sent, `{"query": "select:Monitor"}`:
+well-formed JSON that lacks the required `description`. It runs under
+`--max-turns 1` and the same hook, settings and marker rules as the other
+four cases.
 The existing four are unchanged. The case spends one more provider session.
 
 ### 3.2 The shape
@@ -142,9 +140,14 @@ the new shape names `Monitor`, the tool measured, and nothing wider (spec
 115 section 3.1). V-1 is unchanged.
 
 **2026-12-12 (owner's decision): `Monitor`'s schema is loaded first.**
-`Monitor` is a deferred tool. Called before its schema is loaded, it is
-rejected on a different path from run 145's, so the case loads it with
-`ToolSearch` first, under `--max-turns 2`. That rejection is not listed.
+Superseded by the next entry.
+
+**2026-12-12 (owner's decision): the case sends run 145's own input.** Run
+145's retained stream shows its `Monitor` call: the input `{"query":
+"select:Monitor"}`, the schema not loaded, rejected for the missing required
+`description`. An input that carries a `description` fails `Monitor`'s other
+rule and is answered in another form, so the case sends the recorded input,
+with no `ToolSearch` before it.
 
 ## 6. Open for the owner
 
