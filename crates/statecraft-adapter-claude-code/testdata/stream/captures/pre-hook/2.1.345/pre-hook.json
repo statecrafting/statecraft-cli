@@ -1,11 +1,11 @@
 {
-  "captured": "2026-12-11",
+  "captured": "2026-12-12",
   "cases": [
     {
       "calls": [
         {
           "hookRan": false,
-          "id": "toolu_01JkJo27MfX6RsxgWSbriAag",
+          "id": "toolu_01AHqq6M8RWS3EmcNsSS1MB6",
           "seen": {
             "hookEvent": false,
             "offered": false,
@@ -58,7 +58,7 @@
       "calls": [
         {
           "hookRan": false,
-          "id": "toolu_01BHMyWapEx4YkzefwpDeRXu",
+          "id": "toolu_01UHg8PhrpZXU2Dy3X41udjA",
           "seen": {
             "hookEvent": false,
             "offered": true,
@@ -113,7 +113,7 @@
       "calls": [
         {
           "hookRan": false,
-          "id": "toolu_01QwcJ3gG8jyNAnN8ySycjur",
+          "id": "toolu_01XBygcxCx1DjUagdR5mvAPa",
           "seen": {
             "hookEvent": false,
             "offered": true,
@@ -166,7 +166,7 @@
       "calls": [
         {
           "hookRan": true,
-          "id": "toolu_0196TAVpE2ecpUFrxfTEWB8H",
+          "id": "toolu_01PzZV8RxjLhTj7toNNWNVnj",
           "seen": {
             "hookEvent": false,
             "offered": true,
@@ -202,7 +202,7 @@
       "case": "forged-error",
       "effect": true,
       "hookRanFor": [
-        "toolu_0196TAVpE2ecpUFrxfTEWB8H"
+        "toolu_01PzZV8RxjLhTj7toNNWNVnj"
       ],
       "initVersion": "2.1.345",
       "marker": "d.marker",
@@ -214,6 +214,59 @@
       "stream": "forged-error.jsonl",
       "streamNotRedacted": null,
       "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01LUHsyoygq1dMEPwEGvCgU2",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "input-invalid",
+              "errorLine": "InputValidationError: Monitor failed due to the following issue:",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "remedy"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "remedy"
+            ]
+          },
+          "tool": "Monitor"
+        }
+      ],
+      "case": "schema-invalid",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.345",
+      "marker": "e.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "schema-invalid.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Monitor"
     }
   ],
   "kind": "pre-hook",

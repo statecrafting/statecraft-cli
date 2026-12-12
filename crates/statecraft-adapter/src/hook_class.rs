@@ -279,6 +279,9 @@ pub enum ErrorLine {
     EndsWithTool(&'static str),
     /// These words, the call's tool name, and a space.
     NamesTool(&'static str),
+    /// The first words, the call's tool name, and then the second words, at
+    /// the line's start (spec 148 section 3.2).
+    NamesToolThen(&'static str, &'static str),
     /// It begins with these words.
     Begins(&'static str),
 }
@@ -293,6 +296,10 @@ impl ErrorLine {
                 .strip_prefix(p)
                 .and_then(|r| r.strip_prefix(tool))
                 .is_some_and(|r| r.starts_with(' ')),
+            ErrorLine::NamesToolThen(p, then) => line
+                .strip_prefix(p)
+                .and_then(|r| r.strip_prefix(tool))
+                .is_some_and(|r| r.starts_with(then)),
             ErrorLine::Begins(p) => line.starts_with(p),
         }
     }
@@ -539,6 +546,24 @@ mod tests {
         assert!(invalid.matches("Bash", "InputValidationError: Bash was called"));
         assert!(!invalid.matches("Bash", "InputValidationError: Bashful was called"));
         assert!(!invalid.matches("Write", "InputValidationError: Bash was called"));
+        let schema = ErrorLine::NamesToolThen(
+            "InputValidationError: ",
+            " failed due to the following issue",
+        );
+        assert!(schema.matches(
+            "Monitor",
+            "InputValidationError: Monitor failed due to the following issue:"
+        ));
+        assert!(!schema.matches(
+            "Monitor",
+            "InputValidationError: Monitorx failed due to the following issue:"
+        ));
+        assert!(!schema.matches(
+            "Bash",
+            "InputValidationError: Monitor failed due to the following issue:"
+        ));
+        assert!(!schema.matches("Monitor", "InputValidationError: Monitor was called"));
+        assert!(!schema.matches("Monitor", "InputValidationError: ["));
         let blocked = ErrorLine::Begins("Blocked: ");
         assert!(blocked.matches("Bash", "Blocked: sleep 30"));
         assert!(!blocked.matches("Bash", "Exit code 1"));

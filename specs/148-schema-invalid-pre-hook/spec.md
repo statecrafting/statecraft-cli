@@ -17,6 +17,15 @@ summary: >
 amends:
   - "115-pre-hook-rejected-calls"
   - "146-hook-measurements-2-1-345"
+extends:
+  # The schema-invalid call's tests of the exemption on each version.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The error-line form the fourth shape uses (section 5, 2026-12-12).
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # Each rule's own shapes, the new committed capture and its tests.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # The fifth capture case and its test.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "052-provider-golden-captures"
   - "099-hook-failure-classes"
@@ -148,6 +157,26 @@ Superseded by the next entry.
 `description`. An input that carries a `description` fails `Monitor`'s other
 rule and is answered in another form, so the case sends the recorded input,
 with no `ToolSearch` before it.
+
+**2026-12-12 (implementation): the measurement and how the shape is
+written.** The capture of section 3.1 on 2.1.345 showed the `schema-invalid`
+call with no hook run, no marker and the table's shape: error class
+`input-invalid`, tool offered, notes `remedy`, tool `Monitor`, line
+`InputValidationError: Monitor failed due to the following issue:`. The
+other four cases measured as the spec 146 capture did, and the new capture
+replaces it. The line is written as a new form of `statecraft-adapter`'s
+error line, the words, the call's tool and then further words, which is why
+this spec extends that crate. The capture keeps each case's own tool named
+in the redacted stream's tool list, so that `Monitor` being offered reads
+back from it; the golden captures are redacted as before.
+
+**2026-12-12 (implementation): a long dash in the provider's text.** The
+`schema-invalid` result's remedy text, and the SessionStart output a locally
+installed plugin added to every case's stream, carry U+2014, which the
+authored-content gate refuses in any tracked file. The redaction now writes
+that character as its JSON escape, `\u2014`, so every value in a committed
+stream reads back unchanged and the gate passes; the five committed streams
+were rewritten the same way and compared value for value.
 
 ## 6. Open for the owner
 
