@@ -97,7 +97,10 @@ returns a `git` command with `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
 `GIT_ALTERNATE_OBJECT_DIRECTORIES` removed. Every test obtains Git through
 it. A test that deliberately runs Git against a named repository through
 these variables sets them on the command the constructor returned, so the
-removal always comes first. Eighty-three hand edits that each must stay
+removal always comes first. The launch sets five of the six; the sixth,
+`GIT_INDEX_FILE`, is set by Git itself for a hook and by a caller that
+stages into another index, and it redirects a test's `git add` the same
+way, so the constructor removes it too. Eighty-three hand edits that each must stay
 right are replaced by one place per crate and the check of section 3.2.
 
 ### 3.2 The check
