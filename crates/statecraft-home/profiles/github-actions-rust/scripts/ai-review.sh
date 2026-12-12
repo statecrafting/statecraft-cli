@@ -372,7 +372,8 @@ derived_prefix() {
   fi
   # A value already present, with or without a trailing `/`, is not repeated;
   # the present line becomes a derived prefix and keeps its source.
-  if awk -F '\t' '{ p = $1; sub(/\/+$/, "", p); print p }' "$TMPD/exclude-prefixes" | grep -qxF -- "$value"; then
+  awk -F '\t' '{ p = $1; sub(/\/+$/, "", p); print p }' "$TMPD/exclude-prefixes" > "$TMPD/exclude-names"
+  if grep -qxF -- "$value" "$TMPD/exclude-names"; then
     awk -F '\t' -v OFS='\t' -v v="$value" '{ p = $1; sub(/\/+$/, "", p) } p == v { $3 = "derived" } { print }' \
       "$TMPD/exclude-prefixes" > "$TMPD/exclude-prefixes.new"
     mv "$TMPD/exclude-prefixes.new" "$TMPD/exclude-prefixes"
