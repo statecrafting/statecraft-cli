@@ -67,9 +67,9 @@
     ],
     "specPath": "specs/157-test-git-is-hermetic/spec.md",
     "status": "draft",
-    "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires every test that runs git on a repository of its own to remove those variables, and a test that refuses one that does not.\n",
+    "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires test code to obtain git only through one constructor per crate that removes those five and GIT_INDEX_FILE, which Git sets for a hook, and a check that refuses any other git command in test code.\n",
     "title": "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
   },
-  "shardHash": "13a57a62ab5ba992c3af87846fb60f9a2056b407a31f76025638179430c96169",
+  "shardHash": "bee9f3ec461f6b64678eb187dfb3d47b1ab726f813af2389e5f5f3f1954133ba",
   "specVersion": "1.11.0"
 }

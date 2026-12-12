@@ -12,8 +12,10 @@ summary: >
   too, so their git init and git config act on the attempt's repository:
   inside the confinement they fail (loop run on 130, 2026-12-12), and
   outside it they rewrite the repository's configuration (measured the same
-  day). This spec requires every test that runs git on a repository of its
-  own to remove those variables, and a test that refuses one that does not.
+  day). This spec requires test code to obtain git only through one
+  constructor per crate that removes those five and GIT_INDEX_FILE, which
+  Git sets for a hook, and a check that refuses any other git command in
+  test code.
 amends:
   - "004-execution-adapter"
 depends_on:
