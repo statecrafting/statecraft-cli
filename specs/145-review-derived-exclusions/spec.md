@@ -181,6 +181,15 @@ an `extends` edge to its own spec is an authority change that stops the loop
 (spec 083 section 3.15), so the edge is on `main` before the run. It is the
 edge section 2 names and no other; what the spec requires is unchanged.
 
+**2026-12-11: how a derived prefix is shown.** Section 3.3 shows a derived
+prefix with a trailing `/` and its source. A derived value already in
+`review.exclude`, with or without a trailing `/`, is not repeated: its line
+is shown as a derived prefix with the source `review.exclude` (R-3), which is
+the one line V-1 lets differ from revision 43. Every other prefix
+`review.exclude` names is listed as in revision 43, with no label. The notes
+of section 3.2 sit in SUBJECT under their own heading, `derived exclusions
+not applied`, after the excluded-path section.
+
 ## 6. Open for the owner
 
 1. **A request file that moves `outputDir`.** Closed by the owner on
