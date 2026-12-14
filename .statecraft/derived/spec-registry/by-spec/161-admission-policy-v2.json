@@ -1,0 +1,103 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "created": "2026-12-14",
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "037-closed-admission-gate",
+      "038-hosted-client",
+      "049-admission-dry-run",
+      "151-envelope-delegation-via"
+    ],
+    "id": "161-admission-policy-v2",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-policy-type",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "AdmissionPolicy keeps every member it has and gains delegator_may_approve, a bool defaulting to false and skipped at its default; a version 2 policy carries policy_version 2; a policy this product or the platform writes today serializes byte for byte as before and its digest is unchanged."
+      },
+      {
+        "anchor": "3-2-reading-a-version",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A policy whose policy_version is absent or 1 is evaluated as version 2 with delegator_may_approve false; a policy whose policy_version is 2 is evaluated as version 2; a policy naming any other version is refused when read, with a validation error naming the version, and is never evaluated."
+      },
+      {
+        "anchor": "3-3-the-submitting-party",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The evaluator's input names the submitting party as a sub and an optional delegation, and the digest of the revision.registered record being evaluated; under a version 1 policy the delegation and the digest change no check, so every version 1 evaluation returns the same admission, reasons, trace and policy-eval claim as before this spec."
+      },
+      {
+        "anchor": "3-4-which-decision-counts",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Under a version 2 policy a decision is counted, by every check that counts decisions, only when it is a spec 009 human act of assurance passkey or idp whose review.decide subject carries submission equal to the digest of the revision.registered record being evaluated, and it carries no delegation; a decision of assurance session or of no recorded assurance, a decision without submission or naming another record, and a decision carrying a delegation are each counted as no decision."
+      },
+      {
+        "anchor": "3-5-the-truth-table",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Under a version 2 policy, where an approver's sub is the submitting sub, the result follows 017's truth table: a direct submission with approver_may_not_be_submitter true is refused approver-is-submitter whatever delegator_may_approve says; a delegated submission with approver_may_not_be_submitter true is refused approver-is-submitter when delegator_may_approve is false and admitted by that check, its approval counted, when it is true; with approver_may_not_be_submitter false delegator_may_approve is inert."
+      },
+      {
+        "anchor": "3-6-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The evaluator stays pure and deterministic: it verifies no passkey assertion, id token or delegation chain, reads the assurance, the submission digest and the delegation as typed input, and gains no new dependency; hash-pinning and the statecraft/policy-eval/v1 claim are unchanged; nothing in this spec admits a delegated submission on the platform."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/src/dimensions.rs"
+        ],
+        "kind": "verification",
+        "text": "Envelope tests show a policy written today serializing and digesting unchanged; an absent and a 1 policy_version evaluated as version 2 with delegator_may_approve false; a version 3 policy refused when read; the four rows of the truth table; a session act, an act without submission, an act bound to another record's digest and a decision carrying a delegation each counted as no decision; and the compatibility, vector and differential suites passing unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "a3f36b647a3a068f4acc0c0d0b66186b27e6fc4cf2d6f81dfa3cb9998a128aba",
+      "161-admissionpolicy-version-2-in-the-shared-envelope": "0260d035e503efdb4a57010e241d6c08f3ba88ce74be74aa81aa7bacc1997bda",
+      "2-territory": "f42a1f3eb7f5f8dbe29082bb77eff71597f33d6720734f1f4176b41ad8d47843",
+      "3-1-the-policy-type": "6f670eec3a8072fa536b87dd2d707ef813c0f56469398529b586ca6db3b4dfb1",
+      "3-2-reading-a-version": "7e5deda6f0069a64d65edd4493396711a3ed92d764aef138608323592c08e2ee",
+      "3-3-the-submitting-party": "6c8d5aaeddf4a1f6ce4870e4d2b8f660305a04aed8d6516b671665bbb8c29605",
+      "3-4-which-decision-counts": "200ab2fe163254c20005f155e99b4ba0abebc35979278007a31aa215696e929a",
+      "3-5-the-truth-table": "220fc8861cba85c82bd05e52c9b2f12cdc513832b715b335ddf499562ff4d384",
+      "3-6-what-does-not-change": "4c065df2e69e5e9eea7f1d731ac0ec3e43cd4e029cbcd0323c1cfde8697630dd",
+      "3-behavior": "2e29b740b89b27d18425793d44c2e6102392b832b4947d10afb22c10b628d744",
+      "4-out-of-scope": "e20e2931a13f8718ef3735bbd87e9a29da62be0e861175a4b0fb942ed93e0c89",
+      "5-resolved-decisions": "589f313ad6513d1c7cb6167bc0e99fa6069e3875948f905475aa1282fe19b464",
+      "6-open-for-the-owner": "753df16ce4920b2b6d2014d0782769aa33072ae6113f4aa5a1933749094041a1",
+      "verification": "dcd879aaae5b5b896627fbd5c1da58d0f111624df1cae82ca37633180eb3fc73"
+    },
+    "sectionHeadings": [
+      "161: AdmissionPolicy version 2 in the shared envelope",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The policy type",
+      "3.2 Reading a version",
+      "3.3 The submitting party",
+      "3.4 Which decision counts",
+      "3.5 The truth table",
+      "3.6 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/161-admission-policy-v2/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 005. The platform's spec 017 (statecraft a08d4b5, #180), approved with its open items settled by the owner on 2026-12-14, amends its spec 004 B-10 with AdmissionPolicy version 2, and its B-4 is built only after this repository amends its 005 and the platform's envelope pin moves to it, because spec 004 B-12 requires the evaluator to be the one pure code in this repository's envelope crate. Version 2 is every version 1 member plus delegator_may_approve, false by default, with policy_version 2. A version 1 policy is evaluated as version 2 with delegator_may_approve false, and a reader that knows only version 1 refuses version 2. The evaluator takes the submitting party as a sub and an optional delegation; under version 2 it counts a decision only when it is a passkey or idp human act bound by digest to the revision.registered record being evaluated, and it decides self-approval by 017's truth table. Every value written today serializes and evaluates as before. Nothing here admits a delegated submission on the platform, which stays blocked there.\n",
+    "title": "AdmissionPolicy version 2 in the shared envelope: the submitting party with an optional delegation, a decision counted only as a strong human act bound to the submission, and delegator_may_approve, as the platform's spec 017 approved them"
+  },
+  "shardHash": "94beb8e5e947aeddb86a5d7e6b64f063b7fe5f2f327669dedc16927eead5c48b",
+  "specVersion": "1.11.0"
+}
