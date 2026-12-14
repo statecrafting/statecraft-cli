@@ -40,6 +40,14 @@
           "kind": "directory",
           "path": "crates/statecraft-acceptance/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
       }
     ],
     "id": "157-test-git-is-hermetic",
@@ -76,7 +84,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "7d07efa2a9ed789ec8f701e3bae47563c5b8206955fa3035d35a94cc36602344",
-      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "ea6fc607d6b39686bb2cac1ab270f7645e82c35df430704a013442e007e38175",
+      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "5b493a174a56f8a62b43f18878dcb18f06343c61dc2f4f9349984f861721b3ca",
       "2-territory": "e8675a04dfccc99d5af19512f9ecaee38183f49f4e664c689552cefc2d63f92c",
       "3-1-the-variables-removed-in-one-place": "476833efb41fadf76d12e0faf951edc80c79c52ffa5390cd0b88d47cc305b17f",
       "3-2-the-check": "983057ea221393bcf0ed731451d5f36de981b48e11d256eba1372fb8321d241b",
@@ -85,7 +93,7 @@
       "4-out-of-scope": "dec253495ae723ff0b913b24c34c438f044e74dfdff42fcbd990914cf8c0f207",
       "5-resolved-decisions": "db80e31f082302b38986fff150add1ea82d1904e03c5a7a0e269f500b9e81e25",
       "6-open-for-the-owner": "9f149c0b32629a2172d20dc992fa7d7465ff6e4c6d23e4c6d639f462da81390d",
-      "verification": "dbe8d6515090ca3a721d53e25c33eab0e7a6eb3a6055b0fdc623b1286d16d40e"
+      "verification": "82edd79f145143f9c5248f581f04f3951c3b36c218677e8a13b8931d7baee737"
     },
     "sectionHeadings": [
       "157: A test that makes its own Git repository is hermetic",
@@ -105,6 +113,6 @@
     "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires test code to obtain git only through one constructor per crate that removes those five and GIT_INDEX_FILE, which Git sets for a hook, and a check that refuses any other git command in test code.\n",
     "title": "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
   },
-  "shardHash": "b8999ea74c34f319971c15ec8f058c1438128c59a2b9ef99f62cec2996d61535",
+  "shardHash": "21e9cfb934f5a64640093e9e8a7f5ddab3776f85f12cbcce32223f0d19c07c81",
   "specVersion": "1.11.0"
 }

@@ -20,6 +20,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -52,7 +55,7 @@ impl Sandbox {
             vec!["commit", "--quiet", "--allow-empty", "-m", "base"],
         ] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .current_dir(&project)
                     .args(args)
                     .status()

@@ -5,6 +5,9 @@
 //! called a function and inspected a returned enum would be checking the mapping
 //! without ever checking that the binary uses it.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -40,7 +43,7 @@ fn code(o: &Output) -> i32 {
 fn git_repo_without_corpus() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let git = |args: &[&str]| {
-        let out = Command::new("git")
+        let out = hermetic_git::command()
             .args(args)
             .current_dir(dir.path())
             .output()

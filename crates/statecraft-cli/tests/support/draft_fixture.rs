@@ -9,7 +9,6 @@
 use super::review_fixture::{Fixture, RUN, git};
 use serde_json::Value;
 use std::path::Path;
-use std::process::Command;
 
 /// The spec the fixture's draft is: the review fixture's run id.
 pub const SPEC: &str = RUN;
@@ -59,7 +58,7 @@ pub fn digest(text: &str) -> String {
 }
 
 pub fn head(t: &Path) -> String {
-    let out = Command::new("git")
+    let out = super::hermetic_git::command()
         .args(["rev-parse", "HEAD"])
         .current_dir(t)
         .output()

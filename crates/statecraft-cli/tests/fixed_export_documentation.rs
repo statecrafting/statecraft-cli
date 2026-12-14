@@ -5,8 +5,10 @@
 //! nothing is applied or published. Producer answers are fixtures; every
 //! record is the real chain, reopened from disk.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -56,7 +58,7 @@ fn clock() -> FixedClock {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

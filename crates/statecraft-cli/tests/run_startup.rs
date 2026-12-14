@@ -22,6 +22,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -82,7 +85,7 @@ impl Fixture {
     }
 
     fn git(&self, args: &[&str]) {
-        let out = Command::new("git")
+        let out = hermetic_git::command()
             .args(args)
             .current_dir(self.project())
             .output()

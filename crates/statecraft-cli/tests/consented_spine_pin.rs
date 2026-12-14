@@ -1,5 +1,8 @@
 //! Spec 033 through the binary: exact consent, exit classes, and real judge use.
 #![cfg(unix)]
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use serde_json::Value;
 use statecraft_home::producer::{self, Library};
 use std::{
@@ -45,7 +48,7 @@ impl Fixture {
             ],
         ] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .args(args)
                     .current_dir(f.root())
                     .status()

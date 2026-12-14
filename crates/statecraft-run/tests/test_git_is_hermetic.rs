@@ -22,6 +22,9 @@ mod adapter_git;
 #[path = "../../statecraft-home/tests/support/hermetic_git.rs"]
 mod home_git;
 
+#[path = "../../statecraft-cli/tests/support/hermetic_git.rs"]
+mod cli_git;
+
 /// The variables the constructor removes, in section 3.1's order.
 const REMOVED: [&str; 6] = [
     "GIT_DIR",
@@ -34,11 +37,6 @@ const REMOVED: [&str; 6] = [
 
 /// Where each crate's constructor lives, relative to the crate.
 const CONSTRUCTOR: &str = "tests/support/hermetic_git.rs";
-
-/// Crates the check does not yet read. Spec 157 section 5 lands the work in
-/// two pull requests: `statecraft-cli`'s sources are routed in the second,
-/// which removes this entry.
-const NOT_YET_ROUTED: &[&str] = &["statecraft-cli"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Class {
@@ -452,10 +450,6 @@ fn test_code_builds_git_only_through_its_crates_constructor() {
     let mut read = 0;
     let mut refused = Vec::new();
     for krate in &crates {
-        let name = krate.file_name().unwrap().to_str().unwrap();
-        if NOT_YET_ROUTED.contains(&name) {
-            continue;
-        }
         read += 1;
         refused.extend(check_crate(krate, &root));
     }
@@ -474,6 +468,7 @@ fn each_constructor_removes_the_six_variables_before_the_caller_adds_one() {
         ("statecraft-acceptance", "git", acceptance_git::command()),
         ("statecraft-adapter", "git", adapter_git::command()),
         ("statecraft-home", "git", home_git::command()),
+        ("statecraft-cli", "git", cli_git::command()),
         (
             "statecraft-run",
             "/usr/bin/git",
@@ -493,6 +488,11 @@ fn each_constructor_removes_the_six_variables_before_the_caller_adds_one() {
             "statecraft-home",
             "/usr/bin/git",
             home_git::at("/usr/bin/git"),
+        ),
+        (
+            "statecraft-cli",
+            "/usr/bin/git",
+            cli_git::at("/usr/bin/git"),
         ),
     ] {
         assert_eq!(git.get_program(), program, "{crate_name}");

@@ -350,7 +350,7 @@ impl Fixture {
     }
 
     fn git(&self, args: &[&str]) {
-        let out = Command::new("git")
+        let out = super::hermetic_git::command()
             .args(args)
             .current_dir(self.project())
             .output()
@@ -584,7 +584,7 @@ impl Fixture {
     /// A git index as the entries it stages: mode, object and path, without
     /// the stat cache (inode, device, nanosecond times) the filesystem fills.
     fn staged(&self, index: &Path) -> Vec<u8> {
-        let out = Command::new("git")
+        let out = super::hermetic_git::command()
             .args(["ls-files", "--stage"])
             .env("GIT_DIR", self.project().join(".git"))
             .env("GIT_INDEX_FILE", index)

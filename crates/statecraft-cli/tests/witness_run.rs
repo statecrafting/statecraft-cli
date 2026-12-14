@@ -10,6 +10,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -24,7 +27,7 @@ fn executable(path: &Path, script: &str) {
 }
 
 fn git(path: &Path, args: &[&str]) {
-    let output = Command::new("git")
+    let output = hermetic_git::command()
         .current_dir(path)
         .args(args)
         .output()

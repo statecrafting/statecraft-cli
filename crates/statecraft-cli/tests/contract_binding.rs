@@ -11,6 +11,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -21,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn git(at: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(at)
@@ -650,7 +653,7 @@ fn candidate_identity_an_oversized_path_the_base_does_not_ignore_refuses_naming_
 // ------------------------------------------------------------- spec 084
 
 fn git_out(at: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(at)
         .output()

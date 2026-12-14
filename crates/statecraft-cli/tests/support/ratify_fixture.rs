@@ -30,7 +30,7 @@ pub fn sha256(text: &str) -> String {
 }
 
 pub fn out(at: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = super::hermetic_git::command()
         .args(args)
         .current_dir(at)
         .output()
@@ -126,7 +126,7 @@ exec '{}' "$@"
 
     /// A Git read of the bare `origin`.
     pub fn remote(&self, args: &[&str]) -> String {
-        let out = Command::new("git")
+        let out = super::hermetic_git::command()
             .args(args)
             .current_dir(self.origin())
             .output()

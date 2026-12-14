@@ -10,6 +10,9 @@
 
 #![cfg(unix)]
 
+#[path = "../support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "../support/fake_provider.rs"]
 mod fake_provider;
 
@@ -56,7 +59,7 @@ impl Fixture {
             &["config", "gc.auto", "0"],
         ] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .current_dir(&target)
                     .args(args)
                     .status()
@@ -67,7 +70,7 @@ impl Fixture {
         std::fs::write(target.join("a.txt"), "a").unwrap();
         for args in [&["add", "a.txt"][..], &["commit", "--quiet", "-m", "base"]] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .current_dir(&target)
                     .args(args)
                     .status()

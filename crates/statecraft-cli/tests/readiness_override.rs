@@ -10,6 +10,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -124,7 +127,7 @@ cat "$here/native.jsonl"
             vec!["config", "user.name", "fixture"],
             vec!["config", "commit.gpgsign", "false"],
         ] {
-            let out = Command::new("git")
+            let out = hermetic_git::command()
                 .args(&args)
                 .current_dir(&p)
                 .output()
@@ -133,7 +136,7 @@ cat "$here/native.jsonl"
         }
         std::fs::write(p.join("README.md"), "x\n").unwrap();
         for args in [vec!["add", "."], vec!["commit", "--quiet", "-m", "base"]] {
-            let out = Command::new("git")
+            let out = hermetic_git::command()
                 .args(&args)
                 .current_dir(&p)
                 .output()

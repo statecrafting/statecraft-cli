@@ -1,4 +1,8 @@
 //! Spec 063 process contract, using local stubs only.
+
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -332,7 +336,7 @@ exec '{}' "$@"
         self.dir.path()
     }
     fn git(&self, args: &[&str]) -> String {
-        let output = Command::new("git")
+        let output = hermetic_git::command()
             .args(args)
             .current_dir(self.path())
             .output()
@@ -1946,7 +1950,7 @@ fn remote(f: &review_fixture::Fixture, args: &[&str]) -> String {
     if !f.bin.path().join("origin.git").is_dir() {
         return String::new();
     }
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(f.bin.path().join("origin.git"))
         .output()

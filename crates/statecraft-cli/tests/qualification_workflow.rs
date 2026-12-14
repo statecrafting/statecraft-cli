@@ -14,6 +14,9 @@
 //! hand-built captures are the shared synthetic fixture. Nothing below claims a
 //! live qualification, and the records it produces say synthetic.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -65,7 +68,7 @@ impl Sandbox {
     fn init_repo(&self, at: &Path) {
         std::fs::create_dir_all(at).expect("the directory");
         let git = |args: &[&str]| {
-            let out = Command::new("git")
+            let out = hermetic_git::command()
                 .args(args)
                 .current_dir(at)
                 .output()

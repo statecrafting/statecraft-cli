@@ -11,6 +11,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -39,7 +42,7 @@ impl Fixture {
             vec!["commit", "--quiet", "--allow-empty", "-m", "fixture base"],
         ] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .current_dir(target.path())
                     .args(args)
                     .status()
