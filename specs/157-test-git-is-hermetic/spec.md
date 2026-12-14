@@ -42,7 +42,7 @@ obligations:
     anchor: "3-3-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "The check passes on the workspace and refuses a sample without the removal; the run, cli and home tests that make repositories pass with those variables set to a scratch repository, and the scratch repository's configuration is unchanged afterwards."
+    text: "The check passes on the workspace and refuses a sample without the removal; with the six variables set to a scratch repository, the tests of the crates whose test git is routed leave that repository's configuration, HEAD and references unchanged. Whether those tests pass in that environment is not claimed: the product's own git calls inherit the variables (section 3.3)."
     anchor: "verification"
     inputs:
       - "crates/statecraft-run/tests/ratification.rs"
@@ -144,6 +144,17 @@ item 2. The owner took the recommendation: the check and the constructors of
 `statecraft-acceptance` first, then `statecraft-cli`'s sources, with the
 check made required in the second.
 
+**2026-12-14 (owner's decision): V-1 is narrowed to what the tests
+control.** Measured while building part 1 (#758): with the six variables
+set to a scratch repository, the scratch repository's configuration, HEAD
+and references were unchanged, and 260 tests failed (259 in
+`statecraft-home`, 1 in `statecraft-run`). Every failure was in the
+product's own git calls, which section 3.3 keeps unchanged and which
+inherit the variables; none was in a test's own git. V-1 as first written
+required those tests to pass, which section 3.3 rules out. The owner took
+the recommendation: V-1 asks that test code never write the scratch
+repository, and claims nothing about the tests passing there.
+
 ## 6. Open for the owner
 
 1. **Test side or launch side.** Closed by the owner on
@@ -164,8 +175,9 @@ check made required in the second.
 ## Verification
 
 The check passes on the workspace and refuses a sample without the removal;
-the repository-making tests pass with the variables set to a scratch
-repository, and its configuration is unchanged afterwards.
+with the variables set to a scratch repository, the routed crates' tests
+leave its configuration, HEAD and references unchanged (section 5,
+2026-12-14).
 
 Each line is one command. The first is the check of section 3.2 with its
 samples, the second the tests of the crates part 1 routes (section 5);
@@ -173,7 +185,8 @@ part 2 adds `statecraft-cli`. The scratch-repository run is by hand: set
 `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`,
 `GIT_OBJECT_DIRECTORY` and `GIT_ALTERNATE_OBJECT_DIRECTORIES` to a scratch
 repository made for the purpose, never a real one, run the second line, and
-compare the scratch repository's `.git/config` before and after.
+compare the scratch repository's `.git/config`, HEAD and references before
+and after.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test test_git_is_hermetic
