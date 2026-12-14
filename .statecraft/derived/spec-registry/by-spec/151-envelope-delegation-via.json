@@ -56,7 +56,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "58c18c0b8a82f2f54abf3b47dec4dbb095445182fb047e4917fb533897d3d09e",
-      "151-the-envelope-records-a-delegated-submission-s-means": "cef19c7847b589d72b1b04d4c6e00f0594ecd910f9f27da4aa100f7d2e4ab80d",
+      "151-the-envelope-records-a-delegated-submission-s-means": "3d3a723aef009b6f8fd8c8ec09de266dd056db81a17e08bc0d6ce7b7f99b2723",
       "2-territory": "28130e110f6be5621f533c0eef01a4d9c9bdf63b80733966b1f3d01c591e3a7e",
       "3-1-principal-kinds": "1791796a7ac987abafe4b8ee990b4c5a708b5664e20e558dfc82033dd2457503",
       "3-2-the-via-member": "9b292720ab276c48522037e141c52f9bd832cfb86f32f267c2d81e5c683d3c67",
@@ -65,7 +65,7 @@
       "3-5-what-does-not-change": "0f939935470c83223399b32726ab46d62826f9a59ca6cdbca3d5396aad74c784",
       "3-behavior": "4f73dab1c2898719f35f65cfb43371320ab25cf20a8a22323368eeab2e851cbc",
       "4-out-of-scope": "bd10940900aad2787bd6aa6544a17e7955ceec8ac1e6bd91ccf18882dbd6bcad",
-      "5-resolved-decisions": "61c6da50fac5b6c2c64c82ae54ad6c92debf645f660dab27ff11bbf4fb10a27c",
+      "5-resolved-decisions": "79ce453706abaab444baf4858da595a8f4d252d5889814f49d11ca8867f0b7d8",
       "6-open-for-the-owner": "7e3e7009ffc1d7e0073ebc05d6e3b1f26c1388cf24bd8235f3288f1a90ac47d0",
       "verification": "15b40e2b6c4530d4e5f2b919afcd68ce4f165a88bb4346bd831c1e7004872ccb"
     },
@@ -89,6 +89,6 @@
     "summary": "Amends spec 005. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), makes an agent a delegation from a human principal rather than a principal, and the platform's spec 019 (statecraft 9ad5ef9, #182), approved with its open items settled on 2026-12-14, fixes the wire shape this spec follows. Every submission made under a delegation names the human as the submitting party and the delegation as the means, in one typed top-level member, via, on the registration envelope (revision.registered) and the evidence envelope (the statecraft/artifact/v1 claim), never a key of extra; via's members are spelled in camelCase and include branch on registrations only, recorded as claimed. statecraft/policy-eval/v1 gains an optional submitter with a principal and an optional via, absent on every claim written today. The record's principal kinds are human, service and runner; the envelope's PrincipalKind is Human, Agent, Service and Org, and under the record Agent is historical: read, never minted. This spec gives the shared crate the typed via member, the submitter member and the runner kind, and stops it minting agent. Org is spec 152's, AdmissionPolicy version 2 spec 161's, the offline reader spec 153's. Nothing is built before ratification, and building it admits no delegated submission.\n",
     "title": "The shared envelope records a delegated submission's means in via, gains the runner principal kind, and reads agent without ever minting it"
   },
-  "shardHash": "8204358033a90906b85f40a9e4fbdc3bc1a07878999e88f09556e5c5f7315955",
+  "shardHash": "35f6f98103406388a9867790c2a45921bcac7cc46ab47adfcb8af26cf73f3b4b",
   "specVersion": "1.11.0"
 }
