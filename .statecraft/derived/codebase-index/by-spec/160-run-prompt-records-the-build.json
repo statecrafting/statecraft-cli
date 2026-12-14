@@ -8,8 +8,8 @@
     ],
     "implementingPaths": [],
     "specId": "160-run-prompt-records-the-build",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "678df0e31cbbec6a5339699da9d2e0f71da7bb7b24faf916f3d4bb38c585d5b1"
+  "shardHash": "a5deff493eeda9eb7cadebf391f6a31b3e4c658fbef532e5b83faf66c4c8713a"
 }
