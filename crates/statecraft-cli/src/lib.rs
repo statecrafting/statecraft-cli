@@ -100,6 +100,12 @@ pub mod transfer;
 pub mod trust;
 pub mod witness;
 
+// Spec 157 section 3.1: the test modules obtain git only through the
+// constructor the integration tests share.
+#[cfg(test)]
+#[path = "../tests/support/hermetic_git.rs"]
+mod hermetic_git;
+
 pub use commands::{Invocation, UsageError, Verb, parse};
 pub use exit::Exit;
 pub use render::{Answer, Format};

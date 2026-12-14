@@ -18,6 +18,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -96,7 +99,7 @@ fi
 const SPEC: &str = "# 107: with obligations\n\nR-1: the session leaves one file.\n";
 
 fn git(at: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(at)

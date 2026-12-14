@@ -9,6 +9,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -39,7 +42,7 @@ fn real_spec_spine() -> PathBuf {
 }
 
 fn git(path: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
+    let output = hermetic_git::command()
         .current_dir(path)
         .args(args)
         .output()
@@ -73,7 +76,7 @@ fn fixture() -> Fixture {
     git(t, &["commit", "--quiet", "-m", "fixture base"]);
 
     let url = format!("file://{}", repo_root().display());
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["clone", "--quiet", "--depth", "1", &url])
         .arg(f.corpus.path().join("corpus"))
         .output()

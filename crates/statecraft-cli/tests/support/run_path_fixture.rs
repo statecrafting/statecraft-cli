@@ -49,7 +49,7 @@ impl Fixture {
     }
 
     pub fn git(&self, args: &[&str]) {
-        let out = Command::new("git")
+        let out = super::hermetic_git::command()
             .args(args)
             .current_dir(self.project())
             .output()

@@ -9,6 +9,9 @@
 //! Every run gets a temporary `STATECRAFT_HOME`, `STATECRAFT_NATIVE_ROOT` and
 //! `HOME`, so nothing here reads or writes the operator's own home.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -39,7 +42,7 @@ impl Sandbox {
             vec!["config", "commit.gpgsign", "false"],
         ] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .args(&args)
                     .current_dir(&at)
                     .status()
@@ -50,7 +53,7 @@ impl Sandbox {
         std::fs::write(at.join("README.md"), b"readme").unwrap();
         for args in [vec!["add", "."], vec!["commit", "--quiet", "-m", "one"]] {
             assert!(
-                Command::new("git")
+                hermetic_git::command()
                     .args(&args)
                     .current_dir(&at)
                     .status()

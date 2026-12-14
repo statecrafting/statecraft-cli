@@ -7,6 +7,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -74,7 +77,7 @@ fn a_return_over_the_bytes_read_is_recorded_and_writes_nothing_in_the_repository
     assert_eq!(entry["recordHash"], answer["recordHash"]);
     assert_eq!(entry["findings"][0]["severity"], "high");
     assert_eq!(entry["findings"][0]["anchor"], "R-1");
-    let blob = std::process::Command::new("git")
+    let blob = hermetic_git::command()
         .args(["rev-parse", &format!("HEAD:specs/{SPEC}/spec.md")])
         .current_dir(f.target.path())
         .output()
@@ -87,7 +90,7 @@ fn a_return_over_the_bytes_read_is_recorded_and_writes_nothing_in_the_repository
     // I-1: nothing changed in the repository: no commit, a clean tree, and
     // the spec still reads draft.
     assert_eq!(draft_fixture::head(f.target.path()), before);
-    let status = std::process::Command::new("git")
+    let status = hermetic_git::command()
         .args(["status", "--porcelain"])
         .current_dir(f.target.path())
         .output()

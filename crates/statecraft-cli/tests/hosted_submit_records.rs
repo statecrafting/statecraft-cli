@@ -8,6 +8,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -105,7 +108,7 @@ fn cell(script: &Script) -> Cell {
 }
 
 fn git(root: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .current_dir(root)
         .args(args)
         .output()

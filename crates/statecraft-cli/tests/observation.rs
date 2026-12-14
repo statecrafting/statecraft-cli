@@ -3,6 +3,9 @@
 //! answers from files committed in the observed tree, so what is observed is
 //! the commit and never the working tree.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -53,7 +56,7 @@ struct Fixture {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .current_dir(dir)
         .args(args)
         .output()

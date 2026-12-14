@@ -13,6 +13,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -31,7 +34,7 @@ use std::process::{Command, Output};
 const RUN: &str = "107-x";
 
 fn git(at: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(at)

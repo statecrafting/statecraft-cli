@@ -17,6 +17,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -151,7 +154,7 @@ impl Fixture {
     }
 
     fn git(&self, args: &[&str]) {
-        let out = Command::new("git")
+        let out = hermetic_git::command()
             .args(args)
             .current_dir(self.project())
             .output()
@@ -289,7 +292,7 @@ impl Fixture {
 }
 
 fn head_of(dir: &Path) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["rev-parse", "HEAD"])
         .current_dir(dir)
         .output()
@@ -720,7 +723,7 @@ fn a_commit_made_inside_the_workspace_is_not_read_as_the_base() {
 
     let ws = f.workspace();
     std::fs::write(ws.join("suite-plan.json"), plan(&["cargo test"])).unwrap();
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args([
             "-c",
             "user.email=s@example.invalid",

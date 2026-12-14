@@ -5,8 +5,10 @@
 //! human summary and the JSON are two renderings of one value, and an
 //! attempt with no task renders `not-recorded`.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -31,7 +33,7 @@ use statecraft_run::session::{self, IntentDetail};
 const RUN: &str = "run-020";
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

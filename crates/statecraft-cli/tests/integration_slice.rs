@@ -19,6 +19,9 @@
 //! These spawn the built binary, for the reason `negative_cases.rs` gives: an
 //! exit code is a property of a process.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
@@ -46,7 +49,7 @@ fn code(o: &Output) -> i32 {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

@@ -19,7 +19,7 @@ use std::process::{Command, Output};
 pub const RUN: &str = "107-x";
 
 pub fn git(at: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = super::hermetic_git::command()
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(at)

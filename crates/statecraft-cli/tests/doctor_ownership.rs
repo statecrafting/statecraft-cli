@@ -10,6 +10,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -37,7 +40,7 @@ impl Sandbox {
         )
         .unwrap();
         let git = |args: &[&str]| {
-            let out = Command::new("git")
+            let out = hermetic_git::command()
                 .args(args)
                 .current_dir(s.project())
                 .output()
