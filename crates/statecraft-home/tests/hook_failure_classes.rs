@@ -6,6 +6,9 @@
 //! The gate is the shipped [`GATE_SCRIPT`] and the shipped harness hook, run
 //! as programs; the stream is a recorded one. No provider is spawned.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_adapter::hook_class::{
     BLOCKING_EXIT, HookClass, Source, TABLE, class_of, named, registered_command,
 };
@@ -321,7 +324,7 @@ fn the_harness_gate_refuses_when_a_program_it_needs_is_absent() {
     std::fs::create_dir_all(repo.join(".statecraft")).unwrap();
     std::fs::write(repo.join(".statecraft/environment.json"), "{}").unwrap();
     assert!(
-        Command::new("git")
+        hermetic_git::command()
             .args(["init", "--quiet", "--initial-branch=main"])
             .current_dir(&repo)
             .status()

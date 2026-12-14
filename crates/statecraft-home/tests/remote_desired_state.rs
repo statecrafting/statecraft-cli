@@ -6,6 +6,9 @@
 //! decides has a test here; the usage refusal and the binary's exit are in
 //! `statecraft-cli`'s `setup_profile` suite.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_environment::digest::digest_bytes;
 use statecraft_environment::manifest::{Manifest, Pins};
 use statecraft_home::remote_state::{
@@ -35,7 +38,7 @@ fn project() -> tempfile::TempDir {
         &["init", "--quiet"][..],
         &["add", "rust-toolchain.toml", "Cargo.lock", "deny.toml"],
     ] {
-        let out = std::process::Command::new("git")
+        let out = hermetic_git::command()
             .args(args)
             .current_dir(dir.path())
             .output()
@@ -1141,7 +1144,7 @@ fn legacy_remote_results_distinguish_denied_unsupported_and_unanswered_reads() {
         }
     }
     let dir = project();
-    let out = std::process::Command::new("git")
+    let out = hermetic_git::command()
         .args([
             "remote",
             "add",

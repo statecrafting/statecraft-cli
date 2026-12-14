@@ -5,8 +5,10 @@
 //! result is the raw result, and every prohibited effect it attempts is
 //! refused, kept and named as a finding. Every chain read is reopened.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::json;
 
@@ -36,7 +38,7 @@ const PAGE: &[u8] = b"{\"page\":1}";
 const AT: &str = "2026-10-28T00:00:00Z";
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

@@ -595,7 +595,7 @@ mod tests {
     fn repository() -> tempfile::TempDir {
         let target = tempfile::tempdir().unwrap();
         assert!(
-            Command::new("/usr/bin/git")
+            crate::hermetic_git::at("/usr/bin/git")
                 .args(["init", "--quiet"])
                 .arg(target.path())
                 .status()

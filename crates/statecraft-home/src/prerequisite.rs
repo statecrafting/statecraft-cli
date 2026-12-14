@@ -313,7 +313,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn git(dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
+        let out = crate::hermetic_git::command()
             .args(args)
             .current_dir(dir)
             .output()

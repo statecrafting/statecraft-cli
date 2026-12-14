@@ -39,6 +39,9 @@
 //! the stub's witness is asserted nonempty: "every line is X" is satisfied
 //! vacuously by a hook that ran nothing.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -190,7 +193,7 @@ impl Fixture {
             )
             .unwrap();
         }
-        let out = Command::new("git")
+        let out = hermetic_git::command()
             .args(["init", "--quiet", "--initial-branch=main"])
             .current_dir(&root)
             .output()
@@ -368,7 +371,7 @@ impl Fixture {
     /// Run git inside the fixture repository, isolated from the operator's own
     /// configuration, and assert it succeeded.
     fn git(&self, args: &[&str]) -> String {
-        let out = Command::new(real_git())
+        let out = hermetic_git::at(real_git())
             .args(["-C", &self.root.display().to_string()])
             .args(args)
             .env("PATH", system_path())
@@ -799,7 +802,7 @@ fn contract_3_the_target_repository_comes_from_the_command() {
     std::fs::create_dir_all(other.join(".statecraft")).unwrap();
     std::fs::write(other.join(".statecraft/environment.json"), "{}").unwrap();
     std::fs::create_dir_all(other.join("specs")).unwrap();
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["init", "--quiet", "--initial-branch=main"])
         .current_dir(&other)
         .output()
@@ -837,7 +840,7 @@ fn contract_3_an_edit_in_a_sibling_checkout_is_judged_there() {
     let sibling = fixture.root.parent().unwrap().join("sibling");
     std::fs::create_dir_all(sibling.join("specs/000-y")).unwrap();
     std::fs::write(sibling.join("specs/000-y/spec.md"), "# y\n").unwrap();
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["init", "--quiet"])
         .current_dir(&sibling)
         .output()

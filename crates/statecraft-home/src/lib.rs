@@ -60,6 +60,12 @@
 
 #![forbid(unsafe_code)]
 
+// Spec 157 section 3.1: the test modules obtain git only through the
+// constructor the integration tests share.
+#[cfg(test)]
+#[path = "../tests/support/hermetic_git.rs"]
+mod hermetic_git;
+
 pub mod admission;
 pub mod authority;
 pub mod bridge;

@@ -4,8 +4,10 @@
 //! byte for byte before parsing; transitions append versions. Every chain
 //! read is reopened from disk.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use statecraft_environment::time::FixedClock;
 use statecraft_run::context::{
@@ -25,7 +27,7 @@ const RUN: &str = "run-022";
 const PAGE: &[u8] = b"{\"page\":1}";
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

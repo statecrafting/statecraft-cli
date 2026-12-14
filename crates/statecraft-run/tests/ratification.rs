@@ -3,6 +3,9 @@
 //! spec is the one in force, and a record that cannot be read is unreadable
 //! rather than read around (R-2).
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_run::halt;
 use statecraft_run::ratification::{self, Act, Ratification, Unsigned, VerifiedAct};
 use statecraft_run::record::{Chain, Entry, Identity, Kind, chain_path};
@@ -10,7 +13,7 @@ use statecraft_run::runs;
 use std::path::Path;
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

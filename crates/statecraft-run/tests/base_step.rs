@@ -2,12 +2,14 @@
 //! was. The fast-forward is two moves, and the second can be refused after
 //! the first was made.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_run::base::{BaseError, step};
 use std::path::Path;
-use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .env("GIT_AUTHOR_NAME", "t")

@@ -20,6 +20,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use spec_spine_core::types::yaml::{self, YamlValue};
 use statecraft_environment::manifest::{Manifest, Pins};
 use statecraft_home::setup::{self, Inputs, Profile};
@@ -49,7 +52,7 @@ mod profile_r43;
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()
@@ -6087,7 +6090,7 @@ fn review_context_evidence_matches_input() {
         );
         assert_eq!(doc["blob"], blob, "{path}");
         assert_eq!(doc["mode"], "100644", "{path}");
-        let bytes = Command::new("git")
+        let bytes = hermetic_git::command()
             .args(["cat-file", "blob", &blob])
             .current_dir(repo.root())
             .output()

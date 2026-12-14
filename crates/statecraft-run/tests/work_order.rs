@@ -6,6 +6,9 @@
 //! Every test folds a chain re-opened from disk, so what it asserts is what
 //! the record holds.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_environment::time::FixedClock;
 use statecraft_run::attempt::Outcome;
 use statecraft_run::record::{Chain, Kind};
@@ -25,7 +28,7 @@ fn ratified() -> Vec<String> {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

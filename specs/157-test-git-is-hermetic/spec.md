@@ -18,6 +18,13 @@ summary: >
   test code.
 amends:
   - "004-execution-adapter"
+extends:
+  # Section 2: the constructors, the routed test sources and the check
+  # (part 1 of section 5; statecraft-cli is part 2).
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-acceptance/" }, nature: additive }
 depends_on:
   - "004-execution-adapter"
 obligations:
@@ -160,4 +167,15 @@ The check passes on the workspace and refuses a sample without the removal;
 the repository-making tests pass with the variables set to a scratch
 repository, and its configuration is unchanged afterwards.
 
-Pending implementation; the implementing change adds the commands.
+Each line is one command. The first is the check of section 3.2 with its
+samples, the second the tests of the crates part 1 routes (section 5);
+part 2 adds `statecraft-cli`. The scratch-repository run is by hand: set
+`GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`,
+`GIT_OBJECT_DIRECTORY` and `GIT_ALTERNATE_OBJECT_DIRECTORIES` to a scratch
+repository made for the purpose, never a real one, run the second line, and
+compare the scratch repository's `.git/config` before and after.
+
+```verify:cli
+cargo test -p statecraft-run --locked --test test_git_is_hermetic
+cargo test -p statecraft-run -p statecraft-home -p statecraft-adapter -p statecraft-acceptance --locked
+```

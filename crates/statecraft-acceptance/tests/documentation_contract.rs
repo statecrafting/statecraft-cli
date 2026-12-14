@@ -3,8 +3,10 @@
 //! reason a result is ineligible, and acceptance `not-declared`, kept apart
 //! from the provider result's own `acceptanceResult` (section 3.9).
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -26,7 +28,7 @@ use statecraft_run::session::{self, IntentDetail};
 const RUN: &str = "run-020";
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

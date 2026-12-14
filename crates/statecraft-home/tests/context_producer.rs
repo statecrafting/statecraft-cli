@@ -2,8 +2,10 @@
 //! the real pinned executable over a clone of this repository's own corpus.
 //! No provider runs; the only process is the producer.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 use statecraft_home::context::{self, Closure, Decoded, Member, Source};
@@ -43,7 +45,7 @@ fn spec_spine() -> PathBuf {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()
@@ -60,7 +62,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 fn corpus() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let url = format!("file://{}", repo_root().display());
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["clone", "--quiet", "--depth", "1", &url])
         .arg(dir.path().join("corpus"))
         .output()

@@ -5,6 +5,9 @@
 //! record cannot be read. R-1: the refusal words. R-2: stop-requested is
 //! recorded by the halt, stop-confirmed only by a durable `cancelled` outcome.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_environment::time::FixedClock;
 use statecraft_run::halt::{self, HaltError, Refusal, Request, Scope};
 use statecraft_run::record::{Chain, Entry, Identity, Kind, RecordError, chain_path};
@@ -14,7 +17,7 @@ use statecraft_run::{Outcome, runs};
 use std::path::Path;
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()
