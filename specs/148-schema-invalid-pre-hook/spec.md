@@ -2,7 +2,7 @@
 id: "148-schema-invalid-pre-hook"
 title: "A call whose input fails its tool's schema, rejected before its hooks, is measured on Claude Code 2.1.345 and exempted there"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-11"
 summary: >
   Amends specs 115 and 146. Loop run 145, attempt 2, on Claude Code 2.1.345

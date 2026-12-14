@@ -47,7 +47,7 @@
       }
     ],
     "id": "148-schema-invalid-pre-hook",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-capture-case",
@@ -105,6 +105,6 @@
     "summary": "Amends specs 115 and 146. Loop run 145, attempt 2, on Claude Code 2.1.345 was refused gate-bypassed for one Monitor call the provider rejected before its hooks: the result was InputValidationError with the line \"Monitor failed due to the following issue:\" and the provider's notes held only remedy. Spec 115's input-invalid shape requires the notes input_invalid=true and remedy, the form 2.1.345's capture measured for an input that could not be parsed as JSON. The schema form is a second, unmeasured rejection. This spec adds a pre-hook capture case for it, and lists it as a shape of the 2.1.345 rule only if that capture shows no hook run and no effect.\n",
     "title": "A call whose input fails its tool's schema, rejected before its hooks, is measured on Claude Code 2.1.345 and exempted there"
   },
-  "shardHash": "213459d485ae2de8c72cf02aed0c098a61b01d7290faca1b1af7ce5c3b509e15",
+  "shardHash": "3100540b29301d3f5f56079eba705142ded118c6fd0b259f0fb8d8744fd28f6d",
   "specVersion": "1.11.0"
 }
