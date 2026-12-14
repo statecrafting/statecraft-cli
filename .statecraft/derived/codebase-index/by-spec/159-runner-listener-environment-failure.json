@@ -1,0 +1,16 @@
+{
+  "mapping": {
+    "amends": [
+      "058-ci-throughput-profile"
+    ],
+    "dependsOn": [
+      "004-execution-adapter",
+      "058-ci-throughput-profile"
+    ],
+    "implementingPaths": [],
+    "specId": "159-runner-listener-environment-failure",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "44d0d2bca5aa2da5aafa17326e92a2d9f3072c4557eb6e9074c1d43505b042fb"
+}
