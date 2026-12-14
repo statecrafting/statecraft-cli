@@ -1,7 +1,7 @@
 ---
 id: "160-run-prompt-records-the-build"
 title: "A run attempt's prompt asks the session to record what it built in the body of the spec it implements, so the candidate carries the authoring edit the coupling check requires"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-14"
 summary: >
@@ -104,9 +104,15 @@ nothing by the sentence; the edit it asks for is a record of the work.
   in its spec, as a hand build does, so a candidate carries the authoring
   edit the coupling check requires.
 
+**2026-12-14 (owner's decision): the wording.** Former section 6 item 1.
+The owner took the recommendation: the sentence of section 3.1, which names
+the resolved decisions as the usual place without assuming a section
+number.
+
 ## 6. Open for the owner
 
-1. **Wording.** Recommendation: the sentence of section 3.1; consequence:
+1. **Wording.** Closed by the owner on 2026-12-14 (section 5).
+   Recommendation: the sentence of section 3.1; consequence:
    it names the resolved decisions as the usual place without assuming a
    section number, which differs between repositories.
 
