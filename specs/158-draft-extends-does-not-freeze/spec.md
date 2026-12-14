@@ -1,7 +1,7 @@
 ---
 id: "158-draft-extends-does-not-freeze"
 title: "Setup profile revision 45: a draft spec's extends edge does not freeze the approved code it extends, and a draft still cannot carry its own code"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -130,20 +130,35 @@ makes a free-text comment a governed input.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-13 (owner's decision): design (a).** Former section 6 item 1.
+The owner took the recommendation: a draft's `extends` edge refuses a
+changed path only when the same change also changes that draft's
+`spec.md`, and a draft's `establishes` refuses as before.
+
+**2026-12-13 (owner's decision): ask spec-spine for a typed edge member.**
+Former section 6 item 2. The owner took the recommendation: the request goes
+to spec-spine, and revision 45 reads the claim's suffix until a
+pinned spec-spine provides the member.
+
+**2026-12-13 (owner's decision): design (b) is not taken now.** Former
+section 6 item 3. The owner took the recommendation: it is revisited only if
+the second row of section 3.1 refuses legitimate work.
 
 ## 6. Open for the owner
 
-1. **Which design.** Recommendation: (a); consequence: drafts declare
+1. **Which design.** Closed by the owner on
+   2026-12-13 (section 5). Recommendation: (a); consequence: drafts declare
    their edges again after adoption, approved code is never frozen by a
    draft, and a change that edits a draft's `spec.md` with code the draft
    extends is refused.
-2. **The typed edge member.** Recommendation: ask spec-spine for an `edge`
+2. **The typed edge member.** Closed by the owner on
+   2026-12-13 (section 5). Recommendation: ask spec-spine for an `edge`
    member (`establishes` or `extends`) on each `index owner --json` record;
    consequence: the gate stops reading prose. The request text is drafted,
    not filed. Revision 45 works without it by reading the claim's suffix
    and refusing what it cannot read.
-3. **Design (b) later.** Recommendation: not now; revisit if (a)'s
+3. **Design (b) later.** Closed by the owner on
+   2026-12-13 (section 5). Recommendation: not now; revisit if (a)'s
    section 3.1 second row ever refuses legitimate work.
 
 ## Verification
