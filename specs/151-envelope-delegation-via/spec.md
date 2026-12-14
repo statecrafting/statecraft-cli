@@ -227,11 +227,6 @@ members, and section 3 follows it.
 - **A decision carrying `via` (question 4).** The platform's writer refuses
   it (019 B-3), and this product's reader reports one as a divergence, in
   spec 153.
-- **The delegation facts.** `delegation.granted`'s body gains `specs` (019
-  B-1), and a decision bundle carries each referenced delegation's
-  `delegation.granted` fact, and its `delegation.revoked` fact when one
-  exists, each with its `platform`-scope inclusion proof (019 B-6). Both
-  stay outside this spec (section 4); section 6 asks who reads them here.
 
 **2026-12-14: the platform agrees with section 6 items 5, 6, 8 and 9, and
 with 018's nesting.** The platform orchestrator answered on review of this
