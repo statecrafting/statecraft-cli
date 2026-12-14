@@ -7,10 +7,30 @@
       "013-supervised-wire-witness",
       "043-sidecar-ready-deadline"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-adapter/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-adapter/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      }
+    ],
     "specId": "156-witness-fixtures-leave-nothing-behind",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "2b94da0c956134f8ab5b0a12ae577b2a8a6a41aa3a55d57d5a19dcd91862617f"
+  "shardHash": "ef9962a5432885c32b7b2162c59d1b06214e9d1a8f79ac06d874e84c082c8de4"
 }

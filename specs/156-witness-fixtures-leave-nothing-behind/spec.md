@@ -17,6 +17,10 @@ summary: >
   and no retry.
 amends:
   - "013-supervised-wire-witness"
+extends:
+  # The witness sidecar test fixtures. Declared ahead of the code: see
+  # section 5, 2026-12-14.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
 depends_on:
   - "013-supervised-wire-witness"
   - "043-sidecar-ready-deadline"
@@ -132,6 +136,13 @@ diagnosed then, with these two ruled out.
 **2026-12-13 (owner's decision): this spec is spec 083's run to
 `merged`.** Former section 6 item 2. The owner took the recommendation: the
 loop builds it, and nobody builds it by hand first.
+
+**2026-12-14: the `extends` edge is declared ahead of the code.** Section 2
+has the implementing change declare the edge on `crates/statecraft-adapter/`.
+This spec is built by `loop run` (spec 083), and a candidate that adds an
+`extends` edge to its own spec is an authority change that stops the loop
+(spec 083 section 3.15), so the edge is on `main` before the run. It is the
+edge section 2 names and no other; what the spec requires is unchanged.
 
 ## 6. Open for the owner
 
