@@ -1,7 +1,7 @@
 ---
 id: "159-runner-listener-environment-failure"
 title: "Setup profile revision 46: a hosted runner that already holds a declared listener fails the code job at once as an environment failure, and the boundary check is unchanged"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-14"
 summary: >
@@ -143,14 +143,30 @@ adopts revision 46 is not judged by the step it adds.
   listener as an environment failure; the boundary check is kept unchanged;
   pinning a runner image is rejected as brittle.
 
+**2026-12-14 (owner's decision): an opt-in key.** Former section 6 item 1.
+The owner took the recommendation: `ci.code.environment`, absent by
+default, so repositories on the shared profile whose tests do not refuse a
+listener are not failed by one.
+
+**2026-12-14 (owner's decision): no UDP rule now.** Former section 6 item 2.
+The owner took the recommendation: revisit if a hosted run ever fails on a
+same-user UDP listener.
+
+**2026-12-14 (owner's decision): no automatic rerun.** Former section 6
+item 3. The owner took the recommendation: the rerun stays the operator's
+act, and the annotation keeps the count of runner faults visible.
+
 ## 6. Open for the owner
 
-1. **Opt-in key.** Recommendation: `ci.code.environment`, absent by
+1. **Opt-in key.** Closed by the owner on 2026-12-14 (section 5).
+   Recommendation: `ci.code.environment`, absent by
    default; consequence: repositories on the shared profile whose tests do
    not refuse a listener (spec-spine, rustev) are not failed by one.
-2. **The UDP rule.** Recommendation: not now; revisit if a hosted run ever
+2. **The UDP rule.** Closed by the owner on 2026-12-14 (section 5).
+   Recommendation: not now; revisit if a hosted run ever
    fails on a same-user UDP listener.
-3. **Automatic rerun.** Recommendation: no; a job that reruns itself needs
+3. **Automatic rerun.** Closed by the owner on 2026-12-14 (section
+   5). Recommendation: no; a job that reruns itself needs
    a write token in the workflow and hides how often the runner is at fault.
    The annotation keeps the count visible.
 
