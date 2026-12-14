@@ -314,10 +314,15 @@ today. `make couple` exists for reproducing a CI verdict locally, against a
 commit, not for gating a commit you are about to make.
 
 The one other place it runs is the delivery check `.statecraft/environment.json`
-declares (spec 107). That is not a pre-commit check: `accept` runs it on a
-candidate that is already a commit, from the candidate's merge base with `main`
-to its head, so both endpoints exist. It refuses, exit 2, when the head is on
-`main`, where the diff would be empty and a pass would mean nothing. It catches
+declares (spec 107). `accept` runs it in the prepared workspace, from the
+candidate's merge base with `main` to the candidate. A candidate the agent
+committed is judged as a commit. A candidate the supervisor records (spec 084
+section 3.7) leaves the workspace's HEAD on `main` with the change in the work
+tree, so the check then judges the work tree with `--include-uncommitted`,
+through a throwaway index where every untracked file is an intent-to-add entry
+(couple does not see untracked files otherwise); the workspace's own index is
+never written. It refuses, exit 2, when the head is on `main` and the work tree
+is clean, where there is nothing to judge and a pass would mean nothing. It catches
 a candidate's missing `extends` edge before a pull request exists; CI's verdict
 on the pull request's frozen endpoints stays the authority. The authored-content
 script it runs is the merge base's copy, read with `git show` as CI reads it,
