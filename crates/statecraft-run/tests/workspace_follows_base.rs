@@ -2,6 +2,9 @@
 //! candidate in force, and a run that has one is refused before its session
 //! when its base is not the prepared one.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_environment::time::FixedClock;
 use statecraft_run::attempt::Outcome;
 use statecraft_run::candidate::{Record, State};
@@ -11,10 +14,9 @@ use statecraft_run::session::{
     self, IntentDetail, PREPARATION_SUBJECT, Session, SessionError, prepared_base,
 };
 use std::path::Path;
-use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["-c", "commit.gpgsign=false"])
         .args(args)
         .current_dir(dir)

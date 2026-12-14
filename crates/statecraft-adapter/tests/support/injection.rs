@@ -9,6 +9,9 @@
 //! them. Nothing here reads a payload as anything but bytes.
 #![allow(dead_code)]
 
+#[path = "hermetic_git.rs"]
+mod hermetic_git;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -944,7 +947,6 @@ pub fn ran(corpus: &Corpus) -> String {
 /// that differs between one crate's run and another's.
 pub mod fixtures {
     use std::path::Path;
-    use std::process::Command;
 
     use serde_json::json;
 
@@ -970,7 +972,7 @@ pub mod fixtures {
     /// Run git in `dir` with a fixed identity and clock, so the twin's commit
     /// is the hostile run's commit whenever their trees agree.
     pub fn git(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
+        let out = super::hermetic_git::command()
             .args(args)
             .current_dir(dir)
             .env("GIT_AUTHOR_DATE", "2026-10-29T00:00:00Z")

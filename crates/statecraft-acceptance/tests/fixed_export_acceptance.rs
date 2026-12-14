@@ -4,9 +4,11 @@
 //! new subject; a proposed patch is read as data and never applied (sections
 //! 3.6, 3.8, 3.9 and 3.12). Every input is a fixture.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::json;
 
@@ -535,7 +537,7 @@ fn a_patch_whose_paths_escape_rejects() {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

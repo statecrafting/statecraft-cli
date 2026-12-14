@@ -1,6 +1,9 @@
 //! Spec 032: applicability and plan consent for required external code.
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use spec_spine_core::types::yaml::{self, YamlValue};
 use statecraft_environment::manifest::{Manifest, Pins};
 use statecraft_home::setup::{self, Inputs, Profile};
@@ -8,14 +11,13 @@ use statecraft_home::setup_input::Bound;
 use std::collections::BTreeMap;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
-use std::process::Command;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.28.0\"\n";
 const WORKFLOW: &str = ".github/workflows/project-code.yml";
 const SCRIPT: &str = "scripts/project-code.sh";
 
 fn git(root: &Path, args: &[&str]) {
-    let result = Command::new("git")
+    let result = hermetic_git::command()
         .args(args)
         .current_dir(root)
         .output()

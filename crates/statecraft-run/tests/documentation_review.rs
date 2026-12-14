@@ -4,8 +4,10 @@
 //! before corrections without judging them (sections 3.4, 3.8 and 3.10).
 //! Every chain read is reopened from disk.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::json;
 
@@ -23,7 +25,7 @@ use statecraft_run::session::{self, IntentDetail};
 const RUN: &str = "run-021";
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

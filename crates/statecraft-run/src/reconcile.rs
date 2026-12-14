@@ -396,7 +396,7 @@ mod tests {
             ],
         ] {
             assert!(
-                std::process::Command::new("git")
+                crate::hermetic_git::command()
                     .args(&args)
                     .current_dir(target.path())
                     .status()

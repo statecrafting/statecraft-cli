@@ -12,6 +12,8 @@
 
 #![allow(dead_code)]
 
+pub mod hermetic_git;
+
 use statecraft_environment::qualify::{CorpusState, TargetProbe};
 use statecraft_home::authority::RevisionReader;
 use statecraft_home::flow::{Corpus, SpecSpineCommand};
@@ -290,7 +292,7 @@ impl Sandbox {
                 message,
             ],
         );
-        let out = std::process::Command::new("git")
+        let out = hermetic_git::command()
             .args(["rev-parse", "HEAD"])
             .current_dir(&at)
             .output()
@@ -307,7 +309,7 @@ pub fn git(at: &Path, args: &[&str]) {
     // 2026-09-22 as `.git/objects/maintenance.lock` in one snapshot of the
     // unrelated repository and not the next. That is git changing its own
     // directory, not this product changing the repository.
-    let out = std::process::Command::new("git")
+    let out = hermetic_git::command()
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(at)

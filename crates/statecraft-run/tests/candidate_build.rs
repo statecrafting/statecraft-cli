@@ -5,13 +5,15 @@
 
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_run::candidate::{self, Record, State};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn git(at: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(["-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
         .current_dir(at)
@@ -28,7 +30,7 @@ fn git(at: &Path, args: &[&str]) -> String {
 }
 
 fn resolves(at: &Path, name: &str) -> bool {
-    Command::new("git")
+    hermetic_git::command()
         .args(["rev-parse", "--verify", "--quiet", name])
         .current_dir(at)
         .output()

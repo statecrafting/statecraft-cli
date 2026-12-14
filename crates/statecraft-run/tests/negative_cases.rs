@@ -3,6 +3,9 @@
 //! Named after the row each covers, so a row that stops being covered shows up
 //! as a deleted test rather than as a quietly weakened assertion.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_run::attempt::{Outcome, Run};
 use statecraft_run::policy::{
     NoDeclarationFiled, Overrides, Policy, PolicySource, StaticDeclaration, resolve,
@@ -19,7 +22,6 @@ use statecraft_run::report::{
 use statecraft_run::work::select;
 use statecraft_run::workspace::{self, WorkspaceError};
 use std::path::Path;
-use std::process::Command;
 
 fn report(rows: &[(&str, &str)]) -> CorpusReport {
     CorpusReport {
@@ -46,7 +48,7 @@ fn report(rows: &[(&str, &str)]) -> CorpusReport {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

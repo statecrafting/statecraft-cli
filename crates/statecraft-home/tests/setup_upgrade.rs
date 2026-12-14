@@ -52,7 +52,7 @@ fn project() -> tempfile::TempDir {
         &["init", "--quiet"][..],
         &["add", "rust-toolchain.toml", "Cargo.lock", "deny.toml"],
     ] {
-        let out = std::process::Command::new("git")
+        let out = support::hermetic_git::command()
             .args(args)
             .current_dir(dir.path())
             .output()
@@ -2568,7 +2568,7 @@ fn a_revision_twenty_one_project_upgrades_to_revision_twenty_two() {
 fn a_target_without_a_committed_deny_toml_cannot_select_revision_twenty_two() {
     let dir = project();
     let root = dir.path();
-    let status = std::process::Command::new("git")
+    let status = support::hermetic_git::command()
         .args(["rm", "--quiet", "--cached", "deny.toml"])
         .current_dir(root)
         .status()
@@ -4138,7 +4138,7 @@ fn a_revision_thirty_nine_project_upgrades_to_revision_forty() {
     // withheld under the default, and `none` in the same plan reaches it.
     let dir = project();
     let root = dir.path();
-    let removed = std::process::Command::new("git")
+    let removed = support::hermetic_git::command()
         .args(["rm", "--quiet", "--cached", "deny.toml"])
         .current_dir(root)
         .status()

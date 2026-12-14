@@ -5,6 +5,9 @@
 //! a repeated key appends nothing; a stale version is refused naming
 //! `stale-version`; a reconnecting cursor reads exactly the events after it.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use serde_json::json;
 use statecraft_run::attempt::Outcome;
 use statecraft_run::operation::{
@@ -455,7 +458,7 @@ fn concluding_an_attempt_cancelled_confirms_the_stop_asked_of_it() {
         &["commit", "--quiet", "--allow-empty", "-m", "one"],
     ] {
         assert!(
-            std::process::Command::new("git")
+            hermetic_git::command()
                 .args(args)
                 .current_dir(target)
                 .status()

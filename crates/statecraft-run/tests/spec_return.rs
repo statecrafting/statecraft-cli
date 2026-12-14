@@ -2,6 +2,9 @@
 //! return record, the return in force, the admission of a revise work order,
 //! the prompt block, and the judgments of a revision's acceptance.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use serde_json::{Value, json};
 use statecraft_run::review::{self, ACCEPTANCE_SUBJECT, Acceptance};
 use statecraft_run::spec_return::{self as returns, Entry, New};
@@ -544,7 +547,7 @@ fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() 
             "base",
         ],
     ] {
-        let out = std::process::Command::new("git")
+        let out = hermetic_git::command()
             .args(&args)
             .current_dir(target.path())
             .output()

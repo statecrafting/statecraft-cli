@@ -4,8 +4,43 @@
       "004-execution-adapter"
     ],
     "created": "2026-12-12",
+    "declaresAcceptance": true,
     "dependsOn": [
       "004-execution-adapter"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      }
     ],
     "id": "157-test-git-is-hermetic",
     "implementation": "pending",
@@ -41,7 +76,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "7d07efa2a9ed789ec8f701e3bae47563c5b8206955fa3035d35a94cc36602344",
-      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "741b32256a0909d47109ec01329ffe6cfc18640061c4d9fee4a8fcbc01c31626",
+      "157-a-test-that-makes-its-own-git-repository-is-hermetic": "fc704e990988632e49edc8ec9ec3c67364209d73801ec99ef4e5b8d9d603c7c1",
       "2-territory": "e8675a04dfccc99d5af19512f9ecaee38183f49f4e664c689552cefc2d63f92c",
       "3-1-the-variables-removed-in-one-place": "476833efb41fadf76d12e0faf951edc80c79c52ffa5390cd0b88d47cc305b17f",
       "3-2-the-check": "983057ea221393bcf0ed731451d5f36de981b48e11d256eba1372fb8321d241b",
@@ -50,7 +85,7 @@
       "4-out-of-scope": "dec253495ae723ff0b913b24c34c438f044e74dfdff42fcbd990914cf8c0f207",
       "5-resolved-decisions": "6e4c7ca55361b4af857abbedae250675a2a5797e154e4fd06fad37a77c0965f5",
       "6-open-for-the-owner": "9f149c0b32629a2172d20dc992fa7d7465ff6e4c6d23e4c6d639f462da81390d",
-      "verification": "7a06ed8a01fb94a690a266f766745228a030e78e57e46fe99e7ab4d803579932"
+      "verification": "65e81b6a4272da7c172db7773651f92055db9d4c3053c49384b6675c4537a100"
     },
     "sectionHeadings": [
       "157: A test that makes its own Git repository is hermetic",
@@ -70,6 +105,6 @@
     "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires test code to obtain git only through one constructor per crate that removes those five and GIT_INDEX_FILE, which Git sets for a hook, and a check that refuses any other git command in test code.\n",
     "title": "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
   },
-  "shardHash": "af4ebee2d605a485810d0da7f174c3b9321da53f3273645cca71aeb7eee111ac",
+  "shardHash": "90a4522a8d76a12e79b02f7ec1e0ee1520bc14a25e2f3915aacec6d1e52ff0dc",
   "specVersion": "1.11.0"
 }

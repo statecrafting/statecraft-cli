@@ -4,8 +4,10 @@
 //! producer runs, no provider runs, and every chain read is reopened from
 //! disk.
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::path::Path;
-use std::process::Command;
 
 use statecraft_environment::time::FixedClock;
 use statecraft_run::context::{
@@ -104,7 +106,7 @@ fn build(attempt: u32, repos: &[AcceptedRepository], rule: OptionalOmission) -> 
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

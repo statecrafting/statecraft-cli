@@ -4,6 +4,9 @@
 //! the run's first intent and is in neither the order nor its digest. A run
 //! with neither is recorded exactly as before (R-1).
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use statecraft_environment::time::FixedClock;
 use statecraft_run::attempt::Outcome;
 use statecraft_run::record::Chain;
@@ -22,7 +25,7 @@ fn ratified() -> Vec<String> {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
         .output()

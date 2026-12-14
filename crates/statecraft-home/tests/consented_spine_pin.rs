@@ -210,7 +210,7 @@ fn rust_and_external_checks_survive_the_explicit_pin_move_and_drift_stays_withhe
             req.input = Some(input);
         }
         assert!(
-            std::process::Command::new("git")
+            support::hermetic_git::command()
                 .args(["add", "."])
                 .current_dir(s.project())
                 .status()
