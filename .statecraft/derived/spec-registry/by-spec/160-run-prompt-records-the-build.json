@@ -1,0 +1,66 @@
+{
+  "record": {
+    "amends": [
+      "085-delivery-completes-the-spec"
+    ],
+    "created": "2026-12-14",
+    "dependsOn": [
+      "085-delivery-completes-the-spec"
+    ],
+    "id": "160-run-prompt-records-the-build",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-sentence",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The fixed paragraph of a run attempt's prompt (spec 085 section 3.1) ends with the sentence of section 3.1 of this spec, and is otherwise unchanged."
+      },
+      {
+        "anchor": "3-1-the-sentence",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A rework attempt's prompt, built from the run prompt, carries the same paragraph."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/attempt.rs"
+        ],
+        "kind": "verification",
+        "text": "A unit test reads the run prompt and a rework prompt and finds the paragraph ending with the sentence, after the work sentence and spec 084's paragraph."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "4289554741db9d2ff8f685afce3e072c01fcb5cd814a61161ac3726da44a4e28",
+      "160-the-run-prompt-asks-the-session-to-record-what-it-built": "ab75163dc1f4e34a93e875f19c12496cc8211e7fa577bc51d418dd69cc3a1487",
+      "2-territory": "84f10033b61c7efc2f89d4784b279774faa2e091ea1b95c48a5365fa94437f6a",
+      "3-1-the-sentence": "f94080b2d7d1106afc2bce6d1c1b71cca7b38b90224717a419f05a4f8e53a095",
+      "3-2-what-it-does-not-change": "f65aac1c325a2d15a7235f95255bdf2ba5e86e5f392f132210a09a58a9ddf621",
+      "3-behavior": "05d7798eed69e8c7ab44757a8032261a737eb7e6cc3cf692e7cba96208caec2d",
+      "4-out-of-scope": "007d9fcb8caebde73c619fa07aae049f6eed670e088f236bd9e0748a9e86108d",
+      "5-resolved-decisions": "603020727ceab7466d1e23564b20fa316dd476cf62b9a20bbaae16f5c2fe761a",
+      "6-open-for-the-owner": "b78c501ba0603b197612c9e3f0ffc7831854305011ceae33210dfb52b4a85dea",
+      "verification": "53189265620d3b5823ca530dba76fe887962342f87ebc356728036cdf4c5d10f"
+    },
+    "sectionHeadings": [
+      "160: The run prompt asks the session to record what it built",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The sentence",
+      "3.2 What it does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/160-run-prompt-records-the-build/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 085 section 3.1. In a spec-spine repository a change to code with no authoring edit to a spec that owns it fails the coupling check (C-001). The loop run on spec 156 (2026-12-14) produced a candidate that passed its Verification and changed only the test file: run through the delivery check, it fails C-001, and in CI it would fail the same way. The run prompt says what a session may not edit in a spec, and that it may edit the body, but never that it should. This spec adds one sentence to the fixed paragraph: record what you built in the body of the spec you implement, for example as a dated entry among its resolved decisions.\n",
+    "title": "A run attempt's prompt asks the session to record what it built in the body of the spec it implements, so the candidate carries the authoring edit the coupling check requires"
+  },
+  "shardHash": "678df0e31cbbec6a5339699da9d2e0f71da7bb7b24faf916f3d4bb38c585d5b1",
+  "specVersion": "1.11.0"
+}
