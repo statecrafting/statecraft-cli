@@ -42,15 +42,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "9318abb9bcd4ab0bdcb8825c605a1425dfdc0e8482b04e7152f15efe8a9144a2",
-      "156-the-witness-sidecar-test-fixtures-leave-nothing-behind": "d8f2bb3caf7dd39e4b204197f424565ed737f580c2ef7265f14e9d8aeb54b5ad",
+      "156-the-witness-sidecar-test-fixtures-leave-nothing-behind": "e5de3c48e7beb93226c826e5468ae0f316d7a2b9f1534ec428503c7641d8edab",
       "2-territory": "8f28a4e8c549da2fa54525d976f8e131cb6e3c7f2baea2a23ee7cfa0ee69442b",
       "3-1-nothing-left-behind": "f8bdf5900cadce85b5789352ada32c829b45536c29015f3406893458550ff723",
       "3-2-builtins-after-ready": "10b2114921dc393be1cb0ee8b4ff8ee371334ef041f15f304f07e017ae7a8895",
       "3-3-what-does-not-change": "6fee59eb0968429f94e429349ac455bffb4390d2ce5326a597ec95d86516955c",
       "3-behavior": "5feea6978f38f521f78c707b70740d01798c40286e309e9f6979d7fa5703c4ed",
       "4-out-of-scope": "7bf69aab809b84e5338f3ee956f30b70406366fb657c6fd716c6508617a72ff9",
-      "5-resolved-decisions": "80cde1b3c4a099c2dd1fd90d6f8e5c3fe6751be19bc97ef5e548fe68bd7891b2",
-      "6-open-for-the-owner": "d305bd0d5c0fd93235d785fe2da8434bf20f909b81c3c4780ade8fa49a085551",
+      "5-resolved-decisions": "4bd221b7e35bef2db813c8f387c75618a3b2d1c9774119aceb371599cdd8054f",
+      "6-open-for-the-owner": "af41984e17b3840fe19e746f05d2bcfee797bf786330c7dc48c2d14ff9c107f8",
       "verification": "9378820fff81d84e2ac325282a973b8d331a819bc5ddb48ad645466ec5b4ff1c"
     },
     "sectionHeadings": [
@@ -67,10 +67,10 @@
       "Verification"
     ],
     "specPath": "specs/156-witness-fixtures-leave-nothing-behind/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "On 2026-12-12 one workspace run of witness_sidecar failed a_producer_blocked_past_the_ready_deadline_still_reaches_ready with Killed for Finished: the fixture's shell was still alive when the five second grace after its input closed ran out. The cause is not established. Two fixture properties make such a failure possible, and both are measured: three fixtures leave a sleep running for thirty seconds after their test kills the shell, and every finishing fixture starts cat after its ready line. This spec requires the fixtures to leave no process behind and to run only shell builtins after the ready line, with no deadline lengthened and no retry.\n",
     "title": "The witness sidecar test fixtures leave no process behind and run no external program after their input closes"
   },
-  "shardHash": "f509fd0526f292150367a3fbd7d84d9d3d8f97679968a84102d69b85bfb95c9c",
+  "shardHash": "2b94da0c956134f8ab5b0a12ae577b2a8a6a41aa3a55d57d5a19dcd91862617f",
   "specVersion": "1.11.0"
 }
