@@ -228,19 +228,16 @@ members, and section 3 follows it.
   it (019 B-3), and this product's reader reports one as a divergence, in
   spec 153.
 
-**2026-12-14: the platform agrees with section 6 items 5, 6, 8 and 9, and
-with 018's nesting.** The platform orchestrator answered on review of this
-amendment: `submitter.principal` is the envelope's `Principal { kind, id }`
-(item 5); the `policy-eval` claim gains no version member, and the reader
-resolves the version through the policy digest and refuses version 2 per
-spec 161 (item 6); spec 153 reports `via` on a human act, an `approval/v1`
-or a `change-request/v1` claim as a divergence (item 8); the
-`registered_by` key is a defect the build fixes (item 9); and the grant
-body nests `specs` per repository, `repositories: [{ repository, specs }]`,
-as spec 018's subject does, which platform 019 will record as a
-clarifying entry. These are the platform's confirmations of the
-recommendations, not the owner's decisions; the items stay open for
-ratification.
+**2026-12-14: the platform side of section 6 items 5, 6, 8 and 9, and the
+grant nesting.** This spec's reader matches the platform's contract on each:
+`submitter.principal` is the envelope's `Principal { kind, id }` (item 5);
+the `policy-eval` claim carries no version member, so the reader resolves the
+version through the policy digest and refuses version 2 per spec 161 (item
+6); spec 153 reports `via` on a human act, an `approval/v1` or a
+`change-request/v1` claim as a divergence (item 8); the `registered_by` key
+is a defect the build fixes (item 9); and the grant body nests `specs` per
+repository, `repositories: [{ repository, specs }]`, as spec 018's subject
+does. Each item stays open until the owner ratifies it.
 
 ## 6. Open for the owner
 
