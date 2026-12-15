@@ -9,8 +9,8 @@
     ],
     "implementingPaths": [],
     "specId": "151-envelope-delegation-via",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "b9cd869634e0693c45acd97567f758df7059e81bda08c1695c66b1a6f8e81913"
+  "shardHash": "c16b7a4dae70640bb4c81944f645d60c099dea66b18b9fd8f2c53f5ab7f2c92b"
 }

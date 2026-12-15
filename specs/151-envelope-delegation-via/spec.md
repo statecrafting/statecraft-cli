@@ -1,7 +1,7 @@
 ---
 id: "151-envelope-delegation-via"
 title: "The shared envelope records a delegated submission's means in via, gains the runner principal kind, and reads agent without ever minting it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -239,6 +239,20 @@ is a defect the build fixes (item 9); and the grant body nests `specs` per
 repository, `repositories: [{ repository, specs }]`, as spec 018's subject
 does. Each item stays open until the owner ratifies it.
 
+**2026-12-14 (owner's decision): ratified with every section 6
+recommendation.** Items 1 to 4 were settled by platform 019 (above). The
+owner took the recommendations on the rest:
+
+5. `submitter.principal` is the envelope's `Principal { kind, id }`.
+6. The `policy-eval` claim gains no version member; a reader resolves the
+   policy by its digest and refuses version 2 there (spec 161).
+7. Spec 153 is amended in place to read and verify the delegation facts a
+   bundle carries; this spec stays type-only.
+8. Spec 153 reports `via` on a human act, an `approval/v1` or a
+   `change-request/v1` claim as a divergence.
+9. The implementing change corrects the fact registry's `registered_by` key
+   on `revision.registered` to `registeredBy`.
+
 ## 6. Open for the owner
 
 1. **Which text fixes the wire spelling.** Settled by platform 019 on
@@ -249,19 +263,22 @@ does. Each item stays open until the owner ratifies it.
    Settled by platform 019 on 2026-12-14 (section 5): spec 161.
 4. **A decision carrying `via`.** Settled by platform 019 on 2026-12-14
    (section 5).
-5. **The encoding of `submitter.principal`.** 019 names the member and not
+5. **The encoding of `submitter.principal`.** Closed by the owner on
+   2026-12-14 (section 5). 019 names the member and not
    its shape. Recommendation: the envelope's `Principal { kind, id }`,
    confirmed with the platform before the build; consequence: one principal
    shape across the envelope, and if the platform writes a bare `sub`
    instead, R-4 changes before any code is written.
-6. **The policy version in the `policy-eval` claim.** 019 B-2 calls
+6. **The policy version in the `policy-eval` claim.** Closed by the owner on
+   2026-12-14 (section 5). 019 B-2 calls
    `submitter` safe under `v1` because version 2's `policyVersion` "sits in
    the same claim", but the claim this crate writes names the policy only by
    digest. Recommendation: add no member here; a reader resolves the policy
    by that digest and refuses version 2 there, as spec 161 requires;
    consequence: the claim's shape changes by `submitter` alone, and the
    platform's sentence is corrected on its side if it meant a new member.
-7. **Who reads the delegation facts a bundle now carries.** 019 B-6 puts
+7. **Who reads the delegation facts a bundle now carries.** Closed by the owner on
+   2026-12-14 (section 5). 019 B-6 puts
    each referenced `delegation.granted` and `delegation.revoked` fact, with
    its `platform`-scope inclusion proof, in a decision bundle; spec 153
    says the bundle carries none. Recommendation: amend spec 153 in place
@@ -269,12 +286,14 @@ does. Each item stays open until the owner ratifies it.
    crate's fact registry only there, if at all; consequence: this spec
    stays type-only, and the reader's change to `bundle.rs` lives in one
    spec.
-8. **Records that never carry `via`.** 019 B-3 extends the rule beyond
+8. **Records that never carry `via`.** Closed by the owner on
+   2026-12-14 (section 5). 019 B-3 extends the rule beyond
    decisions: `statecraft/approval/v1` and `statecraft/change-request/v1`
    claims never carry it either. Recommendation: spec 153 reports `via` on
    any of the three as a divergence; consequence: the reader matches the
    writer's refusal, and this crate adds no per-predicate rule.
-9. **Snake case in the shared fact registry.** 019 says the registration
+9. **Snake case in the shared fact registry.** Closed by the owner on
+   2026-12-14 (section 5). 019 says the registration
    facts are camelCase, and the platform writes `registeredBy`, which
    `bundle.rs` reads, but `FactRegistry::first_slice` requires
    `registered_by` on `revision.registered`, so a platform fact would check
