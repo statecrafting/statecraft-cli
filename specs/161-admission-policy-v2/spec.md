@@ -1,7 +1,7 @@
 ---
 id: "161-admission-policy-v2"
 title: "AdmissionPolicy version 2 in the shared envelope: the submitting party with an optional delegation, a decision counted only as a strong human act bound to the submission, and delegator_may_approve, as the platform's spec 017 approved them"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-14"
 summary: >
@@ -228,19 +228,30 @@ B-13, never a default (017 B-5); this crate's defaults keep it `false`.
   B-4, B-5 and B-6 and section 3.4 into the shared evaluator as written; it
   does not decide this spec's own open items, which are section 6.
 
+**2026-12-14 (owner's decision): ratified with every section 6
+recommendation.** Former items 1 to 7:
+
+1. Where version 2 lives: the existing `AdmissionPolicy` with one added member and one evaluator that reads `policy_version`; every policy written today keeps its bytes and digest.
+2. The wire spelling: `delegator_may_approve` and `policy_version`, in the type's snake case, as 004 B-10's names map here; the platform confirmed the mapping on 2026-12-14.
+3. Readers already shipped: the platform moves no repository to version 2 until its pin and the CLI release that reads its bundles carry this spec, and this crate refuses every unknown version from now on.
+4. How assurance and submission reach the evaluator: `Decision` gains a typed assurance, an optional submission digest and an optional delegation, filled by `bundle::admission_inputs` from the human-act records; a bundle without them evaluates under version 2 with no counted decision.
+5. A version 1 policy carrying `delegator_may_approve: true`: refused when read, as a malformed policy.
+6. How an unknown version is refused: a validation error when the policy is read; no new `RefusalCode`, and no `policy-eval` claim for a policy never evaluated.
+7. Order against spec 151: ratified and built after 151, so the delegation has one definition.
+
 ## 6. Open for the owner
 
-1. **Where version 2 lives.** Recommendation: the existing `AdmissionPolicy`
+1. **Where version 2 lives.** Closed by the owner on 2026-12-14 (section 5). Recommendation: the existing `AdmissionPolicy`
    with one added member and one evaluator that reads `policy_version`, not a
    second type or an enum of versions; consequence: every policy written
    today keeps its bytes and digest, and the platform's pin move changes
    only the input type of `evaluate`, whose submitter becomes `{ sub,
    delegation? }` and gains the registration digest.
-2. **The wire spelling.** Recommendation: `delegator_may_approve`, in the
+2. **The wire spelling.** Closed by the owner on 2026-12-14 (section 5). Recommendation: `delegator_may_approve`, in the
    type's existing snake case; consequence: 017's camel-case names map to
    this type as 004 B-10's always have, and the naming exemption needs no
    new entry.
-3. **Readers already shipped.** A reader built before this spec reads a
+3. **Readers already shipped.** Closed by the owner on 2026-12-14 (section 5). A reader built before this spec reads a
    version 2 policy as version 1 (section 3.2). Recommendation: the platform
    moves no repository to version 2 until its pin, and the CLI release that
    reads that repository's bundles, carry this spec, and this crate refuses
@@ -248,6 +259,7 @@ B-13, never a default (017 B-5); this crate's defaults keep it `false`.
    requires holds for every reader built from this spec, and for older
    readers it is held by the order of the move rather than by the reader.
 4. **How a decision's assurance and submission reach the evaluator.**
+   Closed by the owner on 2026-12-14 (section 5).
    Recommendation: the envelope's `Decision` gains a typed assurance, an
    optional submission digest and an optional delegation, filled by the
    decision-bundle reader (`bundle::admission_inputs`) from the human-act
@@ -257,13 +269,14 @@ B-13, never a default (017 B-5); this crate's defaults keep it `false`.
    2 with no counted decision, failing closed, and the CLI's own reader
    gains no member of its own.
 5. **A version 1 policy carrying `delegator_may_approve: true`.**
+   Closed by the owner on 2026-12-14 (section 5).
    Recommendation: refuse it when read, as a malformed policy; consequence:
    no policy can say `true` and be evaluated as `false`.
-6. **How an unknown version is refused.** Recommendation: a validation error
+6. **How an unknown version is refused.** Closed by the owner on 2026-12-14 (section 5). Recommendation: a validation error
    when the policy is read, not an `Admission` refusal with a new
    `RefusalCode`; consequence: no refusal code is added, and no
    `policy-eval` claim is written for a policy that was never evaluated.
-7. **Order against spec 151.** The delegation in the submitting party is
+7. **Order against spec 151.** Closed by the owner on 2026-12-14 (section 5). The delegation in the submitting party is
    151's. Recommendation: ratify and build this spec after 151; consequence:
    the delegation has one definition, and this spec waits on 151.
 

@@ -12,8 +12,8 @@
     ],
     "implementingPaths": [],
     "specId": "161-admission-policy-v2",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "94beb8e5e947aeddb86a5d7e6b64f063b7fe5f2f327669dedc16927eead5c48b"
+  "shardHash": "bff81c651a089d4f6412a72f553a54a855e322ec2362be211ff26e07cc07312d"
 }
