@@ -51,7 +51,7 @@
       }
     ],
     "id": "157-test-git-is-hermetic",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-variables-removed-in-one-place",
@@ -113,6 +113,6 @@
     "summary": "Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR, GIT_WORK_TREE, GIT_OBJECT_DIRECTORY and GIT_ALTERNATE_OBJECT_DIRECTORIES, as spec 004 section 3 rule 3 requires, and every program it runs inherits them. The test helpers that git init a temporary directory inherit them too, so their git init and git config act on the attempt's repository: inside the confinement they fail (loop run on 130, 2026-12-12), and outside it they rewrite the repository's configuration (measured the same day). This spec requires test code to obtain git only through one constructor per crate that removes those five and GIT_INDEX_FILE, which Git sets for a hook, and a check that refuses any other git command in test code.\n",
     "title": "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
   },
-  "shardHash": "21e9cfb934f5a64640093e9e8a7f5ddab3776f85f12cbcce32223f0d19c07c81",
+  "shardHash": "bc0607a0fdf3caae9a6d3aa4b39466294121b1460d5b482d7d7133f34ac7121a",
   "specVersion": "1.11.0"
 }

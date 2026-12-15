@@ -2,7 +2,7 @@
 id: "157-test-git-is-hermetic"
 title: "A test that makes its own Git repository clears the inherited Git location variables, so it never acts on the repository it runs in"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 004. A run attempt's child is given GIT_DIR, GIT_COMMON_DIR,
