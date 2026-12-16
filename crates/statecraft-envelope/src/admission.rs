@@ -12,6 +12,14 @@
 //! registered only under `refuse_on_prescreen_findings`, where it refuses on
 //! `findings` and equally on a pre-screen that is missing, unreadable or about
 //! another revision (section 3.3).
+//!
+//! Version 2 of the policy (spec 161, platform spec 017 B-4) changes which
+//! decisions count, never the checks: under it a decision counts only as a
+//! `passkey` or `idp` human act bound to the registration being evaluated
+//! and made under no delegation, and the submitter's own approval of a
+//! delegated submission follows `delegator_may_approve`. A version 1 policy
+//! is evaluated on the same path with `delegator_may_approve: false`, every
+//! decision counted as before.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -21,13 +29,48 @@ use serde::Serialize;
 
 use crate::attestation::{AttestationId, Principal};
 use crate::dimensions::{
-    Admission, AdmissionPolicy, Integrity, IssuerTrust, RefusalCode, Signature,
+    Admission, AdmissionPolicy, Integrity, IssuerTrust, PolicyVersion, RefusalCode, Signature,
     SignatureRequirement, SubjectBinding,
 };
 use crate::hash::Hash;
 use crate::value::Value;
 use crate::verdict::{Evidence, EvidenceVerdict};
-use crate::via::Submitter;
+use crate::via::{Submitter, Via};
+
+/// How a spec 009 human act was confirmed (platform spec 009 section 3.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Assurance {
+    /// A WebAuthn assertion over the act's challenge.
+    Passkey,
+    /// A step-up re-authentication at the identity provider.
+    Idp,
+    /// The session alone; never counted under version 2.
+    Session,
+}
+
+impl Assurance {
+    /// The wire word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Assurance::Passkey => "passkey",
+            Assurance::Idp => "idp",
+            Assurance::Session => "session",
+        }
+    }
+    /// The word, exactly; nothing else is an assurance.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "passkey" => Some(Assurance::Passkey),
+            "idp" => Some(Assurance::Idp),
+            "session" => Some(Assurance::Session),
+            _ => None,
+        }
+    }
+    /// Whether a version 2 policy may count a decision of this assurance.
+    pub fn is_strong(self) -> bool {
+        matches!(self, Assurance::Passkey | Assurance::Idp)
+    }
+}
 
 /// A decision the policy counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +81,41 @@ pub struct Decision {
     pub approves: bool,
     /// Who.
     pub reviewer: Principal,
+    /// The assurance of the spec 009 human act the decision records, when
+    /// one is recorded (spec 161 section 3.4 rule 1). Read under version 2
+    /// only.
+    pub assurance: Option<Assurance>,
+    /// The `submission` of that act's `review.decide` subject: the digest of
+    /// the `revision.registered` record decided (rule 2). Read under version
+    /// 2 only.
+    pub submission: Option<Hash>,
+    /// The delegation the decision was made under, when it was (rule 3).
+    /// Such a decision is never counted under version 2.
+    pub delegation: Option<Via>,
+}
+
+impl Decision {
+    /// A decision with no recorded human act: counted under version 1, and
+    /// never under version 2.
+    pub fn new(id: AttestationId, approves: bool, reviewer: Principal) -> Self {
+        Decision {
+            id,
+            approves,
+            reviewer,
+            assurance: None,
+            submission: None,
+            delegation: None,
+        }
+    }
+
+    /// Whether a version 2 policy counts this decision on `registration`
+    /// (spec 161 section 3.4): a `passkey` or `idp` act, bound to exactly
+    /// that registration's digest, made under no delegation.
+    pub fn counts_under_v2(&self, registration: Hash) -> bool {
+        self.assurance.is_some_and(Assurance::is_strong)
+            && self.submission == Some(registration)
+            && self.delegation.is_none()
+    }
 }
 
 /// The two words a pre-screen verdict may be (spec 054 section 3.1).
@@ -182,8 +260,12 @@ pub struct AdmissionInput<'a> {
     pub verdicts: &'a [(AttestationId, EvidenceVerdict)],
     /// Every decision recorded for the revision.
     pub decisions: &'a [Decision],
-    /// Who submitted.
-    pub submitter: &'a Principal,
+    /// The submitting party, `{ sub, delegation? }` (spec 161 section 3.3):
+    /// its principal, and the spec 151 `via` when a delegation was the means.
+    pub submitter: &'a Submitter,
+    /// The digest of the `revision.registered` record being evaluated: the
+    /// record a version 2 decision must be bound to. Read under version 2 only.
+    pub registration: Hash,
     /// The AI pre-screen (spec 054). Advisory: read by exactly one check, and
     /// that check only under `refuse_on_prescreen_findings`.
     pub prescreen: Prescreen,
@@ -442,20 +524,32 @@ fn checks(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Vec<Admission
         );
     }
 
+    // Spec 161: the version decides which decisions count and nothing else.
+    // Version 1 counts every decision and reads `delegator_may_approve` as
+    // false, which the reading of the policy guarantees it is.
+    let version = policy.version().expect("an evaluated policy is readable");
     let approvers: Arc<Vec<Principal>> = Arc::new(
         input
             .decisions
             .iter()
             .filter(|d| d.approves)
+            .filter(|d| version == PolicyVersion::V1 || d.counts_under_v2(input.registration))
             .map(|d| d.reviewer.clone())
             .collect(),
     );
+    // Section 3.5: the submitter's own approval is forbidden unless the
+    // submission was delegated and the policy lets the delegator approve; a
+    // direct submission is never relaxed, and when it is allowed it counts.
+    let delegated = input.submitter.via().is_some();
+    let self_forbidden = policy.approver_may_not_be_submitter
+        && !(version == PolicyVersion::V2 && delegated && policy.delegator_may_approve);
+    let submitter = input.submitter.principal().clone();
     add(
         "approver-is-submitter".into(),
         Requirement::ApproverIsSubmitter {
-            forbidden: policy.approver_may_not_be_submitter,
+            forbidden: self_forbidden,
             approvers: approvers.clone(),
-            submitter: input.submitter.clone(),
+            submitter: submitter.clone(),
         },
     );
     add(
@@ -463,9 +557,9 @@ fn checks(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Vec<Admission
         Requirement::ApprovalCount {
             need: policy.min_approvals,
             distinct: policy.approvers_distinct,
-            exclude_submitter: policy.approver_may_not_be_submitter,
+            exclude_submitter: self_forbidden,
             approvers,
-            submitter: input.submitter.clone(),
+            submitter,
         },
     );
     // Spec 054: a policy without the option registers nothing here, so its
@@ -510,6 +604,12 @@ fn refusal_of(deny: &GateDecision) -> RefusalCode {
 /// One closed action-gate gate (action-gate spec 004, `action-gate-core`
 /// 0.3.0) with every check required; every deny, in registration order, is one
 /// refusal. Admits exactly when nothing denies.
+///
+/// # Panics
+///
+/// On a policy [`AdmissionPolicy::version`] refuses. Reading a policy refuses
+/// one (spec 161 R-2), so only a value built in code can reach here, and such
+/// a policy is never evaluated.
 pub fn evaluate(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Admission {
     let evaluation = gate(policy, input).evaluate_exhaustive(&ActionContext::new(ACTION));
     if evaluation.denials.is_empty() {
@@ -563,6 +663,8 @@ pub struct TracedAdmission {
 }
 
 /// Evaluate and trace (spec 049 sections 3.2 and 3.4).
+///
+/// Panics as [`evaluate`] does.
 ///
 /// The decision is [`evaluate`]'s, called here rather than recomputed: the
 /// refusal codes, their order and their serialized form are admission's. The
@@ -671,7 +773,7 @@ mod tests {
 
     #[test]
     fn the_gate_is_closed_and_requires_every_check_it_registers() {
-        let sam = Principal::new(PrincipalKind::Human, "sam");
+        let sam = Submitter::new(Principal::new(PrincipalKind::Human, "sam"), None).unwrap();
         let policy = AdmissionPolicy {
             require_artifacts: vec!["a".into(), "b".into()],
             ..AdmissionPolicy::strict()
@@ -690,6 +792,7 @@ mod tests {
             verdicts: &verdicts,
             decisions: &[],
             submitter: &sam,
+            registration: Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         };
         let gate = gate(&policy, &input);
@@ -721,11 +824,12 @@ mod tests {
     /// option, is registered last and is required like every other.
     #[test]
     fn the_prescreen_check_is_registered_only_under_the_option() {
-        let sam = Principal::new(PrincipalKind::Human, "sam");
+        let sam = Submitter::new(Principal::new(PrincipalKind::Human, "sam"), None).unwrap();
         let input = AdmissionInput {
             verdicts: &[],
             decisions: &[],
             submitter: &sam,
+            registration: Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         };
         let without = gate(&AdmissionPolicy::permissive(), &input);

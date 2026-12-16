@@ -94,11 +94,11 @@ fn principal(name: &str) -> Principal {
 }
 
 fn decision(n: usize, who: &str, approves: bool) -> Decision {
-    Decision {
-        id: AttestationId(Hash::of(format!("d{n}").as_bytes())),
+    Decision::new(
+        AttestationId(Hash::of(format!("d{n}").as_bytes())),
         approves,
-        reviewer: principal(who),
-    }
+        principal(who),
+    )
 }
 
 fn kind(r: &RefusalCode) -> &'static str {
@@ -159,10 +159,12 @@ fn agree_with(
         !policy.refuse_on_prescreen_findings,
         "the oracle predates spec 054; the differential covers policies without the option"
     );
+    let submitter = statecraft_envelope::via::Submitter::new(submitter.clone(), None).unwrap();
     let input = AdmissionInput {
         verdicts,
         decisions,
-        submitter,
+        submitter: &submitter,
+        registration: Hash::of(b"registration"),
         prescreen,
     };
     let old = admission_oracle::evaluate(policy, &input);
@@ -257,7 +259,8 @@ fn the_trace_names_each_check_in_order_with_its_own_result() {
     let input = AdmissionInput {
         verdicts: &verdicts,
         decisions: &[],
-        submitter: &sam,
+        submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
+        registration: statecraft_envelope::hash::Hash::of(b"registration"),
         prescreen: Prescreen::Missing,
     };
     let traced = evaluate_traced(&policy, &input);
@@ -303,7 +306,8 @@ fn the_trace_names_each_check_in_order_with_its_own_result() {
         &AdmissionInput {
             verdicts: &verdicts,
             decisions: &d,
-            submitter: &sam,
+            submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
+            registration: statecraft_envelope::hash::Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         },
     );
@@ -643,6 +647,7 @@ fn seeded_mixed_inputs_agree() {
                 .collect(),
             policy_version: rng.flip().then_some(1),
             refuse_on_prescreen_findings: false,
+            delegator_may_approve: false,
         };
         let verdicts: Vec<(AttestationId, EvidenceVerdict)> = ids(rng.below(5))
             .map(|id| {

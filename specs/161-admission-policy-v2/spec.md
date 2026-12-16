@@ -22,6 +22,12 @@ summary: >
   submission on the platform, which stays blocked there.
 amends:
   - "005-acceptance-and-evidence"
+extends:
+  # Section 2: the policy member and version reading, the evaluator's
+  # submitting party and decision binding, and the bundle reader's human
+  # acts in the envelope; the dry-run's call of the changed evaluator input.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "037-closed-admission-gate"
@@ -239,6 +245,14 @@ recommendation.** Former items 1 to 7:
 6. How an unknown version is refused: a validation error when the policy is read; no new `RefusalCode`, and no `policy-eval` claim for a policy never evaluated.
 7. Order against spec 151: ratified and built after 151, so the delegation has one definition.
 
+**2026-12-16, the build: choices the spec left open.**
+
+- The evaluator's submitting party is spec 151's `Submitter` (`{ principal, via? }`), the type the `policy-eval` claim already carries, so `{ sub, delegation? }` has one shape; `AdmissionInput` gains `registration`, the record digest, required. The approver is compared with the submitter by whole principal, as before, so version 1 is unchanged.
+- Reading refuses through `AdmissionPolicy::version`, which serde runs on every read (`try_from`); a value built in code that it refuses makes `evaluate` panic rather than evaluate it, and `bundle::verify` reports it as not reproduced.
+- One path: the version selects which decisions count; `delegator_may_approve` lifts both the `approver-is-submitter` refusal and the submitter's exclusion from `approval-count` only for a delegated submission under version 2.
+- The bundle reader finds a decision's act through its claim's `extra.act` (`{ act, attestation }`, hex, platform 009 section 3.7), and accepts it only as a `statecraft/human-act/v1` attestation about that `ActId`, whose act bytes hash to it and are a `review.decide` act by the reviewer with the decision's word; `submission` is read as a hex digest, like the subject's other digests. Anything else is no act, never a divergence, so a version 1 reading is unchanged. The registration digest is the bundle's revision id, which the reader already checks is the hash of the `revision.registered` fact.
+- A decision's delegation is a `via` member on its claim, read as spec 151 reads one; no record writes one today, and a malformed one, like a malformed registration `via`, is a divergence.
+
 ## 6. Open for the owner
 
 1. **Where version 2 lives.** Closed by the owner on 2026-12-14 (section 5). Recommendation: the existing `AdmissionPolicy`
@@ -290,4 +304,11 @@ act bound to another record's digest and a decision carrying a delegation
 each counted as no decision; and the compatibility, vector and differential
 suites passing unchanged.
 
-Pending implementation; the implementing change adds the commands.
+```verify:cli
+cargo test -p statecraft-envelope --test admission_policy_v2
+cargo test -p statecraft-envelope --test decision_bundle
+cargo test -p statecraft-envelope --test admission_differential
+cargo test -p statecraft-envelope --test cli_compat
+cargo test -p statecraft-envelope --test vectors
+cargo test -p statecraft-cli --test admission_dry_run
+```

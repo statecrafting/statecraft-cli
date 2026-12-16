@@ -209,7 +209,8 @@ fn unsigned_receipt_under_two_policies_admits_or_refuses_and_is_never_trusted() 
     let input = AdmissionInput {
         verdicts: &verdicts,
         decisions: &[],
-        submitter: &submitter,
+        submitter: &statecraft_envelope::via::Submitter::new(submitter.clone(), None).unwrap(),
+        registration: statecraft_envelope::hash::Hash::of(b"registration"),
         prescreen: Prescreen::Missing,
     };
     let allow = AdmissionPolicy {
@@ -530,7 +531,8 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
     let input = AdmissionInput {
         verdicts: &[],
         decisions: &[],
-        submitter: &sam,
+        submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
+        registration: statecraft_envelope::hash::Hash::of(b"registration"),
         prescreen: Prescreen::Missing,
     };
     assert!(matches!(
@@ -540,15 +542,16 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
             ..
         }
     ));
-    let by_sam = vec![Decision {
-        id: AttestationId(Hash::of(b"1")),
-        approves: true,
-        reviewer: sam.clone(),
-    }];
+    let by_sam = vec![Decision::new(
+        AttestationId(Hash::of(b"1")),
+        true,
+        sam.clone(),
+    )];
     let input = AdmissionInput {
         verdicts: &[],
         decisions: &by_sam,
-        submitter: &sam,
+        submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
+        registration: statecraft_envelope::hash::Hash::of(b"registration"),
         prescreen: Prescreen::Missing,
     };
     match evaluate(&policy, &input) {
@@ -559,21 +562,14 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
         other => panic!("{other:?}"),
     }
     let by_dana = vec![
-        Decision {
-            id: AttestationId(Hash::of(b"2")),
-            approves: true,
-            reviewer: dana.clone(),
-        },
-        Decision {
-            id: AttestationId(Hash::of(b"3")),
-            approves: false,
-            reviewer: dana.clone(),
-        },
+        Decision::new(AttestationId(Hash::of(b"2")), true, dana.clone()),
+        Decision::new(AttestationId(Hash::of(b"3")), false, dana.clone()),
     ];
     let input = AdmissionInput {
         verdicts: &[],
         decisions: &by_dana,
-        submitter: &sam,
+        submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
+        registration: statecraft_envelope::hash::Hash::of(b"registration"),
         prescreen: Prescreen::Missing,
     };
     assert_eq!(

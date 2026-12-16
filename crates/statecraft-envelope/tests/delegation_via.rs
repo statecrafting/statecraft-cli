@@ -427,7 +427,8 @@ fn admission_is_unchanged_when_only_claimed_or_branch_differs() {
         let input = AdmissionInput {
             verdicts: &[],
             decisions: &[],
-            submitter: &dana,
+            submitter: &statecraft_envelope::via::Submitter::new(dana.clone(), None).unwrap(),
+            registration: statecraft_envelope::hash::Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         };
         let admission = evaluate(&policy, &input);
