@@ -46,11 +46,11 @@ obligations:
   - id: "R-5"
     kind: requirement
     text: "The reader reads each delegation.granted and delegation.revoked fact a bundle carries and verifies its signature and its platform-scope inclusion proof under the pinned root set; a fact that fails either check, a delegation named by a via with no delegation.granted fact in the bundle, and a platform-scope fact of any other kind or for a delegation no via names, are each a divergence naming the fact or the entry; hosted decision reports a verified delegation.revoked fact beside every entry whose via names its delegation."
-    anchor: "3-6-the-delegation-facts"
+    anchor: "3-5-the-delegation-facts"
   - id: "I-1"
     kind: invariant
     text: "The envelope crate gains no delegation-chain, Biscuit or Datalog code and no dependency for one, and stays free of file, clock, entropy and network access."
-    anchor: "3-7-what-does-not-change"
+    anchor: "3-6-what-does-not-change"
   - id: "V-1"
     kind: verification
     text: "A bundle whose evidence entry carries via verifies and reports the actor, delegation, chain digest, execution members and claimed members; the same bundle with via altered fails the entry's signature; via on a decision, and via under an actor of kind service, are divergences, as is via on an approval/v1 or change-request/v1 claim; a bundle carrying the referenced delegation.granted and delegation.revoked facts verifies and reports the revocation, and one missing the granted fact, with an altered fact or proof, or with an unreferenced platform-scope fact, diverges; a delegated submission is never re-evaluated as direct; every existing bundle fixture without via reads unchanged."
@@ -172,7 +172,7 @@ submission differently from a direct one. So:
    output presents them as verified.
 3. When the bundle carries a verified `delegation.revoked` fact for the
    delegation an entry's `via` names, the answer reports it beside that
-   entry: the revoking principal and the reason, as recorded (section 3.6).
+   entry: the revoking principal and the reason, as recorded (section 3.5).
 4. The answer states what it does not establish, as constitution X requires:
    that the delegation was unrevoked when the submission was made, since
    the facts sit in the `platform` scope and the submission in the
@@ -181,7 +181,7 @@ submission differently from a direct one. So:
    revocation's effect (the design's residual "Offline verification is
    advisory").
 
-### 3.6 The delegation facts
+### 3.5 The delegation facts
 
 Platform spec 019 B-6 has a repository's decision bundle carry, for each
 delegation its records' `via`s name, that delegation's `delegation.granted`
@@ -206,7 +206,7 @@ repositories, specs, operations, notAfter, actRef }` and
    submission under the grant was the cell's online act, and section 3.1
    rule 3 holds.
 
-### 3.7 What does not change
+### 3.6 What does not change
 
 - The envelope crate's purity, and every check spec 038 section 3.6 and its
   section 5 make. No delegation-chain, Biscuit or Datalog code, and no
@@ -222,7 +222,7 @@ repositories, specs, operations, notAfter, actRef }` and
   design gives to an amendment of spec 005.
 - `AdmissionPolicy` version 2 in the shared evaluator.
 - Submitting under a delegation (the amendment of specs 083 and 003).
-- Checking a submission against its grant's scope offline (section 3.6
+- Checking a submission against its grant's scope offline (section 3.5
   rule 4).
 - The `principal.*` facts of the `platform` scope.
 
