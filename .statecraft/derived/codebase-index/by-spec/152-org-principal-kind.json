@@ -1,7 +1,8 @@
 {
   "mapping": {
     "amends": [
-      "007-family-envelope"
+      "007-family-envelope",
+      "005-acceptance-and-evidence"
     ],
     "dependsOn": [
       "005-acceptance-and-evidence",
@@ -10,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "152-org-principal-kind",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "c3c2d754507457fe5a2cda8554bc756200656573d2ff28d64b4cad3592f974f5"
+  "shardHash": "cb8bd222f5db42fab446e679b0e17ed65f6cdaa6b93e197f81237e20f5eb917c"
 }

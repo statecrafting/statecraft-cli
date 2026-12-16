@@ -1,7 +1,8 @@
 {
   "record": {
     "amends": [
-      "007-family-envelope"
+      "007-family-envelope",
+      "005-acceptance-and-evidence"
     ],
     "created": "2026-12-12",
     "declaresAcceptance": true,
@@ -37,14 +38,14 @@
     ],
     "sectionDigests": {
       "1-purpose": "f8081a136b3ea2e631b8f7521e5ae075767204c0858aa96f5b69e5f5c0e737e3",
-      "152-what-becomes-of-org-as-a-principal-kind": "ba60a53cebee4798702bdd3da78e216e14cf369436e26eeaf682be540ed203ba",
+      "152-what-becomes-of-org-as-a-principal-kind": "386de5020b631356e2fee0a2dd48cdc128f5f7ae8c04121891bb32d30d0ef734",
       "2-territory": "a9a9adef1c5cba4536b48732ee7b06eb26a6efdc4a1a94581bd61773dc03a76b",
       "3-1-the-choice-and-where-it-lands": "2758e3469aabb14e68c34c8a4ac9613997e7ab236d0de5b3cad3d8affca505cb",
       "3-2-what-does-not-change": "1d001bb4e3c561ccb49918801ff8fd4ca33b7862534d2d3480378f8bb29831b4",
       "3-behavior": "43b4365f892bcfc67c08d4d193bf79548f36d9604bc0109f68d07d245bd91b10",
       "4-out-of-scope": "8d35bce6841331728efb5b806b8c9852ea26b520a2c51981e3a2bb1ab74fb900",
-      "5-resolved-decisions": "79144b4a433aab39533ec9ffde6d31e1cc05ce1f9d7e59334182cfc90cbeb6b4",
-      "6-open-for-the-owner": "6710d92683f20a6793c026571e9c72a1e3d5950a895d8008ac374217988d7da7",
+      "5-resolved-decisions": "4ed7183f65b3e36e3fe49ca00514a4e4d0fde0623d0079f4d4638a38c5269e78",
+      "6-open-for-the-owner": "9f428329007d29ee992ebb6fc36e53f9a1e5a17927804726b62c0c6bbe9d4ba7",
       "verification": "82722f5d216a14353f181b070ac97c6b1ec82a215ff99bbaa6afe190da920933"
     },
     "sectionHeadings": [
@@ -60,10 +61,10 @@
       "Verification"
     ],
     "specPath": "specs/152-org-principal-kind/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 007. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), fixes the principal kinds as human, service and runner, makes the envelope's Agent historical, and leaves what becomes of Org to this product under its spec 007. No record either product writes names an org principal today, and no --json answer of this product carries a principal kind. This spec asks the owner to choose among three answers, recommends one, and requires only that the choice is recorded at ratification and applied to PrincipalKind and nothing else. Nothing is built before ratification.\n",
     "title": "What becomes of org as a principal kind, now that the platform's kinds are human, service and runner"
   },
-  "shardHash": "c3c2d754507457fe5a2cda8554bc756200656573d2ff28d64b4cad3592f974f5",
+  "shardHash": "cb8bd222f5db42fab446e679b0e17ed65f6cdaa6b93e197f81237e20f5eb917c",
   "specVersion": "1.11.0"
 }

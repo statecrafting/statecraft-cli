@@ -1,7 +1,7 @@
 ---
 id: "152-org-principal-kind"
 title: "What becomes of org as a principal kind, now that the platform's kinds are human, service and runner"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -16,6 +16,7 @@ summary: >
   else. Nothing is built before ratification.
 amends:
   - "007-family-envelope"
+  - "005-acceptance-and-evidence"
 depends_on:
   - "005-acceptance-and-evidence"
   - "007-family-envelope"
@@ -93,11 +94,21 @@ today.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-16 (owner's decision): ratified with every section 6
+recommendation.**
+
+1. `Org` becomes historical, like `Agent`: decoded, never minted. A record
+   that ever named an `org` principal still reads, and the change is a
+   refusal to mint, which spec 005 section 3.11 admits with no change to an
+   existing serialization.
+2. The spec amends `005-acceptance-and-evidence` beside
+   `007-family-envelope`: the type is 005's, and 007 keeps the record's
+   assignment of the call.
 
 ## 6. Open for the owner
 
-1. **What `Org` becomes.** The three answers:
+1. **What `Org` becomes.** Closed by the owner on 2026-12-16 (section 5).
+   The three answers:
    (a) historical, like `Agent`: decoded, never minted;
    (b) removed: `org` is refused as an unknown principal kind;
    (c) kept live: decoded and minted, for a signer that is an organization.
@@ -109,7 +120,8 @@ None yet.
    then disagree with until its pin moved; (c) keeps a kind the record does
    not have, so a reader could meet an `org` principal the platform can never
    enrol.
-2. **Which spec the edge names.** The record assigns the call to 007, but the
+2. **Which spec the edge names.** Closed by the owner on 2026-12-16
+   (section 5). The record assigns the call to 007, but the
    type is 005's. Recommendation: at ratification, add
    `005-acceptance-and-evidence` to `amends` beside 007; consequence:
    `registry relationships 005` shows the change to its type, and 007 keeps
