@@ -507,12 +507,12 @@ exact bytes of its run-record records and segments (spec `127`), trusted by
 a cell only when an owner root enrols it. Signing anything else, any other
 custody and trust without that enrolment stay deferred.
 
-**2026-12-16 (proposed): `F-03`'s lift extended to host requests and
+**2026-12-16 (owner): `F-03`'s lift extended to host requests and
 agent-branch commits.** As the founding decision record's section 5
-proposes, the 2026-12-09 lift would also cover a host's `host.request`
+records, the 2026-12-09 lift also covers a host's `host.request`
 signatures and a separate commit-signing key, enrolled by an owner root,
 held in the host directory and used only by the verb that writes the agent
-branch for delivery. It takes effect only by the owner's signed merge.
+branch for delivery. The owner adopted it by a signed merge (#787).
 Signing anything else, any other custody and trust without that enrolment
 stay deferred.
 
