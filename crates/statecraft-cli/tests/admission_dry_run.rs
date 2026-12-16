@@ -204,6 +204,7 @@ fn fixture(
                 policy_digest(policy),
                 &[AttestationId(verdict), AttestationId(approval)],
                 &a,
+                None,
             ),
         )
     });

@@ -27,6 +27,7 @@ use crate::dimensions::{
 use crate::hash::Hash;
 use crate::value::Value;
 use crate::verdict::{Evidence, EvidenceVerdict};
+use crate::via::Submitter;
 
 /// A decision the policy counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -589,10 +590,14 @@ pub fn evaluate_traced(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> 
 }
 
 /// The claim of the `statecraft/policy-eval/v1` attestation recording an evaluation.
+///
+/// `submitter` is written only when the caller supplies one (spec 151 R-4),
+/// so a claim without it keeps its bytes and its digest.
 pub fn policy_eval_claim(
     policy_digest: Hash,
     inputs: &[AttestationId],
     admission: &Admission,
+    submitter: Option<&Submitter>,
 ) -> Value {
     let (decision, reasons): (&str, Vec<Value>) = match admission {
         Admission::Admit => ("admit", Vec::new()),
@@ -613,7 +618,7 @@ pub fn policy_eval_claim(
             )
         }
     };
-    Value::map()
+    let claim = Value::map()
         .with("policy", Value::text(policy_digest.to_hex()))
         .unwrap()
         .with(
@@ -624,7 +629,11 @@ pub fn policy_eval_claim(
         .with("decision", Value::text(decision))
         .unwrap()
         .with("reasons", Value::Array(reasons))
-        .unwrap()
+        .unwrap();
+    match submitter {
+        None => claim,
+        Some(s) => claim.with(crate::via::SUBMITTER, s.to_value()).unwrap(),
+    }
 }
 
 /// The claim of a `statecraft/ai-prescreen/v1` attestation (spec 054 section

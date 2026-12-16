@@ -178,8 +178,8 @@ fn agree_with(
     // it per case would only slow the sweep.
     let digest = Hash::of(b"policy");
     let (c_new, c_old) = (
-        policy_eval_claim(digest, &ids, &new),
-        policy_eval_claim(digest, &ids, &old),
+        policy_eval_claim(digest, &ids, &new, None),
+        policy_eval_claim(digest, &ids, &old, None),
     );
     assert_eq!(c_new, c_old, "policy-eval claim");
     assert_eq!(encode(&c_new), encode(&c_old), "policy-eval claim bytes");

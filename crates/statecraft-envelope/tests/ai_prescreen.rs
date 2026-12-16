@@ -312,7 +312,7 @@ fn a_default_policy_changes_nothing_whatever_the_prescreen_says() {
     ];
     for policy in &policies {
         let baseline = admit(policy, &[], Prescreen::Missing);
-        let claim = policy_eval_claim(policy.digest(), &[], &baseline);
+        let claim = policy_eval_claim(policy.digest(), &[], &baseline, None);
         for state in &states {
             let a = admit(policy, &[], state.clone());
             assert_eq!(a, baseline, "{policy:?} {state:?}");
@@ -321,7 +321,7 @@ fn a_default_policy_changes_nothing_whatever_the_prescreen_says() {
                 serde_json::to_vec(&baseline).unwrap()
             );
             assert_eq!(
-                encode(&policy_eval_claim(policy.digest(), &[], &a)),
+                encode(&policy_eval_claim(policy.digest(), &[], &a, None)),
                 encode(&claim)
             );
         }

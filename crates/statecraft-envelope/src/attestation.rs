@@ -11,18 +11,23 @@ use crate::hlc::Hlc;
 use crate::sign::{DOMAIN_ATTESTATION, PublicKey, Signature, Signer};
 use crate::value::Value;
 
-/// The kinds of principal (hqgit 010 B-6).
+/// The kinds of principal (hqgit 010 B-6; spec 151 section 3.1).
+///
+/// The record's kinds are `human`, `service` and `runner`. `Agent` is
+/// historical: decoded and verified as before, never minted. `Org` is spec 152's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PrincipalKind {
     /// A person.
     Human,
-    /// An agent.
+    /// An agent: historical, read and never minted (spec 151 R-1).
     Agent,
     /// A service, such as the platform issuer.
     Service,
     /// An organization.
     Org,
+    /// A non-host submitter with its own identity, such as a CI runner.
+    Runner,
 }
 
 impl PrincipalKind {
@@ -33,6 +38,7 @@ impl PrincipalKind {
             PrincipalKind::Agent => "agent",
             PrincipalKind::Service => "service",
             PrincipalKind::Org => "org",
+            PrincipalKind::Runner => "runner",
         }
     }
     fn parse(s: &str) -> Result<Self, Error> {
@@ -41,6 +47,7 @@ impl PrincipalKind {
             "agent" => PrincipalKind::Agent,
             "service" => PrincipalKind::Service,
             "org" => PrincipalKind::Org,
+            "runner" => PrincipalKind::Runner,
             _ => return Err(Error::Validation(format!("unknown principal kind {s:?}"))),
         })
     }
@@ -62,6 +69,16 @@ impl Principal {
             kind,
             id: id.to_string(),
         }
+    }
+    /// Refuse a principal no new record may name: the historical kind `agent`.
+    pub fn refuse_historical(&self) -> Result<(), Error> {
+        if self.kind == PrincipalKind::Agent {
+            return Err(Error::Validation(format!(
+                "principal {:?} is of the historical kind \"agent\": read, never minted",
+                self.id
+            )));
+        }
+        Ok(())
     }
     /// The canonical value.
     pub fn to_value(&self) -> Value {
@@ -88,6 +105,36 @@ impl Principal {
             .to_string();
         Ok(Principal { kind, id })
     }
+}
+
+/// Refuse a value that names a principal of the historical kind `agent`
+/// anywhere: a map of exactly `kind` and `id`, both text, with `kind`
+/// `"agent"`, the shape [`Principal::to_value`] writes. Applied on the paths
+/// that make a new record, never on a read (spec 151 R-1).
+pub fn refuse_historical_principal(v: &Value) -> Result<(), Error> {
+    match v {
+        Value::Map(m) => {
+            if m.len() == 2
+                && m.get("id").and_then(Value::as_text).is_some()
+                && m.get("kind").and_then(Value::as_text) == Some("agent")
+            {
+                return Principal::from_value(v)?.refuse_historical();
+            }
+            m.values().try_for_each(refuse_historical_principal)
+        }
+        Value::Array(a) => a.iter().try_for_each(refuse_historical_principal),
+        _ => Ok(()),
+    }
+}
+
+/// Refuse a `via` key in an untyped `extra` map (spec 151 R-2; platform 019 R-7).
+pub(crate) fn refuse_via_in_extra(extra: &BTreeMap<String, Value>) -> Result<(), Error> {
+    if extra.contains_key(crate::via::VIA) {
+        return Err(Error::Validation(
+            "via is a typed member and is never carried in extra".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// A predicate type, matching `^[a-z0-9-]+(/[a-z0-9-]+)*/v[0-9]+$`.
@@ -206,6 +253,11 @@ impl UnsignedAttestation {
                 )));
             }
         }
+        refuse_via_in_extra(&self.extra)?;
+        self.issuer.refuse_historical()?;
+        self.extra
+            .values()
+            .try_for_each(refuse_historical_principal)?;
         let issuer_key = signer.public().id();
         let preimage = encode(&self.to_value(&issuer_key, None));
         let sig = signer.sign(DOMAIN_ATTESTATION, &preimage);
@@ -286,6 +338,7 @@ impl Attestation {
             Some(Value::Bytes(b)) => Signature::from_bytes(&b)?,
             _ => return Err(Error::Validation("missing sig".into())),
         };
+        refuse_via_in_extra(&extra)?;
         let a = Attestation {
             body: UnsignedAttestation {
                 subject,
@@ -354,9 +407,12 @@ impl PredicateRegistry {
         let mut r = PredicateRegistry::default();
         r.register(
             ARTIFACT,
-            Box::new(Keys {
-                required: &["reference", "submitted_by", "producer", "producer_claims"],
-                forbidden: &[],
+            Box::new(Typed {
+                keys: Keys {
+                    required: &["reference", "submitted_by", "producer", "producer_claims"],
+                    forbidden: &[],
+                },
+                member: |claim| crate::via::artifact_via(claim).map(|_| ()),
             }),
         );
         r.register(
@@ -377,9 +433,12 @@ impl PredicateRegistry {
         );
         r.register(
             POLICY_EVAL,
-            Box::new(Keys {
-                required: &["policy", "inputs", "decision", "reasons"],
-                forbidden: &[],
+            Box::new(Typed {
+                keys: Keys {
+                    required: &["policy", "inputs", "decision", "reasons"],
+                    forbidden: &[],
+                },
+                member: |claim| crate::via::policy_eval_submitter(claim).map(|_| ()),
             }),
         );
         r.register(
@@ -435,5 +494,22 @@ impl ClaimValidator for Keys {
             }
         }
         Ok(())
+    }
+}
+
+/// Required and forbidden keys, then an optional typed member decoded whole
+/// when present: `via` on an artifact claim, `submitter` on a policy-eval
+/// claim (spec 151 R-2, R-4). Absent, the claim checks exactly as before.
+pub struct Typed {
+    /// The key rule.
+    pub keys: Keys,
+    /// Decode the typed member, refusing a malformed one.
+    pub member: fn(&Value) -> Result<(), Error>,
+}
+
+impl ClaimValidator for Typed {
+    fn validate(&self, claim: &Value) -> Result<(), Error> {
+        self.keys.validate(claim)?;
+        (self.member)(claim)
     }
 }
