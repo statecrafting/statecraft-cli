@@ -8,6 +8,16 @@
       "004-execution-adapter",
       "058-ci-throughput-profile"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "159-runner-listener-environment-failure",
     "implementation": "pending",
     "obligations": [
@@ -84,6 +94,6 @@
     "summary": "Amends spec 058's code job. A hosted Linux runner sometimes starts with a root TCP listener on port 443; the Linux boundary (spec 004 section 3.18) correctly refuses to launch beside it, and twelve acceptance_script cases fail after a thirteen-minute build, which ejects a pull request from the merge queue with a failure that reads as the change's. Revision 46 lets a repository declare the runner conditions its tests refuse; the code job then reads the runner's socket tables before it builds, and a declared condition fails the job at once, named as an environment failure with the rerun as its remedy. Nothing is skipped and the boundary check is not stubbed or narrowed.\n",
     "title": "Setup profile revision 46: a hosted runner that already holds a declared listener fails the code job at once as an environment failure, and the boundary check is unchanged"
   },
-  "shardHash": "880edb9592a6879c4e047c6a35aa0ab8c4b0362b7981856e286f2eb05cb20f6c",
+  "shardHash": "e16d7304ca73663a503de955953fde1f8ee0fb40b7b4932f73a69eca4e612635",
   "specVersion": "1.11.0"
 }
