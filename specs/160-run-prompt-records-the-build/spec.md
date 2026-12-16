@@ -2,7 +2,7 @@
 id: "160-run-prompt-records-the-build"
 title: "A run attempt's prompt asks the session to record what it built in the body of the spec it implements, so the candidate carries the authoring edit the coupling check requires"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-14"
 summary: >
   Amends spec 085 section 3.1. In a spec-spine repository a change to code
