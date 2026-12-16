@@ -2,7 +2,7 @@
 id: "158-draft-extends-does-not-freeze"
 title: "Setup profile revision 45: a draft spec's extends edge does not freeze the approved code it extends, and a draft still cannot carry its own code"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 024 section 3.5. The ratification check refuses every changed
