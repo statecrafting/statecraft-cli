@@ -434,7 +434,7 @@ oversight, and reopened by a concrete consumer need rather than by availability.
 |---|---|---|
 | F-01 | Hosted platform selection, any hosted control plane, and hqgit integration. Lifted on 2026-10-12 for spec `038`'s three acts only (login, submit, decision) against one operator-named cell; see section 5. Read on 2026-12-09 as covering spec `123`'s run-record submission, which is evidence submission to that cell; see section 5. Lifted on 2026-12-09 for spec `121`'s host mode only (the host's device grant, its heartbeat, retire, and receiving and answering relayed acts) against one named cell, and for nothing that dispatches; see section 5. | A hosted decision by the owner (I-04). |
 | F-02 | Publication of any kind: push, pull request, merge, release, deploy. No verb in this corpus publishes. Narrowed on 2026-10-20: distributing this repository's own binaries is repository delivery, not a product verb, and is not deferred. Narrowed again on 2026-10-27 for spec `063`'s four landing acts only (`land arm`, `land push`, `land restack`, `land cancel-superseded`), operator-invoked and refused inside a run attempt; see section 5. Narrowed again on 2026-12-03 for spec `082`'s `land open` only, which commits a decided candidate, pushes its branch and opens one pull request, invoked outside a run attempt; see section 5. Read on 2026-12-03 as covering the same verbs when spec `083`'s `loop run`, itself invoked by a named operator outside a run attempt, calls them; see section 5. Extended on 2026-12-03 so that `land open` may redeliver a reworked attempt to the pull request it opened; see section 5. Narrowed again on 2026-12-09 for spec `130`'s `land ratify` only, which pushes one branch holding the bounded ratification change and opens one pull request, invoked outside a run attempt and never by `loop run`; see section 5. | A first slice that is accepted and reviewed, and a separate decision. |
-| F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. Lifted on 2026-12-09 for one purpose: a host's own Ed25519 key signing its run-record records and segments (spec `127`), trusted by a cell only when an owner root enrols it; see section 5. | An external consumer that requires a signed record. |
+| F-03 | Signing, key custody and trust-root enrollment. Spec 005 reports every signature `unsigned` and every issuer `unknown` until then. Lifted on 2026-12-09 for one purpose: a host's own Ed25519 key signing its run-record records and segments (spec `127`), trusted by a cell only when an owner root enrols it, and on 2026-12-16 extended to the host's `host.request` signatures and its commit-signing key (spec `150`); see section 5. | An external consumer that requires a signed record. |
 | F-04 | Any user-interface surface beyond command output, including a read-only web view. | A reviewable-outcome need that command output genuinely cannot serve. |
 | F-05 | Adaptive autonomy and outcome scoring (`trust-window`). | A measured need, never the library's availability. A score must never override authorization. |
 | F-06 | Cost ceilings, quota parking and model selection policy. | A run that spends against a metered resource without a floor. |
@@ -847,6 +847,20 @@ trusted by a cell only when an owner root enrols it in a pinned root set.
 The reopening consumer is the platform cell's Evidence ledger (platform
 draft 012 B-8, B-9). Signing anything else, any other custody, and trust
 across the platform line without that enrolment stay deferred.
+
+### 2026-12-16: F-03's lift extended to host requests and agent-branch commits
+
+The repository owner decided this on 2026-12-16, with the ratification of
+spec `150`. The 2026-12-09 lift of `F-03` extends to two more signatures,
+each under its own domain: a host's `host.request` signature over the
+request bytes spec `150` fixes, made with the host key spec `127` enrols;
+and a separate commit-signing key, enrolled by an owner root in the pinned
+root set and held in the host directory under spec `127`'s custody rules,
+signing agent-branch commits only from the verb that writes the branch for
+delivery, outside supervision. The reopening consumer is the platform
+cell's replay-checked host routes and its verification of agent-branch
+commits (platform spec 017). Signing anything else, any other custody, and
+trust without an owner root's enrolment stay deferred.
 
 ### 2026-12-09: F-01 read as covering run-record submission
 
