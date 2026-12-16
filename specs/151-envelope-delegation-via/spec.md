@@ -2,7 +2,7 @@
 id: "151-envelope-delegation-via"
 title: "The shared envelope records a delegated submission's means in via, gains the runner principal kind, and reads agent without ever minting it"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 005. The platform's design 12 (agent delegation), adopted
