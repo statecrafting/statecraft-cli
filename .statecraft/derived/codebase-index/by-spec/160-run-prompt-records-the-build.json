@@ -6,10 +6,30 @@
     "dependsOn": [
       "085-delivery-completes-the-spec"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "specId": "160-run-prompt-records-the-build",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a5deff493eeda9eb7cadebf391f6a31b3e4c658fbef532e5b83faf66c4c8713a"
+  "shardHash": "4c3550ffe8e19c3035c27b5ed9d3315bde95a75127d1097d9dc388c4e6c53497"
 }

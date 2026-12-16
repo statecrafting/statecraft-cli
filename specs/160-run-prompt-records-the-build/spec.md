@@ -16,6 +16,9 @@ summary: >
   implement, for example as a dated entry among its resolved decisions.
 amends:
   - "085-delivery-completes-the-spec"
+extends:
+  # Section 2: the FRONT_MATTER paragraph and its test in attempt.rs.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "085-delivery-completes-the-spec"
 obligations:
@@ -104,6 +107,14 @@ nothing by the sentence; the edit it asks for is a record of the work.
   in its spec, as a hand build does, so a candidate carries the authoring
   edit the coupling check requires.
 
+**2026-12-16: built.** `FRONT_MATTER` in
+`crates/statecraft-cli/src/attempt.rs` ends with the sentence of section
+3.1, and the rest of the paragraph is unchanged. The rework prompt needs no
+change of its own: spec 082's `Rework::prompt` appends its block to
+`run_prompt`, so it carries the paragraph. The unit test
+`the_run_and_rework_prompts_end_the_paragraph_with_the_record_sentence`
+builds both prompts and checks the order and the closing sentence.
+
 **2026-12-14 (owner's decision): the wording.** Former section 6 item 1.
 The owner took the recommendation: the sentence of section 3.1, which names
 the resolved decisions as the usual place without assuming a section
@@ -121,4 +132,6 @@ number.
 A unit test reads the run prompt and a rework prompt and finds the
 paragraph ending with the sentence.
 
-Pending implementation; the implementing change adds the commands.
+```verify:cli
+cargo test -p statecraft-cli --locked --lib the_run_and_rework_prompts_end_the_paragraph_with_the_record_sentence
+```
