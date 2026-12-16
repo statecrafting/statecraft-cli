@@ -7,10 +7,30 @@
       "004-execution-adapter",
       "058-ci-throughput-profile"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "159-runner-listener-environment-failure",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "880edb9592a6879c4e047c6a35aa0ab8c4b0362b7981856e286f2eb05cb20f6c"
+  "shardHash": "e16d7304ca73663a503de955953fde1f8ee0fb40b7b4932f73a69eca4e612635"
 }
