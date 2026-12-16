@@ -30,7 +30,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::Error;
-use crate::admission::{AdmissionInput, Decision, Prescreen, evaluate, policy_eval_claim};
+use crate::admission::{
+    AdmissionInput, Assurance, Decision, Prescreen, evaluate, policy_eval_claim,
+};
 use crate::attestation::{Attestation, AttestationId, Principal, PrincipalKind};
 use crate::dimensions::{Admission, AdmissionPolicy};
 use crate::entry::Entry;
@@ -39,6 +41,7 @@ use crate::hash::{Cid, Codec, Hash};
 use crate::issuer::{IssuerEligibility, VerifiedRootSet};
 use crate::value::Value;
 use crate::verdict::EvidenceVerdict;
+use crate::via::{Submitter, Via};
 
 /// The verdict predicate.
 pub const EVIDENCE_VERDICT: &str = "statecraft/evidence-verdict/v1";
@@ -51,6 +54,9 @@ pub const CHANGE_REQUEST: &str = "statecraft/change-request/v1";
 /// The AI pre-screen (spec 054): advisory, carried beside the decisions and
 /// never one of them.
 pub const AI_PRESCREEN: &str = "statecraft/ai-prescreen/v1";
+/// A spec 009 human act (platform spec 009 section 3.7): the record a
+/// decision's assurance and `submission` are read from (spec 161).
+pub const HUMAN_ACT: &str = "statecraft/human-act/v1";
 
 /// The bundle as the cell sends it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -89,6 +95,28 @@ pub struct NamedDecision {
     pub approves: bool,
     /// The reviewer.
     pub reviewer: Principal,
+    /// The assurance of the human act the decision's claim names under
+    /// `extra.act`, when that act resolves in the bundle as this decision's
+    /// `review.decide` act; none otherwise (spec 161 section 3.4).
+    pub assurance: Option<Assurance>,
+    /// That act's `subject.submission`, when it carries a readable one.
+    pub submission: Option<Hash>,
+    /// The `via` the decision's claim carries, when it carries one.
+    pub delegation: Option<Via>,
+}
+
+impl NamedDecision {
+    /// The decision as the evaluator counts it.
+    pub fn decision(&self) -> Decision {
+        Decision {
+            id: AttestationId(self.id),
+            approves: self.approves,
+            reviewer: self.reviewer.clone(),
+            assurance: self.assurance,
+            submission: self.submission,
+            delegation: self.delegation.clone(),
+        }
+    }
 }
 
 /// The AI pre-screen the bundle carries for the revision, as read (spec 054
@@ -285,6 +313,8 @@ pub fn verify(
 pub struct AdmissionInputs {
     /// `registeredBy` of the revision, when the fact names one.
     pub submitter: Option<String>,
+    /// The registration's `via` (spec 151), when the submission was delegated.
+    pub via: Option<Via>,
     /// The decisions the bundle names, resolved.
     pub decisions: Vec<NamedDecision>,
     /// Every evidence verdict about the revision, with its attestation id.
@@ -328,6 +358,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
     };
     Ok(AdmissionInputs {
         submitter: resolved.submitter,
+        via: resolved.via,
         decisions: resolved.decisions,
         verdicts,
         recorded,
@@ -341,6 +372,7 @@ type Walked = (Vec<NamedDecision>, Option<NamedPrescreen>, AdmissionCheck);
 struct Resolved {
     attestations: BTreeMap<Hash, Attestation>,
     submitter: Option<String>,
+    via: Option<Via>,
     decisions: Vec<NamedDecision>,
 }
 
@@ -401,6 +433,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
     }
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
     let mut submitter: Option<String> = None;
+    let mut via: Option<Via> = None;
     for (i, entry) in entries.iter().enumerate() {
         let Some(payload) = r.object(&entry.body.payload, &format!("entry {i} payload"))? else {
             // The revision is identified by its first fact; erased, it cannot
@@ -422,6 +455,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
                 );
             }
             submitter = text(&fact.body, "registeredBy").map(str::to_string);
+            via = crate::via::registration_via(&fact).map_err(|e| format!("entry 0: {e}"))?;
         }
         if fact.kind == "attestation.issued" {
             let Some(Value::Link(cid)) = fact.body.get("attestation") else {
@@ -493,17 +527,87 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             .get("reviewer")
             .ok_or_else(|| format!("{what} names no reviewer"))
             .and_then(|v| Principal::from_value(v).map_err(|e| format!("{what}: {e}")))?;
+        let delegation = m
+            .get(crate::via::VIA)
+            .map(Via::from_value)
+            .transpose()
+            .map_err(|e| format!("{what}: {e}"))?;
+        let act = human_act(r, &attestations, m, &reviewer, approves);
         decisions.push(NamedDecision {
             id: *id,
             approves,
             reviewer,
+            assurance: act.map(|(a, _)| a),
+            submission: act.and_then(|(_, s)| s),
+            delegation,
         });
     }
     Ok(Resolved {
         attestations,
         submitter,
+        via,
         decisions,
     })
+}
+
+/// The spec 009 human act a decision's claim names (platform spec 009
+/// section 3.7: `extra.act`, `{ act, attestation }` in hex), read as this
+/// decision's act: a `statecraft/human-act/v1` attestation about the
+/// `ActId`, whose act bytes hash to it and are a `review.decide` act by the
+/// reviewer with the decision's own word. Its assurance, and its subject's
+/// `submission` when that is a readable digest.
+///
+/// Anything that does not resolve so is no human act, never a divergence: a
+/// record written before spec 009 names none, and version 1 reads none, so
+/// a version 1 reading is unchanged and a version 2 one counts the decision
+/// as none (spec 161 section 3.4).
+fn human_act(
+    r: &mut Reader<'_>,
+    attestations: &BTreeMap<Hash, Attestation>,
+    claim: &BTreeMap<String, Value>,
+    reviewer: &Principal,
+    approves: bool,
+) -> Option<(Assurance, Option<Hash>)> {
+    let named = claim.get("extra")?.as_map()?.get("act")?.as_map()?;
+    let act_id = Hash::from_hex(text(named, "act")?).ok()?;
+    let a = attestations.get(&Hash::from_hex(text(named, "attestation")?).ok()?)?;
+    if a.body.predicate.0 != HUMAN_ACT || a.body.subject != act_id {
+        return None;
+    }
+    let record = crate::cbor::decode(r.object(&a.body.claim, "human act").ok()??).ok()?;
+    let record = record.as_map()?;
+    let assurance = Assurance::parse(text(record, "assurance")?)?;
+    let Some(Value::Link(cid)) = record.get("act") else {
+        return None;
+    };
+    if cid.codec != Codec::Raw {
+        return None;
+    }
+    let bytes = r.object(cid, "human act bytes").ok()??;
+    if Hash::of(bytes) != act_id {
+        return None;
+    }
+    let act = crate::cbor::decode(bytes).ok()?;
+    let act = act.as_map()?;
+    let word = if approves {
+        "approve"
+    } else {
+        "request-changes"
+    };
+    let sub = act.get("actor")?.as_map().and_then(|m| text(m, "sub"));
+    if text(act, "kind") != Some("review.decide")
+        || text(act, "decision") != Some(word)
+        || sub != Some(reviewer.id.as_str())
+    {
+        return None;
+    }
+    let submission = act
+        .get("subject")?
+        .as_map()?
+        .get("submission")
+        .and_then(Value::as_text)
+        .and_then(|h| Hash::from_hex(h).ok());
+    Some((assurance, submission))
 }
 
 /// The recorded admission's claim, as a map; `None` when the bundle names no
@@ -653,12 +757,32 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
             )),
         ));
     }
+    if let Err(e) = policy.version() {
+        return Ok((
+            resolved.decisions,
+            shown,
+            AdmissionCheck::NotReproduced(format!("the pinned policy is not readable: {e}")),
+        ));
+    }
     let Some(submitter) = resolved.submitter.clone() else {
         return Ok((
             resolved.decisions,
             shown,
             AdmissionCheck::NotReproduced("the revision names no submitter".into()),
         ));
+    };
+    let submitter = match Submitter::new(
+        Principal::new(PrincipalKind::Human, &submitter),
+        resolved.via.clone(),
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            return Ok((
+                resolved.decisions,
+                shown,
+                AdmissionCheck::NotReproduced(format!("the submitter is not readable: {e}")),
+            ));
+        }
     };
     let verdicts = match verdicts(r, &resolved)? {
         Verdicts::Collected(v) => v,
@@ -671,21 +795,16 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
         }
     };
     let decisions = resolved.decisions;
-    let counted: Vec<Decision> = decisions
-        .iter()
-        .map(|d| Decision {
-            id: AttestationId(d.id),
-            approves: d.approves,
-            reviewer: d.reviewer.clone(),
-        })
-        .collect();
-    let submitter = Principal::new(PrincipalKind::Human, &submitter);
+    let counted: Vec<Decision> = decisions.iter().map(NamedDecision::decision).collect();
+    // The revision id is the hash of its `revision.registered` fact, checked
+    // in `resolve`: it is the registration digest a decision binds to.
     let reproduced = evaluate(
         policy,
         &AdmissionInput {
             verdicts: &verdicts,
             decisions: &counted,
             submitter: &submitter,
+            registration: r.bundle.revision,
             prescreen,
         },
     );

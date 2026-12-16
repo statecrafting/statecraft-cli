@@ -351,7 +351,13 @@ pub enum SignatureRequirement {
 
 /// The admission policy: the CLI's three booleans, extended additively with
 /// spec 004 B-10's fields, every addition defaulted so a CLI value reads.
+///
+/// Version 2 (spec 161, platform spec 017 B-4) is this type with
+/// `policy_version: 2`; it is not a second type. Reading refuses what
+/// [`AdmissionPolicy::version`] refuses, so a policy naming a version this
+/// crate does not know is never evaluated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(try_from = "PolicyWire")]
 pub struct AdmissionPolicy {
     /// Integrity must pass.
     pub require_integrity: bool,
@@ -383,6 +389,68 @@ pub struct AdmissionPolicy {
     /// unset, no check is registered and the evaluation is spec 037's.
     #[serde(default, skip_serializing_if = "is_false")]
     pub refuse_on_prescreen_findings: bool,
+    /// Under version 2, whether the human who rooted the delegation a
+    /// submission was made under may approve it (spec 161 section 3.5,
+    /// added). Never relaxes a direct submission; `true` only under version 2.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub delegator_may_approve: bool,
+}
+
+/// The wire form [`AdmissionPolicy`] is read through: the same members,
+/// checked by [`AdmissionPolicy::version`] before a policy exists.
+#[derive(Deserialize)]
+struct PolicyWire {
+    require_integrity: bool,
+    require_signature: bool,
+    require_issuer_trust: bool,
+    #[serde(default)]
+    policy_version: Option<u32>,
+    #[serde(default)]
+    require_artifacts: Vec<String>,
+    #[serde(default)]
+    require_subject_binding: bool,
+    #[serde(default)]
+    min_approvals: u32,
+    #[serde(default)]
+    approvers_distinct: bool,
+    #[serde(default)]
+    approver_may_not_be_submitter: bool,
+    #[serde(default)]
+    refuse_on_prescreen_findings: bool,
+    #[serde(default)]
+    delegator_may_approve: bool,
+}
+
+impl TryFrom<PolicyWire> for AdmissionPolicy {
+    type Error = crate::Error;
+
+    fn try_from(w: PolicyWire) -> Result<Self, Self::Error> {
+        let policy = AdmissionPolicy {
+            require_integrity: w.require_integrity,
+            require_signature: w.require_signature,
+            require_issuer_trust: w.require_issuer_trust,
+            policy_version: w.policy_version,
+            require_artifacts: w.require_artifacts,
+            require_subject_binding: w.require_subject_binding,
+            min_approvals: w.min_approvals,
+            approvers_distinct: w.approvers_distinct,
+            approver_may_not_be_submitter: w.approver_may_not_be_submitter,
+            refuse_on_prescreen_findings: w.refuse_on_prescreen_findings,
+            delegator_may_approve: w.delegator_may_approve,
+        };
+        policy.version()?;
+        Ok(policy)
+    }
+}
+
+/// The policy version an evaluation reads under (spec 161 section 3.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PolicyVersion {
+    /// `policy_version` absent or `1`: evaluated as version 2 with
+    /// `delegator_may_approve: false`, decisions counted as before.
+    V1,
+    /// `policy_version: 2`.
+    V2,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -405,6 +473,27 @@ impl AdmissionPolicy {
             require_issuer_trust: true,
             ..Self::default()
         }
+    }
+    /// The version this policy is read as (spec 161 section 3.2): absent or
+    /// `1` is [`PolicyVersion::V1`], `2` is [`PolicyVersion::V2`]. Any other
+    /// version is refused, naming it, and so is a version 1 policy carrying
+    /// `delegator_may_approve: true`, which no reading may evaluate as `false`.
+    pub fn version(&self) -> Result<PolicyVersion, crate::Error> {
+        let version = match self.policy_version {
+            None | Some(1) => PolicyVersion::V1,
+            Some(2) => PolicyVersion::V2,
+            Some(n) => {
+                return Err(crate::Error::Validation(format!(
+                    "admission policy version {n} is not one this reader knows; it reads versions 1 and 2"
+                )));
+            }
+        };
+        if version == PolicyVersion::V1 && self.delegator_may_approve {
+            return Err(crate::Error::Validation(
+                "a version 1 admission policy cannot carry delegator_may_approve: true".into(),
+            ));
+        }
+        Ok(version)
     }
     /// The digest that pins this policy: BLAKE3 over its canonical value.
     pub fn digest(&self) -> crate::hash::Hash {

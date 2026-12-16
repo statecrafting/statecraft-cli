@@ -109,9 +109,11 @@ pub fn evaluate(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Admissi
         .filter(|d| d.approves)
         .map(|d| &d.reviewer)
         .collect();
-    if policy.approver_may_not_be_submitter && approvers.contains(&input.submitter) {
+    // Spec 161 changed only the input's type: the submitter is its principal.
+    let submitter = input.submitter.principal();
+    if policy.approver_may_not_be_submitter && approvers.contains(&submitter) {
         reasons.push(RefusalCode::ApproverIsSubmitter);
-        approvers.retain(|p| *p != input.submitter);
+        approvers.retain(|p| *p != submitter);
     }
     let count = if policy.approvers_distinct {
         approvers.iter().collect::<BTreeSet<_>>().len() as u32

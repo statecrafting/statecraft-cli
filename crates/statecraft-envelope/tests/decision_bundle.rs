@@ -4,13 +4,15 @@
 
 use std::collections::BTreeMap;
 
-use statecraft_envelope::admission::{PrescreenVerdict, ai_prescreen_claim, policy_eval_claim};
+use statecraft_envelope::admission::{
+    AdmissionInput, Prescreen, PrescreenVerdict, ai_prescreen_claim, evaluate, policy_eval_claim,
+};
 use statecraft_envelope::attestation::{
     Attestation, AttestationId, PredicateType, Principal, PrincipalKind, UnsignedAttestation,
 };
 use statecraft_envelope::bundle::{
-    AI_PRESCREEN, APPROVAL, AdmissionCheck, DecisionBundle, EVIDENCE_VERDICT, NamedPrescreen,
-    POLICY_EVAL, policy_digest, verify,
+    AI_PRESCREEN, APPROVAL, AdmissionCheck, DecisionBundle, EVIDENCE_VERDICT, HUMAN_ACT,
+    NamedPrescreen, POLICY_EVAL, admission_inputs, policy_digest, verify,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
 use statecraft_envelope::dimensions::{Admission, AdmissionPolicy};
@@ -25,6 +27,7 @@ use statecraft_envelope::issuer::{
 use statecraft_envelope::roots::RootStatus;
 use statecraft_envelope::sign::Signer;
 use statecraft_envelope::value::Value;
+use statecraft_envelope::via::Submitter;
 
 fn signer(label: &str) -> Signer {
     Signer::from_seed(blake3::hash(label.as_bytes()).as_bytes())
@@ -130,12 +133,17 @@ impl Scope {
 
     /// Issue an attestation about the revision and record it in the scope.
     fn attest(&mut self, predicate: &str, claim: Value) -> Hash {
+        self.attest_about(self.revision, predicate, claim)
+    }
+
+    /// Issue an attestation about `subject` and record it in the scope.
+    fn attest_about(&mut self, subject: Hash, predicate: &str, claim: Value) -> Hash {
         let claim_bytes = encode(&claim);
         let claim_cid = cid_of(&claim);
         self.put(claim_cid, claim_bytes);
         let n = self.entries.len() as u64;
         let a: Attestation = UnsignedAttestation {
-            subject: self.revision,
+            subject,
             predicate: PredicateType::new(predicate).unwrap(),
             issuer: Principal::new(PrincipalKind::Service, "platform"),
             claim: claim_cid,
@@ -147,7 +155,7 @@ impl Scope {
         self.put(a.object_cid(), a.canonical_bytes());
         let mut body = BTreeMap::new();
         body.insert("attestation".into(), Value::Link(a.object_cid()));
-        body.insert("subject".into(), Value::Bytes(self.revision.0.to_vec()));
+        body.insert("subject".into(), Value::Bytes(subject.0.to_vec()));
         body.insert("predicate".into(), Value::text(predicate));
         body.insert(
             "issuer".into(),
@@ -218,12 +226,17 @@ fn decided(policy: &AdmissionPolicy) -> (Scope, VerifiedRootSet, Hash, Hash) {
                 AttestationId(verdict),
                 serde_json::from_value(verdict_claim().to_json()).unwrap(),
             )],
-            decisions: &[statecraft_envelope::admission::Decision {
-                id: AttestationId(approval),
-                approves: true,
-                reviewer: Principal::new(PrincipalKind::Human, "rae"),
-            }],
-            submitter: &Principal::new(PrincipalKind::Human, "sam"),
+            decisions: &[statecraft_envelope::admission::Decision::new(
+                AttestationId(approval),
+                true,
+                Principal::new(PrincipalKind::Human, "rae"),
+            )],
+            submitter: &statecraft_envelope::via::Submitter::new(
+                Principal::new(PrincipalKind::Human, "sam"),
+                None,
+            )
+            .unwrap(),
+            registration: statecraft_envelope::hash::Hash::of(b"registration"),
             prescreen: statecraft_envelope::admission::Prescreen::Missing,
         },
     );
@@ -752,4 +765,200 @@ fn an_absent_or_foreign_prescreen_refuses_only_under_the_opt_in() {
         Some("unreadable")
     );
     assert!(v.passes());
+}
+
+/// A spec 009 `review.decide` act by `reviewer`, recorded as its
+/// `statecraft/human-act/v1` attestation; the approval claim naming it under
+/// `extra.act`, as the platform writes it (its spec 009 section 3.7).
+fn human_act_approval(
+    s: &mut Scope,
+    reviewer: &str,
+    assurance: &str,
+    submission: Option<&str>,
+) -> Value {
+    let mut subject = Value::map()
+        .with("repository", Value::text("11".repeat(32)))
+        .unwrap()
+        .with("revision", Value::text(s.revision.to_hex()))
+        .unwrap()
+        .with("basis", Value::Array(vec![]))
+        .unwrap();
+    if let Some(digest) = submission {
+        subject = subject.with("submission", Value::text(digest)).unwrap();
+    }
+    let act = Value::map()
+        .with("v", Value::int(1).unwrap())
+        .unwrap()
+        .with("kind", Value::text("review.decide"))
+        .unwrap()
+        .with(
+            "actor",
+            Value::map()
+                .with("sub", Value::text(reviewer))
+                .unwrap()
+                .with("principal", Value::text("p-1"))
+                .unwrap()
+                .with("operator", Value::text("rae@example.test"))
+                .unwrap(),
+        )
+        .unwrap()
+        .with("subject", subject)
+        .unwrap()
+        .with("decision", Value::text("approve"))
+        .unwrap();
+    let act_bytes = encode(&act);
+    let act_id = Hash::of(&act_bytes);
+    let raw = Cid {
+        codec: statecraft_envelope::hash::Codec::Raw,
+        hash: act_id,
+    };
+    s.put(raw, act_bytes);
+    let record = Value::map()
+        .with("act", Value::Link(raw))
+        .unwrap()
+        .with("assurance", Value::text(assurance))
+        .unwrap()
+        .with("verified_at", Value::int(1).unwrap())
+        .unwrap();
+    let attestation = s.attest_about(act_id, HUMAN_ACT, record);
+    let named = Value::map()
+        .with("act", Value::text(act_id.to_hex()))
+        .unwrap()
+        .with("attestation", Value::text(attestation.to_hex()))
+        .unwrap();
+    let revision = s.revision;
+    approval_claim(&revision, reviewer)
+        .with("extra", Value::map().with("act", named).unwrap())
+        .unwrap()
+}
+
+/// Spec 161 section 6 item 4: the reader fills each decision's assurance and
+/// submission from the human act its claim names, and a version 2 policy
+/// counts only a strong act bound to this registration. The reproduced
+/// admission is the evaluator's on those inputs.
+#[test]
+fn a_decisions_human_act_is_read_and_counted_only_under_its_binding() {
+    let owner = signer("statecraft TEST-ONLY bundle owner root: public, never production");
+    let issuer = signer("statecraft TEST-ONLY bundle platform issuer: public, never production");
+    let set = pinned(&owner, &issuer, SCOPE);
+    let v2 = AdmissionPolicy {
+        policy_version: Some(2),
+        min_approvals: 1,
+        ..AdmissionPolicy::default()
+    };
+    let other = "22".repeat(32);
+    for (assurance, bind, counts) in [
+        ("passkey", Some(true), true),
+        ("idp", Some(true), true),
+        ("session", Some(true), false),
+        ("passkey", None, false),
+        ("passkey", Some(false), false),
+    ] {
+        let mut s = Scope::new(signer(
+            "statecraft TEST-ONLY bundle platform issuer: public, never production",
+        ));
+        let own = s.revision.to_hex();
+        let submission = bind.map(|b| if b { own.clone() } else { other.clone() });
+        let claim = human_act_approval(&mut s, "rae", assurance, submission.as_deref());
+        let approval = s.attest(APPROVAL, claim);
+        let probe = s.bundle(set.digest, None, vec![approval]);
+        let inputs = admission_inputs(&probe).unwrap();
+        let named = &inputs.decisions[0];
+        assert_eq!(named.assurance.map(|a| a.as_str()), Some(assurance));
+        assert_eq!(
+            named.submission.map(|h| h.to_hex()),
+            submission.clone(),
+            "{assurance} {bind:?}"
+        );
+        assert_eq!(named.delegation, None);
+        assert_eq!(inputs.via, None);
+        let decided = named.decision();
+        assert_eq!(decided.counts_under_v2(s.revision), counts);
+        let submitter = Submitter::new(Principal::new(PrincipalKind::Human, "sam"), None).unwrap();
+        let admission = evaluate(
+            &v2,
+            &AdmissionInput {
+                verdicts: &[],
+                decisions: &[decided],
+                submitter: &submitter,
+                registration: s.revision,
+                prescreen: Prescreen::Missing,
+            },
+        );
+        assert_eq!(admission.is_admit(), counts, "{assurance} {bind:?}");
+        let eval = s.attest(
+            POLICY_EVAL,
+            policy_eval_claim(policy_digest(&v2), &[], &admission, None),
+        );
+        let b = s.bundle(set.digest, Some(eval), vec![approval]);
+        let v = verify(&b, &set, SCOPE, Some(&v2));
+        assert_eq!(v.divergence, None);
+        let word = if counts { "admit" } else { "refuse" };
+        assert_eq!(
+            v.admission,
+            AdmissionCheck::Reproduced {
+                decision: word.into()
+            }
+        );
+        // The same records under version 1 count the approval as before.
+        let v1 = AdmissionPolicy {
+            policy_version: None,
+            ..v2.clone()
+        };
+        let mut v1_scope = s;
+        let eval = v1_scope.attest(
+            POLICY_EVAL,
+            policy_eval_claim(policy_digest(&v1), &[], &Admission::Admit, None),
+        );
+        let b = v1_scope.bundle(set.digest, Some(eval), vec![approval]);
+        assert_eq!(
+            verify(&b, &set, SCOPE, Some(&v1)).admission,
+            AdmissionCheck::Reproduced {
+                decision: "admit".into()
+            }
+        );
+    }
+}
+
+/// A decision whose named act does not resolve as its own `review.decide`
+/// act has no recorded assurance: never a divergence, and under version 2
+/// never a counted decision.
+#[test]
+fn an_act_that_is_not_the_decisions_own_is_no_act() {
+    let mut s = Scope::new(signer(
+        "statecraft TEST-ONLY bundle platform issuer: public, never production",
+    ));
+    let own = s.revision.to_hex();
+    // Signed by another reviewer than the approval names.
+    let mut claim = human_act_approval(&mut s, "lee", "passkey", Some(&own));
+    let Value::Map(m) = &mut claim else {
+        unreachable!()
+    };
+    m.insert(
+        "reviewer".into(),
+        Principal::new(PrincipalKind::Human, "rae").to_value(),
+    );
+    let approval = s.attest(APPROVAL, claim);
+    // A dangling reference.
+    let revision = s.revision;
+    let dangling = approval_claim(&revision, "kim")
+        .with(
+            "extra",
+            Value::map()
+                .with(
+                    "act",
+                    Value::map()
+                        .with("act", Value::text("33".repeat(32)))
+                        .unwrap()
+                        .with("attestation", Value::text("44".repeat(32)))
+                        .unwrap(),
+                )
+                .unwrap(),
+        )
+        .unwrap();
+    let second = s.attest(APPROVAL, dangling);
+    let inputs = admission_inputs(&s.bundle(Hash::of(b"r"), None, vec![approval, second])).unwrap();
+    for d in &inputs.decisions {
+        assert_eq!((d.assurance, d.submission), (None, None));
+    }
 }

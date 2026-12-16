@@ -68,7 +68,8 @@ fn admit(policy: &AdmissionPolicy, decisions: &[Decision], prescreen: Prescreen)
         &AdmissionInput {
             verdicts: &[],
             decisions,
-            submitter: &sam(),
+            submitter: &statecraft_envelope::via::Submitter::new(sam(), None).unwrap(),
+            registration: statecraft_envelope::hash::Hash::of(b"registration"),
             prescreen,
         },
     )
@@ -219,22 +220,22 @@ fn a_no_findings_prescreen_never_stands_in_for_an_approval() {
     }
     // A change request is not cancelled by a pre-screen either: the count is
     // of decisions, and the pre-screen is not one.
-    let request = [Decision {
-        id: AttestationId(Hash::of(b"cr")),
-        approves: false,
-        reviewer: Principal::new(PrincipalKind::Human, "dana"),
-    }];
+    let request = [Decision::new(
+        AttestationId(Hash::of(b"cr")),
+        false,
+        Principal::new(PrincipalKind::Human, "dana"),
+    )];
     assert_eq!(
         admit(&one_approval, &request, no_findings()).reasons(),
         vec![&RefusalCode::ApprovalsInsufficient { have: 0, need: 1 }]
     );
     // With the approval, a no-findings pre-screen is satisfied under the
     // opt-in and admits nothing by itself: the approval did.
-    let approval = [Decision {
-        id: AttestationId(Hash::of(b"ok")),
-        approves: true,
-        reviewer: Principal::new(PrincipalKind::Human, "dana"),
-    }];
+    let approval = [Decision::new(
+        AttestationId(Hash::of(b"ok")),
+        true,
+        Principal::new(PrincipalKind::Human, "dana"),
+    )];
     assert_eq!(
         admit(&opting_one, &approval, no_findings()),
         Admission::Admit

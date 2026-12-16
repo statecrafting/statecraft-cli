@@ -4,12 +4,31 @@
       "005-acceptance-and-evidence"
     ],
     "created": "2026-12-14",
+    "declaresAcceptance": true,
     "dependsOn": [
       "005-acceptance-and-evidence",
       "037-closed-admission-gate",
       "038-hosted-client",
       "049-admission-dry-run",
       "151-envelope-delegation-via"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
     ],
     "id": "161-admission-policy-v2",
     "implementation": "pending",
@@ -63,7 +82,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "a3f36b647a3a068f4acc0c0d0b66186b27e6fc4cf2d6f81dfa3cb9998a128aba",
-      "161-admissionpolicy-version-2-in-the-shared-envelope": "d6bc83d92a9f82cba5a1e362e7a966abd2161fceba1a7c8c6d8702487fcb915f",
+      "161-admissionpolicy-version-2-in-the-shared-envelope": "a504c6cb990e37e0471e9dfc8871c13d89a8f60e5e27f7ad9f15f58b70545584",
       "2-territory": "f42a1f3eb7f5f8dbe29082bb77eff71597f33d6720734f1f4176b41ad8d47843",
       "3-1-the-policy-type": "6f670eec3a8072fa536b87dd2d707ef813c0f56469398529b586ca6db3b4dfb1",
       "3-2-reading-a-version": "7e5deda6f0069a64d65edd4493396711a3ed92d764aef138608323592c08e2ee",
@@ -73,9 +92,9 @@
       "3-6-what-does-not-change": "4c065df2e69e5e9eea7f1d731ac0ec3e43cd4e029cbcd0323c1cfde8697630dd",
       "3-behavior": "2e29b740b89b27d18425793d44c2e6102392b832b4947d10afb22c10b628d744",
       "4-out-of-scope": "e20e2931a13f8718ef3735bbd87e9a29da62be0e861175a4b0fb942ed93e0c89",
-      "5-resolved-decisions": "7f4589f2c4557e1f3f41a5bf7257c3b3487bee7b66e73850044e13dec5ceafaf",
+      "5-resolved-decisions": "d0b36b6611f17edb4bd6ed7b610ca682881275c3631fde3d242436d2ca62c01a",
       "6-open-for-the-owner": "e1a04fe35194e5d8e33528e5bc672474f8ca4921664ca1ea13dad819e9dc5a42",
-      "verification": "dcd879aaae5b5b896627fbd5c1da58d0f111624df1cae82ca37633180eb3fc73"
+      "verification": "204190c32b24d2944b25387c57d7fe6800d5289bd47feca9d7fff05706acfcf3"
     },
     "sectionHeadings": [
       "161: AdmissionPolicy version 2 in the shared envelope",
@@ -98,6 +117,6 @@
     "summary": "Amends spec 005. The platform's spec 017 (statecraft a08d4b5, #180), approved with its open items settled by the owner on 2026-12-14, amends its spec 004 B-10 with AdmissionPolicy version 2, and its B-4 is built only after this repository amends its 005 and the platform's envelope pin moves to it, because spec 004 B-12 requires the evaluator to be the one pure code in this repository's envelope crate. Version 2 is every version 1 member plus delegator_may_approve, false by default, with policy_version 2. A version 1 policy is evaluated as version 2 with delegator_may_approve false, and a reader that knows only version 1 refuses version 2. The evaluator takes the submitting party as a sub and an optional delegation; under version 2 it counts a decision only when it is a passkey or idp human act bound by digest to the revision.registered record being evaluated, and it decides self-approval by 017's truth table. Every value written today serializes and evaluates as before. Nothing here admits a delegated submission on the platform, which stays blocked there.\n",
     "title": "AdmissionPolicy version 2 in the shared envelope: the submitting party with an optional delegation, a decision counted only as a strong human act bound to the submission, and delegator_may_approve, as the platform's spec 017 approved them"
   },
-  "shardHash": "bff81c651a089d4f6412a72f553a54a855e322ec2362be211ff26e07cc07312d",
+  "shardHash": "74e75b8ae04033aa3954991958d5ac7f063273bc084321c50e64f26a98f3226d",
   "specVersion": "1.11.0"
 }

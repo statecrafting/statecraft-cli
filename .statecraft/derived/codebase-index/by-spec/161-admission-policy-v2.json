@@ -10,10 +10,47 @@
       "049-admission-dry-run",
       "151-envelope-delegation-via"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-envelope/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-envelope/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "specId": "161-admission-policy-v2",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "bff81c651a089d4f6412a72f553a54a855e322ec2362be211ff26e07cc07312d"
+  "shardHash": "74e75b8ae04033aa3954991958d5ac7f063273bc084321c50e64f26a98f3226d"
 }

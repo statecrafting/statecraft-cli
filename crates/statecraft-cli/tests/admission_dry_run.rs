@@ -183,18 +183,23 @@ fn fixture(
         AttestationId(verdict),
         serde_json::from_value(verdict_claim().to_json()).unwrap(),
     )];
-    let decisions = vec![Decision {
-        id: AttestationId(approval),
-        approves: true,
-        reviewer: Principal::new(PrincipalKind::Human, "rae"),
-    }];
+    let decisions = vec![Decision::new(
+        AttestationId(approval),
+        true,
+        Principal::new(PrincipalKind::Human, "rae"),
+    )];
     let admission = recorded.map(|policy| {
         let a = evaluate(
             policy,
             &AdmissionInput {
                 verdicts: &verdicts,
                 decisions: &decisions,
-                submitter: &Principal::new(PrincipalKind::Human, "sam"),
+                submitter: &statecraft_envelope::via::Submitter::new(
+                    Principal::new(PrincipalKind::Human, "sam"),
+                    None,
+                )
+                .unwrap(),
+                registration: statecraft_envelope::hash::Hash::of(b"registration"),
                 prescreen: Prescreen::Missing,
             },
         );
@@ -225,7 +230,12 @@ fn expected(
         &AdmissionInput {
             verdicts,
             decisions,
-            submitter: &Principal::new(PrincipalKind::Human, "sam"),
+            submitter: &statecraft_envelope::via::Submitter::new(
+                Principal::new(PrincipalKind::Human, "sam"),
+                None,
+            )
+            .unwrap(),
+            registration: statecraft_envelope::hash::Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         },
     )
