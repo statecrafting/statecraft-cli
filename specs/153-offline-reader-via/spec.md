@@ -13,7 +13,10 @@ summary: >
   as part of the record it sits in. The design rules that the offline reader
   of spec 038 takes via, under that signature, as the fact, does not
   re-verify the chain, and admits no delegation code into the envelope crate.
-  This spec makes the reader read, report and respect via under those rules.
+  This spec makes the reader read, report and respect via under those rules,
+  and read and verify the delegation.granted and delegation.revoked facts
+  platform spec 019 B-6 puts in a bundle for each delegation its records
+  name.
   Nothing is built before ratification, and no delegated submission is
   admitted until G-09's later acceptance contract is ratified.
 amends:
@@ -26,11 +29,11 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "The bundle reader reads via on a registration or evidence record, and on the submitting party of a policy-eval attestation, as part of the entry the issuer signed: it is trusted exactly when that entry's hash and signature verify under spec 038 section 3.6, and the reader never verifies the delegation chain, the chain digest, a block's signature or the delegation's revocation."
+    text: "The bundle reader reads via on a revision.registered fact and a statecraft/artifact/v1 claim, and on the submitter of a policy-eval attestation, as part of the entry the issuer signed: it is trusted exactly when that entry's hash and signature verify under spec 038 section 3.6, and the reader never verifies the delegation chain, the chain digest, a block's signature or the delegation's revocation."
     anchor: "3-1-via-is-the-fact"
   - id: "R-2"
     kind: requirement
-    text: "A via member whose actor is not a principal of kind human, or a via member on a human-act record (a decision), is a divergence naming the entry; a record without via reads exactly as it does under spec 038 today."
+    text: "A via member whose actor is not a principal of kind human, or a via member on a human-act record (a decision), a statecraft/approval/v1 claim or a statecraft/change-request/v1 claim, is a divergence naming the entry; a record without via reads exactly as it does under spec 038 today."
     anchor: "3-2-where-via-may-appear"
   - id: "R-3"
     kind: requirement
@@ -40,13 +43,17 @@ obligations:
     kind: requirement
     text: "hosted decision reports, for each entry carrying via, the human actor, the delegation id, the chain digest and the Execution block's members, and reports provider, account and model only under claimed, never as verified; the answer states that the reader saw no revocation and checked no chain."
     anchor: "3-4-what-the-answer-says"
+  - id: "R-5"
+    kind: requirement
+    text: "The reader reads each delegation.granted and delegation.revoked fact a bundle carries and verifies its signature and its platform-scope inclusion proof under the pinned root set; a fact that fails either check, a delegation named by a via with no delegation.granted fact in the bundle, and a platform-scope fact of any other kind or for a delegation no via names, are each a divergence naming the fact or the entry; hosted decision reports a verified delegation.revoked fact beside every entry whose via names its delegation."
+    anchor: "3-5-the-delegation-facts"
   - id: "I-1"
     kind: invariant
     text: "The envelope crate gains no delegation-chain, Biscuit or Datalog code and no dependency for one, and stays free of file, clock, entropy and network access."
-    anchor: "3-5-what-does-not-change"
+    anchor: "3-6-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "A bundle whose evidence entry carries via verifies and reports the actor, delegation, chain digest, execution members and claimed members; the same bundle with via altered fails the entry's signature; via on a decision, and via under an actor of kind service, are divergences; a delegated submission is never re-evaluated as direct; every existing bundle fixture without via reads unchanged."
+    text: "A bundle whose evidence entry carries via verifies and reports the actor, delegation, chain digest, execution members and claimed members; the same bundle with via altered fails the entry's signature; via on a decision, and via under an actor of kind service, are divergences, as is via on an approval/v1 or change-request/v1 claim; a bundle carrying the referenced delegation.granted and delegation.revoked facts verifies and reports the revocation, and one missing the granted fact, with an altered fact or proof, or with an unreferenced platform-scope fact, diverges; a delegated submission is never re-evaluated as direct; every existing bundle fixture without via reads unchanged."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/bundle.rs"
@@ -104,15 +111,19 @@ This spec establishes no file. The implementing change extends the bundle
 reader in `crates/statecraft-envelope/` (spec 005's crate, which spec 038
 already extends) and the `hosted decision` answer in
 `crates/statecraft-cli/`, and declares its additive `extends` edges then; a
-draft declares none.
+draft declares none. The two `delegation.*` fact kinds are registered in the
+envelope crate's fact registry by this spec's change, not by spec 151, which
+stays type-only (spec 151 section 5, item 7).
 
 ## 3. Behavior
 
 ### 3.1 `via` is the fact
 
-1. The reader reads `via` where the design places it: on the registration
-   and evidence records, and on the submitting party of a
-   `statecraft/policy-eval/v1` attestation.
+1. The reader reads `via` where platform spec 019 B-2 places it: as a typed
+   top-level member of the `revision.registered` fact (the registration) and
+   of the `statecraft/artifact/v1` claim (the evidence), and in the
+   `submitter` member of a `statecraft/policy-eval/v1` attestation. The
+   `via` type is spec 151's; this spec writes no second one.
 2. `via` is a member of the entry the issuer signed. Spec 038 section 3.6
    rule 3 already recomputes that entry's hash and signature against the
    operator's pinned root set; a `via` member is trusted exactly when that
@@ -132,6 +143,7 @@ The design fixes the shape, and the reader holds a bundle to it:
 | The same, no `via` | absent | Read exactly as spec 038 reads it today. |
 | Any record carrying `via` whose actor is not of kind `human` | present | Divergence naming the entry. |
 | A human-act record (a decision) | present | Divergence naming the entry: the design says a human-act record never carries `via`. |
+| A `statecraft/approval/v1` or `statecraft/change-request/v1` claim | present | Divergence naming the entry: platform spec 019 B-3 says neither ever carries `via`. |
 
 ### 3.3 Admission keeps the delegation
 
@@ -158,12 +170,43 @@ submission differently from a direct one. So:
    `--json` answer and the human output alike. The design says the host
    states them and the cell verifies the signature, not the claim; no reader
    output presents them as verified.
-3. The answer states what it does not establish, as constitution X requires:
-   that the delegation was unrevoked when the submission was made, and that
-   the chain the digest names was valid. Only the cell's online check sees a
-   revocation (the design's residual "Offline verification is advisory").
+3. When the bundle carries a verified `delegation.revoked` fact for the
+   delegation an entry's `via` names, the answer reports it beside that
+   entry: the revoking principal and the reason, as recorded (section 3.5).
+4. The answer states what it does not establish, as constitution X requires:
+   that the delegation was unrevoked when the submission was made, since
+   the facts sit in the `platform` scope and the submission in the
+   repository's, and the reader orders no entry across scopes; and that the
+   chain the digest names was valid. Only the cell's online check decides a
+   revocation's effect (the design's residual "Offline verification is
+   advisory").
 
-### 3.5 What does not change
+### 3.5 The delegation facts
+
+Platform spec 019 B-6 has a repository's decision bundle carry, for each
+delegation its records' `via`s name, that delegation's `delegation.granted`
+fact and its `delegation.revoked` fact when one exists, each with its
+inclusion proof in the `platform` scope, and no other fact of that scope.
+The bodies are 019 B-1's: `delegation.granted { id, tenantId, sub, role,
+repositories, specs, operations, notAfter, actRef }` and
+`delegation.revoked { id, by, reason }`, camelCase, unknown members kept.
+
+1. The reader verifies each such fact's issuer signature and its
+   `platform`-scope inclusion proof under the pinned root set, as spec 038
+   section 3.6 verifies a repository-scope entry. A fact that fails either
+   is a divergence naming it.
+2. A `via` whose delegation has no `delegation.granted` fact in the bundle
+   is a divergence naming the entry: 019 B-6 never prunes a referenced
+   grant, so its absence is the bundle's defect.
+3. A `platform`-scope fact of any other kind, or a `delegation.*` fact for
+   a delegation no `via` in the bundle names, is a divergence naming the
+   fact: the bundle exposes no unrelated delegation.
+4. The reader checks no member of a grant against the submission (its
+   `repositories`, `specs`, `operations` or `notAfter`): admitting the
+   submission under the grant was the cell's online act, and section 3.1
+   rule 3 holds.
+
+### 3.6 What does not change
 
 - The envelope crate's purity, and every check spec 038 section 3.6 and its
   section 5 make. No delegation-chain, Biscuit or Datalog code, and no
@@ -179,8 +222,9 @@ submission differently from a direct one. So:
   design gives to an amendment of spec 005.
 - `AdmissionPolicy` version 2 in the shared evaluator.
 - Submitting under a delegation (the amendment of specs 083 and 003).
-- The `delegation.granted` and `delegation.revoked` facts, which the bundle
-  does not carry today.
+- Checking a submission against its grant's scope offline (section 3.5
+  rule 4).
+- The `principal.*` facts of the `platform` scope.
 
 ## 5. Resolved decisions
 
@@ -188,24 +232,33 @@ submission differently from a direct one. So:
 chain.** Decided by the adopted design ("Offline reading"); this spec
 records it and does not reopen it.
 
+**2026-12-16: the reader reads and verifies the delegation facts a bundle
+carries, and reports `via` on an approval or change-request claim.** Spec
+151's ratification (its section 5, items 7 and 8) amends this draft in
+place: the reader of platform spec 019 B-6's `delegation.granted` and
+`delegation.revoked` facts lives here, so spec 151 stays type-only and the
+change to `bundle.rs` lives in one spec; and the reader matches 019 B-3's
+writer refusal on the three human-decision predicates. Section 3.1 rule 1
+names 019 B-2's placement of `via`.
+
 ## 6. Open for the owner
 
 1. **Reproducing admission under version 2.** The shared evaluator knows
    `AdmissionPolicy` version 1 only. Recommendation: this spec reports a
-   delegated submission's admission as not reproduced until the amendment
-   of spec 005 that carries version 2 lands, and the reader then
+   delegated submission's admission as not reproduced until spec 161, the
+   amendment of spec 005 that carries version 2, lands, and the reader then
    re-evaluates it with no further amendment here; consequence: until then
    every bundle with a delegated submission exits 1, which no cell produces
    before G-09's contract.
 2. **Order against the amendment of spec 005.** The reader needs the `via`
-   type that amendment defines. Recommendation: this spec depends on it and
-   is built after it; consequence: no second `via` type is written here.
+   type that amendment, spec 151, defines. Recommendation: this spec depends
+   on spec 151 and is built after it; consequence: no second `via` type is written here.
 3. **The registration record.** The design puts `via` on "the registration
    and evidence envelopes"; the bundle carries registration as the
-   `revision.registered` fact with `registeredBy`. Recommendation: read
-   `via` beside `registeredBy` in that fact, and confirm the member's place
-   with the platform before the build; consequence: if the platform places
-   it elsewhere, section 3.1 rule 1 changes before any code is written.
+   `revision.registered` fact with `registeredBy`. Platform spec 019 B-2
+   places `via` as a typed top-level member of that fact's body.
+   Recommendation: read `via` beside `registeredBy` in that fact, as 019
+   B-2 places it; consequence: section 3.1 rule 1 stands as written.
 
 ## Verification
 
