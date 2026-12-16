@@ -45,7 +45,7 @@ obligations:
     anchor: "3-5-words-other-platform-specs-add"
   - id: "V-1"
     kind: verification
-    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-6 each yield the status-only refusal or failure with no reason and without the body's text; on a delegated request a 403 or 404 carrying `delegation-expired` or `delegation-revoked` reaches the run as that word; a detail over 512 bytes or with a control character is dropped and the reason kept."
+    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-1 and B-6 each yield the status-only refusal or failure with no reason and without the body's text; on a delegated request a 403 or 404 carrying `delegation-expired` or `delegation-revoked` reaches the run as that word; a detail over 512 bytes or with a control character is dropped and the reason kept."
     anchor: "verification"
     inputs:
       - "crates/statecraft-hosted/src/api.rs"

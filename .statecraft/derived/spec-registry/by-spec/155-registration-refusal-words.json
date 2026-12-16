@@ -53,7 +53,7 @@
           "crates/statecraft-cli/src/hosted.rs"
         ],
         "kind": "verification",
-        "text": "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-6 each yield the status-only refusal or failure with no reason and without the body's text; on a delegated request a 403 or 404 carrying `delegation-expired` or `delegation-revoked` reaches the run as that word; a detail over 512 bytes or with a control character is dropped and the reason kept."
+        "text": "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-1 and B-6 each yield the status-only refusal or failure with no reason and without the body's text; on a delegated request a 403 or 404 carrying `delegation-expired` or `delegation-revoked` reaches the run as that word; a detail over 512 bytes or with a control character is dropped and the reason kept."
       }
     ],
     "sectionDigests": {
@@ -91,6 +91,6 @@
     "summary": "Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157, squash c2e9da4), which amends its spec 005 B-1, and #158 (squash 2996c92) made its two registration routes answer a refusal as a status and one closed word: 422 for the caller's input, 404 not found, 503 for a state of the cell, 500 internal. Spec 038 section 3.4 classifies by status alone and never reads the body. This spec has the client recognise the closed list per status on the registration answer it reads, pass the word through with its class in the family envelope, and keep every other answer a plain refusal or failure with its status, never a guessed word. The live cell predates 2996c92, so both the old and the new answers are read.\n",
     "title": "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
   },
-  "shardHash": "8855484cdafde9a07ee254d21a7c31346e53920d4dd8e4b3607fd041ba22ac35",
+  "shardHash": "f4e450618b2c33df985476613dde2fcfffb55dbd9ed94b540afa828ca97baa2c",
   "specVersion": "1.11.0"
 }
