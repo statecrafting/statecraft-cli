@@ -112,6 +112,9 @@ impl UnsignedEntry {
                 "signer does not hold the issuer key".into(),
             ));
         }
+        self.extra
+            .values()
+            .try_for_each(crate::attestation::refuse_historical_principal)?;
         let sig = signer.sign(DOMAIN_ENTRY, &self.unsigned_bytes());
         Ok(Entry { body: self, sig })
     }

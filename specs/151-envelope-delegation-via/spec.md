@@ -26,6 +26,12 @@ summary: >
   building it admits no delegated submission.
 amends:
   - "005-acceptance-and-evidence"
+extends:
+  # Section 2: the typed via and submitter members, the runner kind and the
+  # agent refusal in the envelope, and the policy-eval writer's new optional
+  # argument at the CLI's one test call site.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "038-hosted-client"
@@ -252,6 +258,26 @@ owner took the recommendations on the rest:
    `change-request/v1` claim as a divergence.
 9. The implementing change corrects the fact registry's `registered_by` key
    on `revision.registered` to `registeredBy`.
+
+**2026-12-16: the build.** `statecraft_envelope::via` declares `Via`,
+`Execution`, `Claimed` and `Submitter`, with `registration_via`,
+`with_registration_via`, `artifact_via`, `with_artifact_via` and
+`policy_eval_submitter`; `admission::policy_eval_claim` takes a fourth
+argument, `Option<&Submitter>`. Where section 3 is silent:
+
+- Every `via` member is non-empty text, `attempt` included, and the value
+  is decoded whole: a missing, mistyped, empty or unknown member is refused.
+- `branch` on an artifact claim is refused (a registration's only); a
+  `submitter.via` may carry it, being the evaluated registration's.
+- "Never minted" is enforced where a record is made: `issue` refuses an
+  `agent` issuer, and `issue`, `UnsignedEntry::sign`, `Submitter::new` and
+  the two `via` writers refuse any map of exactly `kind` and `id` whose kind
+  is `agent`. A decoded `submitter` refuses one too, since no claim before
+  this spec carried a submitter. `Principal::new` and every other read stay
+  as they were.
+- `via` in `extra` is refused by `issue`, by both decoders and by
+  `FactRegistry::check` on any kind; the predicate and fact registries
+  decode `via` and `submitter` when present.
 
 ## 6. Open for the owner
 

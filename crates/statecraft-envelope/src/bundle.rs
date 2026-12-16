@@ -689,7 +689,7 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
             prescreen,
         },
     );
-    let expected = policy_eval_claim(policy_digest, &[], &reproduced);
+    let expected = policy_eval_claim(policy_digest, &[], &reproduced, None);
     let em = expected.as_map().expect("the claim is a map");
     let reproduced_word = match reproduced {
         Admission::Admit => "admit",

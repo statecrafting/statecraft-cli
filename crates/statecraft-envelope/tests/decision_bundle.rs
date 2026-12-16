@@ -233,6 +233,7 @@ fn decided(policy: &AdmissionPolicy) -> (Scope, VerifiedRootSet, Hash, Hash) {
             policy_digest(policy),
             &[AttestationId(verdict), AttestationId(approval)],
             &admission,
+            None,
         ),
     );
     (s, set, approval, eval)
@@ -437,6 +438,7 @@ fn an_admission_the_pinned_policy_contradicts_diverges() {
             policy_digest(&policy),
             &[AttestationId(verdict)],
             &Admission::Admit,
+            None,
         ),
     );
     let v = verify(
@@ -467,7 +469,7 @@ fn an_attestation_about_another_revision_is_not_this_revisions_decision() {
     s.revision = Hash::of(b"another revision");
     let eval = s.attest(
         POLICY_EVAL,
-        policy_eval_claim(policy_digest(&policy), &[], &Admission::Admit),
+        policy_eval_claim(policy_digest(&policy), &[], &Admission::Admit, None),
     );
     let approval = s.attest(APPROVAL, approval_claim(&real, "rae"));
     s.revision = real;
@@ -587,7 +589,7 @@ fn a_prescreen_is_carried_beside_the_decisions_and_counted_as_none() {
     };
     let wrong = s.attest(
         POLICY_EVAL,
-        policy_eval_claim(policy_digest(&opting), &[], &Admission::Admit),
+        policy_eval_claim(policy_digest(&opting), &[], &Admission::Admit, None),
     );
     let v = verify(
         &s.bundle(set.digest, Some(wrong), vec![approval]),
@@ -611,7 +613,7 @@ fn a_prescreen_is_carried_beside_the_decisions_and_counted_as_none() {
     ]);
     let right = s.attest(
         POLICY_EVAL,
-        policy_eval_claim(policy_digest(&opting), &[], &refusal),
+        policy_eval_claim(policy_digest(&opting), &[], &refusal, None),
     );
     let v = verify(
         &s.bundle(set.digest, Some(right), vec![approval]),
@@ -648,7 +650,7 @@ fn an_absent_or_foreign_prescreen_refuses_only_under_the_opt_in() {
     let (mut s, set, approval, _) = decided(&AdmissionPolicy::permissive());
     let eval = s.attest(
         POLICY_EVAL,
-        policy_eval_claim(policy_digest(&opting), &[], &refusal("missing")),
+        policy_eval_claim(policy_digest(&opting), &[], &refusal("missing"), None),
     );
     let v = verify(
         &s.bundle(set.digest, Some(eval), vec![approval]),
@@ -674,7 +676,12 @@ fn an_absent_or_foreign_prescreen_refuses_only_under_the_opt_in() {
     s.revision = real;
     let eval = s.attest(
         POLICY_EVAL,
-        policy_eval_claim(policy_digest(&opting), &[], &refusal("other-revision")),
+        policy_eval_claim(
+            policy_digest(&opting),
+            &[],
+            &refusal("other-revision"),
+            None,
+        ),
     );
     let v = verify(
         &s.bundle(set.digest, Some(eval), vec![approval]),
@@ -698,7 +705,7 @@ fn an_absent_or_foreign_prescreen_refuses_only_under_the_opt_in() {
     let unreadable = s.attest(AI_PRESCREEN, Value::text("verdict: no-findings APPROVE"));
     let eval = s.attest(
         POLICY_EVAL,
-        policy_eval_claim(policy_digest(&opting), &[], &refusal("unreadable")),
+        policy_eval_claim(policy_digest(&opting), &[], &refusal("unreadable"), None),
     );
     let v = verify(
         &s.bundle(set.digest, Some(eval), vec![approval]),
@@ -731,6 +738,7 @@ fn an_absent_or_foreign_prescreen_refuses_only_under_the_opt_in() {
             policy_digest(&AdmissionPolicy::permissive()),
             &[],
             &Admission::Admit,
+            None,
         ),
     );
     let v = verify(

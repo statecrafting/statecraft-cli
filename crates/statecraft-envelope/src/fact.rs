@@ -80,6 +80,7 @@ impl FactEnvelope {
                 return Err(Error::Validation("extra collides with a known key".into()));
             }
         }
+        crate::attestation::refuse_via_in_extra(&extra)?;
         Ok(FactEnvelope {
             kind,
             v,
@@ -118,8 +119,11 @@ impl FactRegistry {
         self.validators.insert(kind.to_string(), v);
     }
 
-    /// Check a fact.
+    /// Check a fact. A `via` in its `extra` is invalid whatever its kind.
     pub fn check(&self, f: &FactEnvelope) -> FactVerdict {
+        if let Err(e) = crate::attestation::refuse_via_in_extra(&f.extra) {
+            return FactVerdict::Invalid(e.to_string());
+        }
         match self.validators.get(&f.kind) {
             None => FactVerdict::Unregistered,
             Some(val) => match val.validate(f.v, &f.body) {
@@ -147,10 +151,6 @@ impl FactRegistry {
             (
                 "repository.policy-changed",
                 &["repository", "from", "to", "changed_by"],
-            ),
-            (
-                "revision.registered",
-                &["repository", "commit", "registered_by"],
             ),
             (
                 "attestation.issued",
@@ -184,6 +184,9 @@ impl FactRegistry {
                 }),
             );
         }
+        // camelCase, as the platform writes it and `bundle.rs` reads it, and
+        // an optional typed `via` decoded whole (spec 151 R-2, section 5).
+        r.register(crate::via::REVISION_REGISTERED, Box::new(Registration));
         r
     }
 }
@@ -207,6 +210,23 @@ impl FactValidator for RequiredKeys {
             }
         }
         Ok(())
+    }
+}
+
+/// The `revision.registered` validator: its keys, then its `via` when present.
+struct Registration;
+
+impl FactValidator for Registration {
+    fn validate(&self, v: u32, body: &BTreeMap<String, Value>) -> Result<(), Error> {
+        RequiredKeys {
+            keys: vec!["repository".into(), "commit".into(), "registeredBy".into()],
+            v: 1,
+        }
+        .validate(v, body)?;
+        body.get(crate::via::VIA)
+            .map(crate::via::Via::from_value)
+            .transpose()
+            .map(|_| ())
     }
 }
 
