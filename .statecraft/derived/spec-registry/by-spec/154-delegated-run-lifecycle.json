@@ -94,10 +94,10 @@
     ],
     "sectionDigests": {
       "1-purpose": "d4fe05fd5bccaaf5bc9737caf991189cfa18dcfbbd814cd26ab40ca81900a937",
-      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "d6e5afd5d060339cecdcf33c358d144cd74fbf1b4206a87ebfdac07ff867722e",
+      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "4006247a9a53f08952b75de20eb52d925e8d388df140839221d67ffbdf5a33bb",
       "2-territory": "7124d350b349ccac4ac1365ad5a85f1d72dab9e05c17732b42f5ae600a77ffaf",
       "3-1-a-delegated-attempt": "9d38d9fd9f120f6bae7bb27e8e605466c4dc4c03e70742d41725c8d79c9a67d9",
-      "3-10-expiry-and-revocation": "a76321c28044c633dc6d08e2a414dbc510d7003bc38cc2e5064c868bf49798a9",
+      "3-10-expiry-and-revocation": "3ee0f0ca5eed2d6e3c5435fbe028012bc55230ae4b09c45bc3bf8c88e9a6c8c5",
       "3-2-one-block-per-attempt": "1706b9635db7630e892bc374cfb24edd4db1e1a33b1a8cdfcfd31cd7864e907d",
       "3-3-the-hub-is-required": "e410974dda282ad8e8c09e4e5d42a95b9457b0023649924ee4d0e8f154fe0dbd",
       "3-4-the-github-token": "7faab475e0f7143b5f336ae4fd8e1b3fc9141ec6875bc920c3a87f99ff9a3334",
@@ -106,7 +106,7 @@
       "3-7-submissions-carry-via": "e1c630930864d109c95432e2667f6df259b29f629fcf263e4805cdd0425fca63",
       "3-8-the-chainless-local-run": "ae51488817ba5ef9c250e887d51db5e1c97e954d268c1226fdf9b6f26754492c",
       "3-9-not-run-dispatch": "7250adf7cc12531e14ea5e2a582f7be010497f2b850d6b25cf17b2d2972e0421",
-      "3-behavior": "686ae9af498afa1c248cb3e4891a5a8754eec42377b1f7106bd44564c85ad705",
+      "3-behavior": "acaa7ede6bc117da5b2d4eb3f24c066676449e066f4201af4cb9eacd34f36408",
       "4-out-of-scope": "96903112769e7c8f2fa072909a197e2a2d4e159d0109721c12c71d82bd7ae1c3",
       "5-resolved-decisions": "65b09c5e8858481cf3eb60cabddae2353ac6404ee4dae5f1140d5dc94185c5d5",
       "6-open-for-the-owner": "6dd64073c72058f2f016acf74fbdfbf91490ec9a744c3bc2e2acaad14e87e540",
@@ -137,6 +137,6 @@
     "summary": "Amends specs 083 and 003 as the platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), requires: a delegated run's attempts each run under a cell-signed Execution block inside a Root, need the hub, deliver with installation tokens renewed within a lease under the block's branch prefix, carry no commit trailer, and submit so that the cell records via. A run with no delegation stays valid locally, cannot submit as delegated and gets no GitHub token; starting a run inside a Root is not run.dispatch. Nothing is built before ratification, and no delegated submission is admitted until G-09's later contract is ratified.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "9ebd0a8b67728d03a4f9bf347b4858d85772104e52f29c95fbbff37c37b2e201",
+  "shardHash": "afc4f3ab058d0735d91e7b9dc339341a90d08c5f91724a91bfddd35631eae830",
   "specVersion": "1.11.0"
 }

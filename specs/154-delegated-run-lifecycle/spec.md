@@ -209,7 +209,8 @@ The cell keeps expiry and revocation apart because a host acts differently
 on each: it renews after expiry and stops after revocation (platform 017
 section 3.2). The product reads the word, never the status: a refusal
 answers `403` in the caller's tenant and `404` across tenants with the same
-delegation word (017 B-2), and spec 155 section 3.1 passes the word on.
+delegation word (017 B-2), and the hosted client hands the word to the run
+(spec 155).
 
 1. **`delegation-expired`** (a block's expiry or a lapsed lease): `run`
    asks the cell once for a new Execution block naming only the attempt
