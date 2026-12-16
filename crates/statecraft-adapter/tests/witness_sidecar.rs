@@ -62,6 +62,14 @@ fn fixture_blocking(before: &str, body: &str) -> Fixture {
     }
 }
 
+/// Reads the input to its end with builtins only (spec 156 section 3.2).
+const DRAIN: &str = "while read -r _l; do :; done";
+
+/// A body that reaches ready, drains its input and finishes.
+fn finishing() -> String {
+    format!("{READY}\n{DRAIN}\n{}", finished())
+}
+
 const READY: &str = r#"printf '{%s,"type":"ready","binding":%s,"endpoint":"127.0.0.1:41999","certificate_path":"%s/ca.pem"}\n' "$P" "$B" "$OUT""#;
 
 fn manifest_digest() -> String {
@@ -124,7 +132,7 @@ fn deadlines(fixture: &Fixture, start_timeout: u64, ready_timeout: u64) -> Plan 
 
 #[test]
 fn a_complete_session_is_ready_then_finished_with_an_intact_manifest() {
-    let f = fixture(&format!("{READY}\ncat >/dev/null\n{}", finished()));
+    let f = fixture(&finishing());
     let running = start(&plan(&f)).expect("ready");
     assert_eq!(
         running.ready().endpoint,
@@ -164,7 +172,7 @@ fn a_sidecar_that_exits_before_ready_failed_and_the_child_never_spawns() {
 fn a_ready_naming_another_endpoint_refuses_spawn_and_stops_the_sidecar() {
     let f = fixture(
         r#"printf '{%s,"type":"ready","binding":%s,"endpoint":"0.0.0.0:41999","certificate_path":"%s/ca.pem"}\n' "$P" "$B" "$OUT"
-sleep 30"#,
+exec sleep 30"#,
     );
     let began = Instant::now();
     let ended = *start(&plan(&f)).unwrap_err().unwrap_err();
@@ -188,7 +196,7 @@ fn a_changed_binding_never_reaches_ready() {
 
 #[test]
 fn eof_after_ready_is_stopped_never_a_successful_finish() {
-    let f = fixture(&format!("{READY}\ncat >/dev/null\nexit 0"));
+    let f = fixture(&format!("{READY}\n{DRAIN}\nexit 0"));
     let ended = start(&plan(&f)).expect("ready").close();
     assert_eq!(ended.termination, Termination::Stopped);
     assert!(ended.reader.terminal().is_none());
@@ -229,7 +237,7 @@ fn key_material_after_ready_is_reported_for_the_caller_to_stop_everything() {
 #[test]
 fn an_incomplete_terminal_is_incomplete_and_a_wrong_digest_is_not_intact() {
     let f = fixture(&format!(
-        "{READY}\ncat >/dev/null\nprintf 'tampered' > \"$OUT/wire-exchange.json\"\nprintf '{{%s,\"type\":\"finished\",\"binding\":%s,\"completeness\":\"complete\",\"capture_digest\":\"{}\",\"manifest_path\":\"%s/wire-exchange.json\",\"exchange_count\":1,\"finding_count\":0}}\\n' \"$P\" \"$B\" \"$OUT\"",
+        "{READY}\n{DRAIN}\nprintf 'tampered' > \"$OUT/wire-exchange.json\"\nprintf '{{%s,\"type\":\"finished\",\"binding\":%s,\"completeness\":\"complete\",\"capture_digest\":\"{}\",\"manifest_path\":\"%s/wire-exchange.json\",\"exchange_count\":1,\"finding_count\":0}}\\n' \"$P\" \"$B\" \"$OUT\"",
         manifest_digest()
     ));
     let ended = start(&plan(&f)).expect("ready").close();
@@ -243,7 +251,7 @@ fn an_incomplete_terminal_is_incomplete_and_a_wrong_digest_is_not_intact() {
     );
 
     let g = fixture(&format!(
-        "{READY}\ncat >/dev/null\nprintf '{{%s,\"type\":\"finished\",\"binding\":%s,\"completeness\":\"incomplete\",\"reason\":\"deadline-reached\",\"exchange_count\":0,\"finding_count\":0,\"gaps\":[\"deadline-reached\"]}}\\n' \"$P\" \"$B\""
+        "{READY}\n{DRAIN}\nprintf '{{%s,\"type\":\"finished\",\"binding\":%s,\"completeness\":\"incomplete\",\"reason\":\"deadline-reached\",\"exchange_count\":0,\"finding_count\":0,\"gaps\":[\"deadline-reached\"]}}\\n' \"$P\" \"$B\""
     ));
     let ended = start(&plan(&g)).expect("ready").close();
     assert_eq!(ended.termination, Termination::Finished);
@@ -257,10 +265,7 @@ fn an_incomplete_terminal_is_incomplete_and_a_wrong_digest_is_not_intact() {
 // kernel having created the process, would have been observed at once.
 #[test]
 fn a_producer_blocked_before_reading_its_input_is_not_observed_started() {
-    let f = fixture_blocking(
-        "sleep 2",
-        &format!("{READY}\ncat >/dev/null\n{}", finished()),
-    );
+    let f = fixture_blocking("sleep 2", &finishing());
     let running = start(&deadlines(&f, 60, 20)).expect("ready");
     let timing = running.timing();
     assert_eq!(timing.observation, StartObservation::StartLineConsumed);
@@ -276,10 +281,7 @@ fn a_producer_blocked_before_reading_its_input_is_not_observed_started() {
 // from the start observation, not from spawn.
 #[test]
 fn a_producer_blocked_past_the_ready_deadline_still_reaches_ready() {
-    let f = fixture_blocking(
-        "sleep 2",
-        &format!("{READY}\ncat >/dev/null\n{}", finished()),
-    );
+    let f = fixture_blocking("sleep 2", &finishing());
     let began = Instant::now();
     let running = start(&deadlines(&f, 20, 1)).expect("ready");
     assert!(began.elapsed() >= Duration::from_secs(2));
@@ -302,7 +304,7 @@ fn a_producer_blocked_past_the_ready_deadline_still_reaches_ready() {
 // `start-timeout`, `witness-failed`, and the child never spawns.
 #[test]
 fn a_producer_blocked_past_the_start_deadline_is_start_timeout() {
-    let f = fixture_blocking("sleep 30", READY);
+    let f = fixture_blocking("exec sleep 30", READY);
     let began = Instant::now();
     let ended = *start(&deadlines(&f, 1, 1)).unwrap_err().unwrap_err();
     assert_eq!(ended.refusal.as_deref(), Some("start-timeout"));
@@ -317,7 +319,7 @@ fn a_producer_blocked_past_the_start_deadline_is_start_timeout() {
 // after the ready deadline from the start observation.
 #[test]
 fn a_started_producer_that_never_reports_ready_is_ready_timeout() {
-    let f = fixture("sleep 30");
+    let f = fixture("exec sleep 30");
     let began = Instant::now();
     let ended = *start(&deadlines(&f, 20, 1)).unwrap_err().unwrap_err();
     assert_eq!(ended.refusal.as_deref(), Some("ready-timeout"));
@@ -353,7 +355,7 @@ fn an_exit_before_reading_the_start_line_is_exited_before_ready() {
 /// arrives, and its ready interval runs from that observation, not from spawn.
 #[test]
 fn a_producer_that_answers_between_two_polls_is_still_observed_started() {
-    let f = fixture(&format!("{READY}\ncat >/dev/null\n{}", finished()));
+    let f = fixture(&finishing());
     for attempt in 0..10 {
         let running = start(&plan(&f)).expect("ready");
         let timing = running.timing();
@@ -373,10 +375,7 @@ fn a_producer_that_answers_between_two_polls_is_still_observed_started() {
 #[test]
 fn a_producer_claim_about_its_start_is_ignored_for_timing() {
     let claim = r#"printf '{%s,"type":"started","binding":%s,"started_at":"1970-01-01T00:00:00Z"}\n' "$P" "$B""#;
-    let f = fixture_blocking(
-        &format!("{claim}\nsleep 2"),
-        &format!("{READY}\ncat >/dev/null\n{}", finished()),
-    );
+    let f = fixture_blocking(&format!("{claim}\nsleep 2"), &finishing());
     let running = start(&deadlines(&f, 20, 1)).expect("ready");
     let started_after = running.timing().started_after.expect("start observed");
     assert!(started_after >= Duration::from_secs(2), "{started_after:?}");
@@ -391,4 +390,62 @@ fn no_process_at_all_is_a_spawn_failure_not_a_failed_sidecar() {
     let mut p = plan(&f);
     p.wrapper = vec![Path::new("/nonexistent/statecraft-wrapper").into()];
     assert!(start(&p).unwrap_err().is_ok());
+}
+
+// Spec 156 (R-1, V-1): a fixture that blocks past its ready line is the shell
+// itself (`exec`), so ending the shell ends everything the script started.
+fn alive(pid: &str) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+fn recorded_pid(f: &Fixture) -> String {
+    std::fs::read_to_string(f.area.join("pid"))
+        .unwrap()
+        .trim()
+        .to_string()
+}
+
+const RECORD: &str = "printf '%s' \"$$\" > \"$OUT/pid\"";
+
+#[test]
+fn a_blocking_fixture_leaves_no_process_after_close() {
+    let f = fixture(&format!("{RECORD}\n{READY}\nexec sleep 60"));
+    let mut p = plan(&f);
+    p.grace = Duration::from_millis(300);
+    let ended = start(&p).expect("ready").close();
+    assert_eq!(ended.termination, Termination::Killed);
+    assert!(!alive(&recorded_pid(&f)));
+}
+
+#[test]
+fn a_blocking_fixture_leaves_no_process_after_abort() {
+    let f = fixture(&format!("{RECORD}\n{READY}\nexec sleep 60"));
+    let ended = start(&plan(&f)).expect("ready").abort("test");
+    assert_eq!(ended.termination, Termination::Killed);
+    assert!(!alive(&recorded_pid(&f)));
+}
+
+#[test]
+fn no_finishing_fixture_runs_an_external_program_after_ready() {
+    const BUILTINS: [&str; 6] = ["printf", "read", "while", "do", "done", "exit"];
+    let bodies = [
+        finishing(),
+        format!("{READY}\n{DRAIN}\nexit 0"),
+        format!("{READY}\n{DRAIN}\nprintf 'x' > \"$OUT/wire-exchange.json\"\nprintf 'y'"),
+    ];
+    for body in bodies {
+        let (_, after) = body.split_once("\"$OUT\"\n").expect("a ready line");
+        for command in after.split(['\n', ';']) {
+            let word = command.split_whitespace().next().unwrap_or("");
+            assert!(
+                word.is_empty() || word == ":" || BUILTINS.contains(&word),
+                "external program `{word}` after ready in: {body}"
+            );
+        }
+    }
 }
