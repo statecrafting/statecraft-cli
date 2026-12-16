@@ -44,7 +44,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "14cdd72a09d49af9d41facdd69cabe310c3af3594bbbd64da1a5d6c4c4e525fd",
-      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "82e9dcac596b598e1b2f2b26d3c7b83abf06b24058025c2a8c406eef17c5ae86",
+      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "a31a7c8fc0df2f1f318379fc0bb11f04acb61e58b2ba5b5fe855a3f7f95da2e3",
       "2-territory": "4c7a431f4263ecd553dfa200216eed541f6cf2ef477540a1bdcd6655fde64c2a",
       "3-1-no-refresh-token-after-binding": "2271a6e038c2e98c33ea655ff003cc065a442481e9dc23f4394cb6ef520352c2",
       "3-2-the-host-authenticates-with-its-enrolled-key": "62a95ad6af7e3fc812e7d0f01b97b272a7636d90cf6f1d464cc66aab2d711d4f",
@@ -52,7 +52,7 @@
       "3-4-what-does-not-change": "1ae0293301bc141680ed997d6f46a5b903aff9bc9940e6bccf700af1db64529e",
       "3-behavior": "7a472f4bfc94ba075356ee995d3bb0f49b5ebeae40a507d831bda1b41fbb6c8a",
       "4-out-of-scope": "1cc7d9b9df172245d328ffee3934898ab212df8353108590d510c9738fb6c497",
-      "5-resolved-decisions": "d5ce382ad1ed24ac6379f343bc8379f155511a9f5952e768edc7ffabe413956e",
+      "5-resolved-decisions": "e30d327be436eb0bb2898071a083a4f35f4d73273854e7fd94d352cb3bbd127d",
       "6-open-for-the-owner": "e3918f5279889d45cdf4f95513ddfacfafed30b96cb29d4412cb942013edef2f",
       "verification": "189c9cc5a6d870f21f6db2044fe531bceefe90c77fc4a22e4ab10dd6660b95af"
     },
@@ -75,6 +75,6 @@
     "summary": "Amends spec 121. Spec 121's owner decision of 2026-12-09 (its former section 6 item 3) has the host worker hold the enrolling person's device-grant token, so the person's refresh token rests on the host. The platform's design 12 (agent delegation), adopted 2026-12-11, reverses that item: the device grant binds the host to the person once, and afterwards the host authenticates with its enrolled key and holds no refresh token of the person's. This spec states that change for host mode. Nothing is built before it is ratified.\n",
     "title": "Once the device grant binds a host, the host holds no refresh token of the person's and authenticates to the hub with its enrolled key"
   },
-  "shardHash": "81e7a917e999940c8fc11c20e0bc1ace1889a1eb7b8ae5904d3797cef0a7e49c",
+  "shardHash": "78e251ba5fd917da598fbeb022255ccf2befb54a2689427ef8de6ec1592801e9",
   "specVersion": "1.11.0"
 }

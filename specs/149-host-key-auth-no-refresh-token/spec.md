@@ -163,8 +163,9 @@ The platform checks no binding of the host id beyond that block. R-2,
 section 3.2 and V-1 state the key-signed call as that second caller,
 blocked until G-09's acceptance contract and platform 020 is complete (017
 B-3, 020 B-8). The cell's word for a key it does not accept is
-`host-request-invalid` (017 section 3.2). Platform 020 is cited at
-statecrafting/statecraft #184 head 5175beb. What a bound host does outside
+`host-request-invalid` (017 section 3.2). Platform 020 B-8 is cited as
+approved and pending merge in statecrafting/statecraft #184. What a bound
+host does outside
 a delegation is item 6.
 
 ## 6. Open for the owner
