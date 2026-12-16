@@ -188,9 +188,12 @@ Platform spec 019 B-6 has a repository's decision bundle carry, for each
 delegation its records' `via`s name, that delegation's `delegation.granted`
 fact and its `delegation.revoked` fact when one exists, each with its
 inclusion proof in the `platform` scope, and no other fact of that scope.
-The bodies are 019 B-1's: `delegation.granted { id, tenantId, sub, role,
-repositories, specs, operations, notAfter, actRef }` and
-`delegation.revoked { id, by, reason }`, camelCase, unknown members kept.
+The bodies are 019 B-1's, as its 2026-12-14 entry encodes them:
+`delegation.granted { id, tenantId, sub, role, repositories, operations,
+notAfter, actRef }`, where `repositories` is a non-empty list of
+`{ repository, specs }` and each `specs` is `"any"` or a list of spec ids,
+with no top-level `specs` key; and `delegation.revoked { id, by, reason }`;
+camelCase, unknown members kept.
 
 1. The reader verifies each such fact's issuer signature and its
    `platform`-scope inclusion proof under the pinned root set, as spec 038
@@ -203,7 +206,7 @@ repositories, specs, operations, notAfter, actRef }` and
    a delegation no `via` in the bundle names, is a divergence naming the
    fact: the bundle exposes no unrelated delegation.
 4. The reader checks no member of a grant against the submission (its
-   `repositories`, `specs`, `operations` or `notAfter`): admitting the
+   `repositories` reach, `operations` or `notAfter`): admitting the
    submission under the grant was the cell's online act, and section 3.1
    rule 3 holds.
 
