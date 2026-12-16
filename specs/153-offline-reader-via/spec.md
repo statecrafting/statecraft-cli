@@ -1,7 +1,7 @@
 ---
 id: "153-offline-reader-via"
 title: "The offline decision-bundle reader takes a submission's via member, signed by the issuer, as the fact and does not re-verify the delegation chain"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -26,6 +26,7 @@ depends_on:
   - "007-family-envelope"
   - "035-offline-issuer-contract"
   - "038-hosted-client"
+  - "151-envelope-delegation-via"
 obligations:
   - id: "R-1"
     kind: requirement
@@ -241,19 +242,36 @@ change to `bundle.rs` lives in one spec; and the reader matches 019 B-3's
 writer refusal on the three human-decision predicates. Section 3.1 rule 1
 names 019 B-2's placement of `via`.
 
+**2026-12-16 (owner's decision): ratified with every section 6
+recommendation.**
+
+1. A delegated submission's admission is reported as not reproduced while
+   the shared evaluator cannot judge it under the pinned policy; spec 161,
+   which carries `AdmissionPolicy` version 2, has since landed (#782), so
+   the reader re-evaluates such a submission with no further amendment
+   here.
+2. This spec depends on spec 151 and is built after it: the reader uses
+   spec 151's `via` type and writes no second one.
+3. The reader reads `via` beside `registeredBy` in the
+   `revision.registered` fact, where platform spec 019 B-2 places it, and
+   section 3.1 rule 1 stands as written.
+
 ## 6. Open for the owner
 
-1. **Reproducing admission under version 2.** The shared evaluator knows
+1. **Reproducing admission under version 2.** Closed by the owner on
+   2026-12-16 (section 5). The shared evaluator knows
    `AdmissionPolicy` version 1 only. Recommendation: this spec reports a
    delegated submission's admission as not reproduced until spec 161, the
    amendment of spec 005 that carries version 2, lands, and the reader then
    re-evaluates it with no further amendment here; consequence: until then
    every bundle with a delegated submission exits 1, which no cell produces
    before G-09's contract.
-2. **Order against the amendment of spec 005.** The reader needs the `via`
+2. **Order against the amendment of spec 005.** Closed by the owner on
+   2026-12-16 (section 5). The reader needs the `via`
    type that amendment, spec 151, defines. Recommendation: this spec depends
    on spec 151 and is built after it; consequence: no second `via` type is written here.
-3. **The registration record.** The design puts `via` on "the registration
+3. **The registration record.** Closed by the owner on 2026-12-16
+   (section 5). The design puts `via` on "the registration
    and evidence envelopes"; the bundle carries registration as the
    `revision.registered` fact with `registeredBy`. Platform spec 019 B-2
    places `via` as a typed top-level member of that fact's body.
