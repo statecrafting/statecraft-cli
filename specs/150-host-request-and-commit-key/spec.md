@@ -1,7 +1,7 @@
 ---
 id: "150-host-request-and-commit-key"
 title: "A host signs its requests to the cell under a host.request domain the cell checks within a replay window, and signs agent-branch commits with a separate commit-signing key the owner root enrols, never with its host key"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -190,9 +190,37 @@ caps), and 019 section 3.2 has the host sign the `claimed` member it
 states. R-2, section 3.2 and V-1 therefore put a nonce in the signed bytes
 and cover `claimed`, at least through the body's digest.
 
+**2026-12-16 (owner's decision): ratified with every section 6
+recommendation.**
+
+1. The signed bytes of a request are a canonical DAG-CBOR map of method,
+   path, the body's SHA-256, host id, key id, the signing instant, the
+   nonce, and the chain digest when a delegation authorizes it, defined in
+   `statecraft-envelope`; `claimed` travels in the body, so its digest
+   covers it.
+2. A random 128-bit nonce joins the signed bytes, and the cell refuses a
+   nonce it has seen from that host within the window (platform 017 B-2,
+   O-8).
+3. Root set version 3 gains two optional members,
+   `commit_key_enrolments` and `commit_key_revocations`, under their own
+   owner-root domains and read as empty when absent, so every version 3
+   document already signed verifies unchanged; spec 127's R-6 is amended
+   accordingly.
+4. A commit signature uses Git's SSH signature format, verified against an
+   allowed-signers list derived from the root set's commit-key enrolments.
+5. The commit-signing seed sits in the host directory under spec 127's
+   custody rules, and only the verb that writes the agent branch for
+   delivery, outside supervision, signs.
+6. `F-03`'s 2026-12-09 lift is to extend to a host's `host.request`
+   signatures and its commit-signing key. That extension is an authority
+   change proposed on its own (#787), in the founding decision record's
+   section 5 and spec 001 section 5; this ratification depends on it and
+   lands after it. Other signing stays deferred.
+
 ## 6. Open for the owner
 
-1. **The signed bytes of a request.** Design 12 fixes the domain, not the
+1. **The signed bytes of a request.** Closed by the owner on 2026-12-16
+   (section 5). Design 12 fixes the domain, not the
    bytes. Recommendation: a canonical DAG-CBOR map of method, path, the
    body's SHA-256, host id, key id, the signing instant, the nonce, and
    the chain digest when a delegation authorizes it, defined in
@@ -200,13 +228,15 @@ and cover `claimed`, at least through the body's digest.
    covers it (section 3.2 rules 2 and 3); consequence: the platform's
    routes verify that exact map, and a body is bound by digest, never
    re-encoded.
-2. **A nonce in the window.** A signing instant alone lets a captured
+2. **A nonce in the window.** Closed by the owner on 2026-12-16
+   (section 5). A signing instant alone lets a captured
    request be replayed inside the window. Recommendation: a random 128-bit
    nonce joins the signed bytes and the cell refuses a nonce it has seen
    within the window; consequence: the cell keeps one window's nonces.
    Platform 017 B-2 and O-8 settle the cell's side: a window of at most 5
    minutes, 60 seconds of skew, and a per-host nonce cache.
-3. **The entry kind's place in root set version 3.** Spec 127, complete,
+3. **The entry kind's place in root set version 3.** Closed by the owner on 2026-12-16
+   (section 5). Spec 127, complete,
    fixes version 3 as version 2 plus exactly two members, and a reader
    refuses unknown members. Recommendation: two optional members,
    `commit_key_enrolments` and `commit_key_revocations`, under their own
@@ -214,18 +244,21 @@ and cover `claimed`, at least through the body's digest.
    document already signed verifies unchanged; consequence: R-6 of spec
    127 is amended, and a revocation path exists for a commit key. The
    alternative is a version 4.
-4. **The commit signature's format.** Recommendation: Git's SSH signature
+4. **The commit signature's format.** Closed by the owner on 2026-12-16
+   (section 5). Recommendation: Git's SSH signature
    format (`gpg.format ssh`), verified against an allowed-signers list
    derived from the root set's commit-key enrolments; consequence: no
    GPG, and a verifier needs only the pinned root set.
-5. **Where signing happens.** The protected set keeps the host directory
+5. **Where signing happens.** Closed by the owner on 2026-12-16
+   (section 5). The protected set keeps the host directory
    from a supervised process, so an attempt cannot reach a key there.
    Recommendation: the commit-signing seed sits in the host directory under
    spec 127's custody rules, and only the verb that writes the agent
    branch for delivery, outside supervision, signs; consequence: no key
    material enters an attempt, and a commit the attempt made is signed when
    that verb writes it.
-6. **`F-03`.** It was lifted on 2026-12-09 for run-record signing only.
+6. **`F-03`.** Closed by the owner on 2026-12-16
+   (section 5). It was lifted on 2026-12-09 for run-record signing only.
    Recommendation: the lift is extended at this spec's ratification to a
    host's `host.request` signatures and its commit-signing key, in the
    founding record's section 5 and spec 001 section 5; consequence: other
