@@ -147,9 +147,13 @@ is complete (section 3.2 rule 4).
 
 ## 5. Resolved decisions
 
-**2026-12-11 (owner, at the ratification of design 12): spec 121 item 3 is
-reversed.** The platform's design 12 (agent delegation), adopted 2026-12-11,
-statecrafting/statecraft #160 (894672d), "Also ruled at ratification": the
+This spec, 149, is `status: draft` and unratified; the entries below are
+inputs to its ratification, not records of it.
+
+**2026-12-11 (owner, when the platform adopted its design 12): spec 121
+item 3 is reversed.** The platform's design 12 (agent delegation), adopted
+2026-12-11 in statecrafting/statecraft #160 (894672d), rules in that
+platform PR's own section on the design's adoption that the
 device grant binds the host once; afterwards the host authenticates with
 its enrolled key and holds no refresh token of the person's.
 
