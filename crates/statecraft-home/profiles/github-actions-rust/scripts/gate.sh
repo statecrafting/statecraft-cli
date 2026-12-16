@@ -288,6 +288,13 @@ pin_of() {
 # candidate's tree (`index owner`, the coupling gate's own derivation), and a
 # path a `draft` spec owns is a finding (1). The pull request that moves the
 # spec to approved passes here; ci-gate requires the owner's exception for it.
+# Revision 45 (spec 158): a draft that owns the path only by `extends` is a
+# finding only when the change also changes that draft's spec.md, the one
+# route its own code could land by; otherwise the approved owners' coupling
+# governs the path. Each owner record's edge is its typed `edge` member when
+# spec-spine gives one, else establishes for a floor record and its claim's
+# trailing (establishes) or (extends) for a unit record; a record whose edge
+# cannot be read is treated as establishes.
 ratified() {
   if [ "$REQUIRE_RATIFIED" != true ]; then
     echo "gate.sh: governance.require_ratified is false; a path a draft spec owns is not refused"
@@ -304,13 +311,38 @@ ratified() {
     echo "no spec is draft: every changed path's owner is ratified"
     return 0
   fi
+  jq -r '(.items // [])[] | select(.status == "draft") | [.id, (.specPath // "" | tostring)] | @tsv' "$rt/statecraft-registry.json" > "$rt/statecraft-draft-specs"
   unratified=0
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     spec_spine index owner "$path" --json > "$rt/statecraft-owner.json"
-    for id in $(jq -r '(.owners // [])[].specId' "$rt/statecraft-owner.json" | sort -u); do
-      if grep -qxF -- "$id" "$rt/statecraft-drafts"; then
-        echo "gate.sh: $path is owned by $id, which is draft: the owner ratifies it (status: approved) in this pull request, with the owner exception, before this change merges" >&2
+    jq -r '(.owners // [])[] | [.specId, (
+        if .edge != null then
+          (if .edge == "establishes" or .edge == "extends" then .edge else "unreadable" end)
+        elif .kind == "floor" then "establishes"
+        elif (.claim | type) == "string" and (.claim | endswith(" (extends)")) then "extends"
+        elif (.claim | type) == "string" and (.claim | endswith(" (establishes)")) then "establishes"
+        else "unreadable" end)] | @tsv' "$rt/statecraft-owner.json" > "$rt/statecraft-owner-edges"
+    for id in $(cut -f1 "$rt/statecraft-owner-edges" | sort -u); do
+      grep -qxF -- "$id" "$rt/statecraft-drafts" || continue
+      edges=$(awk -F '\t' -v id="$id" '$1 == id { print $2 }' "$rt/statecraft-owner-edges" | sort -u)
+      if [ "$edges" = extends ]; then
+        spec=$(awk -F '\t' -v id="$id" '$1 == id && !seen { print $2; seen = 1 }' "$rt/statecraft-draft-specs")
+        if [ -z "$spec" ]; then
+          echo "gate.sh: $path is owned by $id, which is draft, by extends, and the registry names no spec.md for it, so whether this change also changes it cannot be read: the owner ratifies it (status: approved) before this change merges" >&2
+          unratified=1
+        elif grep -qxF -- "$spec" "$1"; then
+          echo "gate.sh: $path is owned by $id, which is draft, by extends, and this change also changes $spec: a draft's own code waits for its ratification (status: approved), with the owner exception, before it merges" >&2
+          unratified=1
+        else
+          echo "$path: $id is draft and owns it only by extends, and $spec is unchanged: the approved owners' coupling governs it"
+        fi
+      else
+        case "$edges" in
+          *establishes*) edge=establishes ;;
+          *) edge="an edge that cannot be read, treated as establishes" ;;
+        esac
+        echo "gate.sh: $path is owned by $id, which is draft, by $edge: the owner ratifies it (status: approved) in this pull request, with the owner exception, before this change merges" >&2
         unratified=1
       fi
     done
