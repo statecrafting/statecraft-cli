@@ -6,10 +6,30 @@
     "dependsOn": [
       "024-review-budget-and-ratification"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "158-draft-extends-does-not-freeze",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d23d3889e190570a715240af185e6daf0522eaa11d391aa9c887a48c55c6b078"
+  "shardHash": "16918b700190801ac3877ee653335462a01dd72456482b949c86c2be7118ab90"
 }

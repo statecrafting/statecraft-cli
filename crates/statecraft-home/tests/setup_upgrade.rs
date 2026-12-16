@@ -31,6 +31,8 @@ mod profile_r41;
 mod profile_r42;
 #[path = "support/profile_r43.rs"]
 mod profile_r43;
+#[path = "support/profile_r44.rs"]
+mod profile_r44;
 mod support;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
@@ -330,12 +332,26 @@ const AI_REVIEW_WORKFLOW: &str = ".github/workflows/statecraft-ai-review.yml";
 
 const AI_REVIEW_SCRIPT: &str = "scripts/statecraft/ai-review.sh";
 
-/// Revision 43 of the registered profile: revision 44 (spec 145) changed one
-/// template, `ai-review.sh`, so revision 43 is the registered profile with it
-/// as revision 43 held it, byte for byte (`profile_r43`).
-fn revision_forty_three() -> Profile {
+/// Revision 44 of the registered profile: revision 45 (spec 158) changed one
+/// template, `gate.sh`, so revision 44 is the registered profile with it as
+/// revision 44 held it, byte for byte (`profile_r44`).
+fn revision_forty_four() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 44, "the registered profile is revision 44");
+    assert_eq!(p.revision, 45, "the registered profile is revision 45");
+    p.revision = 44;
+    for (path, _) in profile_r44::CHANGED {
+        let now = body(&mut p, path);
+        *now = profile_r44::before(path, now);
+    }
+    p
+}
+
+/// Revision 43 of the registered profile: revision 44 (spec 145) changed one
+/// template, `ai-review.sh`, so revision 43 is revision 44 with it as
+/// revision 43 held it, byte for byte (`profile_r43`).
+fn revision_forty_three() -> Profile {
+    let mut p = revision_forty_four();
+    assert_eq!(p.revision, 44);
     p.revision = 43;
     for (path, _) in profile_r43::CHANGED {
         let now = body(&mut p, path);
@@ -2232,8 +2248,8 @@ fn revision_fourteen_installer_upgrades_to_the_registered_revision_without_repla
     });
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
     let next = Profile::registered();
-    // Revisions 16 through 44 change no installer byte.
-    assert_eq!(next.revision, 44);
+    // Revisions 16 through 45 change no installer byte.
+    assert_eq!(next.revision, 45);
     let installer = "scripts/statecraft/install-spec-spine.sh";
     let upgraded = plan_and_apply(root, &next, &mut manifest);
     assert_eq!(
@@ -3657,7 +3673,7 @@ fn a_revision_thirty_four_project_upgrades_to_revision_thirty_five() {
         let old = revision_thirty_four();
         let next = revision_thirty_five();
         assert_eq!(next.revision, setup::RUNNER_ARCH_SINCE);
-        assert_eq!(next.revision + 9, setup::REVISION);
+        assert_eq!(next.revision + 10, setup::REVISION);
         assert_ne!(old.identity(), next.identity());
         let mut manifest = fresh_manifest();
         let mut block = BTreeMap::new();
@@ -3760,7 +3776,7 @@ fn a_revision_thirty_five_project_upgrades_to_revision_thirty_six() {
     let old = revision_thirty_five();
     let next = revision_thirty_six();
     assert_eq!(next.revision, setup::DRAINED_PIPES_SINCE);
-    assert_eq!(next.revision + 8, setup::REVISION);
+    assert_eq!(next.revision + 9, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let runner = serde_json::json!(["self-hosted", "Linux"]);
     let mut manifest = fresh_manifest();
@@ -3825,7 +3841,7 @@ fn a_revision_thirty_six_project_upgrades_to_revision_thirty_seven() {
     let old = revision_thirty_six();
     let next = revision_thirty_seven();
     assert_eq!(next.revision, setup::OWNER_SIGNATURE_SINCE);
-    assert_eq!(next.revision + 7, setup::REVISION);
+    assert_eq!(next.revision + 8, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = fresh_manifest();
     assert!(plan_and_apply_with(root, &old, &mut manifest, &BTreeMap::new()).whole());
@@ -3910,7 +3926,7 @@ fn a_revision_thirty_seven_project_upgrades_to_revision_thirty_eight() {
     let old = revision_thirty_seven();
     let next = revision_thirty_eight();
     assert_eq!(next.revision, setup::COMPLETION_RULE_SINCE);
-    assert_eq!(next.revision + 6, setup::REVISION);
+    assert_eq!(next.revision + 7, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -3979,7 +3995,7 @@ fn a_revision_thirty_eight_project_upgrades_to_revision_thirty_nine() {
     let old = revision_thirty_eight();
     let next = revision_thirty_nine();
     assert_eq!(next.revision, setup::DELIVERY_SHAPE_SINCE);
-    assert_eq!(next.revision + 5, setup::REVISION);
+    assert_eq!(next.revision + 6, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -4053,7 +4069,7 @@ fn a_revision_thirty_nine_project_upgrades_to_revision_forty() {
     let old = revision_thirty_nine();
     let next = revision_forty();
     assert_eq!(next.revision, setup::SUPPLY_CHAIN_SELECTION_SINCE);
-    assert_eq!(next.revision + 4, setup::REVISION);
+    assert_eq!(next.revision + 5, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -4181,7 +4197,7 @@ fn a_revision_forty_project_upgrades_to_revision_forty_one() {
     let old = revision_forty();
     let next = revision_forty_one();
     assert_eq!(next.revision, setup::OWNER_SIGNERS_REQUIRED_SINCE);
-    assert_eq!(next.revision + 3, setup::REVISION);
+    assert_eq!(next.revision + 4, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let key = serde_json::json!(["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey"]);
     let mut manifest = fresh_manifest();
@@ -4378,7 +4394,7 @@ fn a_revision_forty_one_project_upgrades_to_revision_forty_two() {
     let old = revision_forty_one();
     let next = revision_forty_two();
     assert_eq!(next.revision, setup::REVIEW_BASE_TEXT_SINCE);
-    assert_eq!(next.revision + 2, setup::REVISION);
+    assert_eq!(next.revision + 3, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = fresh_manifest();
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
@@ -4559,9 +4575,8 @@ fn a_revision_forty_three_project_upgrades_to_revision_forty_four() {
     let dir = project();
     let root = dir.path();
     let old = revision_forty_three();
-    let next = Profile::registered();
+    let next = revision_forty_four();
     assert_eq!(next.revision, setup::REVIEW_DERIVED_EXCLUSIONS_SINCE);
-    assert_eq!(next.revision, setup::REVISION);
     assert_ne!(old.identity(), next.identity());
     let mut manifest = fresh_manifest();
     assert!(plan_and_apply(root, &old, &mut manifest).whole());
@@ -4612,6 +4627,77 @@ fn a_revision_forty_three_project_upgrades_to_revision_forty_four() {
             .remote
             .iter()
             .filter(|o| o.starts_with("revision 44: the AI review adds to the prefixes"))
+            .count(),
+        1
+    );
+    let again = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(again.files.iter().all(|f| !f.action.writes()));
+}
+
+/// Spec 158 section 3.3 and V-1: a revision-44 project upgrades to revision
+/// 45 in one ordinary plan. `gate.sh` is the only template whose text
+/// changes beyond the revision and identity each names; the policy moves in
+/// its revision and identity and in nothing a rule is read from; every plan
+/// carries the revision 45 line; the remote expectations are unchanged; and a
+/// second identical plan writes nothing.
+#[test]
+fn a_revision_forty_four_project_upgrades_to_revision_forty_five() {
+    let dir = project();
+    let root = dir.path();
+    let old = revision_forty_four();
+    let next = Profile::registered();
+    assert_eq!(next.revision, setup::DRAFT_EXTENDS_SINCE);
+    assert_eq!(next.revision, setup::REVISION);
+    assert_ne!(old.identity(), next.identity());
+    let mut manifest = fresh_manifest();
+    assert!(plan_and_apply(root, &old, &mut manifest).whole());
+    let read = |rel: &str| read_at(root, rel);
+    let before: BTreeMap<String, String> = old
+        .templates
+        .iter()
+        .filter(|t| root.join(&t.path).is_file())
+        .map(|t| (t.path.clone(), read(&t.path)))
+        .collect();
+    let changed: Vec<&str> = profile_r44::CHANGED.iter().map(|(p, _)| *p).collect();
+    assert_eq!(changed, ["scripts/statecraft/gate.sh"]);
+    assert!(!before["scripts/statecraft/gate.sh"].contains("spec 158"));
+    let remote = |root: &Path| {
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&read_at(root, REMOTE_STATE)).unwrap();
+        assert!(doc.as_object_mut().unwrap().remove("profile").is_some());
+        doc
+    };
+    let remote_before = remote(root);
+    let policy_before: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+
+    let block = recorded_block(&manifest);
+    let upgraded = plan_and_apply_with(root, &next, &mut manifest, &block);
+    assert!(upgraded.whole(), "{:?}", upgraded.shortfall());
+    for (path, was) in &before {
+        let now = read(path);
+        let named = now
+            .replace("revision 45", "revision 44")
+            .replace(&next.identity(), &old.identity());
+        if changed.contains(&path.as_str()) {
+            let file = upgraded.files.iter().find(|f| f.path == *path).unwrap();
+            assert_eq!(file.action, Action::Replace, "{path}");
+            assert_ne!(named, *was, "{path}: revision 45 changed it");
+        } else {
+            assert_eq!(named, *was, "{path}");
+        }
+    }
+    assert!(read("scripts/statecraft/gate.sh").contains("Revision 45 (spec 158)"));
+    let policy: serde_json::Value = serde_json::from_str(&read(setup::POLICY_PATH)).unwrap();
+    assert_eq!(policy["revision"], 45);
+    for member in ["parameters", "jobs", "ai-review", "prerequisites"] {
+        assert_eq!(policy[member], policy_before[member], "{member}");
+    }
+    assert_eq!(remote(root), remote_before);
+    assert_eq!(
+        upgraded
+            .remote
+            .iter()
+            .filter(|o| o.starts_with("revision 45: with governance.require_ratified"))
             .count(),
         1
     );
@@ -4787,7 +4873,7 @@ fn a_hand_edited_runner_is_recovered_recorded_and_rendered() {
                 jobs,
                 "{what} {path}"
             );
-            assert!(now.contains("revision 44"), "{what} {path}");
+            assert!(now.contains("revision 45"), "{what} {path}");
             assert!(!now.contains("was ubuntu-latest"), "{what} {path}");
             assert!(
                 !root

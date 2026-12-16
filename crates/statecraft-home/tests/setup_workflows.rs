@@ -48,6 +48,8 @@ mod profile_r41;
 mod profile_r42;
 #[path = "support/profile_r43.rs"]
 mod profile_r43;
+#[path = "support/profile_r44.rs"]
+mod profile_r44;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -2646,12 +2648,16 @@ case "$*" in
   --version) echo "spec-spine 0.26.0" ;;
   # Revision 12: the draft ids in $STUB_STATE/ss-drafts, and each path's
   # owners from the `path<TAB>spec` lines of $STUB_STATE/ss-owners.
+  # Revision 45 (spec 158): a draft's specPath is specs/<id>/spec.md, and an
+  # owner line's optional third and fourth fields are the record's `claim`
+  # and typed `edge`, an empty field leaving the member out, and its
+  # optional fifth is its `kind`, `unit` when absent.
   "registry list"*)
     printf '{"items": ['
     sep=""
     if [ -f "$STUB_STATE/ss-drafts" ]; then
       while IFS= read -r id; do
-        printf '%s{"id": "%s", "status": "draft"}' "$sep" "$id"
+        printf '%s{"id": "%s", "status": "draft", "specPath": "specs/%s/spec.md"}' "$sep" "$id" "$id"
         sep=", "
       done < "$STUB_STATE/ss-drafts"
     fi
@@ -2659,7 +2665,13 @@ case "$*" in
   "index owner"*)
     printf '{"owners": ['
     if [ -f "$STUB_STATE/ss-owners" ]; then
-      awk -F '\t' -v p="$3" '$1 == p { printf "%s{\"specId\": \"%s\", \"kind\": \"unit\"}", sep, $2; sep = ", " }' "$STUB_STATE/ss-owners"
+      awk -F '\t' -v p="$3" '$1 == p {
+        printf "%s{\"specId\": \"%s\", \"kind\": \"%s\"", sep, $2, ($5 != "" ? $5 : "unit")
+        if ($3 != "") printf ", \"claim\": \"%s\"", $3
+        if ($4 != "") printf ", \"edge\": \"%s\"", $4
+        printf "}"
+        sep = ", "
+      }' "$STUB_STATE/ss-owners"
     fi
     printf '], "path": "%s"}\n' "$3" ;;
   "index coverage"*)
@@ -5227,6 +5239,131 @@ fn a_draft_owner_refuses_and_a_ratification_needs_the_owner_exception() {
     );
 }
 
+/// Spec 158 R-1 to R-3 and V-1 (revision 45): a changed path a draft owns
+/// only by `extends` passes the ratification check when the change leaves
+/// the draft's spec.md alone, and fails when it also changes it; a draft's
+/// `establishes` fails, and so does an owner record whose edge cannot be
+/// read. The typed `edge` member, when given, is read before the claim.
+/// Revision 44, rebuilt from revision 45 by exact string swaps, refuses the
+/// first case, which is the one difference revision 45 makes.
+#[test]
+fn a_draft_extends_edge_does_not_freeze_the_code_it_extends() {
+    const APPROVED: &str = "src/lib.rs\t002-owner\tsrc/ (establishes)\t\n";
+    let owners = |draft: &'static str| {
+        move |state: &Path| {
+            std::fs::write(state.join("ss-drafts"), "009-d\n").unwrap();
+            std::fs::write(state.join("ss-owners"), format!("{APPROVED}{draft}")).unwrap();
+            std::fs::write(
+                state.join("gh-pr-files"),
+                "src/lib.rs\nspecs/009-d/spec.md\n",
+            )
+            .unwrap();
+            std::fs::write(state.join("gh-head"), "{\"body\": \"\"}\n").unwrap();
+        }
+    };
+    let extends = "src/lib.rs\t009-d\tsrc/ (extends)\t\n";
+    let establishes = "src/lib.rs\t009-d\tsrc/ (establishes)\t\n";
+    let unreadable = "src/lib.rs\t009-d\tsrc/ (claimed)\t\n";
+    let no_claim = "src/lib.rs\t009-d\t\t\n";
+    let typed_extends = "src/lib.rs\t009-d\tsrc/ (claimed)\textends\n";
+    let typed_unknown = "src/lib.rs\t009-d\tsrc/ (extends)\tplanned\n";
+    let both = "src/lib.rs\t009-d\tsrc/ (extends)\t\nsrc/lib.rs\t009-d\tsrc/ (establishes)\t\n";
+    let floor = "src/lib.rs\t009-d\tsrc (package manifest)\t\tfloor\n";
+
+    let gov = Gov::new(&[]);
+    let code_only = gov.commit(
+        &[("src/lib.rs", Some("pub fn one() -> u32 {\n    2\n}\n"))],
+        "code the draft extends",
+    );
+    let r44 = Gov::with_profile(&revision_forty_four(), &[]);
+    let r44_head = r44.commit(
+        &[("src/lib.rs", Some("pub fn one() -> u32 {\n    2\n}\n"))],
+        "code the draft extends",
+    );
+    for (step, name) in [
+        ("Coupling gate", "pull_request"),
+        ("Coupling gate (merge queue)", "merge_group"),
+    ] {
+        let ev = event(name, &code_only);
+        // Extends only, spec.md unchanged: passes, coupled through 002.
+        for (what, draft) in [("claim", extends), ("typed edge", typed_extends)] {
+            let ran = run_gov(&gov, step, &ev, owners(draft));
+            assert_eq!(ran.exit, 0, "{step} {what}: {}", ran.text);
+            assert!(
+                ran.text.contains(
+                    "src/lib.rs: 009-d is draft and owns it only by extends, and specs/009-d/spec.md is unchanged"
+                ),
+                "{step} {what}: {}",
+                ran.text
+            );
+        }
+        // Establishes, both edges, or an edge that cannot be read: fails.
+        for (what, draft, said) in [
+            ("establishes", establishes, "by establishes"),
+            ("both edges", both, "by establishes"),
+            ("a floor", floor, "by establishes"),
+            (
+                "unreadable claim",
+                unreadable,
+                "by an edge that cannot be read, treated as establishes",
+            ),
+            (
+                "no claim",
+                no_claim,
+                "by an edge that cannot be read, treated as establishes",
+            ),
+            (
+                "unknown typed edge",
+                typed_unknown,
+                "by an edge that cannot be read, treated as establishes",
+            ),
+        ] {
+            let ran = run_gov(&gov, step, &ev, owners(draft));
+            assert_eq!(ran.exit, 1, "{step} {what}: {}", ran.text);
+            assert!(
+                ran.text.contains(&format!(
+                    "gate.sh: src/lib.rs is owned by 009-d, which is draft, {said}"
+                )),
+                "{step} {what}: {}",
+                ran.text
+            );
+        }
+        // Revision 44 refuses the extends-only case.
+        let ran = run_gov(&r44, step, &event(name, &r44_head), owners(extends));
+        assert_eq!(ran.exit, 1, "{step} revision 44: {}", ran.text);
+        assert!(
+            ran.text
+                .contains("gate.sh: src/lib.rs is owned by 009-d, which is draft: the owner"),
+            "{step} revision 44: {}",
+            ran.text
+        );
+    }
+
+    // Extends only, with the draft's spec.md changed in the same change:
+    // the draft would be the route its own code lands by, so it fails.
+    let with_spec = gov.commit(
+        &[(
+            "specs/009-d/spec.md",
+            Some("---\nid: \"009-d\"\nstatus: draft\n---\n\n# 009\n"),
+        )],
+        "the draft too",
+    );
+    for (step, name) in [
+        ("Coupling gate", "pull_request"),
+        ("Coupling gate (merge queue)", "merge_group"),
+    ] {
+        let ran = run_gov(&gov, step, &event(name, &with_spec), owners(extends));
+        assert_eq!(ran.exit, 1, "{step}: {}", ran.text);
+        assert!(
+            ran.text.contains(
+                "gate.sh: src/lib.rs is owned by 009-d, which is draft, by extends, and this change also changes specs/009-d/spec.md"
+            ),
+            "{step}: {}",
+            ran.text
+        );
+    }
+}
+
 /// A well-formed commit id no fixture clone carries.
 const ABSENT: &str = "1234567890123456789012345678901234567890";
 
@@ -6310,7 +6447,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 44, "the registered profile is revision 44");
+    assert_eq!(p.revision, 45, "the registered profile is revision 45");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10684,12 +10821,26 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 43 of the registered profile: revision 44 (spec 145) changed one
-/// template, `ai-review.sh`, so revision 43 is the registered profile with it
-/// as revision 43 held it, byte for byte (`profile_r43`).
-fn revision_forty_three() -> Profile {
+/// Revision 44 of the registered profile: revision 45 (spec 158) changed one
+/// template, `gate.sh`, so revision 44 is the registered profile with it as
+/// revision 44 held it, byte for byte (`profile_r44`).
+fn revision_forty_four() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 44, "the registered profile is revision 44");
+    assert_eq!(p.revision, 45, "the registered profile is revision 45");
+    p.revision = 44;
+    for (path, _) in profile_r44::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r44::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 43 of the registered profile: revision 44 (spec 145) changed one
+/// template, `ai-review.sh`, so revision 43 is revision 44 with it as
+/// revision 43 held it, byte for byte (`profile_r43`).
+fn revision_forty_three() -> Profile {
+    let mut p = revision_forty_four();
+    assert_eq!(p.revision, 44);
     p.revision = 43;
     for (path, _) in profile_r43::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14465,7 +14616,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 44"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 45"
             ),
             "{value}: {err}"
         );

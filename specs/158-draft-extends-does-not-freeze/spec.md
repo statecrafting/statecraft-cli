@@ -16,6 +16,10 @@ summary: >
   before. Three designs are compared in section 3.4.
 amends:
   - "024-review-budget-and-ratification"
+extends:
+  # Section 2: the gate.sh template, the revision and its obligation line,
+  # and the tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "024-review-budget-and-ratification"
 obligations:
@@ -144,6 +148,19 @@ pinned spec-spine provides the member.
 section 6 item 3. The owner took the recommendation: it is revisited only if
 the second row of section 3.1 refuses legitimate work.
 
+**2026-12-16: what the check reads, and when it cannot.** The draft's
+`spec.md` is the `specPath` that `registry list --json` gives the draft at
+the candidate's tree, compared with the change's paths as the coupling step
+lists them. A draft for which that answer names no path is refused, because
+whether the change edits its `spec.md` cannot be read. A typed `edge` member
+is read whenever it is present, before the claim, and a value other than
+`establishes` or `extends` is an unreadable edge. Without one, a `floor`
+record is `establishes`, as section 3.1's first row names it, and a unit
+record is read from its claim. When one draft holds both edges on a path,
+`establishes` decides. A path a draft owns only by `extends` with its
+`spec.md` unchanged is named in the step's output with the draft, so a pass
+on that row is visible.
+
 ## 6. Open for the owner
 
 1. **Which design.** Closed by the owner on
@@ -168,4 +185,10 @@ coupled through the approved owner passes; with the draft's `spec.md` also
 changed it fails; a draft `establishes` fails; an unreadable edge fails;
 revision 44 rebuilds from revision 45.
 
-Pending implementation; the implementing change adds the commands.
+Each line is one command; the tests are written by the implementation.
+
+```verify:cli
+cargo test -p statecraft-home --locked --test setup_workflows a_draft_extends_edge_does_not_freeze_the_code_it_extends
+cargo test -p statecraft-home --locked --test setup_workflows a_draft_owner_refuses_and_a_ratification_needs_the_owner_exception
+cargo test -p statecraft-home --locked --test setup_upgrade a_revision_forty_four_project_upgrades_to_revision_forty_five
+```
