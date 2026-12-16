@@ -211,9 +211,11 @@ recommendation.**
 5. The commit-signing seed sits in the host directory under spec 127's
    custody rules, and only the verb that writes the agent branch for
    delivery, outside supervision, signs.
-6. `F-03`'s 2026-12-09 lift extends to a host's `host.request` signatures
-   and its commit-signing key, recorded in the founding decision record's
-   section 5 and spec 001 section 5; other signing stays deferred.
+6. `F-03`'s 2026-12-09 lift is to extend to a host's `host.request`
+   signatures and its commit-signing key. That extension is an authority
+   change proposed on its own (#787), in the founding decision record's
+   section 5 and spec 001 section 5; this ratification depends on it and
+   lands after it. Other signing stays deferred.
 
 ## 6. Open for the owner
 
