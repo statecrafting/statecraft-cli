@@ -2,7 +2,7 @@
 id: "156-witness-fixtures-leave-nothing-behind"
 title: "The witness sidecar test fixtures leave no process behind and run no external program after their input closes"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   On 2026-12-12 one workspace run of witness_sidecar failed

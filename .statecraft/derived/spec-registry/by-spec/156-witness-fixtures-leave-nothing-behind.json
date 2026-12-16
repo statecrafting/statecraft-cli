@@ -20,7 +20,7 @@
       }
     ],
     "id": "156-witness-fixtures-leave-nothing-behind",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-nothing-left-behind",
@@ -81,6 +81,6 @@
     "summary": "On 2026-12-12 one workspace run of witness_sidecar failed a_producer_blocked_past_the_ready_deadline_still_reaches_ready with Killed for Finished: the fixture's shell was still alive when the five second grace after its input closed ran out. The cause is not established. Two fixture properties make such a failure possible, and both are measured: three fixtures leave a sleep running for thirty seconds after their test kills the shell, and every finishing fixture starts cat after its ready line. This spec requires the fixtures to leave no process behind and to run only shell builtins after the ready line, with no deadline lengthened and no retry.\n",
     "title": "The witness sidecar test fixtures leave no process behind and run no external program after their input closes"
   },
-  "shardHash": "de15b248d1954814af43b88fda0cb6863dc1cda63415366c483e426be06fa797",
+  "shardHash": "554305d7e10d1e74b16f568cb63bc1bf232e72f2ccf96a20b445ffebebc0e044",
   "specVersion": "1.11.0"
 }
