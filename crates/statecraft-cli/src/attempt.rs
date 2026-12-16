@@ -65,7 +65,7 @@ pub struct AttemptPlan {
 }
 
 /// The paragraph a `run` attempt's prompt carries after spec 084's (spec 085
-/// section 3.1). It saves an attempt acceptance would refuse; it bounds
+/// section 3.1), ending with spec 160 section 3.1's sentence. It saves an attempt acceptance would refuse; it bounds
 /// nothing, because spec 005 section 3.3 reads the candidate's diff whatever
 /// the session was told.
 pub const FRONT_MATTER: &str =
@@ -73,7 +73,11 @@ pub const FRONT_MATTER: &str =
 `---` lines) or the commands in a `verify:cli` block. You may edit a spec's
 body, for example to record a decision the spec left open. Whether the spec
 is marked complete is decided after your work is accepted. If the work
-cannot be done without such an edit, say so in your final message.";
+cannot be done without such an edit, say so in your final message.
+Record what you built in the body of the spec you are implementing, for
+example as a dated entry among its resolved decisions: a change to code
+with no edit to a spec that owns it is refused by the repository's
+coupling check.";
 
 /// The prompt of a `run` attempt: spec 084's sentence and paragraph, then
 /// [`FRONT_MATTER`].
@@ -519,5 +523,34 @@ mod tests {
         assert!(prompt.contains(
             "If the work\ncannot be done without such an edit, say so in your final message."
         ));
+    }
+
+    /// Spec 160 section 3.1, the sentence that closes the paragraph.
+    const RECORD: &str = "Record what you built in the body of the spec you are implementing, for
+example as a dated entry among its resolved decisions: a change to code
+with no edit to a spec that owns it is refused by the repository's
+coupling check.";
+
+    /// Spec 160 V-1: the run prompt and a rework prompt (spec 082) both carry
+    /// the paragraph, after spec 084's sentence and paragraph, ending with
+    /// the sentence.
+    #[test]
+    fn the_run_and_rework_prompts_end_the_paragraph_with_the_record_sentence() {
+        assert!(super::FRONT_MATTER.ends_with(RECORD));
+        assert!(super::FRONT_MATTER.starts_with("Do not edit the front matter of any spec"));
+        let work = crate::candidate::prompt("160-x");
+        let run = super::run_prompt("160-x");
+        assert_eq!(run, format!("{work}\n{}\n", super::FRONT_MATTER));
+        let rework = statecraft_run::rework::Rework {
+            decision: "decision-1".to_owned(),
+            findings: vec!["finding-1".to_owned()],
+            block: "The reviewer held the change.\n".to_owned(),
+            block_digest: String::new(),
+        };
+        let reworked = rework.prompt(&run);
+        assert!(reworked.starts_with(&run), "{reworked}");
+        let at = reworked.find(super::FRONT_MATTER).expect("the paragraph");
+        assert!(at > reworked.find(&work).expect("the work"), "{reworked}");
+        assert!(reworked.contains(&format!("{RECORD}\n")), "{reworked}");
     }
 }
