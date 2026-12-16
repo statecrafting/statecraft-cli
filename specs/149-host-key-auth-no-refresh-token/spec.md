@@ -26,15 +26,15 @@ obligations:
     anchor: "3-1-no-refresh-token-after-binding"
   - id: "R-2"
     kind: requirement
-    text: "After the binding, every request the host makes to the hub is authenticated by the host's current key, enrolled under the owner root by spec 127, and never by a token of the person's; a request the cell refuses on that key is never retried with a token."
+    text: "After the binding, a hub request the host signs with its current key, enrolled under the owner root by spec 127, is one the platform admits only under a delegation whose Execution block names this host (platform 017 B-7), signed under `host.request`; no such request carries a refresh token of the person's, and a request the cell refuses on the key is never retried with a token."
     anchor: "3-2-the-host-authenticates-with-its-enrolled-key"
   - id: "I-1"
     kind: invariant
-    text: "Spec 121's relayed acts, signature rules, dispatch refusal, update path and host state are unchanged; the device grant and its checks stay spec 038's; this spec admits no delegated submission, which waits on the platform's later acceptance contract for delegation (G-09)."
+    text: "Spec 121's relayed acts, signature rules, dispatch refusal, update path and host state are unchanged; the device grant and its checks stay spec 038's; this spec admits no delegated submission or key-signed hub call, which wait on the platform's later acceptance contract for delegation (G-09) and on platform 020 being complete (platform 017 B-3, 020 B-8)."
     anchor: "3-4-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "Against a loopback test cell: after host login and the binding, no file under the host directory or the product home holds the refresh token's bytes and the test cell's token endpoint receives no refresh_token grant from the host; each later heartbeat, retire and ack reaches the test cell signed by the enrolled host key and carries no bearer token; a request the test cell refuses on the key is not retried with a token."
+    text: "Against a loopback test cell: after host login and the binding, no file under the host directory or the product home holds the refresh token's bytes and the test cell's token endpoint receives no refresh_token grant from the host; each later hub request the host makes under a delegation reaches the test cell signed under `host.request` by the enrolled host key named in the Execution block and carries no refresh token; a request the test cell refuses on the key is not retried with a token."
     anchor: "verification"
     inputs:
       - "crates/statecraft-hosted/src/credential.rs"
@@ -89,16 +89,27 @@ additive `extends` edges; a draft declares none.
 
 ### 3.2 The host authenticates with its enrolled key
 
-1. After the binding, each request the host makes to the hub (the
-   heartbeat, the ack route, retire) is authenticated by the host's current
-   key from spec 127, which the owner root enrolled for this host id in a
-   root set of version 3 (R-2). The signing domain and its bytes are the
-   `host.request` domain that design 12 has an amending spec add to spec
-   127's closed list (cli draft 150, in prose until it is ratified).
-2. The cell checks the key against the root set's host enrolments and the
-   host id against the binding; both checks are the platform's.
+1. After the binding, a hub request the host signs is signed with its
+   current key from spec 127, which the owner root enrolled for this host
+   id in a root set of version 3 (R-2). The signing domain and its bytes
+   are the `host.request` domain that design 12 has an amending spec add
+   to spec 127's closed list (cli draft 150, in prose until it is
+   ratified).
+2. The platform admits a key-signed request on a hub route only as one
+   caller class: a request under a delegation whose Execution block names
+   the host the route touches, the delegating human holding
+   `tenant(submitter)` and the tenant resolved from the Root, never from
+   the request (platform 017 B-7, amending 008 B-3). The cell checks the
+   `host.request` signature against the root set's host enrolments,
+   refuses a revoked host, and checks the replay window and nonce (017
+   B-2); every check is the platform's. Outside a delegation a host route
+   admits only a bearer token of a `submitter` principal (008 B-3); how a
+   bound host makes those calls is section 6 item 6.
 3. A request the cell refuses on the key is never retried with a token of
-   the person's, because the host holds none to retry with.
+   the person's.
+4. Nothing presenting a delegation is admitted until G-09's later
+   acceptance contract is ratified, and that block stands while platform
+   020 is not complete (017 B-3, 020 B-8).
 
 ### 3.3 What this changes in spec 121
 
@@ -120,7 +131,8 @@ signature rules, the dispatch refusal and the update path. The device
 grant, discovery and the token checks stay spec 038's. Spec 127's key
 custody and its run-record signing are unchanged. No delegated submission
 is admitted by this spec: design 12 keeps the non-human block until its
-acceptance contract (G-09's later contract) is ratified.
+acceptance contract (G-09's later contract) is ratified and platform 020
+is complete (section 3.2 rule 4).
 
 ## 4. Out of scope
 
@@ -135,11 +147,26 @@ acceptance contract (G-09's later contract) is ratified.
 
 ## 5. Resolved decisions
 
-**2026-12-11 (owner, at the ratification of design 12): spec 121 item 3 is
-reversed.** The platform's design 12 (agent delegation), adopted 2026-12-11,
-statecrafting/statecraft #160 (894672d), "Also ruled at ratification": the
+**2026-12-11 (owner, when the platform adopted its design 12): spec 121
+item 3 is reversed.** The platform's design 12 (agent delegation), adopted
+2026-12-11 in statecrafting/statecraft #160 (894672d), rules in that
+platform PR's own section on the design's adoption that the
 device grant binds the host once; afterwards the host authenticates with
 its enrolled key and holds no refresh token of the person's.
+
+**2026-12-16: the host's hub calls follow the platform's caller classes.**
+Platform 008 B-3, as amended by 017 B-7, admits a host route for two
+callers only: a bearer token of a `submitter` principal, or a request
+under a delegation whose Execution block names the host, signed under
+`host.request` and checked as 017 B-2 states, the tenant from the Root.
+The platform checks no binding of the host id beyond that block. R-2,
+section 3.2 and V-1 state the key-signed call as that second caller,
+blocked until G-09's acceptance contract and platform 020 is complete (017
+B-3, 020 B-8). The cell's word for a key it does not accept is
+`host-request-invalid` (017 section 3.2). Platform 020 B-8 is cited as
+approved and pending merge in statecrafting/statecraft #184. What a bound
+host does outside
+a delegation is item 6.
 
 ## 6. Open for the owner
 
@@ -154,7 +181,9 @@ its enrolled key and holds no refresh token of the person's.
    deleted at the binding, and the host directory keeps only the binding's
    public facts (origin, tenant, subject, host id, key id); consequence:
    `host logout` retires by a key-signed request and has no token to
-   revoke.
+   revoke. Platform 008 B-3 still admits only a bearer token on a host
+   route outside a delegation, so revoking the access token too depends
+   on item 6.
 3. **A key the cell cannot yet trust.** Without an enrolled key the host
    cannot authenticate once the token is gone. Recommendation: `host login`
    refuses `host-key-unenrolled`, before the grant starts, unless a current
@@ -163,21 +192,47 @@ its enrolled key and holds no refresh token of the person's.
    required for login, and the owner signs the host's enrolment before the
    host logs in.
 4. **The cell refuses the key later** (rotation not yet enrolled, or a
-   revocation). Recommendation: the worker stops with `host-key-refused`,
-   `host status` reports it, and recovery is an enrolment of the current
-   key or a new `host login`; consequence: a host with a lapsed enrolment
-   goes silent to the hub rather than falling back to the person.
+   revocation). The cell answers `host-request-invalid` (platform 017
+   section 3.2), the one word for a bad signature, an unenrolled or
+   revoked key, and a request outside the replay window or repeating a
+   nonce. Recommendation: the worker stops, `host status` reports the
+   CLI-local word `host-key-refused` beside the cell's word, and recovery
+   is an enrolment of the current key or a new `host login`;
+   `host-key-refused` never goes on the wire; consequence: a host with a
+   lapsed enrolment goes silent to the hub rather than falling back to
+   the person.
 5. **Build order.** Spec 121 is approved and unbuilt. Recommendation: host
    login is never built in its 2026-12-09 form; it is built with this spec,
    after cli draft 150's domain and the platform's key-signed host routes;
    consequence: host mode waits on the platform for its first shipment.
+   Platform 017 B-3 and B-7 with 020 B-8 settle the platform half: a
+   key-signed hub call is admitted only under a delegation, and none is
+   admitted until G-09's acceptance contract is ratified and 020 is
+   complete.
+6. **A bound host outside a delegation.** Platform 008 B-3 admits only a
+   bearer token of a `submitter` principal on the host routes (heartbeat,
+   ack), 008 B-4 admits only the registrant's or an `owner`'s session or
+   bearer on retire, and 017 B-7 admits a key-signed request only under a
+   delegation naming the host. With no refresh token (R-1) and no
+   delegation, a bound host has no admitted way to heartbeat, ack or
+   retire once its access token expires. Options: (a) ask the platform to
+   amend 008 B-3 and B-4 so a `host.request` signed by the host key
+   enrolled for the host id that 008 B-6 registered is admitted on that
+   host's own routes, which 008's 2026-12-05 entry already anticipates
+   for directives and retirement; (b) keep the device grant's access
+   token, never its refresh token, for those routes, the host going
+   silent when it expires until a new `host login`. Recommendation: (a),
+   with host mode built only after that amendment (item 5); consequence:
+   R-2 covers delegated calls until then, and the platform gains a
+   per-host caller class it does not have today.
 
 ## Verification
 
 Against a loopback test cell: after login and the binding no file holds the
 refresh token's bytes and the token endpoint sees no refresh grant; each
-later hub request is signed by the enrolled host key and carries no bearer
-token; a refused request is not retried with a token.
+later hub request under a delegation is signed under `host.request` by the
+enrolled host key the Execution block names and carries no refresh token;
+a refused request is not retried with a token.
 
 Each line is one command.
 
