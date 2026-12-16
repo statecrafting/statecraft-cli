@@ -37,11 +37,15 @@ obligations:
     anchor: "3-3-an-answer-without-a-known-word"
   - id: "I-1"
     kind: invariant
-    text: "No answer is retried; 401 and 403 are handled as spec 038 section 3.4 rule 2 says; the submission and decision routes are read as before; a refused or failed registration still ends hosted submit and hosted submit-records with nothing submitted and nothing recorded; no token byte reaches any output."
+    text: "No answer is retried; 401 and 403 are classified as spec 038 section 3.4 rule 2 says; the submission and decision routes are read as before; a refused or failed registration still ends hosted submit and hosted submit-records with nothing submitted and nothing recorded; no token byte reaches any output."
     anchor: "3-4-what-does-not-change"
+  - id: "R-4"
+    kind: requirement
+    text: "On a registration request that presents a delegation (spec 154), a 403 or 404 whose body's error member is, byte for byte, `delegation-expired` or `delegation-revoked` is handed to the delegated run as that word, whatever the status; every word platform 017 B-2, 019 B-5 or 020 B-1 and B-6 adds on the route is otherwise read as section 3.3 reads a word the list does not hold."
+    anchor: "3-5-words-other-platform-specs-add"
   - id: "V-1"
     kind: verification
-    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422 and an empty body each yield the status-only refusal or failure with no reason and without the body's text; a detail over 512 bytes or with a control character is dropped and the reason kept."
+    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-6 each yield the status-only refusal or failure with no reason and without the body's text; on a delegated request a 403 or 404 carrying `delegation-expired` or `delegation-revoked` reaches the run as that word; a detail over 512 bytes or with a control character is dropped and the reason kept."
     anchor: "verification"
     inputs:
       - "crates/statecraft-hosted/src/api.rs"
@@ -90,17 +94,22 @@ below also carry `detail`.
 | Status | Words | Class | `detail` |
 |---|---|---|---|
 | `422` | `object-format-unsupported`, `origin-required`, `commit-required`, `registration-invalid` | `caller-input` | always: the registration constructor's message, describing the input |
-| `404` | `not found` (with its space; the body every route answers for a repository the caller cannot name) | `not-found` | never |
+| `404` | `not found` (with its space; the body a route answers for a repository the caller cannot name) | `not-found` | never |
 | `503` | `no-cell`, `signing-unavailable`, `issuer-not-enrolled`, `issuer-refused`, `object-store-not-ready`, `object-store-unavailable`, `store-unavailable` | `unavailable` | on `issuer-refused` only: the shared crate's eligibility judgement |
 | `500` | `internal` | `internal` | never |
 
 1. The list is keyed by status. A word is recognised only under the status
    that lists it, compared byte for byte; the client never folds case,
    trims, or matches a prefix.
-2. The list is the whole platform list for both registration routes.
-   `origin-required` is answered only by `POST /api/repositories`, which
-   this client does not send (spec 038 section 4); it is listed so the table
-   stays the platform's and is never partly copied.
+2. The list is `P-32`'s whole vocabulary for both registration routes
+   (platform 005 B-1). `origin-required` is answered only by
+   `POST /api/repositories`, which this client does not send (spec 038
+   section 4); it is listed so the table stays `P-32`'s and is never partly
+   copied. Other platform specs add words on the same route, answered
+   `403` in the caller's tenant and `404` across tenants: section 3.5 says
+   how they are read. A `404` carrying one of them is not the `not found`
+   row, so it is a word the list does not hold under that status (section
+   3.3).
 3. The client reads it on `POST /api/repositories/{id}/revisions`, which
    both `hosted submit` (spec 038 section 3.5) and `hosted submit-records`
    (spec 123) send.
@@ -166,6 +175,32 @@ registration ends `hosted submit` and `hosted submit-records` with nothing
 submitted and nothing recorded, as spec 123 section 3.6 rule 2 says. No
 output carries a token, and none names a URL.
 
+### 3.5 Words other platform specs add
+
+The registration route answers more words than `P-32` lists:
+
+| Platform spec | Words | Status |
+|---|---|---|
+| 017 B-2 (section 3.2's closed list; not every word arises on this route) | `delegation-scope`, `delegation-invalid`, `delegation-expired`, `delegation-revoked`, `host-request-invalid`, `principal-kind-refused`, `kind-role-mismatch`, `delegation-not-admitted` | `403` in the caller's tenant, `404` across tenants |
+| 019 B-5 | `delegation-scope`, for a delegated registration naming no `branch` or one outside the Execution block's `branchPrefix` | as 017 B-2 |
+| 020 B-1 and B-6 | `principal-suspended`, `principal-revoked`, `session-predates-generation` | `403` in the owning tenant, `404` across tenants |
+
+1. None joins section 3.1's table, and none carries a reason in the
+   envelope: each is read as section 3.3 reads a word the list does not
+   hold, so behaviour for every caller today is unchanged (R-3, I-1).
+2. On a request that presents a delegation, which only spec 154's
+   delegated run sends, the client compares the body's `error` member,
+   byte for byte, with `delegation-expired` and `delegation-revoked`,
+   under `403` or `404`, and hands the matching word to the run, which
+   renews after the first and stops after the second (spec 154). A
+   cross-tenant refusal answers `404` with the same word (017 B-2), so the
+   word, not the status, tells them apart.
+3. No such request is admitted until G-09's acceptance contract is
+   ratified and platform 020 is complete (017 B-3, 020 B-8); until then
+   the cell answers `delegation-not-admitted`, read under rule 1.
+4. Whether these words should join section 3.1's table is section 6
+   item 6.
+
 ## 4. Out of scope
 
 - `POST /api/repositories`, which spec 038 section 4 leaves to an admin.
@@ -186,6 +221,18 @@ would guess. It stays a plain answer with its status.
 section 3.4 never parsed it, and the pre-2996c92 text is exactly what
 `P-32` names as leaking internals. Passing only listed words through keeps
 that property on both cells.
+
+**2026-12-16: the table is `P-32`'s vocabulary, not the route's whole
+list.** Platform 017 B-2 adds its closed delegation words on the route,
+`403` in the caller's tenant and `404` across tenants, 019 B-5 adds
+`delegation-scope` for a delegated registration's branch, and 020 B-1 and
+B-6 add `principal-suspended`, `principal-revoked` and
+`session-predates-generation`. Section 3.1 rule 2 and the `404` row no
+longer claim the whole list, and section 3.5 reads the added words as
+unlisted, except that a delegated run receives `delegation-expired` and
+`delegation-revoked` so it can renew after one and stop after the other
+(017 section 3.2). Platform 020 is cited at statecrafting/statecraft #184
+head 5175beb.
 
 **2026-12-12 (drafting): `unavailable` keeps exit 4.** The family exit
 contract has no retryable code, and 038 already sends every `5xx` to 4. The
@@ -217,6 +264,15 @@ class, not the exit, says the same request may succeed later.
    out, revoked). Recommendation: carry it as opaque data, never a decision
    input. Consequence: a new judgement needs no change here, and no caller
    may branch on it.
+6. **The words other platform specs add (section 3.5).** Options: (a) list
+   them in section 3.1's table under `403` and `404`, with a class each,
+   so `error.details` carries them for every caller; (b) keep them plain
+   answers, handing only `delegation-expired` and `delegation-revoked` to
+   a delegated run. Recommendation: (b) until the platform admits a
+   delegation (017 B-3, 020 B-8), then reopen with the delegated path's
+   output. Consequence: a suspended or revoked person's registration reads
+   as spec 038's `403` handling with no word, and nothing changes for
+   today's callers.
 
 ## Verification
 
@@ -225,4 +281,5 @@ Each line is one command; the tests are written by the implementing change.
 ```verify:cli
 cargo test -p statecraft-hosted --locked --test registration_refusal a_registration_refusal_
 cargo test -p statecraft-cli --locked --test hosted_registration_refusal registration_refusal_
+cargo test -p statecraft-hosted --locked --test registration_refusal delegated_refusal_
 ```
