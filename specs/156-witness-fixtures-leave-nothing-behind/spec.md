@@ -144,6 +144,20 @@ This spec is built by `loop run` (spec 083), and a candidate that adds an
 (spec 083 section 3.15), so the edge is on `main` before the run. It is the
 edge section 2 names and no other; what the spec requires is unchanged.
 
+**2026-12-16: built by hand from the loop's candidate.** The loop run of
+2026-12-14 (`loop-1797268622-54603`) produced candidate 6effea3c, whose
+suite passed and whose delivery check failed for want of an authoring edit
+to this spec; the run of 2026-12-16 (`loop-1797409154-27268`) made no new
+attempt and re-read that verdict. The candidate's change to
+`witness_sidecar.rs` is taken as it stands, reviewed, with this entry as
+the authoring edit. Fixtures that block after ready `exec` their `sleep`,
+so ending the shell ends everything the script started (R-1); finishing
+fixtures drain their input with `while read`, a builtin, instead of `cat`
+(R-2); no deadline, assertion or retry changes (R-3). Three tests carry
+V-1: `a_blocking_fixture_leaves_no_process_after_close`,
+`a_blocking_fixture_leaves_no_process_after_abort` and
+`no_finishing_fixture_runs_an_external_program_after_ready`.
+
 ## 6. Open for the owner
 
 1. **Ratify without a proven cause.** Closed by the owner on 2026-12-13
