@@ -31,7 +31,7 @@ obligations:
     anchor: "3-1-the-host-request-domain"
   - id: "R-2"
     kind: requirement
-    text: "A request the host makes to the cell under a delegation's Execution block is signed under host.request by the host's current key, the key that Execution block names; the signed bytes include the instant the host signed them, so the cell can refuse the request outside its replay window, and the host neither sets nor widens that window."
+    text: "A request the host makes to the cell under a delegation's Execution block is signed under host.request by the host's current key, the key that Execution block names; the signed bytes include the instant the host signed them and a nonce, so the cell can refuse a request outside its replay window or repeating a nonce from that host, and cover the request's `claimed` member (provider, account, model?), at least through the body's digest; the host neither sets nor widens that window."
     anchor: "3-2-what-a-request-signature-carries"
   - id: "R-3"
     kind: requirement
@@ -43,7 +43,7 @@ obligations:
     anchor: "3-5-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "From test-only seeds: a request signed under host.request verifies under it and fails under host.run-record, host.run-record-segment and every issuer and enrolment domain, and a run-record signature fails under host.request; the signed request bytes carry the signing instant; a commit-signing key enrolled under the owner root in a version 3 root set is eligible for commit signing and not in scope host or platform; a commit-signing key equal to the host key is refused at enrolment; an agent-branch commit carries a signature by the commit-signing key and none by the host key."
+    text: "From test-only seeds: a request signed under host.request verifies under it and fails under host.run-record, host.run-record-segment and every issuer and enrolment domain, and a run-record signature fails under host.request; the signed request bytes carry the signing instant and a nonce and cover the request's `claimed` member, so changing either fails verification; a commit-signing key enrolled under the owner root in a version 3 root set is eligible for commit signing and not in scope host or platform; a commit-signing key equal to the host key is refused at enrolment; an agent-branch commit carries a signature by the commit-signing key and none by the host key."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/sign.rs"
@@ -107,17 +107,24 @@ preimage and the root set's new entry kind) and `crates/statecraft-cli/`
 1. Under a delegation, each request the host makes to the cell (design 12's
    closed list: revision registration, evidence intake, and the host's own
    hub calls) is signed under `host.request` by the key the Execution block
-   names (R-2). Cli draft 149 proposes the same signature for every hub
-   request a bound host makes; that is its spec's to decide.
-2. The signed bytes include the instant the host signed them. The cell
-   compares that instant with its replay window and refuses a request
-   outside it; the window is the cell's, and the host neither sets nor
-   widens it. Which other members the signed bytes hold, and whether a
-   nonce joins the instant, are section 6 items 1 and 2.
-3. The cell's checks (the signature against the root set's host
-   enrolments, a revoked host, the chain, the closed list, the window) are
-   the platform's. A host-side check is advisory only, as design 12 says of
-   verification on a host.
+   names (R-2). Whether the platform admits the same signature on a bound
+   host's hub calls outside a delegation is cli draft 149's section 6
+   item 6.
+2. The signed bytes include the instant the host signed them and a nonce.
+   The cell refuses a request outside its replay window, at most 5 minutes
+   with at most 60 seconds of clock skew, and one repeating a nonce it has
+   seen from that host within the window (platform 017 B-2, O-8); the
+   window is the cell's, and the host neither sets nor widens it.
+3. The signed bytes cover the request's `claimed` member, the provider,
+   the opaque account label and the optional model the host states, at
+   least through the body's digest: platform 019 section 3.2 has the host
+   state and sign `claimed` on the request, and the cell verifies the
+   signature, not the claim. Which other members the signed bytes hold is
+   section 6 item 1.
+4. The cell's checks (the signature against the root set's host
+   enrolments, a revoked host, the chain, the closed list, the window, the
+   nonce) are the platform's. A host-side check is advisory only, as
+   design 12 says of verification on a host.
 
 ### 3.3 The commit-signing key
 
@@ -175,18 +182,30 @@ hub host-key registry; new work is the `host.request` signing domain and a
 separate enrolled commit-signing key; commits are not signed by the host
 key.
 
+**2026-12-16: the request signature carries what the platform checks.**
+Platform 017 B-2 has the cell refuse a `host.request` outside a replay
+window of at most 5 minutes with at most 60 seconds of skew, or repeating
+a nonce from that host within the window (O-8 fixes those values as hard
+caps), and 019 section 3.2 has the host sign the `claimed` member it
+states. R-2, section 3.2 and V-1 therefore put a nonce in the signed bytes
+and cover `claimed`, at least through the body's digest.
+
 ## 6. Open for the owner
 
 1. **The signed bytes of a request.** Design 12 fixes the domain, not the
    bytes. Recommendation: a canonical DAG-CBOR map of method, path, the
-   body's SHA-256, host id, key id, the signing instant, and the chain
-   digest when a delegation authorizes it, defined in
-   `statecraft-envelope`; consequence: the platform's routes verify that
-   exact map, and a body is bound by digest, never re-encoded.
+   body's SHA-256, host id, key id, the signing instant, the nonce, and
+   the chain digest when a delegation authorizes it, defined in
+   `statecraft-envelope`, with `claimed` carried in the body so its digest
+   covers it (section 3.2 rules 2 and 3); consequence: the platform's
+   routes verify that exact map, and a body is bound by digest, never
+   re-encoded.
 2. **A nonce in the window.** A signing instant alone lets a captured
    request be replayed inside the window. Recommendation: a random 128-bit
    nonce joins the signed bytes and the cell refuses a nonce it has seen
    within the window; consequence: the cell keeps one window's nonces.
+   Platform 017 B-2 and O-8 settle the cell's side: a window of at most 5
+   minutes, 60 seconds of skew, and a per-host nonce cache.
 3. **The entry kind's place in root set version 3.** Spec 127, complete,
    fixes version 3 as version 2 plus exactly two members, and a reader
    refuses unknown members. Recommendation: two optional members,
@@ -215,7 +234,8 @@ key.
 ## Verification
 
 From test-only seeds: domain separation between `host.request` and every
-other domain; the signing instant in the signed bytes; a commit-signing key
+other domain; the signing instant and a nonce in the signed bytes, and
+`claimed` covered by them; a commit-signing key
 enrolled in a version 3 root set, refused when it equals the host key; an
 agent-branch commit signed by the commit key and not by the host key.
 
