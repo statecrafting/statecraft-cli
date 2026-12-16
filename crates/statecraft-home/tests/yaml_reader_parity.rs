@@ -166,6 +166,14 @@ fn render(body: &str, extras: bool) -> String {
             "ci.code.free_disk" => {
                 "      - name: Free runner disk\n        run: |\n          df -h /\n          sudo rm -rf /opt/ghc || true\n          df -h /\n"
             }
+            // Revision 46 (spec 159): the two steps the parameter renders
+            // when declared.
+            "ci.code.environment" => {
+                "      - name: Check the runner environment\n        id: runner-environment\n        if: runner.os == 'Linux'\n        run: |\n          test -r /proc/net/tcp\n"
+            }
+            "ci.code.environment_after" => {
+                "      - name: Check the runner environment after a failure\n        if: failure() && runner.os == 'Linux' && steps.runner-environment.outcome == 'success'\n        run: |\n          test -r /proc/net/tcp\n"
+            }
             // Revision 33 (spec 086): the runner an absent parameter renders.
             "ci.runner" => statecraft_home::setup::DEFAULT_RUNNER,
             // Revision 30 (spec 076): the one download function.

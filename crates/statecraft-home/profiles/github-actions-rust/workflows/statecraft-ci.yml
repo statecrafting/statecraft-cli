@@ -484,7 +484,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Revision 5, rule 1: a candidate never judges itself with its own gate.
+{{sc:ci.code.environment}}      # Revision 5, rule 1: a candidate never judges itself with its own gate.
       # gate.sh and install-spec-spine.sh are read at the base, as ci-gate.sh
       # is; the candidate's copies run only when the base carries none (the
       # adoption), and the step says which ran. A base commit that cannot be
@@ -554,7 +554,7 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
-
+{{sc:ci.code.environment_after}}
   # Revision 22 (spec 044 section 3.2): where the code's dependencies come
   # from. Each tool is a release archive at an exact version, refused unless
   # its SHA-256 equals the digest recorded here; upgrading one is a profile
