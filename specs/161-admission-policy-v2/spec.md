@@ -2,7 +2,7 @@
 id: "161-admission-policy-v2"
 title: "AdmissionPolicy version 2 in the shared envelope: the submitting party with an optional delegation, a decision counted only as a strong human act bound to the submission, and delegator_may_approve, as the platform's spec 017 approved them"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-14"
 summary: >
   Amends spec 005. The platform's spec 017 (statecraft a08d4b5, #180),
