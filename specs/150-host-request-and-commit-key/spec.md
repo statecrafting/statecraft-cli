@@ -2,7 +2,7 @@
 id: "150-host-request-and-commit-key"
 title: "A host signs its requests to the cell under a host.request domain the cell checks within a replay window, and signs agent-branch commits with a separate commit-signing key the owner root enrols, never with its host key"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 127. The platform's design 12 (agent delegation), adopted

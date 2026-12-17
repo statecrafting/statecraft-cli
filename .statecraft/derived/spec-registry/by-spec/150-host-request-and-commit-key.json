@@ -38,7 +38,7 @@
       }
     ],
     "id": "150-host-request-and-commit-key",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-host-request-domain",
@@ -111,6 +111,6 @@
     "summary": "Amends spec 127. The platform's design 12 (agent delegation), adopted 2026-12-11, makes a delegation a possession, not a bearer: each request under a delegation chain is signed by the host key the Execution block names, under a new closed signing domain, host.request, which an amending spec of this repository adds to spec 127's domains, and the cell refuses a revoked host and a request outside its replay window. The same design has commits on agent branches signed by a separate commit-signing key, enrolled under the owner root as its own entry kind in root set version 3, never by the host key or its seed. This spec states both for spec 127. Nothing is built before it is ratified, and no delegated submission is admitted until the design's acceptance contract (G-09's later contract) is ratified.\n",
     "title": "A host signs its requests to the cell under a host.request domain the cell checks within a replay window, and signs agent-branch commits with a separate commit-signing key the owner root enrols, never with its host key"
   },
-  "shardHash": "1eea7be23ab572e528773bd2cd0064de090ebe14754b600e37532f70511d2f98",
+  "shardHash": "85cd81b13681dd4135ec8ebfbe836487364ddb74aeab5691dab21fca6040e555",
   "specVersion": "1.11.0"
 }
