@@ -8,8 +8,8 @@
     ],
     "implementingPaths": [],
     "specId": "162-acceptance-reads-delta-fulfilled",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "c87e6a3ddb0594d3e8468cec062aff9523461b2ba5c2d68de767cdbddcbc3e7a"
+  "shardHash": "199a757c54d6d5f73a77d8f0fc17e72fea4b52f6946aa143c2ec13c7f61c0098"
 }

@@ -1,7 +1,7 @@
 ---
 id: "162-acceptance-reads-delta-fulfilled"
 title: "Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-17"
 summary: >
@@ -101,16 +101,18 @@ evidence record's shape changes.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-17 (owner's decision): ratified as drafted.** Section 3 already
+states both section 6 recommendations, so they stand: `fulfilled` is no
+member, and the `lifecycle` row is left as it is, to be decided separately.
 
 ## 6. Open for the owner
 
-1. **`fulfilled` is no member.** Recommendation: as section 3.2 states;
+1. **`fulfilled` is no member.** Closed by the owner on 2026-12-17 (section 5). Recommendation: as section 3.2 states;
    consequence: a candidate that writes planned territory and keeps its
    `spec.md` lifecycle unchanged is judged by its other classes alone. The
    alternative, reading it as the policy member like `authority`, leaves 219
    with no effect here.
-2. **The lifecycle flip in the same change.** spec-spine's gate refuses a
+2. **The lifecycle flip in the same change.** Closed for this spec by the owner on 2026-12-17 (section 5); the row itself stays open. spec-spine's gate refuses a
    planned unit that resolves (`L-012`) unless the flag is dropped, and refuses
    the flag on a complete spec (`L-011`), so the candidate it accepts drops the
    flag and usually flips `implementation: complete` together. That flip is
