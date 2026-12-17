@@ -160,6 +160,35 @@ same-user UDP listener.
 item 3. The owner took the recommendation: the rerun stays the operator's
 act, and the annotation keeps the count of runner faults visible.
 
+**2026-12-16: the key's shape, the reading, and where the repeat stands.**
+`ci.code.environment` is a list of 1 to 16 distinct port numbers from 1 to
+65535; an empty list, a duplicate or any other value refuses the plan, and
+so does the key beside an external `ci.code`, whose workflow replaces the
+managed code job (as spec 069 refuses `ci.code.free_disk` there). The ports
+are recorded in the policy as `parameters.codeEnvironment`, absent when none
+is declared. The step stands immediately after checkout, before the gate is
+read at the base, and runs on every event on a Linux runner, a post-merge
+push included. Each line after a table's header is read as `listener_in`
+reads it: a line without eight fields, a port that is not one to four
+hexadecimal digits or an owner that is not a number is malformed and fails
+the step; the first LISTEN socket on a declared port writes the one
+annotation. The profile is shared, so the annotation names the setup key
+rather than spec 004: `environment failure: this runner has a tcp listener on
+port 443 (UID 0) before the build. The runner, not this change, failed:
+ci.code.environment declares the ports this repository's tests refuse to run
+beside a listener on, so they would fail for the runner. Rerun the failed
+job.` The failure-only repeat is the code job's last step, conditioned on
+`failure()` and on the first step's outcome being `success`, and it runs the
+same reading with `during the job`.
+
+**2026-12-17: this spec is built by hand, not by the loop.** Its loop
+attempt (`loop-1797504524-90287`) was refused before acceptance because
+Claude Code 2.1.345 rejects two call shapes before its hooks that no
+pre-hook rule lists: an unknown tool whose error line carries a trailing
+hint, and an `Edit` refusal for repeated text. Admitting those shapes is a
+change to spec 115's rules for an amending spec, not this one's; this spec
+starts no further loop run, and its implementation is the hand-built one.
+
 ## 6. Open for the owner
 
 1. **Opt-in key.** Closed by the owner on 2026-12-14 (section 5).
@@ -182,4 +211,11 @@ as ESTABLISHED, or LISTEN only on other ports, passes; an unreadable or
 malformed table fails; the failure-only step annotates in the same fixtures;
 without the key no step is rendered; revision 45 rebuilds from revision 46.
 
-Pending implementation; the implementing change adds the commands.
+Each line is one command; the tests are written by the implementation.
+
+```verify:cli
+cargo test -p statecraft-home --locked --test setup_workflows revision_forty_six_renders_the_environment_steps_only_under_the_parameter
+cargo test -p statecraft-home --locked --test setup_workflows the_environment_step_fails_on_a_declared_listener_and_passes_otherwise
+cargo test -p statecraft-home --locked --test setup_workflows revision_forty_six_refuses_a_malformed_environment_and_an_external_code_selection
+cargo test -p statecraft-home --locked --test setup_upgrade a_revision_forty_five_project_upgrades_to_revision_forty_six
+```

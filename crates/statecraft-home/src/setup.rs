@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 45;
+pub const REVISION: u32 = 46;
 /// The revisions this binary renders: a closed list, which always holds the
 /// newest (spec 143 section 3.2). A revision joins it only by a change that
 /// carries that revision's templates and every rule whose outcome depends on
@@ -365,6 +365,12 @@ pub const REVIEW_DERIVED_EXCLUSIONS_SINCE: u32 = 44;
 /// `extends` fails the ratification check only when the same change also
 /// changes that draft's spec.md (spec 158).
 pub const DRAFT_EXTENDS_SINCE: u32 = 45;
+/// The revision whose setup parameter `ci.code.environment` renders a check
+/// of the runner's TCP listeners before the code job builds, and its
+/// failure-only repeat (spec 159).
+pub const RUNNER_ENVIRONMENT_SINCE: u32 = 46;
+/// The most ports `ci.code.environment` may declare (spec 159 section 5).
+pub const MAX_ENVIRONMENT_PORTS: usize = 16;
 /// The most entries `governance.extra_checks` may hold (spec 144 section
 /// 3.1); the rendered gate applies the same bound at run time.
 pub const MAX_EXTRA_CHECKS: usize = 8;
@@ -858,6 +864,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision {EXTRA_CHECKS_SINCE}: the setup parameter governance.extra_checks names up to {MAX_EXTRA_CHECKS} read-only spec-spine checks the governance job runs after its own, as `gate.sh extra`; each entry is one verb from a closed list with its arguments in a closed form (today {{\"verb\":\"reference check\",\"request\":<path>}}, run as `spec-spine reference check --request <path>`), never a shell word, a flag or a path outside the repository; the entries are read from the policy at the base, so changing them is an authority change, every entry runs under the family exit contract and the step fails with the worst result; with none declared the step says so and passes; no required check and no branch-protection expectation changes (spec 144)"),
         format!("revision {REVIEW_DERIVED_EXCLUSIONS_SINCE}: the AI review adds to the prefixes review.exclude names, after them and without repeats, the derived_dir of the [layout] table of spec-spine.toml and the outputDir of the export request named by each reference check entry of governance.extra_checks, all read at the base and never the candidate; a value is added only when it is a plain repository-relative path that lies inside and contains none of specs/, standards/, .github/, .claude/, scripts/, the .statecraft/ area outside the derived directory, AGENTS.md, REVIEW.md, spec-spine.toml, the policy file, a governance-context document or the request, and SUBJECT names each one not added and why; SUBJECT lists the changed paths under each derived prefix with its source; ai-review.sh is the only template whose text changes, and review.exclude, its default and the gate are unchanged (spec 145)"),
         format!("revision {DRAFT_EXTENDS_SINCE}: with governance.require_ratified, the coupling steps still refuse a changed path a draft spec owns by establishes, and refuse a path a draft owns only by extends only when the same change also changes that draft's spec.md; otherwise every other coupling rule applies to the path unchanged; each owner record's edge is read from index owner --json, from a typed edge member when spec-spine provides one and from the claim's trailing (establishes) or (extends) otherwise, and a record whose edge cannot be read is treated as establishes; gate.sh is the only template whose text changes, and no required check and no branch-protection expectation changes (spec 158)"),
+        format!("revision {RUNNER_ENVIRONMENT_SINCE}: the setup parameter ci.code.environment, absent by default, lists 1 to {MAX_ENVIRONMENT_PORTS} distinct TCP ports (1 to 65535) the repository's tests refuse a listener on; when declared, the managed code job runs the step `Check the runner environment` on Linux after checkout and before the spec-spine install, the cache restore and the build: it reads /proc/net/tcp and /proc/net/tcp6, and a socket in state LISTEN on a declared port, whoever owns it, an unreadable table or a malformed line fails the job with one `::error title=environment failure::` annotation naming the table, the port and the owning UID, saying the runner, not the change, failed, and giving the rerun of the failed job as the remedy; a last step that runs only when the job failed after that step passed reads the tables again and writes the same annotation for a listener that started during the job, never changing the job's result; no test, boundary rule or check verdict changes; beside an external ci.code it refuses the plan, and absent, the workflow is revision 45's; no required check and no branch-protection expectation changes (spec 159)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -939,6 +946,12 @@ pub struct Parameters {
     /// 006's convention asks of a new key.
     #[serde(rename = "freeDisk")]
     pub free_disk: bool,
+    /// `ci.code.environment`: the TCP ports a runner listener on which fails
+    /// the managed code job before it builds (revision 46, spec 159), in the
+    /// order declared. Absent from the policy when none is declared. Named
+    /// in camelCase in JSON, as spec 006's convention asks of a new key.
+    #[serde(rename = "codeEnvironment", skip_serializing_if = "Vec::is_empty")]
+    pub code_environment: Vec<u16>,
     /// `ci.runner`: where every job of the two managed workflows runs
     /// (revision 33, spec 086).
     pub runner: Runner,
@@ -1427,6 +1440,101 @@ fn free_disk_step(post_merge: bool) -> String {
     )
 }
 
+/// `ci.code.environment` (spec 159 section 3.1): 1 to
+/// [`MAX_ENVIRONMENT_PORTS`] distinct TCP ports, each 1 to 65535.
+fn code_environment(value: &serde_json::Value) -> Result<Vec<u16>, String> {
+    const KEY: &str = "ci.code.environment";
+    let list = value
+        .as_array()
+        .ok_or_else(|| format!("{KEY} must be a list of TCP port numbers"))?;
+    if list.is_empty() || list.len() > MAX_ENVIRONMENT_PORTS {
+        return Err(format!(
+            "{KEY} declares {} ports; it declares 1 to {MAX_ENVIRONMENT_PORTS}, and a project that declares none omits it",
+            list.len()
+        ));
+    }
+    let mut out: Vec<u16> = Vec::new();
+    for item in list {
+        let port = item
+            .as_u64()
+            .and_then(|n| u16::try_from(n).ok())
+            .filter(|n| *n != 0)
+            .ok_or_else(|| {
+                format!("{KEY} entry {item} is not a TCP port number from 1 to 65535")
+            })?;
+        if out.contains(&port) {
+            return Err(format!("{KEY} declares port {port} twice"));
+        }
+        out.push(port);
+    }
+    Ok(out)
+}
+
+/// The script both environment steps run (spec 159 sections 3.1 and 3.2):
+/// each line of `/proc/net/tcp` and `/proc/net/tcp6` after the header is read
+/// as the boundary's `listener_in` reads it, and the first LISTEN socket on a
+/// declared port, an unreadable table or a malformed line writes one
+/// annotation and exits 1. `when` is where in the job the step stands.
+/// Rendered at the indentation of a step's `run:` block.
+fn environment_script(ports: &[u16], when: &str) -> String {
+    let ports = ports
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        r#"          ports="{ports}"
+          fail() {{
+            echo "::error title=environment failure::environment failure: $1 {when}. The runner, not this change, failed: ci.code.environment declares the ports this repository's tests refuse to run beside a listener on, so they would fail for the runner. Rerun the failed job."
+            exit 1
+          }}
+          for table in tcp tcp6; do
+            file="/proc/net/${{table}}"
+            if ! data=$(cat "$file" 2>&1); then
+              fail "this runner's ${{file}} cannot be read (${{data}}), so whether it has a ${{table}} listener on a declared port cannot be known"
+            fi
+            n=0
+            while IFS= read -r line; do
+              n=$((n + 1))
+              [ "$n" -gt 1 ] || continue
+              read -r _ addr _ state _ _ _ uid _ <<< "$line"
+              malformed="this runner's ${{file}} line ${{n}} is not a socket table line, so whether it has a ${{table}} listener on a declared port cannot be known"
+              [ -n "$uid" ] || fail "$malformed"
+              hex=${{addr##*:}}
+              case "$hex" in ''|?????*|*[!0-9A-Fa-f]*) fail "$malformed" ;; esac
+              case "$uid" in *[!0-9]*) fail "$malformed" ;; esac
+              port=$((16#$hex))
+              [ "$state" = 0A ] || continue
+              for p in $ports; do
+                if [ "$port" -eq "$p" ]; then
+                  fail "this runner has a ${{table}} listener on port ${{port}} (UID ${{uid}})"
+                fi
+              done
+            done < <(printf '%s\n' "$data")
+          done
+          echo "no ${{ports// /, }} listener in /proc/net/tcp or /proc/net/tcp6 {when}"
+"#
+    )
+}
+
+/// Revision 46 (spec 159): the code job's environment step, rendered after
+/// checkout, and its failure-only repeat, rendered last; both empty when
+/// `ci.code.environment` declares no port.
+fn environment_steps(ports: &[u16]) -> (String, String) {
+    if ports.is_empty() {
+        return (String::new(), String::new());
+    }
+    let before = format!(
+        "      # Revision 46 (spec 159): a runner that already holds a listener on a\n      # port ci.code.environment declares fails here, before anything is\n      # built, as an environment failure; the boundary and every test are\n      # unchanged, and the rerun stays the operator's act.\n      - name: Check the runner environment\n        id: runner-environment\n        if: runner.os == 'Linux'\n        run: |\n{}",
+        environment_script(ports, "before the build")
+    );
+    let after = format!(
+        "      # Revision 46 (spec 159): when the job failed after the environment\n      # step passed, a listener that started during the job is named. The\n      # job has already failed; this step never changes its result.\n      - name: Check the runner environment after a failure\n        if: failure() && runner.os == 'Linux' && steps.runner-environment.outcome == 'success'\n        run: |\n{}",
+        environment_script(ports, "during the job")
+    );
+    (before, after)
+}
+
 /// The rendered jobs and `needs` entries for the declared extra jobs: empty
 /// when none is declared, so a project without any renders what it did.
 /// Under a post-merge push (revision 24) each is called with `post_merge`.
@@ -1473,6 +1581,7 @@ impl Parameters {
             require_ratified: true,
             owner_signers: Vec::new(),
             free_disk: false,
+            code_environment: Vec::new(),
             runner: Runner::Name(DEFAULT_RUNNER.to_string()),
             extra_required_jobs: Vec::new(),
             remote: crate::remote_state::RemoteParameters::default(),
@@ -1836,6 +1945,7 @@ pub fn parameters(
             "ci.supply_chain" => p.supply_chain = supply_chain_selection(root, value)?,
             "governance.extra_checks" => p.extra_checks = extra_checks(value)?,
             "ci.code.free_disk" => p.free_disk = flag(key, value)?,
+            "ci.code.environment" => p.code_environment = code_environment(value)?,
             "ci.runner" => p.runner = runner(value)?,
             "ci.extra_required_jobs" => p.extra_required_jobs = extra_required_jobs(root, value)?,
             "remote.merge_queue" => {
@@ -1982,6 +2092,11 @@ pub fn parameters(
     if p.free_disk && matches!(p.code, Code::External { .. }) {
         return Err(
             "ci.code.free_disk applies to the managed code job, which an external ci.code replaces: free disk in the project's own workflow (spec 069)".to_string(),
+        );
+    }
+    if !p.code_environment.is_empty() && matches!(p.code, Code::External { .. }) {
+        return Err(
+            "ci.code.environment applies to the managed code job, which an external ci.code replaces: check the runner in the project's own workflow (spec 159)".to_string(),
         );
     }
     // Spec 140 section 3.1: the supply-chain workflow is its own, not the one
@@ -2752,6 +2867,11 @@ fn template_values(
             String::new()
         },
     );
+    // Revision 46 (spec 159): the runner environment step and its
+    // failure-only repeat, or nothing.
+    let (before, after) = environment_steps(&params.code_environment);
+    values.insert("ci.code.environment", before);
+    values.insert("ci.code.environment_after", after);
     // Revision 30 (spec 076): the one download function, in each step that
     // downloads a pinned archive.
     values.insert("ci.fetch", PINNED_FETCH.to_string());

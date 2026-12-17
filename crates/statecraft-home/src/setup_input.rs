@@ -236,6 +236,12 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
             json!((!p.owner_signers.is_empty()).then_some(&p.owner_signers)),
         ),
         ("ci.code.free_disk", json!(p.free_disk)),
+        // Unset when the project declares none: an empty list is not a value
+        // the validator accepts (spec 159 section 3.1).
+        (
+            "ci.code.environment",
+            json!((!p.code_environment.is_empty()).then_some(&p.code_environment)),
+        ),
         // Spec 140 section 3.1: absent means cargo, and the plan says so.
         ("ci.supply_chain", json!(p.supply_chain)),
         // Unset when the project declares none: an empty list is not a value

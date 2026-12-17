@@ -50,6 +50,8 @@ mod profile_r42;
 mod profile_r43;
 #[path = "support/profile_r44.rs"]
 mod profile_r44;
+#[path = "support/profile_r45.rs"]
+mod profile_r45;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -6447,7 +6449,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 45, "the registered profile is revision 45");
+    assert_eq!(p.revision, 46, "the registered profile is revision 46");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10821,12 +10823,26 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 44 of the registered profile: revision 45 (spec 158) changed one
-/// template, `gate.sh`, so revision 44 is the registered profile with it as
-/// revision 44 held it, byte for byte (`profile_r44`).
-fn revision_forty_four() -> Profile {
+/// Revision 45 of the registered profile: revision 46 (spec 159) changed one
+/// template, `statecraft-ci.yml`, so revision 45 is the registered profile
+/// with it as revision 45 held it, byte for byte (`profile_r45`).
+fn revision_forty_five() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 45, "the registered profile is revision 45");
+    assert_eq!(p.revision, 46, "the registered profile is revision 46");
+    p.revision = 45;
+    for (path, _) in profile_r45::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r45::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 44 of the registered profile: revision 45 (spec 158) changed one
+/// template, `gate.sh`, so revision 44 is revision 45 with it as revision 44
+/// held it, byte for byte (`profile_r44`).
+fn revision_forty_four() -> Profile {
+    let mut p = revision_forty_five();
+    assert_eq!(p.revision, 45);
     p.revision = 44;
     for (path, _) in profile_r44::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14616,7 +14632,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 45"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 46"
             ),
             "{value}: {err}"
         );
@@ -16724,4 +16740,331 @@ fn review_derived_exclusions_name_review_exclude_for_a_value_it_already_lists() 
         "{subject}"
     );
     assert!(!subject.contains("not excluded"), "{subject}");
+}
+
+// ------------------------------------------------------------ revision 46
+
+/// The environment step and its failure-only repeat (spec 159).
+const ENVIRONMENT: &str = "Check the runner environment";
+const ENVIRONMENT_AFTER: &str = "Check the runner environment after a failure";
+
+/// A `/proc/net` table line: `local` is the local address, `state` the
+/// fourth field and `uid` the eighth.
+fn socket_line(local: &str, state: &str, uid: u32) -> String {
+    format!(
+        "   0: {local} 00000000:0000 {state} 00000000:00000000 00:00000000 00000000 {uid:>5}        0 12345 1 0000000000000000 100 0 0 10 0\n"
+    )
+}
+
+const TABLE_HEADER: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+const V4_ANY: &str = "00000000";
+const V6_ANY: &str = "00000000000000000000000000000000";
+
+/// Run the named environment step of a project rendered with
+/// `ci.code.environment: [443]`, its `/proc/net/` read from a fixture
+/// directory holding `tables` (a missing name is an unreadable table).
+fn run_environment(name: &str, tables: &[(&str, String)]) -> Ran {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    render_with(
+        tmp.path(),
+        &[("ci.code.environment", serde_json::json!([443]))],
+    );
+    let wf = workflow(tmp.path(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, "code", name);
+    assert_eq!(run.matches("/proc/net/${table}").count(), 1, "{run}");
+    let proc = tempfile::tempdir().unwrap();
+    for (table, text) in tables {
+        std::fs::write(proc.path().join(table), text).unwrap();
+    }
+    let dir = proc.path().display().to_string();
+    let run = run.replace("/proc/net/${table}", &format!("{dir}/${{table}}"));
+    let mut ran = run_step(tmp.path(), &run, &env, &BTreeMap::new(), &[], |_| {});
+    // The fixture directory stands where /proc/net is read.
+    ran.text = ran.text.replace(&dir, "/proc/net");
+    ran
+}
+
+/// Spec 159 section 3.1, R-1 and R-5: the key renders the step after
+/// checkout and before the gate's read, the spec-spine install, the cache
+/// restore and the build, on Linux only, and the failure-only repeat last,
+/// only after the step passed; without the key neither is rendered.
+#[test]
+fn revision_forty_six_renders_the_environment_steps_only_under_the_parameter() {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    render(tmp.path());
+    let text =
+        std::fs::read_to_string(tmp.path().join(".github/workflows/statecraft-ci.yml")).unwrap();
+    assert!(!text.contains(ENVIRONMENT), "{text}");
+    assert!(!text.contains("/proc/net"), "{text}");
+    assert!(!text.contains("{{sc:"));
+
+    for queued in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        write(tmp.path(), "spec-spine.toml", TOML);
+        let mut extra = vec![("ci.code.environment", serde_json::json!([443, 8443]))];
+        if queued {
+            extra.push(queue_param());
+        }
+        render_with(tmp.path(), &extra);
+        let wf = workflow(tmp.path(), "statecraft-ci.yml");
+        let steps = wf["jobs"]["code"]["steps"].as_sequence().unwrap();
+        let at = |name: &str| {
+            steps
+                .iter()
+                .position(|s| s["name"].as_str() == Some(name))
+                .unwrap_or_else(|| panic!("no step {name}"))
+        };
+        let env = at(ENVIRONMENT);
+        assert_eq!(env, 1, "immediately after checkout");
+        assert!(
+            steps[0]["uses"]
+                .as_str()
+                .unwrap()
+                .starts_with("actions/checkout@")
+        );
+        for later in [
+            READ_GATE,
+            "Install the pinned spec-spine",
+            "Restore cargo registry, git and target",
+            "Build, test, clippy, fmt",
+        ] {
+            assert!(env < at(later), "{later}");
+        }
+        assert_eq!(steps[env]["id"].as_str(), Some("runner-environment"));
+        assert_eq!(steps[env]["if"].as_str(), Some("runner.os == 'Linux'"));
+        let (run, _) = step(&wf, "code", ENVIRONMENT);
+        assert!(run.contains("ports=\"443 8443\""), "{run}");
+        assert!(run.contains("/proc/net/${table}"), "{run}");
+        assert!(run.contains("for table in tcp tcp6;"), "{run}");
+        let after = at(ENVIRONMENT_AFTER);
+        assert_eq!(after, steps.len() - 1, "the repeat is the job's last step");
+        assert_eq!(
+            steps[after]["if"].as_str(),
+            Some(
+                "failure() && runner.os == 'Linux' && steps.runner-environment.outcome == 'success'"
+            )
+        );
+        // R-4: no other step of any job changes.
+        let bare = tempfile::tempdir().unwrap();
+        write(bare.path(), "spec-spine.toml", TOML);
+        let queue: Vec<_> = if queued { vec![queue_param()] } else { vec![] };
+        render_with(bare.path(), &queue);
+        let plain = workflow(bare.path(), "statecraft-ci.yml");
+        let mut kept = steps.clone();
+        kept.remove(after);
+        kept.remove(env);
+        assert_eq!(&kept, plain["jobs"]["code"]["steps"].as_sequence().unwrap());
+        for job in plain["jobs"].as_mapping().unwrap().keys() {
+            let job = job.as_str().unwrap();
+            if job != "code" {
+                assert_eq!(wf["jobs"][job], plain["jobs"][job], "{job}");
+            }
+        }
+    }
+}
+
+/// Spec 159 sections 3.1 and 3.2, R-1 to R-3 and V-1: against `/proc/net`
+/// fixtures, a LISTEN socket on a declared port in `tcp` or `tcp6`, whoever
+/// owns it, fails with one annotation naming the table, the port and the
+/// UID; 443 only as ESTABLISHED, or LISTEN only on other ports, passes; an
+/// unreadable or malformed table fails; and the failure-only repeat says
+/// the same with `during the job`.
+#[test]
+fn the_environment_step_fails_on_a_declared_listener_and_passes_otherwise() {
+    let quiet = || {
+        format!(
+            "{TABLE_HEADER}{}{}",
+            socket_line(&format!("{V4_ANY}:0016"), "0A", 0),
+            socket_line("0100007F:01BB", "01", 1001)
+        )
+    };
+    let tables = |tcp: String, tcp6: String| vec![("tcp", tcp), ("tcp6", tcp6)];
+    let passing = [
+        (
+            "nothing",
+            tables(TABLE_HEADER.to_string(), TABLE_HEADER.to_string()),
+        ),
+        ("established 443 and LISTEN 22", tables(quiet(), quiet())),
+        (
+            "LISTEN on 8443 only",
+            tables(
+                quiet(),
+                format!(
+                    "{TABLE_HEADER}{}",
+                    socket_line(&format!("{V6_ANY}:20FB"), "0A", 0)
+                ),
+            ),
+        ),
+    ];
+    let failing = [
+        (
+            "tcp, root",
+            tables(
+                format!(
+                    "{}{}",
+                    quiet(),
+                    socket_line(&format!("{V4_ANY}:01BB"), "0A", 0)
+                ),
+                quiet(),
+            ),
+            "this runner has a tcp listener on port 443 (UID 0)",
+        ),
+        (
+            "tcp6, the runner user",
+            tables(
+                quiet(),
+                format!(
+                    "{}{}",
+                    quiet(),
+                    socket_line(&format!("{V6_ANY}:01bb"), "0A", 1001)
+                ),
+            ),
+            "this runner has a tcp6 listener on port 443 (UID 1001)",
+        ),
+        (
+            "tcp6 unreadable",
+            vec![("tcp", quiet())],
+            "this runner's /proc/net/tcp6 cannot be read (",
+        ),
+        (
+            "a short line",
+            tables(
+                format!("{TABLE_HEADER}   0: {V4_ANY}:01BB 00000000:0000 0A\n"),
+                quiet(),
+            ),
+            "this runner's /proc/net/tcp line 2 is not a socket table line",
+        ),
+        (
+            "a port that is not hexadecimal",
+            tables(
+                quiet(),
+                format!(
+                    "{TABLE_HEADER}{}",
+                    socket_line(&format!("{V6_ANY}:01XB"), "0A", 0)
+                ),
+            ),
+            "this runner's /proc/net/tcp6 line 2 is not a socket table line",
+        ),
+        (
+            "an owner that is not a number",
+            tables(
+                format!(
+                    "{TABLE_HEADER}{}",
+                    socket_line(&format!("{V4_ANY}:0016"), "0A", 0)
+                )
+                .replace("    0        0", "    x        0"),
+                quiet(),
+            ),
+            "this runner's /proc/net/tcp line 2 is not a socket table line",
+        ),
+    ];
+    for (name, when) in [
+        (ENVIRONMENT, "before the build"),
+        (ENVIRONMENT_AFTER, "during the job"),
+    ] {
+        for (label, fixture) in &passing {
+            let ran = run_environment(name, fixture);
+            assert_eq!(ran.exit, 0, "{name} {label}: {}", ran.text);
+            assert!(
+                !ran.text.contains("::error"),
+                "{name} {label}: {}",
+                ran.text
+            );
+            assert!(
+                ran.text.contains(&format!(
+                    "no 443 listener in /proc/net/tcp or /proc/net/tcp6 {when}"
+                )),
+                "{name} {label}: {}",
+                ran.text
+            );
+        }
+        for (label, fixture, finding) in &failing {
+            let ran = run_environment(name, fixture);
+            assert_eq!(ran.exit, 1, "{name} {label}: {}", ran.text);
+            assert_eq!(
+                ran.text.matches("::error").count(),
+                1,
+                "{name} {label}: {}",
+                ran.text
+            );
+            let line = ran
+                .text
+                .lines()
+                .find(|l| l.starts_with("::error title=environment failure::environment failure: "))
+                .unwrap_or_else(|| panic!("{name} {label}: {}", ran.text));
+            assert!(line.contains(finding), "{name} {label}: {line}");
+            assert!(
+                line.contains(&format!("{when}. The runner, not this change, failed: ")),
+                "{name} {label}: {line}"
+            );
+            assert!(
+                line.ends_with(" Rerun the failed job."),
+                "{name} {label}: {line}"
+            );
+        }
+    }
+}
+
+/// Spec 159 section 3.1: the key is 1 to 16 distinct ports from 1 to 65535,
+/// and it refuses the plan beside an external code selection, whose
+/// workflow replaces the managed code job.
+#[test]
+fn revision_forty_six_refuses_a_malformed_environment_and_an_external_code_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    write(tmp.path(), "spec-spine.toml", TOML);
+    for (value, says) in [
+        (serde_json::json!(443), "must be a list of TCP port numbers"),
+        (serde_json::json!([]), "declares 0 ports"),
+        (
+            serde_json::json!((1..=17).collect::<Vec<u32>>()),
+            "declares 17 ports",
+        ),
+        (serde_json::json!([0]), "entry 0 is not a TCP port number"),
+        (
+            serde_json::json!([65536]),
+            "entry 65536 is not a TCP port number",
+        ),
+        (serde_json::json!(["443"]), "is not a TCP port number"),
+        (serde_json::json!([443, 443]), "declares port 443 twice"),
+    ] {
+        let err = plan_profile(
+            tmp.path(),
+            &Profile::registered(),
+            &[("ci.code.environment", value.clone())],
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("ci.code.environment") && err.contains(says),
+            "{value}: {err}"
+        );
+    }
+    assert!(
+        plan_profile(
+            tmp.path(),
+            &Profile::registered(),
+            &[("ci.code.environment", serde_json::json!([443, 65535, 1]))],
+        )
+        .is_ok()
+    );
+
+    let workflow = ".github/workflows/project-code.yml";
+    let script = "scripts/project-code.sh";
+    write(tmp.path(), workflow, REUSABLE_POST_MERGE);
+    write(tmp.path(), script, "#!/bin/sh\nexit 0\n");
+    let external = (
+        "ci.code",
+        serde_json::json!({"kind":"external", "workflow":workflow, "script":script}),
+    );
+    let err = plan_profile(
+        tmp.path(),
+        &Profile::registered(),
+        &[external, ("ci.code.environment", serde_json::json!([443]))],
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("ci.code.environment") && err.contains("external ci.code"),
+        "{err}"
+    );
 }
