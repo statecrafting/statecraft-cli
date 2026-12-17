@@ -167,6 +167,12 @@ fn a_commit_key_needs_the_host_id_the_host_key_made() {
     let h = Host::new();
     let o = h.run(&["host", "commit-key", "init", "--json"]);
     assert_eq!(o.status.code(), Some(2));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(said.contains("has no host id"), "{said}");
     assert!(!h.commit_keys().exists());
 }
 
@@ -301,6 +307,15 @@ fn a_commit_key_equal_to_the_host_key_is_refused_and_writes_nothing() {
         out.to_str().unwrap(),
     ]);
     assert_eq!(o.status.code(), Some(2));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        said.contains("is a host key and is never enrolled as a commit key"),
+        "{said}"
+    );
     assert!(!out.exists());
 }
 
