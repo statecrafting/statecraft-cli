@@ -7,6 +7,9 @@
 //! None is, or may become, a real host key or commit-signing key.
 #![cfg(unix)]
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -78,11 +81,9 @@ fn mode(path: &Path) -> u32 {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
+    let out = hermetic_git::command()
         .args(args)
         .current_dir(dir)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "statecraft-test")
@@ -123,10 +124,9 @@ fn repository() -> (tempfile::TempDir, String, String) {
 }
 
 fn object(dir: &Path, commit: &str) -> Vec<u8> {
-    Command::new("git")
+    hermetic_git::command()
         .args(["cat-file", "commit", commit])
         .current_dir(dir)
-        .env_remove("GIT_DIR")
         .output()
         .unwrap()
         .stdout
