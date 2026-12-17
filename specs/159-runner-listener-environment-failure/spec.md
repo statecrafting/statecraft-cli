@@ -2,7 +2,7 @@
 id: "159-runner-listener-environment-failure"
 title: "Setup profile revision 46: a hosted runner that already holds a declared listener fails the code job at once as an environment failure, and the boundary check is unchanged"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-14"
 summary: >
   Amends spec 058's code job. A hosted Linux runner sometimes starts with a
