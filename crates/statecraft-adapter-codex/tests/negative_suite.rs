@@ -520,8 +520,8 @@ fn every_stream_the_suite_reads_is_a_named_capture_or_a_named_constructed_input(
     }
 }
 
-/// The record names this build's own version (`CARGO_PKG_VERSION`, today the
-/// workspace's `0.0.0`) on purpose: spec 004 section 3.4 qualifies one binary
+/// The record names this build's own version (`CARGO_PKG_VERSION`, the
+/// workspace's) on purpose: spec 004 section 3.4 qualifies one binary
 /// version and says a record for another does not transfer. A version bump
 /// therefore fails this test until the suite is passed again and a new record
 /// written, which is the requalification the spec asks for, not a regression.
