@@ -25,6 +25,8 @@ extends:
   # Section 2: the bundle reader's via, the delegation facts and their
   # registration in the fact registry, in 005's crate.
   - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # Section 3.4: the hosted decision answer, in 006's binary.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "007-family-envelope"

@@ -12,11 +12,28 @@
     ],
     "implementingPaths": [
       {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-envelope/",
         "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
       {
         "locations": [
           {
@@ -35,5 +52,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a71f1acba36aae076dca6bf7257bcc02be2ce4564323e577f8c1b97f73fed18f"
+  "shardHash": "fc3805ce5a06a5dcaa15bdb745b43b799e448b931d027b7bb67d3ce9ae8cdfe4"
 }
