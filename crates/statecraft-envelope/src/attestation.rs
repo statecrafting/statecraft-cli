@@ -11,10 +11,10 @@ use crate::hlc::Hlc;
 use crate::sign::{DOMAIN_ATTESTATION, PublicKey, Signature, Signer};
 use crate::value::Value;
 
-/// The kinds of principal (hqgit 010 B-6; spec 151 section 3.1).
+/// The kinds of principal (hqgit 010 B-6; spec 151 section 3.1; spec 152).
 ///
-/// The record's kinds are `human`, `service` and `runner`. `Agent` is
-/// historical: decoded and verified as before, never minted. `Org` is spec 152's.
+/// The record's kinds are `human`, `service` and `runner`. `Agent` and `Org`
+/// are historical: decoded and verified as before, never minted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PrincipalKind {
@@ -24,7 +24,7 @@ pub enum PrincipalKind {
     Agent,
     /// A service, such as the platform issuer.
     Service,
-    /// An organization.
+    /// An organization: historical, read and never minted (spec 152 R-1).
     Org,
     /// A non-host submitter with its own identity, such as a CI runner.
     Runner,
@@ -40,6 +40,11 @@ impl PrincipalKind {
             PrincipalKind::Org => "org",
             PrincipalKind::Runner => "runner",
         }
+    }
+    /// Whether the kind is historical: decoded and verified as before, never
+    /// minted (`agent`, spec 151 R-1; `org`, spec 152 R-1).
+    pub fn is_historical(self) -> bool {
+        matches!(self, PrincipalKind::Agent | PrincipalKind::Org)
     }
     fn parse(s: &str) -> Result<Self, Error> {
         Ok(match s {
@@ -70,12 +75,14 @@ impl Principal {
             id: id.to_string(),
         }
     }
-    /// Refuse a principal no new record may name: the historical kind `agent`.
+    /// Refuse a principal no new record may name: a historical kind, `agent`
+    /// or `org`.
     pub fn refuse_historical(&self) -> Result<(), Error> {
-        if self.kind == PrincipalKind::Agent {
+        if self.kind.is_historical() {
             return Err(Error::Validation(format!(
-                "principal {:?} is of the historical kind \"agent\": read, never minted",
-                self.id
+                "principal {:?} is of the historical kind {:?}: read, never minted",
+                self.id,
+                self.kind.as_str()
             )));
         }
         Ok(())
@@ -107,16 +114,19 @@ impl Principal {
     }
 }
 
-/// Refuse a value that names a principal of the historical kind `agent`
-/// anywhere: a map of exactly `kind` and `id`, both text, with `kind`
-/// `"agent"`, the shape [`Principal::to_value`] writes. Applied on the paths
-/// that make a new record, never on a read (spec 151 R-1).
+/// Refuse a value that names a principal of a historical kind anywhere: a map
+/// of exactly `kind` and `id`, both text, with `kind` `"agent"` or `"org"`,
+/// the shape [`Principal::to_value`] writes. Applied on the paths that make a
+/// new record, never on a read (spec 151 R-1; spec 152 R-1).
 pub fn refuse_historical_principal(v: &Value) -> Result<(), Error> {
     match v {
         Value::Map(m) => {
             if m.len() == 2
                 && m.get("id").and_then(Value::as_text).is_some()
-                && m.get("kind").and_then(Value::as_text) == Some("agent")
+                && matches!(
+                    m.get("kind").and_then(Value::as_text),
+                    Some("agent" | "org")
+                )
             {
                 return Principal::from_value(v)?.refuse_historical();
             }

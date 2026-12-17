@@ -273,7 +273,7 @@ pub struct Submitter {
 }
 
 impl Submitter {
-    /// Build one to write. A principal of the historical kind `agent` is refused.
+    /// Build one to write. A principal of a historical kind (`agent`, `org`) is refused.
     pub fn new(principal: Principal, via: Option<Via>) -> Result<Self, Error> {
         principal.refuse_historical()?;
         Ok(Submitter { principal, via })
@@ -300,7 +300,7 @@ impl Submitter {
     }
 
     /// Decode; a missing, malformed or unknown member is refused, and so is
-    /// a principal of the historical kind `agent`.
+    /// a principal of a historical kind (`agent`, `org`).
     pub fn from_value(v: &Value) -> Result<Self, Error> {
         const W: &str = "submitter";
         let mut m = owned_map(v, W)?;
@@ -311,8 +311,8 @@ impl Submitter {
         let via = m.remove(VIA).as_ref().map(Via::from_value).transpose()?;
         no_rest(&m, W)?;
         // No claim before spec 151 carried a submitter, so refusing the
-        // historical kind here changes no existing record's reading, and a
-        // decoded submitter can never be written back as a new `agent`.
+        // historical kinds here changes no existing record's reading, and a
+        // decoded submitter can never be written back as a new `agent` or `org`.
         Submitter::new(principal, via)
     }
 }

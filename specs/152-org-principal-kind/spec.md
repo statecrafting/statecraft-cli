@@ -17,6 +17,9 @@ summary: >
 amends:
   - "007-family-envelope"
   - "005-acceptance-and-evidence"
+extends:
+  # Section 2: the org refusal on PrincipalKind and its test in the envelope.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "007-family-envelope"
@@ -104,6 +107,11 @@ recommendation.**
 2. The spec amends `005-acceptance-and-evidence` beside
    `007-family-envelope`: the type is 005's, and 007 keeps the record's
    assignment of the call.
+
+**2026-12-17: one historical predicate.** `PrincipalKind::is_historical`
+holds `agent` and `org`, and spec 151's mint paths (the issuer, the entry and
+attestation `extra` scan, the submitter) consult it, so `org` is refused
+everywhere `agent` is and nowhere else. The refusal names the kind's wire word.
 
 ## 6. Open for the owner
 
