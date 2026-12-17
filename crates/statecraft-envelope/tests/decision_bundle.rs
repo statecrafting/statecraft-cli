@@ -1090,7 +1090,10 @@ fn via_on_a_decision_or_under_a_non_human_actor_diverges() {
     let claim = r.approval_claim("rae").with("via", via.to_value()).unwrap();
     let id = r.attest(APPROVAL, claim);
     let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
-    assert!(why.contains(&id.to_hex()), "{why}");
+    assert!(
+        why.contains(&id.to_hex()) && why.ends_with("a decision never does"),
+        "{why}"
+    );
 
     // Evidence under a service, and an admission's submitter that is a runner.
     let mut r = fresh();

@@ -772,7 +772,12 @@ fn delegated(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Vec<DelegatedEnt
                     .and_then(Value::as_map)
                     .is_some_and(carries_via)
                 {
-                    return Err(format!("{what} carries via; a human act never does"));
+                    let never = if predicate == HUMAN_ACT {
+                        "a human act never does"
+                    } else {
+                        "a decision never does"
+                    };
+                    return Err(format!("{what} carries via; {never}"));
                 }
             }
             _ => {}
