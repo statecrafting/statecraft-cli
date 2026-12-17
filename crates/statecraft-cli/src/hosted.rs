@@ -11,7 +11,7 @@
 //! approves, merges or dispatches anything.
 
 use serde_json::{Value, json};
-use statecraft_envelope::bundle::{AdmissionCheck, DecisionBundle, verify};
+use statecraft_envelope::bundle::{AdmissionCheck, DecisionBundle, DelegatedEntry, verify};
 use statecraft_envelope::dimensions::AdmissionPolicy;
 use statecraft_envelope::issuer::{RootSetPin, RootSetV2, admit_pinned, strict_hash};
 use statecraft_envelope::reference::Reference;
@@ -362,6 +362,79 @@ fn append_record(root: &Path, record: &Value) -> std::io::Result<()> {
     writeln!(f, "{record}")
 }
 
+/// What `hosted decision` does not establish about a delegated submission
+/// (spec 153 section 3.4 rule 4).
+const NOT_ESTABLISHED: [&str; 2] = [
+    "that the delegation was unrevoked when the submission was made: its facts sit in the \
+     platform scope and the submission in the repository's, and the reader orders no entry \
+     across scopes; only the cell's online check decides a revocation's effect",
+    "that the delegation chain the digest names was valid: the reader checked no chain",
+];
+
+/// One record carrying `via`, as recorded; `provider`, `account`, `model`
+/// and a registration's `branch` only under `claimed` (spec 153 section 3.4).
+fn delegated_json(e: &DelegatedEntry) -> Value {
+    let x = &e.via.execution;
+    json!({
+        "entry": e.entry,
+        "actor": {"kind": e.actor.kind.as_str(), "id": e.actor.id},
+        "delegation": e.via.delegation,
+        "chain": e.via.chain,
+        "execution": {
+            "repository": x.repository,
+            "spec": x.spec,
+            "run": x.run,
+            "attempt": x.attempt,
+            "branchPrefix": x.branch_prefix,
+            "host": x.host,
+            "hostKey": x.host_key,
+        },
+        "claimed": {
+            "provider": e.via.claimed.provider,
+            "account": e.via.claimed.account,
+            "model": e.via.claimed.model,
+            "branch": e.via.branch,
+        },
+        "revoked": e.revoked.as_ref().map(|r| json!({
+            "by": {"kind": r.by.kind.as_str(), "id": r.by.id},
+            "reason": r.reason,
+        })),
+    })
+}
+
+/// The same record read aloud, in the design's form.
+fn delegated_text(e: &DelegatedEntry) -> String {
+    let (via, x) = (&e.via, &e.via.execution);
+    let mut out = format!(
+        "{}: {}, via delegation {}, on host {}, using account {} (claimed)\n",
+        e.entry, e.actor.id, via.delegation, x.host, via.claimed.account
+    );
+    out.push_str(&format!("  chain {}\n", via.chain));
+    out.push_str(&format!(
+        "  execution: repository {}, spec {}, run {}, attempt {}, branch prefix {}, host {}, host key {}\n",
+        x.repository, x.spec, x.run, x.attempt, x.branch_prefix, x.host, x.host_key
+    ));
+    let mut claimed = format!(
+        "  claimed, not verified: provider {}, account {}",
+        via.claimed.provider, via.claimed.account
+    );
+    if let Some(m) = &via.claimed.model {
+        claimed.push_str(&format!(", model {m}"));
+    }
+    if let Some(b) = &via.branch {
+        claimed.push_str(&format!(", branch {b}"));
+    }
+    out.push_str(&claimed);
+    out.push('\n');
+    if let Some(r) = &e.revoked {
+        out.push_str(&format!(
+            "  delegation {} was revoked by {}: {}\n",
+            via.delegation, r.by.id, r.reason
+        ));
+    }
+    out
+}
+
 /// `hosted decision <path> --revision <id> --root-set <pinned-v2.json>
 /// --pin-version <n> --pin-digest <hex> [--policy <file>] [--scope <scope>]`.
 pub fn decision(home: &Path, rest: &[String]) -> Outcome {
@@ -489,6 +562,14 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
             "advisory": true,
         })),
         "admission": admission,
+        // Spec 153 section 3.4: each record carrying `via`, as recorded, and
+        // what the reader does not establish about it.
+        "delegated": v.delegated.iter().map(delegated_json).collect::<Vec<_>>(),
+        "notEstablished": if v.delegated.is_empty() {
+            Vec::new()
+        } else {
+            NOT_ESTABLISHED.to_vec()
+        },
     });
     let mut summary = String::new();
     if !v.root_set_matches() {
@@ -527,6 +608,15 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
             p.id.to_hex(),
             p.state
         ));
+    }
+    for e in &v.delegated {
+        summary.push_str(&delegated_text(e));
+    }
+    if !v.delegated.is_empty() {
+        summary.push_str("not established:\n");
+        for line in NOT_ESTABLISHED {
+            summary.push_str(&format!("  {line}\n"));
+        }
     }
     let exit = if v.passes() { Exit::Ok } else { Exit::Finding };
     Ok(Answer::new(report, exit, summary))

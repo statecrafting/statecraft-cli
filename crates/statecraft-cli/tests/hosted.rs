@@ -14,6 +14,9 @@ mod json_naming;
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
 
+#[path = "../../statecraft-envelope/tests/support/delegated_bundle.rs"]
+mod delegated_bundle;
+
 use cell::{Answer, Cell, discovery, json as answer, jwt};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -461,4 +464,152 @@ fn logout_revokes_then_deletes_and_there_is_no_approval_verb() {
         let out = p.run(&["hosted", verb, p.path()]);
         assert_eq!(out.status.code(), Some(3), "{verb}");
     }
+}
+
+/// Spec 153 through the binary: a bundle whose registration and evidence
+/// carry `via`, served by the cell and read with the operator's pin. Each
+/// entry is reported as recorded, the host's statements only under
+/// `claimed`, the verified revocation beside each, and what the reader does
+/// not establish; with no admission recorded, the answer is a finding.
+#[test]
+fn hosted_decision_via_reports_the_delegation_as_recorded_and_claimed() {
+    let d = delegated_bundle::Delegated::new();
+    let bundle = d.bundle();
+    let revision = bundle.revision.to_hex();
+    let served = delegated_bundle::to_json(&bundle);
+    let path = format!("{revision}/decision");
+    let c = cell(move |_, req, _| {
+        if req.path.ends_with(&path) {
+            answer(200, served.clone())
+        } else {
+            answer(404, json!({}))
+        }
+    });
+    let p = Project::new(&c.origin);
+    assert_eq!(p.run(&["hosted", "login", p.path()]).status.code(), Some(0));
+    let set = p.home.path().join("pinned-153.json");
+    std::fs::write(&set, d.set.to_bytes()).unwrap();
+    let digest = d.set.verify().unwrap().digest.to_hex();
+    let decide = |json: bool| {
+        let mut args = vec![
+            "hosted",
+            "decision",
+            p.path(),
+            "--revision",
+            &revision,
+            "--root-set",
+            set.to_str().unwrap(),
+            "--pin-version",
+            "1",
+            "--pin-digest",
+            &digest,
+        ];
+        if json {
+            args.push("--json");
+        }
+        p.run(&args)
+    };
+    let out = decide(true);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let v = json_naming::from_output(&out.stdout).unwrap();
+    let report = &v["report"];
+    assert_eq!(report["divergence"], Value::Null, "{report}");
+    assert_eq!(report["admission"]["state"], "none");
+    let entries = report["delegated"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["entry"], "entry 0 (revision.registered)");
+    for e in entries {
+        assert_eq!(e["actor"], json!({"kind": "human", "id": "sam"}));
+        assert_eq!(e["delegation"], d.via.delegation);
+        assert_eq!(e["chain"], d.via.chain);
+        assert_eq!(
+            e["execution"],
+            json!({
+                "repository": "acme/widgets", "spec": "042-widgets", "run": "run-7",
+                "attempt": "1", "branchPrefix": "agent/042/r1", "host": "mbp-2",
+                "hostKey": d.via.execution.host_key,
+            })
+        );
+        assert_eq!(e["claimed"]["provider"], "openai");
+        assert_eq!(e["claimed"]["account"], "acct-2");
+        assert_eq!(e["claimed"]["model"], "gpt-test");
+        // Never outside `claimed`.
+        for k in ["provider", "account", "model"] {
+            assert!(e.get(k).is_none(), "{k} outside claimed");
+        }
+        assert_eq!(
+            e["revoked"],
+            json!({"by": {"kind": "human", "id": "sam"}, "reason": "the laptop was lost"})
+        );
+    }
+    assert_eq!(entries[0]["claimed"]["branch"], "agent/042/r1/x");
+    assert_eq!(entries[1]["claimed"]["branch"], Value::Null);
+    let not = report["notEstablished"].as_array().unwrap();
+    assert_eq!(not.len(), 2);
+    assert!(not[0].as_str().unwrap().contains("unrevoked"));
+    assert!(not[1].as_str().unwrap().contains("checked no chain"));
+
+    let text = decide(false);
+    assert_eq!(text.status.code(), Some(1), "{text:?}");
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(
+        text.contains(&format!(
+            "entry 0 (revision.registered): sam, via delegation {}, on host mbp-2, using account acct-2 (claimed)",
+            d.via.delegation
+        )),
+        "{text}"
+    );
+    assert!(
+        text.contains("claimed, not verified: provider openai, account acct-2, model gpt-test")
+    );
+    assert!(text.contains("was revoked by sam: the laptop was lost"));
+    assert!(text.contains("not established:"));
+    secrets_absent(&p, &out);
+}
+
+/// Spec 153 through the binary: a bundle carrying a `platform` fact no `via`
+/// names is a divergence naming the fact, and nothing is reported as
+/// delegated.
+#[test]
+fn hosted_decision_via_an_unreferenced_platform_fact_diverges() {
+    let d = delegated_bundle::Delegated::new();
+    let mut bundle = d.bundle();
+    let unrelated = delegated_bundle::granted(&delegated_bundle::delegation("unrelated"), "kim");
+    bundle
+        .delegations
+        .as_mut()
+        .unwrap()
+        .facts
+        .insert(unrelated.cid().to_string_key(), unrelated.canonical_bytes());
+    let revision = bundle.revision.to_hex();
+    let served = delegated_bundle::to_json(&bundle);
+    let c = cell(move |_, _, _| answer(200, served.clone()));
+    let p = Project::new(&c.origin);
+    assert_eq!(p.run(&["hosted", "login", p.path()]).status.code(), Some(0));
+    let set = p.home.path().join("pinned-153.json");
+    std::fs::write(&set, d.set.to_bytes()).unwrap();
+    let digest = d.set.verify().unwrap().digest.to_hex();
+    let out = p.run(&[
+        "hosted",
+        "decision",
+        p.path(),
+        "--revision",
+        &revision,
+        "--root-set",
+        set.to_str().unwrap(),
+        "--pin-version",
+        "1",
+        "--pin-digest",
+        &digest,
+        "--json",
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let v = json_naming::from_output(&out.stdout).unwrap();
+    let why = v["report"]["divergence"].as_str().unwrap();
+    assert!(
+        why.contains(&unrelated.cid().to_string_key())
+            && why.contains("no via in the bundle names"),
+        "{why}"
+    );
+    assert_eq!(v["report"]["delegated"], json!([]));
 }
