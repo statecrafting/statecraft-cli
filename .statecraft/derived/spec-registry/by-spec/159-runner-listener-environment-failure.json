@@ -20,7 +20,7 @@
       }
     ],
     "id": "159-runner-listener-environment-failure",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-environment-step",
@@ -95,6 +95,6 @@
     "summary": "Amends spec 058's code job. A hosted Linux runner sometimes starts with a root TCP listener on port 443; the Linux boundary (spec 004 section 3.18) correctly refuses to launch beside it, and twelve acceptance_script cases fail after a thirteen-minute build, which ejects a pull request from the merge queue with a failure that reads as the change's. Revision 46 lets a repository declare the runner conditions its tests refuse; the code job then reads the runner's socket tables before it builds, and a declared condition fails the job at once, named as an environment failure with the rerun as its remedy. Nothing is skipped and the boundary check is not stubbed or narrowed.\n",
     "title": "Setup profile revision 46: a hosted runner that already holds a declared listener fails the code job at once as an environment failure, and the boundary check is unchanged"
   },
-  "shardHash": "ba0f14144a23c8c0ee0a9540591e973d357a3f9b9c813d7d0d021d1276c3bc70",
+  "shardHash": "dd56ed1782ad3166c89ed37c09915a66b5023269bc6664c62e2ba3873be3140d",
   "specVersion": "1.11.0"
 }
