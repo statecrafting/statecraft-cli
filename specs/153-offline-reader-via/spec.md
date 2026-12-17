@@ -2,7 +2,7 @@
 id: "153-offline-reader-via"
 title: "The offline decision-bundle reader takes a submission's via member, signed by the issuer, as the fact and does not re-verify the delegation chain"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 038. The platform's design 12 (agent delegation), adopted

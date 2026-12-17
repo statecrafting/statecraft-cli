@@ -31,7 +31,7 @@
       }
     ],
     "id": "153-offline-reader-via",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-via-is-the-fact",
@@ -119,6 +119,6 @@
     "summary": "Amends spec 038. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), has every submission made under a delegation carry one member, via: the delegation id, the digest of the chain as presented, the Execution block's members and the host's claimed provider, account and model. The issuer writes and signs it as part of the record it sits in. The design rules that the offline reader of spec 038 takes via, under that signature, as the fact, does not re-verify the chain, and admits no delegation code into the envelope crate. This spec makes the reader read, report and respect via under those rules, and read and verify the delegation.granted and delegation.revoked facts platform spec 019 B-6 puts in a bundle for each delegation its records name. Nothing is built before ratification, and no delegated submission is admitted until G-09's later acceptance contract is ratified.\n",
     "title": "The offline decision-bundle reader takes a submission's via member, signed by the issuer, as the fact and does not re-verify the delegation chain"
   },
-  "shardHash": "fc3805ce5a06a5dcaa15bdb745b43b799e448b931d027b7bb67d3ce9ae8cdfe4",
+  "shardHash": "1a5be97cc70a515cc6b5e32f1135414f4d41143e957572b2408fe41e038a5062",
   "specVersion": "1.11.0"
 }
