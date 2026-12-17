@@ -104,6 +104,8 @@ fn set(
             .into_iter()
             .map(|r| authorize(owner, HostPayload::Revocation(r)))
             .collect(),
+        commit_key_enrolments: None,
+        commit_key_revocations: None,
     }
 }
 

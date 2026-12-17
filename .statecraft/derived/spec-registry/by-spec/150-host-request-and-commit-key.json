@@ -11,6 +11,32 @@
       "036-offline-issuer-verbs",
       "127-host-signing-key"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "150-host-request-and-commit-key",
     "implementation": "pending",
     "obligations": [
@@ -52,7 +78,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "5936973007a12d191ddc497e8a16afe9f2901db587c96803272f31b7569562df",
-      "150-the-host-request-domain-and-a-separate-commit-signing-key": "e5394fb8122c11450bce21b044bf9ed5509b22a5392aa80d4b22d4c16f8ee11d",
+      "150-the-host-request-domain-and-a-separate-commit-signing-key": "fc59888584fcc72bd5ca27c1ae45ce07ab3987c7cb974a6c1664659a836fbcf0",
       "2-territory": "5d713fea1a29cf655f4f137cc45953d54300bd672a185cb3d808e176cd3e31f5",
       "3-1-the-host-request-domain": "af87550e77cb8baeb664c160ad57f8e8071c2c0a39268a25369578f698d4ed3d",
       "3-2-what-a-request-signature-carries": "633f06390c7350a663a7e8769faeaebd780942defe54b8e458a65424ae1b6993",
@@ -61,8 +87,8 @@
       "3-5-what-does-not-change": "40fb5ed96dc1c529cf8e156afd96c65237132e02c653cff110fa7cf2ae663e05",
       "3-behavior": "9dd4ed15e7724744f00064755c8fddbf8223452471cd026b88830929b2da0c57",
       "4-out-of-scope": "0abd1c316a46b5b1eb1663c0af0b124017fb5a84ca2369ef8a893e849a4f5fee",
-      "5-resolved-decisions": "50ab08593a6421eb9f0cf727a9512e72f8e966cdd4b60c68a1ef87a88a77ddfe",
-      "6-open-for-the-owner": "75d871027df95efd01f58e9bdbf2c793b30f2defc7c537e53ffc2a36a4c6658c",
+      "5-resolved-decisions": "4a060135bbb1c8ee7312f56438a4f2f6cc6f3755f3342698c402fbf6f27bdca8",
+      "6-open-for-the-owner": "68060d6c8bc7bfa4eb69ebed760c20c2a76956adf174e3afcf60c9f0aaba6a38",
       "verification": "422fe208323c007e838e8641e4a5bb770885265b7051f33c03d61cd04b2be4da"
     },
     "sectionHeadings": [
@@ -81,10 +107,10 @@
       "Verification"
     ],
     "specPath": "specs/150-host-request-and-commit-key/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 127. The platform's design 12 (agent delegation), adopted 2026-12-11, makes a delegation a possession, not a bearer: each request under a delegation chain is signed by the host key the Execution block names, under a new closed signing domain, host.request, which an amending spec of this repository adds to spec 127's domains, and the cell refuses a revoked host and a request outside its replay window. The same design has commits on agent branches signed by a separate commit-signing key, enrolled under the owner root as its own entry kind in root set version 3, never by the host key or its seed. This spec states both for spec 127. Nothing is built before it is ratified, and no delegated submission is admitted until the design's acceptance contract (G-09's later contract) is ratified.\n",
     "title": "A host signs its requests to the cell under a host.request domain the cell checks within a replay window, and signs agent-branch commits with a separate commit-signing key the owner root enrols, never with its host key"
   },
-  "shardHash": "573253a4cd95aad2fb83021933c33e9807bf314210df66335380b3250b8f26cf",
+  "shardHash": "b2c781b0b6cfc58c82fb477b412215be8271195a8acd3386aef0a92d5cc091aa",
   "specVersion": "1.11.0"
 }

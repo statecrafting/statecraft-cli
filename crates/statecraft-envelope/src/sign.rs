@@ -40,6 +40,15 @@ pub const DOMAIN_HOST_RUN_RECORD_SEGMENT: SignDomain = SignDomain("host.run-reco
 pub const DOMAIN_HOST_ENROLMENT: SignDomain = SignDomain("trust.host-enrolment");
 /// An owner root's authorization of a host key revocation (spec 127 section 3.5).
 pub const DOMAIN_HOST_REVOCATION: SignDomain = SignDomain("trust.host-revocation");
+/// A host key's signature over one request's signed bytes (spec 150 section
+/// 3.1): the third domain a host key signs under.
+pub const DOMAIN_HOST_REQUEST: SignDomain = SignDomain("host.request");
+/// An owner root's authorization of a commit-signing key enrolment (spec 150
+/// section 3.3).
+pub const DOMAIN_COMMIT_KEY_ENROLMENT: SignDomain = SignDomain("trust.commit-key-enrolment");
+/// An owner root's authorization of a commit-signing key revocation (spec 150
+/// section 3.3).
+pub const DOMAIN_COMMIT_KEY_REVOCATION: SignDomain = SignDomain("trust.commit-key-revocation");
 
 /// Build the preimage.
 pub fn preimage(domain: SignDomain, bytes: &[u8]) -> Vec<u8> {
@@ -163,6 +172,58 @@ impl Signer {
     /// Sign bytes under a domain.
     pub fn sign(&self, domain: SignDomain, bytes: &[u8]) -> Signature {
         Signature(self.key.sign(&preimage(domain, bytes)).to_bytes())
+    }
+}
+
+impl PublicKey {
+    /// Verify a raw Ed25519 signature strictly, with no family preimage. Only
+    /// the commit signature's SSHSIG construction uses it (spec 150 section
+    /// 3.3), whose own signed data carries its namespace.
+    pub(crate) fn verify_raw_strict(&self, message: &[u8], sig: &Signature) -> Result<(), Error> {
+        let vk = VerifyingKey::from_bytes(&self.0)
+            .map_err(|_| Error::Crypto("public key is not a valid Ed25519 point".into()))?;
+        if vk.is_weak() {
+            return Err(Error::Crypto("public key is weak (small order)".into()));
+        }
+        let s = DalekSignature::from_bytes(&sig.0);
+        vk.verify_strict(message, &s)
+            .map_err(|_| Error::Crypto("signature does not verify strictly".into()))
+    }
+}
+
+/// The commit-signing key (spec 150 section 3.3): a separate Ed25519 key that
+/// signs agent-branch commits and nothing else. It has no method that signs
+/// under a [`SignDomain`], so it can never sign under a host domain or
+/// `host.request`; the one thing it signs is the SSHSIG data of a commit,
+/// through [`crate::host::sign_commit`]. Never serialized, never
+/// `Debug`-printed beyond its key id.
+pub struct CommitSigner {
+    key: SigningKey,
+}
+
+impl std::fmt::Debug for CommitSigner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "CommitSigner({:?})", self.public().id())
+    }
+}
+
+impl CommitSigner {
+    /// From a 32-byte seed, deterministically.
+    pub fn from_seed(seed: &[u8; 32]) -> Self {
+        CommitSigner {
+            key: SigningKey::from_bytes(seed),
+        }
+    }
+
+    /// The public key.
+    pub fn public(&self) -> PublicKey {
+        PublicKey(self.key.verifying_key().to_bytes())
+    }
+
+    /// Sign SSHSIG signed data. Crate-private: the only caller builds that
+    /// data under the `git` namespace.
+    pub(crate) fn sign_sshsig_data(&self, data: &[u8]) -> Signature {
+        Signature(self.key.sign(data).to_bytes())
     }
 }
 

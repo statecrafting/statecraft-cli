@@ -187,6 +187,14 @@ impl FactRegistry {
         // camelCase, as the platform writes it and `bundle.rs` reads it, and
         // an optional typed `via` decoded whole (spec 151 R-2, section 5).
         r.register(crate::via::REVISION_REGISTERED, Box::new(Registration));
+        // The two `platform`-scope facts a decision bundle carries for the
+        // delegations its `via`s name (spec 153 section 3.5).
+        for kind in [
+            crate::delegation::DELEGATION_GRANTED,
+            crate::delegation::DELEGATION_REVOKED,
+        ] {
+            r.register(kind, Box::new(crate::delegation::Validator(kind)));
+        }
         r
     }
 }

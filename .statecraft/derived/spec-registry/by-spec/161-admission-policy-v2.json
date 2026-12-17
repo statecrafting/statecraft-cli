@@ -31,7 +31,7 @@
       }
     ],
     "id": "161-admission-policy-v2",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-policy-type",
@@ -117,6 +117,6 @@
     "summary": "Amends spec 005. The platform's spec 017 (statecraft a08d4b5, #180), approved with its open items settled by the owner on 2026-12-14, amends its spec 004 B-10 with AdmissionPolicy version 2, and its B-4 is built only after this repository amends its 005 and the platform's envelope pin moves to it, because spec 004 B-12 requires the evaluator to be the one pure code in this repository's envelope crate. Version 2 is every version 1 member plus delegator_may_approve, false by default, with policy_version 2. A version 1 policy is evaluated as version 2 with delegator_may_approve false, and a reader that knows only version 1 refuses version 2. The evaluator takes the submitting party as a sub and an optional delegation; under version 2 it counts a decision only when it is a passkey or idp human act bound by digest to the revision.registered record being evaluated, and it decides self-approval by 017's truth table. Every value written today serializes and evaluates as before. Nothing here admits a delegated submission on the platform, which stays blocked there.\n",
     "title": "AdmissionPolicy version 2 in the shared envelope: the submitting party with an optional delegation, a decision counted only as a strong human act bound to the submission, and delegator_may_approve, as the platform's spec 017 approved them"
   },
-  "shardHash": "74e75b8ae04033aa3954991958d5ac7f063273bc084321c50e64f26a98f3226d",
+  "shardHash": "ef798601ceea7486c3442ff96a6db7f2edad3b679bc2bb612ce1c02d8ac9d9e1",
   "specVersion": "1.11.0"
 }

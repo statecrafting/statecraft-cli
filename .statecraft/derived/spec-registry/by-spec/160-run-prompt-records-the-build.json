@@ -19,7 +19,7 @@
       }
     ],
     "id": "160-run-prompt-records-the-build",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-sentence",
@@ -72,6 +72,6 @@
     "summary": "Amends spec 085 section 3.1. In a spec-spine repository a change to code with no authoring edit to a spec that owns it fails the coupling check (C-001). The loop run on spec 156 (2026-12-14) produced a candidate that passed its Verification and changed only the test file: run through the delivery check, it fails C-001, and in CI it would fail the same way. The run prompt says what a session may not edit in a spec, and that it may edit the body, but never that it should. This spec adds one sentence to the fixed paragraph: record what you built in the body of the spec you implement, for example as a dated entry among its resolved decisions.\n",
     "title": "A run attempt's prompt asks the session to record what it built in the body of the spec it implements, so the candidate carries the authoring edit the coupling check requires"
   },
-  "shardHash": "4c3550ffe8e19c3035c27b5ed9d3315bde95a75127d1097d9dc388c4e6c53497",
+  "shardHash": "6efffbca6ac5341920d94823f7ef54738785ffe8955df78d3b2c90c98859db59",
   "specVersion": "1.11.0"
 }
