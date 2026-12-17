@@ -9,10 +9,30 @@
       "007-family-envelope",
       "151-envelope-delegation-via"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-envelope/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-envelope/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "specId": "152-org-principal-kind",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "cb8bd222f5db42fab446e679b0e17ed65f6cdaa6b93e197f81237e20f5eb917c"
+  "shardHash": "83dc86a525bceb94c99ada2f5fe3daadf4a158d0b5a0cd32476c8479b74c7e84"
 }
