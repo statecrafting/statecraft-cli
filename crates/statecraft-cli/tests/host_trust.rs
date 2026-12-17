@@ -197,6 +197,8 @@ fn root_set(
         base: base(version),
         host_enrolments: enrolments,
         host_revocations: revocations,
+        commit_key_enrolments: None,
+        commit_key_revocations: None,
     }
 }
 

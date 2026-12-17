@@ -30,7 +30,7 @@ use crate::cbor;
 use crate::fact::FactEnvelope;
 use crate::hash::{Hash, KeyId};
 use crate::hlc::Hlc;
-use crate::host::{HostKey, ROOT_SET_SCHEMA_VERSION_3, RootSetV3};
+use crate::host::{CommitKey, HostKey, ROOT_SET_SCHEMA_VERSION_3, RootSetV3};
 use crate::roots::{RootSet, RootStatus};
 use crate::sign::{
     DOMAIN_ISSUER_ENROLMENT, DOMAIN_ISSUER_REVOCATION, DOMAIN_ISSUER_ROTATION, PublicKey,
@@ -1151,6 +1151,7 @@ impl RootSetV2 {
             roots,
             issuers: BTreeMap::new(),
             hosts: BTreeMap::new(),
+            commit_keys: BTreeMap::new(),
         };
         for a in &self.enrolments {
             let IssuerPayload::Enrolment(e) = &a.payload else {
@@ -1299,6 +1300,9 @@ pub struct VerifiedRootSet {
     /// Enrolled host keys by key id (spec 127 section 3.5). Empty for a
     /// version 2 set, which enrols no host.
     pub hosts: BTreeMap<KeyId, HostKey>,
+    /// Enrolled commit-signing keys by key id (spec 150 section 3.3). Empty
+    /// for a version 2 set and for a version 3 set without the members.
+    pub commit_keys: BTreeMap<KeyId, CommitKey>,
 }
 
 /// What the verified set says about an issuer key at a time and scope.
