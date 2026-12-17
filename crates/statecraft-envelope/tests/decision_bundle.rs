@@ -1331,9 +1331,9 @@ fn via_a_delegated_submission_is_never_reevaluated_as_direct() {
             decision: "admit".into()
         }
     );
-    // A recorded direct evaluation of the same submission is not.
+    // The direct reading's result, recorded for this party, is not.
     let v = verify(
-        &recorded(&v2, &as_direct, None),
+        &recorded(&v2, &as_direct, Some(&delegated)),
         &pinned,
         PLATFORM,
         Some(&v2),
@@ -1347,9 +1347,15 @@ fn via_a_delegated_submission_is_never_reevaluated_as_direct() {
     );
     // An evaluation for another delegation, or for none, is not this party.
     let other = Submitter::new(sam.clone(), Some(delegated_bundle::via(&two, None))).unwrap();
-    for (s, run) in [(&other, &both), (&direct, &platform)] {
+    // A recorded direct evaluation, with or without a submitter, is not
+    // this party either.
+    for (s, run) in [
+        (Some(&other), &both),
+        (Some(&direct), &platform),
+        (None, &platform),
+    ] {
         let v = verify(
-            &in_run(&v2, &as_delegated, Some(s), run),
+            &in_run(&v2, &as_delegated, s, run),
             &pinned,
             PLATFORM,
             Some(&v2),
@@ -1370,7 +1376,7 @@ fn via_a_delegated_submission_is_never_reevaluated_as_direct() {
         ..v2.clone()
     };
     let v = verify(
-        &recorded(&v1, &judge(&v1, &direct), None),
+        &recorded(&v1, &judge(&v1, &delegated), Some(&delegated)),
         &pinned,
         PLATFORM,
         Some(&v1),

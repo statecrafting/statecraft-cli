@@ -76,7 +76,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "cc32cc00430cd231ba21e257e9287aed453e1fab2f98daa5ebd91f62964f0206",
-      "153-the-offline-reader-takes-via-as-the-fact": "94f7f81886ab1b0c94c71a83bf5b3b59b316b6950754ec24b673a1a67cefca6f",
+      "153-the-offline-reader-takes-via-as-the-fact": "347a9c987d82aabbd765390ddf5e5090b2ed15482105e108f2b0741d497d26fb",
       "2-territory": "06b5b41f3ced60901cb56dcbad4633c89dd7fac1f85f59def92451a278f8fa48",
       "3-1-via-is-the-fact": "6c420e80635aed7419b6ca3862d0d1c939c6856cbfec1a9d8700b93221c699cc",
       "3-2-where-via-may-appear": "d8a8ba3496395c9d68573242facf4f69d0ca961c9fa5f379651f1cfcabf6b92a",
@@ -86,7 +86,7 @@
       "3-6-what-does-not-change": "1f3adda15ecd5eb8aadac98a690c9b901428d6802ae683dfd6941f2a3e5676bb",
       "3-behavior": "2bdbf8e2ad9becd85ffbef012646193c7d46661f551dc950816c697a58e11c75",
       "4-out-of-scope": "1920ff1bfbbcd93240831057220d549e2d22cc26b369f7758b64e7458a523ba4",
-      "5-resolved-decisions": "e8e81181315b03fde489b7eb84ceb704eb424c304f5093441d1f71d73b5e3577",
+      "5-resolved-decisions": "23b4d53cf252a5116c49df5183af9d660fa196d34b1c82c61fcd547013c124ec",
       "6-open-for-the-owner": "dddfa1704742eca712137418c7d2c772bca7d6fe3e8a6957d18ca87212be8693",
       "verification": "dcb1d096ff4f82725841fc0709be2709aab1a740bc1e7b83461273d881dc8e0c"
     },
@@ -111,6 +111,6 @@
     "summary": "Amends spec 038. The platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), has every submission made under a delegation carry one member, via: the delegation id, the digest of the chain as presented, the Execution block's members and the host's claimed provider, account and model. The issuer writes and signs it as part of the record it sits in. The design rules that the offline reader of spec 038 takes via, under that signature, as the fact, does not re-verify the chain, and admits no delegation code into the envelope crate. This spec makes the reader read, report and respect via under those rules, and read and verify the delegation.granted and delegation.revoked facts platform spec 019 B-6 puts in a bundle for each delegation its records name. Nothing is built before ratification, and no delegated submission is admitted until G-09's later acceptance contract is ratified.\n",
     "title": "The offline decision-bundle reader takes a submission's via member, signed by the issuer, as the fact and does not re-verify the delegation chain"
   },
-  "shardHash": "3e88038eecc9f99aab1e0bf7a514a1b9a8a9c7595367f6295ff4eba3b148dded",
+  "shardHash": "a71f1acba36aae076dca6bf7257bcc02be2ce4564323e577f8c1b97f73fed18f",
   "specVersion": "1.11.0"
 }

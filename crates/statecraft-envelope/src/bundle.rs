@@ -1168,7 +1168,7 @@ fn admit(
 /// Why a delegated submission cannot be re-evaluated under the pinned
 /// policy, or `None` when it can (or the submission is direct). The
 /// submitting party is the registration's human and its `via`; a recorded
-/// `submitter` naming another delegation, or none, is not that party, and a
+/// evaluation naming another delegation, or none, is not that party, and a
 /// version 1 policy judges no delegation, so evaluating under it would read
 /// the submission as direct.
 fn undelegable(
@@ -1178,16 +1178,20 @@ fn undelegable(
 ) -> Option<String> {
     let registered = resolved.via.as_ref().map(|v| v.delegation.as_str());
     let claim = Value::Map(recorded.clone());
+    // A claim written before platform spec 019 names no submitter, and was
+    // a direct evaluation; one evaluating a delegated submission always
+    // carries `submitter.via` (019 B-2).
     let submitter = policy_eval_submitter(&claim).ok().flatten();
-    if let Some(s) = &submitter {
-        let evaluated = s.via().map(|v| v.delegation.as_str());
-        if evaluated != registered {
-            return Some(format!(
-                "the admission was evaluated for delegation {}, and the registration names {}",
-                evaluated.unwrap_or("(none)"),
-                registered.unwrap_or("(none)")
-            ));
-        }
+    let evaluated = submitter
+        .as_ref()
+        .and_then(|s| s.via())
+        .map(|v| v.delegation.as_str());
+    if evaluated != registered {
+        return Some(format!(
+            "the admission was evaluated for delegation {}, and the registration names {}",
+            evaluated.unwrap_or("(none)"),
+            registered.unwrap_or("(none)")
+        ));
     }
     if registered.is_some() && version == PolicyVersion::V1 {
         return Some(

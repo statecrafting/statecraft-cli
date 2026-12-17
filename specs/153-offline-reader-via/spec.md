@@ -285,8 +285,8 @@ recommendation.**
 4. The reader cannot evaluate a delegated submission (section 3.3 rule 2)
    under a version 1 policy, which judges no delegation, so evaluating
    under it would read the submission as direct. Nor can it when the
-   recorded claim's `submitter` names a different delegation from the
-   registration's, or none.
+   recorded claim names a different delegation from the registration's,
+   or none; a claim without `submitter.via` names none.
 
 ## 6. Open for the owner
 
