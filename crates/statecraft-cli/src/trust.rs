@@ -253,6 +253,14 @@ pub(crate) fn read_input(path: &Path, what: &str) -> Result<Vec<u8>, Answer<Valu
 /// message names any byte of its content.
 #[cfg(unix)]
 pub(crate) fn load_seed(path: &Path) -> Result<Signer, Answer<Value>> {
+    load_seed_bytes(path).map(|seed| Signer::from_seed(&seed))
+}
+
+/// The 32 seed bytes of an owner-only canonical seed file, by the rules of
+/// [`load_seed`], in a zeroizing buffer: for a key that is not a [`Signer`],
+/// the commit-signing key of spec 150.
+#[cfg(unix)]
+pub(crate) fn load_seed_bytes(path: &Path) -> Result<Zeroizing<[u8; 32]>, Answer<Value>> {
     use std::os::unix::fs::MetadataExt;
     let refuse = |msg: &str| {
         refused(
@@ -300,7 +308,7 @@ pub(crate) fn load_seed(path: &Path) -> Result<Signer, Answer<Value>> {
     })?);
     let mut seed = Zeroizing::new([0u8; 32]);
     seed.copy_from_slice(&bytes);
-    Ok(Signer::from_seed(&seed))
+    Ok(seed)
 }
 
 #[cfg(not(unix))]

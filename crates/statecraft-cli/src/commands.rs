@@ -119,6 +119,12 @@ pub enum Verb {
     HostKeyRotate,
     /// `host key verify <path>`
     HostKeyVerify,
+    /// `host commit-key init`
+    HostCommitKeyInit,
+    /// `host commit-key show`
+    HostCommitKeyShow,
+    /// `host commit-key request --out <path>`
+    HostCommitKeyRequest,
     /// `provider token set` (the token on standard input)
     ProviderTokenSet,
     /// `provider token clear`
@@ -298,6 +304,9 @@ impl Verb {
             Verb::HostKeyRequest => "host key request",
             Verb::HostKeyRotate => "host key rotate",
             Verb::HostKeyVerify => "host key verify",
+            Verb::HostCommitKeyInit => "host commit-key init",
+            Verb::HostCommitKeyShow => "host commit-key show",
+            Verb::HostCommitKeyRequest => "host commit-key request",
             Verb::ProviderTokenSet => "provider token set",
             Verb::ProviderTokenClear => "provider token clear",
             Verb::ProviderTokenShow => "provider token show",
@@ -416,6 +425,11 @@ impl Verb {
             | Verb::HostKeyRequest
             | Verb::HostKeyRotate
             | Verb::HostKeyVerify => "127-host-signing-key",
+            // Spec 150 section 3.3: the commit-signing key's custody and its
+            // verbs, reached through 150's edge on this crate.
+            Verb::HostCommitKeyInit | Verb::HostCommitKeyShow | Verb::HostCommitKeyRequest => {
+                "150-host-request-and-commit-key"
+            }
             // Spec 042 section 3.2: the provider token's custody, in the
             // home crate, reached through 042's edge on this crate.
             Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
@@ -542,6 +556,9 @@ impl Verb {
             Verb::HostKeyRequest,
             Verb::HostKeyRotate,
             Verb::HostKeyVerify,
+            Verb::HostCommitKeyInit,
+            Verb::HostCommitKeyShow,
+            Verb::HostCommitKeyRequest,
             Verb::ProviderTokenSet,
             Verb::ProviderTokenClear,
             Verb::ProviderTokenShow,
@@ -734,6 +751,13 @@ impl Verb {
                 Some("request") => Some((Verb::HostKeyRequest, 3)),
                 Some("rotate") => Some((Verb::HostKeyRotate, 3)),
                 Some("verify") => Some((Verb::HostKeyVerify, 3)),
+                _ => None,
+            },
+            // `host commit-key <act>` (spec 150).
+            ("host", Some("commit-key")) => match args.get(2).map(String::as_str) {
+                Some("init") => Some((Verb::HostCommitKeyInit, 3)),
+                Some("show") => Some((Verb::HostCommitKeyShow, 3)),
+                Some("request") => Some((Verb::HostCommitKeyRequest, 3)),
                 _ => None,
             },
             // The first three-word group: `provider token <act>` (spec 042).

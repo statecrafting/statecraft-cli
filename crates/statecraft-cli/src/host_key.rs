@@ -1,5 +1,6 @@
 //! The host signing key: its custody, the signer every chain signs with, and
-//! the `host key` verbs (spec 127 sections 3.2, 3.5 and 3.6, amending 006).
+//! the `host key` verbs (spec 127 sections 3.2, 3.5 and 3.6, amending 006),
+//! and the request signature under `host.request` (spec 150 section 3.2).
 //!
 //! The formats and the verifier are the envelope crate's and the signature
 //! file is the run crate's. What lives here is what those crates refuse to
@@ -20,9 +21,11 @@ use serde_json::{Value, json};
 use statecraft_envelope::dimensions::Signature as SignatureStatus;
 use statecraft_envelope::hash::Hash;
 use statecraft_envelope::hlc::Hlc;
-use statecraft_envelope::host::{HostDomain, HostEnrolment, HostSignatureLine, strict_host_id};
+use statecraft_envelope::host::{
+    HostDomain, HostEnrolment, HostRequest, HostSignatureLine, REQUEST_NONCE_BYTES, strict_host_id,
+};
 use statecraft_envelope::issuer::lower_hex;
-use statecraft_envelope::sign::{PublicKey, Signer};
+use statecraft_envelope::sign::{PublicKey, Signature, Signer};
 use statecraft_run::host_signature::{RecordSigner, read_signatures};
 use zeroize::Zeroizing;
 
@@ -64,8 +67,9 @@ fn seed_path(host: &Path, key_id: &str) -> PathBuf {
     keys_dir(host).join(format!("{key_id}.seed"))
 }
 
-fn public_path(host: &Path, key_id: &str) -> PathBuf {
-    keys_dir(host).join(format!("{key_id}.public.json"))
+/// The public record's path for a key id in a directory of key files.
+pub(crate) fn public_file(keys: &Path, key_id: &str) -> PathBuf {
+    keys.join(format!("{key_id}.public.json"))
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +111,7 @@ impl PublicRecord {
 
     /// Read a record strictly: exactly the five members, a version of 1, a
     /// canonical host id, and a `key_id` derived from `public_key`.
-    fn parse(bytes: &[u8]) -> Result<Self, String> {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, String> {
         let v: Value =
             serde_json::from_slice(bytes).map_err(|_| "the public record is not JSON")?;
         let m = v.as_object().ok_or("the public record is not an object")?;
@@ -146,7 +150,12 @@ impl PublicRecord {
     }
 
     fn read(host: &Path, key_id: &str) -> Result<Self, String> {
-        let path = public_path(host, key_id);
+        Self::read_in(&keys_dir(host), key_id)
+    }
+
+    /// Read the public record of `key_id` in a directory of key files.
+    pub(crate) fn read_in(keys: &Path, key_id: &str) -> Result<Self, String> {
+        let path = public_file(keys, key_id);
         let bytes = read_small(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let record = Self::parse(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         if record.key_id() != key_id {
@@ -160,7 +169,7 @@ impl PublicRecord {
 }
 
 /// Read a regular, non-symlinked file of at most 4096 bytes.
-fn read_small(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_small(path: &Path) -> Result<Vec<u8>, String> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| e.kind().to_string())?;
     if meta.file_type().is_symlink() {
         return Err("is a symbolic link".into());
@@ -176,7 +185,12 @@ fn read_small(path: &Path) -> Result<Vec<u8>, String> {
 
 /// The key id `current` names, or `None` when there is no current key.
 fn current_key_id(host: &Path) -> Result<Option<String>, String> {
-    let path = keys_dir(host).join(CURRENT_FILE);
+    current_key_id_in(&keys_dir(host))
+}
+
+/// The key id a directory's `current` names, or `None` when there is none.
+pub(crate) fn current_key_id_in(keys: &Path) -> Result<Option<String>, String> {
+    let path = keys.join(CURRENT_FILE);
     match std::fs::symlink_metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("{}: {}", path.display(), e.kind())),
@@ -206,7 +220,7 @@ enum Current {
 }
 
 #[cfg(unix)]
-fn owner_only_dir(path: &Path) -> Result<(), String> {
+pub(crate) fn owner_only_dir(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let meta =
         std::fs::symlink_metadata(path).map_err(|e| format!("{}: {}", path.display(), e.kind()))?;
@@ -351,31 +365,92 @@ pub fn sign_segment(bytes: &[u8]) -> Option<Vec<u8>> {
         .map(|line| line.line_bytes())
 }
 
+/// A request to the cell signed under `host.request` (spec 150 section 3.2):
+/// the signed bytes, to be sent beside the request unchanged, and the
+/// signature over them.
+#[derive(Debug, Clone)]
+pub struct SignedRequest {
+    /// The canonical signed bytes.
+    pub bytes: Vec<u8>,
+    /// The host key's signature over them under `host.request`.
+    pub signature: Signature,
+}
+
+/// Sign a request with this host's current key under `host.request`, at the
+/// current time with a fresh random nonce. `Ok(None)` when the host has no
+/// current key. A current key that is unusable is an error: the request is
+/// never sent unsigned in its place (spec 150 section 3.1 rule 3).
+pub fn sign_request(
+    method: &str,
+    path: &str,
+    body: &[u8],
+    chain_digest: Option<[u8; 32]>,
+) -> Result<Option<SignedRequest>, String> {
+    let Some(host) = host_dir() else {
+        return Ok(None);
+    };
+    sign_request_in(&host, method, path, body, chain_digest)
+}
+
+/// [`sign_request`], over an explicit host directory.
+pub fn sign_request_in(
+    host: &Path,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    chain_digest: Option<[u8; 32]>,
+) -> Result<Option<SignedRequest>, String> {
+    let (signer, host_id) = match load_current(host) {
+        Current::Absent => return Ok(None),
+        Current::Unusable(why) => return Err(format!("host-key-unusable: {why}")),
+        Current::Usable(key) => *key,
+    };
+    let mut nonce = [0u8; REQUEST_NONCE_BYTES];
+    getrandom::getrandom(&mut nonce)
+        .map_err(|e| format!("the operating system's random source is unavailable: {e}"))?;
+    let request = HostRequest::new(
+        method,
+        path,
+        body,
+        &host_id,
+        &signer.public(),
+        unix_now().as_millis() as u64,
+        nonce,
+        chain_digest,
+    )
+    .map_err(|e| e.to_string())?;
+    let signature = request.sign(&signer).map_err(|e| e.to_string())?;
+    Ok(Some(SignedRequest {
+        bytes: request.canonical_bytes(),
+        signature,
+    }))
+}
+
 // ---------------------------------------------------------------------------
 // Writing a key
 // ---------------------------------------------------------------------------
 
-fn failed(summary: impl Into<String>, details: Value) -> Answer<Value> {
+pub(crate) fn failed(summary: impl Into<String>, details: Value) -> Answer<Value> {
     Answer::new(details, Exit::Failed, summary).with_kind(ErrorKind::Io)
 }
 
-fn refuse(summary: impl Into<String>) -> Answer<Value> {
+pub(crate) fn refuse(summary: impl Into<String>) -> Answer<Value> {
     refused(ErrorKind::Refused, summary, Value::Null)
 }
 
 #[cfg(not(unix))]
-fn unsupported() -> Answer<Value> {
+pub(crate) fn unsupported() -> Answer<Value> {
     refuse("the host key needs owner-only file permissions, which this platform does not provide")
 }
 
-fn no_arguments(rest: &[String], usage: &str) -> Result<(), String> {
+pub(crate) fn no_arguments(rest: &[String], usage: &str) -> Result<(), String> {
     match rest.first() {
         Some(arg) => Err(format!("unexpected argument `{arg}`\n{usage}")),
         None => Ok(()),
     }
 }
 
-fn the_host_dir() -> Result<PathBuf, Answer<Value>> {
+pub(crate) fn the_host_dir() -> Result<PathBuf, Answer<Value>> {
     host_dir().ok_or_else(|| {
         refused(
             ErrorKind::Config,
@@ -388,7 +463,7 @@ fn the_host_dir() -> Result<PathBuf, Answer<Value>> {
 /// A directory that exists must be a directory with no group or other bits;
 /// one that does not exist is created `0700`.
 #[cfg(unix)]
-fn ensure_owner_only_dir(path: &Path) -> Result<(), Answer<Value>> {
+pub(crate) fn ensure_owner_only_dir(path: &Path) -> Result<(), Answer<Value>> {
     use std::os::unix::fs::DirBuilderExt;
     match std::fs::symlink_metadata(path) {
         Ok(_) => owner_only_dir(path).map_err(refuse),
@@ -405,7 +480,7 @@ fn ensure_owner_only_dir(path: &Path) -> Result<(), Answer<Value>> {
 }
 
 #[cfg(unix)]
-fn create_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn create_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new()
         .write(true)
@@ -439,7 +514,7 @@ fn new_host_id() -> Result<String, getrandom::Error> {
 
 /// The host id in `host-id`, or `None` when the file is absent. A file that
 /// holds anything but one canonical host id and LF is refused, never replaced.
-fn read_host_id(host: &Path) -> Result<Option<String>, Answer<Value>> {
+pub(crate) fn read_host_id(host: &Path) -> Result<Option<String>, Answer<Value>> {
     let path = host.join(HOST_ID_FILE);
     match std::fs::symlink_metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -460,7 +535,7 @@ fn read_host_id(host: &Path) -> Result<Option<String>, Answer<Value>> {
         })
 }
 
-fn unix_now() -> std::time::Duration {
+pub(crate) fn unix_now() -> std::time::Duration {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -470,7 +545,14 @@ fn unix_now() -> std::time::Duration {
 /// exclusive creation, then `current` by rename, each flushed to disk.
 #[cfg(unix)]
 fn write_new_key(host: &Path, host_id: &str) -> Result<PublicRecord, Answer<Value>> {
-    let keys = keys_dir(host);
+    write_new_key_in(&keys_dir(host), host_id)
+}
+
+/// [`write_new_key`], in a named directory of key files: the host key's
+/// `keys/` or the commit-signing key's `commit-keys/` (spec 150).
+#[cfg(unix)]
+pub(crate) fn write_new_key_in(keys: &Path, host_id: &str) -> Result<PublicRecord, Answer<Value>> {
+    let keys = keys.to_path_buf();
     let mut seed = Zeroizing::new([0u8; 32]);
     getrandom::getrandom(&mut seed[..]).map_err(|e| {
         failed(
@@ -486,8 +568,8 @@ fn write_new_key(host: &Path, host_id: &str) -> Result<PublicRecord, Answer<Valu
     };
     drop(signer);
     let key_id = record.key_id();
-    let seed_file = seed_path(host, &key_id);
-    let public_file = public_path(host, &key_id);
+    let seed_file = keys.join(format!("{key_id}.seed"));
+    let public_file = public_file(&keys, &key_id);
     let current = keys.join(CURRENT_FILE);
     let staged = keys.join(format!("{CURRENT_FILE}.{}.new", std::process::id()));
 
@@ -706,7 +788,7 @@ fn mode_of(_path: &Path) -> Option<u32> {
     None
 }
 
-fn mode_json(path: &Path) -> Value {
+pub(crate) fn mode_json(path: &Path) -> Value {
     match mode_of(path) {
         Some(mode) => json!({
             "path": path.display().to_string(),
