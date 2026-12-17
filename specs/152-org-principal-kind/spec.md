@@ -2,7 +2,7 @@
 id: "152-org-principal-kind"
 title: "What becomes of org as a principal kind, now that the platform's kinds are human, service and runner"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 007. The platform's design 12 (agent delegation), adopted
