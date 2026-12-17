@@ -126,7 +126,13 @@ fn run(args: &[String]) -> i32 {
     // product home; `host key verify` reads a chain and is dispatched below.
     if matches!(
         invocation.verb,
-        Verb::HostKeyInit | Verb::HostKeyShow | Verb::HostKeyRequest | Verb::HostKeyRotate
+        Verb::HostKeyInit
+            | Verb::HostKeyShow
+            | Verb::HostKeyRequest
+            | Verb::HostKeyRotate
+            | Verb::HostCommitKeyInit
+            | Verb::HostCommitKeyShow
+            | Verb::HostCommitKeyRequest
     ) {
         return host_key_verb(invocation.verb, &invocation.rest, format);
     }
@@ -719,9 +725,13 @@ fn run(args: &[String]) -> i32 {
         Verb::ProviderCompare | Verb::ProviderCapture | Verb::ProviderQualify => {
             unreachable!("dispatched before product home reads")
         }
-        Verb::HostKeyInit | Verb::HostKeyShow | Verb::HostKeyRequest | Verb::HostKeyRotate => {
-            host_key_verb(invocation.verb, &invocation.rest, format)
-        }
+        Verb::HostKeyInit
+        | Verb::HostKeyShow
+        | Verb::HostKeyRequest
+        | Verb::HostKeyRotate
+        | Verb::HostCommitKeyInit
+        | Verb::HostCommitKeyShow
+        | Verb::HostCommitKeyRequest => host_key_verb(invocation.verb, &invocation.rest, format),
         // Spec 127 section 3.6: one chain on this host, read under the
         // spelling its records are keyed by.
         Verb::HostKeyVerify => {
@@ -809,8 +819,8 @@ fn run(args: &[String]) -> i32 {
     }
 }
 
-/// One spec 127 host key verb that reads the host directory and no product
-/// home.
+/// One spec 127 host key verb, or spec 150 commit-key verb, that reads the
+/// host directory and no product home.
 fn host_key_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
     use statecraft_cli::host_key;
     let outcome = match verb {
@@ -818,7 +828,12 @@ fn host_key_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Verb::HostKeyShow => host_key::show(rest),
         Verb::HostKeyRequest => host_key::request(rest),
         Verb::HostKeyRotate => host_key::rotate(rest),
-        _ => unreachable!("only the four host key verbs that read no home are dispatched here"),
+        // Spec 150: the commit-signing key's verbs read the host directory
+        // and no product home either.
+        Verb::HostCommitKeyInit => statecraft_cli::commit_key::init(rest),
+        Verb::HostCommitKeyShow => statecraft_cli::commit_key::show(rest),
+        Verb::HostCommitKeyRequest => statecraft_cli::commit_key::request(rest),
+        _ => unreachable!("only the host key verbs that read no home are dispatched here"),
     };
     match outcome {
         Ok(answer) => emit(&answer, format),

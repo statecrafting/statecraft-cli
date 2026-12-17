@@ -247,10 +247,14 @@ fn make_commit(
             "candidate {candidate} does not name the accepted tree {tree}"
         )));
     }
-    let made = deliver::commit(root, tree, base, message, signed).map_err(|e| match e {
-        CommitError::Unsigned(why) => (why.clone(), refused("unsigned", why)),
-        CommitError::Failed(why) => failure(why),
-    })?;
+    // Spec 150 section 3.3: with a commit-signing key in the host directory,
+    // the agent-branch commit is signed by that key only.
+    let made = crate::commit_key::delivery_commit(root, tree, base, message, signed).map_err(
+        |e| match e {
+            CommitError::Unsigned(why) => (why.clone(), refused("unsigned", why)),
+            CommitError::Failed(why) => failure(why),
+        },
+    )?;
     if deliver::tree_of(root, &made).as_deref() != Ok(tree) {
         return Err(failure(format!(
             "commit {made} does not hold the accepted tree {tree}"

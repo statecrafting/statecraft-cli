@@ -61,6 +61,7 @@ pub mod bind;
 pub mod candidate;
 pub mod capture;
 pub mod commands;
+pub mod commit_key;
 pub mod completion;
 pub mod context;
 pub mod coverage;

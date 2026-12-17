@@ -242,6 +242,18 @@ digest differently and neither changes a set signed before this spec.
 The allowed-signers list names each unrevoked key with its host id as the
 principal; a revoked key is left out whole.
 
+**2026-12-17: custody, verbs and the agent branch.** The commit-signing
+seed sits in `commit-keys/` in the host directory, in the shapes and
+modes of spec 127's `keys/`; `host commit-key init`, `show` and `request`
+create it, report it and write its enrolment payload, and `init` needs the
+host id `host key init` made. A current key equal to any host key of this
+host is unusable. The agent branch is the run branch `land open` writes:
+with a usable commit key, its delivery and completion commits are written
+unsigned by Git and signed by that key alone; with none, spec 082's rule
+holds; with an unusable one, nothing is committed. No verb signs a request
+yet, since no delegated submission is admitted and draft 149 decides the
+rest; `sign_request` is the one signer such a caller uses.
+
 ## 6. Open for the owner
 
 1. **The signed bytes of a request.** Closed by the owner on 2026-12-16

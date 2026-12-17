@@ -238,10 +238,17 @@ fn build(
         })?;
     let made =
         land::tree(&l.root, delivered, &changes, &scratch.path().join("index")).map_err(failed)?;
-    let commit = deliver::commit(&l.root, &made, delivered, &land::message(spec_id), signed)
-        .map_err(|e| match e {
-            CommitError::Unsigned(why) | CommitError::Failed(why) => failed(why),
-        })?;
+    // Spec 150 section 3.3: the completion commit is on the agent branch too.
+    let commit = crate::commit_key::delivery_commit(
+        &l.root,
+        &made,
+        delivered,
+        &land::message(spec_id),
+        signed,
+    )
+    .map_err(|e| match e {
+        CommitError::Unsigned(why) | CommitError::Failed(why) => failed(why),
+    })?;
     if deliver::tree_of(&l.root, &commit).as_deref() != Ok(made.as_str()) {
         return Err(failed(format!("commit {commit} does not hold tree {made}")));
     }
