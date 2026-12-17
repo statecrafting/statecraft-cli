@@ -64,7 +64,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "55616e4fbae352f8c4196528f1d463ed3b4e2d7ae73776901975ed911fb43fb9",
-      "159-a-runner-that-holds-a-declared-listener-is-an-environment-failure": "991a8bd8f666b05fdd689d8df443f5a3ca662278dcf9cb63508e5d749fde724d",
+      "159-a-runner-that-holds-a-declared-listener-is-an-environment-failure": "6d51bfedb602c0ec106a4b995dc4a09e51a7987024850ba4200ca5fbe94a191d",
       "2-territory": "1896c54116adc13614cd4f70c7d1ad14612c686f0cb82b5af86890491e0d144f",
       "3-1-the-environment-step": "ea3846c3cccdc524894d4a38d296d705c85de2af7a8141495877af3de97f8907",
       "3-2-what-it-reports": "3ac38644bb99f0c99c1ef80fdcd971909aee23dc0d005063c30a2c3e9747f193",
@@ -72,7 +72,7 @@
       "3-4-the-revision-and-the-upgrade": "6d728812ac2e8282eceb4dc7ba3984e310640061c7ddc38304db001bd60ac0af",
       "3-behavior": "9b0024cde1a1b1ab1bf23d57ab041c717a8cbef0c8beef27f6bb6b0985660b68",
       "4-out-of-scope": "e50682488211b7b67c36c2099cb5ffcccbeb39bee05e32d81fb23460ffb5756a",
-      "5-resolved-decisions": "4d60efe0fc8414c21bac4fec3a1cd4f6f56c159e59a4610972a0b51e68106ecf",
+      "5-resolved-decisions": "0f9df795b021a290243afb000f1faf74553c19bbaf5fc27d5de03ca79b02a7d2",
       "6-open-for-the-owner": "24c8ae63a328a8e4ad82d9f8616b71d9f8bfab3a740cca9e89127719d8efb1fd",
       "verification": "2370609c4893ddd716d5457bfb3392a55ebf4302cf48aa1b948c93b266b817db"
     },
@@ -95,6 +95,6 @@
     "summary": "Amends spec 058's code job. A hosted Linux runner sometimes starts with a root TCP listener on port 443; the Linux boundary (spec 004 section 3.18) correctly refuses to launch beside it, and twelve acceptance_script cases fail after a thirteen-minute build, which ejects a pull request from the merge queue with a failure that reads as the change's. Revision 46 lets a repository declare the runner conditions its tests refuse; the code job then reads the runner's socket tables before it builds, and a declared condition fails the job at once, named as an environment failure with the rerun as its remedy. Nothing is skipped and the boundary check is not stubbed or narrowed.\n",
     "title": "Setup profile revision 46: a hosted runner that already holds a declared listener fails the code job at once as an environment failure, and the boundary check is unchanged"
   },
-  "shardHash": "43b11f0fce8c59fd94e6bda8a15d108e46a326855e81504510fc631abb35cc10",
+  "shardHash": "ba0f14144a23c8c0ee0a9540591e973d357a3f9b9c813d7d0d021d1276c3bc70",
   "specVersion": "1.11.0"
 }

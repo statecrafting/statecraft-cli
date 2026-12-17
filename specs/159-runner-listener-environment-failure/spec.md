@@ -181,17 +181,13 @@ job.` The failure-only repeat is the code job's last step, conditioned on
 `failure()` and on the first step's outcome being `success`, and it runs the
 same reading with `during the job`.
 
-**2026-12-17: the loop run on this spec stopped short; this spec is built by
-hand.** Loop invocation `loop-1797504524-90287` (Claude Code 2.1.345, base
-`6524c228`) stopped `operator-required, attempt-not-completed`: attempt 1 was
-refused `gate-bypassed` for three governed calls the provider rejected before
-its hooks. One is `unknown-tool` for `bash`, whose 2.1.345 error line carries
-a trailing hint (`Tool names are case-sensitive: call Bash instead.`) that
-spec 115's exact line does not admit; two are `Edit` refusals for repeated
-text, class `other` with the note `file_refusal`, a shape no rule lists. No
-acceptance ran, so the in-accept delivery check stays unmeasured by this run.
-No further run is started on this spec; this implementation is the one
-carried to review, and the candidate the attempt left is not used.
+**2026-12-17: this spec is built by hand, not by the loop.** Its loop
+attempt (`loop-1797504524-90287`) was refused before acceptance because
+Claude Code 2.1.345 rejects two call shapes before its hooks that no
+pre-hook rule lists: an unknown tool whose error line carries a trailing
+hint, and an `Edit` refusal for repeated text. Admitting those shapes is a
+change to spec 115's rules for an amending spec, not this one's; this spec
+starts no further loop run, and its implementation is the hand-built one.
 
 ## 6. Open for the owner
 
