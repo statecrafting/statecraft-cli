@@ -361,7 +361,12 @@ fn show_in(host: &Path) -> Result<Answer<Value>, Answer<Value>> {
     let (usable, why) = match load(host) {
         Loaded::Usable(_) => (true, None),
         Loaded::Unusable(why) => (false, Some(why)),
-        Loaded::Absent => (false, Some("no current key".to_string())),
+        // The key named a moment ago is gone: report that, never a key
+        // record beside "no current key".
+        Loaded::Absent => (
+            false,
+            Some("the current key changed while it was read".to_string()),
+        ),
     };
     let seed = host_key::mode_json(&seed_file(&keys, &key_id));
     let dir = host_key::mode_json(&keys);

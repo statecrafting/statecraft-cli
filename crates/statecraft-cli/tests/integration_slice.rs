@@ -488,6 +488,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // spec 123's `hosted submit-records`, which sends run-record records to
     // the project's one cell on the operator's explicit invocation, inside
     // F-01's lift of 2026-10-12 as the owner read it on 2026-12-09, and
-    // publishes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 98);
+    // publishes nothing; and three more with spec 150's `host commit-key
+    // init`, `show` and `request`, which write only the host directory's
+    // commit-key files and the one file `request` is given, send nothing
+    // anywhere, and publish nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 101);
 }
