@@ -29,6 +29,9 @@ use statecraft_envelope::sign::Signer;
 use statecraft_envelope::value::Value;
 use statecraft_envelope::via::Submitter;
 
+#[path = "support/delegated_bundle.rs"]
+mod delegated_bundle;
+
 fn signer(label: &str) -> Signer {
     Signer::from_seed(blake3::hash(label.as_bytes()).as_bytes())
 }
@@ -180,6 +183,7 @@ impl Scope {
             root_set,
             admission,
             decisions,
+            delegations: None,
         }
     }
 }
@@ -961,4 +965,419 @@ fn an_act_that_is_not_the_decisions_own_is_no_act() {
     for d in &inputs.decisions {
         assert_eq!((d.assurance, d.submission), (None, None));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Spec 153: the reader takes `via` as the fact
+// ---------------------------------------------------------------------------
+
+use delegated_bundle::{Delegated, PLATFORM, Platform, Repo};
+use statecraft_envelope::bundle::CHANGE_REQUEST;
+use statecraft_envelope::fact::FactVerdict;
+use statecraft_envelope::issuer::RootSetV2 as SetV2;
+
+fn first_divergence(b: &DecisionBundle, set: &SetV2) -> String {
+    let pinned = set.verify().unwrap();
+    verify(b, &pinned, PLATFORM, None)
+        .divergence
+        .unwrap_or_else(|| panic!("expected a divergence for {b:?}"))
+}
+
+/// R-1, R-4, R-5 and V-1: the registration's and the evidence's `via` are
+/// read as recorded, with the claimed members kept apart, and the bundle's
+/// referenced `delegation.revoked` fact is reported beside each.
+#[test]
+fn via_a_delegated_bundle_verifies_and_reports_each_entry_and_its_revocation() {
+    let d = Delegated::new();
+    let bundle = d.bundle();
+    let json = serde_json::to_vec(&delegated_bundle::to_json(&bundle)).unwrap();
+    let parsed = DecisionBundle::parse(&json).unwrap();
+    assert_eq!(parsed, bundle);
+    let pinned = d.set.verify().unwrap();
+    let v = verify(&parsed, &pinned, PLATFORM, None);
+    assert_eq!(v.divergence, None, "{v:?}");
+    assert_eq!(v.delegated.len(), 2);
+    let (reg, ev) = (&v.delegated[0], &v.delegated[1]);
+    assert_eq!(reg.entry, "entry 0 (revision.registered)");
+    assert!(
+        ev.entry.ends_with(&format!(
+            "attestation {} (statecraft/artifact/v1)",
+            d.evidence.to_hex()
+        )),
+        "{}",
+        ev.entry
+    );
+    for e in [reg, ev] {
+        assert_eq!(e.actor, Principal::new(PrincipalKind::Human, "sam"));
+        assert_eq!(e.via.delegation, d.via.delegation);
+        assert_eq!(e.via.chain, d.via.chain);
+        assert_eq!(e.via.execution, d.via.execution);
+        assert_eq!(e.via.claimed, d.via.claimed);
+        let revoked = e.revoked.as_ref().expect("the revocation is reported");
+        assert_eq!(revoked.by, Principal::new(PrincipalKind::Human, "sam"));
+        assert_eq!(revoked.reason, "the laptop was lost");
+    }
+    // The registration's claimed branch is its own.
+    assert_eq!(reg.via.branch.as_deref(), Some("agent/042/r1/x"));
+    assert_eq!(ev.via.branch, None);
+    // No admission was recorded: `none`, which is not a pass.
+    assert_eq!(v.admission, AdmissionCheck::None);
+    assert!(!v.passes());
+}
+
+/// R-1: an altered `via` is an altered signed record.
+#[test]
+fn via_altered_fails_the_entry_signature() {
+    let d = Delegated::new();
+    let mut b = d.bundle();
+    let mut entry = statecraft_envelope::entry::Entry::decode(&b.entries[0]).unwrap();
+    let key = entry.body.payload.to_string_key();
+    let mut fact = FactEnvelope::decode(&b.objects[&key]).unwrap();
+    let Some(Value::Map(via)) = fact.body.get_mut("via") else {
+        panic!("the registration carries via")
+    };
+    via.insert(
+        "claimed".into(),
+        Value::map()
+            .with("provider", Value::text("anthropic"))
+            .unwrap()
+            .with("account", Value::text("acct-9"))
+            .unwrap(),
+    );
+    b.objects
+        .insert(fact.cid().to_string_key(), fact.canonical_bytes());
+    entry.body.payload = fact.cid();
+    b.entries[0] = entry.canonical_bytes();
+    b.revision = Hash::of(&fact.canonical_bytes());
+    let why = first_divergence(&b, &d.set);
+    assert_eq!(why, "entry 0: the signature does not recompute");
+}
+
+/// R-2: `via` where a human acts, and under an actor who is not human, is a
+/// divergence naming the entry.
+#[test]
+fn via_on_a_decision_or_under_a_non_human_actor_diverges() {
+    let set = delegated_bundle::root_set(&delegated_bundle::owner(), &delegated_bundle::issuer());
+    let digest = set.verify().unwrap().digest;
+    let via = delegated_bundle::via(&delegated_bundle::delegation("one"), None);
+    let fresh = || Repo::new(delegated_bundle::issuer(), "sam", None);
+
+    for predicate in [APPROVAL, CHANGE_REQUEST] {
+        let mut r = fresh();
+        let claim = r.approval_claim("rae").with("via", via.to_value()).unwrap();
+        let decision = r.attest(predicate, claim);
+        let why = first_divergence(&r.bundle(digest, None, vec![decision], None), &set);
+        assert!(
+            why.contains(&decision.to_hex()) && why.ends_with("carries via; a decision never does"),
+            "{predicate}: {why}"
+        );
+    }
+
+    // A human-act record, and an approval no decision names.
+    let mut r = fresh();
+    let act = Value::map()
+        .with("assurance", Value::text("passkey"))
+        .unwrap()
+        .with("via", via.to_value())
+        .unwrap();
+    let id = r.attest(HUMAN_ACT, act);
+    let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+    assert!(
+        why.contains(&id.to_hex()) && why.ends_with("a human act never does"),
+        "{why}"
+    );
+    let mut r = fresh();
+    let claim = r.approval_claim("rae").with("via", via.to_value()).unwrap();
+    let id = r.attest(APPROVAL, claim);
+    let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+    assert!(why.contains(&id.to_hex()), "{why}");
+
+    // Evidence under a service, and an admission's submitter that is a runner.
+    let mut r = fresh();
+    let id = r.evidence(&Principal::new(PrincipalKind::Service, "ci"), Some(&via));
+    let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+    assert!(
+        why.contains(&id.to_hex()) && why.contains("under an actor of kind service"),
+        "{why}"
+    );
+    let mut r = fresh();
+    let runner = Submitter::new(
+        Principal::new(PrincipalKind::Runner, "ci"),
+        Some(via.clone()),
+    )
+    .unwrap();
+    let id = r.attest(
+        POLICY_EVAL,
+        policy_eval_claim(Hash::of(b"p"), &[], &Admission::Admit, Some(&runner)),
+    );
+    let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+    assert!(
+        why.contains(&id.to_hex()) && why.contains("under an actor of kind runner"),
+        "{why}"
+    );
+
+    // The same records without via read as before.
+    let mut r = fresh();
+    let approval = r.approval_claim("rae");
+    let decision = r.attest(APPROVAL, approval);
+    r.evidence(&Principal::new(PrincipalKind::Service, "ci"), None);
+    let pinned = set.verify().unwrap();
+    let v = verify(
+        &r.bundle(digest, None, vec![decision], None),
+        &pinned,
+        PLATFORM,
+        None,
+    );
+    assert_eq!(v.divergence, None);
+    assert!(v.delegated.is_empty());
+}
+
+/// R-5: the delegation facts verify under the pinned set, the grant of every
+/// named delegation is carried, and nothing else of the `platform` scope is.
+#[test]
+fn via_delegation_facts_verify_and_only_referenced_ones_are_carried() {
+    let d = Delegated::new();
+    let id = d.via.delegation.clone();
+    let good = d.bundle();
+    let facts = good.delegations.clone().unwrap();
+
+    // No delegation facts at all, and only the revocation.
+    let mut b = good.clone();
+    b.delegations = None;
+    let why = first_divergence(&b, &d.set);
+    assert!(
+        why.starts_with("entry 0 (revision.registered)")
+            && why.ends_with(&format!(
+                "names delegation {id}, and the bundle carries no delegation.granted fact for it"
+            )),
+        "{why}"
+    );
+    let mut b = good.clone();
+    let grant = delegated_bundle::granted(&id, "sam").cid().to_string_key();
+    b.delegations.as_mut().unwrap().facts.remove(&grant);
+    assert!(first_divergence(&b, &d.set).contains("no delegation.granted fact"));
+
+    // An altered fact: under its own identifier, then re-keyed.
+    let mut b = good.clone();
+    b.delegations
+        .as_mut()
+        .unwrap()
+        .facts
+        .get_mut(&grant)
+        .unwrap()
+        .push(0);
+    let why = first_divergence(&b, &d.set);
+    assert!(why.contains(&grant) && why.contains("do not hash"), "{why}");
+    let mut b = good.clone();
+    let forged = delegated_bundle::granted(&id, "kim");
+    let df = b.delegations.as_mut().unwrap();
+    df.facts.remove(&grant);
+    df.facts
+        .insert(forged.cid().to_string_key(), forged.canonical_bytes());
+    assert!(first_divergence(&b, &d.set).contains("is not recorded by any entry"));
+
+    // An altered proof: an entry of the run whose signature fails, and a run
+    // that does not begin at the enrolled identity.
+    let mut b = good.clone();
+    let last = facts.entries.len() - 1;
+    let df = b.delegations.as_mut().unwrap();
+    let n = df.entries[last].len();
+    df.entries[last][n - 1] ^= 1;
+    assert!(first_divergence(&b, &d.set).starts_with(&format!("platform entry {last}")));
+    let mut b = good.clone();
+    b.delegations.as_mut().unwrap().entries.remove(0);
+    assert!(first_divergence(&b, &d.set).starts_with("platform entry 0"));
+    let mut b = good.clone();
+    let stranger =
+        delegated_bundle::signer("statecraft TEST-ONLY stranger: public, never production");
+    let mut other = Platform::new(stranger);
+    other.append(&delegated_bundle::granted(&id, "sam"), true);
+    b.delegations = Some(other.delegations());
+    assert!(first_divergence(&b, &d.set).contains("unknown to the pinned root set"));
+
+    // A fact no via names, and a platform fact of another kind.
+    let mut b = good.clone();
+    let unrelated = delegated_bundle::granted(&delegated_bundle::delegation("unrelated"), "kim");
+    b.delegations
+        .as_mut()
+        .unwrap()
+        .facts
+        .insert(unrelated.cid().to_string_key(), unrelated.canonical_bytes());
+    let why = first_divergence(&b, &d.set);
+    assert!(why.contains("which no via in the bundle names"), "{why}");
+    let mut platform = Platform::new(delegated_bundle::issuer());
+    platform.append(&delegated_bundle::granted(&id, "sam"), true);
+    let mut body = BTreeMap::new();
+    body.insert("sub".into(), Value::text("kim"));
+    platform.append(&FactEnvelope::new("principal.created", 1, body), true);
+    let mut b = good.clone();
+    b.delegations = Some(platform.delegations());
+    let why = first_divergence(&b, &d.set);
+    assert!(
+        why.contains(
+            "is a principal.created fact; a bundle carries no platform fact but a delegation's"
+        ),
+        "{why}"
+    );
+
+    // Both kinds are registered: read whole, unknown members kept.
+    let registry = statecraft_envelope::fact::FactRegistry::first_slice();
+    let mut grant_fact = delegated_bundle::granted(&id, "sam");
+    grant_fact.body.insert("generation".into(), Value::Int(4));
+    assert_eq!(registry.check(&grant_fact), FactVerdict::Valid);
+    let revocation = delegated_bundle::revoked(&id, "sam", "lost");
+    assert_eq!(registry.check(&revocation), FactVerdict::Valid);
+    for member in ["id", "repositories", "actRef"] {
+        let mut broken = delegated_bundle::granted(&id, "sam");
+        broken.body.remove(member);
+        assert!(
+            matches!(registry.check(&broken), FactVerdict::Invalid(_)),
+            "{member}"
+        );
+    }
+
+    // Without a revocation the grant alone verifies and nothing is reported.
+    let mut platform = Platform::new(delegated_bundle::issuer());
+    platform.append(&delegated_bundle::granted(&id, "sam"), true);
+    let mut b = good.clone();
+    b.delegations = Some(platform.delegations());
+    let v = verify(&b, &d.set.verify().unwrap(), PLATFORM, None);
+    assert_eq!(v.divergence, None);
+    assert!(v.delegated.iter().all(|e| e.revoked.is_none()));
+}
+
+/// R-3: the delegation stays in the submitting party. Under version 2 the
+/// submitter's own approval counts for a delegated submission and not for a
+/// direct one, and the reader reproduces only the delegated reading; under
+/// version 1, which judges no delegation, it reproduces neither.
+#[test]
+fn via_a_delegated_submission_is_never_reevaluated_as_direct() {
+    let set = delegated_bundle::root_set(&delegated_bundle::owner(), &delegated_bundle::issuer());
+    let pinned = set.verify().unwrap();
+    let id = delegated_bundle::delegation("one");
+    let via = delegated_bundle::via(&id, Some("agent/042/r1/x"));
+    let mut platform = Platform::new(delegated_bundle::issuer());
+    platform.append(&delegated_bundle::granted(&id, "sam"), true);
+    let two = delegated_bundle::delegation("two");
+    let mut both = Platform::new(delegated_bundle::issuer());
+    both.append(&delegated_bundle::granted(&id, "sam"), true);
+    both.append(&delegated_bundle::granted(&two, "sam"), true);
+    let v2 = AdmissionPolicy {
+        policy_version: Some(2),
+        min_approvals: 1,
+        approver_may_not_be_submitter: true,
+        delegator_may_approve: true,
+        ..AdmissionPolicy::default()
+    };
+    let sam = Principal::new(PrincipalKind::Human, "sam");
+    let delegated = Submitter::new(sam.clone(), Some(via.clone())).unwrap();
+    let direct = Submitter::new(sam.clone(), None).unwrap();
+
+    let scope = || {
+        let mut r = Repo::new(delegated_bundle::issuer(), "sam", Some(&via));
+        let claim = r.passkey_approval("sam");
+        let approval = r.attest(APPROVAL, claim);
+        (r, approval)
+    };
+    let (probe, approval) = scope();
+    let inputs =
+        admission_inputs(&probe.bundle(pinned.digest, None, vec![approval], None)).unwrap();
+    let decisions: Vec<_> = inputs.decisions.iter().map(|d| d.decision()).collect();
+    let judge = |policy: &AdmissionPolicy, submitter: &Submitter| {
+        evaluate(
+            policy,
+            &AdmissionInput {
+                verdicts: &[],
+                decisions: &decisions,
+                submitter,
+                registration: probe.revision,
+                prescreen: Prescreen::Missing,
+            },
+        )
+    };
+    let as_delegated = judge(&v2, &delegated);
+    let as_direct = judge(&v2, &direct);
+    assert!(as_delegated.is_admit());
+    assert!(!as_direct.is_admit(), "the direct reading differs");
+
+    let in_run =
+        |policy: &AdmissionPolicy, admission: &Admission, s: Option<&Submitter>, run: &Platform| {
+            let (mut r, approval) = scope();
+            let eval = r.attest(
+                POLICY_EVAL,
+                policy_eval_claim(policy_digest(policy), &[], admission, s),
+            );
+            r.bundle(
+                pinned.digest,
+                Some(eval),
+                vec![approval],
+                Some(run.delegations()),
+            )
+        };
+    let recorded = |policy: &AdmissionPolicy, admission: &Admission, s: Option<&Submitter>| {
+        in_run(policy, admission, s, &platform)
+    };
+    // The cell's delegated evaluation is reproduced.
+    let v = verify(
+        &recorded(&v2, &as_delegated, Some(&delegated)),
+        &pinned,
+        PLATFORM,
+        Some(&v2),
+    );
+    assert_eq!(v.divergence, None, "{v:?}");
+    assert_eq!(
+        v.admission,
+        AdmissionCheck::Reproduced {
+            decision: "admit".into()
+        }
+    );
+    // A recorded direct evaluation of the same submission is not.
+    let v = verify(
+        &recorded(&v2, &as_direct, None),
+        &pinned,
+        PLATFORM,
+        Some(&v2),
+    );
+    assert_eq!(
+        v.admission,
+        AdmissionCheck::Diverged {
+            recorded: "refuse".into(),
+            reproduced: "admit".into()
+        }
+    );
+    // An evaluation for another delegation, or for none, is not this party.
+    let other = Submitter::new(sam.clone(), Some(delegated_bundle::via(&two, None))).unwrap();
+    for (s, run) in [(&other, &both), (&direct, &platform)] {
+        let v = verify(
+            &in_run(&v2, &as_delegated, Some(s), run),
+            &pinned,
+            PLATFORM,
+            Some(&v2),
+        );
+        let AdmissionCheck::NotReproduced(why) = &v.admission else {
+            panic!("{v:?}")
+        };
+        assert!(
+            why.contains("the admission was evaluated for delegation"),
+            "{why}"
+        );
+        assert!(!v.passes());
+    }
+    // Version 1 judges no delegation: not reproduced, never read as direct.
+    let v1 = AdmissionPolicy {
+        policy_version: None,
+        delegator_may_approve: false,
+        ..v2.clone()
+    };
+    let v = verify(
+        &recorded(&v1, &judge(&v1, &direct), None),
+        &pinned,
+        PLATFORM,
+        Some(&v1),
+    );
+    let AdmissionCheck::NotReproduced(why) = &v.admission else {
+        panic!("{v:?}")
+    };
+    assert!(why.contains("version 1"), "{why}");
+    assert!(!v.passes());
 }

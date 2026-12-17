@@ -22,6 +22,17 @@
 //! admission re-evaluated under the pinned policy. The first divergence is
 //! reported; nothing after it is trusted.
 //!
+//! **Delegated submissions** (spec 153). A `via` member on the registration,
+//! on a `statecraft/artifact/v1` claim or in a `statecraft/policy-eval/v1`
+//! claim's `submitter` is part of the record the issuer signed, so it is
+//! trusted exactly when that record's hash and signature verify; the reader
+//! never verifies the delegation chain, the chain digest, a block's
+//! signature or a revocation's effect. A `via` anywhere a human acts, or
+//! under an actor who is not human, is a divergence. The `delegation.*`
+//! facts the bundle carries for the delegations its `via`s name are verified
+//! by their `platform`-scope run of entries under the pinned set, and no
+//! other fact of that scope may be carried.
+//!
 //! One limit is the format's: the first entry's parent lies outside the
 //! bundle, so its parent link cannot be checked from the bundle alone.
 
@@ -34,14 +45,15 @@ use crate::admission::{
     AdmissionInput, Assurance, Decision, Prescreen, evaluate, policy_eval_claim,
 };
 use crate::attestation::{Attestation, AttestationId, Principal, PrincipalKind};
-use crate::dimensions::{Admission, AdmissionPolicy};
+use crate::delegation::{DelegationFact, DelegationRevoked, PLATFORM_SCOPE};
+use crate::dimensions::{Admission, AdmissionPolicy, PolicyVersion};
 use crate::entry::Entry;
 use crate::fact::{FactEnvelope, Tombstone, TombstoneSet};
 use crate::hash::{Cid, Codec, Hash};
 use crate::issuer::{IssuerEligibility, VerifiedRootSet};
 use crate::value::Value;
 use crate::verdict::EvidenceVerdict;
-use crate::via::{Submitter, Via};
+use crate::via::{Submitter, Via, artifact_via, policy_eval_submitter};
 
 /// The verdict predicate.
 pub const EVIDENCE_VERDICT: &str = "statecraft/evidence-verdict/v1";
@@ -57,6 +69,9 @@ pub const AI_PRESCREEN: &str = "statecraft/ai-prescreen/v1";
 /// A spec 009 human act (platform spec 009 section 3.7): the record a
 /// decision's assurance and `submission` are read from (spec 161).
 pub const HUMAN_ACT: &str = "statecraft/human-act/v1";
+
+/// The evidence predicate, which may carry `via`.
+const ARTIFACT: &str = crate::attestation::ARTIFACT;
 
 /// The bundle as the cell sends it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -75,6 +90,25 @@ pub struct DecisionBundle {
     pub admission: Option<Hash>,
     /// The decision attestations.
     pub decisions: Vec<Hash>,
+    /// The `delegation.*` facts of the delegations the bundle's `via`s name,
+    /// with their `platform`-scope inclusion proof (platform spec 019 B-6).
+    /// Absent from every bundle whose records carry no `via`.
+    #[serde(default)]
+    pub delegations: Option<DelegationFacts>,
+}
+
+/// The delegation facts a bundle carries (platform spec 019 B-6, spec 153
+/// section 3.5): one run of the `platform` scope's original entry bytes from
+/// its first entry, which proves every carried fact's inclusion, and the
+/// facts themselves by `<codec>:<hex>`. The run's other entries carry only
+/// the identifiers of facts the bundle does not carry.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct DelegationFacts {
+    /// The `platform` scope's entry bytes, in scope order, from its first.
+    pub entries: Vec<Vec<u8>>,
+    /// Each `delegation.granted` fact, and each `delegation.revoked` one, by
+    /// identifier, as the stored canonical bytes.
+    pub facts: BTreeMap<String, Vec<u8>>,
 }
 
 impl DecisionBundle {
@@ -101,7 +135,9 @@ pub struct NamedDecision {
     pub assurance: Option<Assurance>,
     /// That act's `subject.submission`, when it carries a readable one.
     pub submission: Option<Hash>,
-    /// The `via` the decision's claim carries, when it carries one.
+    /// Always none from a bundle: a decision claim carrying `via` is a
+    /// divergence (spec 153 section 3.2). Kept for the evaluator's
+    /// [`Decision`], which callers outside a bundle fill themselves.
     pub delegation: Option<Via>,
 }
 
@@ -156,6 +192,22 @@ pub enum AdmissionCheck {
     NotReproduced(String),
 }
 
+/// A record carrying `via`, as the issuer signed it (spec 153 section 3.4).
+/// Its `via.claimed` members are the host's statements, never verified.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DelegatedEntry {
+    /// Which entry it is, as a divergence would name it.
+    pub entry: String,
+    /// The human the record names as acting.
+    pub actor: Principal,
+    /// The means, as recorded.
+    pub via: Via,
+    /// The verified `delegation.revoked` fact the bundle carries for the
+    /// delegation, when it carries one. Its absence establishes nothing: the
+    /// reader orders no entry across scopes.
+    pub revoked: Option<DelegationRevoked>,
+}
+
 /// The verification's result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verification {
@@ -176,6 +228,9 @@ pub struct Verification {
     pub prescreen: Option<NamedPrescreen>,
     /// The admission.
     pub admission: AdmissionCheck,
+    /// Every record carrying `via` (spec 153), in entry order; empty when
+    /// the bundle carries none or did not verify.
+    pub delegated: Vec<DelegatedEntry>,
 }
 
 impl Verification {
@@ -285,6 +340,7 @@ pub fn verify(
         decisions: Vec::new(),
         prescreen: None,
         admission: AdmissionCheck::NotReproduced("the bundle did not verify".into()),
+        delegated: Vec::new(),
     };
     let mut reader = Reader {
         bundle,
@@ -294,10 +350,11 @@ pub fn verify(
         tombstoned: BTreeSet::new(),
     };
     match walk(&mut reader, policy) {
-        Ok((decisions, prescreen, admission)) => {
+        Ok((decisions, prescreen, admission, delegated)) => {
             out.decisions = decisions;
             out.prescreen = prescreen;
             out.admission = admission;
+            out.delegated = delegated;
         }
         Err(why) => out.divergence = Some(why),
     }
@@ -347,6 +404,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
         tombstoned: BTreeSet::new(),
     };
     let resolved = resolve(&mut r)?;
+    delegated(&mut r, &resolved)?;
     let prescreen = prescreen_of(&mut r, &resolved.attestations)?;
     let recorded = admission_claim(&mut r, &resolved)?.map(|rm| RecordedAdmission {
         policy: text(&rm, "policy").map(str::to_string),
@@ -366,11 +424,18 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
     })
 }
 
-type Walked = (Vec<NamedDecision>, Option<NamedPrescreen>, AdmissionCheck);
+type Walked = (
+    Vec<NamedDecision>,
+    Option<NamedPrescreen>,
+    AdmissionCheck,
+    Vec<DelegatedEntry>,
+);
 
 /// What the entries commit to, once every one of them is read.
 struct Resolved {
     attestations: BTreeMap<Hash, Attestation>,
+    /// The entry each attestation was issued at, to name it.
+    entry_of: BTreeMap<Hash, usize>,
     submitter: Option<String>,
     via: Option<Via>,
     decisions: Vec<NamedDecision>,
@@ -432,6 +497,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
         r.tombstones.add(t);
     }
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
+    let mut entry_of: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut submitter: Option<String> = None;
     let mut via: Option<Via> = None;
     for (i, entry) in entries.iter().enumerate() {
@@ -475,6 +541,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
                         format!("entry {i}: the attestation's signature does not recompute")
                     })?;
                 }
+                entry_of.insert(a.id().0, i);
                 attestations.insert(a.id().0, a);
             }
         }
@@ -527,11 +594,14 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             .get("reviewer")
             .ok_or_else(|| format!("{what} names no reviewer"))
             .and_then(|v| Principal::from_value(v).map_err(|e| format!("{what}: {e}")))?;
-        let delegation = m
-            .get(crate::via::VIA)
-            .map(Via::from_value)
-            .transpose()
-            .map_err(|e| format!("{what}: {e}"))?;
+        // A decision is a person's act, never a delegation's (spec 153
+        // section 3.2; platform spec 019 B-3).
+        if carries_via(m) {
+            return Err(format!(
+                "entry {}: {what} carries via; a decision never does",
+                entry_of[id]
+            ));
+        }
         let act = human_act(r, &attestations, m, &reviewer, approves);
         decisions.push(NamedDecision {
             id: *id,
@@ -539,11 +609,12 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             reviewer,
             assurance: act.map(|(a, _)| a),
             submission: act.and_then(|(_, s)| s),
-            delegation,
+            delegation: None,
         });
     }
     Ok(Resolved {
         attestations,
+        entry_of,
         submitter,
         via,
         decisions,
@@ -608,6 +679,240 @@ fn human_act(
         .and_then(Value::as_text)
         .and_then(|h| Hash::from_hex(h).ok());
     Some((assurance, submission))
+}
+
+/// Whether a claim map carries `via`, at its top level or in its spec 009
+/// `extra` member.
+fn carries_via(m: &BTreeMap<String, Value>) -> bool {
+    m.contains_key(crate::via::VIA)
+        || m.get("extra")
+            .and_then(Value::as_map)
+            .is_some_and(|x| x.contains_key(crate::via::VIA))
+}
+
+/// Every record carrying `via`, held to where it may appear (spec 153
+/// sections 3.1 and 3.2): the registration, an artifact claim and a
+/// policy-eval claim's `submitter`, each under a human actor. A `via` on a
+/// human act, an approval or a change request, a malformed one, and one
+/// under an actor who is not human are each a divergence naming the entry.
+fn delegated(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Vec<DelegatedEntry>, String> {
+    let mut out = Vec::new();
+    if let Some(via) = &resolved.via {
+        let what = "entry 0 (revision.registered)";
+        // The registration's actor is `registeredBy`, which spec 038 reads
+        // as a human principal; it names no other kind.
+        let sub = resolved
+            .submitter
+            .as_deref()
+            .ok_or_else(|| format!("{what} carries via and names no registeredBy"))?;
+        out.push(DelegatedEntry {
+            entry: what.into(),
+            actor: Principal::new(PrincipalKind::Human, sub),
+            via: via.clone(),
+            revoked: None,
+        });
+    }
+    let mut found: Vec<(usize, DelegatedEntry)> = Vec::new();
+    for (id, a) in &resolved.attestations {
+        let predicate = a.body.predicate.0.as_str();
+        let i = resolved.entry_of[id];
+        let what = format!("entry {i}: attestation {} ({predicate})", id.to_hex());
+        match predicate {
+            ARTIFACT | POLICY_EVAL => {
+                let Some(claim) = r.claim_of(a, &what)? else {
+                    continue;
+                };
+                let (actor, via) = if predicate == ARTIFACT {
+                    let via = artifact_via(&claim).map_err(|e| format!("{what}: {e}"))?;
+                    let actor = match (&via, claim.as_map().and_then(|m| m.get("submitted_by"))) {
+                        (None, _) => None,
+                        (Some(_), None) => {
+                            return Err(format!("{what} carries via and names no submitted_by"));
+                        }
+                        (Some(_), Some(p)) => {
+                            Some(Principal::from_value(p).map_err(|e| format!("{what}: {e}"))?)
+                        }
+                    };
+                    (actor, via)
+                } else {
+                    match policy_eval_submitter(&claim).map_err(|e| format!("{what}: {e}"))? {
+                        Some(s) => (Some(s.principal().clone()), s.via().cloned()),
+                        None => (None, None),
+                    }
+                };
+                let (Some(actor), Some(via)) = (actor, via) else {
+                    continue;
+                };
+                if actor.kind != PrincipalKind::Human {
+                    return Err(format!(
+                        "{what} carries via under an actor of kind {}; only a human delegates",
+                        actor.kind.as_str()
+                    ));
+                }
+                found.push((
+                    i,
+                    DelegatedEntry {
+                        entry: what,
+                        actor,
+                        via,
+                        revoked: None,
+                    },
+                ));
+            }
+            HUMAN_ACT | APPROVAL | CHANGE_REQUEST => {
+                // A claim that does not read is no act here, as `human_act`
+                // reads it; one that reads and carries `via` diverges.
+                let claim = r
+                    .object(&a.body.claim, &what)
+                    .ok()
+                    .flatten()
+                    .and_then(|b| crate::cbor::decode(b).ok());
+                if claim
+                    .as_ref()
+                    .and_then(Value::as_map)
+                    .is_some_and(carries_via)
+                {
+                    return Err(format!("{what} carries via; a human act never does"));
+                }
+            }
+            _ => {}
+        }
+    }
+    found.sort_by_key(|(i, _)| *i);
+    out.extend(found.into_iter().map(|(_, e)| e));
+    Ok(out)
+}
+
+/// Verify the `delegation.*` facts the bundle carries against its `via`s
+/// under the pinned set (spec 153 section 3.5), and set each delegated
+/// entry's verified revocation.
+///
+/// The run must start at a parentless entry whose payload is the identity
+/// of an issuer the pinned set enrols in the `platform` scope, link each
+/// entry to the previous with a later clock, and verify every entry under a
+/// key eligible in that scope at its time. Every carried fact must be its
+/// bytes under its identifier, the payload of an entry in the run, and a
+/// `delegation.*` fact of a delegation a `via` names; every named delegation
+/// must have its grant. No member of a grant is checked against the
+/// submission.
+fn delegation_facts(
+    r: &mut Reader<'_>,
+    pinned: &VerifiedRootSet,
+    delegated: &mut [DelegatedEntry],
+) -> Result<(), String> {
+    // Each delegation is named by the first entry whose `via` names it.
+    let mut named: BTreeMap<&str, &str> = BTreeMap::new();
+    for d in delegated.iter() {
+        named
+            .entry(d.via.delegation.as_str())
+            .or_insert(d.entry.as_str());
+    }
+    let Some(d) = &r.bundle.delegations else {
+        return match named.iter().next() {
+            None => Ok(()),
+            Some((id, entry)) => Err(format!(
+                "{entry}: its via names delegation {id}, and the bundle carries no delegation.granted fact for it"
+            )),
+        };
+    };
+    let mut payloads: BTreeSet<Cid> = BTreeSet::new();
+    let mut previous: Option<Entry> = None;
+    for (i, bytes) in d.entries.iter().enumerate() {
+        let what = format!("platform entry {i}");
+        let entry = Entry::decode(bytes).map_err(|e| format!("{what} does not decode: {e}"))?;
+        match &previous {
+            None if !entry.body.parents.is_empty() => {
+                return Err(format!(
+                    "{what} is not the first entry of the platform scope"
+                ));
+            }
+            Some(p) if entry.body.parents.len() != 1 || entry.body.parents[0] != p.hash() => {
+                return Err(format!("{what}: its parent is not the previous entry"));
+            }
+            Some(p) if entry.body.hlc <= p.body.hlc => {
+                return Err(format!("{what}: its clock is not after its parent's"));
+            }
+            _ => {}
+        }
+        let identity = match pinned.eligibility(&entry.body.issuer, entry.body.hlc, PLATFORM_SCOPE)
+        {
+            IssuerEligibility::Eligible { identity } => identity,
+            IssuerEligibility::Refused(why) => {
+                return Err(format!(
+                    "{what}: the signing key is refused by the pinned root set: {why}"
+                ));
+            }
+            IssuerEligibility::Unknown => {
+                return Err(format!(
+                    "{what}: the signing key is unknown to the pinned root set"
+                ));
+            }
+        };
+        let key = pinned
+            .issuer_public_key(&entry.body.issuer)
+            .ok_or_else(|| format!("{what}: the pinned root set holds no key for its issuer"))?;
+        entry
+            .verify_signature(&key)
+            .map_err(|_| format!("{what}: the signature does not recompute"))?;
+        // Entry one anchors the run to the scope: no entry names its scope,
+        // and the first is the identity the pinned set enrols.
+        if previous.is_none()
+            && (entry.body.payload.codec != Codec::DagCbor || entry.body.payload.hash != identity)
+        {
+            return Err(format!(
+                "{what} is not the identity of the issuer the pinned root set enrols in the platform scope"
+            ));
+        }
+        payloads.insert(entry.body.payload);
+        previous = Some(entry);
+    }
+    let mut granted: BTreeSet<String> = BTreeSet::new();
+    let mut revoked: BTreeMap<String, DelegationRevoked> = BTreeMap::new();
+    for (key, bytes) in &d.facts {
+        let what = format!("platform fact {key}");
+        let cid =
+            parse_object_key(key).ok_or_else(|| format!("{what}: not an object identifier"))?;
+        if cid.codec != Codec::DagCbor || Hash::of(bytes) != cid.hash {
+            return Err(format!("{what}: the bytes do not hash to the identifier"));
+        }
+        if !payloads.contains(&cid) {
+            return Err(format!(
+                "{what} is not recorded by any entry of the platform run"
+            ));
+        }
+        let fact =
+            FactEnvelope::decode(bytes).map_err(|e| format!("{what} does not decode: {e}"))?;
+        let read = DelegationFact::read(&fact).map_err(|e| format!("{what}: {e}"))?;
+        let Some(read) = read else {
+            return Err(format!(
+                "{what} is a {} fact; a bundle carries no platform fact but a delegation's",
+                fact.kind
+            ));
+        };
+        if !named.contains_key(read.id()) {
+            return Err(format!(
+                "{what} is about delegation {}, which no via in the bundle names",
+                read.id()
+            ));
+        }
+        match read {
+            DelegationFact::Granted(g) => {
+                granted.insert(g.id);
+            }
+            DelegationFact::Revoked(x) => {
+                revoked.insert(x.id.clone(), x);
+            }
+        }
+    }
+    if let Some((id, entry)) = named.iter().find(|(id, _)| !granted.contains(**id)) {
+        return Err(format!(
+            "{entry}: its via names delegation {id}, and the bundle carries no delegation.granted fact for it"
+        ));
+    }
+    for e in delegated.iter_mut() {
+        e.revoked = revoked.get(&e.via.delegation).cloned();
+    }
+    Ok(())
 }
 
 /// The recorded admission's claim, as a map; `None` when the bundle names no
@@ -730,6 +1035,20 @@ fn named_prescreen(p: &Prescreen) -> Option<NamedPrescreen> {
 
 fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, String> {
     let resolved = resolve(r)?;
+    let mut entries = delegated(r, &resolved)?;
+    if let Some(pinned) = r.pinned {
+        delegation_facts(r, pinned, &mut entries)?;
+    }
+    let (decisions, shown, admission) = admit(r, resolved, policy)?;
+    Ok((decisions, shown, admission, entries))
+}
+
+/// The pre-screen and the admission, re-evaluated under `policy`.
+fn admit(
+    r: &mut Reader<'_>,
+    resolved: Resolved,
+    policy: Option<&AdmissionPolicy>,
+) -> Result<(Vec<NamedDecision>, Option<NamedPrescreen>, AdmissionCheck), String> {
     // The pre-screen (spec 054): read before the admission so it is listed
     // beside the decisions whether or not an admission was recorded.
     let prescreen = prescreen_of(r, &resolved.attestations)?;
@@ -757,11 +1076,23 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
             )),
         ));
     }
-    if let Err(e) = policy.version() {
+    let version = match policy.version() {
+        Ok(v) => v,
+        Err(e) => {
+            return Ok((
+                resolved.decisions,
+                shown,
+                AdmissionCheck::NotReproduced(format!("the pinned policy is not readable: {e}")),
+            ));
+        }
+    };
+    // Spec 153 section 3.3: a delegated submission keeps its delegation in
+    // the submitting party, and is never re-evaluated as a direct one.
+    if let Some(why) = undelegable(&resolved, &rm, version) {
         return Ok((
             resolved.decisions,
             shown,
-            AdmissionCheck::NotReproduced(format!("the pinned policy is not readable: {e}")),
+            AdmissionCheck::NotReproduced(why),
         ));
     }
     let Some(submitter) = resolved.submitter.clone() else {
@@ -832,6 +1163,40 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
             decision: reproduced_word,
         },
     ))
+}
+
+/// Why a delegated submission cannot be re-evaluated under the pinned
+/// policy, or `None` when it can (or the submission is direct). The
+/// submitting party is the registration's human and its `via`; a recorded
+/// `submitter` naming another delegation, or none, is not that party, and a
+/// version 1 policy judges no delegation, so evaluating under it would read
+/// the submission as direct.
+fn undelegable(
+    resolved: &Resolved,
+    recorded: &BTreeMap<String, Value>,
+    version: PolicyVersion,
+) -> Option<String> {
+    let registered = resolved.via.as_ref().map(|v| v.delegation.as_str());
+    let claim = Value::Map(recorded.clone());
+    let submitter = policy_eval_submitter(&claim).ok().flatten();
+    if let Some(s) = &submitter {
+        let evaluated = s.via().map(|v| v.delegation.as_str());
+        if evaluated != registered {
+            return Some(format!(
+                "the admission was evaluated for delegation {}, and the registration names {}",
+                evaluated.unwrap_or("(none)"),
+                registered.unwrap_or("(none)")
+            ));
+        }
+    }
+    if registered.is_some() && version == PolicyVersion::V1 {
+        return Some(
+            "the submission was made under a delegation, and the pinned policy is version 1, \
+             which judges no delegation; it is not re-evaluated as a direct submission"
+                .into(),
+        );
+    }
+    None
 }
 
 /// A policy's digest: the canonical encoding of its portable value, the

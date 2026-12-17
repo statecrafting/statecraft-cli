@@ -21,6 +21,12 @@ summary: >
   admitted until G-09's later acceptance contract is ratified.
 amends:
   - "038-hosted-client"
+extends:
+  # Section 2: the bundle reader's via, the delegation facts and their
+  # registration in the fact registry, in 005's crate.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # Section 3.4: the hosted decision answer, in 006's binary.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "007-family-envelope"
@@ -258,6 +264,31 @@ recommendation.**
 3. The reader reads `via` beside `registeredBy` in the
    `revision.registered` fact, where platform spec 019 B-2 places it, and
    section 3.1 rule 1 stands as written.
+
+**2026-12-17: readings for the build, where this spec is silent.**
+
+1. The bundle carries the delegation facts as platform spec 019 B-6 builds
+   them: an optional `delegations { entries, facts }`, absent when no record
+   carries `via`. `entries` is one run of the `platform` scope's entries
+   from its first; `facts` holds each carried fact by `<codec>:<hex>`. A
+   fact's inclusion proof is the run up to the entry committing to it. The
+   run's first entry must be parentless and commit to the identity of the
+   issuer that the pinned set enrols in the `platform` scope, each later
+   entry must name the previous with a later clock, and every entry must
+   verify under a key eligible in that scope at its time. A carried fact
+   must hash to its identifier and be the payload of a run entry.
+2. The actor section 3.2 holds to `human` is `registeredBy` on the
+   registration, read as a human principal as section 3.3 reads it (a
+   `via` with no `registeredBy` is a divergence); `submitted_by` on an
+   artifact claim; and `submitter.principal` on a policy-eval claim.
+3. `via` on a human-act, approval or change-request record is looked for
+   at the claim's top level and in its spec 009 `extra` member. A decision
+   read from a bundle therefore never carries a delegation of its own.
+4. The reader cannot evaluate a delegated submission (section 3.3 rule 2)
+   under a version 1 policy, which judges no delegation, so evaluating
+   under it would read the submission as direct. Nor can it when the
+   recorded claim's `submitter` names a different delegation from the
+   registration's, or none.
 
 ## 6. Open for the owner
 

@@ -25,6 +25,7 @@ pub mod admission;
 pub mod attestation;
 pub mod bundle;
 pub mod cbor;
+pub mod delegation;
 pub mod dimensions;
 pub mod entry;
 pub mod error;
