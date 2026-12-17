@@ -18,8 +18,8 @@ members = ["crates/*"]
 
 # Inherited by each member with `field.workspace = true`, so a member cannot
 # drift on license or edition. Apache-2.0 is adopted (D-01, language and layout
-# half); `version` is the release's: a release commit sets it to the version
-# of the signed tag that releases it (spec 057, O-3).
+# half); a release commit sets `version` to the version of the signed tag
+# that releases it (spec 057, O-3), and it is 0.0.0 until the first release.
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
