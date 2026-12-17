@@ -51,7 +51,10 @@ use crate::authority::{CorpusAnswer, DeltaReport};
 /// The list is not read, and `relocation` is outside the eleven classes of
 /// spec 005 section 3.3.2, so a report that uses it is an absence (section
 /// 3.3.3 case 3) until that table places it (spec 005 section 5, 2026-09-25).
-pub const READS_DELTA_SCHEMAS: [&str; 2] = ["0.1", "0.2"];
+/// `0.3` is spec-spine's spec 219: the class `fulfilled` and its `fulfilled`
+/// member, both additive. The member is not read, and the class is placed as
+/// no member (spec 162 section 3.2).
+pub const READS_DELTA_SCHEMAS: [&str; 3] = ["0.1", "0.2", "0.3"];
 
 /// The verb whose envelope this is.
 pub const DELTA_VERB: &str = "delta";
@@ -60,13 +63,15 @@ pub const DELTA_VERB: &str = "delta";
 /// under, and the only value this reader accepts.
 pub const CLASSIFIED_UNDER_BASE: &str = "base";
 
-/// The eleven class tokens spec 071 section 3.3 fixes.
+/// The class tokens this build places: the eleven spec 071 section 3.3 fixes,
+/// and `fulfilled` (spec-spine 219, placed by spec 162).
 ///
 /// A token outside this list is not an error in the report; it is a contract
 /// this build has not read. [`reading_of`] returns [`ClassReading::Unplaceable`]
 /// for it, which makes the corpus-side answer an absence.
-pub const KNOWN_CLASSES: [&str; 11] = [
+pub const KNOWN_CLASSES: [&str; 12] = [
     "implementation",
+    "fulfilled",
     "requirement",
     "verification",
     "authority",
@@ -119,7 +124,7 @@ pub enum ClassReading {
 /// answer an absence.
 pub fn class_is_placeable(class: &str) -> bool {
     // spec-spine's own `unknown` is a path it could not place (071 `D-4`), and
-    // anything outside the eleven is a contract this build has not read.
+    // anything outside the known classes is a contract this build has not read.
     class != "unknown" && KNOWN_CLASSES.contains(&class)
 }
 
@@ -162,6 +167,10 @@ pub fn reading_of(class: &str, path: &str) -> ClassReading {
         "implementation" | "requirement" | "derived" | "bypassed" | "unowned" => {
             ClassReading::NotAMember
         }
+        // Spec 162 section 3.2: `fulfilled` rests on the merge base's own
+        // declaration (a planned unit, read from the base's corpus and matched
+        // exactly at head), so it adds no edge the base did not already state.
+        "fulfilled" => ClassReading::NotAMember,
         // Unplaceable: spec-spine's own `unknown`, or a token from a contract
         // this build has not read.
         _ => ClassReading::Unplaceable,
@@ -537,6 +546,60 @@ mod tests {
     }
 
     #[test]
+    fn spec162_a_0_3_report_is_read_and_later_lines_are_refused() {
+        let mut e = report_with(vec![], BTreeMap::new());
+        e.report.schema_version = "0.3.0".into();
+        assert!(SpecSpineDeltaReport::from_envelope(e).is_ok());
+        for refused in ["0.4.0", "0.30.0"] {
+            let mut e = report_with(vec![], BTreeMap::new());
+            e.report.schema_version = refused.into();
+            let err = SpecSpineDeltaReport::from_envelope(e).unwrap_err();
+            assert!(matches!(err, ReadError::SchemaNotRead { .. }), "{refused}");
+        }
+    }
+
+    #[test]
+    fn spec162_fulfilled_is_placeable_and_no_member_on_every_path() {
+        assert!(class_is_placeable("fulfilled"));
+        for path in [
+            "crates/later/src/lib.rs",
+            "specs/219-x/spec.md",
+            SPEC_SPINE_CONFIG,
+        ] {
+            assert_eq!(
+                reading_of("fulfilled", path),
+                ClassReading::NotAMember,
+                "{path}"
+            );
+        }
+        assert!(
+            !class_is_placeable("relocation"),
+            "relocation stays unplaced"
+        );
+    }
+
+    #[test]
+    fn spec162_a_written_planned_path_touches_no_corpus_member() {
+        let mut e = report_with(
+            vec![
+                change("crates/later/src/lib.rs", &["fulfilled", "implementation"]),
+                change("specs/219-x/spec.md", &["fulfilled"]),
+            ],
+            BTreeMap::from([("fulfilled".into(), 2), ("implementation".into(), 1)]),
+        );
+        e.report.schema_version = "0.3.0".into();
+        let r = SpecSpineDeltaReport::from_envelope(e).unwrap();
+        let paths = [
+            "crates/later/src/lib.rs".into(),
+            "specs/219-x/spec.md".into(),
+        ];
+        match r.corpus_answer(&paths) {
+            CorpusAnswer::Answered { members, .. } => assert!(members.is_empty()),
+            other => panic!("expected an answer, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn a_class_token_this_build_does_not_know_is_unplaceable() {
         assert_eq!(reading_of("quorum", "any"), ClassReading::Unplaceable);
         assert!(!class_is_placeable("quorum"));
@@ -687,7 +750,7 @@ mod tests {
     #[test]
     fn a_schema_this_build_does_not_read_is_refused() {
         let mut e = report_with(vec![], BTreeMap::new());
-        e.report.schema_version = "0.3.0".into();
+        e.report.schema_version = "0.4.0".into();
         let err = SpecSpineDeltaReport::from_envelope(e).unwrap_err();
         assert!(matches!(err, ReadError::SchemaNotRead { .. }));
         let said = err.to_string();
