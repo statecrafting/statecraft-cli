@@ -138,6 +138,8 @@ fn roots(host_id: &str, revoked_since: Option<Hlc>) -> VerifiedRootSet {
             })
             .into_iter()
             .collect(),
+        commit_key_enrolments: None,
+        commit_key_revocations: None,
     }
     .verify()
     .unwrap()

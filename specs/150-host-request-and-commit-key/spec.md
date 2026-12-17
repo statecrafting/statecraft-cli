@@ -19,6 +19,15 @@ summary: >
   is ratified.
 amends:
   - "127-host-signing-key"
+extends:
+  # The host.request domain and the request's signed bytes, the commit-key
+  # entry kind with its two owner-root domains in root set version 3, and
+  # the commit signature in Git's SSH signature format.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # Two test fixtures that build a version 3 root set name its two new
+  # optional members.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "035-offline-issuer-contract"
@@ -216,6 +225,22 @@ recommendation.**
    change proposed on its own (#787), in the founding decision record's
    section 5 and spec 001 section 5; this ratification depends on it and
    lands after it. Other signing stays deferred.
+
+**2026-12-17: the request's members, encoded.** The digests, the key id
+and the nonce are byte strings; `signed_at` is an integer of milliseconds
+since the Unix epoch; `method` is an uppercase token and `path` an
+absolute path of visible ASCII. `chain_digest` is 32 bytes the platform
+names and this crate does not compute. A host-side window check caps the
+window at 5 minutes and the skew at 60 seconds, whatever it is asked.
+
+**2026-12-17: the commit-key entry kind.** An enrolment is
+`{host_id, public_key, scope: "commit", not_before, not_after?}` and a
+revocation `{host_id, key, since, reason}`, signed under
+`trust.commit-key-enrolment` and `trust.commit-key-revocation`. An optional
+member keeps whether it was present, so an absent one and an empty one
+digest differently and neither changes a set signed before this spec.
+The allowed-signers list names each unrevoked key with its host id as the
+principal; a revoked key is left out whole.
 
 ## 6. Open for the owner
 
