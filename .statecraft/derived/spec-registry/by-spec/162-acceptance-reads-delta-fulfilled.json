@@ -1,0 +1,60 @@
+{
+  "record": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "created": "2026-12-17",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence"
+    ],
+    "id": "162-acceptance-reads-delta-fulfilled",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-schema-lines-read",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The delta reader reads a report whose schema is on the 0.1, 0.2 or 0.3 line, and refuses any other line, including 0.30.0, as a schema this build does not read."
+      },
+      {
+        "anchor": "3-2-fulfilled-is-no-member",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The class `fulfilled` is placeable and reads as no member of 001 section 3.5's set; every other class reads as before this spec."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "d0621dae0222dc40aa0693980795d141621e1cc28293a897750ff947c4583cfe",
+      "162-acceptance-reads-spec-spine-s-delta-report-0-3-and-places-fulfilled-as-no-member": "0beeecc43bf12e70e15c36ffbee9e0d566fd3ce04a55727b75b3ef2215df561a",
+      "2-territory": "898e48aecd9689fbd355045a0beed5a488f7e51f2924d46f00554405930d0a60",
+      "3-1-the-schema-lines-read": "7c8223606ffe1f68c5196c8c8ed4c9ead062039f24ef4e08b12ca244d56e616d",
+      "3-2-fulfilled-is-no-member": "18b207b3e22ad99ff19721fb77b363d31e9a8f16e9ab0a8830d526c387bde38b",
+      "3-3-nothing-else-moves": "8bc11e0239c9820f236980b38f93a88a907c2f06e76fb64067efa513884abd3b",
+      "3-behavior": "0087b2d9d9450b4df8c4702b21648172ef5d5f30297f0609a65f125304f3d979",
+      "4-out-of-scope": "f831bfa9ee27cdf8337f087146a4f51fc85e9e2eed21572525db0c8fbcb4bdd6",
+      "5-resolved-decisions": "65b4157b4b3887fb50a98233b86a8e3cb4df61bcbaad07d40500f965c28c3e34",
+      "6-open-for-the-owner": "ecc13eb4c48d05ad36bf5d246e23e82530e92dc627da90bab798a9425a3d4c46",
+      "verification": "8323b25df1ef1f75f41a7e24debbf3bf15f8813d445e41070fe79981a8b33223"
+    },
+    "sectionHeadings": [
+      "162: Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The schema lines read",
+      "3.2 `fulfilled` is no member",
+      "3.3 Nothing else moves",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/162-acceptance-reads-delta-fulfilled/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 005. spec-spine's spec 219 adds a thirteenth delta class, `fulfilled`, carried instead of `authority` for exactly two changes proven against the merge base: a path written under a unit the base's corpus declared `planned: true`, and a `spec.md` whose only edge change is dropping that flag from units the head resolves. The report's schema moves to 0.3.0. This build reads `0.1` and `0.2` only and places eleven classes, so a report from an engine carrying 219 is refused as a schema it does not read. This spec reads `0.3`, places `fulfilled` as no member, and changes nothing else in section 3.3.2's table.\n",
+    "title": "Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member"
+  },
+  "shardHash": "c87e6a3ddb0594d3e8468cec062aff9523461b2ba5c2d68de767cdbddcbc3e7a",
+  "specVersion": "1.11.0"
+}
