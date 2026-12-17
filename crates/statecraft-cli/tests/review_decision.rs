@@ -135,6 +135,51 @@ fn with_no_policy_only_an_operator_lands() {
     assert_eq!(g.show().1["next"], "operator");
 }
 
+/// Issue 778 (spec 083 section 5, 2026-12-17): only a candidate reference
+/// that is absent, or at another commit, reads the acceptance stale. One that
+/// exists and cannot be read refuses the account, naming the reference and
+/// the error, and writes nothing; it is never answered `accept`.
+#[test]
+fn review_show_refuses_an_unreadable_candidate_reference_and_reads_an_absent_one_stale() {
+    let reference = "refs/statecraft/candidates/107-x/1";
+    let f = Fixture::accepted(None);
+    let loose = f.target.path().join(".git").join(reference);
+    let candidate = std::fs::read_to_string(&loose).unwrap();
+    std::fs::write(&loose, "ref: /untrusted\n").unwrap();
+    let before = f.records();
+    let (code, refused) = f.show();
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(refused["outcome"], "refused", "{refused}");
+    assert_eq!(refused["reason"], "candidate-unreadable", "{refused}");
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with(&format!(
+            "the candidate reference {reference} cannot be read: "
+        )),
+        "{detail}"
+    );
+    assert!(
+        detail.contains("private reference is not a bounded object identity"),
+        "{detail}"
+    );
+    assert_eq!(refused.get("next"), None, "{refused}");
+    assert_eq!(f.records(), before, "nothing is written");
+
+    // Restored, the same account reads the acceptance in force.
+    std::fs::write(&loose, &candidate).unwrap();
+    let (code, shown) = f.show();
+    assert_eq!(code, 1, "{shown}");
+    assert_eq!(shown["next"], "judge", "{shown}");
+
+    // Genuinely absent (no loose file, no packed line): stale, `accept`.
+    std::fs::remove_file(&loose).unwrap();
+    let (code, shown) = f.show();
+    assert_eq!(code, 1, "{shown}");
+    assert_eq!(shown["acceptance"]["stale"], true, "{shown}");
+    assert_eq!(shown["next"], "accept", "{shown}");
+    assert_eq!(f.records(), before, "nothing is written");
+}
+
 /// R-5 and section 3.13: a policy holds before any judge ran, naming what is
 /// missing, and lands only on the full condition.
 #[test]
