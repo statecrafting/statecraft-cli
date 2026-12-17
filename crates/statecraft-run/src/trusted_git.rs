@@ -77,14 +77,23 @@ fn safe(program: &Path) -> Command {
 }
 
 fn ordinary_bytes(path: &Path, limit: usize) -> Result<Vec<u8>, WorkspaceError> {
+    ordinary_bytes_if_present(path, limit)?.ok_or_else(|| error(path, rustix::io::Errno::NOENT))
+}
+
+/// [`ordinary_bytes`], with an absent file answered `None` rather than as an
+/// error, so a caller can tell absence from a failure to read.
+fn ordinary_bytes_if_present(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, WorkspaceError> {
     use rustix::fs::{Mode, OFlags, open};
     use std::io::Read;
-    let file = open(
+    let file = match open(
         path,
         OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
         Mode::empty(),
-    )
-    .map_err(|e| error(path, e))?;
+    ) {
+        Ok(file) => file,
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(e) => return Err(error(path, e)),
+    };
     let file = std::fs::File::from(file);
     if !file.metadata().map_err(|e| error(path, e))?.is_file() {
         return Err(error(path, "configuration is not an ordinary file"));
@@ -96,7 +105,7 @@ fn ordinary_bytes(path: &Path, limit: usize) -> Result<Vec<u8>, WorkspaceError> 
     if bytes.len() > limit {
         return Err(error(path, "configuration exceeds its size bound"));
     }
-    Ok(bytes)
+    Ok(Some(bytes))
 }
 
 fn operator_path(target: &Path, common: &Path, path: &Path) -> Result<PathBuf, WorkspaceError> {
@@ -356,7 +365,24 @@ pub fn output(target: &Path, args: &[&str]) -> Result<Output, WorkspaceError> {
 
 /// Read a loose private reference as bounded data, without reading its objects.
 /// Each component is opened without following links in the trusted common dir.
+///
+/// # Errors
+///
+/// A reference that is absent is the error `private reference not found`;
+/// [`private_reference_if_present`] answers it as `None` instead.
 pub fn private_reference(target: &Path, branch: &str) -> Result<String, WorkspaceError> {
+    private_reference_if_present(target, branch)?
+        .ok_or_else(|| error(target, "private reference not found"))
+}
+
+/// [`private_reference`], with a reference that is genuinely absent (no loose
+/// file, and no line in `packed-refs` or no `packed-refs` at all) answered
+/// `Ok(None)`. Every other error is a failure to read the reference, which
+/// says nothing about where it points.
+pub fn private_reference_if_present(
+    target: &Path,
+    branch: &str,
+) -> Result<Option<String>, WorkspaceError> {
     use rustix::fs::{Mode, OFlags, open, openat};
     use std::io::Read;
     let relative = Path::new(branch);
@@ -411,7 +437,7 @@ pub fn private_reference(target: &Path, branch: &str) -> Result<String, Workspac
         ));
     }
     let text = std::str::from_utf8(&bytes).map_err(|e| error(target, e))?;
-    object_identity(target, text.trim())
+    object_identity(target, text.trim()).map(Some)
 }
 
 fn object_identity(target: &Path, text: &str) -> Result<String, WorkspaceError> {
@@ -426,8 +452,16 @@ fn object_identity(target: &Path, text: &str) -> Result<String, WorkspaceError> 
 
 /// A private reference from the common directory's `packed-refs`, read as an
 /// ordinary file with the same bounds as configuration.
-fn packed_reference(target: &Path, common: &Path, branch: &str) -> Result<String, WorkspaceError> {
-    let bytes = ordinary_bytes(&common.join("packed-refs"), 64 * 1024 * 1024)?;
+/// `None` when the file is absent or names no such reference.
+fn packed_reference(
+    target: &Path,
+    common: &Path,
+    branch: &str,
+) -> Result<Option<String>, WorkspaceError> {
+    let Some(bytes) = ordinary_bytes_if_present(&common.join("packed-refs"), 64 * 1024 * 1024)?
+    else {
+        return Ok(None);
+    };
     let text = std::str::from_utf8(&bytes).map_err(|e| error(target, e))?;
     text.lines()
         .filter(|line| !line.starts_with('#') && !line.starts_with('^'))
@@ -436,8 +470,8 @@ fn packed_reference(target: &Path, common: &Path, branch: &str) -> Result<String
                 .filter(|(_, name)| *name == branch)
                 .map(|(identity, _)| identity)
         })
-        .ok_or_else(|| error(target, "private reference not found"))
-        .and_then(|identity| object_identity(target, identity))
+        .map(|identity| object_identity(target, identity))
+        .transpose()
 }
 
 /// Export trusted commit bytes without applying attributes or filter drivers.

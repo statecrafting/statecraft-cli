@@ -917,6 +917,15 @@ and a partial live run does not lower it: the move to `complete` waits on a
 review, the required checks and the merge queue to a `land record` that
 reads `merged`, and on one that stops at `approve`.
 
+**2026-12-17: an unreadable candidate reference is not a stale one.**
+`review show` reads the acceptance in force as stale only when the
+candidate's reference is absent or names another commit. A reference that
+exists and cannot be read (an untrusted `PATH`, a file that is no object
+identity) says nothing about the candidate, and answering it `accept` would
+send a driver to accept again. The verb refuses instead, exit 2,
+`candidate-unreadable`, its detail naming the reference and the error, and
+writes nothing.
+
 ## Verification
 
 Pending implementation. Each line is one command, and each names a test the

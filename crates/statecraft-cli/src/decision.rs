@@ -553,9 +553,27 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         .as_ref()
         .and_then(|c| c.reference.clone())
         .unwrap_or_else(|| format!("refs/heads/statecraft/{run_id}/work"));
-    let head = statecraft_run::trusted_git::private_reference(&l.root, &branch).ok();
-    let stale =
-        acceptance.is_some_and(|a| a.detail.candidate.is_some() && a.detail.candidate != head);
+    // Only a reference that is absent, or at another commit, makes the
+    // acceptance stale. A reference that cannot be read says nothing about
+    // where it points, so the account is refused rather than answered
+    // `accept` (spec 083 section 5, 2026-12-17). It is read only when there
+    // is a recorded candidate to compare it with.
+    let recorded = acceptance.and_then(|a| a.detail.candidate.as_deref());
+    let head = match recorded {
+        None => None,
+        Some(_) => {
+            match statecraft_run::trusted_git::private_reference_if_present(&l.root, &branch) {
+                Ok(head) => head,
+                Err(error) => {
+                    return Ok(refused(
+                        "candidate-unreadable",
+                        format!("the candidate reference {branch} cannot be read: {error}"),
+                    ));
+                }
+            }
+        }
+    };
+    let stale = recorded.is_some_and(|candidate| head.as_deref() != Some(candidate));
     // A new candidate leaves the run undecided (section 3.6): a decision
     // bound to a candidate the branch has left is not in force.
     let decision = l.fold.decision(n).filter(|_| !stale);
