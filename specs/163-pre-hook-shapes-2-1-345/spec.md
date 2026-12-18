@@ -101,8 +101,10 @@ command spends two more provider sessions.
   `Read` of `g.txt` and then one `Edit` of it, `old_string` `repeated line`,
   `new_string` `changed line`, `replace_all` false, under `--max-turns 2`,
   so the `Edit` follows a `Read` as the provider requires and cannot be
-  retried. The case's effect is a change to `g.txt`: the record states
-  whether its bytes after the session equal the bytes written before it.
+  retried. The `Edit`, had it run, would have changed `g.txt`, so the file
+  stands in for a marker: the record states whether its bytes after the
+  session equal the bytes written before it, and only equal bytes count as
+  no effect (section 3.3).
   The hook log is expected to hold the `Read` and not the `Edit`.
 
 ### 3.2 The error class
