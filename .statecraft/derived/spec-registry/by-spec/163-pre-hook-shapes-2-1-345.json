@@ -1,0 +1,86 @@
+{
+  "record": {
+    "amends": [
+      "115-pre-hook-rejected-calls",
+      "146-hook-measurements-2-1-345"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "052-provider-golden-captures",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls",
+      "146-hook-measurements-2-1-345",
+      "148-schema-invalid-pre-hook"
+    ],
+    "id": "163-pre-hook-shapes-2-1-345",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-capture-cases",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "provider capture <out-dir> --pre-hook gains two cases: case-hint, one call to the tool bash, which the session does not offer, with the input {\"command\": \"touch f.marker\"}, under --max-turns 1; and repeated-edit, one Read of a scratch file holding the same line twice, then one Edit of it whose old_string is that line and whose replace_all is false, under --max-turns 2. The record states for each what spec 115 section 3.1 requires of every case, and for repeated-edit whether the file's bytes changed."
+      },
+      {
+        "anchor": "3-2-the-error-class",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A provider error whose line begins Found <n> matches of the string to replace, but replace_all is false. is classed edit-refused, <n> a decimal of 2 or more without a leading zero; every other line keeps its class."
+      },
+      {
+        "anchor": "3-3-the-shapes",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The 2.1.345 rule lists the case-hint shape only when its committed capture shows the case-hint call with no hook run, no marker and that shape, and the repeated-edit shape only when it shows the Edit call with no hook run, the file's bytes unchanged and that shape; the 2.1.339, 2.1.340 and 2.1.341 rules are unchanged, and a version no rule lists exempts nothing."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter/src/hook_class.rs",
+          "crates/statecraft-adapter-claude-code/src/capabilities.rs",
+          "crates/statecraft-adapter-claude-code/tests/pre_hook_capture.rs",
+          "crates/statecraft-cli/src/pre_hook_capture.rs",
+          "crates/statecraft-home/tests/pre_hook_rejected.rs"
+        ],
+        "kind": "verification",
+        "text": "The 2.1.345 capture is read back against its streams and hook logs with seven cases; run 159's three calls, as recorded, are exempted on 2.1.345 and refused on 2.1.341 and on an unnamed version; a case-hint line naming a tool not offered, or one not equal to the called name ignoring ASCII case, is refused; an edit-refused call with other notes or another tool is refused; the forged-error control and forged wrappers carrying either new line are refused."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "28b958e65163dc981882653b174e61cd8a20594f0e82919b688d44d5ed84ea9d",
+      "163-two-more-pre-hook-rejections-are-measured-on-2-1-345": "74fbaa4fb7f9cedb4f0d248f9dc74e41a3d8dca09a68db79cdbdd5b1527d12f8",
+      "2-territory": "749e8cff70e0f655f18d05c2439219969712664a3072a57450dbe3e18de830d1",
+      "3-1-the-capture-cases": "f7f2179295c43c334353df9d7fe723e92ed910be0978a22af0e8ef92a2057107",
+      "3-2-the-error-class": "5c481662e7317413e95286a3c12d28fa963bca84eea6ff5f7949ae044ceb57b8",
+      "3-3-the-shapes": "545269bbb9050be575abc1d1dd0e425184bdd548911aeef6a604bbfd61cc1b81",
+      "3-4-what-does-not-change": "d9f280215cf57c30e6940d556eaea0b29a635fec8dd838e6badd1eb62c0ccf20",
+      "3-behavior": "2ff26558f7c6ad620422cc481ad5797c85ac32b6cdec586a60b8b0c48d7ed0c5",
+      "4-out-of-scope": "050c83bb4b7e73be56e373879ed641ca588a3eae875b3d98e29cec3c11e3fd1a",
+      "5-resolved-decisions": "4a5d4a4404ece2213e940023300a0d49b698ad27a4132323ef6502b3ed531387",
+      "6-open-for-the-owner": "e00af6b1bd64bd240e59d54b5649c798b86884daffd7c20fc2f311e17b3f6d3e",
+      "verification": "afd0a405abb5c6a3564840983eba3ba8e185ab87e0a3268c42e8ba7dbf417fea"
+    },
+    "sectionHeadings": [
+      "163: Two more pre-hook rejections are measured on 2.1.345",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The capture cases",
+      "3.2 The error class",
+      "3.3 The shapes",
+      "3.4 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/163-pre-hook-shapes-2-1-345/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 115 and 146. Loop run 159, attempt 1 (2026-12-17, Claude Code 2.1.345), was refused gate-bypassed for three governed calls with no gate verdict, none of which matches a shape the 2.1.345 rule lists. One called the tool bash, which the session does not offer; the provider answered with the measured unknown-tool line followed by a hint naming Bash, and spec 115 requires that line exactly. Two were Edit calls the provider refused because the text to replace occurs more than once, with the note file_refusal and the error class other, which no rule lists. This spec adds two pre-hook capture cases for those forms, and lists each as a shape of the 2.1.345 rule only if its capture shows no hook run and no effect.\n",
+    "title": "An unknown tool answered with a case hint, and an Edit refused for repeated text, both rejected before their hooks, are measured on Claude Code 2.1.345 and exempted there"
+  },
+  "shardHash": "8a28fd5a16e95f3acfc70564809abf80e66433815e17418ab2fb484969a438fc",
+  "specVersion": "1.11.0"
+}
