@@ -194,8 +194,17 @@ human are one approver.
    `critical_decision_kinds` names the decision's kind, each record must
    also come from a host other than the authoring attempt's, or from the
    cell (platform 021 O-12); otherwise a record from the authoring host, in
-   another session, is accepted, and that shared host is the stated
-   residual (section 6 item 3).
+   another session, is accepted.
+
+   **The residual, accepted by the owner (section 5).** For a kind the
+   policy does not mark critical, a compromised authoring host can produce
+   the acceptance and judge records itself, in other sessions, and a
+   delegated decision then counts on evidence no other host saw. The owner
+   accepted this on 2026-12-18 (platform 021 O-12) so that an owner with
+   one host can count a delegated decision; an operator who will not accept
+   it names the kind in `critical_decision_kinds`. Each counted delegated
+   decision records whether its evidence shared the authoring host, so the
+   residual is visible where it was relied on (section 6 item 7).
 4. **Signed.** A record that names a host is signed by that host's enrolled
    key; only a record the cell itself produced may be signed by the issuer
    alone (section 6 item 4 asks whether to relax this). The two forms:
@@ -278,8 +287,7 @@ v2-only reader refuses v3; a v2 policy under a v3 reader still counts no
 delegated decision; until v3 exists a delegated decision confers nothing,
 the intended fail-closed state. Choices below that are section 6's.
 
-**2026-12-18 (platform answer to item 9, relayed; to be written into
-021 in a later owner-confirmed batch).** The candidate digest is platform
+**2026-12-18 (platform answer to item 9, relayed).** The candidate digest is platform
 005's `revision.registered` `tree`, format included, and `tree: null` names
 no candidate. The evidence is the acceptance in force for that tree with
 `accepted` and at least one in-force judge naming it; an in-force `findings`
