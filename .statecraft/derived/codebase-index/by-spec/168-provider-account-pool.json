@@ -1,0 +1,29 @@
+{
+  "mapping": {
+    "amends": [
+      "006-command-surface",
+      "042-per-run-provider-configuration",
+      "051-host-held-provider-credentials",
+      "080-work-order-and-questions",
+      "095-gateway-usage-and-spend-limits",
+      "101-provider-token-helper"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "042-per-run-provider-configuration",
+      "051-host-held-provider-credentials",
+      "055-codex-adapter",
+      "080-work-order-and-questions",
+      "095-gateway-usage-and-spend-limits",
+      "101-provider-token-helper",
+      "114-spend-limits-fail-closed"
+    ],
+    "implementingPaths": [],
+    "specId": "168-provider-account-pool",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "aa17814ccfbf4c01b79baf59745992653f764e37b23ea9520c5be549e18a6278"
+}

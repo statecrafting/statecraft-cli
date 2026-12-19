@@ -1,0 +1,129 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface",
+      "042-per-run-provider-configuration",
+      "051-host-held-provider-credentials",
+      "080-work-order-and-questions",
+      "095-gateway-usage-and-spend-limits",
+      "101-provider-token-helper"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "042-per-run-provider-configuration",
+      "051-host-held-provider-credentials",
+      "055-codex-adapter",
+      "080-work-order-and-questions",
+      "095-gateway-usage-and-spend-limits",
+      "101-provider-token-helper",
+      "114-spend-limits-fail-closed"
+    ],
+    "id": "168-provider-account-pool",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-account",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The product home holds any number of provider accounts, each with an operator-chosen label, a reference minted from random bytes at add, a provider, a credential type subscription or api-key, a backend file or helper (spec 101), and for a subscription an optional declared window; only the supervisor reads a credential, and none is written to a record, log, answer or file outside the account's owner-only store."
+      },
+      {
+        "anchor": "3-3-placement",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Before an attempt's intent, the supervisor places it on exactly one account by section 3.3's order, and the intent records the account's label, reference, credential type, declared window, the rule in force and the placement reason, written once before any effect; with no eligible account the attempt is refused no-account-headroom with exit 2 and starts nothing."
+      },
+      {
+        "anchor": "3-4-failover-at-attempt-boundaries",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "An attempt's gateway is opened with its placed account's credential only, forwards it in the form section 3.2 states for that credential type, and holds it until the attempt has an outcome; no request of an attempt is ever forwarded under another account's credential."
+      },
+      {
+        "anchor": "3-4-failover-at-attempt-boundaries",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A provider 429 to a usage-bearing request is counted under usage.rateLimitedRequests and parks the account until section 3.4's time; placement skips a parked account; the attempt that saw it is neither moved nor stopped by the park."
+      },
+      {
+        "anchor": "3-5-accounting-per-account",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "An attempt on an api-key account records spec 095's priced cost; an attempt on a subscription account records tokens and requests and no usage.cost member, and adds to its account's utilisation in the current declared window; each outcome appends one line to the home's account ledger naming the reference, never the credential."
+      },
+      {
+        "anchor": "3-7-the-existing-single-token",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A home holding only spec 101's single token file or helper, with no rule set, launches, forwards, limits and records usage exactly as specs 051, 095, 101 and 114 require today; the only additions are the intent's providerAccount naming the account default with credentialType not-recorded, and its ledger line."
+      },
+      {
+        "anchor": "3-6-what-a-cell-sees",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "No credential, and no hash, prefix, length or other value derived from one, and no account label, is sent to a cell or any network peer other than the provider authority the gateway forwards to; a cell is told an account's reference and its headroom word only."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/provider_token.rs",
+          "crates/statecraft-home/src/provider_token/helper.rs",
+          "crates/statecraft-home/src/provider_token/gateway.rs",
+          "crates/statecraft-home/src/provider_token/gateway/usage.rs",
+          "crates/statecraft-run/src/work_order.rs",
+          "crates/statecraft-run/src/usage.rs",
+          "crates/statecraft-cli/src/attempt.rs"
+        ],
+        "kind": "verification",
+        "text": "Against a recording stand-in provider, a pool of a subscription and an api-key account places attempts as each rule orders; a 429 parks the account, the attempt that saw it runs on under the same credential and the next attempt is placed on the other account; no eligible account refuses no-account-headroom; a subscription attempt records no cost and an api-key attempt records priced cost; a single-token home records as before; and a scan of every record, ledger line and hosted request body finds no credential byte and no label."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "95f4e5e5e3ee188f872173970ab912534e3b6646fa982e2bfc907ba98828b3ca",
+      "168-the-provider-account-pool": "cd46ea82ce7e1e3b5d18bc3ee4e63173d4cae0a7934da2f5a785d80e1de002b9",
+      "2-territory": "bd9c4c4aa48cd24a7ff79d0fa54f0f7a751943763c8d9f94cccf91e559f0902e",
+      "3-1-the-account": "9a54f0b7f42c9e8745ff76b7cdbdfb545b977aa96f61f7f8fc243570205b5856",
+      "3-2-storage-and-forwarding-by-credential-type": "b0912f23e53e3c108ade38b6db6358c4939d3a5389ccc6d535bcb08b5fc6a97a",
+      "3-3-placement": "3ad858fd56f1cbf1626cdc43a16c477cb0482f17a44a62f3343a172cbbe1a083",
+      "3-4-failover-at-attempt-boundaries": "41c9d87d01c64161c2259e0e687755f540e872cfefaa4207855c3c998f1e47f8",
+      "3-5-accounting-per-account": "81c87596aa09f468ada264b6e93ffbaea8836b97bf13ff536401700d23b5c3ab",
+      "3-6-what-a-cell-sees": "6cba1d392403d4cc77afb6b2322e92533b094282e3c863eff58f76cc1670b940",
+      "3-7-the-existing-single-token": "6d4a94bec67ce59d0cce251d81fdef8b52dc610349c14243344e38d54451c536",
+      "3-8-the-amended-specs": "258d87c56411fa2012ffd1dafabfec29a73be709cca0db112439ec33a73bbfae",
+      "3-behavior": "1664f33aa91de9f1075ab10ccbb4e8a4d78effda91c7b030d3b91896da5bd593",
+      "4-out-of-scope": "d8560c23d2617bf4bf4c6528830eadd9d23a10b9033fec25eb0366e4d3e7e9cc",
+      "5-resolved-decisions": "f63eeedfda4bdf606c9b26406167f258468cdf9b3c05cf5e5abf0786ce6d0aec",
+      "6-open-for-the-owner": "91b7939d1c231f4571b1bc326113e58cb202b36b67a541392e6753e071197966",
+      "verification": "85f8c2c8ec45532aeea6b2137cf55de02236a3777d9ff8fcfa6e0d59c2f69b85"
+    },
+    "sectionHeadings": [
+      "168: The provider account pool",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The account",
+      "3.2 Storage and forwarding by credential type",
+      "3.3 Placement",
+      "3.4 Failover at attempt boundaries",
+      "3.5 Accounting per account",
+      "3.6 What a cell sees",
+      "3.7 The existing single token",
+      "3.8 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/168-provider-account-pool/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 006, 042, 051, 080, 095 and 101. The home holds several provider accounts, each with an opaque label, a random reference and a credential type, subscription or api-key. Each attempt is placed on one by the work order, the operator's rule, park state and headroom, and its gateway holds that credential for its whole life; a rate-limited account is parked and the next attempt goes elsewhere. Usage is accounted per account: an API key's as priced cost, a subscription's as utilisation and headroom, never a per-token price. This is the account model spec 164 reads. A cell is told only a reference and a headroom word.\n",
+    "title": "The supervisor holds several provider accounts as one pool, places each attempt on one by rule and headroom, fails over only between attempts, and accounts usage per account by its credential type"
+  },
+  "shardHash": "aa17814ccfbf4c01b79baf59745992653f764e37b23ea9520c5be549e18a6278",
+  "specVersion": "1.11.0"
+}
