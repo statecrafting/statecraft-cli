@@ -48,7 +48,7 @@
       }
     ],
     "id": "163-pre-hook-shapes-2-1-345",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-capture-cases",
@@ -115,6 +115,6 @@
     "summary": "Amends specs 115 and 146. Loop run 159, attempt 1 (2026-12-17, Claude Code 2.1.345), was refused gate-bypassed for three governed calls with no gate verdict, none of which matches a shape the 2.1.345 rule lists. One called the tool bash, which the session does not offer; the provider answered with the measured unknown-tool line followed by a hint naming Bash, and spec 115 requires that line exactly. Two were Edit calls the provider refused because the text to replace occurs more than once, with the note file_refusal and the error class other, which no rule lists. This spec adds two pre-hook capture cases for those forms, and lists each as a shape of the 2.1.345 rule only if its capture shows no hook run and no effect.\n",
     "title": "An unknown tool answered with a case hint, and an Edit refused for repeated text, both rejected before their hooks, are measured on Claude Code 2.1.345 and exempted there"
   },
-  "shardHash": "a2ce01467c92c0c1708d17697d864e24eaf0434d3771887aebaab8c020fc53be",
+  "shardHash": "472069d7ff38f91796594832ebc78112106cec59259a8217b1333a39da371e7d",
   "specVersion": "1.11.0"
 }

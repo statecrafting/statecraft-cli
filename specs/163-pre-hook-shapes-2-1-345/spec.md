@@ -2,7 +2,7 @@
 id: "163-pre-hook-shapes-2-1-345"
 title: "An unknown tool answered with a case hint, and an Edit refused for repeated text, both rejected before their hooks, are measured on Claude Code 2.1.345 and exempted there"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-18"
 summary: >
   Amends specs 115 and 146. Loop run 159, attempt 1 (2026-12-17, Claude Code
