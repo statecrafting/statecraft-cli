@@ -74,7 +74,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "e039ced2998c9a00c006eb08e04fdb4eb6dd853d3db403f9e8f780ec807c9485",
-      "170-admissionpolicy-version-3-in-the-shared-envelope": "47235fffedf1d687ef0a38e65e3511707781da81b57600ad024e9f82f06db42a",
+      "170-admissionpolicy-version-3-in-the-shared-envelope": "099808d079cc2b0219f3cc3fdb2c3c963d678d369d21689ef5893e4b2451ee33",
       "2-territory": "58e9020f85bf8d3eadd0b40fb2d4ff03954f0ebd8a0ab641fe24f83fa40a2e89",
       "3-1-the-policy-type": "f51b47f6323de402e4f835071fc1c31231e68964320aa7287d8005f1ddca2084",
       "3-2-reading-a-version": "5053f4b7d31ecff4456dc74e2fca836b1df923e301c5ff0cfff495c0f277ef55",
@@ -86,7 +86,7 @@
       "3-8-reader-compatibility-and-who-does-what": "300cd3ee3704944ff1cbda4c3e6667190fb03e6e263df86dab93de74dcf4ad23",
       "3-behavior": "355854526bf7bf9df9878cba92b730352664b8e6d1e15f59094499dcdba47d9f",
       "4-out-of-scope": "1081db5669c8c509b8488adfc1524d1414681d17913b4c289b3baa829f120f59",
-      "5-resolved-decisions": "309bf925dad4ae611d66d5b8fa8fff2c602e04ec395934fa4d99bfd978d0c857",
+      "5-resolved-decisions": "850cfb1cae8bab0efee550f902d7e69e1031de4e021ca88cf2a17b6fb899d152",
       "6-open-for-the-owner": "a17d884e8cbf42f14d7c32ae3a846f21aea8946a9e7002777b5288b2a6ad5247",
       "verification": "7888ba8b43131aca5f7efab3abb2c78d1d21e2e03cd5891e293e7e185153d551"
     },
@@ -113,6 +113,6 @@
     "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
     "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
   },
-  "shardHash": "927aec98e94ebebfc0d6b792ac0e40a8f1ac9ed332a17f9d41ebe45fafc0e5fe",
+  "shardHash": "a26ec05ccfbee3577997187099c888ce136545e35b7f5cb1e5bd269c3ec2572b",
   "specVersion": "1.11.0"
 }

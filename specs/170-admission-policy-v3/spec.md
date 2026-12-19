@@ -292,10 +292,8 @@ the intended fail-closed state. Choices below that are section 6's.
 no candidate. The evidence is the acceptance in force for that tree with
 `accepted` and at least one in-force judge naming it; an in-force `findings`
 bars, a `no-verdict` neither counts nor bars, and the counts are the spec's,
-not the policy's. Platform 009's `run.decide` has no `submission`; the
-platform will add one by amending 009 and 017 B-6, and until then a
-delegated land decision confers nothing. The platform will also narrow 021
-B-4's "or the issuer" to section 3.4 condition 4.
+not the policy's. Platform 009's `run.decide` has no `submission`, so a delegated land
+decision confers nothing (section 3.3 condition 1).
 
 **2026-12-18 (owner's decision, platform 021 O-12, relayed): the host
 requirement is a policy input.** For delegated acts of kinds the policy
