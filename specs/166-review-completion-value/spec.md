@@ -401,4 +401,6 @@ cargo test -p statecraft-home --locked --test remote_desired_state the_review_co
 cargo test -p statecraft-environment --locked completion::
 cargo test -p statecraft-cli --locked --test land the_review_completion_policy_
 cargo test -p statecraft-home --locked --test setup_upgrade a_revision_forty_six_project_upgrades_to_revision_forty_seven
+cargo test -p statecraft-home --locked --lib review_status::tests::
+cargo test -p statecraft-cli --locked --test review_status
 ```
