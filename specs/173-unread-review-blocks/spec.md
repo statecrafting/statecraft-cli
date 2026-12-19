@@ -117,14 +117,19 @@ reaches a repository through `env upgrade`, as every revision does.
 
 ## 5. Resolved decisions
 
-**2026-12-19 (draft):** written at the supervisor's request after reading
-revision 47's `ci-gate.sh` on main: the `required-review` case lists both
-skips as results, and the `owner-exception` case maps `skipped:*` to
-`inapplicable` unless the run is a release candidate. Specs 017 (oversized)
-and 061 (transient) introduced the classes and left the gate's reading as
-it was; spec 062 section 3.5 kept it.
+**2026-12-19: why the owner exception and not a new act.** A skip is
+an unread change, and the gate already has one act for admitting a change
+the review did not clear: the signed owner exception (spec 119). Reusing
+it keeps one admitting path for every reason the owner decides, and needs
+no new job, input or verifier. Specs 017 and 061 introduced the two classes
+and left the gate's reading as it was, and spec 062 section 3.5 kept it;
+this spec is where that reading changes.
 
 ## 6. Open for the owner
+
+Sections 3.1 to 3.3 are written to each recommendation below; the
+owner's ratification takes them or names the other option, which then
+changes those sections before the spec is approved.
 
 1. **Tighten the rule.**
    (a) Block both skips unless the signed owner exception admits the head

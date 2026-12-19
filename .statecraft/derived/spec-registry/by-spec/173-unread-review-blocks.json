@@ -50,7 +50,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "1eccecee3c9a7eae41e56dc0cb3bbe178723aafe17bd0702d7ffbac9d7ff4d04",
-      "173-a-pull-request-the-ai-review-never-read-blocks-ci-gate": "e7b6461a573ad521f649d8702660f4416d2af5c3125121cd32ce450c4b096dab",
+      "173-a-pull-request-the-ai-review-never-read-blocks-ci-gate": "b80d140bc5df21e536670be64d8b8e6c8db3226584cf59f16c92bb6b5c66bb97",
       "2-territory": "d4732b0b1ed547d11787c578afff44a9a3e93ef75e3f5561d182f11d59b88736",
       "3-1-the-rule": "c6acf512bb005ac5700c252ca193e0f2d1d2aadf37471f67960d0352d86a1f9b",
       "3-2-the-merge-queue": "e2a9eff0130b32cebd4a5f6ab7df78dd61753a1d5d533d65e231f222671d8faa",
@@ -58,8 +58,8 @@
       "3-4-the-revision": "71d681b1f9b066cf4404cce2ba690938d4fee0d6264c50d70a897a1574a771f3",
       "3-behaviour": "fae33e690fcffd3643818402ece41063e123fffdeba01094afce4c6ec1771083",
       "4-out-of-scope": "67cec38bab61664fcb37e7bafce15deb2bfe61ab7c5d866b389ed50837efc347",
-      "5-resolved-decisions": "7d46120dc9b5eb1253b8be3b91c9f4201c442c14f7cadb9a021af03634a3846e",
-      "6-open-for-the-owner": "095988b7003e0c27a4615ff6af2c6877c67fd02fff3674422ef1482d59eb0da0",
+      "5-resolved-decisions": "8739f0cae954efe4f12fa697f668bf9344a3ac304a872cd5e0dd56d09613e674",
+      "6-open-for-the-owner": "2db5e9597809777f213fe9a5a646b56d98e4f88af081901bbd1ddf478a16d8a7",
       "verification": "51012a43191f3e804195631526097e01b7d5c8b8d4f9d4b61432e3e7dc16caa5"
     },
     "sectionHeadings": [
@@ -81,6 +81,6 @@
     "summary": "Amends specs 002, 017 and 061. Under revision 47 ci-gate's required-review rule accepts skipped:oversized and skipped:transient as review results, and outside a release candidate the owner exception is inapplicable to a skip, so ci-gate is green on a pull request the AI review never read. Any merge rule that reads only ci-gate (branch protection, the merge queue, a person) then treats an unread change as reviewed. Revision 49 blocks both skips unless the head carries the owner's signed exception, the act spec 119 already verifies; skipped:draft, skipped:fork and skipped:dependabot keep their rules. This tightens a control.\n",
     "title": "Setup profile revision 49: a pull request the AI review never read, oversized or transient, blocks ci-gate unless the owner's signed exception admits it"
   },
-  "shardHash": "d837a1167f173eb6ee1025d4c64136a45fa41d82f6cea05d587c58b85bb76fe1",
+  "shardHash": "5d1bbdbfed21115936a76a68e00c5651878f2c2cd2d3ab20dbdee2fdc3142fb3",
   "specVersion": "1.11.0"
 }
