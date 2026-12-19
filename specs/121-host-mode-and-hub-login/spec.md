@@ -808,6 +808,17 @@ of section 3.3 rule 3 never share a file.
 each owner-only. A pin is a version 2 or 3 root set that verifies; a
 version 1 set is refused `issuer-root-invalid`.
 
+**2026-12-19: one hub at a time, one pin per login.** A
+login naming another origin while enrolled is refused, exit 2. A login
+without `--issuer-root` deletes an earlier pin. `host logout` keeps the
+host id, which belongs to the machine.
+
+**2026-12-19: the worker sends only what a verb answers.**
+A member no verb answers yet (a lane's `spec`, an attempt's start time, a
+question's input digest, the halt head, `providers`) is omitted or
+`absent`, never invented. Applying a generation is keeping it in
+`directives.json`; admission reading it is cli draft 120's.
+
 ## 6. Open for the owner
 
 The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each

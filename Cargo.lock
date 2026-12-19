@@ -825,6 +825,7 @@ dependencies = [
  "statecraft-envelope",
  "statecraft-environment",
  "statecraft-home",
+ "statecraft-host",
  "statecraft-hosted",
  "statecraft-land",
  "statecraft-loop",
@@ -890,9 +891,11 @@ dependencies = [
 name = "statecraft-host"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "statecraft-envelope",
+ "statecraft-hosted",
  "tempfile",
 ]
 

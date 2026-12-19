@@ -125,6 +125,14 @@ pub enum Verb {
     HostCommitKeyShow,
     /// `host commit-key request --out <path>`
     HostCommitKeyRequest,
+    /// `host login --hub <origin> [--issuer-root <file>]`
+    HostLogin,
+    /// `host logout`
+    HostLogout,
+    /// `host status`
+    HostStatus,
+    /// `host run` (spec 121 section 3.4).
+    HostRun,
     /// `provider token set` (the token on standard input)
     ProviderTokenSet,
     /// `provider token clear`
@@ -307,6 +315,10 @@ impl Verb {
             Verb::HostCommitKeyInit => "host commit-key init",
             Verb::HostCommitKeyShow => "host commit-key show",
             Verb::HostCommitKeyRequest => "host commit-key request",
+            Verb::HostLogin => "host login",
+            Verb::HostLogout => "host logout",
+            Verb::HostStatus => "host status",
+            Verb::HostRun => "host run",
             Verb::ProviderTokenSet => "provider token set",
             Verb::ProviderTokenClear => "provider token clear",
             Verb::ProviderTokenShow => "provider token show",
@@ -430,6 +442,11 @@ impl Verb {
             Verb::HostCommitKeyInit | Verb::HostCommitKeyShow | Verb::HostCommitKeyRequest => {
                 "150-host-request-and-commit-key"
             }
+            // Spec 121 section 3.2: the host's hub login, reached through
+            // 121's edge on this crate.
+            Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
+                "121-host-mode-and-hub-login"
+            },
             // Spec 042 section 3.2: the provider token's custody, in the
             // home crate, reached through 042's edge on this crate.
             Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
@@ -559,6 +576,10 @@ impl Verb {
             Verb::HostCommitKeyInit,
             Verb::HostCommitKeyShow,
             Verb::HostCommitKeyRequest,
+            Verb::HostLogin,
+            Verb::HostLogout,
+            Verb::HostStatus,
+            Verb::HostRun,
             Verb::ProviderTokenSet,
             Verb::ProviderTokenClear,
             Verb::ProviderTokenShow,
@@ -760,6 +781,11 @@ impl Verb {
                 Some("request") => Some((Verb::HostCommitKeyRequest, 3)),
                 _ => None,
             },
+            // `host login`, `host logout`, `host status` (spec 121).
+            ("host", Some("login")) => Some((Verb::HostLogin, 2)),
+            ("host", Some("logout")) => Some((Verb::HostLogout, 2)),
+            ("host", Some("status")) => Some((Verb::HostStatus, 2)),
+            ("host", Some("run")) => Some((Verb::HostRun, 2)),
             // The first three-word group: `provider token <act>` (spec 042).
             ("provider", Some("token")) => match args.get(2).map(String::as_str) {
                 Some("set") => Some((Verb::ProviderTokenSet, 3)),
