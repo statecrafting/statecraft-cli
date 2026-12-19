@@ -22,8 +22,8 @@
     ],
     "implementingPaths": [],
     "specId": "168-provider-account-pool",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "aa17814ccfbf4c01b79baf59745992653f764e37b23ea9520c5be549e18a6278"
+  "shardHash": "6670f68fdf685a61fbc904597ccd238a9a29ae88967be1939b6e96a4ede6892c"
 }
