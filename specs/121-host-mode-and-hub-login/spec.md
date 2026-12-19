@@ -831,6 +831,12 @@ dependency in its own change (owner, 2026-12-10); until it lands a
 `passkey` record is refused `signature-unavailable`
 (`Refusal::word`), never executed.
 
+**2026-12-19 (implementation): relayed acts before cli draft 126.** An act
+id is appended to `acts-answered` before anything else is judged. Until
+the verbs take `--expect-*`, an act that needs them is refused
+`expectation-unsupported`, since `halt` would read them as its reason. An
+act for another cell is refused `cell-mismatch`.
+
 ## 6. Open for the owner
 
 The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each

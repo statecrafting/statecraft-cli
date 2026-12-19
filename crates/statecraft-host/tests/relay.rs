@@ -1,0 +1,539 @@
+//! Spec 121 section 3.6 and section 3.13's relayed-act cases: the closed
+//! table, the record check under the pinned issuer root, replay, the
+//! operator set, the project map and the expected-state operands. Acts and
+//! records are assembled from the envelope crate's own constructors; every
+//! seed is a conspicuously public, test-only value.
+
+#![cfg(unix)]
+
+use base64::Engine;
+use serde_json::{Value as Json, json};
+use statecraft_envelope::attestation::{
+    PredicateType, Principal, PrincipalKind, UnsignedAttestation,
+};
+use statecraft_envelope::bundle::HUMAN_ACT;
+use statecraft_envelope::cbor::{cid_of, encode};
+use statecraft_envelope::entry::{EntryHash, UnsignedEntry};
+use statecraft_envelope::fact::FactEnvelope;
+use statecraft_envelope::hash::{Cid, Codec, Hash};
+use statecraft_envelope::hlc::Hlc;
+use statecraft_envelope::issuer::{
+    Authorization, Enrolment, IssuerIdentity, IssuerPayload, OwnerRoot, RootSetV2,
+    identity_created_fact,
+};
+use statecraft_envelope::roots::RootStatus;
+use statecraft_envelope::sign::Signer;
+use statecraft_envelope::value::Value;
+use statecraft_host::dir::HostDir;
+use statecraft_host::relay::{self, Answered, Context, Invoke};
+use statecraft_host::state::Project;
+use statecraft_hosted::hub::{Delivery, Outcome};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+const T0: u64 = 1_790_000_000_000;
+const CELL: &str = "https://cell.example";
+const DELIVERY: &str = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+fn repo() -> String {
+    "11".repeat(32)
+}
+
+fn owner() -> Signer {
+    Signer::from_seed(&[7; 32])
+}
+
+fn issuer() -> Signer {
+    Signer::from_seed(&[9; 32])
+}
+
+fn at(ms: u64) -> Hlc {
+    Hlc::new(T0 + ms, 0)
+}
+
+/// The public pin file enrolling `issuer()` in the platform scope.
+fn pin_bytes() -> Vec<u8> {
+    let issuer = issuer();
+    let fact = identity_created_fact(&issuer.public(), at(0));
+    let identity = IssuerIdentity::decode(&fact.canonical_bytes()).unwrap();
+    let payload = IssuerPayload::Enrolment(Enrolment {
+        issuer_id: identity.id,
+        public_key: issuer.public(),
+        scope: "platform".into(),
+        not_before: Some(at(0)),
+        not_after: None,
+    });
+    let signature = owner().sign(payload.kind().domain(), &payload.canonical_bytes());
+    RootSetV2 {
+        root_set_version: 1,
+        owner_roots: vec![OwnerRoot {
+            public_key: owner().public(),
+            status: RootStatus::Active,
+            not_before: None,
+            not_after: None,
+            since: None,
+        }],
+        enrolments: vec![Authorization {
+            root_key_id: owner().public().id(),
+            payload,
+            signature,
+        }],
+        rotations: vec![],
+        revocations: vec![],
+    }
+    .to_bytes()
+}
+
+struct Act {
+    kind: &'static str,
+    subject: Vec<(&'static str, Value)>,
+    decision: Value,
+    operator: &'static str,
+    cell: &'static str,
+}
+
+fn act(kind: &'static str, decision: Value) -> Act {
+    Act {
+        kind,
+        subject: vec![("repository", Value::text(repo()))],
+        decision,
+        operator: "rae@example.test",
+        cell: CELL,
+    }
+}
+
+impl Act {
+    fn with(mut self, k: &'static str, v: Value) -> Act {
+        self.subject.push((k, v));
+        self
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let mut subject = Value::map();
+        for (k, v) in &self.subject {
+            subject = subject.with(k, v.clone()).unwrap();
+        }
+        encode(
+            &Value::map()
+                .with("v", Value::int(1).unwrap())
+                .unwrap()
+                .with("kind", Value::text(self.kind))
+                .unwrap()
+                .with("cell", Value::text(self.cell))
+                .unwrap()
+                .with("tenant", Value::text("t-1"))
+                .unwrap()
+                .with(
+                    "actor",
+                    Value::map()
+                        .with("sub", Value::text("s-1"))
+                        .unwrap()
+                        .with("principal", Value::text("p-1"))
+                        .unwrap()
+                        .with("operator", Value::text(self.operator))
+                        .unwrap(),
+                )
+                .unwrap()
+                .with("subject", subject)
+                .unwrap()
+                .with("decision", self.decision.clone())
+                .unwrap()
+                .with("note", Value::text("too far"))
+                .unwrap()
+                .with("issued_at", Value::int((T0 + 100) as i64).unwrap())
+                .unwrap()
+                .with("not_after", Value::int((T0 + 120_100) as i64).unwrap())
+                .unwrap(),
+        )
+    }
+}
+
+fn b64(b: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+/// The relayed body of `bytes`, its record signed by `signer` at
+/// `assurance`.
+fn body(bytes: &[u8], signer: &Signer, assurance: &str, expect: Json) -> Json {
+    let act_id = Hash::of(bytes);
+    let mut objects = BTreeMap::new();
+    let claim = Value::map()
+        .with(
+            "act",
+            Value::Link(Cid {
+                codec: Codec::Raw,
+                hash: act_id,
+            }),
+        )
+        .unwrap()
+        .with("assurance", Value::text(assurance))
+        .unwrap()
+        .with("verified_at", Value::int((T0 + 110) as i64).unwrap())
+        .unwrap();
+    objects.insert(cid_of(&claim).to_string_key(), encode(&claim));
+    let a = UnsignedAttestation {
+        subject: act_id,
+        predicate: PredicateType::new(HUMAN_ACT).unwrap(),
+        issuer: Principal::new(PrincipalKind::Service, "platform"),
+        claim: cid_of(&claim),
+        at: at(200),
+        extra: BTreeMap::new(),
+    }
+    .issue(signer)
+    .unwrap();
+    objects.insert(a.object_cid().to_string_key(), a.canonical_bytes());
+    let mut fb = BTreeMap::new();
+    fb.insert("attestation".into(), Value::Link(a.object_cid()));
+    fb.insert("subject".into(), Value::Bytes(act_id.0.to_vec()));
+    fb.insert("predicate".into(), Value::text(HUMAN_ACT));
+    let fact = FactEnvelope::new("attestation.issued", 1, fb);
+    objects.insert(fact.cid().to_string_key(), fact.canonical_bytes());
+    let entry = UnsignedEntry::new(
+        vec![EntryHash(Hash::of(b"outside the slice"))],
+        signer.public().id(),
+        at(201),
+        fact.cid(),
+        BTreeMap::new(),
+    )
+    .unwrap()
+    .sign(signer)
+    .unwrap();
+    let objects: BTreeMap<String, String> =
+        objects.iter().map(|(k, v)| (k.clone(), b64(v))).collect();
+    json!({
+        "actId": act_id.to_hex(),
+        "act": b64(bytes),
+        "record": {
+            "attestation": a.id().0.to_hex(),
+            "entry": b64(&entry.canonical_bytes()),
+            "objects": objects,
+        },
+        "expect": expect,
+    })
+}
+
+fn delivery(body: Json) -> Delivery {
+    Delivery {
+        delivery_id: DELIVERY.into(),
+        kind: relay::KIND.into(),
+        body,
+        created: 1,
+        expires: 2,
+    }
+}
+
+struct Fake {
+    calls: RefCell<Vec<Vec<String>>>,
+    answer: Answered,
+}
+
+impl Fake {
+    fn ok() -> Fake {
+        Fake {
+            calls: RefCell::new(vec![]),
+            answer: Answered {
+                exit: 0,
+                reason: None,
+            },
+        }
+    }
+}
+
+impl Invoke for Fake {
+    fn invoke(&self, argv: &[String]) -> Answered {
+        self.calls.borrow_mut().push(argv.to_vec());
+        self.answer.clone()
+    }
+}
+
+struct Host {
+    _t: tempfile::TempDir,
+    dir: HostDir,
+    projects: Vec<Project>,
+}
+
+fn host(pinned: bool) -> Host {
+    let t = tempfile::tempdir().unwrap();
+    let dir = HostDir::new(t.path().join(".statecraft-host"));
+    dir.ensure().unwrap();
+    if pinned {
+        let pin = statecraft_host::pin::Pin::parse(&pin_bytes()).unwrap();
+        statecraft_host::pin::store(&dir, &pin).unwrap();
+    }
+    let projects = vec![Project {
+        root: PathBuf::from("/work/alpha"),
+        name: "alpha".into(),
+        repository_id: Some(repo()),
+    }];
+    Host {
+        _t: t,
+        dir,
+        projects,
+    }
+}
+
+fn answer(h: &Host, fake: &Fake, d: &Delivery) -> (Outcome, Option<String>) {
+    let cx = Context {
+        dir: &h.dir,
+        origin: CELL,
+        projects: &h.projects,
+        invoke: fake,
+    };
+    let a = relay::answer(&cx, d);
+    (a.outcome(), a.reason().map(str::to_string))
+}
+
+fn allow() -> Act {
+    act("call.allow", Value::text("allow-once"))
+        .with("run", Value::text("run-1"))
+        .with("question", Value::text("question-000001"))
+}
+
+fn refused(reason: &str) -> (Outcome, Option<String>) {
+    (Outcome::Refused, Some(reason.to_string()))
+}
+
+#[test]
+fn a_granting_act_at_idp_invokes_its_verb_with_the_relay_in_the_reason() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let bytes = allow().bytes();
+    let (outcome, _) = answer(
+        &h,
+        &fake,
+        &delivery(body(&bytes, &issuer(), "idp", json!({}))),
+    );
+    assert_eq!(outcome, Outcome::Ok);
+    let id = Hash::of(&bytes).to_hex();
+    assert_eq!(
+        fake.calls.borrow()[0],
+        [
+            "run",
+            "answer",
+            "/work/alpha",
+            "run-1",
+            "question-000001",
+            "allow",
+            "rae@example.test",
+            &format!("too far relayed {id} from {CELL} assurance idp"),
+        ]
+    );
+}
+
+#[test]
+fn an_act_answered_once_is_never_invoked_again() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d).0, Outcome::Ok);
+    assert_eq!(answer(&h, &fake, &d), refused("act-replayed"));
+    assert_eq!(fake.calls.borrow().len(), 1);
+}
+
+#[test]
+fn a_granting_act_needs_a_pin_and_a_record_that_verifies() {
+    let fake = Fake::ok();
+    let bytes = allow().bytes();
+    let d = delivery(body(&bytes, &issuer(), "idp", json!({})));
+    assert_eq!(
+        answer(&host(false), &fake, &d),
+        refused("signature-unavailable")
+    );
+    let stranger = Signer::from_seed(&[3; 32]);
+    let d = delivery(body(&bytes, &stranger, "idp", json!({})));
+    assert_eq!(answer(&host(true), &fake, &d), refused("signature-invalid"));
+    // A passkey assertion is not judged by this build.
+    let d = delivery(body(&bytes, &issuer(), "passkey", json!({})));
+    assert_eq!(
+        answer(&host(true), &fake, &d),
+        refused("signature-unavailable")
+    );
+    assert!(fake.calls.borrow().is_empty());
+}
+
+#[test]
+fn a_withdrawing_act_runs_on_its_session_record_without_a_pin() {
+    let h = host(false);
+    let fake = Fake::ok();
+    let deny = act("call.deny", Value::text("deny"))
+        .with("run", Value::text("run-1"))
+        .with("question", Value::text("question-000001"));
+    let bytes = deny.bytes();
+    let (o, _) = answer(
+        &h,
+        &fake,
+        &delivery(body(&bytes, &issuer(), "session", json!({}))),
+    );
+    assert_eq!(o, Outcome::Ok);
+    let call = &fake.calls.borrow()[0];
+    assert_eq!(call[5], "deny");
+    assert!(call[7].ends_with(&format!(
+        "relayed {} from {CELL}",
+        Hash::of(&bytes).to_hex()
+    )));
+}
+
+#[test]
+fn an_operator_outside_the_set_is_refused_and_nothing_is_invoked() {
+    let h = host(true);
+    let fake = Fake::ok();
+    for operator in ["rae example", "", "caf\u{e9}"] {
+        let mut a = allow();
+        a.operator = operator;
+        let d = delivery(body(&a.bytes(), &issuer(), "idp", json!({})));
+        assert_eq!(
+            answer(&h, &fake, &d),
+            refused("operator-invalid"),
+            "{operator:?}"
+        );
+    }
+    assert!(relay::operator_valid(&"x".repeat(254)));
+    assert!(!relay::operator_valid(&"x".repeat(255)));
+    assert!(fake.calls.borrow().is_empty());
+}
+
+#[test]
+fn dispatch_an_unknown_kind_and_another_cell_are_refused() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let dispatch = act("run.dispatch", Value::text("dispatch")).bytes();
+    let d = delivery(body(&dispatch, &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("dispatch-not-admitted"));
+    let other = act("principal.suspend", Value::text("suspend")).bytes();
+    let d = delivery(body(&other, &issuer(), "session", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("unknown-act"));
+    let mut elsewhere = allow();
+    elsewhere.cell = "https://other.example";
+    let d = delivery(body(&elsewhere.bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("cell-mismatch"));
+    let mut d = delivery(json!({}));
+    d.kind = "statecraft/other/v1".into();
+    assert_eq!(answer(&h, &fake, &d), refused("unknown-act"));
+    assert_eq!(
+        answer(&h, &fake, &delivery(json!({ "act": "x" }))),
+        refused("body-invalid")
+    );
+    assert!(fake.calls.borrow().is_empty());
+}
+
+#[test]
+fn a_repository_no_registered_project_or_two_map_to_is_refused() {
+    let mut h = host(true);
+    let fake = Fake::ok();
+    let mut a = allow();
+    a.subject[0] = ("repository", Value::text("22".repeat(32)));
+    let d = delivery(body(&a.bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("project-unknown"));
+    h.projects.push(Project {
+        root: PathBuf::from("/work/beta"),
+        name: "beta".into(),
+        repository_id: Some(repo()),
+    });
+    let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("project-unknown"));
+    assert!(fake.calls.borrow().is_empty());
+}
+
+#[test]
+fn land_hold_pause_stop_and_resume_need_their_expected_state() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let hold = act("review.hold", Value::text("hold")).with("run", Value::text("run-1"));
+    let d = delivery(body(&hold.bytes(), &issuer(), "session", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
+    let halt = act(
+        "repository.halt",
+        Value::map()
+            .with("value", Value::text("halt"))
+            .unwrap()
+            .with("scope", Value::text("all"))
+            .unwrap(),
+    );
+    let d = delivery(body(&halt.bytes(), &issuer(), "session", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
+    // With the operands present, this build's verbs cannot take them yet
+    // (cli draft 126), so nothing is invoked rather than the operands being
+    // read as an operator or a reason.
+    let halt = halt.with("halt_head", Value::text("none"));
+    let d = delivery(body(&halt.bytes(), &issuer(), "session", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("expectation-unsupported"));
+    let hold = hold
+        .with("attempt", Value::int(2).unwrap())
+        .with("acceptance_digest", Value::text("ab".repeat(32)))
+        .with("decision_in_force", Value::text("none"));
+    let d = delivery(body(&hold.bytes(), &issuer(), "session", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("expectation-unsupported"));
+    assert!(fake.calls.borrow().is_empty());
+}
+
+#[test]
+fn the_verbs_refusal_is_passed_back() {
+    let h = host(true);
+    let fake = Fake {
+        calls: RefCell::new(vec![]),
+        answer: Answered {
+            exit: 2,
+            reason: Some("question-not-open".into()),
+        },
+    };
+    let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("question-not-open"));
+    let fake = Fake {
+        calls: RefCell::new(vec![]),
+        answer: Answered {
+            exit: 4,
+            reason: None,
+        },
+    };
+    let a = act("call.allow", Value::text("allow-once"))
+        .with("run", Value::text("run-2"))
+        .with("question", Value::text("question-000001"));
+    let d = delivery(body(&a.bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), (Outcome::Failed, Some("io".into())));
+}
+
+#[test]
+fn a_ratification_passes_the_act_bytes_in_a_file_of_the_hosts_own() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let ratify = act("spec.ratify", Value::text("approved"))
+        .with("spec", Value::text("121-host-mode-and-hub-login"))
+        .with("head", Value::text("ab".repeat(20)))
+        .with("digest", Value::text("cd".repeat(32)));
+    let bytes = ratify.bytes();
+    let d = delivery(body(&bytes, &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d).0, Outcome::Ok);
+    let call = fake.calls.borrow()[0].clone();
+    assert_eq!(
+        &call[..4],
+        [
+            "spec",
+            "ratify",
+            "/work/alpha",
+            "121-host-mode-and-hub-login"
+        ]
+    );
+    let file = &call[call.iter().position(|a| a == "--act").unwrap() + 1];
+    assert!(file.starts_with(h.dir.root().to_str().unwrap()));
+    assert_eq!(std::fs::read(file).unwrap(), bytes);
+}
+
+#[test]
+fn an_update_approval_on_a_development_build_is_refused() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let update = Act {
+        kind: "host.update",
+        subject: vec![
+            ("release", Value::text("ab".repeat(32))),
+            ("version", Value::text("1.0.0")),
+        ],
+        decision: Value::text("approve"),
+        operator: "rae@example.test",
+        cell: CELL,
+    };
+    let d = delivery(body(&update.bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), refused("not-installed-from-bundle"));
+    assert!(fake.calls.borrow().is_empty());
+}

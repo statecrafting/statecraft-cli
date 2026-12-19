@@ -20,6 +20,7 @@ pub mod dir;
 pub mod enrolment;
 pub mod lock;
 pub mod pin;
+pub mod relay;
 pub mod state;
 pub mod worker;
 

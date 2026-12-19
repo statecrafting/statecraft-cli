@@ -1,0 +1,379 @@
+//! Relayed decisions (spec 121 section 3.6): the closed table from a relayed
+//! act to the one verb it invokes, and every refusal that comes before it.
+//!
+//! The worker answers each delivery of [`KIND`] here. Nothing in a body is
+//! a program, a path or a command line: the argument vector is built from
+//! the table, the project's path from the host's own registry, and the act
+//! bytes a ratification needs are written to a file of the host's own.
+
+use crate::dir::HostDir;
+use crate::state::Project;
+use base64::Engine;
+use serde_json::Value;
+use statecraft_envelope::admission::Assurance;
+use statecraft_envelope::hash::{Cid, Hash};
+use statecraft_envelope::human_act::{self, Act, Record};
+use statecraft_hosted::hub::{Acked, Delivery, Outcome};
+use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
+
+/// The delivery kind platform draft 010 registers.
+pub const KIND: &str = "statecraft/relayed-act/v1";
+
+/// The file of every act id answered (section 3.6 rule 4).
+pub const ANSWERED: &str = "acts-answered";
+
+/// The directory the act bytes a ratification names are written to.
+pub const ACTS: &str = "acts";
+
+/// Whether this build's verbs take cli draft 126's `--expect-*` operands.
+/// They do not yet: `halt` and `resume` would read the operands as their
+/// operator and reason words, so an act that needs them is refused before
+/// anything is invoked.
+pub const EXPECT_OPERANDS: bool = false;
+
+/// What a verb answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered {
+    /// The family exit code.
+    pub exit: i32,
+    /// The refusal's reason word, if it gave one.
+    pub reason: Option<String>,
+}
+
+/// How a verb is invoked: this binary, as a child, with this argument
+/// vector and no shell.
+pub trait Invoke {
+    /// Run `statecraft-cli <argv> --json`.
+    fn invoke(&self, argv: &[String]) -> Answered;
+}
+
+/// What the answerer reads beside the delivery.
+pub struct Context<'a> {
+    /// The host directory.
+    pub dir: &'a HostDir,
+    /// The enrolled origin.
+    pub origin: &'a str,
+    /// The registered projects, with their repository ids.
+    pub projects: &'a [Project],
+    /// How a verb is invoked.
+    pub invoke: &'a dyn Invoke,
+}
+
+/// The class of an act kind (platform draft 009 B-2), for the kinds the
+/// table names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Class {
+    Grants,
+    Withdraws,
+}
+
+fn refused(d: &Delivery, reason: &str) -> Acked {
+    Acked::new(&d.delivery_id, Outcome::Refused, reason)
+}
+
+/// The relayed body, read.
+struct Body {
+    act: Act,
+    record: Record,
+    expect: BTreeMap<String, String>,
+}
+
+fn b64(v: Option<&Value>) -> Option<Vec<u8>> {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(v?.as_str()?)
+        .ok()
+}
+
+fn body(v: &Value) -> Option<Body> {
+    let obj = v.as_object()?;
+    let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    if keys != ["act", "actId", "expect", "record"] {
+        return None;
+    }
+    let act = Act::parse(&b64(obj.get("act"))?).ok()?;
+    if obj.get("actId")?.as_str()? != act.id.to_hex() {
+        return None;
+    }
+    let record = obj.get("record")?.as_object()?;
+    let attestation = Hash::from_hex(record.get("attestation")?.as_str()?).ok()?;
+    let entry = b64(record.get("entry"))?;
+    let mut objects = BTreeMap::new();
+    for (k, v) in record.get("objects")?.as_object()? {
+        objects.insert(k.clone(), b64(Some(v))?);
+    }
+    objects.insert(Cid::raw(&act.bytes).to_string_key(), act.bytes.clone());
+    let mut expect = BTreeMap::new();
+    for (k, v) in obj.get("expect")?.as_object()? {
+        expect.insert(k.clone(), v.as_str()?.to_string());
+    }
+    Some(Body {
+        act,
+        record: Record {
+            attestation,
+            entry,
+            objects,
+        },
+        expect,
+    })
+}
+
+/// Platform draft 009's `actor.operator` set: 1 to 254 bytes of 0x21 to
+/// 0x7E.
+pub fn operator_valid(s: &str) -> bool {
+    (1..=254).contains(&s.len()) && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
+}
+
+/// Whether `act_id` was answered before; if not, record it. The worker's
+/// lock is the one lock both happen under.
+fn replayed(dir: &HostDir, act_id: &str) -> std::io::Result<bool> {
+    let path = dir.file(ANSWERED);
+    match std::fs::File::open(&path) {
+        Ok(f) => {
+            for line in std::io::BufReader::new(f).lines() {
+                if line? == act_id {
+                    return Ok(true);
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode_owner_only()
+        .open(&path)?;
+    writeln!(f, "{act_id}")?;
+    f.sync_all()?;
+    Ok(false)
+}
+
+trait OwnerOnly {
+    fn mode_owner_only(&mut self) -> &mut Self;
+}
+
+impl OwnerOnly for std::fs::OpenOptions {
+    fn mode_owner_only(&mut self) -> &mut Self {
+        use std::os::unix::fs::OpenOptionsExt;
+        self.mode(0o600)
+    }
+}
+
+/// The answer to one delivery.
+pub fn answer(cx: &Context<'_>, d: &Delivery) -> Acked {
+    if d.kind != KIND {
+        return refused(d, "unknown-act");
+    }
+    let Some(b) = body(&d.body) else {
+        return refused(d, "body-invalid");
+    };
+    let act_id = b.act.id.to_hex();
+    match replayed(cx.dir, &act_id) {
+        Ok(true) => return refused(d, "act-replayed"),
+        Ok(false) => {}
+        Err(_) => return Acked::new(&d.delivery_id, Outcome::Failed, "answered-unrecorded"),
+    }
+    let same_cell =
+        statecraft_hosted::Origin::parse(&b.act.cell).is_ok_and(|c| c.as_str() == cx.origin);
+    if !same_cell {
+        return refused(d, "cell-mismatch");
+    }
+    if !operator_valid(&b.act.operator) {
+        return refused(d, "operator-invalid");
+    }
+    let class = match b.act.kind.as_str() {
+        "run.dispatch" => return refused(d, "dispatch-not-admitted"),
+        "call.allow" | "run.decide" | "repository.resume" | "spec.ratify" | "host.update" => {
+            Class::Grants
+        }
+        "call.deny" | "review.hold" | "repository.halt" => Class::Withdraws,
+        _ => return refused(d, "unknown-act"),
+    };
+    let assurance = match class {
+        Class::Withdraws => None,
+        Class::Grants => match grant(cx, &b) {
+            Ok(a) => Some(a),
+            Err(reason) => return refused(d, reason),
+        },
+    };
+    if b.act.kind == "host.update" {
+        // Section 3.8 rule 6: a development build never updates itself.
+        return refused(d, "not-installed-from-bundle");
+    }
+    let path = match project(cx, &b.act) {
+        Ok(p) => p,
+        Err(reason) => return refused(d, reason),
+    };
+    let argv = match argv(cx, &b, &path, assurance) {
+        Ok(v) => v,
+        Err(reason) => return refused(d, reason),
+    };
+    let a = cx.invoke.invoke(&argv);
+    match a.exit {
+        0 => Acked::new(&d.delivery_id, Outcome::Ok, ""),
+        4 => Acked::new(
+            &d.delivery_id,
+            Outcome::Failed,
+            a.reason.as_deref().unwrap_or("io"),
+        ),
+        1 => refused(d, a.reason.as_deref().unwrap_or("finding")),
+        _ => refused(d, a.reason.as_deref().unwrap_or("verb-refused")),
+    }
+}
+
+/// Section 3.6 rule 4 for a granting act: the record checks under the pin.
+fn grant(cx: &Context<'_>, b: &Body) -> Result<Assurance, &'static str> {
+    let pin = match crate::pin::load(cx.dir) {
+        Ok(Some(p)) => p,
+        _ => return Err("signature-unavailable"),
+    };
+    match human_act::check(&b.act, &b.record, pin.set()) {
+        Ok(c) if matches!(c.assurance, Assurance::Idp | Assurance::Passkey) => Ok(c.assurance),
+        Ok(_) => Err("signature-unavailable"),
+        Err(refusal) => Err(refusal.word()),
+    }
+}
+
+/// Section 3.6 rule 7: the one registered project whose repository id is
+/// the act's.
+fn project(cx: &Context<'_>, act: &Act) -> Result<String, &'static str> {
+    let id = act.subject_text("repository").ok_or("project-unknown")?;
+    let mut matching = cx
+        .projects
+        .iter()
+        .filter(|p| p.repository_id.as_deref() == Some(id));
+    match (matching.next(), matching.next()) {
+        (Some(p), None) => Ok(p.root.to_string_lossy().into_owned()),
+        _ => Err("project-unknown"),
+    }
+}
+
+/// An expected-state operand: from the act's subject where its kind
+/// carries it, else from the body.
+fn expected(b: &Body, subject_key: &str, body_key: &str) -> Option<String> {
+    match subject_key {
+        "attempt" => b.act.subject_int("attempt").map(|n| n.to_string()),
+        k => b.act.subject_text(k).map(str::to_string),
+    }
+    .or_else(|| b.expect.get(body_key).cloned())
+}
+
+/// The table of section 3.6.
+fn argv(
+    cx: &Context<'_>,
+    b: &Body,
+    path: &str,
+    assurance: Option<Assurance>,
+) -> Result<Vec<String>, &'static str> {
+    let act = &b.act;
+    let s = |k: &str| {
+        act.subject_text(k)
+            .map(str::to_string)
+            .ok_or("body-invalid")
+    };
+    let mut reason = match &act.note {
+        Some(n) => format!("{n} relayed {} from {}", act.id.to_hex(), cx.origin),
+        None => format!("relayed {} from {}", act.id.to_hex(), cx.origin),
+    };
+    if let Some(a) = assurance {
+        reason.push_str(&format!(" assurance {}", a.as_str()));
+    }
+    let op = act.operator.clone();
+    let w = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
+    let expect = |keys: &[(&str, &str, &str)]| -> Result<Vec<String>, &'static str> {
+        let mut out = Vec::new();
+        for (operand, subject, body) in keys {
+            let v = expected(b, subject, body).ok_or("expectation-missing")?;
+            out.extend([(*operand).to_string(), v]);
+        }
+        if !EXPECT_OPERANDS {
+            return Err("expectation-unsupported");
+        }
+        Ok(out)
+    };
+    let review = [
+        ("--expect-attempt", "attempt", "attempt"),
+        ("--expect-acceptance", "acceptance_digest", "acceptance"),
+        ("--expect-decision", "decision_in_force", "decision"),
+    ];
+    let halt = [("--expect-halt", "halt_head", "halt")];
+    let v = match act.kind.as_str() {
+        "call.allow" | "call.deny" => {
+            let word = if act.kind == "call.allow" {
+                "allow"
+            } else {
+                "deny"
+            };
+            let mut v = w(&["run", "answer", path]);
+            v.extend([s("run")?, s("question")?, word.to_string(), op, reason]);
+            v
+        }
+        "run.decide" | "review.hold" => {
+            if act.kind == "run.decide" && act.decision_word() != Some("land") {
+                return Err("unknown-act");
+            }
+            let verb = if act.kind == "run.decide" {
+                "land"
+            } else {
+                "hold"
+            };
+            let operands = expect(&review)?;
+            let mut v = w(&["review", verb, path]);
+            v.extend([s("run")?, op, reason]);
+            v.extend(operands);
+            v
+        }
+        "repository.halt" | "repository.resume" => {
+            let operands = expect(&halt)?;
+            let verb = if act.kind == "repository.halt" {
+                "halt"
+            } else {
+                "resume"
+            };
+            let mut v = w(&[verb, path]);
+            match act.decision_scope() {
+                Some("dispatch") => v.extend(w(&["--scope", "dispatch"])),
+                Some("all") | None => {}
+                Some(_) => return Err("unknown-act"),
+            }
+            v.extend([op, reason]);
+            v.extend(operands);
+            v
+        }
+        "spec.ratify" => {
+            let file = act_file(cx.dir, act).map_err(|_| "act-unwritable")?;
+            let mut v = w(&["spec", "ratify", path]);
+            v.extend([
+                s("spec")?,
+                "--head".into(),
+                s("head")?,
+                "--act".into(),
+                file,
+                op,
+                reason,
+            ]);
+            v
+        }
+        _ => return Err("unknown-act"),
+    };
+    Ok(v)
+}
+
+/// Write the act bytes to a file of the host's own, for `spec ratify --act`
+/// (cli draft 130 section 3.4).
+fn act_file(dir: &HostDir, act: &Act) -> std::io::Result<String> {
+    let acts = dir.file(ACTS);
+    match std::fs::create_dir(&acts) {
+        Ok(()) => {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&acts, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    let path = acts.join(format!("{}.cbor", act.id.to_hex()));
+    crate::write_owner_only(&path, &act.bytes)?;
+    Ok(path.to_string_lossy().into_owned())
+}
