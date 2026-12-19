@@ -385,13 +385,49 @@ impl statecraft_host::state::Reader for Children {
     }
 }
 
-/// Until the relayed acts of section 3.6 are executed, every delivery is a
-/// kind this worker does not execute, and nothing is invoked.
-struct RefuseEvery;
+/// Answers each delivery by section 3.6's table, invoking the verb through
+/// the same children that read the host.
+struct Relay<'a> {
+    dir: &'a HostDir,
+    origin: &'a str,
+    children: &'a Children,
+}
 
-impl statecraft_host::worker::Answerer for RefuseEvery {
+impl statecraft_host::relay::Invoke for Children {
+    fn invoke(&self, argv: &[String]) -> statecraft_host::relay::Answered {
+        let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+        match self.envelope(&args) {
+            Err(_) => statecraft_host::relay::Answered {
+                exit: 4,
+                reason: Some("verb-unreadable".into()),
+            },
+            Ok(v) => {
+                let exit = v.get("exitCode").and_then(Value::as_i64).unwrap_or(4) as i32;
+                let error = v.get("error");
+                let reason = error
+                    .and_then(|e| e.pointer("/details/reason"))
+                    .and_then(Value::as_str)
+                    .filter(|r| hub::is_word(r))
+                    .or_else(|| error.and_then(|e| e.get("kind")).and_then(Value::as_str))
+                    .map(str::to_string);
+                statecraft_host::relay::Answered { exit, reason }
+            }
+        }
+    }
+}
+
+impl statecraft_host::worker::Answerer for Relay<'_> {
     fn answer(&self, d: &hub::Delivery) -> hub::Acked {
-        statecraft_host::worker::refuse(d, "unknown-act")
+        use statecraft_host::state::Reader;
+        let projects = statecraft_host::state::projects(self.children as &dyn Reader, self.origin)
+            .unwrap_or_default();
+        let cx = statecraft_host::relay::Context {
+            dir: self.dir,
+            origin: self.origin,
+            projects: &projects,
+            invoke: self.children,
+        };
+        statecraft_host::relay::answer(&cx, d)
     }
 }
 
@@ -429,6 +465,7 @@ pub fn run(rest: &[String]) -> Outcome {
         Err(e) => return Ok(no("no-program", &e.to_string())),
     };
     let http = Http::new();
+    let children = Children { program };
     let worker = statecraft_host::worker::Worker {
         dir: &dir,
         http: &http,
@@ -437,8 +474,12 @@ pub fn run(rest: &[String]) -> Outcome {
         version: env!("CARGO_PKG_VERSION"),
         heartbeat_secs: statecraft_host::state::HEARTBEAT_SECS,
         clock: &SystemClock,
-        reader: &Children { program },
-        answerer: &RefuseEvery,
+        reader: &children,
+        answerer: &Relay {
+            dir: &dir,
+            origin: origin.as_str(),
+            children: &children,
+        },
         cycles: None,
     };
     eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
