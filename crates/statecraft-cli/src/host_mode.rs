@@ -140,15 +140,22 @@ pub fn login(rest: &[String]) -> Outcome {
         Some(p) => pin::store(&dir, p).map(|()| Some(p.digest())),
         None => pin::remove(&dir).map(|_| None),
     };
+    // A credential that no enrolment records could never be logged out:
+    // when what follows the grant cannot be written, the credential is
+    // revoked and deleted before the refusal.
+    let undo = |what: String| {
+        let _ = grant::revoke(&http, &origin, &credential);
+        let _ = Store::at(&dir.hub_credentials()).delete(&origin);
+        let _ = pin::remove(&dir);
+        Ok(refused(
+            ErrorKind::Io,
+            format!("{what}; the new credential is revoked and deleted"),
+            Value::Null,
+        ))
+    };
     let digest = match kept {
         Ok(d) => d,
-        Err(e) => {
-            return Ok(refused(
-                ErrorKind::Io,
-                format!("the issuer root pin cannot be kept: {}", e.kind()),
-                Value::Null,
-            ));
-        }
+        Err(e) => return undo(format!("the issuer root pin cannot be kept: {}", e.kind())),
     };
     let enrolment = Enrolment {
         origin: origin.to_string(),
@@ -156,11 +163,7 @@ pub fn login(rest: &[String]) -> Outcome {
         enrolled_at: now(),
     };
     if let Err(e) = enrolment.write(&dir) {
-        return Ok(refused(
-            ErrorKind::Io,
-            format!("the enrolment cannot be recorded: {}", e.kind()),
-            Value::Null,
-        ));
+        return undo(format!("the enrolment cannot be recorded: {}", e.kind()));
     }
     Ok(Answer::new(
         json!({

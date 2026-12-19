@@ -390,3 +390,21 @@ fn a_host_directory_readable_by_others_is_refused() {
     let out = h.run(&["host", "status", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
 }
+
+#[test]
+fn a_login_whose_records_cannot_be_written_revokes_and_deletes_the_new_credential() {
+    let c = cell(|_, _, _| answer(404, json!({})));
+    let h = Host::new();
+    std::fs::create_dir(h.dir()).unwrap();
+    std::fs::set_permissions(h.dir(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    // A directory where the pin would be removed: the step after the grant
+    // fails.
+    std::fs::create_dir(h.dir().join("issuer-root.json")).unwrap();
+    let out = h.run(&["host", "login", "--hub", &c.origin, "--json"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    h.secrets_absent(&out);
+    assert_eq!(c.count("POST", "/session/token/revoke"), 1);
+    let hub = h.dir().join("credentials").join("hub");
+    assert_eq!(std::fs::read_dir(&hub).map(|d| d.count()).unwrap_or(0), 0);
+    assert!(!h.dir().join("enrolment.json").exists());
+}
