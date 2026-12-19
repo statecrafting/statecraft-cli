@@ -1,0 +1,102 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "141-owner-signers-required"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "067-post-merge-push",
+      "119-signed-owner-exception",
+      "141-owner-signers-required"
+    ],
+    "id": "167-guards-per-github-plan",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-3-doctor-names-the-tier",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "doctor --remote reports a guard block beside the per-leaf results: a tier of enforced, signature, report-only or unknown, how it was learned, and one entry per feature of section 3.1 whose state is available, unsupported or unverified with the documentation path behind it; report-only is a finding, signature and unknown are notes."
+      },
+      {
+        "anchor": "3-3-doctor-names-the-tier",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A declared mergeQueue leaf on a private organization repository is unsupported when the tier is signature or report-only and unverified when the tier is unknown; it is drifted only where the queue is available and absent."
+      },
+      {
+        "anchor": "3-4-the-owner-act-below-the-floor",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "reviewException.ownerAct is unsupported, not matching, on a report-only repository, whether or not a signer is pinned, with a reason saying no required check makes the signature binding; its other states are unchanged from spec 141 section 3.1."
+      },
+      {
+        "anchor": "3-5-init-says-it-before-adoption",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Every init plan that selects github-actions-rust prints a guard block naming the three tiers, what each rests on, the floor, and doctor --remote as the way to learn the repository's tier; the plan performs no remote read."
+      },
+      {
+        "anchor": "3-6-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No template, rendered file, desired-state field, required check or ci-gate rule changes; doctor --remote still writes nothing and reads no secret value; a plan the host does not name, or names in an unlisted word, never yields a tier stronger than its observed answers support."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/remote_state.rs",
+          "crates/statecraft-home/src/setup.rs"
+        ],
+        "kind": "verification",
+        "text": "Against recorded hosts, doctor --remote yields enforced for a public organization repository and for a private one on a known Enterprise Cloud plan, signature for a private organization repository with readable rulesets and no reviewers rule and a known Team plan, report-only for a private repository whose ruleset and protection reads are refused naming an upgrade, and unknown when the plan cannot be read; the queue and ownerAct states follow R-2 and R-3; an init plan prints the guard block and asks no host."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "48476fe543bc93c4040e1b8a5aeceb7a2c92610a7c4947a48f1b9f306a6c2e72",
+      "167-what-the-guard-rests-on-per-github-plan": "d345812fa24608d0bef895713493beecfe5a408478f71611f1c136ffa4e6d581",
+      "2-territory": "d2c075ce6957cde85934f08408bb64d1375ee660217bdd14f438c0caaa345221",
+      "3-1-the-features-checked-against-github-s-documentation": "c3a0bba25793806233150adc53fa485b4c1704a8591642f10b313905cfb0c615",
+      "3-2-three-tiers-and-the-floor": "c33200cc9d0788dfeec314c136824838d366d030b53c03f68d9f680a31dac9c2",
+      "3-3-doctor-names-the-tier": "a5129f14210c33f5704ec9e7fe32b49c708e5bd63172bb0123862e44bddeaa16",
+      "3-4-the-owner-act-below-the-floor": "3b6e1b474db96308565de20a988be20aee5111e69fd901768e43656fc13b9f3b",
+      "3-5-init-says-it-before-adoption": "328ee528d52a3df2fd08e7888102a7510dcb8cd8c44335d1faa31348b451f46e",
+      "3-6-what-does-not-change": "e7689fdf73d0fe156309c86c072a7aa7701977d0e6f008373967d2c05c98d0ac",
+      "3-7-revision": "fc5f3fe908eaa7bd5424bce7ac594a14b22ecf4a7ba271e60c0fb6b433737951",
+      "3-behavior": "67bb4a6762fff06cb19ae2f1c7a7121bb4c1283716377690363f449378efde46",
+      "4-out-of-scope": "72dffa254146086a1e22e81d3900d6174db0fd52f2b06747554a7ca2afdf4a90",
+      "5-resolved-decisions": "040b9765f5a9277df4fe3dbce3a1bd926e56440711a8c9afae0f42a296d1e77b",
+      "6-open-for-the-owner": "73aca8595757e0b9662b5cc315d503011a949761c063e9389a2c20530a2de860",
+      "verification": "a212d4b4b95dd09627c0218bdc82ac26368a43c394d7292f63fdc4b4d952485e"
+    },
+    "sectionHeadings": [
+      "167: What the guard rests on per GitHub plan",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The features, checked against GitHub's documentation",
+      "3.2 Three tiers and the floor",
+      "3.3 doctor names the tier",
+      "3.4 The owner act below the floor",
+      "3.5 init says it before adoption",
+      "3.6 What does not change",
+      "3.7 Revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/167-guards-per-github-plan/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 012 and 141. The github-actions-rust guard rests on GitHub features whose availability depends on the plan and on whether the repository is public or private: required status checks, a pinned check source, code-owner review, the exception Environment and its reviewers, and the merge queue. Each is checked here against GitHub's documentation as read on 2026-12-18. The guard falls into three tiers: enforced, signature (a private repository on Pro or Team, where the Environment asks no one and the owner's signature is the effective guard), and report-only (a private repository on GitHub Free, where nothing can require a check and the profile can only report). init states the tiers before adoption without a remote read; doctor --remote names the repository's tier, reports report-only as a finding, and stops calling an absent queue drift. No rendered file changes, so no profile revision.\n",
+    "title": "What the setup profile's guard rests on per GitHub plan and visibility, said by init before adoption and by doctor --remote after it"
+  },
+  "shardHash": "0af8aff97425e634969751ab18337097cc45c0e8a65a7ffb9475e6f47871ca58",
+  "specVersion": "1.11.0"
+}

@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "141-owner-signers-required"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "067-post-merge-push",
+      "119-signed-owner-exception",
+      "141-owner-signers-required"
+    ],
+    "implementingPaths": [],
+    "specId": "167-guards-per-github-plan",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "0af8aff97425e634969751ab18337097cc45c0e8a65a7ffb9475e6f47871ca58"
+}
