@@ -2,7 +2,7 @@
 id: "166-review-completion-value"
 title: "Setup profile revision 47: under the completion policy review, a move of a spec to complete is admitted by a no-findings AI review of its head, and needs the owner exception otherwise"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-18"
 summary: >
   Amends specs 002, 012, 085, 133 and 134. Under revision 46 every hand-made
