@@ -154,8 +154,5 @@ changes those sections before the spec is approved.
 
 ## Verification
 
-Each line is one command; the tests are written by the implementing change.
-
-```verify:cli
-cargo test -p statecraft-home --locked --test setup_workflows an_unread_review_
-```
+No command is declared until the implementing change writes the tests V-1
+names; a filter that matches no test would pass with none run.
