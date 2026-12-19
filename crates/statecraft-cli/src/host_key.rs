@@ -535,6 +535,26 @@ pub(crate) fn read_host_id(host: &Path) -> Result<Option<String>, Answer<Value>>
         })
 }
 
+/// The host id in `host-id`, generated once and written by exclusive
+/// creation when the file is absent (spec 127 section 3.1; spec 121 section
+/// 3.1). `host` must already be an owner-only directory.
+#[cfg(unix)]
+pub(crate) fn host_id_or_new(host: &Path) -> Result<String, Answer<Value>> {
+    if let Some(id) = read_host_id(host)? {
+        return Ok(id);
+    }
+    let id = new_host_id().map_err(|e| {
+        failed(
+            format!("the operating system's random source is unavailable: {e}"),
+            Value::Null,
+        )
+    })?;
+    let path = host.join(HOST_ID_FILE);
+    create_new(&path, format!("{id}\n").as_bytes())
+        .map_err(|e| failed(format!("{}: {e}", path.display()), Value::Null))?;
+    Ok(id)
+}
+
 pub(crate) fn unix_now() -> std::time::Duration {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -679,21 +699,7 @@ fn init_in(host: &Path) -> Result<Answer<Value>, Answer<Value>> {
     }
     ensure_owner_only_dir(host)?;
     ensure_owner_only_dir(&keys)?;
-    let host_id = match read_host_id(host)? {
-        Some(id) => id,
-        None => {
-            let id = new_host_id().map_err(|e| {
-                failed(
-                    format!("the operating system's random source is unavailable: {e}"),
-                    Value::Null,
-                )
-            })?;
-            let path = host.join(HOST_ID_FILE);
-            create_new(&path, format!("{id}\n").as_bytes())
-                .map_err(|e| failed(format!("{}: {e}", path.display()), Value::Null))?;
-            id
-        }
-    };
+    let host_id = host_id_or_new(host)?;
     let record = write_new_key(host, &host_id)?;
     let summary = format!(
         "new host key {}\nhost id {}\nseed written to {} (owner-only)\n",
