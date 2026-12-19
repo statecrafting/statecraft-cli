@@ -129,6 +129,10 @@ section 3.4):
 1. **Its act.** It is a `review.decide` or `run.decide` (021 section 3.8)
    whose subject carries `submission` equal to the digest of the
    `revision.registered` record being evaluated: 161 rule 2, unchanged.
+   Platform 009's `run.decide` subject carries no `submission` today, so a
+   delegated `run.decide` counts as none until the platform amends 009 and
+   017 B-6 to give it one; its `tree` and `acceptance_digest` do not stand
+   in.
 2. **The authoring attempt is named.** The registration carries `via`, and
    its `execution` names `run` and `attempt`: that attempt is the authoring
    attempt. A direct submission names none, so a delegated decision on it
@@ -166,15 +170,20 @@ human are one approver.
 
 021 B-4's evidence, read from records and never from the decision:
 
-1. **What.** At least one acceptance record whose word is `accepted` and
-   at least one judge record whose verdict is `no-findings` and which names
-   that acceptance record's digest, as spec 082 sections 3.3 and 3.5 shape
-   them locally. How many, and whether findings bar, is section 6 item 9.
-2. **Bound to the candidate.** Each names a candidate digest, and each
-   equals the candidate digest the registration names. The decision is
-   bound to the registration by condition 1, so decision, registration and
-   evidence meet on one candidate. Which registration member carries the
-   digest is 021's to state (section 6 item 9).
+1. **What.** The acceptance in force for the candidate tree (specs 082 and
+   107), whose word is `accepted`, and at least one judge record naming that
+   acceptance's digest whose verdict is in force under 082 and is
+   `no-findings`. Any judge record bound to the same acceptance and in force
+   with `findings` bars the decision: it counts as none, which refuses
+   nothing by itself (161). A `no-verdict` neither counts nor bars. The
+   counts are fixed here, not by policy.
+2. **Bound to the candidate.** The candidate digest is the registration's
+   `tree` member, the git tree id with its format (platform 005's
+   `revision.registered`). Each evidence record's candidate tree equals it,
+   format included. A registration with `tree: null` names no candidate, so
+   a delegated decision on it counts as none. The decision is bound to the
+   registration by condition 1, so decision, registration and evidence meet
+   on one tree.
 3. **From other sessions, established from records.** Each record names the
    session that produced it: host, run, attempt and the provider's session
    identity (082 section 3.3). The authoring attempt's session identity is
@@ -269,6 +278,17 @@ v2-only reader refuses v3; a v2 policy under a v3 reader still counts no
 delegated decision; until v3 exists a delegated decision confers nothing,
 the intended fail-closed state. Choices below that are section 6's.
 
+**2026-12-18 (platform answer to item 9, relayed; to be written into
+021 in a later owner-confirmed batch).** The candidate digest is platform
+005's `revision.registered` `tree`, format included, and `tree: null` names
+no candidate. The evidence is the acceptance in force for that tree with
+`accepted` and at least one in-force judge naming it; an in-force `findings`
+bars, a `no-verdict` neither counts nor bars, and the counts are the spec's,
+not the policy's. Platform 009's `run.decide` has no `submission`; the
+platform will add one by amending 009 and 017 B-6, and until then a
+delegated land decision confers nothing. The platform will also narrow 021
+B-4's "or the issuer" to section 3.4 condition 4.
+
 **2026-12-18 (owner's decision, platform 021 O-12, relayed): the host
 requirement is a policy input.** For delegated acts of kinds the policy
 marks critical, the judges' records come from a host other than the
@@ -323,14 +343,12 @@ condition 3 reads `critical_decision_kinds` (section 3.1).
    grant's `actRef` must also be a `passkey` or `idp` human act in the
    bundle. Recommendation: (b). Consequence: 161 rule 1 is kept for the act
    that created the authority, and the bundle carries that act.
-9. **What 021 leaves unstated, as relayed.** The registration member that
-   carries the candidate digest; how many acceptance and judge records;
-   whether a judge `findings` bars; whether `run.decide` has a `submission`
-   binding as `review.decide` does (017 B-6). Recommendation: ask the
-   platform to state each, and meanwhile one accepted acceptance, one
-   `no-findings` judge bound to it, any `findings` barring, and a
-   `run.decide` without `submission` counted as none. Consequence: the most
-   restrictive reading holds until 021 answers.
+9. **What 021 left unstated.** Answered by the platform session on
+   2026-12-18 (section 5) and stated in sections 3.3 and 3.4: the candidate
+   digest is the registration's `tree`; one acceptance in force plus at
+   least one in-force `no-findings` judge, any in-force `findings` barring;
+   a delegated `run.decide` counts as none until it carries `submission`.
+   Kept as a numbered item so references to it hold.
 
 ## Verification
 
