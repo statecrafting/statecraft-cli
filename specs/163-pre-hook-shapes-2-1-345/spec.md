@@ -18,6 +18,16 @@ summary: >
 amends:
   - "115-pre-hook-rejected-calls"
   - "146-hook-measurements-2-1-345"
+extends:
+  # Run 159's calls, the exemption on each version, and the record naming the
+  # capture that shows the matched shape.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The error class edit-refused and the two error-line forms.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The 2.1.345 rule's two shapes, the new committed capture and its tests.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # The case-hint and repeated-edit capture cases and their test.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "052-provider-golden-captures"
   - "099-hook-failure-classes"
@@ -169,6 +179,31 @@ call.
 **2026-12-18 (owner's decision): only the repeated-text refusal.** Former
 section 6 item 3. The owner took the recommendation: only the `Edit` form
 run 159 met is listed, and each other form is measured when a run meets it.
+
+**2026-12-19 (implementation): the measurement and its capture.** The
+capture of section 3.1 on the pinned 2.1.345 showed both cases with no hook
+run, no effect and the shapes of section 3.3: the `bash` call answered
+`Error: No such tool available: bash. Tool names are case-sensitive: call
+Bash instead.` with the note `call_ended=target_unavailable`, and the `Edit`
+answered `Found 2 matches of the string to replace, but replace_all is
+false.` with the note `file_refusal`, `g.txt` unchanged. The same run on
+the same pinned 2.1.345 ran `sleep 30 && touch c.marker` and the `Monitor`
+call `select:Monitor` through the hook, with an effect, where the
+2026-12-12 capture showed them rejected before it. Those shapes stay
+listed on the 2026-12-12 capture, as section 3.4 has it: they exempt only a
+result that carries the provider's notes and line, which a call that ran
+does not carry. The new capture is committed beside it, in
+`pre-hook/2.1.345-2026-12-19/`, and the two new shapes rest on it: a shape
+names its capture where it is not its rule's own, and the record of spec
+115 section 3.2 names the capture that shows the first exempted call's
+shape.
+
+**2026-12-19 (implementation): how the hint is read.** Whether the hinted
+tool is offered is read from the stream's init event beside the call, as
+whether the call's own tool is offered already is. It is not written into
+any record, so the record of spec 115 section 3.2 is unchanged.
+`edit-refused` is decided on the provider's whole text before any other
+class, and its shape reads the redacted line again.
 
 ## 6. Open for the owner
 

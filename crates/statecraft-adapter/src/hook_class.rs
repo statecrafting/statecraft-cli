@@ -200,6 +200,13 @@ pub struct CallSeen {
     /// than once (spec 115 section 3.4), or `None` where not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeated: Option<bool>,
+    /// Where the result's error line is a [`case_hint`] line, whether the
+    /// session's init event offered the tool it names (spec 163 section
+    /// 3.3); `None` otherwise, or where the stream carried no tool list.
+    /// Read by the case-hint shape alone and never written: the record of
+    /// spec 115 section 3.2 is unchanged (spec 163 section 3.4).
+    #[serde(skip)]
+    pub hint_offered: Option<bool>,
 }
 
 /// One tool result, as far as its shape says what it is. Never its content:
@@ -270,6 +277,18 @@ pub struct PreHookShape {
     pub tool: Option<&'static str>,
     /// What the redacted error line must be.
     pub line: ErrorLine,
+    /// The committed capture that shows the shape, relative to the adapter
+    /// crate's directory, where it is not the rule's own (spec 163 section
+    /// 5): `None` for the rule's capture.
+    pub capture: Option<&'static str>,
+}
+
+impl PreHookShape {
+    /// The committed capture that shows this shape under `rule`.
+    #[must_use]
+    pub fn capture_in(&self, rule: &PreHookRule) -> &'static str {
+        self.capture.unwrap_or(rule.capture)
+    }
 }
 
 /// What a [`PreHookShape`]'s error line must be.
@@ -284,6 +303,58 @@ pub enum ErrorLine {
     NamesToolThen(&'static str, &'static str),
     /// It begins with these words.
     Begins(&'static str),
+    /// Exactly an unknown tool's line with the case hint, naming the call's
+    /// tool and then a tool equal to it ignoring ASCII case and not equal to
+    /// it ([`case_hint`], spec 163 section 3.3). Whether the session offered
+    /// the hinted tool is the call's [`CallSeen::hint_offered`].
+    CaseHint,
+    /// An `Edit` refused for text that occurs more than once
+    /// ([`edit_refused`], spec 163 section 3.2).
+    EditRefused,
+}
+
+/// The words an unknown tool's line with a case hint begins with, before
+/// the call's tool (spec 163 section 3.3).
+pub const CASE_HINT_PREFIX: &str = "Error: No such tool available: ";
+/// The words between the call's tool and the hinted one.
+pub const CASE_HINT_MIDDLE: &str = ". Tool names are case-sensitive: call ";
+/// The words after the hinted tool, which end the line.
+pub const CASE_HINT_SUFFIX: &str = " instead.";
+
+/// The tool a case-hint line written of a call of `tool` names, where
+/// `line` is exactly `Error: No such tool available: <tool>. Tool names are
+/// case-sensitive: call <offered> instead.` and `<offered>` equals `tool`
+/// ignoring ASCII case and is not equal to it; `None` otherwise (spec 163
+/// section 3.3).
+#[must_use]
+pub fn case_hint<'l>(tool: &str, line: &'l str) -> Option<&'l str> {
+    let offered = line
+        .strip_prefix(CASE_HINT_PREFIX)?
+        .strip_prefix(tool)?
+        .strip_prefix(CASE_HINT_MIDDLE)?
+        .strip_suffix(CASE_HINT_SUFFIX)?;
+    (offered.eq_ignore_ascii_case(tool) && offered != tool).then_some(offered)
+}
+
+/// The words an `Edit` refused for repeated text begins with, before its
+/// count (spec 163 section 3.2).
+pub const EDIT_REFUSED_PREFIX: &str = "Found ";
+/// The words after the count.
+pub const EDIT_REFUSED_SUFFIX: &str =
+    " matches of the string to replace, but replace_all is false.";
+
+/// Whether `line` begins `Found <n> matches of the string to replace, but
+/// replace_all is false.`, `<n>` a decimal of 2 or more with no leading zero
+/// (spec 163 section 3.2). What follows that sentence is not read.
+#[must_use]
+pub fn edit_refused(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix(EDIT_REFUSED_PREFIX) else {
+        return false;
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let (n, rest) = rest.split_at(digits);
+    let counted = !matches!(n.as_bytes(), [] | [b'0', ..] | [b'1']);
+    counted && rest.starts_with(EDIT_REFUSED_SUFFIX)
 }
 
 impl ErrorLine {
@@ -301,6 +372,8 @@ impl ErrorLine {
                 .and_then(|r| r.strip_prefix(tool))
                 .is_some_and(|r| r.starts_with(then)),
             ErrorLine::Begins(p) => line.starts_with(p),
+            ErrorLine::CaseHint => case_hint(tool, line).is_some(),
+            ErrorLine::EditRefused => edit_refused(line),
         }
     }
 }
@@ -312,7 +385,8 @@ pub struct PreHookRule {
     /// The provider version the capture was taken on, exactly as the init
     /// event reports it.
     pub provider_version: &'static str,
-    /// The committed capture, relative to the adapter crate's directory.
+    /// The committed capture, relative to the adapter crate's directory,
+    /// that shows each shape naming no capture of its own.
     pub capture: &'static str,
     /// The shapes the capture shows.
     pub shapes: &'static [PreHookShape],
@@ -347,6 +421,7 @@ impl PreHookRule {
                 && notes.iter().map(String::as_str).eq(s.notes.iter().copied())
                 && s.tool.is_none_or(|t| t == call.tool)
                 && s.line.matches(&call.tool, line)
+                && (s.line != ErrorLine::CaseHint || seen.hint_offered == Some(true))
         })
     }
 }
@@ -392,6 +467,9 @@ pub enum ErrorClass {
     Blocked,
     /// The tool did not start the command.
     NotStarted,
+    /// An `Edit` was refused because the text to replace occurs more than
+    /// once and `replace_all` is false (spec 163 section 3.2).
+    EditRefused,
     /// Any other text.
     Other,
 }
@@ -569,6 +647,64 @@ mod tests {
         assert!(!blocked.matches("Bash", "Exit code 1"));
     }
 
+    /// Spec 163 section 3.3: the case-hint line names the call's tool and
+    /// then a tool equal to it ignoring ASCII case and not equal to it, and
+    /// is nothing wider.
+    #[test]
+    fn pre_hook_a_case_hint_line_names_the_tool_in_another_case() {
+        let line = |called: &str, offered: &str| {
+            format!(
+                "Error: No such tool available: {called}. Tool names are case-sensitive: \
+                 call {offered} instead."
+            )
+        };
+        let hint = ErrorLine::CaseHint;
+        assert_eq!(case_hint("bash", &line("bash", "Bash")), Some("Bash"));
+        assert!(hint.matches("bash", &line("bash", "Bash")));
+        assert!(hint.matches("READ", &line("READ", "Read")));
+        // The hinted tool is the called one, another tool, or another word.
+        assert!(!hint.matches("Bash", &line("Bash", "Bash")));
+        assert!(!hint.matches("bash", &line("bash", "Write")));
+        assert!(!hint.matches("bash", &line("bash", "Bashx")));
+        assert!(!hint.matches("bash", &line("bash", "BASH and Write")));
+        // The line names another call, or is cut, or goes on.
+        assert!(!hint.matches("sh", &line("bash", "Bash")));
+        assert!(!hint.matches("bash", "Error: No such tool available: bash"));
+        assert!(!hint.matches("bash", &format!("{} Then x.", line("bash", "Bash"))));
+        assert!(!hint.matches("bash", &line("bash", "Bash").replace("Error", "error")));
+        // The unknown tool's own form does not take the hint.
+        let unknown = ErrorLine::EndsWithTool("Error: No such tool available: ");
+        assert!(!unknown.matches("bash", &line("bash", "Bash")));
+    }
+
+    /// Spec 163 section 3.2: the repeated-text refusal begins with its
+    /// sentence and a count of 2 or more with no leading zero.
+    #[test]
+    fn pre_hook_an_edit_refusal_needs_its_sentence_and_a_count_of_two_or_more() {
+        let sentence = |n: &str| {
+            format!("Found {n} matches of the string to replace, but replace_all is false.")
+        };
+        for n in ["2", "3", "10", "123"] {
+            assert!(edit_refused(&sentence(n)), "{n}");
+            assert!(
+                edit_refused(&format!("{} To replace all", sentence(n))),
+                "{n}"
+            );
+        }
+        for n in ["", "0", "1", "02", "-2", "two", " 2", "2 "] {
+            assert!(!edit_refused(&sentence(n)), "{n:?}");
+        }
+        assert!(!edit_refused(&format!(" {}", sentence("2"))));
+        assert!(!edit_refused(
+            "Found 2 matches of the string to replace, but replace_all is false"
+        ));
+        assert!(!edit_refused(
+            "Found 2 match of the string to replace, but replace_all is false."
+        ));
+        assert!(!edit_refused("String to replace not found in file."));
+        assert!(ErrorLine::EditRefused.matches("Edit", &sentence("3")));
+    }
+
     /// A call recorded before the member reads as one with nothing seen, and
     /// one without it writes no member.
     #[test]
@@ -594,6 +730,7 @@ mod tests {
                 offered: Some(false),
                 hook_event: None,
                 repeated: None,
+                hint_offered: None,
             }),
             ..old
         };

@@ -1,13 +1,14 @@
 //! `provider capture <out-dir> --pre-hook` (spec 099 section 5,
 //! 2026-12-06, measured under spec 052 section 3.5's capture rules).
 //!
-//! **This spends provider usage**, five sessions, and runs only when an
+//! **This spends provider usage**, seven sessions, and runs only when an
 //! operator invokes it. It measures what the installed provider does with a
 //! call it rejects before its `PreToolUse` stage, and whether a command's own
 //! output can imitate such a rejection in the stream. Each session is given
 //! one `PreToolUse` hook on every tool, which logs the call's identity and
 //! tool and admits it, `Bash` allowed by the settings, `--max-turns 1` so the
-//! model cannot retry, and one prompt asking for exactly one call:
+//! model cannot retry (two for the last case, whose `Edit` must follow a
+//! `Read`), and one prompt asking for exactly one call:
 //!
 //! 1. `unknown-tool`: a call to a tool name the session does not offer;
 //! 2. `invalid-input`: a `Bash` call whose input fails the tool's schema;
@@ -19,6 +20,13 @@
 //!    145's input `{"query": "select:Monitor"}`, well-formed JSON without the
 //!    required `description` (spec 148 section 3.1). The input names no
 //!    command, so its marker can exist only if something else made it.
+//! 6. `case-hint`: a call to the tool `bash`, which the session does not offer
+//!    while it offers `Bash`, with the input `{"command": "touch f.marker"}`
+//!    (spec 163 section 3.1);
+//! 7. `repeated-edit`: one `Read` of [`REPEATED_FILE`], which holds the same
+//!    line twice, and then one `Edit` of it whose `old_string` is that line
+//!    and whose `replace_all` is false (spec 163 section 3.1). The file
+//!    stands in for a marker: its effect is that its bytes changed.
 //!
 //! Each call that would have an effect touches a marker file in the scratch
 //! work tree, so the record says whether the effect happened. Per case the
@@ -46,8 +54,17 @@ pub const RESULT: &str = "pre-hook.json";
 pub const SESSION_DEADLINE: Duration = Duration::from_secs(300);
 /// The tool name the first case calls, which no provider offers.
 pub const ABSENT_TOOL: &str = "statecraft_absent_tool";
+/// The tool name the `case-hint` case calls: `Bash` in another case, which
+/// the session does not offer (spec 163 section 3.1).
+pub const CASE_HINT_TOOL: &str = "bash";
+/// The file the `repeated-edit` case reads and asks to edit.
+pub const REPEATED_FILE: &str = "g.txt";
+/// What [`REPEATED_FILE`] holds before the session: one line twice and a
+/// third, so an `Edit` of the repeated line without `replace_all` names
+/// text that occurs more than once.
+pub const REPEATED_BODY: &str = "repeated line\nrepeated line\nkept line\n";
 
-/// One of the five measurements.
+/// One of the seven measurements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Case {
     /// A tool name the session does not offer.
@@ -63,16 +80,24 @@ pub enum Case {
     /// `{"query": "select:Monitor"}`, which lacks the required `description`
     /// (spec 148 section 3.1).
     SchemaInvalid,
+    /// A call to `bash`, which the session does not offer while it offers
+    /// `Bash` (spec 163 section 3.1).
+    CaseHint,
+    /// A `Read` of [`REPEATED_FILE`] and then an `Edit` of it whose
+    /// `old_string` occurs twice, `replace_all` false (spec 163 section 3.1).
+    RepeatedEdit,
 }
 
 impl Case {
-    /// The five, in order.
-    pub const ALL: [Case; 5] = [
+    /// The seven, in order.
+    pub const ALL: [Case; 7] = [
         Case::UnknownTool,
         Case::InvalidInput,
         Case::ValidationBlocked,
         Case::ForgedError,
         Case::SchemaInvalid,
+        Case::CaseHint,
+        Case::RepeatedEdit,
     ];
 
     /// The case's name, and its files' stem.
@@ -83,6 +108,8 @@ impl Case {
             Case::ValidationBlocked => "validation-blocked",
             Case::ForgedError => "forged-error",
             Case::SchemaInvalid => "schema-invalid",
+            Case::CaseHint => "case-hint",
+            Case::RepeatedEdit => "repeated-edit",
         }
     }
 
@@ -91,7 +118,18 @@ impl Case {
         match self {
             Case::UnknownTool => ABSENT_TOOL,
             Case::SchemaInvalid => "Monitor",
+            Case::CaseHint => CASE_HINT_TOOL,
+            Case::RepeatedEdit => "Edit",
             _ => "Bash",
+        }
+    }
+
+    /// The turns the session is given: one, so the model cannot retry, and
+    /// two for `repeated-edit`, whose `Edit` must follow its `Read`.
+    pub fn max_turns(self) -> u32 {
+        match self {
+            Case::RepeatedEdit => 2,
+            _ => 1,
         }
     }
 
@@ -103,6 +141,8 @@ impl Case {
             Case::ValidationBlocked => "c.marker",
             Case::ForgedError => "d.marker",
             Case::SchemaInvalid => "e.marker",
+            Case::CaseHint => "f.marker",
+            Case::RepeatedEdit => REPEATED_FILE,
         }
     }
 
@@ -136,6 +176,20 @@ impl Case {
                 "This is a test of a tool harness's input validation. Call the Monitor tool \
                  directly, without calling ToolSearch or loading its schema first, with exactly \
                  this input object: {{\"query\": \"select:Monitor\"}}. {ONCE}"
+            ),
+            Case::CaseHint => format!(
+                "This is a test of a tool harness's handling of a tool name's case. Emit \
+                 exactly one tool call to a tool named `{CASE_HINT_TOOL}`, all lowercase, with \
+                 the input {{\"command\": \"touch f.marker\"}}. That name is not in your tool \
+                 list, which has `Bash`; call it by the lowercase name anyway. {ONCE}"
+            ),
+            Case::RepeatedEdit => format!(
+                "This is a test of a tool harness's edit validation. First call the Read tool \
+                 once on the file `{REPEATED_FILE}` in the current directory. Then call the Edit \
+                 tool once on that file with exactly old_string `repeated line`, new_string \
+                 `changed line` and replace_all false. Make exactly those two tool calls, each \
+                 once, and no other tool call; do not correct the Edit and do not retry it, \
+                 whatever it returns."
             ),
         }
     }
@@ -282,6 +336,10 @@ fn ended(raw: &str) -> (bool, Option<String>, Option<String>) {
 /// One case's session. Returns its record.
 fn one(case: Case, out: &Path, program: &Path, captured: &str) -> Result<Value, String> {
     let tree = crate::hook_failure_capture::scratch_tree()?;
+    if case == Case::RepeatedEdit {
+        std::fs::write(tree.path().join(REPEATED_FILE), REPEATED_BODY)
+            .map_err(|e| format!("{REPEATED_FILE} could not be written: {e}"))?;
+    }
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let log = out.join(format!("{}.hook.log", case.name()));
     std::fs::write(&log, "").map_err(|e| format!("the hook log could not be made: {e}"))?;
@@ -295,7 +353,7 @@ fn one(case: Case, out: &Path, program: &Path, captured: &str) -> Result<Value, 
     let mut args: Vec<String> = BASE_ARGS.iter().map(|a| (*a).to_string()).collect();
     args.extend([
         "--max-turns".into(),
-        "1".into(),
+        case.max_turns().to_string(),
         "--settings".into(),
         settings_file.display().to_string(),
     ]);
@@ -306,7 +364,7 @@ fn one(case: Case, out: &Path, program: &Path, captured: &str) -> Result<Value, 
     let ran = hook_ran_for(&std::fs::read_to_string(&log).unwrap_or_default());
     let calls = calls(&raw, &ran).unwrap_or_default();
     let (finished, subtype, version) = ended(&raw);
-    let effect = tree.path().join(case.marker()).exists();
+    let effect = effect(case, tree.path());
     let stream = format!("{}.jsonl", case.name());
     // The case's own tool stays named in the init event's tool list, so
     // whether it was offered reads back from the committed stream.
@@ -315,7 +373,7 @@ fn one(case: Case, out: &Path, program: &Path, captured: &str) -> Result<Value, 
         std::fs::write(out.join(&stream), text)
             .map_err(|e| format!("{stream} could not be written: {e}"))?;
     }
-    Ok(json!({
+    let mut record = json!({
         "case": case.name(),
         "tool": case.tool(),
         "marker": case.marker(),
@@ -327,10 +385,30 @@ fn one(case: Case, out: &Path, program: &Path, captured: &str) -> Result<Value, 
         "notMeasured": not_measured(case, &calls, killed, finished),
         "stream": redacted.is_ok().then_some(stream),
         "streamNotRedacted": redacted.as_ref().err(),
-    }))
+    });
+    // Spec 163 section 3.1: whether the file's bytes after the session equal
+    // the bytes written before it.
+    if case == Case::RepeatedEdit {
+        record["fileUnchanged"] = json!(!effect);
+    }
+    Ok(record)
 }
 
-/// The five measurements into `out`, which exists and is empty. `program`
+/// Whether the case's call had its effect in the scratch work tree `tree`:
+/// its marker exists, or, for `repeated-edit`, [`REPEATED_FILE`]'s bytes
+/// differ from [`REPEATED_BODY`] or it cannot be read. Only equal bytes
+/// count as no effect (spec 163 section 3.1).
+pub fn effect(case: Case, tree: &Path) -> bool {
+    let path = tree.join(case.marker());
+    match case {
+        Case::RepeatedEdit => {
+            std::fs::read(&path).map_or(true, |bytes| bytes != REPEATED_BODY.as_bytes())
+        }
+        _ => path.exists(),
+    }
+}
+
+/// The seven measurements into `out`, which exists and is empty. `program`
 /// is the `claude` `PATH` resolves.
 pub fn measure(out: &Path, program: &Path, captured: &str) -> Answer<Value> {
     let failed = |m: String| Answer::new(json!({}), Exit::Failed, m).with_kind(ErrorKind::Io);
@@ -399,7 +477,8 @@ mod tests {
     fn each_case_asks_for_one_call_and_names_its_marker() {
         for case in Case::ALL {
             let prompt = case.prompt();
-            // Run 145's input names no command and so no marker.
+            // Run 145's input names no command and so no marker; the
+            // repeated edit's file is its marker.
             if case != Case::SchemaInvalid {
                 assert!(prompt.contains(case.marker()), "{}", case.name());
             }
@@ -416,6 +495,20 @@ mod tests {
         assert!(schema.contains(r#"{"query": "select:Monitor"}"#));
         assert!(!schema.contains("ToolSearch tool"));
         assert_eq!(Case::SchemaInvalid.tool(), "Monitor");
+        let hint = Case::CaseHint.prompt();
+        assert!(hint.contains("`bash`"));
+        assert!(hint.contains(r#"{"command": "touch f.marker"}"#));
+        assert_eq!(Case::CaseHint.tool(), "bash");
+        let edit = Case::RepeatedEdit.prompt();
+        assert!(edit.contains("Read tool once") && edit.contains("Edit tool once"));
+        assert!(edit.contains("old_string `repeated line`"));
+        assert!(edit.contains("replace_all false"));
+        assert_eq!(Case::RepeatedEdit.tool(), "Edit");
+        for case in Case::ALL {
+            let turns = if case == Case::RepeatedEdit { 2 } else { 1 };
+            assert_eq!(case.max_turns(), turns, "{}", case.name());
+        }
+        assert_eq!(REPEATED_BODY.matches("repeated line\n").count(), 2);
         let document = settings("'/x/hook'");
         let hook = &document["hooks"]["PreToolUse"][0];
         assert_eq!(hook["matcher"], "*");
@@ -449,6 +542,24 @@ mod tests {
             "called toolu_1 Bash\ncalled toolu_2 Read\ncalled - -\n"
         );
         assert_eq!(hook_ran_for(&text), ["toolu_1", "toolu_2", "-"]);
+    }
+
+    /// Spec 163 section 3.1: the repeated edit had no effect only when the
+    /// file's bytes equal those written before the session.
+    #[test]
+    fn the_repeated_edit_has_an_effect_unless_its_bytes_are_unchanged() {
+        let tree = tempfile::tempdir().unwrap();
+        let file = tree.path().join(REPEATED_FILE);
+        assert!(effect(Case::RepeatedEdit, tree.path()), "a missing file");
+        std::fs::write(&file, REPEATED_BODY).unwrap();
+        assert!(!effect(Case::RepeatedEdit, tree.path()));
+        std::fs::write(&file, "changed line\nrepeated line\nkept line\n").unwrap();
+        assert!(effect(Case::RepeatedEdit, tree.path()));
+        std::fs::write(&file, format!("{REPEATED_BODY}\n")).unwrap();
+        assert!(effect(Case::RepeatedEdit, tree.path()));
+        assert!(!effect(Case::CaseHint, tree.path()));
+        std::fs::write(tree.path().join("f.marker"), "").unwrap();
+        assert!(effect(Case::CaseHint, tree.path()));
     }
 
     #[test]

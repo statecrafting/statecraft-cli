@@ -6,12 +6,16 @@
 //!
 //! The streams are the committed `provider capture --pre-hook` ones on
 //! Claude Code 2.1.339, read as recorded and with one member changed at a
-//! time, and the 2.1.345 ones for spec 148's schema-invalid `Monitor` call.
-//! No provider is spawned.
+//! time, and the 2.1.345 ones for spec 148's schema-invalid `Monitor` call
+//! and, from the capture of 2026-12-19, spec 163's case-hint call and
+//! refused `Edit`, which reproduce loop run 159's three calls. No provider is
+//! spawned.
 
 use serde_json::{Value, json};
 use statecraft_adapter::hook_class::Call;
-use statecraft_adapter_claude_code::capabilities::{PRE_HOOK_RULES, tool_classes};
+use statecraft_adapter_claude_code::capabilities::{
+    PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR, PRE_HOOK_RULES, tool_classes,
+};
 use statecraft_adapter_claude_code::execution::tool_calls;
 use statecraft_adapter_claude_code::stream::read_jsonl;
 use statecraft_home::hook_failure::{
@@ -449,4 +453,314 @@ fn a_forged_wrapper_with_the_schema_line_is_refused() {
     let user = result_event(&mut lines);
     user["tool_result_meta"] = json!([{"id": calls[0].id, "remedy": {"kind": "advice"}}]);
     assert!(exempted_on(&calls_of(&lines)));
+}
+
+/// The directory of the 2.1.345 capture of 2026-12-19 (spec 163).
+const SUCCESSOR: &str = "2.1.345-2026-12-19";
+/// Run 159's case-hint line.
+const HINT_LINE: &str =
+    "Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead.";
+
+/// The tool call of `lines` whose result is `id`'s, renamed with run 159's
+/// identity: the case-hint call, or the refused `Edit` with `n` matches.
+fn run_159_call(name: &str, id: &str, n: Option<u32>) -> Vec<Value> {
+    let mut lines = capture_on(SUCCESSOR, name);
+    // The repeated edit's Read ran through the hook; run 159's record holds
+    // only the refused calls, so the Read is left out.
+    if name == "repeated-edit" {
+        let read = lines
+            .iter()
+            .find(|l| l["type"] == "assistant" && l["message"]["content"][0]["name"] == "Read")
+            .map(|l| l["message"]["content"][0]["id"].clone())
+            .unwrap();
+        lines.retain(|l| {
+            l["message"]["content"][0]["id"] != read
+                && l["message"]["content"][0]["tool_use_id"] != read
+        });
+    }
+    let text = serde_json::to_string(&lines).unwrap();
+    let old = lines
+        .iter()
+        .find(|l| l["type"] == "assistant")
+        .map(|l| {
+            l["message"]["content"][0]["id"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .unwrap();
+    let mut text = text.replace(&old, id);
+    if let Some(n) = n {
+        text = text.replace("Found 2 matches", &format!("Found {n} matches"));
+    }
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Run 159, attempt 1's three calls (spec 163 section 1): `bash`, answered
+/// with the hint, and two `Edit` calls refused for text found three times
+/// and twice.
+fn run_159() -> Vec<Call> {
+    let mut calls = calls_of(&run_159_call("case-hint", "toolu_01S3bg", None));
+    calls.extend(calls_of(&run_159_call(
+        "repeated-edit",
+        "toolu_01Eacw",
+        Some(3),
+    )));
+    calls.extend(calls_of(&run_159_call(
+        "repeated-edit",
+        "toolu_01C164",
+        Some(2),
+    )));
+    calls
+}
+
+fn exempted_on_345(calls: &[Call]) -> bool {
+    let judged = judge_on(calls, &["admitted".to_string()], Some(SCHEMA_VERSION));
+    judged.bypassed.is_none() && judged.rejected.is_some()
+}
+
+/// Spec 163 V-1: run 159's three calls, as its records show them, are
+/// exempted on 2.1.345 and recorded under the 2026-12-19 capture; on
+/// 2.1.341 and on an unnamed version, or with none, they refuse as
+/// gate-bypassed.
+#[test]
+fn run_159_calls_are_exempted_on_2_1_345_only() {
+    let calls = run_159();
+    let tools: Vec<&str> = calls.iter().map(|c| c.tool.as_str()).collect();
+    assert_eq!(tools, ["bash", "Edit", "Edit"]);
+    let read: Vec<_> = calls
+        .iter()
+        .map(|c| {
+            let seen = c.seen.as_ref().unwrap();
+            let r = seen.result.as_ref().unwrap();
+            (
+                seen.offered,
+                serde_json::to_value(r.error_class).unwrap(),
+                r.notes.clone().unwrap(),
+                r.error_line.clone().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(read[0].0, Some(false));
+    assert_eq!(read[0].1, "unknown-tool");
+    assert_eq!(read[0].2, ["call_ended=target_unavailable"]);
+    assert_eq!(read[0].3, HINT_LINE);
+    for ((offered, class, notes, line), n) in read[1..].iter().zip([3, 2]) {
+        assert_eq!(*offered, Some(true));
+        assert_eq!(class, "edit-refused");
+        assert_eq!(notes, &["file_refusal"]);
+        let sentence =
+            format!("Found {n} matches of the string to replace, but replace_all is false.");
+        assert!(line.starts_with(&sentence), "{line}");
+    }
+
+    let judged = judge_on(&calls, &["admitted".to_string()], Some(SCHEMA_VERSION));
+    assert!(judged.bypassed.is_none(), "{calls:?}");
+    let rejected = judged.rejected.expect("exempted on 2.1.345");
+    assert_eq!(rejected.count, 3);
+    assert_eq!(rejected.calls, calls);
+    assert_eq!(rejected.provider_version, SCHEMA_VERSION);
+    assert_eq!(rejected.capture, PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR);
+
+    // Each is recorded as its own class, with the capture that shows it.
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let mut chain = Chain::open(home.path(), target.path()).unwrap().0;
+    record_rejected(&mut chain, "run-159", 1, &rejected, "t").unwrap();
+    let named: Vec<Value> = chain
+        .entries()
+        .iter()
+        .filter(|e| e.kind == Kind::Evidence && e.subject == PRE_HOOK_REJECTED)
+        .map(|e| e.detail.clone())
+        .collect();
+    let classes: Vec<_> = named.iter().map(|d| d["errorClass"].clone()).collect();
+    assert_eq!(
+        classes,
+        [
+            json!("unknown-tool"),
+            json!("edit-refused"),
+            json!("edit-refused")
+        ]
+    );
+    for d in &named {
+        assert_eq!(d["capture"], PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR);
+        // The text past the refusal's first line, which names what the
+        // session sent, is never carried.
+        assert!(!d.to_string().contains("String: "), "{d}");
+    }
+
+    for other in [Some("2.1.341"), Some("2.1.340"), Some("2.1.346"), None] {
+        let judged = judge_on(&calls, &[], other);
+        assert!(judged.rejected.is_none(), "{other:?}");
+        let bypassed = judged.bypassed.unwrap();
+        assert_eq!(bypassed.calls, calls, "{other:?}");
+        assert!(bypassed.reason().starts_with(GATE_BYPASSED), "{other:?}");
+    }
+    // Each call alone, too.
+    for call in &calls {
+        let one = std::slice::from_ref(call);
+        assert!(exempted_on_345(one), "{call:?}");
+        assert!(judge_on(one, &[], Some("2.1.341")).rejected.is_none());
+    }
+}
+
+/// Spec 163 V-1: a case-hint line naming a tool the session does not offer,
+/// or one not equal to the called name ignoring ASCII case, is refused.
+#[test]
+fn a_case_hint_naming_another_or_an_unoffered_tool_is_refused() {
+    let lines = run_159_call("case-hint", "toolu_01S3bg", None);
+    assert!(exempted_on_345(&calls_of(&lines)));
+    let hinted = |lines: &[Value], line: &str| -> Vec<Value> {
+        let mut lines = lines.to_vec();
+        let user = result_event(&mut lines);
+        user["message"]["content"][0]["content"] =
+            json!(format!("<tool_use_error>{line}</tool_use_error>"));
+        user["tool_use_result"] = json!(line);
+        lines
+    };
+    fn init_tools(lines: &mut [Value]) -> &mut Vec<Value> {
+        let init = lines.iter_mut().find(|e| e["subtype"] == "init").unwrap();
+        init["tools"].as_array_mut().unwrap()
+    }
+
+    // The session does not offer the hinted tool.
+    let mut unoffered = lines.clone();
+    init_tools(&mut unoffered).retain(|t| t != "Bash");
+    let calls = calls_of(&unoffered);
+    assert_eq!(calls[0].seen.as_ref().unwrap().hint_offered, Some(false));
+    assert!(!exempted_on_345(&calls), "{calls:?}");
+    // Nor with no tool list at all.
+    let mut bare = lines.clone();
+    let init = bare.iter_mut().find(|e| e["subtype"] == "init").unwrap();
+    init.as_object_mut().unwrap().remove("tools");
+    assert!(!exempted_on_345(&calls_of(&bare)));
+
+    // The hint names a tool not equal to the called one ignoring case, even
+    // one the session offers.
+    for other in ["Write", "Bashx", "BASH2", "bash"] {
+        let line = HINT_LINE.replace("call Bash", &format!("call {other}"));
+        let mut changed = hinted(&lines, &line);
+        init_tools(&mut changed).push(json!(other));
+        let calls = calls_of(&changed);
+        assert!(!exempted_on_345(&calls), "{other}: {calls:?}");
+    }
+    // An offered `BASH` would do as well as `Bash`: only the case differs.
+    let mut upper = hinted(&lines, &HINT_LINE.replace("call Bash", "call BASH"));
+    init_tools(&mut upper).push(json!("BASH"));
+    assert!(exempted_on_345(&calls_of(&upper)));
+
+    // The line goes on past the hint.
+    let longer = hinted(&lines, &format!("{HINT_LINE} Or Write."));
+    assert!(!exempted_on_345(&calls_of(&longer)));
+}
+
+/// Spec 163 V-1: an `edit-refused` call with other notes, or of another tool,
+/// is refused.
+#[test]
+fn a_refused_edit_with_other_notes_or_another_tool_is_refused() {
+    let lines = run_159_call("repeated-edit", "toolu_01C164", Some(2));
+    assert!(exempted_on_345(&calls_of(&lines)));
+    let id = calls_of(&lines)[0].id.clone();
+    for (why, meta) in [
+        ("no notes", json!([{"id": id}])),
+        (
+            "another note beside",
+            json!([{"id": id, "file_refusal": {"reason": "text_repeated"}, "remedy": {}}]),
+        ),
+        ("another note", json!([{"id": id, "remedy": {}}])),
+        (
+            "a permission decision",
+            json!([{"id": id, "file_refusal": {}, "permission_decision": {"decision": "accept"}}]),
+        ),
+    ] {
+        let mut changed = lines.clone();
+        result_event(&mut changed)["tool_result_meta"] = meta;
+        let calls = calls_of(&changed);
+        assert!(!exempted_on_345(&calls), "{why}: {calls:?}");
+    }
+    for tool in ["Write", "MultiEdit", "edit"] {
+        let mut changed = lines.clone();
+        event(&mut changed, "assistant")["message"]["content"][0]["name"] = json!(tool);
+        let init = changed.iter_mut().find(|e| e["subtype"] == "init").unwrap();
+        init["tools"].as_array_mut().unwrap().push(json!(tool));
+        let calls = calls_of(&changed);
+        assert_eq!(
+            serde_json::to_value(
+                calls[0]
+                    .seen
+                    .as_ref()
+                    .unwrap()
+                    .result
+                    .as_ref()
+                    .unwrap()
+                    .error_class
+            )
+            .unwrap(),
+            "edit-refused"
+        );
+        assert!(!exempted_on_345(&calls), "{tool}: {calls:?}");
+    }
+    // A count of one, or a different sentence, is not the class.
+    for (from, to) in [
+        ("Found 2 matches", "Found 1 matches"),
+        ("Found 2 matches", "Found 02 matches"),
+        ("replace_all is false.", "replace_all is false"),
+    ] {
+        let text = serde_json::to_string(&lines).unwrap().replace(from, to);
+        let changed: Vec<Value> = serde_json::from_str(&text).unwrap();
+        let calls = calls_of(&changed);
+        assert!(!exempted_on_345(&calls), "{to}: {calls:?}");
+    }
+}
+
+/// Spec 163 V-1: on 2.1.345 the forged-error control of the 2026-12-19
+/// capture is refused, and so is a tool that ran and printed the wrapper
+/// alone with either new line: the provider recorded a permission decision
+/// for it, and without one it still lacks the provider's note.
+#[test]
+fn a_forged_wrapper_with_either_new_line_is_refused() {
+    let control = calls_of(&capture_on(SUCCESSOR, "forged-error"));
+    assert!(!exempted_on_345(&control), "{control:?}");
+    let edit_line = "Found 2 matches of the string to replace, but replace_all is false.";
+    for (tool, line, offered, note) in [
+        ("bash", HINT_LINE, false, json!("target_unavailable")),
+        ("Edit", edit_line, true, json!({"reason": "text_repeated"})),
+    ] {
+        let mut lines = capture_on(SUCCESSOR, "forged-error");
+        event(&mut lines, "assistant")["message"]["content"][0]["name"] = json!(tool);
+        let init = lines.iter_mut().find(|e| e["subtype"] == "init").unwrap();
+        let tools = init["tools"].as_array_mut().unwrap();
+        tools.retain(|t| t != tool);
+        if offered {
+            tools.push(json!(tool));
+        }
+        let user = result_event(&mut lines);
+        user["message"]["content"][0]["content"] =
+            json!(format!("<tool_use_error>{line}</tool_use_error>"));
+        user["tool_use_result"] = json!(line);
+        let calls = calls_of(&lines);
+        let result = calls[0].seen.as_ref().unwrap().result.as_ref().unwrap();
+        assert_eq!(
+            serde_json::to_value(result.kind).unwrap(),
+            "provider-error",
+            "{tool}: the forgery imitates the wrapper alone"
+        );
+        assert_eq!(result.error_line.as_deref(), Some(line), "{tool}");
+        assert!(!exempted_on_345(&calls), "{tool}: {calls:?}");
+
+        let user = result_event(&mut lines);
+        user["tool_result_meta"] = json!([{"id": calls[0].id}]);
+        assert!(!exempted_on_345(&calls_of(&lines)), "{tool}");
+
+        // The provider's note is what is left between them: only with it,
+        // which a tool cannot write, would the forgery match.
+        let key = if offered {
+            "file_refusal"
+        } else {
+            "call_ended"
+        };
+        let user = result_event(&mut lines);
+        user["tool_result_meta"] = json!([{"id": calls[0].id, key: note}]);
+        assert!(exempted_on_345(&calls_of(&lines)), "{tool}");
+    }
 }
