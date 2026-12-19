@@ -1,7 +1,7 @@
 ---
 id: "163-pre-hook-shapes-2-1-345"
 title: "An unknown tool answered with a case hint, and an Edit refused for repeated text, both rejected before their hooks, are measured on Claude Code 2.1.345 and exempted there"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -157,23 +157,29 @@ already lists, and the rules for 2.1.339, 2.1.340 and 2.1.341.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-18 (owner's decision): a new error class.** Former section 6
+item 1. The owner took the recommendation: the closed class `edit-refused`
+is added (section 3.2), and `other` is still never listed.
+
+**2026-12-18 (owner's decision): only 2.1.345 is measured.** Former section
+6 item 2. The owner took the recommendation: both forms are measured on the
+pinned provider alone, so a run on an older pin is still refused for either
+call.
+
+**2026-12-18 (owner's decision): only the repeated-text refusal.** Former
+section 6 item 3. The owner took the recommendation: only the `Edit` form
+run 159 met is listed, and each other form is measured when a run meets it.
 
 ## 6. Open for the owner
 
-1. **A new error class, or listing `other`.** Options: (a) add the closed
-   class `edit-refused` (section 3.2); (b) list `other` for this one shape,
-   with the line rule alone telling it apart. Recommendation: (a).
-   Consequence: spec 115's rule that `other` is never listed holds, and a
-   new provider text never matches a shape by falling into `other`.
-2. **Only 2.1.345.** Recommendation: measure the pinned provider alone, as
-   spec 148 did. Consequence: a run on an older pin is still refused for
-   either call.
-3. **Only the repeated-text refusal.** The note `file_refusal` likely
-   covers the provider's other `Edit` refusals too. Recommendation: list
-   only the form run 159 met, and measure each other form when a run meets
-   it. Consequence: an `Edit` refused for another reason still refuses the
-   attempt.
+1. **A new error class, or listing `other`.** Closed by the owner on
+   2026-12-18 (section 5): a new class. Kept as a numbered item so
+   references to it hold.
+2. **Only 2.1.345.** Closed by the owner on 2026-12-18 (section 5): only
+   2.1.345. Kept as a numbered item so references to it hold.
+3. **Only the repeated-text refusal.** Closed by the owner on 2026-12-18
+   (section 5): only that form. Kept as a numbered item so references to it
+   hold.
 
 ## Verification
 
