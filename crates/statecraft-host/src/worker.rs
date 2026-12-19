@@ -1,6 +1,6 @@
 //! The worker (spec 121 section 3.4): one process per host user that dials
-//! the enrolled hub, reports the host and answers each delivery exactly
-//! once. It opens no socket of its own, executes nothing but this binary's
+//! the enrolled hub, reports the host and decides each delivery once. It
+//! opens no socket of its own, executes nothing but this binary's
 //! verbs through the [`Answerer`] the caller supplies, and holds no queue:
 //! a delivery is answered when it arrives or not at all.
 
@@ -202,8 +202,10 @@ impl Worker<'_> {
                     for delivery in &ack.deliveries {
                         let answer = self.answerer.answer(delivery);
                         // The ack route first; what it does not take goes in
-                        // the next heartbeat's `acked`, so each answer
-                        // reaches the hub exactly once.
+                        // the next heartbeat's `acked`. The answer is decided
+                        // once, and its delivery to the hub is at least once:
+                        // a reply lost after the hub took it sends the same
+                        // answer again, which the hub keeps once per delivery.
                         if hub::ack(self.http, self.origin, &credential, self.host_id, &answer)
                             .is_err()
                         {

@@ -442,3 +442,44 @@ fn host_run_reports_through_the_verbs_and_stops_when_the_hub_asks_for_a_login() 
     assert_eq!(body["heartbeatSecs"], 15);
     assert!(!String::from_utf8_lossy(&beat.body).contains(h.home.path().to_str().unwrap()));
 }
+
+#[test]
+fn a_second_host_run_is_refused_worker_running() {
+    let c = cell(|_, req, _| {
+        if req.path.ends_with("/heartbeat") {
+            answer(
+                200,
+                json!({
+                    "serverTime": 1, "storeEpoch": "0123456789abcdef0123456789abcdef",
+                    "directives": { "paused": false, "laneLimit": null, "quotaLimits": {} },
+                    "generation": 1, "setBy": null, "deliveries": [],
+                }),
+            )
+        } else {
+            answer(404, json!({}))
+        }
+    });
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    let mut first = Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+        .args(["host", "run", "--json"])
+        .env_clear()
+        .env("STATECRAFT_HOME", h.home.path().join("product"))
+        .env("HOME", h.home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // The first worker holds the lock once it has sent a heartbeat.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while c.requests().iter().all(|r| !r.path.ends_with("/heartbeat")) {
+        assert!(std::time::Instant::now() < deadline, "no heartbeat");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let out = h.run(&["host", "run", "--json"]);
+    let _ = first.kill();
+    let _ = first.wait();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("worker-running"));
+}
