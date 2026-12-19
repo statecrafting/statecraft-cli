@@ -477,7 +477,9 @@ disclosure vector by its file and record digests. Q-2 is closed.
 names `act-not-binding` in 021 B-9, and PR #252 builds it; section 3.6.1
 rule 6 reads that rule. Refusing a digest on a tightening-only change is new
 enforcement from #251, where B-9 was silent before; the verifier follows it
-so the gate and the cell refuse the same acts.
+so the gate and the cell refuse the same acts. This spec is a draft, so
+the rule is written into section 3.6.1 before ratification, not amended
+after it.
 
 ## 6. Open for the owner
 
