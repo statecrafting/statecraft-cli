@@ -25,7 +25,7 @@
         "anchor": "3-1-the-policy-type",
         "id": "R-1",
         "kind": "requirement",
-        "text": "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
+        "text": "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default, and critical_decision_kinds, a list of review.decide and run.decide defaulting to empty and skipped when empty, refused when read if unsorted, repeating a kind or naming any other word; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true or a non-empty critical_decision_kinds is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
       },
       {
         "anchor": "3-2-reading-a-version",
@@ -43,7 +43,7 @@
         "anchor": "3-4-the-evidence-of-independence",
         "id": "R-4",
         "kind": "requirement",
-        "text": "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity and host differ from the authoring attempt's as read from the authoring attempt's own record, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+        "text": "Independence evidence is the acceptance in force for the candidate tree with word accepted, at least one judge record naming that acceptance whose verdict is in force and no-findings, and no in-force judge record with findings, each naming the candidate tree the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
       },
       {
         "anchor": "3-6-the-bundle-reader",
@@ -69,25 +69,25 @@
           "crates/statecraft-envelope/tests/decision_bundle.rs"
         ],
         "kind": "verification",
-        "text": "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true refused; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+        "text": "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
       }
     ],
     "sectionDigests": {
       "1-purpose": "e039ced2998c9a00c006eb08e04fdb4eb6dd853d3db403f9e8f780ec807c9485",
-      "170-admissionpolicy-version-3-in-the-shared-envelope": "0bd51566e8557bf142d0dbf5224f6fed6bc006d60414b9de637e1c7604e31203",
+      "170-admissionpolicy-version-3-in-the-shared-envelope": "099808d079cc2b0219f3cc3fdb2c3c963d678d369d21689ef5893e4b2451ee33",
       "2-territory": "58e9020f85bf8d3eadd0b40fb2d4ff03954f0ebd8a0ab641fe24f83fa40a2e89",
-      "3-1-the-policy-type": "704305e663a8948391725b06cbaf7f56ff71585c366318810d652a89f242c9df",
+      "3-1-the-policy-type": "f51b47f6323de402e4f835071fc1c31231e68964320aa7287d8005f1ddca2084",
       "3-2-reading-a-version": "5053f4b7d31ecff4456dc74e2fca836b1df923e301c5ff0cfff495c0f277ef55",
-      "3-3-when-a-delegated-decision-counts": "a137a0246ca1ee69817e5e2cb6bff1262015bbd023c9e7cd47e46ec4b4552616",
-      "3-4-the-evidence-of-independence": "a00c4c25afacfee0dbd6219ba64177b1f22dcc0cbe8783e355e04e4dffd46aa0",
+      "3-3-when-a-delegated-decision-counts": "f826714811f972981684bb0b94ef6e0b6684e7ba60e43e6c3e6cc966d56af3e3",
+      "3-4-the-evidence-of-independence": "17fb3392887a8aa37676042ec2165e2b297dd991f467b47dcb92bf042eb70a97",
       "3-5-where-the-chain-is-verified": "5cc871595102f293c50ceadede29c17d47e048e40764279dc0da1ad919b81a69",
       "3-6-the-bundle-reader": "155b0e416050ce803cf0a8f52578f5373d2a78c16d8a052715c6c3d9b107b33b",
       "3-7-what-does-not-change": "d617fd8b90ce79eae7dca387d48a15f3eb9716825f1c04a10b0c7787ffb76268",
       "3-8-reader-compatibility-and-who-does-what": "300cd3ee3704944ff1cbda4c3e6667190fb03e6e263df86dab93de74dcf4ad23",
-      "3-behavior": "e9a985f8eed8090a74731995b042b4e0259b6c2adb474cdf76caa23f21e67771",
+      "3-behavior": "355854526bf7bf9df9878cba92b730352664b8e6d1e15f59094499dcdba47d9f",
       "4-out-of-scope": "1081db5669c8c509b8488adfc1524d1414681d17913b4c289b3baa829f120f59",
-      "5-resolved-decisions": "cdb2d3f6aba122486d7520ffca1a948bd113e70a0aadf4babd24bf02264e12e7",
-      "6-open-for-the-owner": "f27fb84bb31cf707a0085642af741c9a1c18b2fa094cd03f0ffeb248a0eb3be2",
+      "5-resolved-decisions": "850cfb1cae8bab0efee550f902d7e69e1031de4e021ca88cf2a17b6fb899d152",
+      "6-open-for-the-owner": "a17d884e8cbf42f14d7c32ae3a846f21aea8946a9e7002777b5288b2a6ad5247",
       "verification": "7888ba8b43131aca5f7efab3abb2c78d1d21e2e03cd5891e293e7e185153d551"
     },
     "sectionHeadings": [
@@ -113,6 +113,6 @@
     "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
     "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
   },
-  "shardHash": "b28a2a8c20494bf73e85d89beeb8e234785d48a6b1583b813a44879c95fa8bb3",
+  "shardHash": "f487617936646e387159a1707c2f0942c31cf5d94317645ae9cdee073da51c91",
   "specVersion": "1.11.0"
 }
