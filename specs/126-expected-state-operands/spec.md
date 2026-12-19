@@ -389,6 +389,12 @@ the candidate reference as `review show` does; where it cannot be read, the
 verb refuses `candidate-unreadable` as that read does, since no caller saw a
 value to pass. `--expect-attempt` alone reads nothing more.
 
+**2026-12-19 (implementation): the stale record carries the request's
+time and is written once.** `halt-request-stale` is timestamped with the
+request's `at`, as the entry it replaces would have been. A request whose
+file outlived its stale record (one naming its file and time) is only
+removed when next drained, as spec 050's replay guard does for an entry.
+
 ## Verification
 
 The implementing change adds tests under the verbs' existing suites
@@ -397,4 +403,6 @@ for every row of section 3.7, and its verification block names them.
 
 ```verify:cli
 cargo test -p statecraft-cli --locked --test review_decision expect
+cargo test -p statecraft-run --locked --test local_halt
+cargo test -p statecraft-cli --locked --test local_halt expect_halt
 ```

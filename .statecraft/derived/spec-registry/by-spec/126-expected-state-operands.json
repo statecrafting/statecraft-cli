@@ -92,7 +92,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "3f1b95ff4e4b7fd57a8fc925f4e630f868dde26f5e8a527752cb2ea03c3a1737",
-      "126-expected-state-operands-on-the-decision-and-halt-verbs": "2aeb5c716dc6160a655457603c6853cd702e8031c5e8cf6af297355838d671df",
+      "126-expected-state-operands-on-the-decision-and-halt-verbs": "4245c77a6656764d1ac28547d0bf56b873223fd345fee6ea8a5fa59dc1add089",
       "2-territory": "40dd20ecbb5a99e01298c8f286a61e0a977d67a445dd71bb5ff813f8a3bc7e2c",
       "3-1-names-and-values": "ab5abefd4ef8d6c7b70fc9971fd9961fc0ed8e3914f98d6fd56bd9d39a19a825",
       "3-2-the-decision-verbs": "972072d62094b164d4dfd64fec508396da507a50efeb3774cfe31cf23cd51cb3",
@@ -104,8 +104,8 @@
       "3-8-the-amended-specs": "c57369bda97b2fdd3fba6f209332c63a3f7101b6e743678b76d0fcc6bfcb332a",
       "3-behavior": "78a0f511942d52c9d0cdb79e89ddad76c85449453e1073ed231649136a59677d",
       "4-out-of-scope": "ccc2285e1d3972f97509b4bbd0fa19842a4958a1dc94fad8f0befd8fa7be517a",
-      "5-resolved-decisions": "1c39eea9cd4557de59942a1a15cc9774c8c4f906af135a324e99c9e026cc8354",
-      "verification": "59f0f48343cc65aecfa104354c408d41850c676063055d421c3402197af4e13e"
+      "5-resolved-decisions": "71ebf14e2a2ebbfbe4af289161fc78513d100b1df322f91f381f9bda3f005723",
+      "verification": "823f0aef4c8c4a1a0809dd18c5639974c2d6e4f48e864e157f7992d2a38f3f48"
     },
     "sectionHeadings": [
       "126: Expected-state operands on the decision and halt verbs",
@@ -129,6 +129,6 @@
     "summary": "Amends specs 003, 050 and 082. Today an operator's decision replaces any decision in force, and a resume lifts whatever halt stands, so an act made on one surface after a different act on another silently overwrites it. This spec adds optional expected-state operands: the attempt, the acceptance record and the decision in force on review land and review hold, and the halt head on halt and resume. Each operand is compared under the repository lock, in the same hold as the append; a mismatch is refused with exit 2, error kind stale and a reason word naming what moved, and the answer carries the state now in force. Without the operands every verb behaves exactly as today. run answer needs nothing: spec 080's question-not-open already refuses a second answer in the same hold. The halt state read gains the head a caller passes. Platform draft 010 (its missing surface M-6) and cli draft 121 are the callers.\n",
     "title": "review land, review hold, halt and resume take the state their caller saw, and refuse stale when the record has moved"
   },
-  "shardHash": "a266708a081a2dfca904584e894f9c7815df493de8b3ecf923fcca8d92710826",
+  "shardHash": "930a566624e4eca251be7541580ac9dd06a1fa2194fad147f3c131982d7a62d9",
   "specVersion": "1.11.0"
 }

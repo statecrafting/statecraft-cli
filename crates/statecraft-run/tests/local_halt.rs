@@ -525,3 +525,218 @@ fn queued_requests_are_read_as_applied_without_being_applied() {
     halt::apply_pending(&mut chain, home.path(), target.path()).unwrap();
     assert!(halt::admit(&chain).is_ok());
 }
+
+// ---- Spec 126: the halt head and expected-state operands ----
+
+fn last_hash(chain: &Chain) -> String {
+    chain.records().last().unwrap().record_hash.clone()
+}
+
+/// Spec 126 section 3.3: the halt head is the record hash of the latest
+/// halt or resume entry; `stop-confirmed` and records of other kinds do not
+/// move it.
+#[test]
+fn the_halt_head_is_the_latest_halt_or_resume_entry() {
+    let home = tempfile::tempdir().unwrap();
+    let target = repo();
+    let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+    assert_eq!(halt::fold(&chain).unwrap().head, None);
+    assert_eq!(halt::fold(&chain).unwrap().head_word(), "none");
+
+    let session = begin(&mut chain, target.path(), "r1", 0).unwrap();
+    assert_eq!(
+        halt::fold(&chain).unwrap().head,
+        None,
+        "an intent is not a head"
+    );
+    halt::halt(&mut chain, &request(&[], "t1")).unwrap();
+    let h1 = last_hash(&chain);
+    assert_eq!(
+        halt::fold(&chain).unwrap().head.as_deref(),
+        Some(h1.as_str())
+    );
+    // The stop the halt asked for is confirmed: the head stays.
+    assert!(halt::confirm_stop(&mut chain, "r1", 1, "t2").unwrap());
+    assert_ne!(last_hash(&chain), h1);
+    assert_eq!(
+        halt::fold(&chain).unwrap().head.as_deref(),
+        Some(h1.as_str())
+    );
+    let applied = halt::resume(&mut chain, &request(&[Scope::Dispatch], "t3")).unwrap();
+    let h2 = last_hash(&chain);
+    assert_eq!(applied.state.head.as_deref(), Some(h2.as_str()));
+
+    assert!(halt::expect(&chain, &h2).is_ok());
+    let before = chain.records().len();
+    match halt::expect(&chain, &h1) {
+        Err(HaltError::Stale { expected, state }) => {
+            assert_eq!(expected, h1);
+            assert_eq!(state.head.as_deref(), Some(h2.as_str()));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(matches!(
+        halt::expect(&chain, "none"),
+        Err(HaltError::Stale { .. })
+    ));
+    assert_eq!(
+        chain.records().len(),
+        before,
+        "a comparison appends nothing"
+    );
+    drop(session);
+}
+
+/// Spec 126 sections 3.4 and 3.6: a request carries `expectHalt` only when
+/// one was given, so a request without one is the same bytes as before.
+#[test]
+fn a_queued_expectation_is_written_only_when_given() {
+    let home = tempfile::tempdir().unwrap();
+    let target = repo();
+    let plain = halt::queue(home.path(), target.path(), "halt", &request(&[], "t1")).unwrap();
+    let text = std::fs::read_to_string(&plain).unwrap();
+    assert_eq!(
+        text,
+        "{\"change\":\"halt\",\"scopes\":[\"run-admission\",\"tool-effects\",\"dispatch\"],\
+         \"operator\":\"bart\",\"reason\":\"incident review\",\"at\":\"t1\"}\n"
+    );
+    let expecting = halt::queue_expecting(
+        home.path(),
+        target.path(),
+        "resume",
+        &request(&[], "t2"),
+        Some("none"),
+    )
+    .unwrap();
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&expecting).unwrap()).unwrap();
+    assert_eq!(value["expectHalt"], "none");
+    let pending = halt::pending(home.path(), target.path()).unwrap();
+    assert_eq!(pending[0].1.expect_halt, None);
+    assert_eq!(pending[1].1.expect_halt.as_deref(), Some("none"));
+}
+
+/// Spec 126 section 3.7 rows 8 and 9, and I-2: a queued halt whose
+/// expectation holds is appended; a queued resume whose expectation another
+/// queued halt moved is recorded `halt-request-stale` instead, its file is
+/// removed, and no fold that decides anything reads that record.
+#[test]
+fn a_queued_request_whose_expectation_moved_is_recorded_stale_and_not_applied() {
+    let home = tempfile::tempdir().unwrap();
+    let target = repo();
+    let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+    let session = begin(&mut chain, target.path(), "r1", 0).unwrap();
+    // Both read the record as holding no halt: `none`.
+    let halted = halt::queue_expecting(
+        home.path(),
+        target.path(),
+        "halt",
+        &request(&[Scope::RunAdmission], "t1"),
+        Some("none"),
+    )
+    .unwrap();
+    let resumed = halt::queue_expecting(
+        home.path(),
+        target.path(),
+        "resume",
+        &request(&[], "t2"),
+        Some("none"),
+    )
+    .unwrap();
+    // The dry run's reading agrees with what is applied.
+    assert!(matches!(
+        halt::admit_unapplied(&chain, home.path(), target.path()),
+        Err(Refusal::Halted(_))
+    ));
+
+    let drained = halt::drain(&mut chain, home.path(), target.path()).unwrap();
+    assert_eq!(
+        drained
+            .applied
+            .iter()
+            .map(|a| a.change.as_str())
+            .collect::<Vec<_>>(),
+        ["halt"]
+    );
+    let h1 = drained.applied[0].state.head.clone().unwrap();
+    assert_eq!(drained.stale.len(), 1);
+    let stale = &drained.stale[0];
+    assert_eq!(
+        stale.request,
+        resumed.file_name().unwrap().to_string_lossy()
+    );
+    assert_eq!(
+        (
+            stale.change.as_str(),
+            stale.expected.as_str(),
+            stale.current.as_str()
+        ),
+        ("resume", "none", h1.as_str())
+    );
+    assert_eq!(stale.at, "t2");
+    assert!(!halted.exists() && !resumed.exists());
+
+    // The record: kind evidence, the stale subject, no run.
+    let last = chain.entries().pop().unwrap();
+    assert_eq!(last.kind, Kind::Evidence);
+    assert_eq!(last.subject, "halt-request-stale");
+    assert!(halt::is_stale_request_record(&last));
+    assert_eq!(halt::stale_requests(&chain), drained.stale);
+    // I-2: the halt fold reads what it read before, the head did not move,
+    // the halt stands, and the run fold makes no run of it.
+    let state = halt::fold(&chain).unwrap();
+    assert_eq!(state.head.as_deref(), Some(h1.as_str()));
+    assert!(state.of(Scope::RunAdmission).is_some());
+    assert_eq!(state.stop_of("r1", 1).unwrap().word(), "stop-requested");
+    assert_eq!(
+        runs(&chain)
+            .iter()
+            .map(|r| r.id.as_str())
+            .collect::<Vec<_>>(),
+        ["r1"]
+    );
+    drop(session);
+}
+
+/// A request refused stale whose file a writer could not remove is removed
+/// by the next one, and not recorded twice.
+#[test]
+fn a_stale_request_left_behind_is_removed_and_not_recorded_again() {
+    let home = tempfile::tempdir().unwrap();
+    let target = repo();
+    let (mut chain, _) = Chain::open(home.path(), target.path()).unwrap();
+    let queued = halt::queue_expecting(
+        home.path(),
+        target.path(),
+        "resume",
+        &request(&[], "t1"),
+        Some("sha256:elsewhere"),
+    )
+    .unwrap();
+    let bytes = std::fs::read(&queued).unwrap();
+    let drained = halt::drain(&mut chain, home.path(), target.path()).unwrap();
+    assert_eq!(drained.stale.len(), 1);
+    // Another request refused stale after it, so its record is not the last.
+    halt::queue_expecting(
+        home.path(),
+        target.path(),
+        "halt",
+        &request(&[], "t2"),
+        Some("sha256:elsewhere"),
+    )
+    .unwrap();
+    assert_eq!(
+        halt::drain(&mut chain, home.path(), target.path())
+            .unwrap()
+            .stale
+            .len(),
+        1
+    );
+    // As if the first removal had failed.
+    std::fs::write(&queued, bytes).unwrap();
+    let before = chain.records().len();
+    let drained = halt::drain(&mut chain, home.path(), target.path()).unwrap();
+    assert_eq!(drained, halt::Drained::default());
+    assert_eq!(chain.records().len(), before);
+    assert!(!queued.exists());
+}

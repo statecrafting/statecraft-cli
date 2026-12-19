@@ -315,3 +315,211 @@ fn halt_and_resume_need_a_path_an_operator_and_a_reason() {
     assert_eq!(exit, 2, "{v}");
     assert!(!f.chain_path().exists(), "no refused halt wrote a record");
 }
+
+// ---- Spec 126: `--expect-halt` and the halt head ----
+
+fn chain_bytes(f: &Fixture) -> Vec<u8> {
+    std::fs::read(f.chain_path()).unwrap_or_default()
+}
+
+/// Spec 126 section 3.7 row 6 and R-5: a resume whose expectation names a
+/// head a later halt replaced refuses `stale-halt` with the head and state
+/// now in force, and appends nothing; the head it names is what `run list`
+/// and the answers carry.
+#[test]
+fn expect_halt_refuses_a_resume_after_a_later_halt_moved_the_head() {
+    let f = Fixture::new();
+    let root = f.root();
+    let (_, listed) = f.json(&["run", "list", root]);
+    assert_eq!(listed["report"]["halt"]["head"], Value::Null);
+    assert_eq!(
+        listed["report"]["halt"]["staleRequests"],
+        serde_json::json!([])
+    );
+
+    let (exit, first) = f.json(&["halt", root, "--expect-halt", "none", "bart", "one"]);
+    assert_eq!(exit, 0, "{first}");
+    let h1 = first["report"]["state"]["head"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, listed) = f.json(&["run", "list", root]);
+    assert_eq!(listed["report"]["halt"]["head"], h1.as_str());
+    let (exit, second) = f.json(&["halt", root, "--scope", "dispatch", "ana", "two"]);
+    assert_eq!(exit, 0, "{second}");
+    let h2 = second["report"]["state"]["head"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_ne!(h1, h2);
+
+    let before = chain_bytes(&f);
+    let (exit, refused) = f.json(&["resume", root, "bart", "--expect-halt", &h1, "done"]);
+    assert_eq!(exit, 2, "{refused}");
+    assert_eq!(refused["error"]["kind"], "stale");
+    let details = &refused["error"]["details"];
+    assert_eq!(details["outcome"], "refused");
+    assert_eq!(details["reason"], "stale-halt");
+    assert_eq!(details["expected"], h1.as_str());
+    assert_eq!(details["current"], h2.as_str());
+    assert_eq!(details["state"]["head"], h2.as_str());
+    assert_eq!(details["state"]["halted"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        chain_bytes(&f),
+        before,
+        "a stale expectation appends nothing"
+    );
+    let human = f.run(&[
+        "resume",
+        root,
+        "bart",
+        "done",
+        &format!("--expect-halt={h1}"),
+    ]);
+    assert_eq!(code(&human), 2);
+    assert!(String::from_utf8_lossy(&human.stdout).contains("stale-halt"));
+    assert_eq!(chain_bytes(&f), before);
+
+    let (exit, resumed) = f.json(&[
+        "resume",
+        root,
+        "bart",
+        "done",
+        &format!("--expect-halt={h2}"),
+    ]);
+    assert_eq!(exit, 0, "{resumed}");
+    assert_eq!(resumed["report"]["change"], "resume");
+    assert_eq!(resumed["report"]["detail"]["reason"], "done");
+    assert_ne!(resumed["report"]["state"]["head"], h2.as_str());
+}
+
+/// Spec 126 section 3.1: `--expect-halt` with no value, or given twice, is
+/// usage, and nothing is written.
+#[test]
+fn expect_halt_without_a_value_or_twice_is_usage() {
+    let f = Fixture::new();
+    let root = f.root();
+    for args in [
+        vec!["halt", root, "bart", "r", "--expect-halt"],
+        vec!["halt", root, "--expect-halt=", "bart", "r"],
+        vec![
+            "resume",
+            root,
+            "--expect-halt",
+            "--scope=dispatch",
+            "bart",
+            "r",
+        ],
+        vec![
+            "resume",
+            root,
+            "--expect-halt=none",
+            "--expect-halt",
+            "none",
+            "bart",
+            "r",
+        ],
+    ] {
+        let (exit, v) = f.json(&args);
+        assert_eq!(exit, 3, "{args:?}: {v}");
+        assert_eq!(v["error"]["kind"], "usage");
+    }
+    assert!(!f.chain_path().exists(), "nothing was written");
+}
+
+/// Spec 126 section 3.7 rows 8 and 9, R-4 and R-5: while a `run` holds the
+/// lock, a stale expectation is refused at once and queues nothing; a
+/// matching one is queued with `expectHalt`; the writer that applies the
+/// queue compares again, records the request that moved
+/// `halt-request-stale`, and `run list` names it.
+#[test]
+fn expect_halt_while_the_lock_is_held_is_compared_twice() {
+    let f = Fixture::new();
+    let root = f.root();
+    let held = statecraft_run::lock::try_acquire(f.home.path(), f.target.path()).unwrap();
+    let requests = statecraft_run::halt::requests_dir(f.home.path(), f.target.path());
+    let queued_count = || {
+        std::fs::read_dir(&requests)
+            .map(|d| d.count())
+            .unwrap_or_default()
+    };
+
+    let (exit, refused) = f.json(&["resume", root, "--expect-halt=sha256:x", "bart", "r"]);
+    assert_eq!(exit, 2, "{refused}");
+    assert_eq!(refused["error"]["kind"], "stale");
+    assert_eq!(refused["error"]["details"]["reason"], "stale-halt");
+    assert_eq!(refused["error"]["details"]["current"], "none");
+    assert_eq!(queued_count(), 0, "a stale expectation queues nothing");
+
+    // Nothing was ever halted: the expectation `none` holds and is queued.
+    let (exit, halted) = f.json(&[
+        "halt",
+        root,
+        "--scope",
+        "run-admission",
+        "--expect-halt",
+        "none",
+        "bart",
+        "stop",
+    ]);
+    assert_eq!(exit, 0, "{halted}");
+    assert_eq!(halted["report"]["queued"], "halt");
+    assert_eq!(halted["report"]["expectHalt"], "none");
+    // A second operator read the same record, and queues a resume over it.
+    let (exit, resumed) = f.json(&["resume", root, "--expect-halt=none", "ana", "go"]);
+    assert_eq!(exit, 0, "{resumed}");
+    let name = resumed["report"]["requestName"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        resumed["report"]["request"]
+            .as_str()
+            .unwrap()
+            .ends_with(&name)
+    );
+    // Without an expectation the queued answer is today's.
+    let (exit, plain) = f.json(&["halt", root, "--scope", "dispatch", "bart", "also"]);
+    assert_eq!(exit, 0, "{plain}");
+    assert!(plain["report"].get("expectHalt").is_none(), "{plain}");
+    assert!(plain["report"].get("requestName").is_none(), "{plain}");
+    assert_eq!(queued_count(), 3);
+    drop(held);
+
+    // The next writer applies the queue in order before its own change.
+    let (exit, applied) = f.json(&["halt", root, "--scope", "tool-effects", "bart", "then"]);
+    assert_eq!(exit, 0, "{applied}");
+    let report = &applied["report"];
+    assert_eq!(
+        report["appliedFromQueue"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["detail"]["reason"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["stop", "also"]
+    );
+    let stale = report["staleFromQueue"].as_array().unwrap();
+    assert_eq!(stale.len(), 1, "{report}");
+    assert_eq!(stale[0]["request"], name.as_str());
+    assert_eq!(stale[0]["change"], "resume");
+    assert_eq!(stale[0]["operator"], "ana");
+    assert_eq!(stale[0]["expected"], "none");
+    assert_eq!(
+        stale[0]["current"],
+        report["appliedFromQueue"][0]["state"]["head"]
+    );
+    assert_eq!(queued_count(), 0);
+
+    let (_, listed) = f.json(&["run", "list", root]);
+    let halt = &listed["report"]["halt"];
+    assert_eq!(halt["halted"].as_array().unwrap().len(), 3, "{halt}");
+    assert_eq!(halt["staleRequests"], serde_json::json!(stale));
+    assert_eq!(halt["head"], report["state"]["head"]);
+    assert_eq!(listed["report"]["runs"], serde_json::json!([]));
+    let human = String::from_utf8_lossy(&f.run(&["run", "list", root]).stdout).into_owned();
+    assert!(
+        human.contains("halt head ") && human.contains(&name),
+        "{human}"
+    );
+}

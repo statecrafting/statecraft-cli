@@ -1013,6 +1013,8 @@ fn slice_verb(
                 &slice::run_list_answer(
                     statecraft_run::session::runs(&chain),
                     statecraft_run::halt::fold(&chain),
+                    // Spec 126 section 3.5: a queued request refused stale.
+                    statecraft_run::halt::stale_requests(&chain),
                 ),
                 format,
             ),
@@ -1080,8 +1082,8 @@ fn slice_verb(
     }
 }
 
-/// `halt <path> [--scope <scope>]... <operator> <reason...>` and
-/// `resume <path> [--scope <scope>]... <operator> <reason...>` (spec 050).
+/// `halt <path> [--scope <scope>]... [--expect-halt <head|none>] <operator> <reason...>`
+/// and `resume`, the same (spec 050, spec 126).
 ///
 /// No scope halts or lifts all three. The entry is appended to the
 /// repository's run record under its lock (section 3.1); the library decides
@@ -1099,7 +1101,8 @@ fn halt_verb(
         usage(
             format,
             format!(
-                "usage: {} <path> [--scope <run-admission|tool-effects|dispatch>]... <operator> <reason...>",
+                "usage: {} <path> [--scope <run-admission|tool-effects|dispatch>]... \
+                 [--expect-halt <record-hash|none>] <operator> <reason...>",
                 verb.spelling()
             ),
         )
@@ -1109,8 +1112,26 @@ fn halt_verb(
     };
     let mut scopes = Vec::new();
     let mut words = Vec::new();
+    // Spec 126 section 3.1: at most once, with a value.
+    let mut expect_halt: Option<String> = None;
     let mut operands = rest[1..].iter();
     while let Some(arg) = operands.next() {
+        let expected = if let Some(value) = arg.strip_prefix("--expect-halt=") {
+            Some(Some(value.to_string()))
+        } else if arg == "--expect-halt" {
+            Some(operands.next().cloned())
+        } else {
+            None
+        };
+        if let Some(value) = expected {
+            match value {
+                Some(v) if expect_halt.is_none() && !v.is_empty() && !v.starts_with("--") => {
+                    expect_halt = Some(v);
+                }
+                _ => return show_usage(),
+            }
+            continue;
+        }
         let word = if let Some(word) = arg.strip_prefix("--scope=") {
             Some(word.to_string())
         } else if arg == "--scope" {
@@ -1152,11 +1173,30 @@ fn halt_verb(
     // section 5, 2026-11-01: a run holding it is supervising an attempt, so
     // the change is queued for that supervisor, which appends it under its
     // own lock at its next poll, rather than refused.
+    let expect_halt = expect_halt.as_deref();
     let _held = match statecraft_run::lock::try_acquire(home, &root) {
         Ok(held) => held,
         Err(statecraft_run::lock::LockError::Busy { .. }) => {
+            // Spec 126 section 3.4: an expectation is compared first against
+            // the record as read without the lock, and a stale one queues
+            // nothing. The applier compares it again under its own lock.
+            if let Some(expected) = expect_halt {
+                let read = Chain::read(home, &root)
+                    .map_err(|e| halt::HaltError::Unreadable(halt::Refusal::from(e)))
+                    .and_then(|(chain, _)| halt::expect(&chain, expected));
+                if let Err(e) = read {
+                    return emit(
+                        &slice::halt_change_answer(&Default::default(), Err(e)),
+                        format,
+                    );
+                }
+            }
             return emit(
-                &slice::halt_queued_answer(change, halt::queue(home, &root, change, &request)),
+                &slice::halt_queued_answer(
+                    change,
+                    halt::queue_expecting(home, &root, change, &request, expect_halt),
+                    expect_halt,
+                ),
                 format,
             );
         }
@@ -1173,10 +1213,22 @@ fn halt_verb(
     };
     // A request a supervisor did not live to apply is appended first, in the
     // order it was made, and reported (section 5, 2026-11-01).
-    let earlier = match halt::apply_pending(&mut chain, home, &root) {
+    let earlier = match halt::drain(&mut chain, home, &root) {
         Ok(earlier) => earlier,
-        Err(e) => return emit(&slice::halt_change_answer(&[], Err(e)), format),
+        Err(e) => {
+            return emit(
+                &slice::halt_change_answer(&Default::default(), Err(e)),
+                format,
+            );
+        }
     };
+    // Spec 126 section 3.3: compared after the queued requests are applied,
+    // before the entry is appended.
+    if let Some(expected) = expect_halt
+        && let Err(e) = halt::expect(&chain, expected)
+    {
+        return emit(&slice::halt_change_answer(&earlier, Err(e)), format);
+    }
     let result = if verb == Verb::Halt {
         halt::halt(&mut chain, &request)
     } else {
