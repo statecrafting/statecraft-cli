@@ -125,16 +125,17 @@ no new job, input or verifier. Specs 017 and 061 introduced the two classes
 and left the gate's reading as it was, and spec 062 section 3.5 kept it;
 this spec is where that reading changes.
 
-**2026-12-19 (owner's decision): the open items as recommended.** The
-owner's direction of 2026-12-19, every open item decided as recommended,
-relayed by the supervising session. Item 1: tighten (section 3.1). Item 2:
-a transient skip blocks and the exception admits a review that keeps
-failing; there is no admission after a second transient result.
+**2026-12-19 (owner's ratification): the open items as recommended.**
+The owner ratifies this spec by their signature on the pull request that
+sets `status: approved`, taking each item of section 6 as recommended.
+Item 1: tighten (section 3.1). Item 2: a transient skip blocks and the
+exception admits a review that keeps failing; there is no admission after
+a second transient result.
 
 ## 6. Open for the owner
 
-Each item was closed by the owner on 2026-12-19 (section 5) as its
-recommendation read; each is kept as a numbered item so references to it
+Each item is closed by the owner's ratification (section 5) as its
+recommendation reads; each is kept as a numbered item so references to it
 hold.
 
 1. **Tighten the rule.** Closed: both skips block unless the signed owner
