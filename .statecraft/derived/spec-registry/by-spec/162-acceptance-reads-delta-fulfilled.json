@@ -8,6 +8,16 @@
     "dependsOn": [
       "005-acceptance-and-evidence"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      }
+    ],
     "id": "162-acceptance-reads-delta-fulfilled",
     "implementation": "pending",
     "obligations": [
@@ -55,6 +65,6 @@
     "summary": "Amends spec 005. spec-spine's spec 219 adds a thirteenth delta class, `fulfilled`, carried instead of `authority` for exactly two changes proven against the merge base: a path written under a unit the base's corpus declared `planned: true`, and a `spec.md` whose only edge change is dropping that flag from units the head resolves. The report's schema moves to 0.3.0. This build reads `0.1` and `0.2` only and places eleven classes, so a report from an engine carrying 219 is refused as a schema it does not read. This spec reads `0.3`, places `fulfilled` as no member, and changes nothing else in section 3.3.2's table.\n",
     "title": "Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member"
   },
-  "shardHash": "199a757c54d6d5f73a77d8f0fc17e72fea4b52f6946aa143c2ec13c7f61c0098",
+  "shardHash": "479fb7144ff1a3cf6190fa4db9e7d7b43d6848aad18f61fc5537166e4249fe32",
   "specVersion": "1.11.0"
 }
