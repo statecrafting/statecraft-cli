@@ -1,7 +1,7 @@
 ---
 id: "166-review-completion-value"
 title: "Setup profile revision 47: under the completion policy review, a move of a spec to complete is admitted by a no-findings AI review of its head, and needs the owner exception otherwise"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -293,47 +293,42 @@ product.** This follows spec 133's entry that anything the gate cannot read
 as a loosening keeps the rule, and spec 085's that `land open` refuses a
 value it does not know.
 
+**2026-12-18 (owner's decision): the seven recommendations.** Former
+section 6 items 1 to 7. The owner took each recommendation:
+
+1. The value is named `review`.
+2. A move to complete is admitted inside the implementing pull request, not
+   only in a bare flip.
+3. Only the `ai-review` result of the same CI run on that head counts, and
+   the recorded evidence for the pull request and head in the queue;
+   answered findings still count as findings.
+4. `doctor --remote` reports a repository that declares `review` as
+   `drifted`, a finding.
+5. `platform` is reserved, refused by the product and read as `owner` by
+   the gate until the platform's policy exists and a later spec defines it.
+6. This repository does not declare `review`; it stays at `delivery`.
+7. `make verify SPEC=<n>` on the head is not required for now.
+
 ## 6. Open for the owner
 
-1. **The value's name.** Options: (a) `review`; (b) `ai-review`.
-   Recommendation: (a), the requester's. Consequence: the word does not say
-   the reviewer is a model; section 3.9 and doctor's reason do.
-2. **Bare flip or a flip inside an implementing pull request.** Options:
-   (a) admit a move to complete in any pull request; (b) admit it only when
-   the candidate is a bare flip, the `implementation` line and shards and
-   nothing else, as this repository's convention is. The requester flips
-   inside the implementing pull request and needs (a). Recommendation: (a).
-   Consequence: the review sees the code and the flip together, which is the
-   judgement the verdict is meant to carry; under (b) the review of a bare
-   flip sees one line and can judge nothing about completeness, and the
-   requester gains nothing.
-3. **Which verdict, bound how.** Options: (a) the `ai-review` job's `result`
-   output of this `statecraft-ci` run on a pull request, and the recorded
-   evidence `statecraft-ai-review-<head>` whose subject names the pull
-   request and head in the queue, as the gate reads both today; (b) also
-   read this run's evidence record on a pull request and require its
-   subject to name the event's head. Answered findings admit nothing in
-   either. Recommendation: (a). Consequence: no new read or permission; the
-   binding is the run's, as for every verdict the gate reads.
-4. **doctor's state.** Options: (a) `drifted`, a finding, as section 3.7;
-   (b) `matching` with the reason naming the value. Recommendation: (a), as
-   spec 141 names an exception that fails open. Consequence: a repository
-   that declares `review` has a standing `doctor --remote` finding.
-5. **The reserved value's name.** Options: (a) `platform`; (b)
-   `platform-policy`. Recommendation: (a). Consequence: refused by the
-   product and read as `owner` by the gate until a later spec defines it.
-6. **Whether this repository declares `review`.** Recommendation: no; it
-   stays at `delivery` (#522) under spec 134. Consequence: nothing here
-   loosens; adopting revision 47 is an ordinary upgrade.
-
-7. **Requiring the spec's own verification on the head.** The `code` job
-   already runs the workspace's tests on every head, so a flip never lands
-   on a red build. Option: under `review`, also require each spec the
-   candidate moves to complete to pass its declared verification (`make
-   verify SPEC=<n>`) in that run. Recommendation: not now; decide after the
-   first adopter's flips. Consequence: adding it costs one verification run
-   per moved spec in CI and needs a new job the gate reads; without it the
-   review is the only check that the flipped spec's own acceptance holds.
+1. **The value's name.** Closed by the owner on 2026-12-18 (section 5):
+   `review`. Kept as a numbered item so references to it hold.
+2. **Bare flip or a flip inside an implementing pull request.** Closed by
+   the owner on 2026-12-18 (section 5): a flip inside the implementing pull
+   request is admitted. Kept as a numbered item so references to it hold.
+3. **Which verdict, bound how.** Closed by the owner on 2026-12-18 (section
+   5): this run's result, answered findings counting as findings. Kept as a
+   numbered item so references to it hold.
+4. **doctor's state.** Closed by the owner on 2026-12-18 (section 5):
+   `drifted`, a finding. Kept as a numbered item so references to it hold.
+5. **The reserved value's name.** Closed by the owner on 2026-12-18
+   (section 5): `platform`. Kept as a numbered item so references to it hold.
+6. **Whether this repository declares `review`.** Closed by the owner on
+   2026-12-18 (section 5): no. Kept as a numbered item so references to it
+   hold.
+7. **Requiring the spec's own verification on the head.** Closed by the
+   owner on 2026-12-18 (section 5): not now. Kept as a numbered item so
+   references to it hold.
 
 ## Verification
 

@@ -22,8 +22,8 @@
     ],
     "implementingPaths": [],
     "specId": "166-review-completion-value",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "3196d834930a3423cdbcc675463f038ce2ca302633fac53bb534e363b3b1710f"
+  "shardHash": "e53825291e32f115da729bad19924c0508146eca53743b9b4e9a557355c55e3f"
 }
