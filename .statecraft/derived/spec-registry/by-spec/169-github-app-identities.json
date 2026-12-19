@@ -1,0 +1,116 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "119-signed-owner-exception",
+      "141-owner-signers-required"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "024-review-budget-and-ratification",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule",
+      "134-delivery-completion-narrowed",
+      "141-owner-signers-required"
+    ],
+    "id": "169-github-app-identities",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-5-the-setup-profile",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The optional setup parameter governance.approval_app is exactly an object with one member id, a positive integer GitHub App id; anything else refuses the plan; it is rendered into the policy as parameters.approvalApp and into the remote desired state as a second required check, statecraft-owner-act, from that App id, and both are absent when it is not declared."
+      },
+      {
+        "anchor": "3-3-the-content-digest-and-the-statement",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The version 2 statement is five newline-ended lines: statecraft reserved act v2, repository: <owner>/<name>, pull-request: <number>, base: <base branch name>, content: sha256:<64 lowercase hex>, where the digest is computed by section 3.3's one invocation; it is signed under the namespace statecraft-reserved-act and verified against governance.owner_signers exactly as spec 141 verifies a version 1 signature, flags byte included."
+      },
+      {
+        "anchor": "3-4-what-ci-gate-verifies",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Wherever ci-gate requires the owner's signature under specs 119, 133, 134 and 141, it admits the act when a version 1 signature verifies for the event's head, or when a version 2 signature, read from a statecraft-owner-act check run's output on the head or from a pull-request comment, verifies for the statement ci-gate builds from the pull request, its base branch and the digest ci-gate computes itself; nothing else admits it."
+      },
+      {
+        "anchor": "3-4-what-ci-gate-verifies",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "ci-gate never admits on a check run's conclusion, title or source, never reads which App or person posted a record, never takes a key, statement or digest from the candidate or from the record, and never reads the commit author; holding the approval App's private key without a pinned signer's signature over the change admits nothing."
+      },
+      {
+        "anchor": "3-5-the-setup-profile",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "doctor --remote compares the statecraft-owner-act required check by name and App identity under spec 012 section 3.3 rule 1 when governance.approval_app is declared, and reports as drifted a declared remote.authoring_apps id that is a bypass actor of any ruleset on the default branch."
+      },
+      {
+        "anchor": "3-6-the-revision-and-the-transition",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 48 line among its obligations; a revision 47 project upgrades in one ordinary plan in which ci-gate.sh and the CI workflow (which gains checks: read on the gate job) are the only templates that change beyond the revision and identity they name; a project that declares no governance.approval_app keeps exactly one required check."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/src/remote_state.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml"
+        ],
+        "kind": "verification",
+        "text": "With throwaway keys made in the test, the rendered gate admits a version 2 record read from a check run and from a comment for the computed digest, admits it again on a new head whose digest is unchanged, and refuses it for a changed digest, another base branch, pull request or repository, another namespace, an unpinned key, a security-key signature with user presence clear, a record whose claimed digest differs from the computed one, and a passing statecraft-owner-act check run with no verifying record; version 1 behaves as spec 141; doctor reports the second required check and an authoring App bypass actor; a revision 47 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "c991675bc25c3f1429a1127401b0299b1d91f502fc62391d25558600bc448650",
+      "169-setup-profile-revision-48-github-app-identities-and-an-approval-app-courier": "39562b9bef443f5802b544ab06fd51465c413bb2c2568686afa71056b2fcf619",
+      "2-territory": "c0c1a3ac3c6744b6809db1e41f271d9640adb85aca9b81a07a4d5b5a67a0b0a1",
+      "3-1-authoring-identities": "321718d7e7c506ef37f4900aa3d05f551085e57ef31ac4c7bc7eea7e41c9ff99",
+      "3-2-the-approval-app-is-a-courier": "fe3df0d8bdf2f942fd3ff055a1b16e95d318c0750b2b8d3d0e2e35fdf0f990c3",
+      "3-3-the-content-digest-and-the-statement": "5bd89b6ffb8756625f1b2a188fbc226d0577ab3f11fab1d7769cf0147343e154",
+      "3-4-what-ci-gate-verifies": "fa38fa3a75e73da066e54f1567104501d40ee77e3151765a86a1a362fb27580e",
+      "3-5-the-setup-profile": "b52c48974cf1332c0557cd3fde25a02c09d12ab01a3a1f65b9a416d12a2243ec",
+      "3-6-the-revision-and-the-transition": "62927b6a09b9b0dfa969efb3e9c046c0f88f9d8853f3a1513a46152bc73252e6",
+      "3-7-the-gate-design-that-needs-no-enterprise-feature": "5933eb1ca950d02b0802b341a2671c1d0ad836ff012e30279c60e0266d940bbd",
+      "3-behavior": "f50d5c4403e67cb9c1a9aaedd868b8be295a0cb5c6cbd33871051dcf71dbb428",
+      "4-out-of-scope": "15b55368a7a1d0b61bf8c9762029d1c96c5880e86b495588adf37d4001471047",
+      "5-resolved-decisions": "b8c4fb143c4de590098d032aa3466ffa3ca098157fdadab9d2f3165f23d345b5",
+      "6-open-for-the-owner": "cbd83ee7c34facaa2abdaecfd0c836c4cb4c027feacdbad75d9e41dd8aec7963",
+      "7-requests-to-the-platform": "25a54f63afe752ab53d945f0a468af458f439681fda99133786f2ecc81ddb69b",
+      "verification": "a3f23d6e256e2ecec05701428e9f5d087215783698d5244dbb9000c81ecc32c8"
+    },
+    "sectionHeadings": [
+      "169: Setup profile revision 48: GitHub App identities and an approval App courier",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Authoring identities",
+      "3.2 The approval App is a courier",
+      "3.3 The content digest and the statement",
+      "3.4 What ci-gate verifies",
+      "3.5 The setup profile",
+      "3.6 The revision and the transition",
+      "3.7 The gate design that needs no Enterprise feature",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "7. Requests to the platform",
+      "Verification"
+    ],
+    "specPath": "specs/169-github-app-identities/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 012, 119 and 141. Revision 48 adds a content-bound owner act (a signed statement over the repository, pull request, base branch and a digest of the change), carried from the cell's ledger to the pull request by an approval GitHub App as a check run that is required with the App as its expected source. ci-gate verifies the record itself, so neither the App's key nor a workflow edit alone admits an act. Hosts author as GitHub Apps. Needs required checks only: Free public, Pro or Team private.\n",
+    "title": "Setup profile revision 48: agents author as GitHub App identities, and an approval App carries the owner's act record to the pull request as a required check that ci-gate still verifies itself"
+  },
+  "shardHash": "f8ba169aaa7ca323a695d738314616f77f9f2cb2859e658652548cd6ff631e83",
+  "specVersion": "1.11.0"
+}
