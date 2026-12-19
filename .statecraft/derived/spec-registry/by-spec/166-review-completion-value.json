@@ -134,7 +134,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "f28cb9c77138debc7e9e385fa17d7f019755dce9bc881899084c17975a7923d4",
-      "166-setup-profile-revision-47-the-completion-policy-review": "21083cf79ba4533a79bd9fb33e54cac74ec2860a68b0dc4a238a7efe16933242",
+      "166-setup-profile-revision-47-the-completion-policy-review": "801bcb8d7ddc95ec8f452f6ccc87ddb69e08184377be9731f1a8f38bad58de42",
       "2-territory": "4620961476c0c46c84ef05ec3b25dc9f03537986682c3332039b1727a5119a0e",
       "3-1-the-value-and-how-it-is-read": "8f70c45acf0aa50b1696a392e377c5c4bbc13f7e7cf9c16514cef2eae3b8f874",
       "3-10-the-list-is-shown": "7b67673c2db9be6c6de9da77989d07d00e3ba8281e873fd10fc6e4c38aab9751",
@@ -149,7 +149,7 @@
       "3-9-what-an-adopter-gives-up": "59b904d370f605398dc4c7e512b43b891b4fae22675b6c6ed8262f9518ddb91b",
       "3-behavior": "368147f124a0f3956d1373c2391f3a01ec7f7a014e2277207a320b8b05a32bed",
       "4-out-of-scope": "fdd8aec9b9bff2c368224e083af53d53dd37b58ec885c883c8a06d3cf7d8d130",
-      "5-resolved-decisions": "49835fe853b942f7cbb6159de6557df8c3616a77e58f7ea55ec0a0b5a394686a",
+      "5-resolved-decisions": "5cecd5902fa60ee93335450d7c4dd86fa4818f931fe058b9f8c4d9abc9868cab",
       "6-open-for-the-owner": "a81959812b90d5cdc1f96e0bd364cd1dbc8446e525e81f8b5405be9baabb691a",
       "verification": "bcc475be48db720500c9cceae7b9686b484c1bc42e94b50f07ac14a465dfd4a1"
     },
@@ -179,6 +179,6 @@
     "summary": "Amends specs 002, 012, 085, 133 and 134. Under revision 46 every hand-made move of a spec to complete needs the owner's signed exception. Revision 47 adds a third declared completion policy, review: a move to complete needs no owner exception when the AI review of the run returned no-findings, and needs it as today otherwise. Authority changes and ratifications are unchanged; the value is read at the base and absent still means owner; doctor --remote names it; a later value, platform, is reserved.\n",
     "title": "Setup profile revision 47: under the completion policy review, a move of a spec to complete is admitted by a no-findings AI review of its head, and needs the owner exception otherwise"
   },
-  "shardHash": "58ddf0ea2f00d454202584948190ce30efe30d4a1ef38468cd02a7835c19cdf2",
+  "shardHash": "7c453f961a322c7285067d5e85fa5583253c4fcde2ac773cffa9de370eb0babb",
   "specVersion": "1.11.0"
 }
