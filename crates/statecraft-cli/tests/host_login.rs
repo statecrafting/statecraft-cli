@@ -390,3 +390,37 @@ fn a_host_directory_readable_by_others_is_refused() {
     let out = h.run(&["host", "status", "--json"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
 }
+
+#[test]
+fn host_run_refuses_a_host_that_is_not_enrolled() {
+    let h = Host::new();
+    let out = h.run(&["host", "run", "--json"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("not-enrolled"));
+}
+
+#[test]
+fn host_run_reports_through_the_verbs_and_stops_when_the_hub_asks_for_a_login() {
+    let c = cell(|_, req, _| {
+        if req.path.ends_with("/heartbeat") {
+            answer(401, json!({}))
+        } else {
+            answer(404, json!({}))
+        }
+    });
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    let (code, v) = h.report(&["host", "run", "--json"]);
+    assert_eq!(code, Some(0), "{v}");
+    assert_eq!(v["report"]["stopped"], "logged-out");
+    let beat = c
+        .requests()
+        .into_iter()
+        .find(|r| r.path.ends_with("/heartbeat"))
+        .unwrap();
+    let body: Value = serde_json::from_slice(&beat.body).unwrap();
+    assert_eq!(body["hostState"]["schema"], "statecraft-cli/host-state/v1");
+    assert_eq!(body["hostState"]["projects"], json!([]));
+    assert_eq!(body["heartbeatSecs"], 15);
+    assert!(!String::from_utf8_lossy(&beat.body).contains(h.home.path().to_str().unwrap()));
+}
