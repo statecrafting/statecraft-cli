@@ -119,7 +119,12 @@ fn rerun_supersedes_findings_with_no_findings() {
     let v = f.assert(ARGS, 0, "no-findings");
     assert_eq!(v["checkRun"]["id"], 20);
     assert_eq!(v["record"]["result"], "no-findings");
-    assert_eq!(v.as_object().unwrap().len(), 8);
+    // Spec 166 section 3.11: the earlier findings stay visible.
+    assert_eq!(
+        v["verdictsOnHead"],
+        json!({"count":2,"earlier":[{"checkRunId":10,"result":"findings"}]})
+    );
+    assert_eq!(v.as_object().unwrap().len(), 9);
 }
 #[test]
 fn transient_verdict_still_counts_while_rerun_is_running() {
@@ -302,7 +307,7 @@ fn human_output_is_the_same_answer_one_line_per_set_field() {
                 )));
         }
     }
-    assert_eq!(text.lines().count(), 5);
+    assert_eq!(text.lines().count(), 6);
 }
 
 #[test]
