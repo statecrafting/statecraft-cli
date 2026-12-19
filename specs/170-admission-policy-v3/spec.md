@@ -38,7 +38,7 @@ obligations:
     anchor: "3-2-reading-a-version"
   - id: "R-3"
     kind: requirement
-    text: "Under a version 3 policy with count_delegated_decisions true, a decision carrying a delegation is counted only when every condition of section 3.3 holds: it is a review.decide or run.decide bound by submission to the digest of the revision.registered record evaluated, the submission names its authoring attempt, the decision is not made under that attempt or the submission's delegation, its chain is rooted in an owner root of the operator's pinned root set, its delegation is unexpired and not revoked in the bundle, and section 3.4's independence evidence is present; any condition that fails or cannot be read counts it as no decision."
+    text: "Under a version 3 policy with count_delegated_decisions true, a decision carrying a delegation is counted only when every condition of section 3.3 holds: it is a review.decide or run.decide bound by submission to the digest of the revision.registered record evaluated, the submission names its authoring attempt, the decision is not made under that attempt or the submission's delegation, its chain is rooted in an owner root of the operator's pinned root set, the grant's own act named by its actRef is in the bundle, verified and a passkey human act (an idp-assured grant counts it as none), its delegation is unexpired and not revoked in the bundle, and section 3.4's independence evidence is present; any condition that fails or cannot be read counts it as no decision."
     anchor: "3-3-when-a-delegated-decision-counts"
   - id: "R-4"
     kind: requirement
@@ -54,7 +54,7 @@ obligations:
     anchor: "3-7-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; a judge record from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names, and an acceptance record from the authoring host in another session accepted for either; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn, a grant whose own act is idp-assured or absent from the bundle among them; a judge record from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names, and an acceptance record from the authoring host in another session accepted for either; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -164,9 +164,13 @@ section 3.4):
 
 161 rule 1 (`passkey` or `idp`) is not asked of the delegated decision,
 which no person confirmed; condition 4 stands in its place. The grant's own
-act, named by its `actRef`, must meet it: that act is in the bundle,
-verified, and a `passkey` or `idp` human act, or the decision counts as none
-(section 5).
+act, named by its `actRef`, must meet the stricter half of it: that act is
+in the bundle, verified, and a `passkey` human act, or the decision counts as
+none (section 5). A grant whose act is `idp`-assured is recorded and shown,
+and a decision under it counts as none: at `idp` assurance a compromise of
+the identity provider alone could mint the grant, which platform 021 B-7
+exists to prevent by rooting the chain in the owner's passkey-confirmed act
+verified from pinned keys.
 
 **Self-approval.** A delegated decision's principal is the human the chain
 roots. Where that is the submitting `sub` and `approver_may_not_be_submitter`
@@ -331,7 +335,11 @@ time. Item 6: a delegated decision on a direct submission counts as none.
 Item 7: `hosted decision` shows each delegated decision's counted state and
 failing condition, in `--json` too, so the implementing change also extends
 `crates/statecraft-cli/` (section 2). Item 8: the grant's own act must be a
-`passkey` or `idp` human act in the bundle (section 3.3).
+`passkey` human act in the bundle; an `idp`-assured grant is recorded and a
+decision under it counts as none (section 3.3). The draft recommended
+`passkey` or `idp`; the owner's ratification takes the passkey-only form,
+which platform 021 B-7 requires, so a compromised identity provider alone
+cannot make a delegated decision count.
 
 **2026-12-19 (aligned to platform 021 as of its commit 445c907).** Platform
 021's 2026-12-19 entry wrote this spec's item 9 answers into its B-4 and
@@ -362,8 +370,8 @@ as a numbered item so references to it hold.
    none.
 7. **What `hosted decision` shows.** Closed: each delegated decision's
    counted state and failing condition, in `--json` too.
-8. **The grant's own act.** Closed: it must be a `passkey` or `idp` human
-   act in the bundle.
+8. **The grant's own act.** Closed: it must be a `passkey` human act in
+   the bundle; an `idp`-assured grant is recorded and counts as none.
 9. **What 021 left unstated.** Answered by the platform on 2026-12-18
    (section 5) and stated in sections 3.3 and 3.4.
 
