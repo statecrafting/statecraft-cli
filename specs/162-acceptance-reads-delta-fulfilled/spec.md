@@ -108,6 +108,11 @@ evidence record's shape changes.
 states both section 6 recommendations, so they stand: `fulfilled` is no
 member, and the `lifecycle` row is left as it is, to be decided separately.
 
+**2026-12-19 (implementation): the refused schema in the negative case
+moves.** The negative test `an_envelope_this_build_does_not_read_is_refused_and_says_why`
+used `0.3.0` as a schema this build does not read; `0.3.0` is now read, so
+the test names `0.4.0`, the next line section 3.1 refuses.
+
 ## 6. Open for the owner
 
 1. **`fulfilled` is no member.** Closed by the owner on 2026-12-17 (section 5). Recommendation: as section 3.2 states;

@@ -36,14 +36,14 @@
     ],
     "sectionDigests": {
       "1-purpose": "d0621dae0222dc40aa0693980795d141621e1cc28293a897750ff947c4583cfe",
-      "162-acceptance-reads-spec-spine-s-delta-report-0-3-and-places-fulfilled-as-no-member": "b8630bf99de6dad28e75e695230100282bf5fc5b2d215faa54b5b3add874193f",
+      "162-acceptance-reads-spec-spine-s-delta-report-0-3-and-places-fulfilled-as-no-member": "9ee44646aac5f1cad1b9a6346ac4435655cc7f6a8425ebfcf40cf867200e6a37",
       "2-territory": "898e48aecd9689fbd355045a0beed5a488f7e51f2924d46f00554405930d0a60",
       "3-1-the-schema-lines-read": "7c8223606ffe1f68c5196c8c8ed4c9ead062039f24ef4e08b12ca244d56e616d",
       "3-2-fulfilled-is-no-member": "18b207b3e22ad99ff19721fb77b363d31e9a8f16e9ab0a8830d526c387bde38b",
       "3-3-nothing-else-moves": "8bc11e0239c9820f236980b38f93a88a907c2f06e76fb64067efa513884abd3b",
       "3-behavior": "0087b2d9d9450b4df8c4702b21648172ef5d5f30297f0609a65f125304f3d979",
       "4-out-of-scope": "f831bfa9ee27cdf8337f087146a4f51fc85e9e2eed21572525db0c8fbcb4bdd6",
-      "5-resolved-decisions": "536870ad908c3b9d748cba6e95adb95084df5572c80dafecbd08995ca8352e5d",
+      "5-resolved-decisions": "ff41d251ebbd8590cb61f35533393a0db9ef1e81d8e5a736a5f087cd209e1da1",
       "6-open-for-the-owner": "c34d257c588c5d393910b36facecffddb617a9c72be4884e81c3ab6aae1c6828",
       "verification": "8323b25df1ef1f75f41a7e24debbf3bf15f8813d445e41070fe79981a8b33223"
     },
@@ -65,6 +65,6 @@
     "summary": "Amends spec 005. spec-spine's spec 219 adds a thirteenth delta class, `fulfilled`, carried instead of `authority` for exactly two changes proven against the merge base: a path written under a unit the base's corpus declared `planned: true`, and a `spec.md` whose only edge change is dropping that flag from units the head resolves. The report's schema moves to 0.3.0. This build reads `0.1` and `0.2` only and places eleven classes, so a report from an engine carrying 219 is refused as a schema it does not read. This spec reads `0.3`, places `fulfilled` as no member, and changes nothing else in section 3.3.2's table.\n",
     "title": "Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member"
   },
-  "shardHash": "479fb7144ff1a3cf6190fa4db9e7d7b43d6848aad18f61fc5537166e4249fe32",
+  "shardHash": "aa274469dfa2f4f293363569b7b3b37b9c4cf23e631503cc571fcec2d2eb774f",
   "specVersion": "1.11.0"
 }
