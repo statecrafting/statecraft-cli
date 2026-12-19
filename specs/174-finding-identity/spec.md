@@ -38,7 +38,7 @@ obligations:
     anchor: "3-4-what-does-not-change"
   - id: "R-4"
     kind: requirement
-    text: "Until the platform defines a review.exception subject member that binds the identity set's digest (section 3.6, P-1), no gate admits an act by comparing identities; once it does, an owner review.exception that carries that member is admitted on a head whose tree differs from its tree only when its content equals the digest ci-gate computes for that head and base and its identity digest equals the digest of the head's record's findingIdentities, and a delegated act never carries over."
+    text: "Until the platform both defines a review.exception subject member that binds the identity set's digest (section 3.6, P-1) and shows on the confirming card, for every act that carries it, each accepted finding's path, category and cited line text with the disclosure of section 3.5 (P-2), no gate admits an act by comparing identities; once both hold, an owner review.exception that carries that member is admitted on a head whose tree differs from its tree only when its content equals the digest ci-gate computes for that head and base and its identity digest equals the digest of the head's record's findingIdentities, and a delegated act never carries over."
     anchor: "3-5-the-carry-over-it-allows"
   - id: "V-1"
     kind: verification
@@ -135,7 +135,7 @@ closed. The opposite error does not: a re-review that names a different
 defect at the same path, in the same category and on a line with the same
 normalised text carries the owner's approval to a finding the owner did not
 read. The confirming card must say so beside spec 172 section 3.5 rule 4's
-other disclosures.
+other disclosures, so the carry-over waits on P-2 as well as P-1 (R-4).
 
 ### 3.6 What the platform is asked for
 
@@ -145,9 +145,10 @@ other disclosures.
   carrying it is admitted on a rebased head when `content` and that member
   are unchanged. `findings` and `verdict` keep their definitions, so an act
   issued before the member exists is judged as today.
-- **P-2.** Show the cited path, category and line text of each accepted
-  finding on the confirming card, so the owner approves what the identity
-  binds and not only the summaries.
+- **P-2.** For every act that carries P-1's member, show on the confirming
+  card the cited path, category and line text of each accepted finding and
+  section 3.5's disclosure, so the owner approves what the identity binds
+  and not only the summaries. P-1 without P-2 enables nothing.
 
 ## 4. Out of scope
 
