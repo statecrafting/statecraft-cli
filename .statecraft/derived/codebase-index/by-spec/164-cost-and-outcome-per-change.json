@@ -1,0 +1,23 @@
+{
+  "mapping": {
+    "amends": [
+      "006-command-surface"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "007-family-envelope",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "087-rework-after-failed-delivery",
+      "095-gateway-usage-and-spend-limits",
+      "114-spend-limits-fail-closed"
+    ],
+    "implementingPaths": [],
+    "specId": "164-cost-and-outcome-per-change",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "0fa3a5beda4d398386845df12b42cfbf6f342023ae6b518ec38933de2b3cfc13"
+}

@@ -1,0 +1,104 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "007-family-envelope",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "087-rework-after-failed-delivery",
+      "095-gateway-usage-and-spend-limits",
+      "114-spend-limits-fail-closed"
+    ],
+    "id": "164-cost-and-outcome-per-change",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-verb-and-its-dimensions",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "run report <path> folds the repository's chain, and run report --all-projects folds the chain of every repository the product home's register names, into the measures of section 3.2 grouped by section 3.1's dimensions; each measure is computed only from the records section 3.4 names, and the answer names the price catalog identity of every cost it sums."
+      },
+      {
+        "anchor": "3-5-what-the-records-do-not-hold",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A value the records do not hold is reported not-recorded with a count of the attempts or runs it applies to, never zero and never estimated; usage recorded unknown, a missing usage member, a missing provider-account identity and a judge's provider-claimed cost are each counted under their own word and never added to a gateway total."
+      },
+      {
+        "anchor": "3-3-two-kinds-of-account",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "An attempt charged to a metered (API-key) account contributes priced cost; one charged to a subscription contributes tokens and attempts to its account's utilisation and headroom and never a cost; one whose credential type is not recorded contributes tokens only; cost per landed change names the accounts it covers and the attempts it leaves out."
+      },
+      {
+        "anchor": "3-6-read-only",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The report writes no record, file or lock in the product home or a target, takes no run lease, reads no network, runs no provider and no Git command that writes, and no verb, policy, limit or decision reads its answer."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/usage.rs",
+          "crates/statecraft-run/src/review.rs",
+          "crates/statecraft-run/src/rework.rs",
+          "crates/statecraft-cli/src/launch.rs",
+          "crates/statecraft-cli/src/judging.rs",
+          "crates/statecraft-loop/src/record.rs"
+        ],
+        "kind": "verification",
+        "text": "Over fixture chains: a run merged by land record, a run held and reworked then merged, a run delivered and closed, a run never accepted, a witnessed attempt, a reconciled attempt, an attempt from before spec 095 and a judge verdict carrying a provider-claimed cost, and attempts of an API-key account, of a subscription and of no recorded credential type each fold to the measures and not-recorded counts section 3 states; two catalogs are summed separately; and the chain, the home and the target are byte-identical after the verb."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "2411075b118c8773ffc18505e9f26c076fed59ad5c964af2551919b5d714f86c",
+      "164-cost-and-outcome-per-landed-change": "a4249d957fcdfbb1b770e89c3e13aa1ecb02d41b5187dc58bfcb71bc8afa65dd",
+      "2-territory": "44c0e82d8454391b45d0e82119ea074e8a9b81a6e3b4002b0801d9e792005fe4",
+      "3-1-the-verb-and-its-dimensions": "f7eade3677c3d9c6a17a589d13949d127287fb98f7efaaaafd39df40c6fe0c89",
+      "3-2-the-measures": "d43f85d0388c950aff7fbe801c2d53b6b837e0f808e7155c108f50f8f1370cfa",
+      "3-3-two-kinds-of-account": "71fb2afc74a5e5988f24d2989579dc731aab329a1aa192782e4f250f6f9daa59",
+      "3-4-the-records-read": "cef0bafd0f7de503b7cdef560f98fd6665dbf697401d02f7fc03336f1d898d78",
+      "3-5-what-the-records-do-not-hold": "ed96f9fd1d5abcac9e51e402d8c0bfe92478eff94eb57a5f84be36c3b5b05c4a",
+      "3-6-read-only": "0cbed2e1b1d408fe452c353cf751271fe3bfe7038a0438c9b2994e388d3fa297",
+      "3-7-exit-codes": "8f98ff6437ad8a1a8dfa545668d2dacf41e152a51e1d471a82e8d2816f63e943",
+      "3-8-the-amended-spec": "cfa8f229b2d861163a0782a56b8b2acd5b3ef15e2422835957bfe58b99768cdf",
+      "3-behavior": "2f97355c8e7927c856b062b45bba3dd21f0b0caf899b4b8e1943e078990dc954",
+      "4-out-of-scope": "c1a9eed652637cdf3e905e7de20a379d0232fe4b01062085b09b5344165c88df",
+      "5-resolved-decisions": "573b732d887bf4052671e617dd8707cd4fa6966fe2db3fa6f8f648429d16606e",
+      "6-open-for-the-owner": "c999deb0d5cbd0e5524c702e0f508f3f486db787d33382c6250bef4f4deacadb",
+      "verification": "5174f8dece4c0e4db8efe5469e895df0a0bdfe69bc364dfbcb9b2e01694408f6"
+    },
+    "sectionHeadings": [
+      "164: Cost and outcome per landed change",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The verb and its dimensions",
+      "3.2 The measures",
+      "3.3 Two kinds of account",
+      "3.4 The records read",
+      "3.5 What the records do not hold",
+      "3.6 Read-only",
+      "3.7 Exit codes",
+      "3.8 The amended spec",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/164-cost-and-outcome-per-change/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 006. Spec 095's gateway usage and priced cost, spec 082's acceptance, decision and delivery records, spec 087's outer results and redeliveries and the rework intent are recorded, and nothing folds them. This spec adds one read-only verb that folds them into cost per landed change, rework rate, acceptance rate and tokens on attempts that never landed, by repository, spec, adapter, provider and provider account. An API-key account's line is priced cost; a subscription's is utilisation and headroom, never a per-token price. It writes no record and feeds no decision. It states what is not recorded: no account identity or credential type, no gateway usage for judge sessions, no usage on witnessed, Codex, pre-095 or reconciled attempts, and no link for a change merged outside land open.\n",
+    "title": "A read-only report states, per repository, spec, adapter and provider, the cost of each landed change, the rework and acceptance rates, and the tokens spent on attempts that never landed"
+  },
+  "shardHash": "0fa3a5beda4d398386845df12b42cfbf6f342023ae6b518ec38933de2b3cfc13",
+  "specVersion": "1.11.0"
+}
