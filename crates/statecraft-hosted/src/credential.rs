@@ -77,6 +77,14 @@ impl Store {
         }
     }
 
+    /// The store in `dir` itself: a host's credentials, which spec 121
+    /// section 3.3 keeps under the host directory, apart from any project's.
+    pub fn at(dir: &Path) -> Store {
+        Store {
+            dir: dir.to_path_buf(),
+        }
+    }
+
     /// The file `origin`'s credential is held in.
     pub fn path(&self, origin: &Origin) -> PathBuf {
         self.dir.join(format!("{}.json", origin.digest()))

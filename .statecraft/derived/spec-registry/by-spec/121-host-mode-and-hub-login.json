@@ -116,7 +116,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "136e4a5088b3677c3ff48abb3d2b343e305441629893ded954fbfc159bd8ee6f",
-      "121-host-mode-and-hub-login": "2efe54f8fe38eec2fd1e49c5d7274c171947416d2571a49aa61be3f9451b0a8e",
+      "121-host-mode-and-hub-login": "05e7cd84e8d5a77d8a262b1c74903d55babfa2d4a7c34d2418d163490fc838b4",
       "2-territory": "4c994fc5c1fd1a9423e7f2edf438ff38b1c64e4a2c20dff1e175f2f2b2fe3fdf",
       "3-1-words-and-names": "3a43b158602f0c27d30f060e23ef7fb1a302884c58d5f960ac94638567fb3105",
       "3-10-surfaces-that-exist-today": "be70ffc1b24efbc7b7065b33b38cea32b509fb27e06ad7d577b7c303ecf983d5",
@@ -133,7 +133,7 @@
       "3-9-interactive-panes-and-judged-runs": "e1fed36de95d41cc96dd902d99aacae407caf617d8ec49baea9c0d8f38faf8a3",
       "3-behavior": "42eb88f7dea1c1a8eaddef986eb7e30e2e8f897f8186c250c67dbf4429011872",
       "4-out-of-scope": "efcb1c2a87e50660f6c46a96eea741660393247548d9abf571b4c63161c28b5a",
-      "5-resolved-decisions": "e4b7e4428db5cd7df249ece0da07c9b6bedd39a94b67efcbed48f63042c9ce49",
+      "5-resolved-decisions": "fb8eaa3ffa92c8acd6846f4eb841b1ad37de79cb4b11c8996d834618c918d552",
       "6-open-for-the-owner": "eb74a7c27aef47e4af8568caabba44aa6ca4c25115c3a8d5a3c4647ad5706b60"
     },
     "sectionHeadings": [
@@ -163,6 +163,6 @@
     "summary": "Amends specs 006 and 039. A host enrols with the hub in the platform cell through spec 038's device grant and, in host mode, runs one worker that registers by its first heartbeat, reports its state as one statecraft-cli/host-state/v1 value, applies the hub's directives, and executes a closed set of relayed decisions through the existing verbs as the person who decided. Granting acts need an issuer-signed human-act record the host verifies under its pinned root, at assurance idp or passkey; withdrawing acts need only the cell's session-confirmed record. A relayed dispatch is not admitted. The worker is a per-user login item listening on no port, which spec 039 section 3.1 excluded and this spec amends for it alone. A signed update is verified on the host and applied only after an approval the host can check.\n",
     "title": "A host logs in to the hub in the platform cell, and in host mode reports itself, executes relayed decisions through the existing verbs, and applies an update the owner approved"
   },
-  "shardHash": "b5487636106d90cfd3456c73a53dab42b94b8562f8ffbf65b3375ec25b61a9f0",
+  "shardHash": "48faf0e5f5fe5f81816cc1103d36694d642f0f2d84a403c14cc3add3ac0301d7",
   "specVersion": "1.11.0"
 }

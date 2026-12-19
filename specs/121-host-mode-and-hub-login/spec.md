@@ -796,6 +796,12 @@ is silent on the check of section 3.6 rule 4. It lives in spec 005's
 record, like the decision bundle reader there, and cli draft 130's `spec
 ratify --act` needs the same check.
 
+**2026-12-19 (implementation): the hub client sends no unchecked value.**
+A host or delivery id reaches a path only when it is a UUID, and a reason
+that is not one word of `a-z`, `0-9` and `-` is sent as `invalid-reason`.
+The host's credentials are a store at a named directory, so the two grants
+of section 3.3 rule 3 never share a file.
+
 ## 6. Open for the owner
 
 The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each
