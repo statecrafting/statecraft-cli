@@ -18,8 +18,8 @@
     ],
     "implementingPaths": [],
     "specId": "169-github-app-identities",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "25eaadc54a033ba78cf0610bd8c2607acbfbb60c9b6d15d3e69a34376b5f141e"
+  "shardHash": "9b6602a0fdea6dd6178ddbe82125932195463278e9e490d3a1059307028d7fc3"
 }
