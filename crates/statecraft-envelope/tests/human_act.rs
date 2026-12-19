@@ -252,6 +252,12 @@ fn a_passkey_record_is_unverifiable_here_never_success() {
         check(&c.act, &r, &c.set),
         Err(Refusal::Unverifiable(_))
     ));
+    // One that fails a step this build performs is invalid, as any record.
+    let late = record(&c.issuer, c.act.id, "passkey", 999_999);
+    assert!(matches!(
+        check(&c.act, &late, &c.set),
+        Err(Refusal::Invalid(_))
+    ));
 }
 
 #[test]

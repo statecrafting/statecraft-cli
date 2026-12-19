@@ -14,8 +14,10 @@
 //! about this act and its claim links these exact bytes, and the issuer's
 //! `verified_at` lies in `[issued_at, not_after]`. It never reads a clock, so
 //! an act that arrives late is judged by the issuer's time alone. Step 3, the
-//! WebAuthn assertion of a `passkey` record, is not performed here: such a
-//! record answers [`Refusal::Unverifiable`], never success.
+//! WebAuthn assertion of a `passkey` record, is not performed here: a
+//! `passkey` record that fails step 1, 2 or 4 is [`Refusal::Invalid`] like
+//! any other, and one that passes them answers [`Refusal::Unverifiable`],
+//! never success.
 //!
 //! Pure, like the rest of this crate: no file, clock, entropy or network.
 
@@ -175,8 +177,8 @@ pub struct Checked {
 pub enum Refusal {
     /// The record is present and does not verify (`signature-invalid`).
     Invalid(String),
-    /// The record is well formed and this build cannot judge it: a
-    /// `passkey` assertion, whose step 3 is not performed here.
+    /// The record passes steps 1, 2 and 4 and this build cannot judge the
+    /// rest: a `passkey` assertion, whose step 3 is not performed here.
     Unverifiable(String),
 }
 
