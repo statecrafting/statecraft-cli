@@ -496,6 +496,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // grant against the one hub `--hub` names and writes only the host
     // directory, logout asks that hub to retire the host and revokes its
     // token, and status reads only the host directory; none of them
-    // publishes anything.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 104);
+    // publishes anything; and one more with spec 121's `host run`, the
+    // worker, which reports the host to that hub and answers its
+    // deliveries, under F-01's lift for exactly those acts, and publishes
+    // nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 105);
 }

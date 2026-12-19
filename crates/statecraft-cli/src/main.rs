@@ -140,7 +140,7 @@ fn run(args: &[String]) -> i32 {
     // and no product home.
     if matches!(
         invocation.verb,
-        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus
+        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun
     ) {
         return host_mode_verb(invocation.verb, &invocation.rest, format);
     }
@@ -740,7 +740,7 @@ fn run(args: &[String]) -> i32 {
         | Verb::HostCommitKeyInit
         | Verb::HostCommitKeyShow
         | Verb::HostCommitKeyRequest => host_key_verb(invocation.verb, &invocation.rest, format),
-        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus => {
+        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
             host_mode_verb(invocation.verb, &invocation.rest, format)
         }
         // Spec 127 section 3.6: one chain on this host, read under the
@@ -839,6 +839,7 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Verb::HostLogin => host_mode::login(rest),
         Verb::HostLogout => host_mode::logout(rest),
         Verb::HostStatus => host_mode::status(rest),
+        Verb::HostRun => host_mode::run(rest),
         _ => unreachable!("only the spec 121 host verbs reach here"),
     };
     match outcome {
