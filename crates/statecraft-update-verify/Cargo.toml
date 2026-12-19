@@ -1,0 +1,49 @@
+# Spec: specs/121-host-mode-and-hub-login/spec.md
+#
+# The prototype seat's `update-verify` crate at 66d421f, moved intact as the
+# owner's graduation plan says (section 2, section 3.8 rule 2). Only this
+# manifest changed on the way: the package takes this workspace's name and
+# fields, the library keeps its name `update_verify` so no source file
+# changes, and `tempfile` names a version because this workspace declares
+# none. Its lint table is the workspace's less two lints the prototype never
+# kept: its macOS code-signature check calls the Security framework through
+# `unsafe`, and some public members carry no doc comment. Adding either would
+# change the moved source.
+[package]
+name = "statecraft-update-verify"
+description = "Verifies a Statecraft update archive before anything of it runs: updater signature, archive shape, code signature, notarization, version"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "update_verify"
+
+# No dependency on the other workspace crates, no network, no global
+# state: this crate moves to another repository as it is.
+[dependencies]
+minisign-verify = "0.3"
+base64 = "0.22"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+plist = "1"
+semver = "1"
+getrandom = "0.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+
+[dev-dependencies]
+minisign = "0.10"
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

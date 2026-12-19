@@ -50,7 +50,7 @@ depends_on:
 # that carries one is refused. Spec 083 claimed `crates/statecraft-loop/` so.
 establishes:
   - { kind: directory, path: "crates/statecraft-host/" }
-  - { kind: directory, path: "crates/statecraft-update-verify/", planned: true }
+  - { kind: directory, path: "crates/statecraft-update-verify/" }
 extends:
   # The hub's host routes (heartbeat, ack, retire) and a credential store at
   # a named directory, since this is the only crate that speaks HTTP to a
@@ -807,6 +807,11 @@ of section 3.3 rule 3 never share a file.
 `sub`, for display), `issuer-root.json`, `worker.lock` and `worker.json`,
 each owner-only. A pin is a version 2 or 3 root set that verifies; a
 version 1 set is refused `issuer-root-invalid`.
+
+**2026-12-19 (implementation): `update-verify` moves byte for byte.** Only
+its manifest changes: this workspace's fields, the library name kept, and
+`unsafe_code` allowed for the Security framework calls. `minisign` stays at
+0.10.0, the release its tests were written against.
 
 ## 6. Open for the owner
 
