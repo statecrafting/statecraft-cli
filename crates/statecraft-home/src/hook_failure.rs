@@ -248,20 +248,22 @@ pub fn judge_exempting(
             rejected: None,
         };
     }
+    // The first exempted call's rule, and the capture that shows its shape
+    // (spec 163 section 5).
     let mut rule = None;
     let (rejected, kept): (Vec<Call>, Vec<Call>) = std::mem::take(&mut bypassed.calls)
         .into_iter()
         .partition(|c| {
             statecraft_adapter::hook_class::pre_hook_rejected(governance.pre_hook, version, c)
-                .map(|(r, _)| rule.get_or_insert(r))
+                .map(|(r, s)| rule.get_or_insert((r, s.capture_in(r))))
                 .is_some()
         });
     bypassed.calls = kept;
     Judged {
-        rejected: rule.map(|r| PreHookRejected {
+        rejected: rule.map(|(r, capture)| PreHookRejected {
             count: rejected.len(),
             provider_version: r.provider_version.to_string(),
-            capture: r.capture.to_string(),
+            capture: capture.to_string(),
             calls: rejected,
         }),
         bypassed: (!bypassed.calls.is_empty()).then_some(bypassed),

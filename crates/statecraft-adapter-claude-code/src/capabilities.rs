@@ -134,6 +134,8 @@ pub fn hook_failure() -> statecraft_adapter::capabilities::HookFailure {
 /// three shapes; any other version exempts nothing. Each rule names its own
 /// shapes (spec 148 section 3.2): 2.1.345's capture also shows a `Monitor`
 /// call whose input lacks a required member, and only its rule lists it.
+/// Spec 163 section 3.3 adds two more to 2.1.345's rule alone: an unknown
+/// tool answered with a case hint, and an `Edit` refused for repeated text.
 pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 4] = {
     use statecraft_adapter::hook_class::PreHookRule;
     [
@@ -160,6 +162,12 @@ pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 4] = {
     ]
 };
 
+/// The 2.1.345 capture of 2026-12-19, which shows the `case-hint` and
+/// `repeated-edit` shapes (spec 163 section 3.3). The rule's own capture,
+/// of 2026-12-12, still shows its other four (spec 163 section 5).
+pub const PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR: &str =
+    "testdata/stream/captures/pre-hook/2.1.345-2026-12-19/pre-hook.json";
+
 /// The three rejected shapes 2.1.339, 2.1.340 and 2.1.341 list: each
 /// version's own capture is held to them by the adapter's tests.
 const PRE_HOOK_SHAPES: &[statecraft_adapter::hook_class::PreHookShape] =
@@ -167,7 +175,8 @@ const PRE_HOOK_SHAPES: &[statecraft_adapter::hook_class::PreHookShape] =
 
 /// The shapes 2.1.345 lists: the three, and a `Monitor` call whose input
 /// lacks a required member (spec 148 section 3.2), which its capture's
-/// `schema-invalid` case shows with no hook run and no effect.
+/// `schema-invalid` case shows with no hook run and no effect; and the
+/// `case-hint` and `repeated-edit` cases' shapes (spec 163 section 3.3).
 const PRE_HOOK_SHAPES_2_1_345: &[statecraft_adapter::hook_class::PreHookShape] = &[
     UNKNOWN_TOOL_SHAPE,
     INPUT_INVALID_SHAPE,
@@ -181,6 +190,27 @@ const PRE_HOOK_SHAPES_2_1_345: &[statecraft_adapter::hook_class::PreHookShape] =
             "InputValidationError: ",
             " failed due to the following issue",
         ),
+        capture: None,
+    },
+    // Spec 163 section 3.3: a tool the session does not offer, answered with
+    // a hint naming an offered tool equal to it ignoring ASCII case.
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::UnknownTool,
+        offered: false,
+        notes: &["call_ended=target_unavailable"],
+        tool: None,
+        line: statecraft_adapter::hook_class::ErrorLine::CaseHint,
+        capture: Some(PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR),
+    },
+    // Spec 163 section 3.3: an `Edit` refused because the text to replace
+    // occurs more than once.
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::EditRefused,
+        offered: true,
+        notes: &["file_refusal"],
+        tool: Some("Edit"),
+        line: statecraft_adapter::hook_class::ErrorLine::EditRefused,
+        capture: Some(PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR),
     },
 ];
 
@@ -193,6 +223,7 @@ const UNKNOWN_TOOL_SHAPE: statecraft_adapter::hook_class::PreHookShape =
         line: statecraft_adapter::hook_class::ErrorLine::EndsWithTool(
             "Error: No such tool available: ",
         ),
+        capture: None,
     };
 
 const INPUT_INVALID_SHAPE: statecraft_adapter::hook_class::PreHookShape =
@@ -202,6 +233,7 @@ const INPUT_INVALID_SHAPE: statecraft_adapter::hook_class::PreHookShape =
         notes: &["input_invalid=true", "remedy"],
         tool: None,
         line: statecraft_adapter::hook_class::ErrorLine::NamesTool("InputValidationError: "),
+        capture: None,
     };
 
 const BLOCKED_SHAPE: statecraft_adapter::hook_class::PreHookShape =
@@ -211,6 +243,7 @@ const BLOCKED_SHAPE: statecraft_adapter::hook_class::PreHookShape =
         notes: &["remedy"],
         tool: Some("Bash"),
         line: statecraft_adapter::hook_class::ErrorLine::Begins("Blocked: "),
+        capture: None,
     };
 
 /// The provider version spec 089 section 3.4 measured the tool classes and

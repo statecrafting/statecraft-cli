@@ -13,6 +13,40 @@
       "146-hook-measurements-2-1-345",
       "148-schema-invalid-pre-hook"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "163-pre-hook-shapes-2-1-345",
     "implementation": "pending",
     "obligations": [
@@ -50,7 +84,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "28b958e65163dc981882653b174e61cd8a20594f0e82919b688d44d5ed84ea9d",
-      "163-two-more-pre-hook-rejections-are-measured-on-2-1-345": "d9f80e58cfa166e4c8c35837aa75b2c96c1d1be44a7d0f74932d9fd4c50e1f83",
+      "163-two-more-pre-hook-rejections-are-measured-on-2-1-345": "90c3161db28f2f8dd444737ba429292636f211720ffbf650cf5e608e30c6dc07",
       "2-territory": "749e8cff70e0f655f18d05c2439219969712664a3072a57450dbe3e18de830d1",
       "3-1-the-capture-cases": "9e60a16cbf0f25ed7d31322490e0d16b02225c58d15b3b22cc7b58ed04bfb6a4",
       "3-2-the-error-class": "5c481662e7317413e95286a3c12d28fa963bca84eea6ff5f7949ae044ceb57b8",
@@ -58,7 +92,7 @@
       "3-4-what-does-not-change": "d9f280215cf57c30e6940d556eaea0b29a635fec8dd838e6badd1eb62c0ccf20",
       "3-behavior": "df1a64f2eee400ed4cd1b6e61512796b537af96f4fb648091f9273faddd86abc",
       "4-out-of-scope": "050c83bb4b7e73be56e373879ed641ca588a3eae875b3d98e29cec3c11e3fd1a",
-      "5-resolved-decisions": "9abc14773fd8870d30b2df521c8c54645c32800f77cdd462ad08801671622f8a",
+      "5-resolved-decisions": "744c0a5df48076e40517f42dc4c664b7463ab000c4a29d9d7db47c6b61b9c486",
       "6-open-for-the-owner": "ff8d4fd3e3ccc1c6932b458c5017837b7007d862d173bddfe27e12e75d6a69e9",
       "verification": "afd0a405abb5c6a3564840983eba3ba8e185ab87e0a3268c42e8ba7dbf417fea"
     },
@@ -81,6 +115,6 @@
     "summary": "Amends specs 115 and 146. Loop run 159, attempt 1 (2026-12-17, Claude Code 2.1.345), was refused gate-bypassed for three governed calls with no gate verdict, none of which matches a shape the 2.1.345 rule lists. One called the tool bash, which the session does not offer; the provider answered with the measured unknown-tool line followed by a hint naming Bash, and spec 115 requires that line exactly. Two were Edit calls the provider refused because the text to replace occurs more than once, with the note file_refusal and the error class other, which no rule lists. This spec adds two pre-hook capture cases for those forms, and lists each as a shape of the 2.1.345 rule only if its capture shows no hook run and no effect.\n",
     "title": "An unknown tool answered with a case hint, and an Edit refused for repeated text, both rejected before their hooks, are measured on Claude Code 2.1.345 and exempted there"
   },
-  "shardHash": "201e68396e412c80869a0cf085d93a6a53abd9950967a7a96f9e8d87d6737b61",
+  "shardHash": "a2ce01467c92c0c1708d17697d864e24eaf0434d3771887aebaab8c020fc53be",
   "specVersion": "1.11.0"
 }

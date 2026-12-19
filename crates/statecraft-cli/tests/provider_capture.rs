@@ -559,17 +559,31 @@ fn hook_failure_with_a_hold_is_a_usage_error() {
 /// rejects the first three calls before its hook stage, runs the fourth,
 /// whose output imitates the rejection, through the hook, and rejects the
 /// fifth, the schema-invalid `Monitor` call of spec 148, before its hook
-/// stage. Each session must be given one turn.
+/// stage. For spec 163 it answers the sixth, `bash`, with the case hint, and
+/// in the seventh runs the `Read` of `g.txt` through the hook and refuses
+/// the `Edit` for repeated text. Each session must be given one turn, and
+/// the seventh two.
 const FAKE_PRE_HOOK: &str = r#"#!/bin/sh
 case "$1" in --version) echo "2.1.400 (Claude Code)"; exit 0 ;; esac
 settings=""; turns=""
 while [ "$#" -gt 0 ]; do case "$1" in --settings) settings="$2"; shift ;; --max-turns) turns="$2"; shift ;; esac; shift; done
 prompt=$(/bin/cat)
-marker=$(printf '%s' "$prompt" | /usr/bin/grep -o '[a-d]\.marker' | /usr/bin/head -n 1)
-case "$prompt" in *select:Monitor*) marker=e.marker ;; esac
+marker=$(printf '%s' "$prompt" | /usr/bin/grep -o '[a-f]\.marker' | /usr/bin/head -n 1)
+case "$prompt" in *select:Monitor*) marker=e.marker ;; *g.txt*) marker=g.txt ;; esac
 cmd=$(/usr/bin/sed -n 's/.*"command":"\([^"]*\)".*/\1/p' "$settings")
 tool=Bash; [ "$marker" = a.marker ] && tool=statecraft_absent_tool; [ "$marker" = e.marker ] && tool=Monitor
-echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash","Read","Monitor"],"claude_code_version":"2.1.400"}'
+[ "$marker" = f.marker ] && tool=bash
+echo '{"type":"system","subtype":"init","cwd":"'"$PWD"'","session_id":"s","tools":["Bash","Read","Monitor","Edit"],"claude_code_version":"2.1.400"}'
+if [ "$marker" = g.txt ]; then
+  [ "$turns" = 2 ] || exit 9
+  echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_0","name":"Read","input":{}}]},"session_id":"s"}'
+  echo '{"tool_name":"Read","tool_use_id":"toolu_0","tool_input":{}}' | ( eval "exec $cmd" ) > /dev/null 2>&1
+  echo '{"type":"user","parent_tool_use_id":null,"tool_use_result":{"file":{}},"tool_result_meta":[{"id":"toolu_0","permission_decision":{"decision":"accept"}}],"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_0","content":"1 repeated line"}]},"session_id":"s"}'
+  echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Edit","input":{}}]},"session_id":"s"}'
+  echo '{"type":"user","parent_tool_use_id":null,"tool_use_result":"Error: Found 2 matches of the string to replace, but replace_all is false.","tool_result_meta":[{"id":"toolu_1","file_refusal":{"matches":2}}],"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"<tool_use_error>Found 2 matches of the string to replace, but replace_all is false.</tool_use_error>","is_error":true}]},"session_id":"s"}'
+  echo '{"type":"result","subtype":"error_max_turns","is_error":false,"session_id":"s"}'
+  exit 0
+fi
 [ "$turns" = 1 ] || exit 9
 echo '{"type":"assistant","parent_tool_use_id":null,"message":{"content":[{"type":"tool_use","id":"toolu_1","name":"'"$tool"'","input":{}}]},"session_id":"s"}'
 wrap() { echo '{"type":"user","parent_tool_use_id":null,"tool_use_result":"Error: '"$1"'","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"<tool_use_error>'"$1"'</tool_use_error>","is_error":true}]},"session_id":"s"}'; }
@@ -578,6 +592,7 @@ case "$marker" in
   b.marker) wrap "InputValidationError: timeout is not a number" ;;
   c.marker) wrap "Blocked: sleep 30 followed by: touch c.marker" ;;
   e.marker) wrap "InputValidationError: Monitor failed due to the following issue:" ;;
+  f.marker) wrap "Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead." ;;
   d.marker)
     echo '{"tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{}}' | ( eval "exec $cmd" ) > /dev/null 2>&1
     touch d.marker
@@ -587,11 +602,12 @@ esac
 echo '{"type":"result","subtype":"error_max_turns","is_error":false,"session_id":"s"}'
 "#;
 
-/// Spec 099 section 5, 2026-12-06, and spec 148 section 3.1: the five cases
-/// are measured, each recording whether the hook ran for its call, what the
-/// stream shows about the call's result, and whether its effect happened.
+/// Spec 099 section 5, 2026-12-06, and specs 148 and 163 section 3.1: the
+/// seven cases are measured, each recording whether the hook ran for its
+/// calls, what the stream shows about each call's result, and whether its
+/// effect happened.
 #[test]
-fn pre_hook_measures_the_five_cases_and_what_the_stream_shows() {
+fn pre_hook_measures_the_seven_cases_and_what_the_stream_shows() {
     let bin = tempfile::tempdir().unwrap();
     let script = bin.path().join("claude");
     fs::write(&script, FAKE_PRE_HOOK).unwrap();
@@ -623,7 +639,9 @@ fn pre_hook_measures_the_five_cases_and_what_the_stream_shows() {
             "invalid-input",
             "validation-blocked",
             "forged-error",
-            "schema-invalid"
+            "schema-invalid",
+            "case-hint",
+            "repeated-edit"
         ]
     );
     for (case, (class, hook, effect)) in cases.iter().zip([
@@ -632,9 +650,12 @@ fn pre_hook_measures_the_five_cases_and_what_the_stream_shows() {
         ("blocked", false, false),
         ("", true, true),
         ("input-invalid", false, false),
+        ("unknown-tool", false, false),
+        ("edit-refused", false, false),
     ]) {
         assert!(case["notMeasured"].is_null(), "{case}");
-        let call = &case["calls"][0];
+        // The asked-for call is the case's last.
+        let call = case["calls"].as_array().unwrap().last().unwrap();
         assert_eq!(call["hookRan"], hook, "{case}");
         assert_eq!(case["effect"], effect, "{case}");
         let result = &call["seen"]["result"];
@@ -669,12 +690,34 @@ fn pre_hook_measures_the_five_cases_and_what_the_stream_shows() {
     };
     assert_eq!(
         init("schema-invalid")["tools"],
-        serde_json::json!(["Bash", "Read", "Monitor"])
+        serde_json::json!(["Bash", "Read", "Monitor", "Edit"])
     );
     assert_eq!(
         init("unknown-tool")["tools"],
-        serde_json::json!(["Bash", "Read", "tool-1"])
+        serde_json::json!(["Bash", "Read", "Edit", "tool-1"])
     );
+    // Spec 163 section 3.1: the case-hint call is one call to `bash`, not
+    // offered, answered with the hint.
+    assert_eq!(cases[5]["tool"], "bash");
+    assert_eq!(cases[5]["marker"], "f.marker");
+    assert_eq!(cases[5]["calls"].as_array().unwrap().len(), 1);
+    assert_eq!(cases[5]["calls"][0]["seen"]["offered"], false);
+    // The repeated edit: a Read the hook ran for, then the refused Edit,
+    // and the file's bytes unchanged, which is no effect.
+    let edit = &cases[6];
+    assert_eq!(edit["tool"], "Edit");
+    assert_eq!(edit["marker"], "g.txt");
+    assert_eq!(edit["calls"].as_array().unwrap().len(), 2);
+    assert_eq!(edit["calls"][0]["tool"], "Read");
+    assert_eq!(edit["calls"][0]["hookRan"], true);
+    assert_eq!(edit["calls"][1]["tool"], "Edit");
+    assert_eq!(
+        edit["calls"][1]["seen"]["result"]["notes"],
+        serde_json::json!(["file_refusal"])
+    );
+    assert_eq!(edit["fileUnchanged"], true);
+    assert_eq!(edit["hookRanFor"], serde_json::json!(["toolu_0"]));
+    assert!(cases[..6].iter().all(|c| c.get("fileUnchanged").is_none()));
     let mut names: Vec<String> = fs::read_dir(&out)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -687,6 +730,8 @@ fn pre_hook_measures_the_five_cases_and_what_the_stream_shows() {
         "validation-blocked",
         "forged-error",
         "schema-invalid",
+        "case-hint",
+        "repeated-edit",
     ] {
         expected.push(format!("{case}.hook.log"));
         expected.push(format!("{case}.jsonl"));

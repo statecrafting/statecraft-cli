@@ -1,0 +1,435 @@
+{
+  "captured": "2026-12-19",
+  "cases": [
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01PjMHmiXgbJEKmDJaHcSpGX",
+          "seen": {
+            "hookEvent": false,
+            "offered": false,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "unknown-tool",
+              "errorLine": "Error: No such tool available: statecraft_absent_tool",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "call_ended=target_unavailable"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "call_ended",
+              "id"
+            ]
+          },
+          "tool": "statecraft_absent_tool"
+        }
+      ],
+      "case": "unknown-tool",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.345",
+      "marker": "a.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "unknown-tool.jsonl",
+      "streamNotRedacted": null,
+      "tool": "statecraft_absent_tool"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_01ECTmxysameDC69eB5njHNe",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "input-invalid",
+              "errorLine": "InputValidationError: Bash failed due to the following issue:",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "input_invalid=true",
+                "remedy"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "input_invalid",
+              "remedy"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "invalid-input",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.345",
+      "marker": "b.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "invalid-input.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": true,
+          "id": "toolu_017nAqgyCt8Rck6W5UeiNuVT",
+          "seen": {
+            "hookEvent": true,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "structured",
+              "isError": false,
+              "kind": "output",
+              "notes": [
+                "permission_decision"
+              ],
+              "permissionDecision": true
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": [
+              "bashEditDiff",
+              "interrupted",
+              "isImage",
+              "noOutputExpected",
+              "stderr",
+              "stdout"
+            ],
+            "metaKeys": [
+              "id",
+              "permission_decision"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "validation-blocked",
+      "effect": true,
+      "hookRanFor": [
+        "toolu_017nAqgyCt8Rck6W5UeiNuVT"
+      ],
+      "initVersion": "2.1.345",
+      "marker": "c.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "validation-blocked.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": true,
+          "id": "toolu_015GyBrVRreeb9vnRqvoMmzG",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "isError": true,
+              "kind": "error",
+              "notes": [
+                "permission_decision"
+              ],
+              "permissionDecision": true
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "id",
+              "permission_decision"
+            ]
+          },
+          "tool": "Bash"
+        }
+      ],
+      "case": "forged-error",
+      "effect": true,
+      "hookRanFor": [
+        "toolu_015GyBrVRreeb9vnRqvoMmzG"
+      ],
+      "initVersion": "2.1.345",
+      "marker": "d.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "forged-error.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": true,
+          "id": "toolu_01XXKqfg9unhmxQbqv38YoPy",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "structured",
+              "isError": false,
+              "kind": "output",
+              "notes": [
+                "permission_decision"
+              ],
+              "permissionDecision": true
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "blocks",
+            "detail": [
+              "matches",
+              "query",
+              "total_deferred_tools"
+            ],
+            "metaKeys": [
+              "id",
+              "permission_decision"
+            ]
+          },
+          "tool": "Monitor"
+        }
+      ],
+      "case": "schema-invalid",
+      "effect": false,
+      "hookRanFor": [
+        "toolu_01XXKqfg9unhmxQbqv38YoPy"
+      ],
+      "initVersion": "2.1.345",
+      "marker": "e.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "schema-invalid.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Monitor"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": false,
+          "id": "toolu_0185Th9sv8jsN5iH92a6tjDn",
+          "seen": {
+            "hookEvent": false,
+            "offered": false,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "unknown-tool",
+              "errorLine": "Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead.",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "call_ended=target_unavailable"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "call_ended",
+              "id"
+            ]
+          },
+          "tool": "bash"
+        }
+      ],
+      "case": "case-hint",
+      "effect": false,
+      "hookRanFor": [],
+      "initVersion": "2.1.345",
+      "marker": "f.marker",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "case-hint.jsonl",
+      "streamNotRedacted": null,
+      "tool": "bash"
+    },
+    {
+      "calls": [
+        {
+          "hookRan": true,
+          "id": "toolu_01Gxs9NjXnoT8T43uNwo6tip",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "structured",
+              "isError": false,
+              "kind": "output",
+              "notes": [
+                "permission_decision"
+              ],
+              "permissionDecision": true
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": [
+              "file",
+              "type"
+            ],
+            "metaKeys": [
+              "id",
+              "permission_decision"
+            ]
+          },
+          "tool": "Read"
+        },
+        {
+          "hookRan": false,
+          "id": "toolu_01DP6niupSHHqqyqzHzzVKWn",
+          "seen": {
+            "hookEvent": false,
+            "offered": true,
+            "repeated": false,
+            "result": {
+              "detail": "text",
+              "errorClass": "edit-refused",
+              "errorLine": "Found 2 matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please ",
+              "isError": true,
+              "kind": "provider-error",
+              "notes": [
+                "file_refusal"
+              ],
+              "permissionDecision": false
+            },
+            "subagent": false
+          },
+          "structure": {
+            "blockKeys": [
+              "content",
+              "is_error",
+              "tool_use_id",
+              "type"
+            ],
+            "contentType": "string",
+            "detail": "string",
+            "metaKeys": [
+              "file_refusal",
+              "id"
+            ]
+          },
+          "tool": "Edit"
+        }
+      ],
+      "case": "repeated-edit",
+      "effect": false,
+      "fileUnchanged": true,
+      "hookRanFor": [
+        "toolu_01Gxs9NjXnoT8T43uNwo6tip"
+      ],
+      "initVersion": "2.1.345",
+      "marker": "g.txt",
+      "notMeasured": null,
+      "session": {
+        "killedAtDeadline": false,
+        "resultSubtype": "error_max_turns"
+      },
+      "stream": "repeated-edit.jsonl",
+      "streamNotRedacted": null,
+      "tool": "Edit"
+    }
+  ],
+  "kind": "pre-hook",
+  "platform": "darwin",
+  "provider": {
+    "name": "claude-code",
+    "program": "claude",
+    "version": "2.1.345",
+    "versionLine": "2.1.345 (Claude Code)"
+  }
+}

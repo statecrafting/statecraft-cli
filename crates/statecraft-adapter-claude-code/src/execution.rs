@@ -157,9 +157,17 @@ pub fn tool_calls(
             let subagent = m.parent_tool_use_id.is_some();
             calls.extend(m.tool_uses()?.into_iter().map(|u| {
                 let (requests, answers) = counts.get(&u.id).copied().unwrap_or_default();
+                let result = results.get(&u.id).cloned();
+                // Spec 163 section 3.3: whether the tool a case-hint line
+                // names is one the init event offers.
+                let hint_offered = result
+                    .as_ref()
+                    .and_then(|r| r.error_line.as_deref())
+                    .and_then(|line| statecraft_adapter::hook_class::case_hint(&u.name, line))
+                    .and_then(|hinted| offered.map(|tools| tools.iter().any(|t| t == hinted)));
                 Call {
                     seen: Some(CallSeen {
-                        result: results.get(&u.id).cloned(),
+                        result,
                         subagent,
                         offered: offered.map(|tools| tools.contains(&u.name)),
                         hook_event: Some(
@@ -168,6 +176,7 @@ pub fn tool_calls(
                             ),
                         ),
                         repeated: Some(requests > 1 || answers > 1),
+                        hint_offered,
                     }),
                     id: u.id,
                     tool: u.name,
@@ -226,6 +235,20 @@ pub const ERROR_PREFIXES: [(&str, statecraft_adapter::hook_class::ErrorClass); 4
     ]
 };
 
+/// Which closed class a provider error is, by how its text begins: an
+/// `Edit` refused for repeated text (spec 163 section 3.2), one of
+/// [`ERROR_PREFIXES`], or `other`.
+pub fn error_class(text: &str) -> statecraft_adapter::hook_class::ErrorClass {
+    use statecraft_adapter::hook_class::{ErrorClass, edit_refused};
+    if edit_refused(text) {
+        return ErrorClass::EditRefused;
+    }
+    ERROR_PREFIXES
+        .iter()
+        .find(|(p, _)| text.starts_with(p))
+        .map_or(ErrorClass::Other, |(_, c)| *c)
+}
+
 /// The first tool result each call identity has in `events`, read for its
 /// shape. An event whose result blocks cannot be read is passed over, so its
 /// calls show no result: this reading is evidence, and it must not change
@@ -233,7 +256,7 @@ pub const ERROR_PREFIXES: [(&str, statecraft_adapter::hook_class::ErrorClass); 4
 fn call_results(
     events: &[ProviderEvent],
 ) -> std::collections::BTreeMap<String, statecraft_adapter::hook_class::CallResult> {
-    use statecraft_adapter::hook_class::{CallResult, DetailShape, ErrorClass, ResultKind, note};
+    use statecraft_adapter::hook_class::{CallResult, DetailShape, ResultKind, note};
     let mut out = std::collections::BTreeMap::new();
     // The provider's notes on each identity, wherever in the stream they are
     // (spec 115 section 3.1 rule 5): a note in another event than the
@@ -306,12 +329,7 @@ fn call_results(
                 CallResult {
                     is_error: r.is_error,
                     kind,
-                    error_class: inner.as_deref().map(|t| {
-                        ERROR_PREFIXES
-                            .iter()
-                            .find(|(p, _)| t.trim_start().starts_with(p))
-                            .map_or(ErrorClass::Other, |(_, c)| *c)
-                    }),
+                    error_class: inner.as_deref().map(|t| error_class(t.trim_start())),
                     error_line: inner
                         .as_deref()
                         .map(statecraft_adapter::hook_class::error_line),
