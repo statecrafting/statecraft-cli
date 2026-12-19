@@ -1,0 +1,158 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "085-delivery-completes-the-spec",
+      "133-mechanical-completion-rule",
+      "134-delivery-completion-narrowed"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "024-review-budget-and-ratification",
+      "068-finding-severity",
+      "085-delivery-completes-the-spec",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule",
+      "134-delivery-completion-narrowed",
+      "141-owner-signers-required",
+      "159-runner-listener-environment-failure"
+    ],
+    "id": "166-review-completion-value",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-value-and-how-it-is-read",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The completion policy read at the base by ci-gate and by the governance job is review exactly when project.review.completion is the string review; delivery stays delivery, and an absent declaration, an absent member, the reserved word platform, any other value and a declaration that does not parse stay owner; nothing is read from the candidate."
+      },
+      {
+        "anchor": "3-2-the-rule-under-review",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "On a pull request under review, a move to complete requires nothing more when the ai-review job of this run ended success with result no-findings; with any other result, findings answered or not, a skipped class, or no result, it requires the owner exception and so the owner's signature exactly as spec 133 section 3.3 requires it under owner."
+      },
+      {
+        "anchor": "3-3-the-merge-queue-and-the-push",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "In the merge queue under review, a move to complete read from the group's two trees requires nothing more when the review recorded for the entry's pull request at its head is no-findings and that run's ci-gate ended success; otherwise the recorded owner exception must be success, and spec 119 verifies the signature again; on a push the move is reported."
+      },
+      {
+        "anchor": "3-4-what-does-not-loosen",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Under review an authority change, a ratification, a review with findings, a skipped release-candidate review and a change of the policy each require the owner exception and the signature exactly as under revision 46; the value loosens only the rule of spec 133 for a move to complete."
+      },
+      {
+        "anchor": "3-5-setting-the-policy",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A candidate whose head declaration reads a policy other than owner and other than the base's requires the owner exception whatever the base's policy, and is named with the moves to complete; a change to owner requires nothing."
+      },
+      {
+        "anchor": "3-6-the-reader-in-the-product",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The product's reader of project.review.completion reads review as a policy under which land open does not complete, recorded as not-configured; it refuses platform, naming it as reserved for a later spec, and refuses every other unknown value as today."
+      },
+      {
+        "anchor": "3-7-doctor-names-the-value",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "doctor --remote reports review.completion: drifted, a finding, when the declaration on the default branch declares review, with a reason saying a model's verdict admits a move to complete with no person; matching for owner, delivery or none; unavailable or unauthorized when the file cannot be read."
+      },
+      {
+        "anchor": "3-8-the-workflow-the-plan-and-the-upgrade",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "The governance job's completion output is true where the owner exception is needed for a move to complete or a policy change under the rules above, and review where the policy at the base is review and a spec moves to complete; the review-exception job runs for review only when ai-review's result is not no-findings; ci-gate recomputes the reading and never reads the output."
+      },
+      {
+        "anchor": "3-8-the-workflow-the-plan-and-the-upgrade",
+        "id": "R-8",
+        "kind": "requirement",
+        "text": "Every plan carries a revision 47 line among its obligations; a revision 46 project upgrades in one ordinary plan in which ci-gate.sh and the CI workflow are the only templates that change beyond the revision and identity they name; a recorded governance.owner_signers is kept; no required remote check and no branch-protection authority changes."
+      },
+      {
+        "anchor": "3-10-the-list-is-shown",
+        "id": "R-9",
+        "kind": "requirement",
+        "text": "A plan that writes review into project.review.completion, from init or env upgrade, prints section 3.9's list verbatim before it applies and its record carries that the list was shown; doctor's review.completion finding repeats the list."
+      },
+      {
+        "anchor": "3-11-re-runs-are-counted",
+        "id": "R-10",
+        "kind": "requirement",
+        "text": "review status reports, for the head it reads, the number of AI review verdicts recorded on that head and each earlier verdict in order; the gate still reads only this run's verdict and never the count."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/src/remote_state.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh",
+          "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml",
+          "crates/statecraft-environment/src/completion.rs",
+          "crates/statecraft-cli/src/completion.rs"
+        ],
+        "kind": "verification",
+        "text": "Under review at the base the rendered gate passes a move to complete with no-findings and no exception, bare and inside other work; blocks it with findings, answered findings, each skipped class and no result, and passes those once the exception is approved and signed; still blocks an authority change and a ratification beside a no-findings move; a queue entry passes only on a recorded no-findings with its ci-gate success; owner to review, delivery to review and review to delivery are blocked without the exception, review to owner is not; review in the candidate only reads owner; platform reads owner; spec 133's and 134's cases hold; the workflow's output agrees in each; land open records not-configured under review and refuses platform; doctor --remote reports review drifted; a revision 46 project upgrades."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "f28cb9c77138debc7e9e385fa17d7f019755dce9bc881899084c17975a7923d4",
+      "166-setup-profile-revision-47-the-completion-policy-review": "9952d5cd8a2209822be6d7ce5a805899a7962d25f5f51a0b1df6e59db56b2dd0",
+      "2-territory": "4620961476c0c46c84ef05ec3b25dc9f03537986682c3332039b1727a5119a0e",
+      "3-1-the-value-and-how-it-is-read": "8f70c45acf0aa50b1696a392e377c5c4bbc13f7e7cf9c16514cef2eae3b8f874",
+      "3-10-the-list-is-shown": "7b67673c2db9be6c6de9da77989d07d00e3ba8281e873fd10fc6e4c38aab9751",
+      "3-11-re-runs-are-counted": "df0b2918c1d551c9544fc9af6ae50ed02cd25ce35234159ab11290ed6dc1ebd5",
+      "3-2-the-rule-under-review": "0606155dca103feae521659d1ef8ab1db524ca2f4341b2fb12fd75777153f7e9",
+      "3-3-the-merge-queue-and-the-push": "5c96bc6147ee811cdd082a4b0d538fffb3170262b306dc1b96e3e0f007551649",
+      "3-4-what-does-not-loosen": "966ca6cd416a427d2b8141953faaff9310eb26cbc34ecaf6327b791ec44efb03",
+      "3-5-setting-the-policy": "b88b83b269cd93e653b0b2b12311095f508ef82bd468a4da1ff0cb5830aab409",
+      "3-6-the-reader-in-the-product": "5c41996fdfb5ef7e83d894a9311d7dc17502ec29e759d05e823b678e5b25847f",
+      "3-7-doctor-names-the-value": "d6951c8cc1f66f4d7f3ff87c6a9480af2de69d550e304fdb45c370b261469ffe",
+      "3-8-the-workflow-the-plan-and-the-upgrade": "ab562f7c1494784636dfa65f83e37f69724451b2746a5dc100b62bd45bf7dfd6",
+      "3-9-what-an-adopter-gives-up": "59b904d370f605398dc4c7e512b43b891b4fae22675b6c6ed8262f9518ddb91b",
+      "3-behavior": "368147f124a0f3956d1373c2391f3a01ec7f7a014e2277207a320b8b05a32bed",
+      "4-out-of-scope": "fdd8aec9b9bff2c368224e083af53d53dd37b58ec885c883c8a06d3cf7d8d130",
+      "5-resolved-decisions": "e7cac1f6313473a9dd83a5732727ee7170c7cf057717bed91727d541d0d68dae",
+      "6-open-for-the-owner": "c1d8c29352ae6ccbeebd203d81e8346dff0eff8b73b35b2527cedfcfef9e3c61",
+      "verification": "bcc475be48db720500c9cceae7b9686b484c1bc42e94b50f07ac14a465dfd4a1"
+    },
+    "sectionHeadings": [
+      "166: Setup profile revision 47: the completion policy review",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The value and how it is read",
+      "3.2 The rule under review",
+      "3.3 The merge queue and the push",
+      "3.4 What does not loosen",
+      "3.5 Setting the policy",
+      "3.6 The reader in the product",
+      "3.7 doctor names the value",
+      "3.8 The workflow, the plan and the upgrade",
+      "3.9 What an adopter gives up",
+      "3.10 The list is shown",
+      "3.11 Re-runs are counted",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/166-review-completion-value/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 012, 085, 133 and 134. Under revision 46 every hand-made move of a spec to complete needs the owner's signed exception. Revision 47 adds a third declared completion policy, review: a move to complete needs no owner exception when the AI review of the run returned no-findings, and needs it as today otherwise. Authority changes and ratifications are unchanged; the value is read at the base and absent still means owner; doctor --remote names it; a later value, platform, is reserved.\n",
+    "title": "Setup profile revision 47: under the completion policy review, a move of a spec to complete is admitted by a no-findings AI review of its head, and needs the owner exception otherwise"
+  },
+  "shardHash": "3196d834930a3423cdbcc675463f038ce2ca302633fac53bb534e363b3b1710f",
+  "specVersion": "1.11.0"
+}
