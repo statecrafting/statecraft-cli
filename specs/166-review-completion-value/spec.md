@@ -296,16 +296,6 @@ ratifying it is the owner's act.
 named only `owner -> delivery`; with three values any move to a value other
 than `owner` can loosen a rule, so section 3.5 holds each to the owner.
 
-**2026-12-19 (implementation): a policy change is never cleared by a
-shortcut.** In the rendered gate a candidate that changes the completion
-policy at the head always needs the owner exception: neither the delivery
-shape nor a no-findings verdict clears it, whichever commit made the change.
-Under revision 46 a pull request that changed the policy in an earlier
-commit and ended in the completion commit's shape could pass under
-`delivery`; revision 47 closes that. The block text names the change as
-"changes the completion policy" in place of "sets the completion policy to
-delivery".
-
 **2026-12-18: `platform` reads as `owner` in the gate and refuses in the
 product.** This follows spec 133's entry that anything the gate cannot read
 as a loosening keeps the rule, and spec 085's that `land open` refuses a
@@ -343,12 +333,30 @@ verdict the gate reads, and `earlier` lists the others oldest first, each by
 its check run and its result. Only a verdict whose record names this pull
 request and head counts. The member is null where `review status` answers
 before reading any check run (`stale`, `skipped:fork`).
+
 **2026-12-19 (implementation): doctor on a value it cannot judge.**
 Section 3.7 names the states for `review`, the other known values and a
 failed read. A declaration whose value is none of `owner`, `delivery` or
 `review` (the reserved `platform` included), or that does not parse, is
 reported `unverified`: doctor cannot say which rule the gate applies there,
 and `unverified` is a finding, so the repository is not reported clean.
+
+**2026-12-19 (implementation): a policy change is never cleared by a
+shortcut.** In the rendered gate a candidate that changes the completion
+policy at the head always needs the owner exception: neither the delivery
+shape nor a no-findings verdict clears it, whichever commit made the change.
+Under revision 46 a pull request that changed the policy in an earlier
+commit and ended in the completion commit's shape could pass under
+`delivery`; revision 47 closes that. The block text names the change as
+"changes the completion policy" in place of "sets the completion policy to
+delivery".
+
+**2026-12-19 (implementation): the list the gate prints is the spec's.**
+When a pull request sets the completion policy to `review`, the rendered
+gate prints section 3.9's list under "what an adopter gives up (spec 166
+section 3.9):" in its output and its step summary, so the owner signs with
+it in view. The test reads section 3.9 from this file and asserts the gate
+prints it verbatim, so the two cannot drift apart.
 
 ## 6. Open for the owner
 
