@@ -16,8 +16,8 @@
     ],
     "implementingPaths": [],
     "specId": "164-cost-and-outcome-per-change",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0fa3a5beda4d398386845df12b42cfbf6f342023ae6b518ec38933de2b3cfc13"
+  "shardHash": "60c73d6be3a89ab6245d678de370ae919f3878e3b3396d11423a66c4b89f6727"
 }

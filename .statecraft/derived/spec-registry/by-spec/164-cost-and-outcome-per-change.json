@@ -60,20 +60,20 @@
     ],
     "sectionDigests": {
       "1-purpose": "2411075b118c8773ffc18505e9f26c076fed59ad5c964af2551919b5d714f86c",
-      "164-cost-and-outcome-per-landed-change": "a4249d957fcdfbb1b770e89c3e13aa1ecb02d41b5187dc58bfcb71bc8afa65dd",
+      "164-cost-and-outcome-per-landed-change": "65360a1ee6db782beddfbc4c6002c4be0876abe3d44e8fe60685fd9fb26a2ce2",
       "2-territory": "44c0e82d8454391b45d0e82119ea074e8a9b81a6e3b4002b0801d9e792005fe4",
       "3-1-the-verb-and-its-dimensions": "f7eade3677c3d9c6a17a589d13949d127287fb98f7efaaaafd39df40c6fe0c89",
       "3-2-the-measures": "d43f85d0388c950aff7fbe801c2d53b6b837e0f808e7155c108f50f8f1370cfa",
-      "3-3-two-kinds-of-account": "71fb2afc74a5e5988f24d2989579dc731aab329a1aa192782e4f250f6f9daa59",
+      "3-3-two-kinds-of-account": "d9947cc14defa617a8340b8d312cd2b2eef862cbcfbf1b6a41deb20389fef15e",
       "3-4-the-records-read": "cef0bafd0f7de503b7cdef560f98fd6665dbf697401d02f7fc03336f1d898d78",
       "3-5-what-the-records-do-not-hold": "ed96f9fd1d5abcac9e51e402d8c0bfe92478eff94eb57a5f84be36c3b5b05c4a",
       "3-6-read-only": "0cbed2e1b1d408fe452c353cf751271fe3bfe7038a0438c9b2994e388d3fa297",
       "3-7-exit-codes": "8f98ff6437ad8a1a8dfa545668d2dacf41e152a51e1d471a82e8d2816f63e943",
       "3-8-the-amended-spec": "cfa8f229b2d861163a0782a56b8b2acd5b3ef15e2422835957bfe58b99768cdf",
-      "3-behavior": "2f97355c8e7927c856b062b45bba3dd21f0b0caf899b4b8e1943e078990dc954",
-      "4-out-of-scope": "c1a9eed652637cdf3e905e7de20a379d0232fe4b01062085b09b5344165c88df",
-      "5-resolved-decisions": "573b732d887bf4052671e617dd8707cd4fa6966fe2db3fa6f8f648429d16606e",
-      "6-open-for-the-owner": "c999deb0d5cbd0e5524c702e0f508f3f486db787d33382c6250bef4f4deacadb",
+      "3-behavior": "183899bf0ab486e54e6c004a982ae1382b7d12f4fcab7ce45da3280944a25790",
+      "4-out-of-scope": "b6d09420f94a390e99ec15342d39f2979dd71110217a466242f03d67cfbcb532",
+      "5-resolved-decisions": "533b05cfcea0339ede52f40846e4f557404fcf38585b1430f98330b1d0f070de",
+      "6-open-for-the-owner": "7f654f52e73509ca6c09307e1e77817638191b7008b27175ffd7948bd60366f7",
       "verification": "5174f8dece4c0e4db8efe5469e895df0a0bdfe69bc364dfbcb9b2e01694408f6"
     },
     "sectionHeadings": [
@@ -95,10 +95,10 @@
       "Verification"
     ],
     "specPath": "specs/164-cost-and-outcome-per-change/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 006. Spec 095's gateway usage and priced cost, spec 082's acceptance, decision and delivery records, spec 087's outer results and redeliveries and the rework intent are recorded, and nothing folds them. This spec adds one read-only verb that folds them into cost per landed change, rework rate, acceptance rate and tokens on attempts that never landed, by repository, spec, adapter, provider and provider account. An API-key account's line is priced cost; a subscription's is utilisation and headroom, never a per-token price. It writes no record and feeds no decision. It states what is not recorded: no account identity or credential type, no gateway usage for judge sessions, no usage on witnessed, Codex, pre-095 or reconciled attempts, and no link for a change merged outside land open.\n",
     "title": "A read-only report states, per repository, spec, adapter and provider, the cost of each landed change, the rework and acceptance rates, and the tokens spent on attempts that never landed"
   },
-  "shardHash": "0fa3a5beda4d398386845df12b42cfbf6f342023ae6b518ec38933de2b3cfc13",
+  "shardHash": "60c73d6be3a89ab6245d678de370ae919f3878e3b3396d11423a66c4b89f6727",
   "specVersion": "1.11.0"
 }
