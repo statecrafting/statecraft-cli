@@ -80,6 +80,15 @@ pub const STOP_CONFIRMED_SUBJECT: &str = "stop-confirmed";
 pub const HALTED: &str = "halted";
 /// The closed reason an unreadable or unverifiable halt record refuses with.
 pub const UNREADABLE: &str = "halt-state-unreadable";
+/// The reason `halt` or `resume` refuses with when `--expect-halt` is not the
+/// halt head (spec 126 section 3.3).
+pub const STALE_HALT: &str = "stale-halt";
+/// The subject of the evidence record an applier appends, in place of the
+/// entry, for a queued request whose expectation no longer holds (spec 126
+/// section 3.4).
+pub const STALE_REQUEST_SUBJECT: &str = "halt-request-stale";
+/// The expectation that no halt or resume entry is recorded.
+pub const NONE: &str = "none";
 
 /// The attempt a halt asked to stop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,6 +185,10 @@ pub struct HaltState {
     pub halted: Vec<Halted>,
     /// Every stop asked of an attempt, oldest first.
     pub stops: Vec<Stop>,
+    /// The halt head (spec 126 section 3.3): the record hash of the latest
+    /// halt or resume entry, `None` when the record holds neither. A
+    /// `stop-confirmed` entry does not move it.
+    pub head: Option<String>,
 }
 
 impl HaltState {
@@ -183,6 +196,13 @@ impl HaltState {
     #[must_use]
     pub fn of(&self, scope: Scope) -> Option<&Halted> {
         self.halted.iter().find(|h| h.scope == scope)
+    }
+
+    /// The halt head as an expectation spells it: the record hash, or
+    /// [`NONE`].
+    #[must_use]
+    pub fn head_word(&self) -> &str {
+        self.head.as_deref().unwrap_or(NONE)
     }
 
     /// The latest stop asked of an attempt, if any.
@@ -262,6 +282,7 @@ pub fn fold(chain: &Chain) -> Result<HaltState, Refusal> {
                     return Err(unreadable("names no scope".into()));
                 }
                 state.halted.retain(|h| !detail.scopes.contains(&h.scope));
+                state.head = Some(record.record_hash.clone());
                 if entry.subject == HALT_SUBJECT {
                     for scope in &detail.scopes {
                         state.halted.push(Halted {
@@ -326,6 +347,11 @@ pub fn admit(chain: &Chain) -> Result<(), Refusal> {
 /// The [`Refusal`] `run` would give.
 pub fn admit_unapplied(chain: &Chain, home: &Path, target: &Path) -> Result<(), Refusal> {
     let mut state = fold(chain)?;
+    // Spec 126 section 3.4: a request whose expectation no longer holds when
+    // it is applied is not applied. Once a request is laid over the state,
+    // the head is one the record does not hold yet, which no expectation
+    // names.
+    let mut moved = false;
     for (position, (_, q)) in pending(home, target)?.into_iter().enumerate() {
         let request = Request {
             scopes: &q.scopes,
@@ -338,6 +364,13 @@ pub fn admit_unapplied(chain: &Chain, home: &Path, target: &Path) -> Result<(), 
         if position == 0 && last_change_is(chain, &q.change, &request) {
             continue;
         }
+        if q.expect_halt
+            .as_deref()
+            .is_some_and(|e| moved || e != state.head_word())
+        {
+            continue;
+        }
+        moved = true;
         let scopes = scopes_of(&request);
         state.halted.retain(|h| !scopes.contains(&h.scope));
         if q.change == HALT_SUBJECT {
@@ -379,6 +412,15 @@ pub enum HaltError {
     /// The operator or the reason is empty.
     #[error("refused: {0}")]
     Refused(String),
+    /// `--expect-halt` is not the halt head (spec 126 section 3.3); nothing
+    /// is appended.
+    #[error("stale-halt: expected the halt head {expected}; it is {}", state.head_word())]
+    Stale {
+        /// The expectation as given.
+        expected: String,
+        /// The halt state now, with its head.
+        state: Box<HaltState>,
+    },
     /// The record could not be written.
     #[error(transparent)]
     Record(#[from] RecordError),
@@ -502,6 +544,26 @@ pub fn resume(chain: &mut Chain, request: &Request<'_>) -> Result<Applied, HaltE
     })
 }
 
+/// Compare an expectation with the halt head of `chain` (spec 126 section
+/// 3.3). The caller holding the lock has applied the queued requests first,
+/// so a request queued by someone else is part of what is compared.
+///
+/// # Errors
+///
+/// [`HaltError::Unreadable`] before any comparison, or [`HaltError::Stale`]
+/// with the folded state.
+pub fn expect(chain: &Chain, expected: &str) -> Result<HaltState, HaltError> {
+    let state = fold(chain)?;
+    if state.head_word() == expected {
+        Ok(state)
+    } else {
+        Err(HaltError::Stale {
+            expected: expected.to_string(),
+            state: Box::new(state),
+        })
+    }
+}
+
 /// Record `stop-confirmed` for an attempt whose `cancelled` outcome is now
 /// durable, where a stop was requested of it and not yet confirmed (section
 /// 3.4). Called by the supervisor after the outcome record; a record that
@@ -562,6 +624,11 @@ pub struct Queued {
     pub reason: String,
     /// When the operator asked, RFC 3339 UTC; the entry carries this time.
     pub at: String,
+    /// The halt head the operator expected (spec 126 section 3.4), compared
+    /// again by whichever writer applies the request. Absent, and not
+    /// written, when none was given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect_halt: Option<String>,
 }
 
 fn queue_error(path: &Path, what: &'static str) -> impl FnOnce(std::io::Error) -> HaltError {
@@ -584,6 +651,18 @@ pub fn queue(
     change: &str,
     request: &Request<'_>,
 ) -> Result<PathBuf, HaltError> {
+    queue_expecting(home, target, change, request, None)
+}
+
+/// [`queue`], carrying the halt head the operator expected (spec 126
+/// section 3.4). With `None` the request's bytes are exactly [`queue`]'s.
+pub fn queue_expecting(
+    home: &Path,
+    target: &Path,
+    change: &str,
+    request: &Request<'_>,
+    expect_halt: Option<&str>,
+) -> Result<PathBuf, HaltError> {
     check(request)?;
     if change != HALT_SUBJECT && change != RESUME_SUBJECT {
         return Err(HaltError::Refused(format!(
@@ -596,6 +675,7 @@ pub fn queue(
         operator: request.operator.to_string(),
         reason: request.reason.to_string(),
         at: request.at.to_string(),
+        expect_halt: expect_halt.map(str::to_string),
     };
     let mut bytes = serde_json::to_vec(&queued).unwrap_or_default();
     bytes.push(b'\n');
@@ -751,6 +831,59 @@ fn last_change_is(chain: &Chain, change: &str, request: &Request<'_>) -> bool {
     false
 }
 
+/// A queued request an applier refused because its expectation no longer
+/// held (spec 126 section 3.4): the `halt-request-stale` evidence record's
+/// detail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StaleRequest {
+    /// The request's file name.
+    pub request: String,
+    /// `halt` or `resume`.
+    pub change: String,
+    /// The scopes, resolved.
+    pub scopes: Vec<Scope>,
+    /// Who asked.
+    pub operator: String,
+    /// Why.
+    pub reason: String,
+    /// When the operator asked.
+    pub at: String,
+    /// The halt head the request expected.
+    pub expected: String,
+    /// The halt head when it was applied.
+    pub current: String,
+}
+
+/// What [`drain`] did: each request appended, and each refused stale, in the
+/// order queued.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Drained {
+    /// The entries appended.
+    pub applied: Vec<Applied>,
+    /// The requests refused, each recorded as `halt-request-stale`.
+    pub stale: Vec<StaleRequest>,
+}
+
+/// Whether an entry is a `halt-request-stale` record. It names no run, and
+/// no fold that admits, halts or decides anything reads it (spec 126 I-2).
+#[must_use]
+pub fn is_stale_request_record(entry: &Entry) -> bool {
+    entry.kind == Kind::Evidence && entry.subject == STALE_REQUEST_SUBJECT
+}
+
+/// Every `halt-request-stale` record, oldest first. A record that does not
+/// read is left out: this is a report, and nothing is decided from it.
+#[must_use]
+pub fn stale_requests(chain: &Chain) -> Vec<StaleRequest> {
+    chain
+        .entries()
+        .into_iter()
+        .filter(is_stale_request_record)
+        .filter_map(|e| serde_json::from_value(e.detail).ok())
+        .collect()
+}
+
 /// Append every queued request, oldest first, as the entry it asked for, and
 /// remove each file only once its entry is durable. The caller holds the
 /// repository lock: the supervisor of a live attempt, or `halt`, `resume`,
@@ -761,8 +894,18 @@ pub fn apply_pending(
     home: &Path,
     target: &Path,
 ) -> Result<Vec<Applied>, HaltError> {
+    drain(chain, home, target).map(|d| d.applied)
+}
+
+/// [`apply_pending`], reporting the requests refused stale beside those
+/// applied. A request carrying `expectHalt` is compared with the halt head
+/// after the replay guard and after the requests queued before it; on a
+/// mismatch a `halt-request-stale` record is appended in place of its entry,
+/// and the file is removed once that record is durable (spec 126 section
+/// 3.4).
+pub fn drain(chain: &mut Chain, home: &Path, target: &Path) -> Result<Drained, HaltError> {
     let queued = pending(home, target)?;
-    let mut applied = Vec::new();
+    let mut drained = Drained::default();
     for (path, q) in queued {
         let request = Request {
             scopes: &q.scopes,
@@ -775,14 +918,60 @@ pub fn apply_pending(
         // writer applies queued requests in order before its own, so such a
         // file is always the oldest queued, and appending it again would
         // replay it over what followed. It is only removed.
-        if !last_change_is(chain, &q.change, &request) {
-            applied.push(if q.change == HALT_SUBJECT {
-                halt(chain, &request)?
-            } else {
-                resume(chain, &request)?
-            });
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        // The same guard for a request already refused stale by a writer
+        // that could not then remove its file: it is not compared again.
+        let refused = q.expect_halt.is_some()
+            && stale_requests(chain)
+                .last()
+                .is_some_and(|s| s.request == name && s.at == q.at);
+        if !refused && !last_change_is(chain, &q.change, &request) {
+            match q.expect_halt.as_deref().map(|e| expect(chain, e)) {
+                Some(Err(HaltError::Stale { expected, state })) => {
+                    let stale = StaleRequest {
+                        request: name,
+                        change: q.change.clone(),
+                        scopes: scopes_of(&request),
+                        operator: q.operator.clone(),
+                        reason: q.reason.clone(),
+                        at: q.at.clone(),
+                        expected,
+                        current: state.head_word().to_string(),
+                    };
+                    append_stale(chain, &stale)?;
+                    drained.stale.push(stale);
+                }
+                Some(Err(e)) => return Err(e),
+                Some(Ok(_)) | None => drained.applied.push(if q.change == HALT_SUBJECT {
+                    halt(chain, &request)?
+                } else {
+                    resume(chain, &request)?
+                }),
+            }
         }
         remove_request(&path).map_err(queue_error(&path, "removed after it was appended"))?;
     }
-    Ok(applied)
+    Ok(drained)
+}
+
+/// Append the `halt-request-stale` record. It carries the request's own
+/// time, as the entry it replaces would have.
+fn append_stale(chain: &mut Chain, stale: &StaleRequest) -> Result<(), RecordError> {
+    let key = format!("{STALE_REQUEST_SUBJECT}/{}", chain.records().len());
+    chain.append(
+        &key,
+        &stale.at,
+        &Entry {
+            kind: Kind::Evidence,
+            run_id: String::new(),
+            attempt: 0,
+            subject: STALE_REQUEST_SUBJECT.to_string(),
+            idempotency_key: None,
+            detail: serde_json::to_value(stale).unwrap_or(serde_json::Value::Null),
+            effect_id: Identity::Absent,
+        },
+    )
 }

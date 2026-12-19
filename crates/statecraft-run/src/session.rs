@@ -50,9 +50,11 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
     for entry in chain.entries() {
         // Spec 050: a halt entry is about the repository, not a run, and the
         // halt fold is its only reader. Spec 053: so is a control grant.
-        // Spec 130 section 3.3: so is a ratification record.
+        // Spec 130 section 3.3: so is a ratification record. Spec 126
+        // section 3.4: so is a stale halt request.
         if matches!(entry.kind, Kind::Halt | Kind::Ratification)
             || crate::input::is_repository_record(&entry)
+            || crate::halt::is_stale_request_record(&entry)
         {
             continue;
         }
@@ -1017,9 +1019,11 @@ pub fn conclude_with_candidate(
                 crate::halt::HaltError::Record(r) => SessionError::Record(r),
                 crate::halt::HaltError::Unreadable(r) => SessionError::Halted(r),
                 // `Refused` is the empty operator or reason of a halt or
-                // resume request, and `Queue` a request file; confirm_stop
-                // takes no request and touches no queue.
-                e @ (crate::halt::HaltError::Refused(_) | crate::halt::HaltError::Queue { .. }) => {
+                // resume request, `Queue` a request file and `Stale` an
+                // expectation; confirm_stop takes none of them.
+                e @ (crate::halt::HaltError::Refused(_)
+                | crate::halt::HaltError::Queue { .. }
+                | crate::halt::HaltError::Stale { .. }) => {
                     unreachable!("confirm_stop validates no request and queues none, yet: {e}")
                 }
             },

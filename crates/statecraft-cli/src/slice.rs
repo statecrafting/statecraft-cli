@@ -758,6 +758,12 @@ pub struct HaltStateView {
     pub halted: Vec<statecraft_run::halt::Halted>,
     /// `halt-state-unreadable` detail, where the fold failed closed.
     pub unreadable: Option<String>,
+    /// The halt head (spec 126 section 3.3): the record hash of the latest
+    /// halt or resume entry, or `null` when the record holds neither.
+    pub head: Option<String>,
+    /// Every queued request an applier refused stale, oldest first (spec 126
+    /// section 3.4).
+    pub stale_requests: Vec<statecraft_run::halt::StaleRequest>,
 }
 
 /// One run's attempts, as the JSON contract carries it.
@@ -816,6 +822,7 @@ pub fn witness_posture_word(attempt: &statecraft_run::Attempt) -> &'static str {
 pub fn run_list_answer(
     runs: Vec<Run>,
     halt: Result<statecraft_run::halt::HaltState, statecraft_run::halt::Refusal>,
+    stale_requests: Vec<statecraft_run::halt::StaleRequest>,
 ) -> Answer<RunListView> {
     let (state, unreadable) = match halt {
         Ok(state) => (state, None),
@@ -824,7 +831,9 @@ pub fn run_list_answer(
     let view = RunListView {
         halt: HaltStateView {
             halted: state.halted.clone(),
+            head: state.head.clone(),
             unreadable,
+            stale_requests,
         },
         runs: runs
             .iter()
@@ -849,6 +858,17 @@ pub fn run_list_answer(
     let mut summary = String::new();
     if let Some(why) = &view.halt.unreadable {
         summary.push_str(&format!("halt state: {why}\n"));
+    } else {
+        summary.push_str(&format!(
+            "halt head {}\n",
+            view.halt.head.as_deref().unwrap_or("none")
+        ));
+    }
+    for r in &view.halt.stale_requests {
+        summary.push_str(&format!(
+            "stale queued {} by {} at {} ({}): expected halt head {}, was {}\n",
+            r.change, r.operator, r.at, r.request, r.expected, r.current
+        ));
     }
     for h in &view.halt.halted {
         summary.push_str(&format!(
@@ -905,70 +925,119 @@ pub fn halt_refused_answer(r: &statecraft_run::halt::Refusal) -> Answer<serde_js
 
 /// `halt` / `resume` (spec 050), from what the record returned. `earlier`
 /// is what was queued before this change and appended first (section 5,
-/// 2026-11-01), reported so a leftover request is never applied silently.
+/// 2026-11-01), reported so a leftover request is never applied silently,
+/// beside the queued requests refused stale (spec 126 section 3.5).
 pub fn halt_change_answer(
-    earlier: &[statecraft_run::halt::Applied],
+    earlier: &statecraft_run::halt::Drained,
     result: Result<statecraft_run::halt::Applied, statecraft_run::halt::HaltError>,
 ) -> Answer<serde_json::Value> {
     use statecraft_run::halt::HaltError;
-    match result {
-        Ok(applied) => {
-            let mut answer = applied_answer(applied);
-            if !earlier.is_empty() {
-                answer.value["appliedFromQueue"] =
-                    serde_json::to_value(earlier).unwrap_or_default();
-                let mut summary = String::new();
-                for e in earlier {
-                    let scopes: Vec<&str> = e.detail.scopes.iter().map(|s| s.word()).collect();
-                    summary.push_str(&format!(
-                        "applied a queued {} of {} by {} at {}: {}\n",
-                        e.change,
-                        scopes.join(", "),
-                        e.detail.operator,
-                        e.detail.at,
-                        e.detail.reason
-                    ));
-                }
-                answer.summary = format!("{summary}{}", answer.summary);
-            }
-            answer
+    let mut answer = match result {
+        Ok(applied) => applied_answer(applied),
+        // Spec 126 section 3.3: the expectation is not the halt head.
+        Err(HaltError::Stale { expected, state }) => {
+            let detail = format!(
+                "expected the halt head {expected}; it is {}",
+                state.head_word()
+            );
+            Answer::new(
+                serde_json::json!({
+                    "outcome": "refused",
+                    "reason": statecraft_run::halt::STALE_HALT,
+                    "expected": expected,
+                    "current": state.head_word(),
+                    "state": state,
+                    "detail": detail,
+                }),
+                Exit::Refused,
+                format!("refused: stale-halt: {detail}\n"),
+            )
+            .with_kind(ErrorKind::Stale)
         }
-        Err(HaltError::Unreadable(r)) => halt_refused_answer(&r),
+        Err(HaltError::Unreadable(r)) => return halt_refused_answer(&r),
         // Spec 050 closes `reason` to `halted` and `halt-state-unreadable`,
         // so an empty operator or reason is refused with neither, only why.
-        Err(HaltError::Refused(why)) => Answer::new(
-            serde_json::json!({ "outcome": "refused", "detail": why }),
-            Exit::Refused,
-            format!("refused: {why}\n"),
-        )
-        .with_kind(ErrorKind::Refused),
-        Err(e @ (HaltError::Record(_) | HaltError::Queue { .. })) => Answer::new(
-            serde_json::json!({ "failed": e.to_string() }),
-            Exit::Failed,
-            format!("failed: {e}\n"),
-        ),
+        Err(HaltError::Refused(why)) => {
+            return Answer::new(
+                serde_json::json!({ "outcome": "refused", "detail": why }),
+                Exit::Refused,
+                format!("refused: {why}\n"),
+            )
+            .with_kind(ErrorKind::Refused);
+        }
+        Err(e @ (HaltError::Record(_) | HaltError::Queue { .. })) => {
+            return Answer::new(
+                serde_json::json!({ "failed": e.to_string() }),
+                Exit::Failed,
+                format!("failed: {e}\n"),
+            );
+        }
+    };
+    let mut summary = String::new();
+    if !earlier.applied.is_empty() {
+        answer.value["appliedFromQueue"] =
+            serde_json::to_value(&earlier.applied).unwrap_or_default();
+        for e in &earlier.applied {
+            let scopes: Vec<&str> = e.detail.scopes.iter().map(|s| s.word()).collect();
+            summary.push_str(&format!(
+                "applied a queued {} of {} by {} at {}: {}\n",
+                e.change,
+                scopes.join(", "),
+                e.detail.operator,
+                e.detail.at,
+                e.detail.reason
+            ));
+        }
     }
+    if !earlier.stale.is_empty() {
+        answer.value["staleFromQueue"] = serde_json::to_value(&earlier.stale).unwrap_or_default();
+        for r in &earlier.stale {
+            summary.push_str(&format!(
+                "refused a queued {} by {} at {} ({}): expected halt head {}, was {}\n",
+                r.change, r.operator, r.at, r.request, r.expected, r.current
+            ));
+        }
+    }
+    answer.summary = format!("{summary}{}", answer.summary);
+    answer
 }
 
 /// `halt` / `resume` while a `run` holds the repository lock (spec 050
 /// section 5, 2026-11-01): the change is queued for that supervisor, which
-/// appends it at its next poll; nothing is in the record yet.
+/// appends it at its next poll; nothing is in the record yet. With an
+/// expectation the answer names it and the request's file name (spec 126
+/// section 3.5).
 pub fn halt_queued_answer(
     change: &str,
     result: Result<std::path::PathBuf, statecraft_run::halt::HaltError>,
+    expect_halt: Option<&str>,
 ) -> Answer<serde_json::Value> {
     match result {
-        Ok(path) => Answer::new(
-            serde_json::json!({ "queued": change, "request": path }),
-            Exit::Ok,
-            format!(
-                "{change} queued for the run holding this repository's lock: {}\n\
-                 it is recorded when that run's supervisor next polls, or by the next halt, \
-                 resume, run or run reconcile; run list shows it once recorded\n",
-                path.display()
-            ),
-        ),
-        Err(e) => halt_change_answer(&[], Err(e)),
+        Ok(path) => {
+            let mut answer = Answer::new(
+                serde_json::json!({ "queued": change, "request": path }),
+                Exit::Ok,
+                format!(
+                    "{change} queued for the run holding this repository's lock: {}\n\
+                     it is recorded when that run's supervisor next polls, or by the next halt, \
+                     resume, run or run reconcile; run list shows it once recorded\n",
+                    path.display()
+                ),
+            );
+            if let Some(expected) = expect_halt {
+                answer.value["expectHalt"] = serde_json::Value::from(expected);
+                answer.value["requestName"] = path
+                    .file_name()
+                    .map(|n| serde_json::Value::from(n.to_string_lossy().into_owned()))
+                    .unwrap_or_default();
+                answer.summary.push_str(&format!(
+                    "it is applied only if the halt head is still {expected}; \
+                     run list names it under stale requests if not\n"
+                ));
+            }
+            answer
+        }
+        Err(e) => halt_change_answer(&Default::default(), Err(e)),
     }
 }
 
@@ -2218,7 +2287,7 @@ mod tests {
             attempt.outcome = Some(statecraft_run::Outcome::Completed);
             attempt.witness_posture = recorded.map(str::to_string);
         }
-        let a = run_list_answer(vec![run], Ok(Default::default()));
+        let a = run_list_answer(vec![run], Ok(Default::default()), Vec::new());
         let words: Vec<_> = a.value.runs[0]
             .attempts
             .iter()
@@ -2239,7 +2308,7 @@ mod tests {
     fn a_live_attempt_shows_as_live_and_never_as_an_outcome() {
         let mut run = Run::new("r1");
         run.append_attempt("abc");
-        let a = run_list_answer(vec![run], Ok(Default::default()));
+        let a = run_list_answer(vec![run], Ok(Default::default()), Vec::new());
         assert_eq!(a.value.runs[0].attempts[0].outcome, None);
         assert!(a.summary.contains("live"));
     }
