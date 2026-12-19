@@ -1,0 +1,85 @@
+{
+  "record": {
+    "amends": [
+      "002-environment-lifecycle",
+      "017-ai-review-diff-cap",
+      "061-review-call-stall"
+    ],
+    "created": "2026-12-19",
+    "dependsOn": [
+      "119-signed-owner-exception",
+      "166-review-completion-value"
+    ],
+    "id": "173-unread-review-blocks",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-rule",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "On a pull request, a review result of skipped:oversized or skipped:transient makes the owner exception required, as findings not answered do: ci-gate blocks unless the exception was approved for the run and the head carries the owner's signature spec 119 verifies. The block names the skip's class and, for skipped:transient, that a re-run of the review job is the first remedy."
+      },
+      {
+        "anchor": "3-2-the-merge-queue",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "In the merge queue, a recorded review of skipped:oversized or skipped:transient admits the entry only when the pull request's recorded owner exception ended success, for every entry and not only a release candidate."
+      },
+      {
+        "anchor": "3-3-what-does-not-change",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "skipped:draft, skipped:fork and skipped:dependabot keep their revision-47 rules unchanged, and a release candidate's rule for every skip is unchanged."
+      },
+      {
+        "anchor": "3-4-the-revision",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The rule is revision 49 of github-actions-rust, rendered by setup and adopted by an explicit upgrade; a repository at revision 47 or 48 keeps its behaviour until it upgrades."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
+        ],
+        "kind": "verification",
+        "text": "The rendered gate blocks a pull request whose review is skipped:oversized or skipped:transient with no exception, and with an approved but unsigned exception; passes it with the signed exception; passes skipped:draft, skipped:fork and skipped:dependabot as revision 47 does; and in the merge queue blocks a recorded oversized or transient skip whose exception did not end success."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "1eccecee3c9a7eae41e56dc0cb3bbe178723aafe17bd0702d7ffbac9d7ff4d04",
+      "173-a-pull-request-the-ai-review-never-read-blocks-ci-gate": "1374edd654882b9926afcc4260150d2c1ddf500a7b3a69131fab303354076a74",
+      "2-territory": "d4732b0b1ed547d11787c578afff44a9a3e93ef75e3f5561d182f11d59b88736",
+      "3-1-the-rule": "c6acf512bb005ac5700c252ca193e0f2d1d2aadf37471f67960d0352d86a1f9b",
+      "3-2-the-merge-queue": "e2a9eff0130b32cebd4a5f6ab7df78dd61753a1d5d533d65e231f222671d8faa",
+      "3-3-what-does-not-change": "cbd9e5aa1e8583c8fbf8b7b5347ae55ed846eceb6ca5968efe794c4e8c009296",
+      "3-4-the-revision": "71d681b1f9b066cf4404cce2ba690938d4fee0d6264c50d70a897a1574a771f3",
+      "3-behaviour": "fae33e690fcffd3643818402ece41063e123fffdeba01094afce4c6ec1771083",
+      "4-out-of-scope": "67cec38bab61664fcb37e7bafce15deb2bfe61ab7c5d866b389ed50837efc347",
+      "5-resolved-decisions": "8739f0cae954efe4f12fa697f668bf9344a3ac304a872cd5e0dd56d09613e674",
+      "6-open-for-the-owner": "2db5e9597809777f213fe9a5a646b56d98e4f88af081901bbd1ddf478a16d8a7",
+      "verification": "384f4e1e8d9f73790ced9c87a8c181365885afa9f84f4e8a614a0334dab7281e"
+    },
+    "sectionHeadings": [
+      "173: A pull request the AI review never read blocks ci-gate",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behaviour",
+      "3.1 The rule",
+      "3.2 The merge queue",
+      "3.3 What does not change",
+      "3.4 The revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/173-unread-review-blocks/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 002, 017 and 061. Under revision 47 ci-gate's required-review rule accepts skipped:oversized and skipped:transient as review results, and outside a release candidate the owner exception is inapplicable to a skip, so ci-gate is green on a pull request the AI review never read. Any merge rule that reads only ci-gate (branch protection, the merge queue, a person) then treats an unread change as reviewed. Revision 49 blocks both skips unless the head carries the owner's signed exception, the act spec 119 already verifies; skipped:draft, skipped:fork and skipped:dependabot keep their rules. This tightens a control.\n",
+    "title": "Setup profile revision 49: a pull request the AI review never read, oversized or transient, blocks ci-gate unless the owner's signed exception admits it"
+  },
+  "shardHash": "d205208d73fdc9f5c66ac95a52ead272ed4fa277bef500327ba80595e6708070",
+  "specVersion": "1.11.0"
+}
