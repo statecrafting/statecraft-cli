@@ -796,16 +796,11 @@ is silent on the check of section 3.6 rule 4. It lives in spec 005's
 record, like the decision bundle reader there, and cli draft 130's `spec
 ratify --act` needs the same check.
 
-**2026-12-19 (implementation): the hub client checks every id and word it
-sends.** `statecraft-hosted` speaks the three host routes of platform draft
-008 (heartbeat, delivery ack, retire) under spec 038 section 3.4's reply
-rules, and places a host or delivery id in a path only when it is a UUID,
-so no relayed value can steer a URL. A reason word is sent only when it is
-1 to 64 bytes of `a-z`, `0-9` and `-`; any other reason, such as a verb's
-own message, is sent as `invalid-reason`, so no verb text reaches the hub.
-The host's client id (`statecraft-cli`) and scope (`hub:host`) are
-constants beside those routes, and the host's credentials are a store at a
-named directory, so section 3.3 rule 3's two grants never share a file.
+**2026-12-19 (implementation): the hub client sends no unchecked value.**
+A host or delivery id reaches a path only when it is a UUID, and a reason
+that is not one word of `a-z`, `0-9` and `-` is sent as `invalid-reason`.
+The host's credentials are a store at a named directory, so the two grants
+of section 3.3 rule 3 never share a file.
 
 ## 6. Open for the owner
 
