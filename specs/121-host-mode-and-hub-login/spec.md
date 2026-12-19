@@ -33,6 +33,31 @@ depends_on:
   - "082-judges-and-decision"
   - "083-loop-driver"
   - "106-loop-stop-and-operator"
+# The dependency lines the implementation changes, each named here beside the
+# change that makes it (spec 044 section 3.3 as specs 072 and 079 read it):
+# "crates/statecraft-host/Cargo.toml" and
+# "crates/statecraft-update-verify/Cargo.toml" are the two new crates'
+# manifests; "crates/statecraft-cli/Cargo.toml" takes the host crate by path;
+# "crates/statecraft-hosted/Cargo.toml" and
+# "crates/statecraft-envelope/Cargo.toml" take what the hub routes and the
+# human-act check need; "Cargo.lock" gains those edges and packages.
+# The two crates this spec owns (section 2). Neither exists yet, so each claim
+# is marked planned; the change that creates a crate removes its mark.
+establishes:
+  - { kind: directory, path: "crates/statecraft-host/", planned: true }
+  - { kind: directory, path: "crates/statecraft-update-verify/", planned: true }
+extends:
+  # The hub's host routes (heartbeat, ack, retire) and a credential store at
+  # a named directory, since this is the only crate that speaks HTTP to a
+  # cell (section 2).
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # The `host` verb group: `host login`, `host logout`, `host status` and
+  # `host run` (section 3.12).
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The host's check of a relayed act's issuer-signed human-act record by
+  # platform draft 009 section 3.10 (section 3.6 rule 4), pure, beside the
+  # bundle reader that already reads that record kind.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -758,6 +783,19 @@ recommendation: section 3.5 keeps reading it from the project's committed
 `.statecraft/hosted.json`, and spec 038 is to gain a `--json` read of the
 declaration so the worker parses no file. A project with no known id reports
 it absent and every act for it is refused `project-unknown`.
+
+**2026-12-19 (implementation): where the code goes, and in what order.**
+Section 2's territory is declared before any code: the two crates as
+planned claims, and `extends` on spec 038's `statecraft-hosted` (the hub
+routes), spec 006's `statecraft-cli` (the `host` verbs) and spec 005's
+`statecraft-envelope`. The human-act check of section 3.6 rule 4 lives in
+the envelope crate because it is pure verification of a platform record,
+like the decision bundle reader there, and cli draft 130's `spec ratify
+--act` needs the same check. The changes then land in this order: the hub
+client and the host directory, the `host login`, `host logout` and `host
+status` verbs, the human-act check, the worker and its host state, the
+relayed acts with `host run`, the moved `update-verify` crate, and the
+update path.
 
 ## 6. Open for the owner
 
