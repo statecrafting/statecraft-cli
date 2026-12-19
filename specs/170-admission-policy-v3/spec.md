@@ -42,7 +42,7 @@ obligations:
     anchor: "3-3-when-a-delegated-decision-counts"
   - id: "R-4"
     kind: requirement
-    text: "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and each signed either by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+    text: "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity and host differ from the authoring attempt's as read from the authoring attempt's own record, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
     anchor: "3-4-the-evidence-of-independence"
   - id: "R-5"
     kind: requirement
@@ -180,9 +180,12 @@ human are one approver.
    read from that attempt's own signed record, named by `via.execution`,
    never from the evidence record's statement of it. Each evidence session
    identity must differ from it, and neither may be absent: as 082 says, an
-   unrecorded identity establishes no independence. Whether distinct hosts
-   are also required is section 6 item 3.
-4. **Signed.** Each record is signed by either:
+   unrecorded identity establishes no independence. The host each record
+   names must also differ from the authoring attempt's host; section 6 item
+   3 asks whether to relax this to distinct sessions alone.
+4. **Signed.** A record that names a host is signed by that host's enrolled
+   key; only a record the cell itself produced may be signed by the issuer
+   alone (section 6 item 4 asks whether to relax this). The two forms:
    - **an enrolled host key:** spec 127's verifier answers `signature`
      `pass` and `issuerTrust` `pass` against a version 3 root set, so the key
      is enrolled by an owner root for the host id the record names, within
@@ -192,8 +195,6 @@ human are one approver.
      section 3.6 rule 3 against the pinned root set.
 
    A commit-signing key (spec 150) and an owner root never sign evidence.
-   Whether the issuer's signature alone suffices for a record a host wrote
-   is section 6 item 4.
 
 ### 3.5 Where the chain is verified
 
@@ -278,15 +279,16 @@ the intended fail-closed state. Choices below that are section 6's.
    its own authority; a deeper chain counts as none until a later version.
 3. **Distinct hosts or distinct sessions.** Options: (a) distinct session
    identities only, 082's `separate-session`; (b) also a host other than the
-   authoring attempt's. Recommendation: (b). Consequence: a compromised
+   authoring attempt's. Recommendation: (b), which section 3.4 states. Consequence: a compromised
    host cannot produce its own independent evidence; a one-host owner cannot
    count a delegated decision.
 4. **Whether the issuer's signature alone suffices.** Every bundle entry is
    issuer-signed, so (a) "either" makes the host condition vacuous offline.
    Options: (a) either, as 021 says; (b) a record that names a host needs
    that host's enrolled key, a record the cell itself produced needs the
-   issuer. Recommendation: (b). Consequence: host-written evidence is bound
-   to an enrolled host, and the issuer cannot stand in for one.
+   issuer. Recommendation: (b), which section 3.4 states. Consequence: host-written
+   evidence is bound to an enrolled host, and the issuer cannot stand in for
+   one.
 5. **Learning revocation offline.** The reader orders no entry across
    scopes (153 section 3.4 rule 4). Options: (a) any verified
    `delegation.revoked` fact in the bundle counts the decision as none,
