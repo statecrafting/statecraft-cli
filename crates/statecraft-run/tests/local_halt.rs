@@ -716,7 +716,23 @@ fn a_stale_request_left_behind_is_removed_and_not_recorded_again() {
     let bytes = std::fs::read(&queued).unwrap();
     let drained = halt::drain(&mut chain, home.path(), target.path()).unwrap();
     assert_eq!(drained.stale.len(), 1);
-    // As if the removal had failed.
+    // Another request refused stale after it, so its record is not the last.
+    halt::queue_expecting(
+        home.path(),
+        target.path(),
+        "halt",
+        &request(&[], "t2"),
+        Some("sha256:elsewhere"),
+    )
+    .unwrap();
+    assert_eq!(
+        halt::drain(&mut chain, home.path(), target.path())
+            .unwrap()
+            .stale
+            .len(),
+        1
+    );
+    // As if the first removal had failed.
     std::fs::write(&queued, bytes).unwrap();
     let before = chain.records().len();
     let drained = halt::drain(&mut chain, home.path(), target.path()).unwrap();

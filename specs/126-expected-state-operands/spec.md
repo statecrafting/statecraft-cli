@@ -392,8 +392,8 @@ value to pass. `--expect-attempt` alone reads nothing more.
 **2026-12-19 (implementation): the stale record carries the request's
 time and is written once.** `halt-request-stale` is timestamped with the
 request's `at`, as the entry it replaces would have been. A request whose
-file outlived its stale record, the latest one naming it, is only removed
-when next drained, as spec 050's replay guard does for an entry.
+file outlived its stale record (one naming its file and time) is only
+removed when next drained, as spec 050's replay guard does for an entry.
 
 ## Verification
 

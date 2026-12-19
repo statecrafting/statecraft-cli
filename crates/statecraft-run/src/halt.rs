@@ -926,8 +926,8 @@ pub fn drain(chain: &mut Chain, home: &Path, target: &Path) -> Result<Drained, H
         // that could not then remove its file: it is not compared again.
         let refused = q.expect_halt.is_some()
             && stale_requests(chain)
-                .last()
-                .is_some_and(|s| s.request == name && s.at == q.at);
+                .iter()
+                .any(|s| s.request == name && s.at == q.at);
         if !refused && !last_change_is(chain, &q.change, &request) {
             match q.expect_halt.as_deref().map(|e| expect(chain, e)) {
                 Some(Err(HaltError::Stale { expected, state })) => {
