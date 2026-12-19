@@ -335,3 +335,141 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
         Err(why) => refused(ErrorKind::Config, why, Value::Null),
     }
 }
+
+/// `host run`'s usage line.
+pub const RUN_USAGE: &str = "usage: host run [--json]";
+
+/// Reads the host through this binary's verbs, each a child process with an
+/// argument vector and no shell (section 3.4 rule 3), and a project's
+/// committed `hosted.json` through the trusted Git.
+struct Children {
+    program: std::path::PathBuf,
+}
+
+impl Children {
+    /// The `--json` envelope of `statecraft-cli <args> --json`.
+    fn envelope(&self, args: &[&str]) -> Result<Value, &'static str> {
+        let out = std::process::Command::new(&self.program)
+            .args(args)
+            .arg("--json")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map_err(|_| "verb-not-started")?;
+        serde_json::from_slice(&out.stdout).map_err(|_| "verb-unreadable")
+    }
+}
+
+impl statecraft_host::state::Reader for Children {
+    fn report(&self, args: &[&str]) -> Result<Value, &'static str> {
+        let v = self.envelope(args)?;
+        match v.get("exitCode").and_then(Value::as_i64) {
+            Some(0 | 1) => v.get("report").cloned().ok_or("verb-unreadable"),
+            _ => Err("verb-refused"),
+        }
+    }
+
+    fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, &'static str> {
+        let path = statecraft_hosted::declaration::PATH;
+        let listed = statecraft_run::trusted_git::output(
+            root,
+            &["ls-tree", "--name-only", "HEAD", "--", path],
+        )
+        .map_err(|_| "git-unreadable")?;
+        if listed.stdout.is_empty() {
+            return Ok(None);
+        }
+        statecraft_run::trusted_git::output(root, &["show", &format!("HEAD:{path}")])
+            .map(|o| Some(o.stdout))
+            .map_err(|_| "git-unreadable")
+    }
+}
+
+/// Until the relayed acts of section 3.6 are executed, every delivery is a
+/// kind this worker does not execute, and nothing is invoked.
+struct RefuseEvery;
+
+impl statecraft_host::worker::Answerer for RefuseEvery {
+    fn answer(&self, d: &hub::Delivery) -> hub::Acked {
+        statecraft_host::worker::refuse(d, "unknown-act")
+    }
+}
+
+/// `host run [--json]` (section 3.4): the worker, in the foreground until it
+/// stops or is interrupted.
+pub fn run(rest: &[String]) -> Outcome {
+    no_arguments(rest, RUN_USAGE)?;
+    let no =
+        |reason: &str, why: &str| refused(ErrorKind::Refused, why, json!({ "reason": reason }));
+    let dir = match host_dir() {
+        Ok(d) => d,
+        Err(a) => return Ok(a),
+    };
+    let enrolment = match Enrolment::read(&dir) {
+        Ok(Some(e)) => e,
+        Ok(None) => {
+            return Ok(no(
+                "not-enrolled",
+                "this host is not logged in to a hub; run `host login --hub <origin>` first",
+            ));
+        }
+        Err(e) => return Ok(no("host-directory", &e)),
+    };
+    let origin = match Origin::parse(&enrolment.origin) {
+        Ok(o) => o,
+        Err(e) => return Ok(hosted(&e)),
+    };
+    let host_id = match host_key::read_host_id(dir.root()) {
+        Ok(Some(id)) => id,
+        Ok(None) => return Ok(no("no-host-id", "this host has no host id; log in again")),
+        Err(a) => return Ok(a),
+    };
+    let program = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => return Ok(no("no-program", &e.to_string())),
+    };
+    let http = Http::new();
+    let worker = statecraft_host::worker::Worker {
+        dir: &dir,
+        http: &http,
+        origin: &origin,
+        host_id: &host_id,
+        version: env!("CARGO_PKG_VERSION"),
+        heartbeat_secs: statecraft_host::state::HEARTBEAT_SECS,
+        clock: &SystemClock,
+        reader: &Children { program },
+        answerer: &RefuseEvery,
+        cycles: None,
+    };
+    eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
+    Ok(match worker.run() {
+        Err(statecraft_host::worker::Refusal::Running) => refused(
+            ErrorKind::Refused,
+            "another worker runs for this host user",
+            json!({ "reason": statecraft_host::worker::RUNNING }),
+        ),
+        Err(statecraft_host::worker::Refusal::Directory(e)) => refused(
+            ErrorKind::Refused,
+            &e,
+            json!({ "reason": "host-directory" }),
+        ),
+        Ok(stop) => {
+            let word = stop.word();
+            let why = match &stop {
+                statecraft_host::worker::Stop::RenewalRefused(w)
+                | statecraft_host::worker::Stop::Refused(w) => format!(": {w}"),
+                _ => String::new(),
+            };
+            let exit = if matches!(stop, statecraft_host::worker::Stop::LoggedOut) {
+                Exit::Ok
+            } else {
+                Exit::Refused
+            };
+            Answer::new(
+                json!({ "hub": origin.as_str(), "stopped": word }),
+                exit,
+                format!("host run stopped: {word}{why}\n"),
+            )
+        }
+    })
+}

@@ -20,6 +20,8 @@ pub mod dir;
 pub mod enrolment;
 pub mod lock;
 pub mod pin;
+pub mod state;
+pub mod worker;
 
 /// Write `bytes` to `path` owner-only (`0600`), through a staged file in the
 /// same directory and a rename, so a reader never sees half of one.

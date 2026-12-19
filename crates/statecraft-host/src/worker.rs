@@ -1,0 +1,271 @@
+//! The worker (spec 121 section 3.4): one process per host user that dials
+//! the enrolled hub, reports the host and decides each delivery once. It
+//! opens no socket of its own, executes nothing but this binary's
+//! verbs through the [`Answerer`] the caller supplies, and holds no queue:
+//! a delivery is answered when it arrives or not at all.
+
+use crate::dir::HostDir;
+use crate::enrolment::WorkerState;
+use crate::lock::{self, LockError};
+use crate::state::{self, Facts, Reader};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use statecraft_hosted::credential::{Credential, Store};
+use statecraft_hosted::http::Http;
+use statecraft_hosted::hub::{self, Acked, Delivery, Directives, HeartbeatAck};
+use statecraft_hosted::{Clock, Error, Origin, discovery, grant};
+
+/// The directives file (section 3.4 rule 7).
+pub const DIRECTIVES: &str = "directives.json";
+
+/// The longest wait between attempts to reach an unreachable hub, seconds.
+pub const MAX_BACKOFF: u64 = 300;
+
+/// The refusal a second worker meets (section 3.4 rule 1).
+pub const RUNNING: &str = "worker-running";
+
+/// Why the worker stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stop {
+    /// The credential is gone or the hub asked for a login.
+    LoggedOut,
+    /// A renewal was refused; the worker may retry at this instant.
+    RenewalRefused(String),
+    /// The hub refused the host for a reason a retry does not cure.
+    Refused(String),
+    /// The cycle bound a test set was reached.
+    Bounded,
+}
+
+impl Stop {
+    /// One word for the stop.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Stop::LoggedOut => "logged-out",
+            Stop::RenewalRefused(_) => "renewal-refused",
+            Stop::Refused(_) => "refused",
+            Stop::Bounded => "bounded",
+        }
+    }
+}
+
+/// How a delivery is answered. The worker calls it once per delivery and
+/// sends what it returns; the answerer is where the closed table of
+/// section 3.6 lives.
+pub trait Answerer {
+    /// The answer to `delivery`.
+    fn answer(&self, delivery: &Delivery) -> Acked;
+}
+
+/// The directives in force and the epoch they came under.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Kept {
+    /// The hub's store epoch.
+    pub store_epoch: String,
+    /// The generation.
+    pub generation: u64,
+    /// The directives.
+    pub directives: Directives,
+}
+
+impl Kept {
+    /// The directives kept, if any.
+    pub fn read(dir: &HostDir) -> Result<Option<Kept>, String> {
+        match crate::read_owner_only(&dir.file(DIRECTIVES), 64 * 1024)? {
+            None => Ok(None),
+            Some(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|e| format!("{DIRECTIVES} is malformed: {e}")),
+        }
+    }
+
+    fn write(&self, dir: &HostDir) -> std::io::Result<()> {
+        let mut bytes = serde_json::to_vec_pretty(self).expect("serializable");
+        bytes.push(b'\n');
+        crate::write_owner_only(&dir.file(DIRECTIVES), &bytes)
+    }
+}
+
+/// Apply an acknowledgement's directives (section 3.4 rule 7). Within one
+/// store epoch an older generation than the one kept is ignored; under a new
+/// epoch, or with none kept, the directives are applied as served. Applying
+/// is keeping them in `directives.json`, which admission reads. Answers the
+/// generation now applied.
+pub fn apply(dir: &HostDir, ack: &HeartbeatAck) -> Result<u64, String> {
+    let kept = Kept::read(dir)?;
+    if let Some(k) = &kept
+        && k.store_epoch == ack.store_epoch
+        && ack.generation < k.generation
+    {
+        return Ok(k.generation);
+    }
+    Kept {
+        store_epoch: ack.store_epoch.clone(),
+        generation: ack.generation,
+        directives: ack.directives.clone(),
+    }
+    .write(dir)
+    .map_err(|e| format!("{DIRECTIVES} could not be written: {e}"))?;
+    Ok(ack.generation)
+}
+
+/// What the worker needs.
+pub struct Worker<'a> {
+    /// The host directory.
+    pub dir: &'a HostDir,
+    /// The transport.
+    pub http: &'a Http,
+    /// The enrolled origin.
+    pub origin: &'a Origin,
+    /// This host's id.
+    pub host_id: &'a str,
+    /// This binary's version.
+    pub version: &'a str,
+    /// The heartbeat period, seconds.
+    pub heartbeat_secs: u64,
+    /// The clock, and the one way the worker waits.
+    pub clock: &'a dyn Clock,
+    /// How the host is read.
+    pub reader: &'a dyn Reader,
+    /// How a delivery is answered.
+    pub answerer: &'a dyn Answerer,
+    /// Stop after this many heartbeat attempts; `None` in production.
+    pub cycles: Option<u64>,
+}
+
+/// Why the worker did not start.
+#[derive(Debug)]
+pub enum Refusal {
+    /// Another worker holds the lock.
+    Running,
+    /// The host directory is not owner-only, or could not be read.
+    Directory(String),
+}
+
+impl Worker<'_> {
+    /// Take the lock and run until a [`Stop`].
+    pub fn run(&self) -> Result<Stop, Refusal> {
+        self.dir.check_owner_only().map_err(Refusal::Directory)?;
+        let _lock = match lock::acquire(self.dir) {
+            Ok(l) => l,
+            Err(LockError::Held) => return Err(Refusal::Running),
+            Err(LockError::Io(e)) => return Err(Refusal::Directory(e)),
+        };
+        Ok(self.cycle_until_stopped())
+    }
+
+    fn cycle_until_stopped(&self) -> Stop {
+        let store = Store::at(&self.dir.hub_credentials());
+        let mut pending: Vec<Acked> = Vec::new();
+        let mut worker = WorkerState::read(self.dir)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let mut unapplied = json!([]);
+        let mut failures: u32 = 0;
+        let mut done = 0u64;
+        loop {
+            if self.cycles.is_some_and(|n| done >= n) {
+                return Stop::Bounded;
+            }
+            done += 1;
+            let credential = match self.credential(&store) {
+                Ok(c) => c,
+                Err(stop) => return stop,
+            };
+            let facts = Facts {
+                label: &self.host_id[..8.min(self.host_id.len())],
+                version: self.version,
+                heartbeat_secs: self.heartbeat_secs,
+                applied_generation: worker.applied_generation,
+                acked: &pending,
+                update: json!({ "staged": "none" }),
+                unapplied: unapplied.clone(),
+            };
+            let body = state::heartbeat(self.reader, self.origin.as_str(), &facts);
+            match hub::heartbeat(self.http, self.origin, &credential, self.host_id, &body) {
+                Ok(ack) => {
+                    failures = 0;
+                    pending.clear();
+                    match apply(self.dir, &ack) {
+                        Ok(generation) => {
+                            worker.applied_generation = Some(generation);
+                            unapplied = json!([]);
+                        }
+                        Err(_) => {
+                            unapplied = json!([{ "directive": "all", "reason": "not-kept" }]);
+                        }
+                    }
+                    worker.last_contact = Some(self.clock.now());
+                    let _ = worker.write(self.dir);
+                    for delivery in &ack.deliveries {
+                        let answer = self.answerer.answer(delivery);
+                        // The ack route first; what it does not take goes in
+                        // the next heartbeat's `acked`. The answer is decided
+                        // once, and its delivery to the hub is at least once:
+                        // a reply lost after the hub took it sends the same
+                        // answer again, which the hub keeps once per delivery.
+                        if hub::ack(self.http, self.origin, &credential, self.host_id, &answer)
+                            .is_err()
+                        {
+                            pending.push(answer);
+                        }
+                    }
+                }
+                Err(Error::LoginRequired(_)) => return Stop::LoggedOut,
+                Err(Error::Failed { .. }) => {
+                    failures = failures.saturating_add(1);
+                    self.clock.sleep(backoff(self.heartbeat_secs, failures));
+                    continue;
+                }
+                Err(e) => return Stop::Refused(e.to_string()),
+            }
+            self.clock.sleep(self.heartbeat_secs);
+        }
+    }
+
+    /// The held credential, renewed late (section 3.3 rule 2).
+    fn credential(&self, store: &Store) -> Result<Credential, Stop> {
+        let held = match store.load(self.origin) {
+            Ok(Some(c)) => c,
+            _ => return Err(Stop::LoggedOut),
+        };
+        if self.clock.now() < held.expires_at() {
+            return Ok(held);
+        }
+        let renewed = discovery::discover(self.http, self.origin).and_then(|endpoints| {
+            grant::refresh(
+                self.http,
+                &endpoints,
+                self.origin,
+                hub::HOST_CLIENT_ID,
+                &held,
+                self.clock,
+            )
+        });
+        match renewed {
+            Ok(c) => {
+                store
+                    .save(self.origin, &c)
+                    .map_err(|e| Stop::Refused(e.to_string()))?;
+                Ok(c)
+            }
+            Err(Error::LoginRequired(_)) => Err(Stop::LoggedOut),
+            Err(Error::Refused(why)) => Err(Stop::RenewalRefused(why)),
+            Err(e) => Err(Stop::Refused(e.to_string())),
+        }
+    }
+}
+
+/// The capped backoff after `failures` consecutive unreachable attempts.
+pub fn backoff(period: u64, failures: u32) -> u64 {
+    period
+        .saturating_mul(1u64 << failures.min(16))
+        .min(MAX_BACKOFF)
+}
+
+/// An answer that refuses every delivery, for a kind outside the set.
+pub fn refuse(delivery: &Delivery, reason: &str) -> Acked {
+    Acked::new(&delivery.delivery_id, hub::Outcome::Refused, reason)
+}
