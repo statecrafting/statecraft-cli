@@ -297,7 +297,8 @@ inherits it.
 ### 3.6.1 The disclosure record the gate rebuilds
 
 Platform 021 section 3.10 owns this form; this is how the gate reads it,
-as statecrafting/statecraft PR #237 states it. The record is canonical
+as it stands on statecrafting/statecraft main at 4e345dd (PR #243). The
+record is canonical
 DAG-CBOR (platform spec 003 B-1, the encoding of every policy link), and
 its digest is BLAKE3-256 over its bytes; that digest is the `disclosure`
 member of the act bytes (009 B-1). The card's text is a rendering of the
@@ -320,7 +321,10 @@ record and is not hashed.
    `{ cap: { from: uint, to: uint | null } }`; `{ lifetime: { from, to } }`,
    reserved and never produced in version 1, so a record holding one is
    malformed; `{ preset: { from, to } }`; `{ distinct_dropped: true }`;
-   `{ critical_dropped: true }`.
+   `{ critical_dropped: true }`. A kind that emits a `mode` item emits no
+   `cap`, `distinct_dropped` or `critical_dropped` item; those three appear
+   only when both sides are `delegate` with the same principal and
+   delegation.
 4. Order: scope (`"tenant"`, then each `repository`, then each
    `left_behind`, ids bytewise), then kind bytewise, then the change's tag
    bytewise. No two items share all three.
@@ -332,8 +336,14 @@ record and is not hashed.
    means no record and no `disclosure` member.
 6. The gate rebuilds the record from the old and new links and the
    overrides in force under the old tenant link, and admits the link only
-   when the digests match. Until the shared test vector exists (Q-2), the
-   verifier admits no chain that holds a loosening link.
+   when the digests match. The verifier's tests reproduce the shared vector
+   `crates/statecraft-trust/tests/vectors/policy-disclosure-v1.json` at
+   statecrafting/statecraft main 4478bae0 (PR #245), copied byte for byte:
+   file SHA-256 `149713e3059c0dd9e6fd6d5d4cf9533803c52d1b66ce0695a4c9bc75eb700e32`,
+   record digest BLAKE3-256
+   `64af14ff9002dc005fd0f9a5e3ce088f1f55469ecc934c07ae7f82451ad06ea0`. A
+   build that does not reproduce it admits no chain that holds a loosening
+   link.
 
 ### 3.7 The verifier verb
 
@@ -371,10 +381,8 @@ for every other cell act an unchanged tree or `spec.md` digest.
 - **Q-1.** Answered by the platform (section 5; PR #237): the tree is the
   registered git tree oid, with an owner `review.exception`'s `content`
   and `findings` carry-over of section 3.5.
-- **Q-2.** Answered in form by the platform (section 3.6.1; PR #237). Open
-  only for the test vector shared with statecraft-cli (policy link bytes
-  in, the record's bytes and digest out), which follows once PR #237
-  merges. Until it exists every chain that delegates admits nothing.
+- **Q-2.** Answered by the platform (section 3.6.1): the form at main
+  4e345dd (PR #243) and the shared vector at main 4478bae0 (PR #245).
 - **Q-3.** Say what `spec.complete`'s `verification` digest is over. The
   gate checks only that it is present.
 - **Q-4.** Issue the bundle of section 3.8 for an act on a pull request,
@@ -447,6 +455,12 @@ record's definition from this spec's section 3.5. Until #244 merges every
 cell act binds the registered tree oid, so the carry-over of section 3.5
 admits only once #244 does.
 
+**2026-12-19: the platform's text and vector are on its main.** PR #243
+merged as 4e345dd and PR #245 as 4478bae0; section 3.6.1 cites both, adds
+021 section 3.10's rule that a kind emitting a `mode` item emits no `cap`,
+`distinct_dropped` or `critical_dropped` item, and pins the shared
+disclosure vector by its file and record digests. Q-2 is closed.
+
 ## 6. Open for the owner
 
 1. **The SSH desk path beside the cell act.**
@@ -507,7 +521,7 @@ admits only once #244 does.
    or an exception for findings is then admitted with no signature by the
    owner at the time, only by the owner's earlier grant and policy links.
    `repository.authority` is never delegated, and nothing is admitted until
-   017 B-3 lifts and Q-2's test vector exists.
+   017 B-3 lifts.
    **Consequence:** with (b), M-7 stays partly missing and a later spec
    adds the path.
 
