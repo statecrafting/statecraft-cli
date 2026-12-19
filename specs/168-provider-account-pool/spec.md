@@ -1,7 +1,7 @@
 ---
 id: "168-provider-account-pool"
 title: "The supervisor holds several provider accounts as one pool, places each attempt on one by rule and headroom, fails over only between attempts, and accounts usage per account by its credential type"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -131,7 +131,7 @@ repository declaration, team policy or run argument can name a credential
 | Provider, type | Stored as | Forwarded as |
 |---|---|---|
 | `anthropic`, `subscription` | the `claude setup-token` token, file or helper | `Authorization: Bearer`, as the gateway does today (`gateway.rs`, upstream head) |
-| `anthropic`, `api-key` | the key, file or helper | the header form the measurement of section 6 item 2 settles |
+| `anthropic`, `api-key` | the key, file or helper | the header form the owner-run measurement settles (section 5) |
 | `openai`, either | the document Codex reads as `auth.json` (spec 055 section 5, 2026-11-01) | no gateway route exists (spec 095 section 3.5) |
 
 1. The child holds the per-attempt token only, delivered as spec 051
@@ -157,10 +157,11 @@ out:
    account is eligible. A retry copies it. It is in the order's digest only
    when set.
 2. **The rule.** `subscription-only`, `subscription-first`, `api-first`,
-   `api-only` (section 6 item 4 for the default).
+   `api-only`. The default is `subscription-only` (section 5), so no
+   metered spend happens until the operator sets another rule once.
 3. **The limits.** An order with `budgetCost` (spec 095 section 3.4) is
    placeable only on an `api-key` account, since a subscription has no
-   per-token price to count against (section 6 item 5).
+   per-token price to count against (section 5).
 4. **Park state** (section 3.4) and section 3.2 rules 3 and 4.
 
 Among the eligible, the rule's preferred type comes first, then the most
@@ -183,7 +184,7 @@ under `rejectedRequests`. The first such answer parks the account until the
 declared window's end, or for 15 minutes when none is declared. The attempt
 that saw it runs on under its own credential to whatever outcome it
 reaches. The next attempt, whether retry, rework or loop step, is placed
-afresh and skips the parked account (section 6 item 6).
+afresh and skips the parked account (section 5).
 
 ### 3.5 Accounting per account
 
@@ -201,7 +202,11 @@ hold inside the current window. Its **headroom** is the declared allowance
 less that utilisation when an allowance is declared; `parked` while parked;
 otherwise `not-recorded`. No catalog price is applied to a subscription's
 tokens, so no figure reads as what it cost. An api-key account's report is
-its summed cost, the predictor of spend. Spec 164 section 3.3 reads
+its summed cost, the predictor of spend. Headroom is learned only from the
+declared window and allowance and the observed `429` park: no response
+header is read until an owner-run measurement has recorded each provider's
+header names, never values, on both credential types (section 5). Spec 164
+section 3.3 reads
 `detail.providerAccount` and this `usage` and closes its gap 1.
 
 ### 3.6 What a cell sees
@@ -258,55 +263,40 @@ reports utilisation and headroom, an API key reports cost, and an
 operator-set rule orders them. This spec records the account, its type and
 the subscription window that spec 164 reads.
 
+**2026-12-19 (owner's decision): the open items as recommended.** Item 1:
+the owner states what each provider's terms allow for pooling and mixing;
+this spec asserts nothing about them, and the pool follows them. Item 2:
+both credential types, an `anthropic` `api-key` account placeable only
+after an owner-run measurement of its forwarding form through the gateway
+(section 3.2 rule 3). Item 3: headroom comes from the declared window and
+allowance and the observed `429` park, and no header is read before the
+header names are measured (section 3.5). Item 4: the default rule is
+`subscription-only` (section 3.3). Item 5: `budgetCost` places only on
+`api-key` accounts. Item 6: an attempt whose account is parked runs on to
+its own outcome. Item 7: with no eligible account the attempt is refused
+`no-account-headroom`, and nothing waits. Item 8: the verbs are `provider
+account` and `provider pool`, and `provider token` stays the single
+`default` account.
+
 ## 6. Open for the owner
 
-What is not known today, each made a measurement rather than an assumption:
-which response headers each provider sends on subscription and on API-key
-traffic and whether any states a remaining allowance (the gateway reads no
-header; spec 095 reads usage fields only); a subscription's window length,
-start and allowance; how each provider signals an exhausted subscription
-(spec 095 counts any non-`2xx` only by class, `rejectedRequests` `4xx`);
-and whether Claude Code works through the gateway with an API key swapped
-in for its OAuth token (spec 051 measured only the OAuth route).
+Each item was closed by the owner on 2026-12-19 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it
+hold. The measurements named here, of response headers, windows,
+exhaustion signals and the API-key forwarding form, remain owner-run acts
+before the behaviour that rests on each.
 
-1. **Provider terms.** Question for the owner: what do each provider's
-   terms allow for pooling several subscriptions held by one person under
-   one supervisor, and for mixing them with API keys? This spec asserts
-   nothing about any provider's terms. Options: (a) the owner states what
-   is allowed per provider before ratification; (b) ratify with a rule that
-   refuses more than one `subscription` per provider until stated.
-   Recommendation: (a). Consequence: the pool follows the terms.
-2. **API keys versus subscription sign-ins.** Options: (a) both types, with
-   an `anthropic` `api-key` placeable only after an owner-run measurement
-   of the forwarding form (`x-api-key`, or `Authorization: Bearer`, and the
-   `anthropic-beta` OAuth value the child sends) through the gateway; (b)
-   subscriptions only. Recommendation: (a). Consequence: API keys are
-   stored at once and placed after one live measurement (provider usage,
-   so the owner's act).
-3. **How headroom is learned.** Options: (a) the declared window and
-   allowance plus the observed 429 park, and an owner-run measurement of
-   each provider's response header names (never values) on both types
-   before any header is read; (b) read rate-limit headers now.
-   Recommendation: (a). Consequence: an undeclared subscription's headroom
-   is `not-recorded`; (b) would rest on unmeasured names.
-4. **The placement rule's default.** Options: (a) `subscription-only`; (b)
-   `subscription-first`, API keys as overflow; (c) `api-only`.
-   Recommendation: (a). Consequence: no metered spend happens until the
-   operator sets (b) or (c) once, since spending money is reserved.
-5. **A cost limit on a subscription.** Options: (a) `budgetCost` places
-   only on `api-key` accounts; (b) count a list-price equivalent on a
-   subscription. Recommendation: (a). Consequence: a subscription attempt
-   is bounded by tokens and seconds only; no per-token price is pretended.
-6. **An attempt whose account is parked.** Options: (a) it runs on to its
-   own outcome; (b) the supervisor ends it `interrupted` under
-   `account-parked` so the retry moves. Recommendation: (a). Consequence:
-   an attempt may spend its time budget on provider retries.
-7. **No eligible account.** Options: (a) refuse `no-account-headroom`; (b)
-   wait for a park to end. Recommendation: (a). Consequence: the loop stops
-   with the word; waiting stays out of scope.
-8. **The verb names.** Options: (a) `provider account` and `provider pool`;
-   (b) extend `provider token`. Recommendation: (a). Consequence:
-   `provider token` keeps its meaning as the single `default` account.
+1. **Provider terms.** Closed: the owner states them; the spec asserts none.
+2. **API keys versus subscription sign-ins.** Closed: both, an `anthropic`
+   key placed only after the measurement.
+3. **How headroom is learned.** Closed: declared window and allowance plus
+   the observed park; header names measured first.
+4. **The placement rule's default.** Closed: `subscription-only`.
+5. **A cost limit on a subscription.** Closed: `budgetCost` places only on
+   `api-key` accounts.
+6. **An attempt whose account is parked.** Closed: it runs on.
+7. **No eligible account.** Closed: refused `no-account-headroom`.
+8. **The verb names.** Closed: `provider account` and `provider pool`.
 
 ## Verification
 

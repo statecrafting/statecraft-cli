@@ -85,20 +85,20 @@
     ],
     "sectionDigests": {
       "1-purpose": "95f4e5e5e3ee188f872173970ab912534e3b6646fa982e2bfc907ba98828b3ca",
-      "168-the-provider-account-pool": "cd46ea82ce7e1e3b5d18bc3ee4e63173d4cae0a7934da2f5a785d80e1de002b9",
+      "168-the-provider-account-pool": "956f6cf6a538c9ec1442857c92c5eb9d9f167ad229a895fd579290b3aa281d42",
       "2-territory": "bd9c4c4aa48cd24a7ff79d0fa54f0f7a751943763c8d9f94cccf91e559f0902e",
       "3-1-the-account": "9a54f0b7f42c9e8745ff76b7cdbdfb545b977aa96f61f7f8fc243570205b5856",
-      "3-2-storage-and-forwarding-by-credential-type": "b0912f23e53e3c108ade38b6db6358c4939d3a5389ccc6d535bcb08b5fc6a97a",
-      "3-3-placement": "3ad858fd56f1cbf1626cdc43a16c477cb0482f17a44a62f3343a172cbbe1a083",
-      "3-4-failover-at-attempt-boundaries": "41c9d87d01c64161c2259e0e687755f540e872cfefaa4207855c3c998f1e47f8",
-      "3-5-accounting-per-account": "81c87596aa09f468ada264b6e93ffbaea8836b97bf13ff536401700d23b5c3ab",
+      "3-2-storage-and-forwarding-by-credential-type": "28ce0617f0cb667a6bc762463e56e5a37e2ac47a44605860c4e1f4a3eefd40c6",
+      "3-3-placement": "dd0bfeb2ae10e8fe734756be8760cce3699962c1ebabd4631c064885a0afbd2a",
+      "3-4-failover-at-attempt-boundaries": "a62f35ff9916adb3429eca3d90e5c0f0ca05357ab6d6efe915d805e31138c72d",
+      "3-5-accounting-per-account": "d298704815fd770a6a22be60afe052fa854320d7a8adaf9d54e8e6772dca1537",
       "3-6-what-a-cell-sees": "6cba1d392403d4cc77afb6b2322e92533b094282e3c863eff58f76cc1670b940",
       "3-7-the-existing-single-token": "6d4a94bec67ce59d0cce251d81fdef8b52dc610349c14243344e38d54451c536",
       "3-8-the-amended-specs": "258d87c56411fa2012ffd1dafabfec29a73be709cca0db112439ec33a73bbfae",
-      "3-behavior": "1664f33aa91de9f1075ab10ccbb4e8a4d78effda91c7b030d3b91896da5bd593",
+      "3-behavior": "126f26931b17dda94453e66f294dd3e0588515f6d4c290d3b173c691b72570f2",
       "4-out-of-scope": "d8560c23d2617bf4bf4c6528830eadd9d23a10b9033fec25eb0366e4d3e7e9cc",
-      "5-resolved-decisions": "f63eeedfda4bdf606c9b26406167f258468cdf9b3c05cf5e5abf0786ce6d0aec",
-      "6-open-for-the-owner": "91b7939d1c231f4571b1bc326113e58cb202b36b67a541392e6753e071197966",
+      "5-resolved-decisions": "138768d1f2272112223380b5555de12b496eace4e18d8054ba1b16f99db9850c",
+      "6-open-for-the-owner": "b4933a64839d104c9105e31040255edb70f768c91a8b57b748cc2349913a18e0",
       "verification": "85f8c2c8ec45532aeea6b2137cf55de02236a3777d9ff8fcfa6e0d59c2f69b85"
     },
     "sectionHeadings": [
@@ -120,10 +120,10 @@
       "Verification"
     ],
     "specPath": "specs/168-provider-account-pool/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 006, 042, 051, 080, 095 and 101. The home holds several provider accounts, each with an opaque label, a random reference and a credential type, subscription or api-key. Each attempt is placed on one by the work order, the operator's rule, park state and headroom, and its gateway holds that credential for its whole life; a rate-limited account is parked and the next attempt goes elsewhere. Usage is accounted per account: an API key's as priced cost, a subscription's as utilisation and headroom, never a per-token price. This is the account model spec 164 reads. A cell is told only a reference and a headroom word.\n",
     "title": "The supervisor holds several provider accounts as one pool, places each attempt on one by rule and headroom, fails over only between attempts, and accounts usage per account by its credential type"
   },
-  "shardHash": "aa17814ccfbf4c01b79baf59745992653f764e37b23ea9520c5be549e18a6278",
+  "shardHash": "6670f68fdf685a61fbc904597ccd238a9a29ae88967be1939b6e96a4ede6892c",
   "specVersion": "1.11.0"
 }
