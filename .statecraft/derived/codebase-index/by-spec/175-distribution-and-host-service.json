@@ -1,0 +1,19 @@
+{
+  "mapping": {
+    "amends": [
+      "006-command-surface",
+      "121-host-mode-and-hub-login"
+    ],
+    "dependsOn": [
+      "006-command-surface",
+      "039-local-cockpit-authority",
+      "057-release-delivery",
+      "121-host-mode-and-hub-login"
+    ],
+    "implementingPaths": [],
+    "specId": "175-distribution-and-host-service",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "159a8e6b9a514d7baae7691cf4bcca00eacb09734bd0e3ce60d918605f1ccfc7"
+}
