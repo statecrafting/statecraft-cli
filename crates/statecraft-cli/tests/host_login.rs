@@ -366,12 +366,7 @@ fn a_retire_the_hub_does_not_answer_is_reported_and_the_credential_still_goes() 
     let (code, v) = h.report(&["host", "logout", "--json"]);
     assert_eq!(code, Some(0), "{v}");
     assert_eq!(v["report"]["retire"], "not-retired");
-    assert!(
-        v["report"]["retireReason"]
-            .as_str()
-            .unwrap()
-            .contains("/api/hub/hosts/{hostId}/retire")
-    );
+    assert_eq!(v["report"]["retireReason"], "failed");
     assert!(!h.dir().join("enrolment.json").exists());
 }
 
