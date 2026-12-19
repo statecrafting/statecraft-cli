@@ -62,17 +62,15 @@ impl Outcome {
 }
 
 /// One delivery's answer: `{ deliveryId, outcome, reason }`, the reason one
-/// word of at most 64 bytes and absent for `ok`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// word of at most 64 bytes and absent for `ok`. Built only by
+/// [`Acked::new`], so no answer can carry a reason the rule refuses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Acked {
-    /// The delivery.
-    pub delivery_id: String,
-    /// What happened.
-    pub outcome: Outcome,
-    /// One word, absent for `ok`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    delivery_id: String,
+    outcome: Outcome,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
 }
 
 /// The longest reason word the hub keeps.
@@ -94,6 +92,21 @@ impl Acked {
             outcome,
             reason,
         }
+    }
+
+    /// The delivery answered.
+    pub fn delivery_id(&self) -> &str {
+        &self.delivery_id
+    }
+
+    /// The outcome.
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
+    }
+
+    /// The reason word; `None` for `ok`.
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
     }
 }
 
@@ -233,14 +246,14 @@ pub fn ack(
     acked: &Acked,
 ) -> Result<(), Error> {
     require_uuid("host", host_id)?;
-    require_uuid("delivery", &acked.delivery_id)?;
+    require_uuid("delivery", acked.delivery_id())?;
     let path = format!(
         "/api/hub/hosts/{host_id}/deliveries/{}/ack",
-        acked.delivery_id
+        acked.delivery_id()
     );
-    let mut body = serde_json::json!({ "outcome": acked.outcome.as_str() });
-    if let Some(r) = &acked.reason {
-        body["reason"] = Value::String(r.clone());
+    let mut body = serde_json::json!({ "outcome": acked.outcome().as_str() });
+    if let Some(r) = acked.reason() {
+        body["reason"] = Value::String(r.to_string());
     }
     post_json(http, origin, credential, ACK, &path, &body).map(|_| ())
 }

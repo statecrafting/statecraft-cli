@@ -172,7 +172,7 @@ fn the_ack_route_carries_the_outcome_and_one_reason_word() {
 fn a_reason_that_is_not_one_word_is_never_sent() {
     for text in ["has space", "Upper", "", &"x".repeat(65), "line\nbreak"] {
         let a = Acked::new(DELIVERY, Outcome::Failed, text);
-        assert_eq!(a.reason.as_deref(), Some("invalid-reason"), "{text:?}");
+        assert_eq!(a.reason(), Some("invalid-reason"), "{text:?}");
     }
     let a = Acked::new(DELIVERY, Outcome::Refused, "act-replayed");
     let wire = serde_json::to_value(&a).unwrap();
