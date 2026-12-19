@@ -69,7 +69,7 @@
           "crates/statecraft-envelope/tests/decision_bundle.rs"
         ],
         "kind": "verification",
-        "text": "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true refused; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+        "text": "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
       }
     ],
     "sectionDigests": {
@@ -113,6 +113,6 @@
     "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
     "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
   },
-  "shardHash": "70c7ab370b45e83566c09e16fff29e1c08a466838578b004764e8f4c06f90695",
+  "shardHash": "b6e39102b8acd798b310707def81280a818311762d88ce6e4aae55d3f6ed4009",
   "specVersion": "1.11.0"
 }

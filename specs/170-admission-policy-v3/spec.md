@@ -54,7 +54,7 @@ obligations:
     anchor: "3-7-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true refused; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
