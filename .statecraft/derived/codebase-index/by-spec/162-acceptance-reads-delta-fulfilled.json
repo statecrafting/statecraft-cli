@@ -1,0 +1,15 @@
+{
+  "mapping": {
+    "amends": [
+      "005-acceptance-and-evidence"
+    ],
+    "dependsOn": [
+      "005-acceptance-and-evidence"
+    ],
+    "implementingPaths": [],
+    "specId": "162-acceptance-reads-delta-fulfilled",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "199a757c54d6d5f73a77d8f0fc17e72fea4b52f6946aa143c2ec13c7f61c0098"
+}
