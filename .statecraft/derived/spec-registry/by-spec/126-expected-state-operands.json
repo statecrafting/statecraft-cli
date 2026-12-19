@@ -35,7 +35,7 @@
       }
     ],
     "id": "126-expected-state-operands",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-the-decision-verbs",
@@ -129,6 +129,6 @@
     "summary": "Amends specs 003, 050 and 082. Today an operator's decision replaces any decision in force, and a resume lifts whatever halt stands, so an act made on one surface after a different act on another silently overwrites it. This spec adds optional expected-state operands: the attempt, the acceptance record and the decision in force on review land and review hold, and the halt head on halt and resume. Each operand is compared under the repository lock, in the same hold as the append; a mismatch is refused with exit 2, error kind stale and a reason word naming what moved, and the answer carries the state now in force. Without the operands every verb behaves exactly as today. run answer needs nothing: spec 080's question-not-open already refuses a second answer in the same hold. The halt state read gains the head a caller passes. Platform draft 010 (its missing surface M-6) and cli draft 121 are the callers.\n",
     "title": "review land, review hold, halt and resume take the state their caller saw, and refuse stale when the record has moved"
   },
-  "shardHash": "930a566624e4eca251be7541580ac9dd06a1fa2194fad147f3c131982d7a62d9",
+  "shardHash": "e125ef6523532798e45446ade1d5b827dc8a320e59f7f2e6d740967332a1b61c",
   "specVersion": "1.11.0"
 }
