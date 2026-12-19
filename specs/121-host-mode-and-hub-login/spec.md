@@ -796,6 +796,20 @@ is silent on the check of section 3.6 rule 4. It lives in spec 005's
 record, like the decision bundle reader there, and cli draft 130's `spec
 ratify --act` needs the same check.
 
+**2026-12-19 (implementation): the human-act check, and a passkey record
+before step 3.** `statecraft-envelope::human_act` reads an act from its
+canonical bytes and checks its relayed record by platform draft 009 section
+3.10 steps 1, 2 and 4: the entry and the attestation it records each verify
+under an issuer key the pinned root set makes eligible in the `platform`
+scope at their own times, the attestation is a human act about this act's
+id and its claim links these exact bytes, and the issuer's `verified_at`
+lies in `[issued_at, not_after]`. Step 3, a `passkey` record's WebAuthn
+assertion, needs a P-256 verifier that is a new dependency here (owner,
+2026-12-10, on cli draft 130) and lands in its own change; until then a
+`passkey` record is answered unverifiable, which section 3.6 rule 4
+refuses `signature-unavailable` and never executes, while an `idp` record
+is executed as that rule says.
+
 ## 6. Open for the owner
 
 The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each
