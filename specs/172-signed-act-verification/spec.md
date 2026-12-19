@@ -196,7 +196,7 @@ verifier (R-3):
 | ratification (024 section 3.5) | `spec.ratify`, `approved` | `spec` the id; `digest` `file-bytes-sha256` of `spec.md` at the merge base; `head` an ancestor of the base branch; the head's file differs from those bytes only by spec 130 R-5's status line and fixed entry |
 | move to complete (133, 134) | `spec.complete`, `complete` | `spec` the id; `digest` SHA-256 of `spec.md` at the head; `verification` carried, not recomputed (section 3.9 Q-3) |
 | authority change (119) | `repository.authority`, `accept` | `tree` the head's git tree oid with its format; which authority paths changed is not in the subject: ci-gate computes it by diffing that tree against the base over the authority set the base's policy defines |
-| unanswered findings (119) | `review.exception`, `accept` | `tree` the head's git tree oid with its format; `content` the base branch and spec 169 section 3.3's digest for the head; `verdict` the digest of the review record ci-gate reads for the head; `findings` SHA-256 of that record's findings member, its bytes as the record carries them |
+| unanswered findings (119) | `review.exception`, `accept` | `tree` the head's git tree oid with its format; `content` the base branch and spec 169 section 3.3's digest for the head; `verdict` SHA-256 of the review record ci-gate reads for the head (platform #237 writes "digest of the review verdict" and names no function); `findings` SHA-256 of that record's findings member, its bytes as the record carries them |
 
 **What a change's act binds** is the platform's answer to Q-1 (platform
 009 section 3.2 and 021 section 3.5 as statecrafting/statecraft PR #237
