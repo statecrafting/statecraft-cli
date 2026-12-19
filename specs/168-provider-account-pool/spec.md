@@ -193,7 +193,7 @@ afresh and skips the parked account (section 6 item 6).
 | `subscription` | tokens per model; no `cost` member | reference, tokens, requests, `rateLimitedRequests`, window start |
 | `not-recorded` | as spec 095 today | reference `default`, tokens, requests, `rateLimitedRequests` |
 
-The ledger is `accounts/ledger.jsonl` in the product home, one line per
+The ledger is `credentials/accounts/ledger.jsonl` in the product home, one line per
 concluded gateway attempt, appended by the supervisor beside the outcome.
 
 A subscription's **utilisation** is the tokens and requests its ledger lines
@@ -218,12 +218,12 @@ amendment's (spec 154's draft names the boundary, not the wire).
 
 ### 3.7 The existing single token
 
-A home with spec 101's token file or helper document and no `accounts/`
+A home with spec 101's token file or helper document and no `credentials/accounts/`
 directory is read as one account labelled `default`, with the fixed
 reference `default`, of type `not-recorded`, placeable under any rule; all
 else is as today (I-1). `provider account set default --type <type>` types
 it without re-entering the credential. `provider token set` is unchanged,
-and refuses when `accounts/` holds an account named `default`.
+and refuses when `credentials/accounts/` holds an account named `default`.
 
 ### 3.8 The amended specs
 
