@@ -82,23 +82,23 @@
     ],
     "sectionDigests": {
       "1-purpose": "13a21856632e8d61d3d9de6908d55f0d74aedaed51dd57347b9f73153eb438f4",
-      "172-revision-48-verifies-signed-acts-as-platform-021-says": "8386a4ce81be66805a876f0c0d4d8f814c0030d20766cb1faf4b985835dc87e2",
+      "172-revision-48-verifies-signed-acts-as-platform-021-says": "d70606e654dccb8ce7a71c592e61956dc6957ce3ae95f96b875643f2891246c9",
       "2-territory": "3f77dd4a9f8b000f5108e684ce5bde32ca23e9f9b460373e0e2ce5b1baa717f2",
       "3-1-which-text-decides": "2aeb127d877a10dde1fbfff6e4821182102f240b8387f77586f39dd5a40de383",
       "3-10-the-revision": "03eaf76011a837c5d5b41efa1d4fa0a00924e4ef8fa9c0eafb7711a633d2a7de",
-      "3-2-the-conflicts-and-how-each-is-settled": "50fb7e23f0799f4bc9d99ddb9e27bc6c29cb2de44990b1950aeef2fa21be5797",
+      "3-2-the-conflicts-and-how-each-is-settled": "8ded16ffa3f311083bcd7b500c821136db26daf878656cacaf8f6c81110d13b7",
       "3-3-the-pinned-owner-credentials": "28a38acee9e63710bbd0f24dbeb6b3a6ede066da284462d8e6068a17060beaa7",
       "3-4-an-owner-act-from-the-cell": "92a23907592d67d5893fcf10f3abb7eb9bafb33f62c105a048161d6384cfa8e5",
-      "3-5-which-act-each-reason-needs": "d26802bdea9b33caceabfddd0ea6c6be42b005f0f53cbca5ab4d2c7ebdddd3a0",
+      "3-5-which-act-each-reason-needs": "08ea560d80796336c8a73e31eca155d2953859182ebd08cedb47fbc8694e5d95",
       "3-6-1-the-disclosure-record-the-gate-rebuilds": "75d4834c743aa402d9256379a5c9de8e246f2011b62b3086cc646a465d090511",
       "3-6-a-delegated-act": "9ba4b3819559e5853b569baf01d82d524da29549cf13ea4a21877069f7448c02",
       "3-7-the-verifier-verb": "32b685f4dccbbed0ec98adf9539365928562ed236e8fda9eb77df91c3feea75b",
       "3-8-the-courier-and-the-record": "8f992a7d786e5dfe4846c2ea3b63b82b7fe9fa462c41fce116943653769564a4",
-      "3-9-what-the-platform-is-asked-for": "ab9c5d76cbbdbcbf39b12bda78e1a8b475c2cb448a9d51bdf64faaee5b2f9cc7",
-      "3-behavior": "4e9e095112fd31c99314af69450fd3cc0d7341f90ae5c3ee8cdf2cbcf068fb98",
+      "3-9-what-the-platform-is-asked-for": "82cda07e427438ac51b7e0678d06c7f0e99485fc8c5399a9fed86aa93ff614e7",
+      "3-behavior": "3e214272048d96e8e8cf00ae741e65c7d4740a8cbb7c5d86ec34d3e5d3cf1832",
       "4-out-of-scope": "bfe568839700a988de65508de4851fddf2700e597d526e2d5c6eb45f3cb7d3d1",
-      "5-resolved-decisions": "5fa1b1826e089bf92fdec7d86d253f759b85604e2e25d0335ed93ec8adcf8008",
-      "6-open-for-the-owner": "7da87137edb9045b093354ed24080db5d6b79bc6cbb89b739043e343837e9bd6",
+      "5-resolved-decisions": "ef764864653769e80db8ffbdf12c72375b12eb35ac61bf9af51372cbea02aa00",
+      "6-open-for-the-owner": "b082b0055ce708ee07746251ea3e56d2346d4945379e201c6cee273f1c7aee32",
       "verification": "ea422c4b52dc707e83474615e5799ed931788030d437fb7f14c678e23c59e8e4"
     },
     "sectionHeadings": [
@@ -127,6 +127,6 @@
     "summary": "Amends spec 169, and through it specs 119 and 133, spec 002 for one setup parameter and spec 006 for one verb. Platform spec 010 M-7 asks for a statecraft-cli profile revision whose gate verifies every act it consumes as platform 021 says: an owner act by its raw passkey assertion against owner keys pinned outside the cell (B-6), a delegated act by the chain from those keys (B-7), and a loosening policy link by its disclosure digest (B-9). Spec 169's gate verifies only an SSH signature over its own statement. This spec adds the cell's act record beside it, typed per reason, verified by a pinned statecraft-cli release, carried by 169's approval App, and built into the same revision 48. The delegated path is off unless declared.\n",
     "title": "Setup profile revision 48 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
   },
-  "shardHash": "17a4606cb7e90910a19785246be112a046b47362e4620a70857067dcd8620fbc",
+  "shardHash": "ff8a64ddaa6157d66917a478f79373e31b07f7a02d2c83aedfa9bbbbff2fa40d",
   "specVersion": "1.11.0"
 }
