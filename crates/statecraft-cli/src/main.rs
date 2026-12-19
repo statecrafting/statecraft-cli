@@ -1909,8 +1909,14 @@ fn review_verb(
     use statecraft_cli::application::Context;
     use statecraft_cli::decision;
     let hint = match verb {
-        Verb::ReviewHold => " <operator> <reason...> [--finding <id>]...",
-        Verb::ReviewLand => " <operator> <reason...>",
+        Verb::ReviewHold => {
+            " <operator> <reason...> [--finding <id>]... [--expect-attempt <n>] \
+             [--expect-acceptance <digest|none>] [--expect-decision <digest|none>]"
+        }
+        Verb::ReviewLand => {
+            " <operator> <reason...> [--expect-attempt <n>] \
+             [--expect-acceptance <digest|none>] [--expect-decision <digest|none>]"
+        }
         _ => "",
     };
     let wrong = |what: &str| {
@@ -1922,8 +1928,35 @@ fn review_verb(
     let mut findings = Vec::new();
     let mut words: Vec<&str> = Vec::new();
     let mut output: Option<String> = None;
+    let decides = matches!(verb, Verb::ReviewLand | Verb::ReviewHold);
+    // Spec 126 section 3.1: each `--expect-*` operand as given, at most once.
+    let mut expects: [(&str, Option<&str>); 3] = [
+        ("--expect-attempt", None),
+        ("--expect-acceptance", None),
+        ("--expect-decision", None),
+    ];
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
+        if decides
+            && let Some((name, given)) = expects.iter_mut().find(|(name, _)| {
+                arg == name || arg.strip_prefix(name).is_some_and(|r| r.starts_with('='))
+            })
+        {
+            if given.is_some() {
+                return wrong(&format!("; {name} is given at most once"));
+            }
+            let value = match arg.strip_prefix(&format!("{name}=")) {
+                Some(value) => Some(value),
+                None => args.next().map(String::as_str),
+            };
+            match value {
+                Some(value) if !value.is_empty() && !value.starts_with("--") => {
+                    *given = Some(value);
+                }
+                _ => return wrong(&format!("; {name} needs a value")),
+            }
+            continue;
+        }
         match arg.as_str() {
             "--finding" if verb == Verb::ReviewHold => match args.next() {
                 Some(id) => findings.push(id.clone()),
@@ -1940,7 +1973,6 @@ fn review_verb(
     let Some(path) = words.first() else {
         return wrong("");
     };
-    let decides = matches!(verb, Verb::ReviewLand | Verb::ReviewHold);
     if !decides && words.len() > 2 {
         return wrong("");
     }
@@ -1958,6 +1990,11 @@ fn review_verb(
         operator: words.get(2).copied(),
         reason: &words.get(3..).unwrap_or_default().join(" "),
         findings: &findings,
+        expect: decision::Expect {
+            attempt: expects[0].1,
+            acceptance: expects[1].1,
+            decision: expects[2].1,
+        },
     };
     // Spec 097 section 3.2: a delivery outside a loop closes land spans,
     // sent once after the answer.

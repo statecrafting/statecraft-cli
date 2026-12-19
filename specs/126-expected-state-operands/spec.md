@@ -383,9 +383,18 @@ the recommendation: every relayed act (cli draft 121's worker) carries them,
 and they stay optional at the desk. The phone's B-7 holds on the host, and a
 person typing at the desk keeps today's verbs.
 
+**2026-12-19 (implementation): an unreadable candidate reference refuses
+before the comparison.** `--expect-acceptance` and `--expect-decision` read
+the candidate reference as `review show` does; where it cannot be read, the
+verb refuses `candidate-unreadable` as that read does, since no caller saw a
+value to pass. `--expect-attempt` alone reads nothing more.
+
 ## Verification
 
 The implementing change adds tests under the verbs' existing suites
 (`crates/statecraft-cli/tests/` and `crates/statecraft-run/tests/local_halt.rs`)
-for every row of section 3.7, and its verification block names them. A
-draft names no command.
+for every row of section 3.7, and its verification block names them.
+
+```verify:cli
+cargo test -p statecraft-cli --locked --test review_decision expect
+```
