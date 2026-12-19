@@ -30,7 +30,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default, and critical_decision_kinds, a list of review.decide and run.decide defaulting to empty and skipped when empty; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true or a non-empty critical_decision_kinds is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
+    text: "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default, and critical_decision_kinds, a list of review.decide and run.decide defaulting to empty and skipped when empty, refused when read if unsorted, repeating a kind or naming any other word; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true or a non-empty critical_decision_kinds is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
     anchor: "3-1-the-policy-type"
   - id: "R-2"
     kind: requirement
@@ -42,7 +42,7 @@ obligations:
     anchor: "3-3-when-a-delegated-decision-counts"
   - id: "R-4"
     kind: requirement
-    text: "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+    text: "Independence evidence is the acceptance in force for the candidate tree with word accepted, at least one judge record naming that acceptance whose verdict is in force and no-findings, and no in-force judge record with findings, each naming the candidate tree the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
     anchor: "3-4-the-evidence-of-independence"
   - id: "R-5"
     kind: requirement

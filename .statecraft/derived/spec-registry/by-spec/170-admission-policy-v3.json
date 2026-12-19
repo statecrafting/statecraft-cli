@@ -25,7 +25,7 @@
         "anchor": "3-1-the-policy-type",
         "id": "R-1",
         "kind": "requirement",
-        "text": "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default, and critical_decision_kinds, a list of review.decide and run.decide defaulting to empty and skipped when empty; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true or a non-empty critical_decision_kinds is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
+        "text": "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default, and critical_decision_kinds, a list of review.decide and run.decide defaulting to empty and skipped when empty, refused when read if unsorted, repeating a kind or naming any other word; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true or a non-empty critical_decision_kinds is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
       },
       {
         "anchor": "3-2-reading-a-version",
@@ -43,7 +43,7 @@
         "anchor": "3-4-the-evidence-of-independence",
         "id": "R-4",
         "kind": "requirement",
-        "text": "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+        "text": "Independence evidence is the acceptance in force for the candidate tree with word accepted, at least one judge record naming that acceptance whose verdict is in force and no-findings, and no in-force judge record with findings, each naming the candidate tree the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
       },
       {
         "anchor": "3-6-the-bundle-reader",
@@ -113,6 +113,6 @@
     "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
     "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
   },
-  "shardHash": "a26ec05ccfbee3577997187099c888ce136545e35b7f5cb1e5bd269c3ec2572b",
+  "shardHash": "f487617936646e387159a1707c2f0942c31cf5d94317645ae9cdee073da51c91",
   "specVersion": "1.11.0"
 }
