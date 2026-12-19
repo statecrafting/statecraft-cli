@@ -136,6 +136,14 @@ fn run(args: &[String]) -> i32 {
     ) {
         return host_key_verb(invocation.verb, &invocation.rest, format);
     }
+    // Spec 121 section 3.2: the host's hub login reads the host directory
+    // and no product home.
+    if matches!(
+        invocation.verb,
+        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus
+    ) {
+        return host_mode_verb(invocation.verb, &invocation.rest, format);
+    }
     // Spec 052 section 3.4: the golden comparison reads two named
     // directories and nothing else, so it consults no home either.
     if invocation.verb == Verb::ProviderCompare {
@@ -732,6 +740,9 @@ fn run(args: &[String]) -> i32 {
         | Verb::HostCommitKeyInit
         | Verb::HostCommitKeyShow
         | Verb::HostCommitKeyRequest => host_key_verb(invocation.verb, &invocation.rest, format),
+        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus => {
+            host_mode_verb(invocation.verb, &invocation.rest, format)
+        }
         // Spec 127 section 3.6: one chain on this host, read under the
         // spelling its records are keyed by.
         Verb::HostKeyVerify => {
@@ -816,6 +827,22 @@ fn run(args: &[String]) -> i32 {
                 Err(message) => usage(format, message),
             }
         }
+    }
+}
+
+/// One spec 121 host verb, which reads the host directory and no product
+/// home.
+fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
+    use statecraft_cli::host_mode;
+    let outcome = match verb {
+        Verb::HostLogin => host_mode::login(rest),
+        Verb::HostLogout => host_mode::logout(rest),
+        Verb::HostStatus => host_mode::status(rest),
+        _ => unreachable!("only the spec 121 host verbs reach here"),
+    };
+    match outcome {
+        Ok(answer) => emit(&answer, format),
+        Err(message) => usage(format, message),
     }
 }
 
