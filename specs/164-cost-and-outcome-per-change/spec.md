@@ -1,7 +1,7 @@
 ---
 id: "164-cost-and-outcome-per-change"
 title: "A read-only report states, per repository, spec, adapter and provider, the cost of each landed change, the rework and acceptance rates, and the tokens spent on attempts that never landed"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -154,8 +154,8 @@ The report shows each as what it is:
 2. Headroom needs the window's size and start. Where the account model
    does not state them, headroom is `not-recorded` and utilisation is the
    counts alone.
-3. The account, its credential type and its window are owned by a later
-   draft, the provider pool (section 6 item 4). This spec reads them as
+3. The account, its credential type and its window are owned by the
+   provider pool, spec 168 (section 5). This spec reads them as
    that draft records them on an attempt and defines none of them. Until it
    does, every attempt is `credential-type-not-recorded`, so cost per
    landed change covers no account and says so.
@@ -247,7 +247,7 @@ no `amends_verification`.
 - Recording anything new: an account, a credential type, a window, a
   judge's gateway usage, a loop's cost, or the hosted review's tokens.
 - The account and credential-type model, a subscription's window and its
-  fixed price: the provider pool draft's (section 6 item 4).
+  fixed price: the provider pool's, spec 168 (section 5).
 - Re-pricing, a limit across runs, and reading GitHub, the hosted cell or
   a provider's billing API.
 
@@ -265,52 +265,41 @@ utilisation and headroom against its window, never a per-token cost; an
 API key's is priced cost; and the account model belongs to the later
 provider pool draft, which this spec only reads.
 
+**2026-12-19 (owner's decision): the open items as recommended.** Item 1:
+the verb is `run report`, with no new top-level word. Item 2: a landed
+change is a run whose delivery `land record` read `merged`. Item 3: a
+landed change carries the cost of every attempt of its run, rework
+included. Item 4: the account and its credential type are read from the
+provider pool (spec 168), this spec built first and reading
+`credential-type-not-recorded` until the pool lands; the type is never
+derived from the token's shape or from `credentialBackend`. Item 5: a later
+spec has the judge launch record the gateway meter's usage, and until then
+claimed judge cost is reported apart. Item 6: a later spec has the
+supervisor record its meter's running totals before the outcome, and until
+then a crashed attempt's spend is `not-recorded`. Item 7: the report shows
+only what the records link and reads no GitHub. Item 8: an attempt of no
+recorded type shows tokens only. Item 9: the rework rate's denominator is
+landed or held runs.
+
 ## 6. Open for the owner
 
-1. **The verb.** Options: (a) `run report`; (b) a new `report`
-   namespace. Recommendation: (a). Consequence: no new top-level word.
-2. **What a landed change is.** Options: (a) a run whose delivery `land
-   record` read `merged`; (b) any run `land open` delivered. Recommendation:
-   (a). Consequence: a merge `land record` has not read yet counts as
-   `open` until it is run; the loop already runs it.
-3. **Whose cost a landed change carries.** Options: (a) every attempt of
-   the run, rework included; (b) only the delivered attempt. Recommendation:
-   (a). Consequence: a change that took three attempts costs three, and
-   "never landed" means only runs that did not merge.
-4. **The account and its credential type (gap 1).** Options: (a) depend
-   on the provider pool draft, which records on each attempt an opaque
-   account label, its type (`subscription` or `api-key`) and a
-   subscription's window, never the token or a value derived from it; (b)
-   derive the type from the token's shape; (c) derive an account from
-   `credentialBackend`. Recommendation: (a), with this spec built first
-   and reading `credential-type-not-recorded` until the pool lands.
-   Consequence: no per-account line and no cost per landed change until
-   then; (b) would read a secret to classify it, and (c) would call two
-   accounts behind one helper one.
-5. **Judge sessions' tokens (gap 2).** Options: (a) a later spec has the
-   judge launch write the gateway meter's `usage` into the verdict and the
-   question answer, as an attempt's outcome holds it; (b) sum the
-   provider-claimed cost into the totals. Recommendation: (a), and until
-   then report claimed cost apart. Consequence: totals understate a
-   reviewed change by its judges' spend until (a) lands; nothing
-   child-attested enters a gateway figure.
-6. **Usage lost to reconciliation (gap 4).** Options: (a) a later spec has
-   the supervisor append its meter's running totals in a record before the
-   outcome, so reconciliation can carry them; (b) accept the gap.
-   Recommendation: (a). Consequence: until then a crashed attempt's spend
-   is counted only as `not-recorded`.
-7. **Changes merged by hand (gap 5).** Options: (a) report only what the
-   records link; (b) read GitHub for `Statecraft-Run:` lines.
-   Recommendation: (a). Consequence: the report stays offline; a
-   hand-shipped change is invisible and its run shows undelivered.
-8. **An attempt of no recorded type.** Options: (a) tokens only; (b) show
-   spec 095's recorded `usage.cost` labelled as a list-price equivalent.
-   Recommendation: (a). Consequence: no per-token price appears for what
-   may be a subscription, and today's report shows tokens, not dollars.
-9. **The rework rate's denominator.** Options: (a) landed or held runs;
-   (b) every run with an attempt outcome. Recommendation: (a).
-   Consequence: runs abandoned before any decision do not dilute the rate;
-   they appear under tokens on attempts that never landed.
+Each item was closed by the owner on 2026-12-19 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it
+hold.
+
+1. **The verb.** Closed: `run report`.
+2. **What a landed change is.** Closed: a run whose `land record` read
+   `merged`.
+3. **Whose cost a landed change carries.** Closed: every attempt of the run.
+4. **The account and its credential type (gap 1).** Closed: read from the
+   provider pool, `credential-type-not-recorded` until it lands.
+5. **Judge sessions' tokens (gap 2).** Closed: a later spec records them;
+   claimed cost reported apart until then.
+6. **Usage lost to reconciliation (gap 4).** Closed: a later spec records
+   running totals; `not-recorded` until then.
+7. **Changes merged by hand (gap 5).** Closed: only what the records link.
+8. **An attempt of no recorded type.** Closed: tokens only.
+9. **The rework rate's denominator.** Closed: landed or held runs.
 
 ## Verification
 
