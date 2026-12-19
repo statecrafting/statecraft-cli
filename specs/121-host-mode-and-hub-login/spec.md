@@ -50,9 +50,6 @@ depends_on:
 # that carries one is refused. Spec 083 claimed `crates/statecraft-loop/` so.
 establishes:
   - { kind: directory, path: "crates/statecraft-host/" }
-  - { kind: directory, path: "crates/statecraft-update-verify/", planned: true }
-
-  - { kind: directory, path: "crates/statecraft-host/", planned: true }
   - { kind: directory, path: "crates/statecraft-update-verify/" }
 extends:
   # The hub's host routes (heartbeat, ack, retire) and a credential store at
@@ -811,15 +808,10 @@ of section 3.3 rule 3 never share a file.
 each owner-only. A pin is a version 2 or 3 root set that verifies; a
 version 1 set is refused `issuer-root-invalid`.
 
-**2026-12-19 (implementation): what moving `update-verify` intact
-changes.** The prototype's crate at `66d421f` is
-`crates/statecraft-update-verify/` with every source, test and example
-byte for byte. Only its manifest changes: the package takes this
-workspace's name and fields, the library keeps the name `update_verify`
-so no `use` line moves, and the lint table is the workspace's less
-`unsafe_code` (its macOS code-signature check calls the Security framework)
-and `missing_docs`, which the prototype never kept. The lockfile holds
-`minisign` 0.10.0, the release the prototype's tests were written against.
+**2026-12-19 (implementation): `update-verify` moves byte for byte.** Only
+its manifest changes: this workspace's fields, the library name kept, and
+`unsafe_code` allowed for the Security framework calls. `minisign` stays at
+0.10.0, the release its tests were written against.
 
 ## 6. Open for the owner
 
