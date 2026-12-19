@@ -49,7 +49,7 @@
       }
     ],
     "id": "166-review-completion-value",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-value-and-how-it-is-read",
@@ -179,6 +179,6 @@
     "summary": "Amends specs 002, 012, 085, 133 and 134. Under revision 46 every hand-made move of a spec to complete needs the owner's signed exception. Revision 47 adds a third declared completion policy, review: a move to complete needs no owner exception when the AI review of the run returned no-findings, and needs it as today otherwise. Authority changes and ratifications are unchanged; the value is read at the base and absent still means owner; doctor --remote names it; a later value, platform, is reserved.\n",
     "title": "Setup profile revision 47: under the completion policy review, a move of a spec to complete is admitted by a no-findings AI review of its head, and needs the owner exception otherwise"
   },
-  "shardHash": "1a0dc6a4f2735e63ba73dbb5abdf40439fb671db0ba393da7c51e49b1581a925",
+  "shardHash": "691382341d03273839c6cb2624ea5490cfca1688ad5e48872ccf6e468ebcbec0",
   "specVersion": "1.11.0"
 }
