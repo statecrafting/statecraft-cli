@@ -311,6 +311,13 @@ product.** This follows spec 133's entry that anything the gate cannot read
 as a loosening keeps the rule, and spec 085's that `land open` refuses a
 value it does not know.
 
+**2026-12-19 (implementation): the list the gate prints is the spec's.**
+When a pull request sets the completion policy to `review`, the rendered
+gate prints section 3.9's list under "what an adopter gives up (spec 166
+section 3.9):" in its output and its step summary, so the owner signs with
+it in view. The test reads section 3.9 from this file and asserts the gate
+prints it verbatim, so the two cannot drift apart.
+
 **2026-12-18 (owner's decision): the seven recommendations.** Former
 section 6 items 1 to 7. The owner took each recommendation:
 
