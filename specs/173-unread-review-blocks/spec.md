@@ -1,7 +1,7 @@
 ---
 id: "173-unread-review-blocks"
 title: "Setup profile revision 49: a pull request the AI review never read, oversized or transient, blocks ci-gate unless the owner's signed exception admits it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-19"
 summary: >
@@ -125,32 +125,23 @@ no new job, input or verifier. Specs 017 and 061 introduced the two classes
 and left the gate's reading as it was, and spec 062 section 3.5 kept it;
 this spec is where that reading changes.
 
+**2026-12-19 (owner's decision): the open items as recommended.** The
+owner's direction of 2026-12-19, every open item decided as recommended,
+relayed by the supervising session. Item 1: tighten (section 3.1). Item 2:
+a transient skip blocks and the exception admits a review that keeps
+failing; there is no admission after a second transient result.
+
 ## 6. Open for the owner
 
-Sections 3.1 to 3.3 are written to each recommendation below; the
-owner's ratification takes them or names the other option, which then
-changes those sections before the spec is approved.
+Each item was closed by the owner on 2026-12-19 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it
+hold.
 
-1. **Tighten the rule.**
-   (a) Block both skips unless the signed owner exception admits the head
-   (section 3.1).
-   (b) Leave the gate as it is and rely on `review status` and the people
-   and sessions that read it.
-   **Recommendation:** (a). A required check that is green on an unread
-   change misleads every reader that trusts it.
-   **This tightens a control.** Consequence: a provider outage now stops
-   merges until the review re-runs or the owner signs; with (b), a green
-   ci-gate keeps not meaning reviewed.
-
-2. **Transient before the exception.**
-   (a) Block, naming a re-run as the first remedy; the exception admits a
-   review that keeps failing.
-   (b) Admit `skipped:transient` after a second transient result on the
-   same head, without the exception.
-   **Recommendation:** (a). Two failures in a row still leave the change
-   unread.
-   **Consequence:** with (a), a long outage needs the owner's signature
-   per pull request.
+1. **Tighten the rule.** Closed: both skips block unless the signed owner
+   exception admits the head (section 3.1). This tightens a control.
+2. **Transient before the exception.** Closed: a transient skip blocks,
+   naming a re-run as the first remedy, and no count of transient results
+   admits a head without the exception.
 
 ## Verification
 
