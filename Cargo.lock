@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-acceptance"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-adapter"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "serde",
@@ -1032,7 +1032,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-adapter-claude-code"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rustix",
  "serde",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-adapter-codex"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
@@ -1087,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-envelope"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "action-gate-core",
  "blake3",
@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-environment"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rustix",
  "serde",
@@ -1116,7 +1116,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-home"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "rustix",
@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-host"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-hosted"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -1164,7 +1164,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-land"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-loop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-observe"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "attest-ledger-core",
  "rustix",
@@ -1195,7 +1195,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-review"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-run"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "attest-ledger-core",
  "rustix",
@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-secret"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1230,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-trace"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.2.17",
  "serde",
@@ -1241,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "statecraft-update-verify"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "core-foundation",
