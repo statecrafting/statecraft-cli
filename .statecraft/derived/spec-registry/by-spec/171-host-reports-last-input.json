@@ -1,0 +1,75 @@
+{
+  "record": {
+    "amends": [
+      "121-host-mode-and-hub-login"
+    ],
+    "created": "2026-12-19",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "121-host-mode-and-hub-login"
+    ],
+    "id": "171-host-reports-last-input",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-member",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "statecraft-cli/host-state/v1 gains the member lastInputAt: a string in RFC 3339 UTC form with whole seconds and the suffix Z, giving the time of the last keyboard or pointer input the operating system reports at the host; null when no such input has come since the worker started; {\"absent\": \"<reason word>\"} when the host has no reading, unsupported where the platform offers none and unreadable where the read failed."
+      },
+      {
+        "anchor": "3-2-the-reading",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "On macOS the reading is the HIDIdleTime of the IOHIDSystem service, subtracted from the heartbeat's own clock and truncated to the second; on every other platform the member is absent unsupported. The worker reads it directly, the one host-state member not read through a verb's --json answer, and never fills it from an earlier heartbeat."
+      },
+      {
+        "anchor": "3-3-what-it-does-not-carry",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "lastInputAt carries a time and nothing else: no key, pointer position, application, window or pane, and no count of inputs; input to a statecraft pane is not distinguished from any other input."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "specs/121-host-mode-and-hub-login/spec.md"
+        ],
+        "kind": "verification",
+        "text": "With an injected idle reading the host-state value carries lastInputAt as the heartbeat clock minus the idle time, truncated to the second in RFC 3339 UTC; null when the idle time exceeds the worker's age; absent unsupported on a platform with no reading and absent unreadable when the read fails; and no heartbeat reuses an earlier reading."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "cd42a9f8b6633ddcc7f9a8fb13c69a50284fc702d6d3510aff667dc3865911d0",
+      "171-the-host-reports-when-a-person-last-gave-it-input": "5bd4dc781578f0cb5f23333f06154aba75ff2de4f90b3f532241acc4cf3d77ef",
+      "2-territory": "38c08e309927836ccc65ce98e83ddd8faac3bb9c2702eaa3c0fa5e00bd616a11",
+      "3-1-the-member": "7995556435b342e1e20b70f44066a1f927843f8bbbee46cb055f9feb65fb2b9c",
+      "3-2-the-reading": "b589f9d64366b6395358e44d69488c83d7fbe7d851ed03ff7c8df66503e6bbe1",
+      "3-3-what-it-does-not-carry": "5c8d35760fb91497c4bc106ccc9ccecebec12a9d16b7b705d6c91176205a4bd5",
+      "3-behavior": "a890a8727a0e27f129096b4a74a7a190e6e6d79d7be5636bb7b7e42b4db1b22e",
+      "4-out-of-scope": "208cde2e5e0cdbec4af5a00ea65e5118c28686160651ab975b387e71f67ad1eb",
+      "5-resolved-decisions": "ceefbded1fe170b8423fdf062c3fd455491ee556028b1703548794a5bfbf6453",
+      "6-open-for-the-owner": "a461eadc60d6ae41ac8761ef97ec7772585ef887adeb20b66e4dd262d58fb4ae",
+      "verification": "b7c6cb9f791e78b3bf944b64acf608d8d15f4e1f93760726f0af8e88443b9ea0"
+    },
+    "sectionHeadings": [
+      "171: The host reports when a person last gave it input",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The member",
+      "3.2 The reading",
+      "3.3 What it does not carry",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/171-host-reports-last-input/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 121. Platform spec 010 delays a question's buzz while a person is present at the host the question came from, and reads presence as input within the last two minutes (010 M-9). Spec 121's host report carries the host's heartbeat time, which says the host is alive, not that a person is at it. This spec adds one member, lastInputAt, to the host-state type: the time of the last keyboard or pointer input the operating system reports at the host, in whole seconds of UTC, null until any input has come since the worker started, and absent with a reason where the platform gives no reading.\n",
+    "title": "A host in host mode reports when a person last gave it input, as lastInputAt in statecraft-cli/host-state/v1"
+  },
+  "shardHash": "34d8274040659777ed6f2326a664e90ca48979c845de8d70ed8b302e78f795ae",
+  "specVersion": "1.11.0"
+}
