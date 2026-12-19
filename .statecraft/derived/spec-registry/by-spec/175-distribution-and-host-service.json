@@ -1,0 +1,99 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface",
+      "121-host-mode-and-hub-login"
+    ],
+    "created": "2026-12-19",
+    "dependsOn": [
+      "006-command-surface",
+      "039-local-cockpit-authority",
+      "057-release-delivery",
+      "121-host-mode-and-hub-login"
+    ],
+    "id": "175-distribution-and-host-service",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-release-artifacts",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A release publishes spec 057's set unchanged and, from the same tagged commit, a universal Statecraft.app as a signed, notarized and stapled disk image, the update archive of the stapled app with its updater signature, and an update manifest signed by the same key; each new asset carries a build-provenance attestation, and nothing publishes unless the hosts' own verifier accepts the update archive with the real team and the committed public key."
+      },
+      {
+        "anchor": "3-3-the-macos-bundle",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Signing material reaches one job only, in a protected environment the owner approves for each run, after every build step; the bundle and every executable in it carry the hardened runtime, a secure timestamp and no entitlement that a measured failure has not required."
+      },
+      {
+        "anchor": "3-4-the-host-service",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "host service enable registers host run for the invoking user only, as a login item from the bundle on macOS or a systemd user unit on Linux, and only after the person types the confirmation at a terminal; it refuses without a terminal, inside a run attempt, as root, before host login, and on macOS outside the installed bundle; no relayed act, flag or file skips the confirmation."
+      },
+      {
+        "anchor": "3-4-the-host-service",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The registered service runs host run with no argument, variable or file beyond a terminal start; host service status reports the registration as the service manager sees it, and host service disable removes it without stopping any run other than through the worker's own exit."
+      },
+      {
+        "anchor": "3-6-updates-against-a-running-service",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "An update applied under a registered service keeps the bundle path, identifiers and team, refuses service-changed when the staged bundle's agent label or program differs from the installed one, and is restarted by the service manager from the new bundle; nothing in distribution changes the host's issuer-root pin, credential, enrolment or the run sandbox."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "specs/057-release-delivery/spec.md",
+          "specs/121-host-mode-and-hub-login/spec.md"
+        ],
+        "kind": "verification",
+        "text": "A dry run publishes nothing and produces the bundle, disk image, update archive and manifest that the verifier accepts; host service enable refuses each listed precondition with its word and, confirmed, writes a registration that status reports and disable removes; an update apply under a service with a changed agent refuses service-changed and leaves the installed bundle in place."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "836c0ebe36518686cef4419a47013959739d7138fb584ae587b4b5a88beef9da",
+      "175-distribution-and-the-host-service": "44b5a6ac4a489570111e58bd2c4497963df4c52ff0e89cf1d37f583216ba4c1e",
+      "2-territory": "bef062ee4207b8e39a9e89238f4bba104eba93d620e4cbb3fa7373ed77b3b371",
+      "3-1-release-artifacts": "2ef0ef8a3ac1c6a5472da4990da296677f0bc940c26d3dcdc793e14090c7b9b5",
+      "3-2-the-update-manifest": "02abc50af7dfef7754673fd1df1c4b219df2ac0864998b9c8d74796f072e6d53",
+      "3-3-the-macos-bundle": "dd06527af2bfdc15c4b8247953f3269203fc8fe2648440061ff5d528b472c0f1",
+      "3-4-the-host-service": "92e88a82dbd2ea59bc35cfb14950891196c6207702d176572dbba6418e1a9e87",
+      "3-5-install-update-and-uninstall": "fccd0d73fdba1053dca3daffdc5bbbb9a6385833aa8147dd686febea5b4efcf0",
+      "3-6-updates-against-a-running-service": "24f2b83ac2ae7baaaa1c57a78eee0f651da21e83dfc4b30b5574d9af9b2a335d",
+      "3-7-spec-039-section-3-3-s-requirements": "1dd3ec855c928127f2c899d9cee63b23040d847b227d292f16625c13ca8ecb95",
+      "3-behavior": "710621a4e8cb26855b74b5b1e56b33cb9ab7b74c3cd054d8245aae88737e4ff2",
+      "4-out-of-scope": "ccde37551c8f62d30599528bf61ba0f239499c2b86912412f0b676c0d080c6c7",
+      "5-resolved-decisions": "e4fcef619f6cbccda2dff946fae385305a31cf525c71d2fa8f3b01dfcda9f0e4",
+      "6-open-for-the-owner": "d1cd5b8186df870c75628361915f7b5b93525cf799f6c45b577caa39d1f425f7",
+      "verification": "cb1938389ae7e0f9a89b501f5e51322cec9bb3a24a3993fc34e8be4c877016ac"
+    },
+    "sectionHeadings": [
+      "175: Distribution and the host service",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Release artifacts",
+      "3.2 The update manifest",
+      "3.3 The macOS bundle",
+      "3.4 The host service",
+      "3.5 Install, update and uninstall",
+      "3.6 Updates against a running service",
+      "3.7 Spec 039 section 3.3's requirements",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/175-distribution-and-host-service/spec.md",
+    "status": "draft",
+    "summary": "The distribution spec spec 121 section 3.11 names as \"032\" and founding row AG names as 032-distribution-and-release. It states as a contract what spec 057's release workflow already publishes, and adds a macOS app bundle signed under a Developer ID, notarized and stapled, with the update archive and signed manifest spec 121 section 3.8 reads. It gives the install, update and uninstall path per platform, and one verb group, host service, that registers host run as the person's macOS login item or Linux systemd user unit only after that person confirms it at a terminal. An update applied under a registered service is restarted by the service manager from the same path. Signing identities, the Apple team, the notarization credential and the updater key are the owner's inputs.\n",
+    "title": "statecraft-cli reaches a machine as attested archives or a signed, notarized macOS bundle, and its host worker runs after a reboot only as a service its person registered"
+  },
+  "shardHash": "159a8e6b9a514d7baae7691cf4bcca00eacb09734bd0e3ce60d918605f1ccfc7",
+  "specVersion": "1.11.0"
+}
