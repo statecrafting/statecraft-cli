@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "068-finding-severity"
+    ],
+    "dependsOn": [
+      "024-review-budget-and-ratification",
+      "062-review-verdict-status",
+      "068-finding-severity"
+    ],
+    "implementingPaths": [],
+    "specId": "174-finding-identity",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "ce59d24d5b862e9f3e76342dc008b498b643a6594be84c7ade6332a7d0e47c88"
+}

@@ -1,0 +1,95 @@
+{
+  "record": {
+    "amends": [
+      "068-finding-severity"
+    ],
+    "created": "2026-12-19",
+    "dependsOn": [
+      "024-review-budget-and-ratification",
+      "062-review-verdict-status",
+      "068-finding-severity"
+    ],
+    "id": "174-finding-identity",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-identity",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Every finding in the evidence record carries identity, 64 lowercase hex: SHA-256 of the bytes statecraft/finding-identity/v1, LF, the path as recorded, LF, the category as recorded after spec 068's normalisation, LF, and either line: followed by the normalised text of the cited line read from the reviewed head, or none when the finding cites no line or the line cannot be read at the head; the summary, the severity, the line number and spec 068's id are not hashed."
+      },
+      {
+        "anchor": "3-2-the-cited-line",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The cited line is line N, counted from 1, of the path's blob at the reviewed head, without its line terminator; it is normalised by removing a trailing CR, removing leading and trailing spaces and tabs, and replacing every inner run of spaces and tabs with one space; a path absent at the head, a null line, a line below 1 or beyond the blob's last line reads as none."
+      },
+      {
+        "anchor": "3-3-the-identity-set-in-the-record",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The evidence record carries findingIdentities, the findings' identities sorted ascending with duplicates kept, an empty list for no-findings; its digest is SHA-256 of each identity followed by LF, in that order, written as 64 lowercase hex, and is computed from the identities alone, never from the record's formatting."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The identity changes no existing rule: spec 068's id, its review notes and its severity rule, spec 062's check run and review status, and spec 172's verdict and findings digests are computed as before over the record as it is written; an act that binds the findings member's bytes is admitted on exactly the heads it is admitted on today."
+      },
+      {
+        "anchor": "3-5-the-carry-over-it-allows",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Until the platform defines a review.exception subject member that binds the identity set's digest (section 3.6, P-1), no gate admits an act by comparing identities; once it does, an owner review.exception that carries that member is admitted on a head whose tree differs from its tree only when its content equals the digest ci-gate computes for that head and base and its identity digest equals the digest of the head's record's findingIdentities, and a delegated act never carries over."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh",
+          "crates/statecraft-home/tests/setup_workflows.rs"
+        ],
+        "kind": "verification",
+        "text": "Step tests run ai-review.sh with a stubbed reviewer: two reviews of one head whose findings differ only in summary, severity or line number while citing the same line text yield the same identities and set digest; a different path, category or cited text, a moved cited line whose text changed, and an added, removed or split finding change the set digest; whitespace-only differences in the cited line do not; a null line, a deleted path and a line beyond the blob read as none; spec 068's ids and notes and the findings digest behave as before."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "3ba4278d3f17e14dcd0590d9c185498ee2f69a8704408462beeadf006610111a",
+      "174-an-identity-for-ai-review-findings": "1f6ffdcfbb3534387557e4becce1b4234ec12613c1b196a11f520fa96e02dddc",
+      "2-territory": "46d161b6d4454501745629ce90b275806b2e18764e26772922881ee7de676e35",
+      "3-1-the-identity": "6a7dcefe0223f8b64c0b7055b5ca1d1710ad33033ebbb52553fe6c14106faf3e",
+      "3-2-the-cited-line": "b97ab98a589f8fe8bbbe082bb8b3abbb4345945e31ff72d08af5ef7880fdcc59",
+      "3-3-the-identity-set-in-the-record": "50ff7bbe33336334a4bddb67f353500c938a9a91d44d77ce2acc18c9fd1bf9e7",
+      "3-4-what-does-not-change": "2d9dfadeed49d59d4b723ea3f3d911d20d3b64d714e4950c7498adf54bb0e23c",
+      "3-5-the-carry-over-it-allows": "42b14fee851e97f1cc63a8d64a51bda79a72e7b73ecaa3df65d282018a6f6a12",
+      "3-6-what-the-platform-is-asked-for": "d363cd3d925f3c33977bf059aa8285c3f230de881c6210a4d88e2a552bcb7366",
+      "3-behavior": "efce258e78bb56c0cd36f0bafc7f82994ff6d9f035adaa8d5da00ecb5bef98ed",
+      "4-out-of-scope": "aeac42d3f64d30397884335590c9743bedff18a829f55b848ea48a0acc5337f4",
+      "5-resolved-decisions": "3e08c0bc1a71b0a6cc020bb0dac90f786cca507660af09ed8d45750f603f5819",
+      "6-open-for-the-owner": "10d10911a96373ba866fdb86bdfce0d88fa6a1a4e0949918faff9e708146a9d5",
+      "verification": "5a8b347340552086351f362f4a038b3533c54de2738d44162295d63165a2497d"
+    },
+    "sectionHeadings": [
+      "174: an identity for AI review findings",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The identity",
+      "3.2 The cited line",
+      "3.3 The identity set in the record",
+      "3.4 What does not change",
+      "3.5 The carry-over it allows",
+      "3.6 What the platform is asked for",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/174-finding-identity/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 068. Each finding in the review's evidence record gains an identity: SHA-256 over its path, its category and the normalised text of the head line it cites, with the summary, the severity and the line number left out. The record also carries the sorted identity set. Spec 172's owner review.exception binds the findings member as bytes, so it carries across a rebase only on byte-identical findings; this spec gives the platform a second value to bind, the identity set's digest, and asks for it. The identity is only as stable as the model's agreement with itself.\n",
+    "title": "AI review findings carry an identity over path, category and the cited head line, so an owner's review exception can carry across a rebase when the findings are the same in substance"
+  },
+  "shardHash": "ce59d24d5b862e9f3e76342dc008b498b643a6594be84c7ade6332a7d0e47c88",
+  "specVersion": "1.11.0"
+}
