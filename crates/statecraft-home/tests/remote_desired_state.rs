@@ -492,6 +492,8 @@ fn matching(doc: &DesiredState) -> Fake {
             r("/contents/.github/CODEOWNERS?ref=main"),
             Ok(contents(codeowners)),
         ),
+        // No declaration on the default branch: the owner completes a spec.
+        (declaration(), Err(HostError::NotFound)),
         (
             r("/branches/main/protection"),
             Ok(json!({
@@ -593,6 +595,8 @@ fn every_declared_leaf_matches_on_a_conforming_host_and_every_call_is_a_read() {
         "reviewException.reviewers.@owner",
         "reviewException.reviewers.@owner/release",
         "reviewException.preventSelfReview",
+        "reviewException.ownerAct",
+        "review.completion",
         "workflowToken.defaultPermissions",
         "workflowToken.canApprovePullRequestReviews",
         "secrets.ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN",
@@ -1393,5 +1397,141 @@ fn the_owner_act_fails_open_is_not_said_of_a_failed_read() {
     let host = matching(&doc);
     let c = remote_state::compare(Ok(Some(doc)), None, &host);
     assert_eq!(state(&c, OWNER_ACT), FieldState::Unverified);
+    assert!(host.asked.borrow().is_empty());
+}
+
+// ------------------------------------- the completion value (spec 166)
+
+const REVIEW_COMPLETION: &str = "review.completion";
+
+fn declaration() -> String {
+    r("/contents/.statecraft/environment.json?ref=main")
+}
+
+/// A declaration on the default branch whose project block's review is `review`.
+fn declare(host: &mut Fake, review: serde_json::Value) {
+    let body = serde_json::json!({"project": {"review": review}});
+    host.answers
+        .insert(declaration(), Ok(contents(&body.to_string())));
+}
+
+/// Spec 166 R-6, R-9 and V-1: a declaration of `review` on the default
+/// branch is `drifted`, a finding, whose reason says a model's verdict admits
+/// a move to complete with no person and repeats section 3.9's list.
+#[test]
+fn the_review_completion_policy_is_named_drifted() {
+    let doc = render(&full_remote());
+    let mut host = matching(&doc);
+    declare(&mut host, serde_json::json!({"completion": "review"}));
+    let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+    assert_eq!(state(&c, REVIEW_COMPLETION), FieldState::Drifted);
+    let said = reason(&c, REVIEW_COMPLETION);
+    assert!(
+        said.starts_with(
+            "a move to complete is admitted by the AI review's verdict with no person asked"
+        ),
+        "{said}"
+    );
+    assert!(said.ends_with(remote_state::REVIEW_GIVES_UP), "{said}");
+    for item in [
+        "**A person.**",
+        "**The suite.**",
+        "**A deterministic answer.**",
+        "**A signed record.**",
+        "**What it keeps.**",
+    ] {
+        assert!(said.contains(item), "{item}: {said}");
+    }
+    assert!(!said.contains('\u{2014}'));
+    assert!(c.has_findings());
+    // The other fields are not moved by it.
+    for f in c.fields.iter().filter(|f| f.field != REVIEW_COMPLETION) {
+        assert_eq!(f.state, FieldState::Matching, "{}: {}", f.field, f.reason);
+    }
+    assert_eq!(c.summary["drifted"], 1);
+    assert_eq!(c.summary["matching"], c.fields.len() - 1);
+}
+
+/// Spec 166 R-6: `owner`, `delivery`, no member and no file are `matching`,
+/// and none is a finding.
+#[test]
+fn the_review_completion_policy_is_named_matching_for_owner_delivery_or_none() {
+    use serde_json::json;
+    for (what, review, observed) in [
+        ("owner", Some(json!({"completion": "owner"})), "owner"),
+        (
+            "delivery",
+            Some(json!({"completion": "delivery"})),
+            "delivery",
+        ),
+        ("no member", Some(json!({})), "owner"),
+        ("no review block", None, "owner"),
+    ] {
+        let doc = render(&full_remote());
+        let mut host = matching(&doc);
+        match review {
+            Some(review) => declare(&mut host, review),
+            None => {
+                host.answers.insert(
+                    declaration(),
+                    Ok(contents(&json!({"project": {}}).to_string())),
+                );
+            }
+        }
+        let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+        assert_eq!(state(&c, REVIEW_COMPLETION), FieldState::Matching, "{what}");
+        let f = c
+            .fields
+            .iter()
+            .find(|f| f.field == REVIEW_COMPLETION)
+            .unwrap();
+        assert_eq!(f.observed, Some(json!(observed)), "{what}");
+        assert!(!c.has_findings(), "{what}: {c:#?}");
+    }
+    // No file at all, as the conforming host answers.
+    let doc = render(&full_remote());
+    let host = matching(&doc);
+    let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+    assert_eq!(state(&c, REVIEW_COMPLETION), FieldState::Matching);
+    assert!(reason(&c, REVIEW_COMPLETION).contains("has no .statecraft/environment.json"));
+    assert!(
+        host.asked.borrow().contains(&declaration()),
+        "the declaration is read on the default branch"
+    );
+}
+
+/// Spec 166 R-6: a failed read of the declaration is `unavailable` or
+/// `unauthorized`, as the existing fields report the same failure, and with
+/// no host to ask it is `unverified` like every other field.
+#[test]
+fn the_review_completion_policy_is_named_unavailable_or_unauthorized() {
+    for (error, expected) in [
+        (
+            HostError::Unreachable("HTTP 502".into()),
+            FieldState::Unavailable,
+        ),
+        (
+            HostError::Unauthorized("HTTP 403".into()),
+            FieldState::Unauthorized,
+        ),
+    ] {
+        let doc = render(&full_remote());
+        let mut host = matching(&doc);
+        host.answers.insert(declaration(), Err(error));
+        let c = remote_state::compare(Ok(Some(doc)), Some(SLUG), &host);
+        assert_eq!(state(&c, REVIEW_COMPLETION), expected);
+        assert!(
+            reason(&c, REVIEW_COMPLETION).contains("the default branch's declaration"),
+            "{}",
+            reason(&c, REVIEW_COMPLETION)
+        );
+        assert!(c.has_findings());
+    }
+    let doc = render(&full_remote());
+    let host = matching(&doc);
+    let c = remote_state::compare(Ok(Some(doc)), None, &host);
+    assert_eq!(state(&c, REVIEW_COMPLETION), FieldState::Unverified);
+    let at = |name: &str| c.fields.iter().position(|f| f.field == name).unwrap();
+    assert_eq!(at(REVIEW_COMPLETION), at(OWNER_ACT) + 1);
     assert!(host.asked.borrow().is_empty());
 }
