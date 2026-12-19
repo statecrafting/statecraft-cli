@@ -1,7 +1,7 @@
 ---
 id: "165-standard-export-formats"
 title: "An attempt's evidence is exported as in-toto statements and SLSA provenance a buyer verifies with standard tools, a projection that is never read back"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -94,8 +94,8 @@ trust, and the ledger stays the one source of truth.
 This spec establishes no file. The implementing change adds an attestation
 writer to `crates/statecraft-cli/` (spec 006's) beside `trajectory.rs`, reads
 records through `crates/statecraft-run/` (spec 003's), and declares its
-`extends` edges; a draft declares none. Where section 6 item 1 chooses a
-signing key, the crate that holds it is that item's consequence.
+`extends` edges; a draft declares none. The export key the owner chose
+(section 3.4) is a later spec's, with the crate that holds it.
 
 ## 3. Behavior
 
@@ -117,10 +117,11 @@ no insignificant whitespace, one trailing newline, and no value taken from
 the clock, the host or the environment at export time (spec 102 section 3.6's
 rule).
 
-The verb (section 6 item 2) is
+The verb is local to this CLI, the operator naming the file (section 5);
+no CI job exports at release or merge time:
 
 ```text
-run export --attestation <path> <run-id> --attempt <n> --out <file> [--include-unaccepted]
+run export --attestation <path> <run-id> --attempt <n> --out <file> [--include-unaccepted] [--name-repository]
 ```
 
 with spec 102's exportability rule: an attempt whose acceptance record does
@@ -156,12 +157,21 @@ was cut from.
 | The admission policy and the root set | AdmissionPolicy v2 (spec 161), RootSetV3 (spec 150) | a digest inside a predicate | Maps with loss. The digest is carried; the semantics (delegation, a strong human act, enrolled keys and their scopes) have no standard field, and a root set is not a Sigstore trust root. |
 | The release build | release workflow, spec 057 section 3.4 | SLSA provenance in a Sigstore bundle, `.intoto.jsonl` beside each archive | Maps cleanly, and already exists. This spec changes nothing in it. |
 
-Predicate type URIs and their schemas are section 6 item 3.
+The attempt is SLSA provenance v1; acceptance, verdict and decision are
+three statecraft predicates, never folded into SLSA's `externalParameters`
+or `byproducts` (section 5). Their predicate type URIs are versioned, under
+a domain the owner names, and the implementing change publishes a schema
+for each.
 
 ### 3.4 Signatures
 
-The export writes unsigned Statements until section 6 item 1 is decided. An
-unsigned Statement is evidence a buyer can recompute against a ledger they
+The signing route is a DSSE envelope signed by a dedicated export key,
+enrolled under the owner root as its own entry kind in a new root set
+version, whose public key the buyer pins (section 5). Its key type is
+chosen after measuring what the buyer's Sigstore tooling accepts for a
+pinned key, and the key, its entry kind, its root set version and its
+domain are a later spec's. Until that spec lands, the export writes
+unsigned Statements. An unsigned Statement is evidence a buyer can recompute against a ledger they
 hold, not evidence of who produced it.
 
 A form Sigstore tooling verifies needs a DSSE envelope with payload type
@@ -169,8 +179,8 @@ A form Sigstore tooling verifies needs a DSSE envelope with payload type
 the buyer pins out of band, or keylessly by a short-lived certificate bound
 to an OIDC identity. Either travels as a Sigstore bundle: the DSSE
 envelope with its verification material, a public key hint for a pinned key
-or the certificate for keyless, and a transparency log entry only where
-section 6 item 4 allows one. Neither route exists for local evidence today. The host key
+or the certificate for keyless, and no transparency log entry: nothing is
+sent to Rekor or any log (section 5). Neither route exists for local evidence today. The host key
 (spec 127) and the commit-signing key (spec 150) each sign under their own
 domains only, and neither is reused for this.
 
@@ -181,6 +191,14 @@ pins; spec 141's user-present and user-verified flags are read from the
 signature as that spec says. The export may name the pull request number and
 head the decision's delivery records hold, so a buyer knows which statement
 to check; it never carries the signature, which it does not have.
+
+A buyer verifies in one documented sequence (section 5): the release
+archive with GitHub's attestation verifier; each export Statement's
+signature, once signed, and its subjects against `git rev-parse` of the
+commit the buyer holds; the reserved act with `ssh-keygen -Y verify`
+against the base's allowed signers; and, with the ledger, each `records`
+hash recomputed. The document names exact commands only after the
+implementing change measures them.
 
 ### 3.5 What the export never carries
 
@@ -199,7 +217,9 @@ path, as spec 097 section 3.5 has none. It never carries:
    finding's path;
 6. an operator's name, an email, a reason, a question or answer text, or
    any other free text a person or a session typed;
-7. the repository's remote URL or owner and name (section 6 item 6);
+7. the repository's remote URL, and its owner and name unless
+   `--name-repository` is given, which adds only the `owner/name` spec
+   119's statement already names (section 5);
 8. a session metadata value (spec 097 section 3.7).
 
 What remains is identifiers, digests, counts, record timestamps and words
@@ -219,8 +239,8 @@ file.
 ## 4. Out of scope
 
 - Changing the release workflow's attestation (spec 057).
-- Signing local evidence with any key before section 6 item 1 is decided,
-  and lifting founding deferral `F-03` for it.
+- Signing local evidence with any key before the later spec of section
+  3.4 lands, and lifting founding deferral `F-03` for it.
 - Publishing to a transparency log, a registry or the platform.
 - Reading an export back, or importing another product's attestations.
 - A SLSA verification summary or any claim of a SLSA build level.
@@ -234,49 +254,36 @@ form Sigstore tooling verifies, so a buyer checks a decision with tools they
 already trust. The spec says which claims map cleanly, which do not, and
 what the export must never carry.
 
+**2026-12-19 (owner's decision): the open items as recommended.** Item 1:
+the signing route is DSSE by a dedicated export key, enrolled under the
+owner root as its own entry kind in a new root set version and pinned by
+the buyer, its key type chosen after measuring the buyer's Sigstore
+tooling; the key is a later spec's, and until then the export is unsigned
+(section 3.4). Item 2: the export is a local verb, `run export
+--attestation`, not a CI job. Item 3: SLSA provenance v1 for the attempt
+and three versioned statecraft predicate URIs, under a domain the owner
+names, for acceptance, verdict and decision (section 3.3). Item 4: no
+transparency log, revisited with the export key. Item 5: the buyer
+verification story is section 3.4's one documented sequence. Item 6: no
+repository identity by default, and `owner/name` behind
+`--name-repository` (section 3.5).
+
 ## 6. Open for the owner
 
-1. **The signing route for a Sigstore-verifiable form.** Options: (a) none:
-   unsigned Statements, recomputed against the ledger; (b) DSSE signed by a
-   dedicated export key, enrolled under the owner root as its own entry kind
-   in a new root set version, whose public key the buyer pins; (c) keyless:
-   a certificate bound to an OIDC identity, practical only in CI; (d) DSSE
-   signed by the host key under a new domain. Recommendation: (b), with the
-   key type chosen after measuring what the buyer's Sigstore tooling accepts
-   for a pinned key. Consequence: a new key, a root set version and a
-   domain; (c) would put the signer's identity, possibly an email, in the
-   certificate; (d) breaks the one-purpose-per-key rule spec 150 kept.
-2. **A verb of this CLI or a release-time artifact.** Options: (a) `run
-   export --attestation`, local, the operator names the file; (b) a CI job
-   that exports at release or merge time. Recommendation: (a). Consequence:
-   the export needs the ledger, which lives on the operator's host; a CI
-   export would need the ledger submitted first (spec 123), and release
-   provenance already exists unchanged.
-3. **Predicate types.** Options: (a) SLSA provenance v1 for the attempt and
-   statecraft predicate URIs for acceptance, verdict and decision; (b) SLSA
-   provenance only, folding the rest into its `externalParameters` and
-   `byproducts`. Recommendation: (a), versioned URIs under a domain the
-   owner names. Consequence: a buyer's policy engine needs our schemas for
-   three predicates; (b) needs none but hides the decision inside build
-   parameters, which reads as a claim SLSA does not make.
-4. **A transparency log.** Options: (a) none; (b) Rekor for signed exports
-   on request; (c) always. Recommendation: (a), revisited with item 1.
-   Consequence: no public, permanent record of commit digests, run timing
-   or a signer's identity; a buyer cannot check when an export was signed,
-   only that the pinned key signed it.
-5. **The buyer verification story.** Recommendation: one documented
-   sequence: verify the release archive with GitHub's attestation verifier;
-   verify each export Statement's signature (item 1) and match its subjects
-   to `git rev-parse` of the commit they hold; verify the reserved act with
-   `ssh-keygen -Y verify` against the base's allowed signers; and, with the
-   ledger, recompute each `records` hash. Consequence: three tools, and the
-   reserved act never through Sigstore; a document names exact commands
-   only after the implementing change measures them.
-6. **Naming the repository.** Options: (a) no repository identity in the
-   export; (b) the `owner/name` spec 119's statement already names.
-   Recommendation: (a) by default, (b) behind a flag. Consequence: a buyer
-   ties the export to a repository by the commit digest alone; a private
-   repository's name never leaves by default.
+Each item was closed by the owner on 2026-12-19 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it
+hold.
+
+1. **The signing route for a Sigstore-verifiable form.** Closed: a
+   dedicated export key, a later spec's; unsigned until then.
+2. **A verb of this CLI or a release-time artifact.** Closed: the local
+   verb.
+3. **Predicate types.** Closed: SLSA provenance v1 and three statecraft
+   predicates.
+4. **A transparency log.** Closed: none.
+5. **The buyer verification story.** Closed: section 3.4's sequence.
+6. **Naming the repository.** Closed: none by default, `owner/name` behind
+   a flag.
 
 ## Verification
 
