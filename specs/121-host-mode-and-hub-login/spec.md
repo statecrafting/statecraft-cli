@@ -824,12 +824,15 @@ question's input digest, the halt head, `providers`) is omitted or
 `absent`, never invented. Applying a generation is keeping it in
 `directives.json`; admission reading it is cli draft 120's.
 
-**2026-12-19 (implementation): a passkey record waits for its verifier.**
-The check in `statecraft-envelope::human_act` performs platform draft 009
-section 3.10 steps 1, 2 and 4. Step 3 needs a P-256 verifier, a new
-dependency in its own change (owner, 2026-12-10); until it lands a
-`passkey` record is refused `signature-unavailable`
-(`Refusal::word`), never executed.
+**2026-12-19 (implementation): the passkey assertion is checked here.**
+`statecraft-envelope::passkey` performs platform draft 009 section 3.10
+step 3 for ES256, EdDSA, PS256 and RS256 with `ring` 0.17.14, a new direct
+dependency (spec 130 section 5, 2026-12-10 owner's decisions, bullet 2;
+spec 044), and gives the platform's pinned vector (its main cab5b114) its
+words. A failed step is answered `signature-invalid` (rule 4, section
+3.13), not the cell's per-step word, which `Refusal::step()` keeps
+internally. The host stores no sign count, so step 5's comparison is the
+cell's.
 
 **2026-12-19 (implementation): relayed acts before cli draft 126.** An act
 id is appended to `acts-answered` before anything else is judged. Until

@@ -121,8 +121,20 @@ fn halt() -> Value {
 /// The record `issuer` writes for `act_id` with `assurance`, verified at
 /// `T0 + verified`.
 fn record(issuer: &Signer, act_id: Hash, assurance: &str, verified: u64) -> Record {
+    record_with(issuer, act_id, assurance, T0 + verified, Vec::new())
+}
+
+/// The record `issuer` writes for `act_id` with `assurance`, verified at
+/// `verified_at`, its claim also carrying `members`.
+fn record_with(
+    issuer: &Signer,
+    act_id: Hash,
+    assurance: &str,
+    verified_at: u64,
+    members: Vec<(&str, Value)>,
+) -> Record {
     let mut objects = BTreeMap::new();
-    let claim = Value::map()
+    let mut claim = Value::map()
         .with(
             "act",
             Value::Link(Cid {
@@ -133,8 +145,11 @@ fn record(issuer: &Signer, act_id: Hash, assurance: &str, verified: u64) -> Reco
         .unwrap()
         .with("assurance", Value::text(assurance))
         .unwrap()
-        .with("verified_at", Value::int((T0 + verified) as i64).unwrap())
+        .with("verified_at", Value::int(verified_at as i64).unwrap())
         .unwrap();
+    for (k, v) in members {
+        claim = claim.with(k, v).unwrap();
+    }
     objects.insert(cid_of(&claim).to_string_key(), encode(&claim));
     let a: Attestation = UnsignedAttestation {
         subject: act_id,
@@ -244,18 +259,90 @@ fn verified_at_is_judged_against_the_acts_window_never_a_clock() {
     }
 }
 
+/// The platform's pinned passkey vector (tests/passkey.rs): its act, and
+/// the members of its case `name` as a `passkey` claim carries them.
+fn passkey_case(name: &str) -> (Act, Vec<(&'static str, Value)>) {
+    let v: serde_json::Value =
+        serde_json::from_slice(include_bytes!("vectors/passkey-assertion-v1.json")).unwrap();
+    let hex_at = |v: &serde_json::Value, k: &str| hex::decode(v[k].as_str().unwrap()).unwrap();
+    let act = Act::parse(&hex_at(&v["act"], "act_bytes")).unwrap();
+    let c = v["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap();
+    let assertion = Value::map()
+        .with("credential_id", Value::Bytes(hex_at(c, "credential_id")))
+        .unwrap()
+        .with(
+            "authenticator_data",
+            Value::Bytes(hex_at(c, "authenticator_data")),
+        )
+        .unwrap()
+        .with(
+            "client_data_json",
+            Value::Bytes(hex_at(c, "client_data_json_hex")),
+        )
+        .unwrap()
+        .with("signature", Value::Bytes(hex_at(c, "signature")))
+        .unwrap();
+    let credential = Value::map()
+        .with("id", Value::Bytes(hex_at(c, "registered_credential_id")))
+        .unwrap()
+        .with("cose_key", Value::Bytes(hex_at(c, "cose_public")))
+        .unwrap()
+        .with("alg", Value::int(c["alg"].as_i64().unwrap()).unwrap())
+        .unwrap()
+        .with("source", Value::text("rauthy"))
+        .unwrap()
+        .with("read_at", Value::int(act.issued_at as i64).unwrap())
+        .unwrap();
+    (
+        act,
+        vec![("assertion", assertion), ("credential", credential)],
+    )
+}
+
 #[test]
-fn a_passkey_record_is_unverifiable_here_never_success() {
+fn a_passkey_record_verifies_its_assertion_under_the_key_it_carries() {
+    let issuer = signer("issuer");
+    let set = pinned(&signer("owner"), &issuer);
+    for name in ["es256-ok", "eddsa-ok", "rs256-ok", "ps256-ok"] {
+        let (act, members) = passkey_case(name);
+        let r = record_with(&issuer, act.id, "passkey", act.issued_at + 50, members);
+        let checked = check(&act, &r, &set).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(checked.assurance, Assurance::Passkey);
+    }
+}
+
+#[test]
+fn a_passkey_record_whose_assertion_fails_is_invalid_and_names_its_step() {
+    let issuer = signer("issuer");
+    let set = pinned(&signer("owner"), &issuer);
+    for (name, word) in [
+        ("client-data-wrong-origin", "client-data-mismatch"),
+        ("rp-mismatch", "rp-mismatch"),
+        ("user-not-verified-up-only", "user-not-verified"),
+        ("credential-unknown-other-id", "credential-unknown"),
+        ("algorithm-unsupported-es384", "algorithm-unsupported"),
+        ("signature-invalid-flipped-byte", "signature-invalid"),
+        ("cose-duplicate-key", "signature-invalid"),
+    ] {
+        let (act, members) = passkey_case(name);
+        let r = record_with(&issuer, act.id, "passkey", act.issued_at + 50, members);
+        let refused = check(&act, &r, &set).expect_err(name);
+        assert_eq!(refused.step().map(|r| r.word()), Some(word), "{name}");
+        assert_eq!(refused.word(), "signature-invalid", "{name}");
+    }
+    // A passkey claim without its assertion is not a record that verifies.
     let c = case("call.allow", Value::text("allow-once"));
-    let r = record(&c.issuer, c.act.id, "passkey", 150);
-    let refused = check(&c.act, &r, &c.set).expect_err("a passkey record is not admitted");
-    assert!(matches!(refused, Refusal::Unverifiable(_)));
-    assert_eq!(refused.word(), "signature-unavailable");
-    // One that fails a step this build performs is invalid, as any record.
-    let late = record(&c.issuer, c.act.id, "passkey", 999_999);
-    let refused = check(&c.act, &late, &c.set).expect_err("a late record is not admitted");
-    assert!(matches!(refused, Refusal::Invalid(_)));
-    assert_eq!(refused.word(), "signature-invalid");
+    let bare = record(&c.issuer, c.act.id, "passkey", 150);
+    assert!(invalid(check(&c.act, &bare, &c.set)).contains("passkey members"));
+    // Step 4 still holds after a good assertion.
+    let (act, members) = passkey_case("es256-ok");
+    let late = record_with(&issuer, act.id, "passkey", act.not_after + 1, members);
+    assert!(invalid(check(&act, &late, &set)).contains("outside"));
 }
 
 #[test]

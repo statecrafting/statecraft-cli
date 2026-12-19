@@ -35,6 +35,7 @@ pub mod hlc;
 pub mod host;
 pub mod human_act;
 pub mod issuer;
+pub mod passkey;
 pub mod portable;
 pub mod reference;
 pub mod roots;
