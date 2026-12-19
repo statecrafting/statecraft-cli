@@ -2,7 +2,7 @@
 id: "126-expected-state-operands"
 title: "review land, review hold, halt and resume take the state their caller saw, and refuse stale when the record has moved"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 003, 050 and 082. Today an operator's decision replaces any
