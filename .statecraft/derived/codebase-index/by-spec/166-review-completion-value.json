@@ -1,0 +1,29 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "085-delivery-completes-the-spec",
+      "133-mechanical-completion-rule",
+      "134-delivery-completion-narrowed"
+    ],
+    "dependsOn": [
+      "001-boundaries-and-authority",
+      "002-environment-lifecycle",
+      "012-remote-desired-state",
+      "024-review-budget-and-ratification",
+      "068-finding-severity",
+      "085-delivery-completes-the-spec",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule",
+      "134-delivery-completion-narrowed",
+      "141-owner-signers-required",
+      "159-runner-listener-environment-failure"
+    ],
+    "implementingPaths": [],
+    "specId": "166-review-completion-value",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "b3c613597c604458de373c9c6b13f360e1d17266b938ababe39674ac1c7033b3"
+}
