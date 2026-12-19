@@ -36,7 +36,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "The optional setup parameter governance.cell_acts is exactly an object with the members cell, an https origin with no path and no default port; repository, the platform RepositoryId the project maps to; verifier, an exact statecraft-cli release version; credentials, one to sixteen entries each exactly owner, a rauthy subject, id, a base64url credential id, alg, one of -7, -8, -37 and -257, and key, the base64url COSE public key, with every owner named by at least two entries and no id repeated; and optionally delegated, exactly an object whose one member root_set is sha256: and 64 lowercase hex; anything else refuses the plan; it is rendered into the policy as parameters.cellActs and is absent when not declared."
+    text: "The optional setup parameter governance.cell_acts is exactly an object with the members cell, an https origin with no path and no default port; repository, the platform RepositoryId the project maps to; verifier, an exact statecraft-cli release version; credentials, one to sixteen entries each exactly owner, a rauthy subject, id, a base64url credential id, alg, one of -7, -8, -37 and -257, and key, the base64url COSE public key, with every owner named by at least two entries and no id repeated; optionally root_set, sha256: and 64 lowercase hex, the digest of the version 3 root set that holds the platform issuer's root and enrols host keys; and optionally delegated, exactly true, declared only with root_set; anything else refuses the plan; it is rendered into the policy as parameters.cellActs and is absent when not declared."
     anchor: "3-3-the-pinned-owner-credentials"
   - id: "R-2"
     kind: requirement
@@ -44,15 +44,15 @@ obligations:
     anchor: "3-4-an-owner-act-from-the-cell"
   - id: "I-1"
     kind: invariant
-    text: "ci-gate never takes a credential key, cell origin, RepositoryId, root set or verifier from the record or the candidate, never admits a record whose carried credential key differs from the pinned one, never admits on an idp or session assurance, on the issuer's signature, on a check run's conclusion or on which App or person posted, and never admits a delegated act of kind repository.authority."
+    text: "ci-gate never takes a credential key, cell origin, RepositoryId, root set or verifier from the record or the candidate, never admits a record whose carried credential key differs from the pinned one, never admits on an idp or session assurance, on the issuer's signature alone, on a check run's conclusion or on which App or person posted, and never admits a delegated act of kind repository.authority."
     anchor: "3-4-an-owner-act-from-the-cell"
   - id: "R-3"
     kind: requirement
-    text: "Each reason ci-gate requires the owner for needs its own cell act: a ratification a spec.ratify deciding approved whose subject.digest is the SHA-256 of the spec.md bytes at the merge base, with the head's file differing from them only as spec 130 R-5 allows; a move to complete a spec.complete whose subject.digest is the SHA-256 of the spec.md bytes at the head; an authority change a repository.authority whose subject.tree is section 3.5's digest over the authority set; unanswered findings a review.exception whose subject.tree is spec 169 section 3.3's digest and whose subject.verdict is the SHA-256 of the review record ci-gate reads for the head; each with subject.repository the pinned RepositoryId; a skipped release-candidate review has no cell act; one version 1 or version 2 signature still admits every reason, as specs 133 and 169 say."
+    text: "Each reason ci-gate requires the owner for needs its own cell act: a ratification a spec.ratify deciding approved whose subject.digest is the SHA-256 of the spec.md bytes at the merge base, with the head's file differing from them only as spec 130 R-5 allows; a move to complete a spec.complete whose subject.digest is the SHA-256 of the spec.md bytes at the head; an authority change a repository.authority whose subject.tree is the head's git tree oid with its format; unanswered findings a review.exception whose subject.tree is the head's git tree oid with its format and whose subject.verdict and subject.findings match the review record ci-gate reads for the head, or, on a head whose tree differs, whose subject.content equals the base branch and the spec 169 section 3.3 digest ci-gate computes for the head and whose subject.findings is the SHA-256 of that head's verdict's findings member; each with subject.repository the pinned RepositoryId; a skipped release-candidate review has no cell act; one version 1 or version 2 signature still admits every reason, as specs 133 and 169 say."
     anchor: "3-5-which-act-each-reason-needs"
   - id: "R-4"
     kind: requirement
-    text: "A delegate act admits nothing unless governance.cell_acts declares delegated; then ci-gate admits a delegated spec.ratify, spec.complete or review.exception only after verifying from the pinned credentials each condition of section 3.6: the policy chain's assertions back to the first link, a strict link with no overrides excepted; each loosening link's disclosure digest against the text rebuilt from its two links; the latest link naming delegate for the act's kind and repository; the grant's assertion, scope, expiry at the act's time and absence from the revocations carried; the delegate's signature over the act bytes by the key the grant names; a chain of depth one rooted in a pinned owner; the act no more than 24 hours newer than the carried chain checkpoint; and, for spec.complete and review.exception, spec 170 section 3.4's evidence bound to the head's tree under the root set whose digest the base pins; any condition that fails or cannot be read admits nothing."
+    text: "A delegate act admits nothing unless governance.cell_acts declares delegated; then ci-gate admits a delegated spec.ratify, spec.complete or review.exception only after verifying from the pinned credentials each condition of section 3.6: the policy chain's assertions back to the first link, a strict link with no overrides excepted; each loosening link's disclosure digest against the platform 021 section 3.10 record rebuilt from its two links and the overrides in force; the latest link naming delegate for the act's kind and repository; the grant's assertion, scope, expiry at the act's time and absence from the revocations carried; the delegate's signature over the act bytes by the key the grant names; the issuer's signature on the record under the root set the base pins; a chain of depth one rooted in a pinned owner; the act no more than 24 hours newer than the carried chain checkpoint; and, for spec.complete and review.exception, spec 170 section 3.4's evidence bound to the head's tree under the root set whose digest the base pins; a delegated review.exception binds the head's git tree oid only, with no carry-over; any condition that fails or cannot be read admits nothing."
     anchor: "3-6-a-delegated-act"
   - id: "R-5"
     kind: requirement
@@ -64,7 +64,7 @@ obligations:
     anchor: "3-10-the-revision"
   - id: "V-1"
     kind: verification
-    text: "With throwaway credentials and an issuer made in the test, the rendered gate admits a passkey record for each reason with the subject section 3.5 computes, including on a new head whose digest is unchanged, and refuses an idp or session record, an unpinned credential, a record carrying another key for a pinned id, UV clear, another cell origin, another RepositoryId, the wrong kind for the reason, a ratification whose head file differs beyond spec 130's shape, one act for a change with two reasons, and an unverified verifier; without delegated it refuses every delegate act, and with it refuses each failing condition of section 3.6 in turn and any repository.authority; a plan refuses a credential list naming an owner once; a project without cell_acts renders as spec 169 alone."
+    text: "With throwaway credentials and an issuer made in the test, the rendered gate admits a passkey record for each reason with the subject section 3.5 computes, and an owner review.exception on a rebased head whose content digest and findings are unchanged, and refuses that act when either changed, a repository.authority or delegated act on a moved tree, a delegated act without the issuer's signature, an idp or session record, an unpinned credential, a record carrying another key for a pinned id, UV clear, another cell origin, another RepositoryId, the wrong kind for the reason, a ratification whose head file differs beyond spec 130's shape, one act for a change with two reasons, and an unverified verifier; without delegated it refuses every delegate act, and with it refuses each failing condition of section 3.6 in turn and any repository.authority; a plan refuses a credential list naming an owner once; a project without cell_acts renders as spec 169 alone."
     anchor: "verification"
     inputs:
       - "crates/statecraft-home/src/setup.rs"
@@ -120,8 +120,9 @@ the disclosure text and the approval App are the platform's (section 3.9).
    compromised cell. An SSH signature made at the desk by a key the base
    pins never passes through the cell, so B-6's purpose holds for it, and
    the owner kept it on 2026-12-19 (169 section 6 item 4). Reading B-6 as
-   retiring it would undo an owner decision by inference; section 6 item 1
-   asks instead.
+   retiring it would undo an owner decision by inference. The platform
+   confirmed this reading on 2026-12-19 (section 5); section 6 item 1
+   leaves it to the owner's ratification.
 
 ### 3.2 The conflicts, and how each is settled
 
@@ -131,19 +132,19 @@ the disclosure text and the approval App are the platform's (section 3.9).
 | 2 | Keys are SSH public keys in `governance.owner_signers` | Keys are owner credential keys "in the repository's governance profile, where `owner_signers` lives today", at least two authenticators per owner (021 O-8) | A sibling parameter in the same block, two per owner enforced (section 3.3; item 8) |
 | 3 | A security-key signer is admitted with user presence alone unless marked `verify-required` (spec 141, kept by 169) | UP and UV both set (009 B-5 step 3) | UP and UV for a cell act; the SSH path keeps 141 (section 3.4) |
 | 4 | The statement is untyped: one signature admits every reason a change carries (169 R-3; spec 133 R-4) | Every act is typed and content-bound (021 B-5) | One cell act per reason (section 3.5); one SSH signature still admits all (item 3) |
-| 5 | The act binds a content digest that survives a rebase (169 section 3.3) | `review.exception` and `repository.authority` bind "the change's tree digest", which neither 021 nor 009 constructs | Read as 169's digest, over the authority set for `repository.authority`, and requested of the platform (section 3.9 Q-1; item 2) |
+| 5 | The act binds a content digest that survives a rebase (169 section 3.3) | `review.exception` and `repository.authority` bound "the change's tree digest", which neither 021 nor 009 constructed | The platform's answer (statecrafting/statecraft PR #237): the git tree oid with its format; an owner `review.exception` also carries 169's digest and the findings digest and is admitted across a rebase when both are unchanged; `repository.authority` and every delegate act bind the tree only (section 3.5; item 2) |
 | 6 | The statement names `<owner>/<name>` | Subjects name a platform `RepositoryId` (009 section 3.2) | The base pins the `RepositoryId` (section 3.3) |
 | 7 | (no ratification form) | `spec.ratify` binds the `spec.md` bytes only, not the pull request's other changes (009; spec 130) | Admitted only for spec 130 R-5's commit shape (section 3.5) |
 | 8 | Only a pinned signer's own signature admits; a delegation chain admits nothing "until a later spec amends this" (169 section 3.4 rule 4, item 8) | The gate accepts a delegate act after verifying its chain (021 B-7; 010 M-7) | This is that spec: specified, off unless declared (section 3.6; item 5) |
-| 9 | (no disclosure) | The gate rebuilds the disclosure text from two policy links and checks its digest (021 B-9, section 3.10) | Required; no form exists yet, so every chain with a loosening link refuses until it does (section 3.9 Q-2) |
+| 9 | (no disclosure) | The gate rebuilds the disclosure from two policy links and checks its digest (021 B-9, section 3.10) | Required, in the record form of 021 section 3.10 as PR #237 states it (section 3.6.1); every chain with a loosening link refuses until the shared test vector exists (section 3.9 Q-2) |
 | 10 | The record is the v2 statement, signature and ledger digest (169 section 7 P-2) | The record is 009's attestation, and a delegate act needs its chain, grant, revocations and evidence (021 B-7) | One armored bundle in 169's carriers (section 3.8) |
 | 11 | ci-gate verifies with `ssh-keygen`, no new CI dependency (169 section 6 item 9) | BLAKE3, DAG-CBOR and COSE are needed, which no runner tool computes | A pinned, attested statecraft-cli verifier for cell acts only (section 3.7; item 4) |
-| 12 | The record is checked by its signature only | "verifying the act record": whether that includes the issuer's signature is unstated | Not checked; the pinned credential is the authority (item 6) |
+| 12 | The record is checked by its signature only | B-6 verifies the owner's assertion against a pinned key; B-7 checks the issuer's signature too, though it proves nothing by itself; a `recorded` act is verified by the issuer's signature and the chain only (021 section 3.7); B-4's evidence needs a host's enrolled key or, for a cell record, the issuer | By who acts: an owner act by the pinned credential alone; a delegate act also by the issuer's signature under the pinned root set; evidence as B-4 (sections 3.4, 3.6; item 6) |
 
-`review.exception`'s second member, the verdict digest, is new to every
-rebase whose review runs again, so that act does not survive a rebase the
-way 169's statement does; that follows from 009's subject and is not
-changed here.
+An owner `review.exception` survives a rebase only while the review's
+findings are byte-identical: no finding has an identity that survives a
+re-run, so the whole findings member is bound, and a new, changed or
+reworded finding needs a new act (PR #237).
 
 ### 3.3 The pinned owner credentials
 
@@ -155,7 +156,11 @@ member must equal, and its host is the relying party (009 section 3.5
 step 2). `repository` is the `RepositoryId` the project maps to (spec 121 section
 3.6 rule 7, as spec 130 reads it).
 Every owner is named by at least two credentials (021 O-8: for example a
-phone passkey and a hardware key).
+phone passkey and a hardware key). `root_set` pins, by digest, the version
+3 root set (spec 127) that holds the platform issuer's root and enrols host
+keys, the set spec 170 reads; the bundle carries the set and the gate
+admits it only when its digest equals the pinned one. It is needed for a
+delegate act and a `recorded` act, never for an owner act (item 6).
 
 Adding or rotating a credential edits the policy, which is in the base
 policy's authority set, so the change needs the owner's act under the keys
@@ -172,7 +177,8 @@ differs from the pinned key for that id admits nothing (I-1). So
 009's `binding: cell-attested` becomes a binding the base pins. An `idp`
 assurance is refused because B-6 asks for a raw passkey assertion, and a
 `session` one because every act ci-gate consumes is granting. The issuer's
-signature is not checked (item 6); the act's `not_after` is not compared
+signature is not checked for an owner act: the pinned credential decides
+(B-6; item 6). The act's `not_after` is not compared
 with the gate's clock, as spec 130 does not.
 
 The SSH path is unchanged: version 1 and version 2 statements verify as
@@ -189,8 +195,38 @@ verifier (R-3):
 |---|---|---|
 | ratification (024 section 3.5) | `spec.ratify`, `approved` | `spec` the id; `digest` `file-bytes-sha256` of `spec.md` at the merge base; `head` an ancestor of the base branch; the head's file differs from those bytes only by spec 130 R-5's status line and fixed entry |
 | move to complete (133, 134) | `spec.complete`, `complete` | `spec` the id; `digest` SHA-256 of `spec.md` at the head; `verification` carried, not recomputed (section 3.9 Q-3) |
-| authority change (119) | `repository.authority`, `accept` | `tree` 169 section 3.3's digest with the pathspec limited to the authority set the base's policy defines |
-| unanswered findings (119) | `review.exception`, `accept` | `tree` 169 section 3.3's digest; `verdict` SHA-256 of the review record ci-gate reads for the head |
+| authority change (119) | `repository.authority`, `accept` | `tree` the head's git tree oid with its format; which authority paths changed is not in the subject: ci-gate computes it by diffing that tree against the base over the authority set the base's policy defines |
+| unanswered findings (119) | `review.exception`, `accept` | `tree` the head's git tree oid with its format; `content` the base branch and spec 169 section 3.3's digest for the head; `verdict` SHA-256, as 64 lowercase hex, of the exact bytes of the review verdict record ci-gate reads for the head: the evidence record the review job uploaded, which the `statecraft-ai-review` check run on that head carries byte for byte (spec 062 R-1), the verdict accepted; `findings` SHA-256 of that record's findings member, its bytes as the record carries them |
+
+**What a change's act binds** is the platform's answer to Q-1 (platform
+009 section 3.2 and 021 section 3.5 as statecrafting/statecraft PR #237
+amends them, open at its head `552a4232`), and the owner confirms it with
+that amendment:
+
+1. The `tree` of `review.exception` and `repository.authority` is the git
+   tree oid of the revision, as its `revision.registered` `tree` (platform
+   spec 005), format included, the value 021 B-4 binds a delegate's
+   evidence to; `.statecraft/derived/` is inside it. It is not spec 169's
+   content digest.
+2. `repository.authority`, whoever takes it, and every delegated act bind
+   that tree only: a rebase that changes the tree needs a new act.
+3. An owner's `review.exception` also carries `content` and `findings`.
+   On a head whose tree differs from the act's `tree`, ci-gate admits it
+   when the digest it computes itself for that head and base equals
+   `content` and the head's review record's findings member digests to
+   `findings`; otherwise a new act is needed. 169's digest is cited as it
+   stands at statecraft-cli `4c18bae4`, and this spec does not change it.
+4. A carried owner act does not cover, and the confirming card discloses:
+   files under spec 169 section 3.3.1's derived prefixes, which are not in
+   the digest; position within a file (169 section 3.3.3 item 3); and a
+   rebase changing what an unchanged hunk means through surrounding changes
+   on main. CI and the review run again on the new head either way; only
+   the owner's confirmation is not asked again.
+5. A registration with `tree: null` binds no such act: an owner act on it
+   is refused `subject-not-readable`, a delegated one `delegate-is-author`.
+
+`spec.ratify` and `spec.complete` bind the `spec.md` bytes as the table
+says and carry no `content`.
 
 Every subject's `repository` is the pinned `RepositoryId`. A change with
 two reasons, such as a spec arriving approved and complete, needs two cell
@@ -215,24 +251,33 @@ verify, from the pinned credentials, in the bundle of section 3.8:
    links them, and the act's `policy` digest is the latest link; a link
    that is exactly `strict` with no overrides needs no assertion.
 2. **The disclosure** (B-9): each loosening link's act bytes carry the
-   digest of the text rebuilt from it and its predecessor.
+   digest of section 3.6.1's record, rebuilt from that link, its
+   predecessor and the overrides in force under the predecessor.
 3. **The mode**: the latest link, with its repository override, names
    `delegate(<principal>, <delegation>)` for the act's kind on the pinned
    `RepositoryId`.
-4. **The grant** (item 2): its owner assertion, its scope, its expiry at
+4. **The grant** (B-7 item 2): its owner assertion, its scope, its expiry at
    the act's `issued_at`, and no carried `delegation.revoke` naming it.
 5. **The delegate's signature** over the act bytes by the key the grant
-   names (item 3).
+   names (B-7 item 3).
 6. **The root**: the chain is one grant deep and the grant's assertion is
    by a pinned owner credential: the depth and human root of spec 170
    section 3.3 conditions 4 and 5, with the owner's key pinned in
    `cell_acts` (021 O-8) where 170's envelope reads spec 035's root set.
 7. **Freshness** (021 O-10): the act is at most 24 hours newer than the
    issuer-signed chain checkpoint the bundle carries.
-8. **Evidence** (item 4, 021 B-4), for `spec.complete` and
+8. **Evidence** (B-7 item 4, 021 B-4), for `spec.complete` and
    `review.exception`: spec 170 section 3.4's records, bound to the head's
-   tree, each signed by a host key the version 3 root set enrols, that root
-   set carried in the bundle and equal to the digest the base pins.
+   tree, a record that names a host signed by a host key the root set
+   enrols, a record the cell produced signed by the issuer, the root set
+   carried in the bundle and equal to `cell_acts.root_set`.
+9. **The issuer** (B-7): the record's issuer signature verifies under the
+   issuer root in that root set. It is checked and proves nothing by
+   itself.
+10. **The binding**: a delegated `review.exception` names the head's git
+    tree oid, with no carry-over across a rebase (section 3.5); a delegated
+    `spec.ratify` or `spec.complete` binds the `spec.md` bytes as an owner's
+    does.
 
 Any failure, or any input absent, admits nothing. The review-exception job
 and its Environment are unchanged (169 section 3.4 rule 3): where the
@@ -242,6 +287,53 @@ reviewer approves the run.
 What the gate cannot know (021 section 3.7): a revocation or policy link
 the bundle omits. A compromised cell can omit them; the bound is the
 grant's expiry (021 O-6, 30 days) and rule 7.
+
+A `recorded` act (021 section 3.7, last rule) is verified by the issuer's
+signature under that root set and the policy chain only. No reason ci-gate
+requires maps to a `recorded` kind at revision 48 (`register.entry` is the
+only one), so none is admitted; the rule is stated so a later reason
+inherits it.
+
+### 3.6.1 The disclosure record the gate rebuilds
+
+Platform 021 section 3.10 owns this form; this is how the gate reads it,
+as statecrafting/statecraft PR #237 states it. The record is canonical
+DAG-CBOR (platform spec 003 B-1, the encoding of every policy link), and
+its digest is BLAKE3-256 over its bytes; that digest is the `disclosure`
+member of the act bytes (009 B-1). The card's text is a rendering of the
+record and is not hashed.
+
+```text
+{ form: "statecraft/policy-disclosure/v1",
+  tenant,
+  previous: { tenant: <digest> | null,
+              override?: { repository: <id>, digest: <digest> | null } },
+  policy: <the new link's digest>,
+  items: [ { scope, kind, change }, ... ] }
+```
+
+1. A digest is 64 lowercase hex text; a repository id is text.
+2. `scope` is `"tenant"`, `{ repository: <id> }` or
+   `{ left_behind: <id> }`; `kind` is the act kind's wire string.
+3. `change` has exactly one member: `{ mode: { from, to } }`, each mode
+   `"owner"`, `"recorded"` or `{ delegate: { principal, delegation } }`;
+   `{ cap: { from: uint, to: uint | null } }`; `{ lifetime: { from, to } }`,
+   reserved and never produced in version 1, so a record holding one is
+   malformed; `{ preset: { from, to } }`; `{ distinct_dropped: true }`;
+   `{ critical_dropped: true }`.
+4. Order: scope (`"tenant"`, then each `repository`, then each
+   `left_behind`, ids bytewise), then kind bytewise, then the change's tag
+   bytewise. No two items share all three.
+5. A loosening is a mode moving up `owner` < `delegate` < `recorded`; a
+   delegate's principal or delegation replaced; a cap raised or removed;
+   `distinct` or `critical` dropped; a looser preset in any cell of 021
+   section 3.6; an override a new tenant link leaves behind. A cap added
+   or lowered, or `distinct` or `critical` set, tightens. Empty `items`
+   means no record and no `disclosure` member.
+6. The gate rebuilds the record from the old and new links and the
+   overrides in force under the old tenant link, and admits the link only
+   when the digests match. Until the shared test vector exists (Q-2), the
+   verifier admits no chain that holds a loosening link.
 
 ### 3.7 The verifier verb
 
@@ -270,23 +362,27 @@ holds the attestation (entry, signature, claim and act bytes, 009 section
 the checkpoint, the evidence records and the root set. A block that does
 not decode, or is cut short by the field's limit, admits nothing (item 7).
 The App's re-post on an unchanged digest (169 section 3.2 rule 4) applies:
-a cell act whose subject ci-gate computes the same on the new head admits
-again.
+a cell act admits again on a new head only as section 3.5 allows, which for
+an owner's `review.exception` is an unchanged `content` and `findings`, and
+for every other cell act an unchanged tree or `spec.md` digest.
 
 ### 3.9 What the platform is asked for
 
-- **Q-1.** In 009 section 3.2, construct `review.exception`'s and
-  `repository.authority`'s `tree` as section 3.5 computes it.
-- **Q-2.** In 021 section 3.10, fix the disclosure text's canonical bytes,
-  so the gate can rebuild them. Until then every chain with a loosening
-  link, which is every chain that delegates, admits nothing.
+- **Q-1.** Answered by the platform (section 5; PR #237): the tree is the
+  registered git tree oid, with an owner `review.exception`'s `content`
+  and `findings` carry-over of section 3.5.
+- **Q-2.** Answered in form by the platform (section 3.6.1; PR #237). Open
+  only for the test vector shared with statecraft-cli (policy link bytes
+  in, the record's bytes and digest out), which follows once PR #237
+  merges. Until it exists every chain that delegates admits nothing.
 - **Q-3.** Say what `spec.complete`'s `verification` digest is over. The
   gate checks only that it is present.
 - **Q-4.** Issue the bundle of section 3.8 for an act on a pull request,
   and post it through the approval App (169 section 7, P-2 and P-3).
-- **Q-5.** Confirm in 021 that B-6 governs acts the cell records and leaves
-  a desk SSH signature under the same pinned block admitted (section 3.1
-  rule 3), or say it does not, which item 1's option (b) answers.
+- **Q-5.** Answered by the platform (section 5): B-6 governs the acts the
+  cell records and does not retire the base-pinned SSH path.
+- **Q-6.** Answered by the platform (PR #243, 009 section 3.2 and 021
+  section 3.5): `verdict` is SHA-256 of the record section 3.5 defines.
 
 ### 3.10 The revision
 
@@ -316,27 +412,73 @@ revision 48, takes its verification rules from 021, states which text wins
 adjusted where the texts show a better split, with the reason), lists each
 conflict concretely, and does not contradict spec 170.
 
+**2026-12-19: the platform's answers to Q-1, Q-2, item 1 and the issuer
+signature.** Relayed by the supervising session from the platform
+orchestrator; the 009 and 021 text is statecrafting/statecraft PR #237,
+open at `552a4232`, which goes to the owner as the platform's amendment.
+- **Q-1.** The `tree` of `review.exception` and `repository.authority` is
+  the revision's registered git tree oid, format included, not spec 169's
+  content digest. Delegated acts and `repository.authority` bind it only;
+  an owner's `review.exception` also carries `content` (169 section 3.3's
+  digest, cited at `4c18bae4`, with its base branch) and `findings` (the
+  digest of the accepted verdict's findings member) and carries over a
+  rebase when both are unchanged; the whole list is bound because no
+  finding has an identity. `tree: null` is refused `subject-not-readable`
+  for an owner act and `delegate-is-author` for a delegated one. Section
+  3.5 reads it.
+- **Q-2.** The disclosure is a canonical DAG-CBOR record in 021 section
+  3.10, BLAKE3-256 over its bytes; section 3.6.1 reads it. The test vector
+  follows once PR #237 merges; until then nothing delegated admits.
+- **Item 1.** 021 B-6 governs the acts the cell records and does not
+  retire the base-pinned SSH path.
+- **The issuer signature.** An owner act is decided by the pinned
+  credential and its issuer signature is not checked (B-6); a delegate
+  act's issuer signature is checked and proves nothing by itself (B-7); a
+  `recorded` act is verified by the issuer signature and the chain only
+  (021 section 3.7); B-4's evidence needs a host's enrolled key, or the
+  issuer for a record the cell produced.
+
+**2026-12-19: the platform's answer to Q-6.** PR #237 was split into #243
+(the delegated path and the subject definitions) and #244 (the owner-held
+carry-over of `content` and `findings`). #243 defines `review.exception`'s
+`verdict` as SHA-256, as 64 lowercase hex, of the exact bytes of the review
+verdict record the repository's gate reads for the head, and takes that
+record's definition from this spec's section 3.5. Until #244 merges every
+cell act binds the registered tree oid, so the carry-over of section 3.5
+admits only once #244 does.
+
 ## 6. Open for the owner
 
 1. **The SSH desk path beside the cell act.**
    (a) Keep both: a cell act by section 3.4, the SSH statements as spec 169.
    (b) Retire the SSH path for any repository that declares `cell_acts`,
    reading 021 B-6's "only" literally.
-   **Recommendation:** (a). The SSH key is pinned at the base and never
-   passes through the cell, which is B-6's threat, and the owner kept it on
+   **Recommendation:** (a). The platform agrees (section 5): B-6 governs
+   the acts the cell records and does not retire the base-pinned SSH path,
+   which never passes through the cell, and the owner kept that path on
    2026-12-19.
    **Consequence:** two admitting forms in one revision; with (b), the desk
    needs a passkey ceremony for every act and an SSH signature admits
    nothing once `cell_acts` is declared.
 
-2. **The `tree` of `review.exception` and `repository.authority`.**
-   (a) Spec 169 section 3.3's content digest, limited to the authority set
-   for `repository.authority`, and asked of the platform (Q-1).
-   (b) The head commit's tree id.
-   **Recommendation:** (a). It survives a rebase, so the courier's re-post
-   works for these kinds as for 169's statement.
-   **Consequence:** until the platform writes Q-1 into 009, the cell builds
-   no such act; with (b), every rebase needs a new act.
+2. **What a change's act binds** (the platform's answer to Q-1, section
+   3.5, decided with PR #237).
+   (a) The platform's split: the git tree oid for every act, with an
+   owner's `review.exception` carried over a rebase when its `content` and
+   `findings` are unchanged; `repository.authority` and every delegated
+   act on the tree only.
+   (b) The tree oid only, for every act, owner `review.exception` included.
+   **Recommendation:** (a). Without the carry-over, other people's merges
+   void an owner's phone approval of findings, the stall the owner named
+   on 2026-12-18. This departs from this item's earlier recommendation for
+   `repository.authority`, which was 169's content digest over the
+   authority set: the platform binds that floor kind to the tree only, so
+   a rebase needs a new act, which is the right cost for a floor kind.
+   **This loosens a tree-only binding**, though not spec 169's own: an
+   owner's exception admits a head the owner did not see, within section
+   3.5 rule 4's disclosed limits.
+   **Consequence:** with (b), every rebase of a change with accepted
+   findings needs a new phone confirmation.
 
 3. **One act per reason.**
    (a) A cell act is typed, and a change with two reasons needs two.
@@ -365,21 +507,24 @@ conflict concretely, and does not contradict spec 170.
    or an exception for findings is then admitted with no signature by the
    owner at the time, only by the owner's earlier grant and policy links.
    `repository.authority` is never delegated, and nothing is admitted until
-   017 B-3 lifts and Q-2 is answered.
+   017 B-3 lifts and Q-2's test vector exists.
    **Consequence:** with (b), M-7 stays partly missing and a later spec
    adds the path.
 
-6. **The issuer's signature on the record.**
-   (a) Not checked: the assertion under the pinned credential decides.
-   (b) Checked against an issuer root the base also pins.
-   **Recommendation:** (a). 021 B-7 says the issuer's signature "proves
-   nothing by itself", and a forged record still needs the owner's
-   authenticator.
-   **This is a weakening if B-6's "the act record" means its issuer
-   signature too:** the gate then skips a check that adds nothing the
-   pinned key does not prove.
-   **Consequence:** no issuer root in the policy; with (b), a new pinned
-   root and its rotation.
+6. **Where the issuer's root is pinned.** The rule is the platform's
+   (section 5): an owner act is decided by the pinned credential alone;
+   a delegate act's and a `recorded` act's issuer signature is checked, as
+   is a cell-produced evidence record's.
+   (a) In the version 3 root set `cell_acts.root_set` pins by digest, the
+   set that also enrols host keys and that spec 170 reads (section 3.3).
+   (b) A separate issuer public key in `cell_acts`, beside `root_set`.
+   **Recommendation:** (a). One pinned set covers the issuer and the host
+   keys B-4's evidence needs, and rotates by the root ceremony it already
+   has.
+   **Consequence:** a repository that declares `delegated` must also pin
+   `root_set`, and a new issuer key reaches the gate only through a new
+   root set and an authority change to its digest; with (b), a second
+   pinned key and its own rotation.
 
 7. **A record larger than the carrier.**
    (a) It admits nothing; the platform keeps bundles within the field.
