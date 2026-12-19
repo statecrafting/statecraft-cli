@@ -740,8 +740,11 @@ fn run(args: &[String]) -> i32 {
         | Verb::HostCommitKeyInit
         | Verb::HostCommitKeyShow
         | Verb::HostCommitKeyRequest => host_key_verb(invocation.verb, &invocation.rest, format),
+        // Routed before the product home is opened (spec 121 section 3.2);
+        // the arm exists only to keep this match exhaustive, and reaching it
+        // would mean that early return was removed.
         Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
-            host_mode_verb(invocation.verb, &invocation.rest, format)
+            unreachable!("host mode verbs are routed before the product home opens")
         }
         // Spec 127 section 3.6: one chain on this host, read under the
         // spelling its records are keyed by.
