@@ -18,6 +18,14 @@ amends:
   - "085-delivery-completes-the-spec"
   - "133-mechanical-completion-rule"
   - "134-delivery-completion-narrowed"
+extends:
+  # The profile templates, the revision and its line, doctor's field, review
+  # status's count, and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The completion reader admits review and reserves platform.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # land open's tests under review and platform.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "001-boundaries-and-authority"
   - "002-environment-lifecycle"
@@ -308,6 +316,16 @@ section 6 items 1 to 7. The owner took each recommendation:
    the gate until the platform's policy exists and a later spec defines it.
 6. This repository does not declare `review`; it stays at `delivery`.
 7. `make verify SPEC=<n>` on the head is not required for now.
+
+**2026-12-18 (implementation): where the list is shown today, and how the
+re-run count is tested.** No `init` or `env upgrade` plan writes
+`project.review.completion` today: the value is set by an edit of
+`.statecraft/environment.json`. So R-9's plan half has no plan to attach to
+yet, and the list reaches an adopter through `doctor --remote`'s finding
+(section 3.7), which every declaration of `review` raises; a later change
+that lets a plan write the value prints the list as R-9 says. R-10 is built
+in `crates/statecraft-home/src/review_status.rs` and tested there by
+`review_status::tests` cases, which the Verification block does not list.
 
 ## 6. Open for the owner
 
