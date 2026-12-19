@@ -18,8 +18,8 @@
     ],
     "implementingPaths": [],
     "specId": "170-admission-policy-v3",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "f487617936646e387159a1707c2f0942c31cf5d94317645ae9cdee073da51c91"
+  "shardHash": "5b40a2e9f616c936d720336d9d5c6a9f9354f6fe7a1d93cef2263ab92ea8baf1"
 }
