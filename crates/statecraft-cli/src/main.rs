@@ -832,6 +832,7 @@ fn run(args: &[String]) -> i32 {
 
 /// One spec 121 host verb, which reads the host directory and no product
 /// home.
+#[cfg(unix)]
 fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
     use statecraft_cli::host_mode;
     let outcome = match verb {
@@ -844,6 +845,13 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Ok(answer) => emit(&answer, format),
         Err(message) => usage(format, message),
     }
+}
+
+/// Host mode keeps owner-only files and an exclusive lock, which only unix
+/// provides here, so each host verb refuses elsewhere.
+#[cfg(not(unix))]
+fn host_mode_verb(_verb: Verb, _rest: &[String], format: Format) -> i32 {
+    emit(&statecraft_cli::host_key::refuse_unsupported(), format)
 }
 
 /// One spec 127 host key verb, or spec 150 commit-key verb, that reads the

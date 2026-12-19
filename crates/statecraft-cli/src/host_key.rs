@@ -443,6 +443,14 @@ pub(crate) fn unsupported() -> Answer<Value> {
     refuse("the host key needs owner-only file permissions, which this platform does not provide")
 }
 
+/// The refusal a host verb gives where owner-only permissions are not
+/// available.
+pub fn refuse_unsupported() -> Answer<Value> {
+    refuse(
+        "the host directory needs owner-only file permissions, which this platform does not provide",
+    )
+}
+
 pub(crate) fn no_arguments(rest: &[String], usage: &str) -> Result<(), String> {
     match rest.first() {
         Some(arg) => Err(format!("unexpected argument `{arg}`\n{usage}")),
