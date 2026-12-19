@@ -789,12 +789,11 @@ recommendation: section 3.5 keeps reading it from the project's committed
 declaration so the worker parses no file. A project with no known id reports
 it absent and every act for it is refused `project-unknown`.
 
-**2026-12-19 (implementation): the human-act check lives in the envelope
-crate.** Section 2 names where the worker, the routes and the verbs go and
-is silent on the check of section 3.6 rule 4. It lives in spec 005's
-`statecraft-envelope`, because it is pure verification of a platform
-record, like the decision bundle reader there, and cli draft 130's `spec
-ratify --act` needs the same check.
+**2026-12-19 (implementation): a passkey record waits for its verifier.**
+The check in `statecraft-envelope::human_act` performs platform draft 009
+section 3.10 steps 1, 2 and 4. Step 3 needs a P-256 verifier, a new
+dependency in its own change (owner, 2026-12-10); until it lands a
+`passkey` record is refused `signature-unavailable`, never executed.
 
 **2026-12-19 (implementation): the human-act check, and a passkey record
 before step 3.** `statecraft-envelope::human_act` reads an act from its
