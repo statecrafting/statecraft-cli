@@ -1,0 +1,112 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface",
+      "102-accepted-runs-as-agent-trajectories"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "005-acceptance-and-evidence",
+      "006-command-surface",
+      "007-family-envelope",
+      "046-secret-type",
+      "057-release-delivery",
+      "082-judges-and-decision",
+      "097-records-as-opentelemetry-spans",
+      "099-hook-failure-classes",
+      "102-accepted-runs-as-agent-trajectories",
+      "119-signed-owner-exception",
+      "127-host-signing-key",
+      "141-owner-signers-required",
+      "150-host-request-and-commit-key",
+      "161-admission-policy-v2"
+    ],
+    "id": "165-standard-export-formats",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-projection",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Each exported statement is computed from records already appended to the attempt's chain: its subjects, fields and record references are a pure function of those records, so exporting the same records twice yields the same bytes; the product never reads an exported statement, its signature or any answer about it back into a record, a verb, a decision or a gate."
+      },
+      {
+        "anchor": "3-2-the-statement",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every statement is an in-toto Statement v1 whose subjects are the candidate's commit and tree as gitCommit and gitTree digests, and whose predicate names, by record_hash, each record it was projected from; a claim section 3.3 marks as not mapping is never emitted in any form."
+      },
+      {
+        "anchor": "3-5-what-the-export-never-carries",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A statement carries only the fields section 3.3 lists, each an identifier, a digest, a count, a record timestamp or a word from a closed set; no credential, token, key material, prompt, provider stream, error text, path outside the repository, operator name, reason text, finding summary, email or remote URL is exported."
+      },
+      {
+        "anchor": "3-4-signatures",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "No exported document calls a signature Sigstore-verifiable unless a Sigstore verifier accepts it; the owner's reserved-act signature and the host's record signatures are never re-encoded as, or described as, a DSSE or Sigstore signature."
+      },
+      {
+        "anchor": "3-6-where-it-is-written",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "An export that is refused, fails or is interrupted never changes an exit code of another verb, an outcome, a record or a decision; it appends nothing to the run record and writes only the path the operator names."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/trajectory.rs",
+          "crates/statecraft-cli/src/trace.rs",
+          "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-run/src/review.rs",
+          "crates/statecraft-envelope/src/sign.rs"
+        ],
+        "kind": "verification",
+        "text": "From recorded fixture chains: an accepted attempt exports statements whose subjects equal the acceptance record's candidate commit and tree; exporting twice gives identical bytes; a fixture holding a known secret value, an operator name, a reason, a finding summary and an absolute path exports none of them; an unaccepted attempt is refused without the flag; an edited record is refused naming its record_hash; an existing output path is refused and left unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "ad4eeb21b256c52c09c4d6b3dd2a8a371571551cf9208a6f05dc4bef5c62fc34",
+      "165-standard-export-formats": "1afde64620bde2cc4cf2f404153ceec76e0454053641bdb952f1715122f305de",
+      "2-territory": "b8e679d49f1de36efe1015bb2aa7307256bb03923a68002d3fe9a0996a197108",
+      "3-1-the-projection": "2b4c8ef4515bece1d63f15f5696043095c08728ec2ecd69822f1ccf0120c1413",
+      "3-2-the-statement": "a616ff3a49b81eda34af87d811cb638b5009abbd5639157081f6b4a542d8a9fc",
+      "3-3-the-mapping": "5b3947fba8f2445f2cc44836f1dbcb9e20041998a713b1d9d0d6135fccedf717",
+      "3-4-signatures": "0eff1609c0bdc6038d8823aa039f329e2647e594c84c6c3122087692d49d678b",
+      "3-5-what-the-export-never-carries": "c59d3cc512e59970a3c2f3f79e3bddd17088b65e53102f8fe476a8c995851c82",
+      "3-6-where-it-is-written": "3a87dcf6d58ae03d9e831efd2c8fa46fb467d35b79c811baf0f3d4ce0c8a628a",
+      "3-behavior": "ac08dfb37a88aaec15b39fef706d9ec96b80209d9adcd57a18c945a55b66ed36",
+      "4-out-of-scope": "505ef77a1e43e2ac7951024fe39fdc9232c2f4ef62101029f3f7d5acd46aa5d0",
+      "5-resolved-decisions": "a16b76e253cb4a09c6b98fc19f4fa92764005df646814457a4008e105057c627",
+      "6-open-for-the-owner": "7533e3cfb826a4b314bf6f9fc305c64b91011d1e6b3f906aaee21126bcfe1f8d",
+      "verification": "083d8c62956709e34228cc6dc2f82dd81ba860493dbc4b826047e3184a23fce1"
+    },
+    "sectionHeadings": [
+      "165: Standard export formats",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The projection",
+      "3.2 The statement",
+      "3.3 The mapping",
+      "3.4 Signatures",
+      "3.5 What the export never carries",
+      "3.6 Where it is written",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/165-standard-export-formats/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 006 and 102. The run record is hash-chained and is the one authority on what an attempt built, how acceptance judged it, what the judges said and whether it landed, but only this product reads it. This spec adds a one-way projection of one attempt's committed records into in-toto Statement v1 documents: SLSA provenance v1 for the attempt as a build, and statecraft predicates for the acceptance, the judge verdicts and the decision, each with the candidate commit and tree as its subject. It states which claims map cleanly, which map with loss and which do not map, including the owner's SSH reserved-act signature, which is not a Sigstore signature. The export carries only identifiers, digests, counts, times and closed words, is never read back by any verb, decision or gate, and leaves the signing route, the predicate names and any transparency log to the owner.\n",
+    "title": "An attempt's evidence is exported as in-toto statements and SLSA provenance a buyer verifies with standard tools, a projection that is never read back"
+  },
+  "shardHash": "0f8de34d2bf305f6a18903a9d7628b03ee33c6111fdf69d49d98ef6795ecfefd",
+  "specVersion": "1.11.0"
+}
