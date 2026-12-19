@@ -17,6 +17,10 @@ amends:
   - "012-remote-desired-state"
   - "119-signed-owner-exception"
   - "141-owner-signers-required"
+extends:
+  # The two templates, the revision and its line, the setup parameters, the
+  # desired-state comparison, and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "001-boundaries-and-authority"
   - "002-environment-lifecycle"
@@ -294,6 +298,20 @@ the amendments it names land. Item 9: ci-gate verifies an SSHSIG by a
 pinned owner signer, with no new CI dependency. Item 10: position inside a
 file is accepted, the App re-posting only when the new merge base descends
 from the act's.
+
+**2026-12-19 (implementation): what section 3.4 leaves to the gate.** The
+base branch on a pull request is the runner's `GITHUB_BASE_REF`, so the
+workflow gains only `checks: read`. Candidates are the armored blocks of the
+`statecraft-owner-act` check runs on the head, newest first, then of the
+comments, newest first, one hundred in all, each tried against both
+statements. In the merge queue the statement names the queued pull request
+and its base branch, and the digest is computed over the group's own change
+(its base to its head), so a group whose change is not the signed one is
+admitted by version 1 alone. `governance.approval_app` renders as
+`parameters.approvalApp`, `{"id": <id>}`; `remote.authoring_apps` is a list
+of distinct positive App ids, rendered as `authoringApps` in the desired
+state, and an id is drifted when a ruleset on the default branch names it
+as an `Integration` bypass actor.
 
 ## 6. Open for the owner
 
