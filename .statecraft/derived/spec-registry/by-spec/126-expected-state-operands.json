@@ -15,6 +15,24 @@
       "082-judges-and-decision",
       "083-loop-driver"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "126-expected-state-operands",
     "implementation": "pending",
     "obligations": [
@@ -110,6 +128,6 @@
     "summary": "Amends specs 003, 050 and 082. Today an operator's decision replaces any decision in force, and a resume lifts whatever halt stands, so an act made on one surface after a different act on another silently overwrites it. This spec adds optional expected-state operands: the attempt, the acceptance record and the decision in force on review land and review hold, and the halt head on halt and resume. Each operand is compared under the repository lock, in the same hold as the append; a mismatch is refused with exit 2, error kind stale and a reason word naming what moved, and the answer carries the state now in force. Without the operands every verb behaves exactly as today. run answer needs nothing: spec 080's question-not-open already refuses a second answer in the same hold. The halt state read gains the head a caller passes. Platform draft 010 (its missing surface M-6) and cli draft 121 are the callers.\n",
     "title": "review land, review hold, halt and resume take the state their caller saw, and refuse stale when the record has moved"
   },
-  "shardHash": "12cd219eccea14a535b535d6ef787958e04212cb26b1aa7e80fc6302ab749cc2",
+  "shardHash": "d8f516de588f086a860b7f182600683f64b02cac4f67dc0d56425a198b484140",
   "specVersion": "1.11.0"
 }

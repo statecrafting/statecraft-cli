@@ -22,6 +22,13 @@ amends:
   - "003-work-and-run-semantics"
   - "050-local-halt"
   - "082-judges-and-decision"
+extends:
+  # The halt head in the halt fold, the queued request's expectation, its
+  # applier's recheck and the halt-request-stale evidence record.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The operands of review land, review hold, halt and resume, their stale
+  # refusals, and the head and stale requests in the halt answers and run list.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
