@@ -163,6 +163,6 @@
     "summary": "Amends specs 006 and 039. A host enrols with the hub in the platform cell through spec 038's device grant and, in host mode, runs one worker that registers by its first heartbeat, reports its state as one statecraft-cli/host-state/v1 value, applies the hub's directives, and executes a closed set of relayed decisions through the existing verbs as the person who decided. Granting acts need an issuer-signed human-act record the host verifies under its pinned root, at assurance idp or passkey; withdrawing acts need only the cell's session-confirmed record. A relayed dispatch is not admitted. The worker is a per-user login item listening on no port, which spec 039 section 3.1 excluded and this spec amends for it alone. A signed update is verified on the host and applied only after an approval the host can check.\n",
     "title": "A host logs in to the hub in the platform cell, and in host mode reports itself, executes relayed decisions through the existing verbs, and applies an update the owner approved"
   },
-  "shardHash": "12fa7ff60797a5eec8ded5c74a384d2eefd78cf951bb6c25308ceef881adba9b",
+  "shardHash": "ddc251cb59a312ab5db9a748e9115e6ca981c1406d2511a0e11cd951db6d1d3b",
   "specVersion": "1.11.0"
 }

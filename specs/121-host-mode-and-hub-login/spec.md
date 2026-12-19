@@ -43,6 +43,11 @@ depends_on:
 # human-act check need; "Cargo.lock" gains those edges and packages.
 # The two crates this spec owns (section 2). Neither exists yet, so each claim
 # is marked planned; the change that creates a crate removes its mark.
+# `planned: true` is spec-spine's declared-ahead claim (its spec 063, in every
+# release since this repository's pin): a planned unit is a declared state,
+# not an unresolved one, so `index check --fail-on-unresolved` still refuses
+# any claim that is merely broken, and a spec at `implementation: complete`
+# that carries one is refused. Spec 083 claimed `crates/statecraft-loop/` so.
 establishes:
   - { kind: directory, path: "crates/statecraft-host/", planned: true }
   - { kind: directory, path: "crates/statecraft-update-verify/", planned: true }
