@@ -8,16 +8,15 @@
 //! attestation about that id, carried as the scope entry whose
 //! `attestation.issued` fact names it, and the objects the check reads.
 //!
-//! [`check`] performs section 3.10's steps 1, 2 and 4: the entry and the
+//! [`check`] performs section 3.10's steps 1 to 4: the entry and the
 //! attestation each verify under an issuer key the pinned root set makes
 //! eligible at their own times in the `platform` scope, the attestation is
-//! about this act and its claim links these exact bytes, and the issuer's
-//! `verified_at` lies in `[issued_at, not_after]`. It never reads a clock, so
-//! an act that arrives late is judged by the issuer's time alone. Step 3, the
-//! WebAuthn assertion of a `passkey` record, is not performed here: a
-//! `passkey` record that fails step 1, 2 or 4 is [`Refusal::Invalid`] like
-//! any other, and one that passes them answers [`Refusal::Unverifiable`],
-//! never success.
+//! about this act and its claim links these exact bytes, a `passkey`
+//! record's WebAuthn assertion verifies under the credential key it carries
+//! ([`crate::passkey`]), and the issuer's `verified_at` lies in
+//! `[issued_at, not_after]`. It never reads a clock, so an act that arrives
+//! late is judged by the issuer's time alone, and it holds no stored sign
+//! counter, so step 5's counter comparison is the cell's.
 //!
 //! Pure, like the rest of this crate: no file, clock, entropy or network.
 
@@ -32,6 +31,7 @@ use crate::fact::FactEnvelope;
 use crate::hash::{Cid, Codec, Hash, KeyId};
 use crate::hlc::Hlc;
 use crate::issuer::{IssuerEligibility, VerifiedRootSet};
+use crate::passkey::{self, AssertionRefusal};
 use crate::sign::PublicKey;
 use crate::value::Value;
 
@@ -177,20 +177,26 @@ pub struct Checked {
 pub enum Refusal {
     /// The record is present and does not verify (`signature-invalid`).
     Invalid(String),
-    /// The record passes steps 1, 2 and 4 and this build cannot judge the
-    /// rest: a `passkey` assertion, whose step 3 is not performed here.
-    Unverifiable(String),
+    /// A `passkey` record's assertion fails step 3, by the step's word.
+    Assertion(AssertionRefusal),
 }
 
 impl Refusal {
-    /// The word a refusal is answered with on the wire (spec 121 section 5,
-    /// 2026-12-19): `signature-invalid` for a record that does not verify,
-    /// `signature-unavailable` for one this build cannot judge.
+    /// The word a refusal is answered with on the wire: `signature-invalid`
+    /// for any record that is present and does not verify, a failed
+    /// assertion included (spec 121 section 3.6 rule 4).
     #[must_use]
     pub fn word(&self) -> &'static str {
+        "signature-invalid"
+    }
+
+    /// For a failed assertion, its step's word by platform draft 009
+    /// section 3.5 (`client-data-mismatch` to `counter-regressed`).
+    #[must_use]
+    pub fn step(&self) -> Option<AssertionRefusal> {
         match self {
-            Refusal::Invalid(_) => "signature-invalid",
-            Refusal::Unverifiable(_) => "signature-unavailable",
+            Refusal::Invalid(_) => None,
+            Refusal::Assertion(r) => Some(*r),
         }
     }
 }
@@ -226,8 +232,32 @@ fn object<'r>(record: &'r Record, cid: &Cid, what: &str) -> Result<&'r [u8], Ref
     Ok(bytes)
 }
 
+/// A `passkey` claim's `assertion` and `credential` maps.
+fn passkey_members(
+    claim: &BTreeMap<String, Value>,
+) -> Option<(passkey::Assertion, passkey::Credential)> {
+    let bytes = |m: &BTreeMap<String, Value>, k: &str| match m.get(k) {
+        Some(Value::Bytes(b)) => Some(b.clone()),
+        _ => None,
+    };
+    let a = claim.get("assertion")?.as_map()?;
+    let c = claim.get("credential")?.as_map()?;
+    Some((
+        passkey::Assertion {
+            credential_id: bytes(a, "credential_id")?,
+            authenticator_data: bytes(a, "authenticator_data")?,
+            client_data_json: bytes(a, "client_data_json")?,
+            signature: bytes(a, "signature")?,
+        },
+        passkey::Credential {
+            id: bytes(c, "id")?,
+            cose_key: bytes(c, "cose_key")?,
+        },
+    ))
+}
+
 /// Check `record` as the record of `act` under the `pinned` root set, by
-/// platform draft 009 section 3.10 steps 1, 2 and 4.
+/// platform draft 009 section 3.10 steps 1 to 4.
 pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Checked, Refusal> {
     for key in record.objects.keys() {
         let cid = parse_object_key(key)
@@ -288,15 +318,24 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
             ));
         }
     };
+    // Step 3: a passkey record's assertion, under the key it carries, with
+    // no stored counter.
+    if assurance == Assurance::Passkey {
+        let (assertion, credential) = passkey_members(claim)
+            .ok_or_else(|| invalid("the claim's passkey members are malformed"))?;
+        passkey::verify(
+            &passkey::challenge(&act.bytes),
+            &act.cell,
+            &assertion,
+            Some(&credential),
+            None,
+        )
+        .map_err(Refusal::Assertion)?;
+    }
     // Step 4: the issuer's time, never this host's clock.
     if verified_at < act.issued_at || verified_at > act.not_after {
         return Err(invalid(
             "the issuer's verified_at lies outside [issued_at, not_after]",
-        ));
-    }
-    if assurance == Assurance::Passkey {
-        return Err(Refusal::Unverifiable(
-            "a passkey assertion is not checked by this build".into(),
         ));
     }
     Ok(Checked {

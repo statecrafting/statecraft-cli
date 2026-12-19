@@ -343,12 +343,10 @@ fn a_granting_act_needs_a_pin_and_a_record_that_verifies() {
     let stranger = Signer::from_seed(&[3; 32]);
     let d = delivery(body(&bytes, &stranger, "idp", json!({})));
     assert_eq!(answer(&host(true), &fake, &d), refused("signature-invalid"));
-    // A passkey assertion is not judged by this build.
+    // A passkey record is judged by its assertion; one that carries none
+    // does not verify.
     let d = delivery(body(&bytes, &issuer(), "passkey", json!({})));
-    assert_eq!(
-        answer(&host(true), &fake, &d),
-        refused("signature-unavailable")
-    );
+    assert_eq!(answer(&host(true), &fake, &d), refused("signature-invalid"));
     assert!(fake.calls.borrow().is_empty());
 }
 
