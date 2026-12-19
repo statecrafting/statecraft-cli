@@ -1,0 +1,15 @@
+{
+  "mapping": {
+    "amends": [
+      "121-host-mode-and-hub-login"
+    ],
+    "dependsOn": [
+      "121-host-mode-and-hub-login"
+    ],
+    "implementingPaths": [],
+    "specId": "176-host-run-stops-on-request",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "95f5ee17600b54c378c351963b4b9c326bfea71bd44b2960003aa5c358a761cd"
+}
