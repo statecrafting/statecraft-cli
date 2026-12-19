@@ -692,6 +692,12 @@ fn pre_hook_measures_the_seven_cases_and_what_the_stream_shows() {
         init("schema-invalid")["tools"],
         serde_json::json!(["Bash", "Read", "Monitor", "Edit"])
     );
+    // The fake offers `["Bash", "Read", "Monitor", "Edit"]` in every case.
+    // The committed stream is redacted: the verbatim tools (`Bash`, `Read`,
+    // `Edit`) stay first in their order, and a name the case does not keep,
+    // here `Monitor`, becomes the placeholder `tool-1`. Only the case's own
+    // tool is kept beside them, so `Monitor` is named in the schema-invalid
+    // stream and nowhere else.
     assert_eq!(
         init("unknown-tool")["tools"],
         serde_json::json!(["Bash", "Read", "Edit", "tool-1"])
