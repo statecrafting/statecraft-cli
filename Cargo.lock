@@ -1073,6 +1073,7 @@ dependencies = [
  "statecraft-envelope",
  "statecraft-environment",
  "statecraft-home",
+ "statecraft-host",
  "statecraft-hosted",
  "statecraft-land",
  "statecraft-loop",

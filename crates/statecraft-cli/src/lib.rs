@@ -75,6 +75,8 @@ pub mod golden;
 pub mod hook_failure_capture;
 pub mod hook_hold;
 pub mod host_key;
+#[cfg(unix)]
+pub mod host_mode;
 pub mod host_trust;
 pub mod hosted;
 pub mod judge;

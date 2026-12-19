@@ -2,6 +2,8 @@
 //! the one-worker lock (section 3.4 rule 1), the issuer root pin (section 3.2
 //! rule 7) and the enrolment. Every seed is a public, test-only value.
 
+#![cfg(unix)]
+
 use statecraft_envelope::hlc::Hlc;
 use statecraft_envelope::issuer::{
     Authorization, Enrolment as IssuerEnrolment, IssuerIdentity, IssuerPayload, OwnerRoot,

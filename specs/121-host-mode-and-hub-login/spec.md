@@ -813,6 +813,11 @@ its manifest changes: this workspace's fields, the library name kept, and
 `unsafe_code` allowed for the Security framework calls. `minisign` stays at
 0.10.0, the release its tests were written against.
 
+**2026-12-19 (implementation): one hub at a time, one pin per login.** A
+login naming another origin while enrolled is refused, exit 2. A login
+without `--issuer-root` deletes an earlier pin. `host logout` keeps the
+host id, which belongs to the machine.
+
 ## 6. Open for the owner
 
 The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each

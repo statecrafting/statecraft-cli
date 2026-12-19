@@ -13,6 +13,7 @@
 //! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1).
 //!
 //! Nothing here speaks HTTP, reads a project or runs a program.
+#![cfg(unix)]
 #![forbid(unsafe_code)]
 
 pub mod dir;
