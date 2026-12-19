@@ -818,7 +818,7 @@ login naming another origin while enrolled is refused, exit 2. A login
 without `--issuer-root` deletes an earlier pin. `host logout` keeps the
 host id, which belongs to the machine.
 
-**2026-12-19: the worker sends only what a verb answers.**
+**2026-12-19 (implementation): the worker sends only what a verb answers.**
 A member no verb answers yet (a lane's `spec`, an attempt's start time, a
 question's input digest, the halt head, `providers`) is omitted or
 `absent`, never invented. Applying a generation is keeping it in
