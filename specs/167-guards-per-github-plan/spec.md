@@ -1,7 +1,7 @@
 ---
 id: "167-guards-per-github-plan"
 title: "What the setup profile's guard rests on per GitHub plan and visibility, said by init before adoption and by doctor --remote after it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -95,8 +95,8 @@ its internal repositories.
 |---|---|---|---|
 | Required status checks (`ci-gate`), by branch protection or ruleset | Public on Free and Free for organizations; public and private on Pro, Team and Enterprise Cloud (`/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches`; `.../managing-rulesets/about-rulesets`). Strict, "up to date before merging", is the default (about-protected-branches). | `ci-gate` runs and can fail, and nothing blocks the merge. `requiredChecks` reads `unsupported` when the host's refusal names an upgrade (spec 012 section 5 item 5). | No. The signature is checked by `ci-gate`, and a check nobody requires binds nothing. This is the floor. |
 | A required check pinned to a GitHub App as its source | Wherever required checks are: "you can select an app as the expected source"; another source blocks the merge (`.../managing-rulesets/available-rules-for-rulesets`; about-protected-branches). | Comes and goes with the row above. The profile pins GitHub Actions (app 15368). | Not against a workflow edit, on any plan. A `pull_request` run uses the pull request's merge commit, so its workflow (`/en/actions/reference/workflows-and-actions/events-that-trigger-workflows`), and Actions reports checks as a GitHub App (`/en/pull-requests/reference/status-checks`). Our reading, not stated by the docs: a candidate workflow's `ci-gate` arrives from the pinned App. Spec 119 section 4 already names this limit. |
-| Code-owner review over the governed paths | Public on Free and Free for organizations; public and private on Pro, Team, Enterprise Cloud (`/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners`). Required through branch protection or a ruleset. | `codeOwnerReview` leaves read as for required checks. | It is what closes the workflow edit above: a code owner's approval on `statecraft-ci.yml`. Whether the author's own approval counts was not confirmed (section 6 item 5). |
-| The exception Environment exists | Private or internal needs Pro, Team or Enterprise; Free can configure environments only for public repositories. A workflow naming a missing environment creates one with no protection rules (`/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments`). | `reviewException.environment` is `drifted` when absent. What a Free private run does with the reference is unconfirmed (section 6 item 5). | Irrelevant below the floor; above it, see the next row. |
+| Code-owner review over the governed paths | Public on Free and Free for organizations; public and private on Pro, Team, Enterprise Cloud (`/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners`). Required through branch protection or a ruleset. | `codeOwnerReview` leaves read as for required checks. | It is what closes the workflow edit above: a code owner's approval on `statecraft-ci.yml`. Whether the author's own approval counts was not confirmed (section 5). |
+| The exception Environment exists | Private or internal needs Pro, Team or Enterprise; Free can configure environments only for public repositories. A workflow naming a missing environment creates one with no protection rules (`/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments`). | `reviewException.environment` is `drifted` when absent. What a Free private run does with the reference is unconfirmed (section 5). | Irrelevant below the floor; above it, see the next row. |
 | Environment required reviewers | On Free, Pro or Team, public only (`/en/actions/reference/workflows-and-actions/deployments-and-environments`; manage-environments). Enterprise Cloud private is implied by that exclusion, not stated. | The job succeeds unapproved (spec 141 section 1). `reviewers` read `unsupported` on a personal repository and `unverified` on a private organization one; `ownerAct` is `matching` with a signer pinned. | Yes for the owner act, given required checks and an unedited workflow: the approval is vacuous and the signature carries it (spec 141). |
 | Prevent self-review | No separate availability statement; documented as an option of required reviewers (deployments-and-environments). | As required reviewers. | As required reviewers. |
 | Merge queue | Any public repository owned by an organization; private repositories owned by organizations on Enterprise Cloud (`/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue`). Never a personal repository. | No `merge_group` run, so spec 119 R-4's re-verification never happens. `mergeQueue` is `unsupported` on a personal repository but `drifted` on a private Team organization repository, where rulesets read fine. | Yes for the head it signs, provided the check is strict: the queue's other benefit is "the same" as strict checks (managing-a-merge-queue). |
@@ -106,6 +106,16 @@ commits, deployment branch policies, wait timers, custom deployment
 protection rules, or Actions OIDC (the templates request no `id-token`).
 Admin bypass of branch protection is the default on every plan
 (about-protected-branches) and is not a plan matter; it stays out of scope.
+
+Three facts the pages left unconfirmed, what a Free private run does with a
+job that names an environment, whether a candidate workflow's check arrives
+from the pinned App, and whether a pull request's author can satisfy its own
+code-owner review, are measured on throwaway repositories before the
+implementing change lands (section 5). Until then the last column of those
+rows is our reading, and the tier logic of section 3.3 depends on none of
+them. The other three, the about-rulesets conflict, Environment reviewers on
+Enterprise Cloud private, and prevent self-review's availability, stay as
+this table states them.
 
 ### 3.2 Three tiers and the floor
 
@@ -143,7 +153,9 @@ It reuses reads `doctor --remote` already makes, in this order:
    The org's plan is shown only to an organization owner, to a classic token
    with `admin:org`, or to an App with the Organization plan permission
    (`/en/rest/orgs/orgs`, read 2026-12-18). The page does not list the values
-   of `plan.name` (section 6 item 3).
+   of `plan.name`, so the product decides a tier from a plan name only once
+   the owner has measured that name on a real account, and lists none until
+   then; any other name, or none, decides nothing (section 5).
 4. With no answer that decides, the tier is `unknown`.
 
 A `required_reviewers` rule seen on a private repository decides nothing: a
@@ -152,7 +164,11 @@ ignored" (manage-environments), so the rule may be listed and inert.
 
 `report-only` is a finding: the reason names the floor and the remedy (a
 plan with required checks on private repositories, or a public repository).
-`signature` is a note naming the vacuous Environment and the absent queue.
+`signature` is a note, not a finding (section 5), naming the vacuous
+Environment and the absent queue, and the risk that, unless the repository
+keeps GitHub's default strict setting, a signed head can merge onto a base
+that moved after `ci-gate` judged it (spec 012's `requiredChecks` declares no
+strictness).
 `unknown` is a note naming what could not be read.
 
 The `mergeQueue` leaves of spec 012 section 3.3 rule 4 change on a private
@@ -181,8 +197,9 @@ guard      what the owner act rests on depends on the GitHub plan and visibility
              run `statecraft doctor --remote` after adoption to learn this repository's tier
 ```
 
-Whether `init` should instead refuse or warn below the floor is section 6
-item 1.
+Below the floor `init` only reports: it takes no declared plan, and
+neither warns from one nor withholds the profile (section 5); the
+`report-only` finding of `doctor --remote` follows adoption.
 
 ### 3.6 What does not change
 
@@ -199,8 +216,8 @@ the CI workflow did: under spec 012 section 5 item 1 "a changed byte is a
 different revision" of the rendered profile. This spec changes `init`'s
 printed plan and `doctor`'s report, which are this product's output, not
 bytes the profile renders, so it takes no revision and adds no obligation
-line. If the owner takes section 6 item 2's other option, it becomes "Setup
-profile revision 48" (revision 47 is spec 166's).
+line. The tier is observed, never declared in the desired state (section
+5).
 
 ## 4. Out of scope
 
@@ -230,52 +247,34 @@ on GitHub Team and GitHub Enterprise plans", while its availability box,
 like available-rules-for-rulesets', also names Free (public) and Pro. The
 box is used, and item 5 records the conflict.
 
+**2026-12-19 (owner's decision): the open items as recommended.** Item 1:
+`init` only reports below the floor, with `doctor --remote`'s finding, and
+takes no declared plan (section 3.5). Item 2: no profile revision; the tier
+is observed, never rendered into the desired state (section 3.7). Item 3:
+observed answers decide first, and a plan name decides only once the owner
+has measured it on a real account, so none is listed yet and an unreadable
+or unlisted plan is `unknown` (section 3.3). Item 4: `signature` is a note,
+not a finding (section 3.3). Item 5: facts (iv) to (vi) are measured on
+throwaway repositories before the implementing change lands, and (i) to
+(iii) stay as section 3.1 states them. Item 6: strict checks are not
+declared here; the `signature` note names the risk, and declaring them is
+its own spec if wanted.
+
 ## 6. Open for the owner
 
-1. **What `init` does below the floor.** Options: (a) only report, as section
-   3.5; (b) accept a declared `remote.github_plan` in the setup input and warn
-   below the floor; (c) the same declaration withholds the profile below the
-   floor, as an unmet prerequisite (spec 141 section 3.2). Recommendation:
-   (a), with doctor's finding. Consequence: no remote read and no new
-   parameter; a Free private project adopts a gate that only reports and is
-   told so twice, by the plan's text and by its first `doctor --remote`.
-   (c) refuses on the project's word, which nothing checks before adoption.
-2. **Whether a revision is needed.** Options: (a) none, as section 3.7; (b)
-   render the declared tier into the desired-state document so `doctor`
-   compares it as a leaf, revision 48. Recommendation: (a). Consequence: no
-   project re-plans; the tier is observed, never declared, and a tier change
-   (an upgrade to Enterprise) shows at the next `doctor --remote`.
-3. **Where the plan is learned, and what if it cannot be read.** The REST
-   page does not enumerate `plan.name`. Options: (a) observed answers first
-   (section 3.3 steps 1 and 2), then only plan names the owner has measured on
-   a real account (for example `free`, `team`, `enterprise`), everything else
-   `unknown`; (b) answers only, never the plan. Recommendation: (a), listing
-   no name until one is measured. Consequence: a private Team repository read
-   by a non-owner token is `unknown`, a note, until a name is measured; no
-   tier is guessed.
-4. **Whether `signature` is a finding.** Options: (a) a note, as section 3.3;
-   (b) a finding. Recommendation: (a). Consequence: a Team private project
-   with a pinned signer passes `doctor --remote` with a note naming the
-   vacuous Environment and the missing queue; (b) would fail every such
-   project for a plan, not a fault.
-5. **What the documentation left unconfirmed.** (i) about-rulesets' body and
-   box disagree on plans (section 5); (ii) Environment reviewers on
-   Enterprise Cloud private are implied, not stated; (iii) prevent self-review
-   has no availability statement of its own; (iv) what a Free private run does
-   with a job that names an environment, which Free cannot configure there;
-   (v) whether a candidate workflow's check arrives from the pinned App; (vi)
-   whether a pull request's author can satisfy its own code-owner review.
-   Recommendation: measure (iv) to (vi) on throwaway repositories before the
-   implementation lands, and keep (i) to (iii) as stated in section 3.1.
-   Consequence: until measured, section 3.1's last column for those rows is
-   our reading, and the tier logic does not depend on (iv) to (vi).
-6. **Strict checks where the queue is unsupported.** Spec 012's
-   `requiredChecks` declares no strictness. Options: (a) leave it, naming the
-   risk in the `signature` note; (b) declare strict checks in the desired
-   state, a rendered change and revision 48. Recommendation: (a) here, (b) as
-   its own spec if wanted. Consequence: on Team, a signed head can merge onto
-   a base that moved after `ci-gate` judged it unless the repository keeps
-   GitHub's default strict setting.
+Each item was closed by the owner on 2026-12-19 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it
+hold.
+
+1. **What `init` does below the floor.** Closed: it only reports.
+2. **Whether a revision is needed.** Closed: none.
+3. **Where the plan is learned, and what if it cannot be read.** Closed:
+   observed answers first, then only measured plan names, else `unknown`.
+4. **Whether `signature` is a finding.** Closed: a note.
+5. **What the documentation left unconfirmed.** Closed: (iv) to (vi)
+   measured before the implementation lands, (i) to (iii) kept as stated.
+6. **Strict checks where the queue is unsupported.** Closed: left
+   undeclared, the risk named in the `signature` note.
 
 ## Verification
 

@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "167-guards-per-github-plan",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0af8aff97425e634969751ab18337097cc45c0e8a65a7ffb9475e6f47871ca58"
+  "shardHash": "2d7a42d8dc97c9fbac6a76b41673b00e8873bd5946b9b254b054fbab5a31c8be"
 }
