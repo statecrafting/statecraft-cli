@@ -52,6 +52,8 @@ mod profile_r43;
 mod profile_r44;
 #[path = "support/profile_r45.rs"]
 mod profile_r45;
+#[path = "support/profile_r46.rs"]
+mod profile_r46;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -1759,7 +1761,7 @@ fn inverting_a_blocking_branch_of_ci_gate_is_noticed() {
                         "topic",
                     ),
                     1,
-                    "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception",
+                    "this candidate moves a spec to complete, or changes the completion policy, and the owner exception",
                 ) || differs(
                     &run_queue(&complete, &queue("queue, completion", 1)),
                     1,
@@ -6449,7 +6451,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 46, "the registered profile is revision 46");
+    assert_eq!(p.revision, 47, "the registered profile is revision 47");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10823,12 +10825,27 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 45 of the registered profile: revision 46 (spec 159) changed one
-/// template, `statecraft-ci.yml`, so revision 45 is the registered profile
-/// with it as revision 45 held it, byte for byte (`profile_r45`).
-fn revision_forty_five() -> Profile {
+/// Revision 46 of the registered profile: revision 47 (spec 166) changed two
+/// templates, `ci-gate.sh` and `statecraft-ci.yml`, so revision 46 is the
+/// registered profile with both as revision 46 held them, byte for byte
+/// (`profile_r46`).
+fn revision_forty_six() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 46, "the registered profile is revision 46");
+    assert_eq!(p.revision, 47, "the registered profile is revision 47");
+    p.revision = 46;
+    for (path, _) in profile_r46::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r46::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 45 of the registered profile: revision 46 (spec 159) changed one
+/// template, `statecraft-ci.yml`, so revision 45 is revision 46 with it as
+/// revision 45 held it, byte for byte (`profile_r45`).
+fn revision_forty_five() -> Profile {
+    let mut p = revision_forty_six();
+    assert_eq!(p.revision, 46);
     p.revision = 45;
     for (path, _) in profile_r45::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13136,7 +13153,7 @@ const PENDING_SPEC: &str =
 const COMPLETE_SPEC: &str =
     "---\nid: \"007-x\"\nstatus: approved\nimplementation: complete\n---\n\n# 007\n";
 const DELIVERY: &str = "{\"project\": {\"review\": {\"completion\": \"delivery\"}}}\n";
-const BLOCKS_COMPLETION: &str = "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception 'review-exception' was not approved for this run (it ended 'skipped')";
+const BLOCKS_COMPLETION: &str = "this candidate moves a spec to complete, or changes the completion policy, and the owner exception 'review-exception' was not approved for this run (it ended 'skipped')";
 
 /// A ci-gate repository whose base carries `files` beside the policy and the
 /// gate: the topic merges the base, so the three-dot diff is the topic's own
@@ -13228,7 +13245,7 @@ fn a_move_to_complete_needs_the_owner_exception_under_the_owner_policy() {
     let ran = run_queue(&flip, &queue("queue, completion, no exception", 1));
     assert_eq!(ran.exit, 1, "{}", ran.text);
     assert!(
-        ran.text.contains("the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #7 was not approved (it ended 'skipped')"),
+        ran.text.contains("the queued group moves a spec to complete, or changes the completion policy, and the owner exception recorded for #7 was not approved (it ended 'skipped')"),
         "{}",
         ran.text
     );
@@ -14055,7 +14072,7 @@ fn delivered_entry(label: &'static str, want: i32) -> Queue {
 /// shape; anything it cannot establish requires the recorded exception.
 #[test]
 fn a_queued_delivery_is_established_again_or_needs_the_recorded_exception() {
-    const QUEUE_BLOCKS: &str = "the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #7 was not approved (it ended 'skipped')";
+    const QUEUE_BLOCKS: &str = "the queued group moves a spec to complete, or changes the completion policy, and the owner exception recorded for #7 was not approved (it ended 'skipped')";
     const NOT_ESTABLISHED: &str = "completion: the queued entry is not established as land open's completion commit (spec 085 section 3.4): ";
     let repo = completed_repo();
     let ran = run_delivery_queue(
@@ -14632,7 +14649,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 46"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 47"
             ),
             "{value}: {err}"
         );

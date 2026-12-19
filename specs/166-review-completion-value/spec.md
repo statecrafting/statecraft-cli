@@ -296,6 +296,16 @@ ratifying it is the owner's act.
 named only `owner -> delivery`; with three values any move to a value other
 than `owner` can loosen a rule, so section 3.5 holds each to the owner.
 
+**2026-12-19 (implementation): a policy change is never cleared by a
+shortcut.** In the rendered gate a candidate that changes the completion
+policy at the head always needs the owner exception: neither the delivery
+shape nor a no-findings verdict clears it, whichever commit made the change.
+Under revision 46 a pull request that changed the policy in an earlier
+commit and ended in the completion commit's shape could pass under
+`delivery`; revision 47 closes that. The block text names the change as
+"changes the completion policy" in place of "sets the completion policy to
+delivery".
+
 **2026-12-18: `platform` reads as `owner` in the gate and refuses in the
 product.** This follows spec 133's entry that anything the gate cannot read
 as a loosening keeps the rule, and spec 085's that `land open` refuses a
