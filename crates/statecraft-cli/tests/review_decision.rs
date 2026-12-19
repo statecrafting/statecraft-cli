@@ -985,3 +985,292 @@ fn suite_detail_a_failed_delivery_check_keeps_its_tails() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stdout).contains("no-output"));
 }
+
+// ---------------------------------------------------------------------------
+// Spec 126: expected-state operands on `review land` and `review hold`.
+// ---------------------------------------------------------------------------
+
+/// The verb with `--json`: its exit code, the envelope's error kind and the
+/// payload.
+fn expecting(f: &Fixture, verb: &str, rest: &[&str]) -> (i32, Option<String>, Value) {
+    let root = f.root();
+    let mut args = vec!["review", verb, root.as_str(), RUN];
+    args.extend(rest);
+    args.push("--json");
+    let out = f.cli(&args);
+    let v = json_naming::from_output(&out.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&out.stdout)));
+    let kind = v["error"]["kind"].as_str().map(str::to_string);
+    (
+        out.status.code().unwrap(),
+        kind,
+        json_naming::payload(&v).clone(),
+    )
+}
+
+/// Spec 126 section 3.7 rows 1 and 2: a hold recorded after the caller read
+/// `decision: null` refuses that caller's land, naming the hold and its
+/// operator, and appends nothing; the hold's digest is the expectation that
+/// records the land, as today.
+#[test]
+fn expect_decision_refuses_a_land_over_a_hold_the_caller_did_not_see() {
+    let f = Fixture::accepted(None);
+    let (_, shown) = f.show();
+    assert_eq!(shown["decision"], Value::Null, "{shown}");
+    let acceptance = shown["acceptance"]["digest"].as_str().unwrap().to_string();
+
+    let (code, held) = f.verb(&["review", "hold"], &["ana", "not", "yet"]);
+    assert_eq!(code, 0, "{held}");
+    let hold = &held["decision"];
+
+    let before = f.records();
+    let (code, kind, refused) = expecting(
+        &f,
+        "land",
+        &["bart", "ship", "it", "--expect-decision", "none"],
+    );
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(kind.as_deref(), Some("stale"));
+    assert_eq!(refused["outcome"], "refused");
+    assert_eq!(refused["reason"], "stale-decision");
+    assert_eq!(refused["expected"], "none");
+    assert_eq!(refused["current"], hold["digest"]);
+    assert_eq!(refused["decision"]["id"], hold["id"]);
+    assert_eq!(refused["decision"]["digest"], hold["digest"]);
+    assert_eq!(refused["decision"]["value"], "hold");
+    assert_eq!(
+        refused["decision"]["by"],
+        json!({"kind": "operator", "name": "ana"})
+    );
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("decision-000001") && detail.contains("ana"),
+        "{detail}"
+    );
+    assert_eq!(f.records(), before, "a stale expectation appends nothing");
+
+    // Every operand that holds: the land is recorded as it is today.
+    let digest = hold["digest"].as_str().unwrap();
+    let (code, kind, landed) = expecting(
+        &f,
+        "land",
+        &[
+            "--expect-attempt=1",
+            "bart",
+            "--expect-acceptance",
+            &acceptance,
+            "ship",
+            "it",
+            &format!("--expect-decision={digest}"),
+        ],
+    );
+    assert_eq!((code, kind), (0, None), "{landed}");
+    assert_eq!(landed["decision"]["value"], "land");
+    assert_eq!(landed["decision"]["reason"], "ship it");
+    assert_eq!(f.records(), before + 1);
+
+    // A stale hold too: the land is in force now.
+    let (code, _, refused) = expecting(
+        &f,
+        "hold",
+        &["ana", "wait", &format!("--expect-decision={digest}")],
+    );
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("stale-decision"))
+    );
+    assert_eq!(refused["current"], landed["decision"]["digest"]);
+    assert_eq!(f.records(), before + 1);
+}
+
+/// Spec 126 section 3.2: the decision compared is the one `review show`
+/// reports, so a decision bound to a candidate the branch has left is not in
+/// force and `none` holds.
+#[test]
+fn expect_decision_reads_the_decision_in_force_as_review_show_does() {
+    let f = Fixture::accepted(None);
+    assert_eq!(f.verb(&["review", "hold"], &["ana", "wait"]).0, 0);
+    git(
+        f.target.path(),
+        &["update-ref", "refs/statecraft/candidates/107-x/1", "HEAD"],
+    );
+    assert_eq!(f.show().1["decision"], Value::Null);
+    let (code, _, held) = expecting(&f, "hold", &["ana", "again", "--expect-decision", "none"]);
+    assert_eq!(code, 0, "{held}");
+}
+
+/// Spec 126 section 3.7 row 4: an acceptance formed after the caller read
+/// the account refuses `stale-acceptance`, and not `not-accepted`, whatever
+/// the new one reads.
+#[test]
+fn expect_acceptance_refuses_before_not_accepted() {
+    let f = Fixture::accepted(None);
+    let old = f.show().1["acceptance"]["digest"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (code, answer) = f.accept("false");
+    assert_ne!(code, 0, "{answer}");
+    let (_, shown) = f.show();
+    let current = shown["acceptance"]["digest"].as_str().unwrap().to_string();
+    assert_ne!(current, old);
+
+    let before = f.records();
+    let (code, kind, refused) = expecting(&f, "land", &["bart", "ok", "--expect-acceptance", &old]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(kind.as_deref(), Some("stale"));
+    assert_eq!(refused["reason"], "stale-acceptance");
+    assert_eq!(refused["expected"], old.as_str());
+    assert_eq!(refused["current"], current.as_str());
+    assert_eq!(refused["acceptance"]["digest"], current.as_str());
+    assert_eq!(f.records(), before);
+    // With the current digest the verb reaches its own refusal, as today.
+    let (code, _, refused) =
+        expecting(&f, "land", &["bart", "ok", "--expect-acceptance", &current]);
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("not-accepted"))
+    );
+    // `none` is stale where an acceptance is in force.
+    let (_, _, refused) = expecting(&f, "hold", &["bart", "no", "--expect-acceptance=none"]);
+    assert_eq!(refused["reason"], "stale-acceptance");
+    assert_eq!(f.records(), before);
+}
+
+/// Spec 126 section 3.2: the expectations are checked first, in the order
+/// attempt, acceptance, decision, before `operator-and-reason-required`.
+#[test]
+fn expectations_are_checked_first_and_in_order() {
+    let f = Fixture::accepted(None);
+    let before = f.records();
+    let (code, kind, refused) = expecting(
+        &f,
+        "hold",
+        &[
+            " ",
+            " ",
+            "--expect-decision=sha256:x",
+            "--expect-acceptance=none",
+            "--expect-attempt=2",
+        ],
+    );
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(kind.as_deref(), Some("stale"));
+    assert_eq!(refused["reason"], "stale-attempt");
+    assert_eq!(refused["current"], "1");
+    assert_eq!(refused["attempt"], 1);
+    let (_, _, refused) = expecting(
+        &f,
+        "hold",
+        &[
+            " ",
+            " ",
+            "--expect-decision=sha256:x",
+            "--expect-acceptance=none",
+        ],
+    );
+    assert_eq!(refused["reason"], "stale-acceptance");
+    let (_, _, refused) = expecting(&f, "hold", &[" ", " ", "--expect-decision=sha256:x"]);
+    assert_eq!(refused["reason"], "stale-decision");
+    assert!(refused.get("decision").is_none(), "{refused}");
+    assert_eq!(refused["current"], "none");
+    let (_, _, refused) = expecting(&f, "hold", &[" ", " ", "--expect-decision=none"]);
+    assert_eq!(refused["reason"], "operator-and-reason-required");
+    assert_eq!(f.records(), before);
+}
+
+/// Spec 126 section 3.7 row 5: on a delivered run whose decision in force is
+/// the caller's expectation, the verb refuses `delivered`, as today.
+#[test]
+fn expect_decision_that_holds_on_a_delivered_run_is_refused_delivered() {
+    let f = Fixture::accepted(None);
+    let (code, landed) = f.verb(&["review", "land"], &["bart", "ship"]);
+    assert_eq!(code, 0, "{landed}");
+    let digest = landed["decision"]["digest"].as_str().unwrap().to_string();
+    // Delivery has begun: what `land open` records before its first effect.
+    let mut chain = f.chain();
+    let candidate = review::fold(&chain, RUN).binding(1).candidate.unwrap();
+    review::append(
+        &mut chain,
+        RUN,
+        1,
+        review::DELIVERY_SUBJECT,
+        "delivery",
+        &review::Delivery {
+            effect: review::Effect::Commit,
+            state: "intent".into(),
+            candidate,
+            facts: Default::default(),
+        },
+        "t",
+    )
+    .unwrap();
+    let before = f.records();
+    let (code, kind, refused) =
+        expecting(&f, "land", &["bart", "again", "--expect-decision", &digest]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(kind.as_deref(), Some("refused"));
+    assert_eq!(refused["reason"], "delivered");
+    assert_eq!(f.records(), before);
+}
+
+/// Spec 126 section 3.7 row 3: a rework attempt refuses the expectation of
+/// the earlier one, naming the current attempt.
+#[test]
+fn expect_attempt_refuses_a_hold_meant_for_an_earlier_attempt() {
+    let f = Fixture::accepted(None);
+    f.verdict("spec-conformance", two_findings());
+    assert_eq!(f.verb(&["review", "hold"], &["bart", "fix", "both"]).0, 0);
+    std::fs::remove_file(f.bin.path().join("suite")).unwrap();
+    let root = f.root();
+    let (code, answer) = f.json(&["run", &root, RUN, "--rework", RUN]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(f.attempt(), 2);
+    let before = f.records();
+    let (code, kind, refused) = expecting(&f, "hold", &["bart", "late", "--expect-attempt", "1"]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(kind.as_deref(), Some("stale"));
+    assert_eq!(refused["reason"], "stale-attempt");
+    assert_eq!(
+        (&refused["expected"], &refused["current"]),
+        (&json!("1"), &json!("2"))
+    );
+    assert_eq!(f.records(), before);
+    let (code, _, held) = expecting(&f, "hold", &["bart", "now", "--expect-attempt", "2"]);
+    assert_eq!(code, 0, "{held}");
+}
+
+/// Spec 126 section 3.7 row 10: an operand with no value, or given twice, is
+/// usage, and nothing is read or appended.
+#[test]
+fn expect_operand_without_a_value_or_twice_is_usage() {
+    let f = Fixture::accepted(None);
+    let root = f.root();
+    let before = f.records();
+    for rest in [
+        &["bart", "ok", "--expect-decision"][..],
+        &["bart", "ok", "--expect-decision="][..],
+        &["bart", "--expect-decision", "--expect-attempt=1", "ok"][..],
+        &[
+            "bart",
+            "ok",
+            "--expect-decision=none",
+            "--expect-decision",
+            "none",
+        ][..],
+        &["bart", "ok", "--expect-attempt=1", "--expect-attempt=1"][..],
+    ] {
+        for verb in ["land", "hold"] {
+            let mut args = vec!["review", verb, root.as_str(), RUN];
+            args.extend(rest);
+            let out = f.cli(&args);
+            assert_eq!(out.status.code(), Some(3), "{verb} {rest:?}");
+        }
+    }
+    // `review show` and `review decide` take none of them.
+    for verb in ["show", "decide"] {
+        let out = f.cli(&["review", verb, &root, RUN, "--expect-decision=none"]);
+        assert_eq!(out.status.code(), Some(3), "{verb}");
+    }
+    assert_eq!(f.records(), before);
+}

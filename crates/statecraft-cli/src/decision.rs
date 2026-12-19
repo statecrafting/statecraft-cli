@@ -13,7 +13,7 @@
 
 use crate::application::{Context, Response, Usage, failed, registered};
 use crate::exit::Exit;
-use crate::render::Answer;
+use crate::render::{Answer, ErrorKind};
 use crate::slice;
 use serde_json::{Value, json};
 use statecraft_review::account;
@@ -34,6 +34,56 @@ pub fn refused(reason: &str, detail: impl Into<String>) -> Response {
         Exit::Refused,
         format!("refused: {reason}: {detail}\n"),
     )
+}
+
+/// The one reserved expectation value: nothing is in force (spec 126
+/// section 3.1).
+pub const NONE: &str = "none";
+
+/// A stale expectation (spec 126 section 3.2): exit 2, error kind `stale`,
+/// nothing appended, naming the expected and the current value and carrying
+/// what is in force now.
+fn stale(
+    reason: &str,
+    expected: &str,
+    current: &str,
+    in_force: Option<(&str, Value)>,
+    detail: String,
+) -> Response {
+    let mut value = json!({
+        "outcome": "refused",
+        "reason": reason,
+        "expected": expected,
+        "current": current,
+        "detail": detail,
+    });
+    if let Some((member, view)) = in_force {
+        value[member] = view;
+    }
+    Answer::new(
+        value,
+        Exit::Refused,
+        format!("refused: {reason}: {detail}\n"),
+    )
+    .with_kind(ErrorKind::Stale)
+}
+
+/// Who decided, in words.
+fn decider(by: &verdicts::Decider) -> String {
+    match by {
+        verdicts::Decider::Operator { name } => format!("operator {name}"),
+        verdicts::Decider::Policy { layer, .. } => format!("the policy ({layer})"),
+    }
+}
+
+/// An acceptance record as `review show` renders it.
+fn acceptance_view(a: &Recorded<Acceptance>, stale: bool) -> Value {
+    let mut value = serde_json::to_value(a).unwrap_or_default();
+    value["stale"] = Value::from(stale);
+    if a.detail.suite.is_none() {
+        value["suite"] = Value::from("not-recorded");
+    }
+    value
 }
 
 pub(crate) fn now(ctx: &Context<'_>) -> String {
@@ -235,6 +285,125 @@ impl Loaded {
                 "the workspace no longer matches candidate {recorded}: {}",
                 now.dirty_paths.join(", ")
             )));
+        }
+        Ok(())
+    }
+
+    /// Whether the acceptance in force is stale, and the candidate
+    /// reference's head when there is a recorded candidate to compare it
+    /// with (spec 005 section 3.4). Spec 084 section 3.7: the candidate is
+    /// the commit the attempt recorded, named by its own reference; only an
+    /// attempt that recorded none is read from its branch.
+    ///
+    /// # Errors
+    ///
+    /// `candidate-unreadable`: only a reference that is absent, or at another
+    /// commit, makes the acceptance stale. One that cannot be read says
+    /// nothing about where it points (spec 083 section 5, 2026-12-17).
+    fn candidate_head(&self) -> Result<(bool, Option<String>), Response> {
+        let branch = self
+            .attempt
+            .candidate
+            .as_ref()
+            .and_then(|c| c.reference.clone())
+            .unwrap_or_else(|| format!("refs/heads/statecraft/{}/work", self.run_id));
+        let recorded = self
+            .acceptance()
+            .and_then(|a| a.detail.candidate.as_deref());
+        let head = match recorded {
+            None => None,
+            Some(_) => {
+                statecraft_run::trusted_git::private_reference_if_present(&self.root, &branch)
+                    .map_err(|error| {
+                        refused(
+                            "candidate-unreadable",
+                            format!("the candidate reference {branch} cannot be read: {error}"),
+                        )
+                    })?
+            }
+        };
+        let stale = recorded.is_some_and(|candidate| head.as_deref() != Some(candidate));
+        Ok((stale, head))
+    }
+
+    /// The decision in force as `review show` reports it. A new candidate
+    /// leaves the run undecided (section 3.6): a decision bound to a
+    /// candidate the branch has left is not in force.
+    fn decision_in_force(&self, stale: bool) -> Option<&Recorded<Decision>> {
+        self.fold.decision(self.attempt.number).filter(|_| !stale)
+    }
+
+    /// Spec 126 sections 3.1 and 3.2: compare each expectation given with
+    /// the state now in force, in the order attempt, acceptance, decision,
+    /// before any other refusal. Nothing is read that no operand needs.
+    ///
+    /// # Errors
+    ///
+    /// `stale-attempt`, `stale-acceptance` or `stale-decision`, error kind
+    /// `stale`, carrying what is in force now; or `candidate-unreadable`,
+    /// as `review show` refuses, when the decision in force cannot be read.
+    fn expected(&self, expect: &Expect<'_>) -> Result<(), Response> {
+        let n = self.attempt.number;
+        if let Some(given) = expect.attempt
+            && given != n.to_string()
+        {
+            return Err(stale(
+                "stale-attempt",
+                given,
+                &n.to_string(),
+                Some(("attempt", Value::from(n))),
+                format!("expected attempt {given}; attempt {n} is the run's latest"),
+            ));
+        }
+        if expect.acceptance.is_none() && expect.decision.is_none() {
+            return Ok(());
+        }
+        let (stale_candidate, _) = self.candidate_head()?;
+        if let Some(given) = expect.acceptance {
+            let acceptance = self.acceptance();
+            let current = acceptance.map_or(NONE, |a| a.digest.as_str());
+            if given != current {
+                let detail = match acceptance {
+                    Some(a) => format!(
+                        "expected acceptance {given}; {} ({}) is in force, digest {current}",
+                        a.id, a.detail.word
+                    ),
+                    None => format!("expected acceptance {given}; the attempt has none"),
+                };
+                let view = acceptance.map_or(Value::from("not-recorded"), |a| {
+                    acceptance_view(a, stale_candidate)
+                });
+                return Err(stale(
+                    "stale-acceptance",
+                    given,
+                    current,
+                    Some(("acceptance", view)),
+                    detail,
+                ));
+            }
+        }
+        if let Some(given) = expect.decision {
+            let decision = self.decision_in_force(stale_candidate);
+            let current = decision.map_or(NONE, |d| d.digest.as_str());
+            if given != current {
+                let view =
+                    decision.map(|d| ("decision", serde_json::to_value(d).unwrap_or_default()));
+                let detail = match decision {
+                    Some(d) => format!(
+                        "expected decision {given}; {} ({}) by {} is in force, digest {current}",
+                        d.id,
+                        if d.detail.value == verdicts::Value::Land {
+                            "land"
+                        } else {
+                            "hold"
+                        },
+                        decider(&d.detail.by)
+                    ),
+                    None => format!("expected decision {given}; no decision is in force"),
+                };
+                // `decision` is absent when none is in force (section 3.2).
+                return Err(stale("stale-decision", given, current, view, detail));
+            }
         }
         Ok(())
     }
@@ -541,42 +710,11 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
     let (checks, defaulted) = judge_checks(&l.asked, committed.as_ref().ok());
     let owed = l.fold.owed(n, &checks, l.asked.judges);
     let acceptance = l.acceptance();
-    // Spec 005 section 3.4: a receipt for a head that is no longer the
-    // branch's is stale. Reported, and then there is no acceptance in force
-    // to act on.
-    // Spec 084 section 3.7: the candidate is the commit the attempt recorded,
-    // named by its own reference; only an attempt that recorded none is read
-    // from its branch.
-    let branch = l
-        .attempt
-        .candidate
-        .as_ref()
-        .and_then(|c| c.reference.clone())
-        .unwrap_or_else(|| format!("refs/heads/statecraft/{run_id}/work"));
-    // Only a reference that is absent, or at another commit, makes the
-    // acceptance stale. A reference that cannot be read says nothing about
-    // where it points, so the account is refused rather than answered
-    // `accept` (spec 083 section 5, 2026-12-17). It is read only when there
-    // is a recorded candidate to compare it with.
-    let recorded = acceptance.and_then(|a| a.detail.candidate.as_deref());
-    let head = match recorded {
-        None => None,
-        Some(_) => {
-            match statecraft_run::trusted_git::private_reference_if_present(&l.root, &branch) {
-                Ok(head) => head,
-                Err(error) => {
-                    return Ok(refused(
-                        "candidate-unreadable",
-                        format!("the candidate reference {branch} cannot be read: {error}"),
-                    ));
-                }
-            }
-        }
+    let (stale, head) = match l.candidate_head() {
+        Ok(read) => read,
+        Err(answer) => return Ok(answer),
     };
-    let stale = recorded.is_some_and(|candidate| head.as_deref() != Some(candidate));
-    // A new candidate leaves the run undecided (section 3.6): a decision
-    // bound to a candidate the branch has left is not in force.
-    let decision = l.fold.decision(n).filter(|_| !stale);
+    let decision = l.decision_in_force(stale);
     let delivery = l.fold.delivery(n);
     let bound = committed
         .as_ref()
@@ -662,14 +800,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         "run": run_id,
         "attempt": n,
         "acceptance": match acceptance {
-            Some(a) => {
-                let mut value = serde_json::to_value(a).unwrap_or_default();
-                value["stale"] = Value::from(stale);
-                if a.detail.suite.is_none() {
-                    value["suite"] = Value::from("not-recorded");
-                }
-                value
-            }
+            Some(a) => acceptance_view(a, stale),
             None => Value::from("not-recorded"),
         },
         "candidate": acceptance.and_then(|a| a.detail.candidate.as_ref()).map(|identity| json!({
@@ -867,6 +998,21 @@ pub struct Operands<'a> {
     pub reason: &'a str,
     /// `review hold --finding`: the findings a rework carries.
     pub findings: &'a [String],
+    /// What the caller saw (spec 126).
+    pub expect: Expect<'a>,
+}
+
+/// The expected-state operands of `review land` and `review hold` (spec 126
+/// section 3.1), each as given; `None` where it was not given. A value is
+/// compared as an exact string, and [`NONE`] is the one reserved word.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Expect<'a> {
+    /// `--expect-attempt <n>`.
+    pub attempt: Option<&'a str>,
+    /// `--expect-acceptance <record-digest|none>`.
+    pub acceptance: Option<&'a str>,
+    /// `--expect-decision <record-digest|none>`.
+    pub decision: Option<&'a str>,
 }
 
 fn named<'a>(op: &Operands<'a>, usage: &str) -> Result<(&'a str, &'a str), Usage> {
@@ -904,7 +1050,9 @@ pub fn land(ctx: &Context<'_>, op: &Operands<'_>) -> Result<Response, Usage> {
         Err(answer) => return Ok(answer),
     };
     let n = l.attempt.number;
-    let checked = stated(operator, op.reason)
+    let checked = l
+        .expected(&op.expect)
+        .and_then(|()| stated(operator, op.reason))
         .and_then(|()| l.delivered())
         .and_then(|()| l.accepted().cloned())
         .and_then(|acceptance| l.unmoved(ctx, &acceptance));
@@ -939,7 +1087,11 @@ pub fn hold(ctx: &Context<'_>, op: &Operands<'_>) -> Result<Response, Usage> {
         Err(answer) => return Ok(answer),
     };
     let n = l.attempt.number;
-    let failure = match stated(operator, op.reason).and_then(|()| l.after_delivery()) {
+    let failure = match l
+        .expected(&op.expect)
+        .and_then(|()| stated(operator, op.reason))
+        .and_then(|()| l.after_delivery())
+    {
         Ok(failure) => failure,
         Err(answer) => return Ok(answer),
     };
