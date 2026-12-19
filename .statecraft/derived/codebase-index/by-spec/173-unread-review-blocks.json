@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "173-unread-review-blocks",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d205208d73fdc9f5c66ac95a52ead272ed4fa277bef500327ba80595e6708070"
+  "shardHash": "c0f69883be53fc4f679e024ebf0f9c4c646ff1a07475e541cf845034540d0d0b"
 }
