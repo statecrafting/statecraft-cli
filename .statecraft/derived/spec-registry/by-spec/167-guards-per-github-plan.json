@@ -60,19 +60,19 @@
     ],
     "sectionDigests": {
       "1-purpose": "48476fe543bc93c4040e1b8a5aeceb7a2c92610a7c4947a48f1b9f306a6c2e72",
-      "167-what-the-guard-rests-on-per-github-plan": "d345812fa24608d0bef895713493beecfe5a408478f71611f1c136ffa4e6d581",
+      "167-what-the-guard-rests-on-per-github-plan": "f3f54c2a2a4d593fbf0054af60228c7cf3ed89461baf8bbcbef5c099d1a55cfa",
       "2-territory": "d2c075ce6957cde85934f08408bb64d1375ee660217bdd14f438c0caaa345221",
-      "3-1-the-features-checked-against-github-s-documentation": "c3a0bba25793806233150adc53fa485b4c1704a8591642f10b313905cfb0c615",
+      "3-1-the-features-checked-against-github-s-documentation": "802ccdd707db69db2489e90ce7a31350ec8481dfc1da55b152b38d7a26f1a924",
       "3-2-three-tiers-and-the-floor": "c33200cc9d0788dfeec314c136824838d366d030b53c03f68d9f680a31dac9c2",
-      "3-3-doctor-names-the-tier": "a5129f14210c33f5704ec9e7fe32b49c708e5bd63172bb0123862e44bddeaa16",
+      "3-3-doctor-names-the-tier": "777a0a250b13180c957f622570d1fdff2e019f974b03f7c632b3d8b95f243e86",
       "3-4-the-owner-act-below-the-floor": "3b6e1b474db96308565de20a988be20aee5111e69fd901768e43656fc13b9f3b",
-      "3-5-init-says-it-before-adoption": "328ee528d52a3df2fd08e7888102a7510dcb8cd8c44335d1faa31348b451f46e",
+      "3-5-init-says-it-before-adoption": "7944b54ef5162ced947bd79535885b2590c6211c65818030c20f27079f307e04",
       "3-6-what-does-not-change": "e7689fdf73d0fe156309c86c072a7aa7701977d0e6f008373967d2c05c98d0ac",
-      "3-7-revision": "fc5f3fe908eaa7bd5424bce7ac594a14b22ecf4a7ba271e60c0fb6b433737951",
-      "3-behavior": "67bb4a6762fff06cb19ae2f1c7a7121bb4c1283716377690363f449378efde46",
+      "3-7-revision": "89ef6bc7e407e304fd8225dc36df07af57d332c891bffc8d2faadd2e186038b9",
+      "3-behavior": "c5ff947ff710beb522d89a1488f3c4e7968949830d74bba742c8bdf352f4d714",
       "4-out-of-scope": "72dffa254146086a1e22e81d3900d6174db0fd52f2b06747554a7ca2afdf4a90",
-      "5-resolved-decisions": "040b9765f5a9277df4fe3dbce3a1bd926e56440711a8c9afae0f42a296d1e77b",
-      "6-open-for-the-owner": "73aca8595757e0b9662b5cc315d503011a949761c063e9389a2c20530a2de860",
+      "5-resolved-decisions": "38b4244f07b4d1fff96bb571b80e0e853bc63b6cfbd76a62f09da4ac0654aec4",
+      "6-open-for-the-owner": "461a2d83a8ab330bf6d183cffbd3709bd0d72606157f30d81c69081fe2c50604",
       "verification": "a212d4b4b95dd09627c0218bdc82ac26368a43c394d7292f63fdc4b4d952485e"
     },
     "sectionHeadings": [
@@ -93,10 +93,10 @@
       "Verification"
     ],
     "specPath": "specs/167-guards-per-github-plan/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 012 and 141. The github-actions-rust guard rests on GitHub features whose availability depends on the plan and on whether the repository is public or private: required status checks, a pinned check source, code-owner review, the exception Environment and its reviewers, and the merge queue. Each is checked here against GitHub's documentation as read on 2026-12-18. The guard falls into three tiers: enforced, signature (a private repository on Pro or Team, where the Environment asks no one and the owner's signature is the effective guard), and report-only (a private repository on GitHub Free, where nothing can require a check and the profile can only report). init states the tiers before adoption without a remote read; doctor --remote names the repository's tier, reports report-only as a finding, and stops calling an absent queue drift. No rendered file changes, so no profile revision.\n",
     "title": "What the setup profile's guard rests on per GitHub plan and visibility, said by init before adoption and by doctor --remote after it"
   },
-  "shardHash": "0af8aff97425e634969751ab18337097cc45c0e8a65a7ffb9475e6f47871ca58",
+  "shardHash": "2d7a42d8dc97c9fbac6a76b41673b00e8873bd5946b9b254b054fbab5a31c8be",
   "specVersion": "1.11.0"
 }
