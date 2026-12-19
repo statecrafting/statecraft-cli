@@ -1,7 +1,7 @@
 ---
 id: "170-admission-policy-v3"
 title: "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-18"
 summary: >
@@ -38,11 +38,11 @@ obligations:
     anchor: "3-2-reading-a-version"
   - id: "R-3"
     kind: requirement
-    text: "Under a version 3 policy with count_delegated_decisions true, a decision carrying a delegation is counted only when every condition of section 3.3 holds: it is a review.decide or run.decide bound by submission to the digest of the revision.registered record evaluated, the submission names its authoring attempt, the decision is not made under that attempt or the submission's delegation, its chain is rooted in an owner root of the operator's pinned root set, its delegation is unexpired and not revoked in the bundle, and section 3.4's independence evidence is present; any condition that fails or cannot be read counts it as no decision."
+    text: "Under a version 3 policy with count_delegated_decisions true, a decision carrying a delegation is counted only when every condition of section 3.3 holds: it is a review.decide or run.decide bound by submission to the digest of the revision.registered record evaluated, the submission names its authoring attempt, the decision is not made under that attempt or the submission's delegation, its chain is rooted in an owner root of the operator's pinned root set, the grant's own act named by its actRef is in the bundle, verified and a passkey human act (an idp-assured grant counts it as none), its delegation is unexpired and not revoked in the bundle, and section 3.4's independence evidence is present; any condition that fails or cannot be read counts it as no decision."
     anchor: "3-3-when-a-delegated-decision-counts"
   - id: "R-4"
     kind: requirement
-    text: "Independence evidence is the acceptance in force for the candidate tree with word accepted, at least one judge record naming that acceptance whose verdict is in force and no-findings, and no in-force judge record with findings, each naming the candidate tree the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+    text: "Independence evidence is the acceptance in force for the candidate tree with word accepted, at least one judge record naming that acceptance whose verdict is in force and no-findings, and no in-force judge record with findings, each naming the candidate tree the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, each judge record, when the policy's critical_decision_kinds names the decision's kind, produced by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
     anchor: "3-4-the-evidence-of-independence"
   - id: "R-5"
     kind: requirement
@@ -54,7 +54,7 @@ obligations:
     anchor: "3-7-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true, or with a non-empty critical_decision_kinds, refused; a critical_decision_kinds list unsorted, repeating a kind or naming any other word refused when read; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn, a grant whose own act is idp-assured or absent from the bundle among them; a judge record from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names, and an acceptance record from the authoring host in another session accepted for either; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -82,8 +82,11 @@ This spec establishes no file. The implementing change edits
 version, `admission.rs` for the rule, `bundle.rs` for the reader) and
 declares its additive `extends` edge on spec
 005-acceptance-and-evidence, which establishes `crates/statecraft-envelope/`
-(as spec 161's edge does); a draft declares none. No other crate changes unless section 6 item 7 is answered so that
-`hosted decision` renders a new member.
+(as spec 161's edge does); a draft declares none. Because `hosted decision`
+shows each delegated decision's counted state and the condition it failed,
+in `--json` too (section 5), the implementing change also edits
+`crates/statecraft-cli/` and declares the additive `extends` edge on the spec
+that establishes it. No other crate changes.
 
 ## 3. Behavior
 
@@ -96,8 +99,9 @@ As version 2 (161 section 3.1), not a second type; two members are added:
 | `count_delegated_decisions` | `bool` | `false` | skipped at its default |
 | `critical_decision_kinds` | list of `review.decide`, `run.decide` | empty | skipped when empty; sorted, no repeats, any other word refused when read |
 
-A version 3 policy carries `policy_version: 3`. The name and default are
-section 6 item 1. A version 1 or 2 policy carrying either member set (`true`, or a
+A version 3 policy carries `policy_version: 3`. The switch is one `bool`,
+off by default, and `critical_decision_kinds` is empty by default (section
+5). A version 1 or 2 policy carrying either member set (`true`, or a
 non-empty list) is refused when read, as 161 refuses a version 1 policy with
 `delegator_may_approve: true`, so no policy says `true` and evaluates as
 `false`.
@@ -136,7 +140,7 @@ section 3.4):
 2. **The authoring attempt is named.** The registration carries `via`, and
    its `execution` names `run` and `attempt`: that attempt is the authoring
    attempt. A direct submission names none, so a delegated decision on it
-   counts as none (section 6 item 6).
+   counts as none (section 5).
 3. **Not self-made.** The decision's own `via.execution` does not name the
    authoring attempt, and its `via.delegation` is not the submission's.
 4. **The chain is rooted in the owner's pinned key set.** The decision
@@ -144,19 +148,29 @@ section 3.4):
    the key it names as the chain's root is an owner root of the root set the
    operator pinned (spec 035 section 3.6), eligible at the decision's time;
    never a key the bundle or the cell supplies, never an issuer, host or
-   commit-signing key. The chain's depth is within section 6 item 2's bound.
+   commit-signing key. The chain's depth is 1, an owner root granting one
+   delegation (section 5); a deeper chain counts as none.
 5. **The root is a human.** The delegation's `delegation.granted` fact (153
    section 3.5) is in the bundle and verified, its `sub` is the decision's
    principal, and that principal is of kind `human`; `runner`, `service`,
    and the historical `agent` and `org` (specs 151, 152) never root one.
 6. **Unexpired and unrevoked.** The decision's time is at or before the
    grant's `notAfter`, and the bundle carries no verified
-   `delegation.revoked` fact for the delegation (section 6 item 5).
+   `delegation.revoked` fact for the delegation, whatever that fact's time
+   (section 5): a revocation after a valid decision still counts it as
+   none. The platform records its online revocation check at decision time;
+   a revocation the bundle lacks is reported unseen.
 7. **Independent evidence.** Section 3.4 holds for the candidate.
 
 161 rule 1 (`passkey` or `idp`) is not asked of the delegated decision,
-which no person confirmed; condition 4 stands in its place. Whether the
-grant's own act (`actRef`) must meet it is section 6 item 8.
+which no person confirmed; condition 4 stands in its place. The grant's own
+act, named by its `actRef`, must meet the stricter half of it: that act is
+in the bundle, verified, and a `passkey` human act, or the decision counts as
+none (section 5). A grant whose act is `idp`-assured is recorded and shown,
+and a decision under it counts as none: at `idp` assurance a compromise of
+the identity provider alone could mint the grant, which platform 021 B-7
+exists to prevent by rooting the chain in the owner's passkey-confirmed act
+verified from pinned keys.
 
 **Self-approval.** A delegated decision's principal is the human the chain
 roots. Where that is the submitting `sub` and `approver_may_not_be_submitter`
@@ -191,10 +205,11 @@ human are one approver.
    never from the evidence record's statement of it. Each evidence session
    identity must differ from it, and neither may be absent: as 082 says, an
    unrecorded identity establishes no independence. When the policy's
-   `critical_decision_kinds` names the decision's kind, each record must
-   also come from a host other than the authoring attempt's, or from the
-   cell (platform 021 O-12); otherwise a record from the authoring host, in
-   another session, is accepted.
+   `critical_decision_kinds` names the decision's kind, each judge record
+   must also come from a host other than the authoring attempt's, or from
+   the cell (platform 021 O-12, which names the judges' records); the
+   acceptance record, and every record for a kind the list does not name,
+   may come from the authoring host in another session.
 
    **The residual, accepted by the owner (section 5).** For a kind the
    policy does not mark critical, a compromised authoring host can produce
@@ -204,10 +219,11 @@ human are one approver.
    one host can count a delegated decision; an operator who will not accept
    it names the kind in `critical_decision_kinds`. Each counted delegated
    decision records whether its evidence shared the authoring host, so the
-   residual is visible where it was relied on (section 6 item 7).
+   residual is visible where it was relied on (section 2).
 4. **Signed.** A record that names a host is signed by that host's enrolled
    key; only a record the cell itself produced may be signed by the issuer
-   alone (section 6 item 4 asks whether to relax this). The two forms:
+   alone, as platform 021 B-4 and B-7 item 4 state (section 5). The two
+   forms:
    - **an enrolled host key:** spec 127's verifier answers `signature`
      `pass` and `issuerTrust` `pass` against a version 3 root set, so the key
      is enrolled by an owner root for the host id the record names, within
@@ -303,58 +319,61 @@ the stated residual. A blanket distinct-host rule would leave an owner with
 one host, the common case, unable to count a delegated decision. Section 3.4
 condition 3 reads `critical_decision_kinds` (section 3.1).
 
+**2026-12-19 (owner's decision): the open items as recommended.** Former
+section 6 items 1 to 8; item 9 was answered by the platform (above). Item
+1: the member is `count_delegated_decisions`, a `bool` off by default, so
+version 3 with it off evaluates as version 2 and turning it on is a separate
+policy change under 004 B-13. Item 2: the chain's depth is 1, an owner root
+granting one delegation, so a delegate cannot extend its own authority.
+Item 3: the default `critical_decision_kinds` is empty, so a one-host owner
+can count a delegated decision until a kind is marked critical. Item 4: a
+record that names a host needs that host's enrolled key, and the issuer
+alone suffices only for a record the cell produced. Item 5: any verified
+`delegation.revoked` fact in the bundle counts the decision as none,
+whatever its time, and the platform records its online check at decision
+time. Item 6: a delegated decision on a direct submission counts as none.
+Item 7: `hosted decision` shows each delegated decision's counted state and
+failing condition, in `--json` too, so the implementing change also extends
+`crates/statecraft-cli/` (section 2). Item 8: the grant's own act must be a
+`passkey` human act in the bundle; an `idp`-assured grant is recorded and a
+decision under it counts as none (section 3.3). The draft recommended
+`passkey` or `idp`; the owner's ratification takes the passkey-only form,
+which platform 021 B-7 requires, so a compromised identity provider alone
+cannot make a delegated decision count.
+
+**2026-12-19 (aligned to platform 021 as of its commit 445c907).** Platform
+021's 2026-12-19 entry wrote this spec's item 9 answers into its B-4 and
+narrowed B-7 item 4 from "by its host key or the issuer" to item 4's
+recommendation, so item 4's option (a) no longer reads "as 021 says"; the
+two now agree. Platform 021 O-12 names the judges' records for the
+distinct-host rule; this draft had applied it to every evidence record, so
+section 3.4 rule 3, R-4 and V-1 now ask it of each judge record only, and
+the acceptance record may come from the authoring host in another session
+for every kind.
+
 ## 6. Open for the owner
 
-1. **The member and its default.** Options: (a) `count_delegated_decisions`,
-   `false` by default; (b) a richer object (`delegated_decisions: { min_judges,
-   distinct_hosts, ... }`). Recommendation: (a), off. Consequence: version 3
-   with the switch off evaluates as version 2, so moving to 3 changes
-   nothing until the switch is a separate policy change under 004 B-13; the
-   knobs of items 2 and 9 are fixed by this spec, not by policy; item 3's is
-   the one policy input, `critical_decision_kinds`.
-2. **Maximum chain depth.** 021 states none, as relayed. Options: (a) 1:
-   owner root to one delegation; (b) 2, letting a delegate delegate once;
-   (c) unbounded. Recommendation: (a). Consequence: an agent cannot extend
-   its own authority; a deeper chain counts as none until a later version.
-3. **Distinct hosts or distinct sessions.** Decided by the owner as
-   platform 021 O-12 (section 5): distinct sessions by default, same host
-   accepted as the stated residual; a host other than the authoring one, or
-   the cell, for the kinds the policy's `critical_decision_kinds` names.
-   Open only for the default list. Options: (a) empty; (b) both kinds.
-   Recommendation: (a). Consequence: a one-host owner can count a delegated
-   decision until a kind is marked critical; on the authoring host a
-   compromised host can produce its own evidence for an uncritical kind.
-4. **Whether the issuer's signature alone suffices.** Every bundle entry is
-   issuer-signed, so (a) "either" makes the host condition vacuous offline.
-   Options: (a) either, as 021 says; (b) a record that names a host needs
-   that host's enrolled key, a record the cell itself produced needs the
-   issuer. Recommendation: (b), which section 3.4 states. Consequence: host-written
-   evidence is bound to an enrolled host, and the issuer cannot stand in for
-   one.
-5. **Learning revocation offline.** The reader orders no entry across
-   scopes (153 section 3.4 rule 4). Options: (a) any verified
-   `delegation.revoked` fact in the bundle counts the decision as none,
-   whatever its time, and the platform's online check at decision time is
-   recorded; (b) also require an issuer statement of non-revocation at
-   decision time; (c) order the scopes by clock. Recommendation: (a).
-   Consequence: a revocation after a valid decision still voids it offline,
-   failing closed; a revocation the bundle lacks is reported unseen.
-6. **A delegated decision on a direct submission** names no authoring
-   attempt. Recommendation: count it as none. Consequence: delegated review
-   counts only on delegated submissions until 021 says otherwise.
-7. **What `hosted decision` shows.** Recommendation: each delegated
-   decision's counted state and failing condition, in `--json` too.
-   Consequence: the implementing change also extends `crates/statecraft-cli/`.
-8. **The grant's own act.** Options: (a) the chain root suffices; (b) the
-   grant's `actRef` must also be a `passkey` or `idp` human act in the
-   bundle. Recommendation: (b). Consequence: 161 rule 1 is kept for the act
-   that created the authority, and the bundle carries that act.
-9. **What 021 left unstated.** Answered by the platform session on
-   2026-12-18 (section 5) and stated in sections 3.3 and 3.4: the candidate
-   digest is the registration's `tree`; one acceptance in force plus at
-   least one in-force `no-findings` judge, any in-force `findings` barring;
-   a delegated `run.decide` counts as none until it carries `submission`.
-   Kept as a numbered item so references to it hold.
+Each item was closed by the owner on 2026-12-19 (section 5) as its
+recommendation read, or by the platform's answer of 2026-12-18; each is kept
+as a numbered item so references to it hold.
+
+1. **The member and its default.** Closed: `count_delegated_decisions`,
+   off by default.
+2. **Maximum chain depth.** Closed: 1.
+3. **Distinct hosts or distinct sessions.** Closed as platform 021 O-12,
+   with the default `critical_decision_kinds` empty.
+4. **Whether the issuer's signature alone suffices.** Closed: only for a
+   record the cell produced.
+5. **Learning revocation offline.** Closed: any verified
+   `delegation.revoked` fact in the bundle counts the decision as none.
+6. **A delegated decision on a direct submission.** Closed: it counts as
+   none.
+7. **What `hosted decision` shows.** Closed: each delegated decision's
+   counted state and failing condition, in `--json` too.
+8. **The grant's own act.** Closed: it must be a `passkey` human act in
+   the bundle; an `idp`-assured grant is recorded and counts as none.
+9. **What 021 left unstated.** Answered by the platform on 2026-12-18
+   (section 5) and stated in sections 3.3 and 3.4.
 
 ## Verification
 
