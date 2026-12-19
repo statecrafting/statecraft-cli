@@ -2511,6 +2511,46 @@ fn open_completion_refuses_a_policy_word_it_does_not_read_and_pushes_nothing() {
 }
 
 #[test]
+fn the_review_completion_policy_records_not_configured() {
+    // Spec 166 section 3.6: `land open` reads `review` as it reads `owner`.
+    let f = completing(
+        Some(json!({"completion": "review"})),
+        "implementation: pending",
+    );
+    let completion = assert_not_completed(&f, "not-configured");
+    assert!(
+        completion["detail"].as_str().unwrap().contains("review"),
+        "{completion}"
+    );
+    assert!(
+        remote(&f, &["show", "statecraft/107-x/1:specs/107-x/spec.md"])
+            .contains("implementation: pending")
+    );
+    assert_eq!(calls(&f).matches("git push").count(), 1);
+}
+
+#[test]
+fn the_review_completion_policy_refuses_platform_as_reserved() {
+    let f = completing(
+        Some(json!({"completion": "platform"})),
+        "implementation: pending",
+    );
+    let before = f.records();
+    let (code, refused) = land(&f, "open");
+    assert_eq!(
+        (code, refused["reason"].as_str()),
+        (2, Some("malformed-policy")),
+        "{refused}"
+    );
+    let detail = refused["detail"].as_str().unwrap();
+    assert!(detail.contains("project.review.completion"), "{refused}");
+    assert!(detail.contains("reserved for a later spec"), "{refused}");
+    assert_eq!(f.records(), before);
+    assert!(!calls(&f).contains("git push"), "{}", calls(&f));
+    assert!(remote(&f, &["branch", "--list", "statecraft/*"]).is_empty());
+}
+
+#[test]
 fn open_completion_a_spec_already_complete_or_a_skipped_block_delivers_without_completing() {
     let delivery = || Some(json!({"completion": "delivery"}));
     let f = completing(delivery(), "implementation: complete");
