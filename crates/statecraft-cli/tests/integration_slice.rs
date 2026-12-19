@@ -491,6 +491,11 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // publishes nothing; and three more with spec 150's `host commit-key
     // init`, `show` and `request`, which write only the host directory's
     // commit-key files and the one file `request` is given, send nothing
-    // anywhere, and publish nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 101);
+    // anywhere, and publish nothing; and three more with spec 121's
+    // `host login`, `host logout` and `host status`: login runs the device
+    // grant against the one hub `--hub` names and writes only the host
+    // directory, logout asks that hub to retire the host and revokes its
+    // token, and status reads only the host directory; none of them
+    // publishes anything.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 104);
 }

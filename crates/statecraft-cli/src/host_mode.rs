@@ -1,0 +1,324 @@
+//! The host verbs of spec 121 section 3.2: `host login`, `host logout` and
+//! `host status`.
+//!
+//! A host is not a project: none of these reads a project's `hosted.json`,
+//! and the client id and scope are `statecraft-hosted`'s host constants. The
+//! grant, the routes and credential custody are that crate's; the host
+//! directory and the issuer root pin are `statecraft-host`'s. No token
+//! reaches an answer, a message or a file this module writes.
+
+use serde_json::{Value, json};
+use statecraft_host::dir::HostDir;
+use statecraft_host::enrolment::{Enrolment, WorkerState, person_of};
+use statecraft_host::{lock, pin};
+use statecraft_hosted::credential::{Credential, Store};
+use statecraft_hosted::discovery::discover;
+use statecraft_hosted::grant::{self, Revocation};
+use statecraft_hosted::http::Http;
+use statecraft_hosted::hub::{self, HOST_CLIENT_ID, HOST_SCOPE};
+use statecraft_hosted::{Error as HostedError, Origin, SystemClock};
+use std::path::Path;
+
+use crate::exit::Exit;
+use crate::host_key;
+use crate::render::{Answer, ErrorKind};
+use crate::trust::{parse_opts, refused, require};
+
+/// What a host verb returns: an answer, or a usage message.
+pub type Outcome = Result<Answer<Value>, String>;
+
+/// `host login`'s usage line.
+pub const LOGIN_USAGE: &str = "usage: host login --hub <origin> [--issuer-root <file>]";
+/// `host logout`'s usage line.
+pub const LOGOUT_USAGE: &str = "usage: host logout";
+/// `host status`'s usage line.
+pub const STATUS_USAGE: &str = "usage: host status [--json]";
+
+fn hosted(e: &HostedError) -> Answer<Value> {
+    match e.exit_code() {
+        4 => Answer::new(json!({}), Exit::Failed, e.to_string()).with_kind(ErrorKind::Io),
+        _ => Answer::new(json!({}), Exit::Refused, e.to_string()).with_kind(ErrorKind::Refused),
+    }
+}
+
+fn no_arguments(rest: &[String], usage: &str) -> Result<(), String> {
+    match rest.iter().find(|a| a.as_str() != "--json") {
+        Some(arg) => Err(format!("unexpected argument `{arg}`\n{usage}")),
+        None => Ok(()),
+    }
+}
+
+fn host_dir() -> Result<HostDir, Answer<Value>> {
+    host_key::the_host_dir().map(HostDir::new)
+}
+
+fn now() -> u64 {
+    host_key::unix_now().as_secs()
+}
+
+/// `host login --hub <origin> [--issuer-root <file>]` (section 3.2).
+///
+/// The origin and the pin file are judged before anything is sent or
+/// stored: an origin with a path, userinfo or a non-loopback `http` is a
+/// usage refusal, and a pin file that is a link, not regular, over 1 MiB or
+/// not a root set is refused `issuer-root-invalid`.
+pub fn login(rest: &[String]) -> Outcome {
+    let args: Vec<String> = rest
+        .iter()
+        .filter(|a| a.as_str() != "--json")
+        .cloned()
+        .collect();
+    let o = parse_opts(&args, &["hub", "issuer-root"], &[], LOGIN_USAGE)?;
+    require(&o, &["hub"], LOGIN_USAGE)?;
+    let origin = Origin::parse(o.get("hub").expect("required"))
+        .map_err(|e| format!("--hub: {e}\n{LOGIN_USAGE}"))?;
+    let named_pin = match o.path("issuer-root") {
+        None => None,
+        Some(p) => match pin::read_named(&p) {
+            Ok(pin) => Some(pin),
+            Err(why) => {
+                return Ok(refused(
+                    ErrorKind::Validation,
+                    format!("{}: {why}; nothing was sent or stored", pin::INVALID),
+                    json!({ "reason": pin::INVALID }),
+                ));
+            }
+        },
+    };
+    let dir = match host_dir() {
+        Ok(d) => d,
+        Err(a) => return Ok(a),
+    };
+    if let Err(why) = dir.ensure() {
+        return Ok(refused(ErrorKind::Config, why, Value::Null));
+    }
+    match Enrolment::read(&dir) {
+        Ok(Some(e)) if e.origin != origin.as_str() => {
+            return Ok(refused(
+                ErrorKind::Refused,
+                format!(
+                    "this host is enrolled with {}; `host logout` first",
+                    e.origin
+                ),
+                json!({ "enrolled": e.origin }),
+            ));
+        }
+        Ok(_) => {}
+        Err(why) => return Ok(refused(ErrorKind::Config, why, Value::Null)),
+    }
+    let host_id = match host_key::host_id_or_new(dir.root()) {
+        Ok(id) => id,
+        Err(a) => return Ok(a),
+    };
+    let http = Http::new();
+    let clock = SystemClock;
+    let run = || -> Result<Credential, HostedError> {
+        let endpoints = discover(&http, &origin)?;
+        let scopes = [HOST_SCOPE.to_string()];
+        let start = grant::start(&http, &endpoints, HOST_CLIENT_ID, &scopes)?;
+        // The person acts now; the answer comes when the grant ends.
+        eprintln!(
+            "To log this host in to {origin}, visit {} and enter the code {}",
+            start
+                .verification_uri_complete
+                .as_deref()
+                .unwrap_or(&start.verification_uri),
+            start.user_code
+        );
+        let c = grant::poll(&http, &endpoints, &origin, HOST_CLIENT_ID, &start, &clock)?;
+        Store::at(&dir.hub_credentials()).save(&origin, &c)?;
+        Ok(c)
+    };
+    let credential = match run() {
+        Ok(c) => c,
+        Err(e) => return Ok(hosted(&e)),
+    };
+    // The pin follows this login: one named now replaces any kept copy, and
+    // a login that names none keeps none, so every granting act is refused
+    // until a login names one (section 3.2 rule 7).
+    let kept = match &named_pin {
+        Some(p) => pin::store(&dir, p).map(|()| Some(p.digest())),
+        None => pin::remove(&dir).map(|_| None),
+    };
+    let digest = match kept {
+        Ok(d) => d,
+        Err(e) => {
+            return Ok(refused(
+                ErrorKind::Io,
+                format!("the issuer root pin cannot be kept: {}", e.kind()),
+                Value::Null,
+            ));
+        }
+    };
+    let enrolment = Enrolment {
+        origin: origin.to_string(),
+        person: person_of(credential.access_token.expose()),
+        enrolled_at: now(),
+    };
+    if let Err(e) = enrolment.write(&dir) {
+        return Ok(refused(
+            ErrorKind::Io,
+            format!("the enrolment cannot be recorded: {}", e.kind()),
+            Value::Null,
+        ));
+    }
+    Ok(Answer::new(
+        json!({
+            "hub": origin.as_str(),
+            "hostId": host_id,
+            "person": enrolment.person,
+            "scope": credential.scope,
+            "issuerRoot": digest.clone().unwrap_or_else(|| "none".into()),
+            "expiresAt": credential.expires_at(),
+        }),
+        Exit::Ok,
+        format!(
+            "host {host_id} logged in to {origin}; issuer root {}\n",
+            digest.unwrap_or_else(|| "none: granting acts are refused".into())
+        ),
+    ))
+}
+
+/// `host logout` (section 3.2 rule 5): retire the host id, then revoke and
+/// delete the credential, the pin and the enrolment. A retire the hub does
+/// not answer is reported, and everything is still deleted.
+pub fn logout(rest: &[String]) -> Outcome {
+    no_arguments(rest, LOGOUT_USAGE)?;
+    let dir = match host_dir() {
+        Ok(d) => d,
+        Err(a) => return Ok(a),
+    };
+    let enrolment = match Enrolment::read(&dir) {
+        Ok(Some(e)) => e,
+        Ok(None) => {
+            return Ok(Answer::new(
+                json!({ "enrolled": false }),
+                Exit::Ok,
+                "this host is not logged in to a hub\n",
+            ));
+        }
+        Err(why) => return Ok(refused(ErrorKind::Config, why, Value::Null)),
+    };
+    let origin = match Origin::parse(&enrolment.origin) {
+        Ok(o) => o,
+        Err(e) => return Ok(hosted(&e)),
+    };
+    let store = Store::at(&dir.hub_credentials());
+    let held = match store.load(&origin) {
+        Ok(h) => h,
+        Err(e) => return Ok(hosted(&e)),
+    };
+    let http = Http::new();
+    let host_id = host_key::read_host_id(dir.root()).ok().flatten();
+    // Each outcome is a word; why a retire was not confirmed is its own
+    // member, never a token or a URL (spec 038 section 3.4).
+    let (retired, why, revocation) = match &held {
+        None => ("no-credential", None, "no-credential"),
+        Some(c) => {
+            let (retired, why) = match &host_id {
+                None => ("no-host-id", None),
+                Some(id) => match hub::retire(&http, &origin, c, id) {
+                    Ok(()) => ("retired", None),
+                    Err(e) => ("not-retired", Some(e.to_string())),
+                },
+            };
+            let revocation = match grant::revoke(&http, &origin, c) {
+                Revocation::Confirmed => "confirmed",
+                Revocation::NotConfirmed(_) => "not-confirmed",
+                Revocation::Unreachable => "unreachable",
+            };
+            (retired, why, revocation)
+        }
+    };
+    let deleted = store
+        .delete(&origin)
+        .map_err(|e| e.to_string())
+        .and_then(|_| pin::remove(&dir).map_err(|e| e.kind().to_string()))
+        .and_then(|_| Enrolment::remove(&dir).map_err(|e| e.kind().to_string()));
+    if let Err(why) = deleted {
+        return Ok(refused(
+            ErrorKind::Io,
+            format!("the host's credential or enrolment cannot be removed: {why}"),
+            Value::Null,
+        ));
+    }
+    Ok(Answer::new(
+        json!({
+            "hub": origin.as_str(),
+            "enrolled": true,
+            "retire": retired,
+            "retireReason": why.clone().unwrap_or_else(|| "none".into()),
+            "revocation": revocation,
+            "deleted": true,
+        }),
+        Exit::Ok,
+        format!(
+            "logged out of {origin}: retire {retired}{}, revocation {revocation}; the host's credential, pin and enrolment are deleted\n",
+            why.map(|w| format!(" ({w})")).unwrap_or_default()
+        ),
+    ))
+}
+
+/// `host status [--json]` (section 3.2 rule 6): read only the host
+/// directory, and send nothing.
+pub fn status(rest: &[String]) -> Outcome {
+    no_arguments(rest, STATUS_USAGE)?;
+    let dir = match host_dir() {
+        Ok(d) => d,
+        Err(a) => return Ok(a),
+    };
+    Ok(status_in(&dir))
+}
+
+fn status_in(dir: &HostDir) -> Answer<Value> {
+    let root: &Path = dir.root();
+    if std::fs::symlink_metadata(root).is_err() {
+        return Answer::new(
+            json!({ "enrolled": false, "hub": "none", "hostId": "none" }),
+            Exit::Ok,
+            "no host directory: this host is not logged in to a hub\n",
+        );
+    }
+    let read = || -> Result<Value, String> {
+        dir.check_owner_only()?;
+        let enrolment = Enrolment::read(dir)?;
+        let host_id = host_key::read_host_id(root)
+            .map_err(|a| a.summary)?
+            .unwrap_or_else(|| "none".into());
+        let pin = pin::load(dir)?.map_or_else(|| "none".to_string(), |p| p.digest());
+        let worker = WorkerState::read(dir)?.unwrap_or_default();
+        let running = match lock::held(dir) {
+            Some(true) => "yes",
+            Some(false) => "no",
+            None => "unknown",
+        };
+        Ok(json!({
+            "enrolled": enrolment.is_some(),
+            "hub": enrolment.as_ref().map_or("none", |e| e.origin.as_str()),
+            "person": enrolment.as_ref().and_then(|e| e.person.clone()).unwrap_or_else(|| "none".into()),
+            "hostId": host_id,
+            "issuerRoot": pin,
+            "workerRunning": running,
+            "lastContact": worker.last_contact.map_or(json!("none"), |t| json!(t)),
+            "appliedGeneration": worker.applied_generation.map_or(json!("none"), |g| json!(g)),
+            "update": { "staged": "none", "last": "none" },
+        }))
+    };
+    match read() {
+        Ok(v) => {
+            let text = format!(
+                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast contact {}\napplied generation {}\nstaged update none\nlast update none\n",
+                v["hub"].as_str().unwrap_or("none"),
+                v["person"].as_str().unwrap_or("none"),
+                v["hostId"].as_str().unwrap_or("none"),
+                v["issuerRoot"].as_str().unwrap_or("none"),
+                v["workerRunning"].as_str().unwrap_or("unknown"),
+                v["lastContact"],
+                v["appliedGeneration"],
+            )
+            .replace('"', "");
+            Answer::new(v, Exit::Ok, text)
+        }
+        Err(why) => refused(ErrorKind::Config, why, Value::Null),
+    }
+}
