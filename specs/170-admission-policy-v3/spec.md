@@ -30,7 +30,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
+    text: "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default, and critical_decision_kinds, a list of review.decide and run.decide defaulting to empty and skipped when empty; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true or a non-empty critical_decision_kinds is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
     anchor: "3-1-the-policy-type"
   - id: "R-2"
     kind: requirement
@@ -42,7 +42,7 @@ obligations:
     anchor: "3-3-when-a-delegated-decision-counts"
   - id: "R-4"
     kind: requirement
-    text: "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity and host differ from the authoring attempt's as read from the authoring attempt's own record, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+    text: "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity differs from the authoring attempt's as read from the authoring attempt's own record, and, when the policy's critical_decision_kinds names the decision's kind, by a host other than the authoring attempt's or by the cell, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
     anchor: "3-4-the-evidence-of-independence"
   - id: "R-5"
     kind: requirement
@@ -54,7 +54,7 @@ obligations:
     anchor: "3-7-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true refused; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+    text: "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true refused; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; evidence from the authoring host in another session accepted for a kind critical_decision_kinds does not name and refused for one it names; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -89,15 +89,16 @@ declares its additive `extends` edge on spec
 
 ### 3.1 The policy type
 
-As version 2 (161 section 3.1), not a second type; one member is added:
+As version 2 (161 section 3.1), not a second type; two members are added:
 
 | Member | Type | Default | On the wire |
 |---|---|---|---|
 | `count_delegated_decisions` | `bool` | `false` | skipped at its default |
+| `critical_decision_kinds` | list of `review.decide`, `run.decide` | empty | skipped when empty; sorted, no repeats, any other word refused when read |
 
 A version 3 policy carries `policy_version: 3`. The name and default are
-section 6 item 1. A version 1 or 2 policy carrying the member `true` is
-refused when read, as 161 refuses a version 1 policy with
+section 6 item 1. A version 1 or 2 policy carrying either member set (`true`, or a
+non-empty list) is refused when read, as 161 refuses a version 1 policy with
 `delegator_may_approve: true`, so no policy says `true` and evaluates as
 `false`.
 
@@ -180,9 +181,12 @@ human are one approver.
    read from that attempt's own signed record, named by `via.execution`,
    never from the evidence record's statement of it. Each evidence session
    identity must differ from it, and neither may be absent: as 082 says, an
-   unrecorded identity establishes no independence. The host each record
-   names must also differ from the authoring attempt's host; section 6 item
-   3 asks whether to relax this to distinct sessions alone.
+   unrecorded identity establishes no independence. When the policy's
+   `critical_decision_kinds` names the decision's kind, each record must
+   also come from a host other than the authoring attempt's, or from the
+   cell (platform 021 O-12); otherwise a record from the authoring host, in
+   another session, is accepted, and that shared host is the stated
+   residual (section 6 item 3).
 4. **Signed.** A record that names a host is signed by that host's enrolled
    key; only a record the cell itself produced may be signed by the issuer
    alone (section 6 item 4 asks whether to relax this). The two forms:
@@ -265,6 +269,14 @@ v2-only reader refuses v3; a v2 policy under a v3 reader still counts no
 delegated decision; until v3 exists a delegated decision confers nothing,
 the intended fail-closed state. Choices below that are section 6's.
 
+**2026-12-18 (owner's decision, platform 021 O-12, relayed): the host
+requirement is a policy input.** For delegated acts of kinds the policy
+marks critical, the judges' records come from a host other than the
+authoring one, or from the cell; elsewhere same-host evidence is accepted as
+the stated residual. A blanket distinct-host rule would leave an owner with
+one host, the common case, unable to count a delegated decision. Section 3.4
+condition 3 reads `critical_decision_kinds` (section 3.1).
+
 ## 6. Open for the owner
 
 1. **The member and its default.** Options: (a) `count_delegated_decisions`,
@@ -272,16 +284,20 @@ the intended fail-closed state. Choices below that are section 6's.
    distinct_hosts, ... }`). Recommendation: (a), off. Consequence: version 3
    with the switch off evaluates as version 2, so moving to 3 changes
    nothing until the switch is a separate policy change under 004 B-13; the
-   knobs of items 2, 3 and 9 are fixed by this spec, not by policy.
+   knobs of items 2 and 9 are fixed by this spec, not by policy; item 3's is
+   the one policy input, `critical_decision_kinds`.
 2. **Maximum chain depth.** 021 states none, as relayed. Options: (a) 1:
    owner root to one delegation; (b) 2, letting a delegate delegate once;
    (c) unbounded. Recommendation: (a). Consequence: an agent cannot extend
    its own authority; a deeper chain counts as none until a later version.
-3. **Distinct hosts or distinct sessions.** Options: (a) distinct session
-   identities only, 082's `separate-session`; (b) also a host other than the
-   authoring attempt's. Recommendation: (b), which section 3.4 states. Consequence: a compromised
-   host cannot produce its own independent evidence; a one-host owner cannot
-   count a delegated decision.
+3. **Distinct hosts or distinct sessions.** Decided by the owner as
+   platform 021 O-12 (section 5): distinct sessions by default, same host
+   accepted as the stated residual; a host other than the authoring one, or
+   the cell, for the kinds the policy's `critical_decision_kinds` names.
+   Open only for the default list. Options: (a) empty; (b) both kinds.
+   Recommendation: (a). Consequence: a one-host owner can count a delegated
+   decision until a kind is marked critical; on the authoring host a
+   compromised host can produce its own evidence for an uncritical kind.
 4. **Whether the issuer's signature alone suffices.** Every bundle entry is
    issuer-signed, so (a) "either" makes the host condition vacuous offline.
    Options: (a) either, as 021 says; (b) a record that names a host needs
