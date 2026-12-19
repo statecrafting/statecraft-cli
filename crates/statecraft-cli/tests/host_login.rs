@@ -223,6 +223,25 @@ fn status_reads_the_host_directory_and_sends_nothing() {
     assert_eq!(r["lastContact"], "none");
     assert_eq!(r["appliedGeneration"], "none");
     assert_eq!(c.requests().len(), before);
+    // Section 5, 2026-12-19: the member set is the verb's output contract,
+    // and an absent value is "none", never an omitted member.
+    let mut keys: Vec<&str> = r.as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "appliedGeneration",
+            "enrolled",
+            "hostId",
+            "hub",
+            "issuerRoot",
+            "lastContact",
+            "person",
+            "update",
+            "workerRunning"
+        ]
+    );
+    assert_eq!(r["update"], json!({ "staged": "none", "last": "none" }));
 }
 
 #[test]
@@ -230,7 +249,10 @@ fn status_on_a_host_never_logged_in_says_so() {
     let h = Host::new();
     let (code, v) = h.report(&["host", "status", "--json"]);
     assert_eq!(code, Some(0));
-    assert_eq!(v["report"]["enrolled"], false);
+    assert_eq!(
+        v["report"],
+        json!({ "enrolled": false, "hub": "none", "hostId": "none" })
+    );
 }
 
 #[test]

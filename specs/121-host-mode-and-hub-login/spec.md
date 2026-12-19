@@ -840,6 +840,16 @@ the verbs take `--expect-*`, an act that needs them is refused
 `expectation-unsupported`, since `halt` would read them as its reason. An
 act for another cell is refused `cell-mismatch`.
 
+**2026-12-19 (implementation): `host status --json`'s members.** Rule 6
+names none; these are its output contract, the `report` of spec 007's
+envelope, exit 0: `enrolled` (boolean); `hub`, `hostId`, `person`,
+`issuerRoot` (origin, id, person, pin digest); `workerRunning` (`"yes"`,
+`"no"`, `"unknown"`); `lastContact` (Unix seconds); `appliedGeneration`
+(number); `update` (`staged`, `last`). An absent value is `"none"`, never
+an omitted member; with no host directory the report is exactly `enrolled`
+false, `hub` and `hostId` `"none"`. An unreadable directory is `config`,
+exit 2.
+
 ## 6. Open for the owner
 
 The owner answered items 1 to 7 and 10 at ratification on 2026-12-09, each
