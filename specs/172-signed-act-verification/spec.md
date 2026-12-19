@@ -132,11 +132,11 @@ the disclosure text and the approval App are the platform's (section 3.9).
 | 2 | Keys are SSH public keys in `governance.owner_signers` | Keys are owner credential keys "in the repository's governance profile, where `owner_signers` lives today", at least two authenticators per owner (021 O-8) | A sibling parameter in the same block, two per owner enforced (section 3.3; item 8) |
 | 3 | A security-key signer is admitted with user presence alone unless marked `verify-required` (spec 141, kept by 169) | UP and UV both set (009 B-5 step 3) | UP and UV for a cell act; the SSH path keeps 141 (section 3.4) |
 | 4 | The statement is untyped: one signature admits every reason a change carries (169 R-3; spec 133 R-4) | Every act is typed and content-bound (021 B-5) | One cell act per reason (section 3.5); one SSH signature still admits all (item 3) |
-| 5 | The act binds a content digest that survives a rebase (169 section 3.3) | `review.exception` and `repository.authority` bound "the change's tree digest", which neither 021 nor 009 constructed | The platform's answer (statecrafting/statecraft PR #237): the git tree oid with its format; an owner `review.exception` also carries 169's digest and the findings digest and is admitted across a rebase when both are unchanged; `repository.authority` and every delegate act bind the tree only (section 3.5; item 2) |
+| 5 | The act binds a content digest that survives a rebase (169 section 3.3) | `review.exception` and `repository.authority` bound "the change's tree digest", which neither 021 nor 009 constructed | The platform's answer (statecrafting/statecraft PRs #243 and #244): the git tree oid with its format; an owner `review.exception` also carries 169's digest and the findings digest and is admitted across a rebase when both are unchanged; `repository.authority` and every delegate act bind the tree only (section 3.5; item 2) |
 | 6 | The statement names `<owner>/<name>` | Subjects name a platform `RepositoryId` (009 section 3.2) | The base pins the `RepositoryId` (section 3.3) |
 | 7 | (no ratification form) | `spec.ratify` binds the `spec.md` bytes only, not the pull request's other changes (009; spec 130) | Admitted only for spec 130 R-5's commit shape (section 3.5) |
 | 8 | Only a pinned signer's own signature admits; a delegation chain admits nothing "until a later spec amends this" (169 section 3.4 rule 4, item 8) | The gate accepts a delegate act after verifying its chain (021 B-7; 010 M-7) | This is that spec: specified, off unless declared (section 3.6; item 5) |
-| 9 | (no disclosure) | The gate rebuilds the disclosure from two policy links and checks its digest (021 B-9, section 3.10) | Required, in the record form of 021 section 3.10 as PR #237 states it (section 3.6.1); every chain with a loosening link refuses until the shared test vector exists (section 3.9 Q-2) |
+| 9 | (no disclosure) | The gate rebuilds the disclosure from two policy links and checks its digest (021 B-9, section 3.10) | Required, in the record form of 021 section 3.10 at platform main 4e345dd (section 3.6.1), checked against the shared vector (section 3.9 Q-2) |
 | 10 | The record is the v2 statement, signature and ledger digest (169 section 7 P-2) | The record is 009's attestation, and a delegate act needs its chain, grant, revocations and evidence (021 B-7) | One armored bundle in 169's carriers (section 3.8) |
 | 11 | ci-gate verifies with `ssh-keygen`, no new CI dependency (169 section 6 item 9) | BLAKE3, DAG-CBOR and COSE are needed, which no runner tool computes | A pinned, attested statecraft-cli verifier for cell acts only (section 3.7; item 4) |
 | 12 | The record is checked by its signature only | B-6 verifies the owner's assertion against a pinned key; B-7 checks the issuer's signature too, though it proves nothing by itself; a `recorded` act is verified by the issuer's signature and the chain only (021 section 3.7); B-4's evidence needs a host's enrolled key or, for a cell record, the issuer | By who acts: an owner act by the pinned credential alone; a delegate act also by the issuer's signature under the pinned root set; evidence as B-4 (sections 3.4, 3.6; item 6) |
@@ -144,7 +144,7 @@ the disclosure text and the approval App are the platform's (section 3.9).
 An owner `review.exception` survives a rebase only while the review's
 findings are byte-identical: no finding has an identity that survives a
 re-run, so the whole findings member is bound, and a new, changed or
-reworded finding needs a new act (PR #237).
+reworded finding needs a new act (PR #244).
 
 ### 3.3 The pinned owner credentials
 
@@ -199,9 +199,9 @@ verifier (R-3):
 | unanswered findings (119) | `review.exception`, `accept` | `tree` the head's git tree oid with its format; `content` the base branch and spec 169 section 3.3's digest for the head; `verdict` SHA-256, as 64 lowercase hex, of the exact bytes of the review verdict record ci-gate reads for the head: the evidence record the review job uploaded, which the `statecraft-ai-review` check run on that head carries byte for byte (spec 062 R-1), the verdict accepted; `findings` SHA-256 of that record's findings member, its bytes as the record carries them |
 
 **What a change's act binds** is the platform's answer to Q-1 (platform
-009 section 3.2 and 021 section 3.5 as statecrafting/statecraft PR #237
-amends them, open at its head `552a4232`), and the owner confirms it with
-that amendment:
+009 section 3.2 and 021 section 3.5 on statecrafting/statecraft main: the
+subject definitions at 4e345dd, PR #243, and the owner-held carry-over at
+75353eb8, PR #244):
 
 1. The `tree` of `review.exception` and `repository.authority` is the git
    tree oid of the revision, as its `revision.registered` `tree` (platform
@@ -215,7 +215,8 @@ that amendment:
    when the digest it computes itself for that head and base equals
    `content` and the head's review record's findings member digests to
    `findings`; otherwise a new act is needed. 169's digest is cited as it
-   stands at statecraft-cli `4c18bae4`, and this spec does not change it.
+   stands at statecraft-cli `36a3d525`, its ratification, and this spec
+   does not change it.
 4. A carried owner act does not cover, and the confirming card discloses:
    files under spec 169 section 3.3.1's derived prefixes, which are not in
    the digest; position within a file (169 section 3.3.3 item 3); and a
@@ -390,7 +391,7 @@ for every other cell act an unchanged tree or `spec.md` digest.
 
 ### 3.9 What the platform is asked for
 
-- **Q-1.** Answered by the platform (section 5; PR #237): the tree is the
+- **Q-1.** Answered by the platform (section 5; PRs #243 and #244): the tree is the
   registered git tree oid, with an owner `review.exception`'s `content`
   and `findings` carry-over of section 3.5.
 - **Q-2.** Answered by the platform (section 3.6.1): the form at main
@@ -434,21 +435,21 @@ conflict concretely, and does not contradict spec 170.
 
 **2026-12-19: the platform's answers to Q-1, Q-2, item 1 and the issuer
 signature.** Relayed by the supervising session from the platform
-orchestrator; the 009 and 021 text is statecrafting/statecraft PR #237,
-open at `552a4232`, which goes to the owner as the platform's amendment.
+orchestrator; the 009 and 021 text is on statecrafting/statecraft main
+as PRs #243 and #244.
 - **Q-1.** The `tree` of `review.exception` and `repository.authority` is
   the revision's registered git tree oid, format included, not spec 169's
   content digest. Delegated acts and `repository.authority` bind it only;
   an owner's `review.exception` also carries `content` (169 section 3.3's
-  digest, cited at `4c18bae4`, with its base branch) and `findings` (the
+  digest, cited at its ratification `36a3d525`, with its base branch) and `findings` (the
   digest of the accepted verdict's findings member) and carries over a
   rebase when both are unchanged; the whole list is bound because no
   finding has an identity. `tree: null` is refused `subject-not-readable`
   for an owner act and `delegate-is-author` for a delegated one. Section
   3.5 reads it.
 - **Q-2.** The disclosure is a canonical DAG-CBOR record in 021 section
-  3.10, BLAKE3-256 over its bytes; section 3.6.1 reads it. The test vector
-  follows once PR #237 merges; until then nothing delegated admits.
+  3.10, BLAKE3-256 over its bytes; section 3.6.1 reads it, with the
+  shared vector at main 4478bae0 (PR #245).
 - **Item 1.** 021 B-6 governs the acts the cell records and does not
   retire the base-pinned SSH path.
 - **The issuer signature.** An owner act is decided by the pinned
@@ -463,9 +464,11 @@ open at `552a4232`, which goes to the owner as the platform's amendment.
 carry-over of `content` and `findings`). #243 defines `review.exception`'s
 `verdict` as SHA-256, as 64 lowercase hex, of the exact bytes of the review
 verdict record the repository's gate reads for the head, and takes that
-record's definition from this spec's section 3.5. Until #244 merges every
-cell act binds the registered tree oid, so the carry-over of section 3.5
-admits only once #244 does.
+record's definition from this spec's section 3.5. #244 merged as 75353eb8
+with the carry-over of section 3.5 rule 3, citing 169's digest at its
+ratification, `36a3d525`. Because findings bind as bytes, a carry-over
+needs byte-identical findings on the re-review; a later spec on finding
+identity can relax that without changing the act's members.
 
 **2026-12-19: the platform's text and vector are on its main.** PR #243
 merged as 4e345dd and PR #245 as 4478bae0; section 3.6.1 cites both, adds
@@ -496,7 +499,7 @@ after it.
    nothing once `cell_acts` is declared.
 
 2. **What a change's act binds** (the platform's answer to Q-1, section
-   3.5, decided with PR #237).
+   3.5, decided with PRs #243 and #244).
    (a) The platform's split: the git tree oid for every act, with an
    owner's `review.exception` carried over a rebase when its `content` and
    `findings` are unchanged; `repository.authority` and every delegated
