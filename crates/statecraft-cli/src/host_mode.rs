@@ -210,8 +210,8 @@ pub fn logout(rest: &[String]) -> Outcome {
     };
     let http = Http::new();
     let host_id = host_key::read_host_id(dir.root()).ok().flatten();
-    // Each outcome is a word; why a retire was not confirmed is its own
-    // member, never a token or a URL (spec 038 section 3.4).
+    // Each outcome, and why a retire was not confirmed, is one word: no
+    // message, route or token reaches the answer.
     let (retired, why, revocation) = match &held {
         None => ("no-credential", None, "no-credential"),
         Some(c) => {
@@ -219,7 +219,7 @@ pub fn logout(rest: &[String]) -> Outcome {
                 None => ("no-host-id", None),
                 Some(id) => match hub::retire(&http, &origin, c, id) {
                     Ok(()) => ("retired", None),
-                    Err(e) => ("not-retired", Some(e.to_string())),
+                    Err(e) => ("not-retired", Some(retire_word(&e))),
                 },
             };
             let revocation = match grant::revoke(&http, &origin, c) {
@@ -247,7 +247,7 @@ pub fn logout(rest: &[String]) -> Outcome {
             "hub": origin.as_str(),
             "enrolled": true,
             "retire": retired,
-            "retireReason": why.clone().unwrap_or_else(|| "none".into()),
+            "retireReason": why.unwrap_or("none"),
             "revocation": revocation,
             "deleted": true,
         }),
@@ -257,6 +257,16 @@ pub fn logout(rest: &[String]) -> Outcome {
             why.map(|w| format!(" ({w})")).unwrap_or_default()
         ),
     ))
+}
+
+/// Why a retire was not confirmed, as one word.
+fn retire_word(e: &HostedError) -> &'static str {
+    match e {
+        HostedError::Failed { .. } => "failed",
+        HostedError::LoginRequired(_) => "login-required",
+        HostedError::InsufficientScope(_) => "insufficient-scope",
+        HostedError::Refused(_) => "refused",
+    }
 }
 
 /// `host status [--json]` (section 3.2 rule 6): read only the host

@@ -808,7 +808,7 @@ of section 3.3 rule 3 never share a file.
 each owner-only. A pin is a version 2 or 3 root set that verifies; a
 version 1 set is refused `issuer-root-invalid`.
 
-**2026-12-19 (implementation): one hub at a time, one pin per login.** A
+**2026-12-19: one hub at a time, one pin per login.** A
 login naming another origin while enrolled is refused, exit 2. A login
 without `--issuer-root` deletes an earlier pin. `host logout` keeps the
 host id, which belongs to the machine.
