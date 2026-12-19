@@ -1,0 +1,118 @@
+{
+  "record": {
+    "amends": [
+      "161-admission-policy-v2",
+      "153-offline-reader-via"
+    ],
+    "created": "2026-12-18",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "035-offline-issuer-contract",
+      "038-hosted-client",
+      "082-judges-and-decision",
+      "127-host-signing-key",
+      "150-host-request-and-commit-key",
+      "151-envelope-delegation-via",
+      "152-org-principal-kind",
+      "153-offline-reader-via",
+      "161-admission-policy-v2"
+    ],
+    "id": "170-admission-policy-v3",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-policy-type",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "AdmissionPolicy keeps every member it has and gains count_delegated_decisions, a bool defaulting to false and skipped at its default; a version 3 policy carries policy_version 3; a policy of version 1 or 2 carrying count_delegated_decisions true is refused when read; every policy written before this spec serializes byte for byte as before and keeps its digest."
+      },
+      {
+        "anchor": "3-2-reading-a-version",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Absent, 1 and 2 policy_version read as spec 161 reads them; 3 is read as version 3; any other version is refused when read with a validation error naming it; a version 3 policy with count_delegated_decisions false returns, for every input, the same admission, reasons and trace as the same policy at version 2."
+      },
+      {
+        "anchor": "3-3-when-a-delegated-decision-counts",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Under a version 3 policy with count_delegated_decisions true, a decision carrying a delegation is counted only when every condition of section 3.3 holds: it is a review.decide or run.decide bound by submission to the digest of the revision.registered record evaluated, the submission names its authoring attempt, the decision is not made under that attempt or the submission's delegation, its chain is rooted in an owner root of the operator's pinned root set, its delegation is unexpired and not revoked in the bundle, and section 3.4's independence evidence is present; any condition that fails or cannot be read counts it as no decision."
+      },
+      {
+        "anchor": "3-4-the-evidence-of-independence",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Independence evidence is an acceptance record and a judge record each naming the candidate digest the registration names, each produced by a session whose recorded identity and host differ from the authoring attempt's as read from the authoring attempt's own record, and each signed by a host key a version 3 root set enrols for the host id the record names, eligible and unrevoked at the record's time, or, for a record that names no host and that the cell produced, by the issuer under spec 038 section 3.6; a commit-signing key, an owner root and a self-anchored key never qualify."
+      },
+      {
+        "anchor": "3-6-the-bundle-reader",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Under a bundle whose pinned policy is version 3 with count_delegated_decisions true, the bundle reader reads via on a decision's claim as spec 151's type instead of reporting it as a divergence, and supplies the evaluator the decision's delegation, its recorded chain root and expiry, any delegation.revoked fact for it, and the evidence records with their signature verdicts; under every other policy spec 153 section 3.2 holds unchanged."
+      },
+      {
+        "anchor": "3-7-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Rules 1 and 2 of spec 161 section 3.4 for every undelegated decision, rule 2 for every delegated one, every evaluation under versions 1 and 2, delegator_may_approve and the truth table of spec 161 section 3.5, hash-pinning and the statecraft/policy-eval/v1 claim are unchanged; the envelope gains no delegation-chain, Biscuit or Datalog code and no dependency, and stays free of file, clock, entropy and network access."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/src/dimensions.rs",
+          "crates/statecraft-envelope/src/bundle.rs",
+          "crates/statecraft-envelope/src/host.rs",
+          "crates/statecraft-envelope/tests/admission_policy_v2.rs",
+          "crates/statecraft-envelope/tests/decision_bundle.rs"
+        ],
+        "kind": "verification",
+        "text": "Envelope tests show policies of versions 1 and 2 serializing, digesting and evaluating unchanged; version 4 refused when read; a version 1 or 2 policy with count_delegated_decisions true refused; version 3 with the switch off equal to version 2 on every fixture; under the switch on, a delegated decision counted with full evidence and counted as none for each missing or failing condition of sections 3.3 and 3.4 in turn; and the compatibility, vector, differential and decision-bundle suites passing unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "e039ced2998c9a00c006eb08e04fdb4eb6dd853d3db403f9e8f780ec807c9485",
+      "170-admissionpolicy-version-3-in-the-shared-envelope": "0bd51566e8557bf142d0dbf5224f6fed6bc006d60414b9de637e1c7604e31203",
+      "2-territory": "58e9020f85bf8d3eadd0b40fb2d4ff03954f0ebd8a0ab641fe24f83fa40a2e89",
+      "3-1-the-policy-type": "704305e663a8948391725b06cbaf7f56ff71585c366318810d652a89f242c9df",
+      "3-2-reading-a-version": "5053f4b7d31ecff4456dc74e2fca836b1df923e301c5ff0cfff495c0f277ef55",
+      "3-3-when-a-delegated-decision-counts": "a137a0246ca1ee69817e5e2cb6bff1262015bbd023c9e7cd47e46ec4b4552616",
+      "3-4-the-evidence-of-independence": "a00c4c25afacfee0dbd6219ba64177b1f22dcc0cbe8783e355e04e4dffd46aa0",
+      "3-5-where-the-chain-is-verified": "5cc871595102f293c50ceadede29c17d47e048e40764279dc0da1ad919b81a69",
+      "3-6-the-bundle-reader": "155b0e416050ce803cf0a8f52578f5373d2a78c16d8a052715c6c3d9b107b33b",
+      "3-7-what-does-not-change": "d617fd8b90ce79eae7dca387d48a15f3eb9716825f1c04a10b0c7787ffb76268",
+      "3-8-reader-compatibility-and-who-does-what": "300cd3ee3704944ff1cbda4c3e6667190fb03e6e263df86dab93de74dcf4ad23",
+      "3-behavior": "e9a985f8eed8090a74731995b042b4e0259b6c2adb474cdf76caa23f21e67771",
+      "4-out-of-scope": "1081db5669c8c509b8488adfc1524d1414681d17913b4c289b3baa829f120f59",
+      "5-resolved-decisions": "cdb2d3f6aba122486d7520ffca1a948bd113e70a0aadf4babd24bf02264e12e7",
+      "6-open-for-the-owner": "f27fb84bb31cf707a0085642af741c9a1c18b2fa094cd03f0ffeb248a0eb3be2",
+      "verification": "7888ba8b43131aca5f7efab3abb2c78d1d21e2e03cd5891e293e7e185153d551"
+    },
+    "sectionHeadings": [
+      "170: AdmissionPolicy version 3 in the shared envelope",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The policy type",
+      "3.2 Reading a version",
+      "3.3 When a delegated decision counts",
+      "3.4 The evidence of independence",
+      "3.5 Where the chain is verified",
+      "3.6 The bundle reader",
+      "3.7 What does not change",
+      "3.8 Reader compatibility, and who does what",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/170-admission-policy-v3/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
+    "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
+  },
+  "shardHash": "b28a2a8c20494bf73e85d89beeb8e234785d48a6b1583b813a44879c95fa8bb3",
+  "specVersion": "1.11.0"
+}
