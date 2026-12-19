@@ -2,7 +2,7 @@
 id: "162-acceptance-reads-delta-fulfilled"
 title: "Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-17"
 summary: >
   Amends spec 005. spec-spine's spec 219 adds a thirteenth delta class,

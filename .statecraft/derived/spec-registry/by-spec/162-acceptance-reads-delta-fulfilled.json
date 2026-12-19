@@ -19,7 +19,7 @@
       }
     ],
     "id": "162-acceptance-reads-delta-fulfilled",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-schema-lines-read",
@@ -65,6 +65,6 @@
     "summary": "Amends spec 005. spec-spine's spec 219 adds a thirteenth delta class, `fulfilled`, carried instead of `authority` for exactly two changes proven against the merge base: a path written under a unit the base's corpus declared `planned: true`, and a `spec.md` whose only edge change is dropping that flag from units the head resolves. The report's schema moves to 0.3.0. This build reads `0.1` and `0.2` only and places eleven classes, so a report from an engine carrying 219 is refused as a schema it does not read. This spec reads `0.3`, places `fulfilled` as no member, and changes nothing else in section 3.3.2's table.\n",
     "title": "Acceptance reads spec-spine's delta report 0.3 and places `fulfilled` as no member"
   },
-  "shardHash": "aa274469dfa2f4f293363569b7b3b37b9c4cf23e631503cc571fcec2d2eb774f",
+  "shardHash": "e0d5d122fa15000528473b9b2568780e917c28810aba4b61d6c18e1d38a0c9b9",
   "specVersion": "1.11.0"
 }
