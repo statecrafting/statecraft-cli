@@ -41,15 +41,15 @@ depends_on:
 # "crates/statecraft-hosted/Cargo.toml" and
 # "crates/statecraft-envelope/Cargo.toml" take what the hub routes and the
 # human-act check need; "Cargo.lock" gains those edges and packages.
-# The two crates this spec owns (section 2). Neither exists yet, so each claim
-# is marked planned; the change that creates a crate removes its mark.
+# The two crates this spec owns (section 2). A crate not yet written is
+# marked planned; the change that creates it removes its mark.
 # `planned: true` is spec-spine's declared-ahead claim (its spec 063, in every
 # release since this repository's pin): a planned unit is a declared state,
 # not an unresolved one, so `index check --fail-on-unresolved` still refuses
 # any claim that is merely broken, and a spec at `implementation: complete`
 # that carries one is refused. Spec 083 claimed `crates/statecraft-loop/` so.
 establishes:
-  - { kind: directory, path: "crates/statecraft-host/", planned: true }
+  - { kind: directory, path: "crates/statecraft-host/" }
   - { kind: directory, path: "crates/statecraft-update-verify/", planned: true }
 extends:
   # The hub's host routes (heartbeat, ack, retire) and a credential store at
@@ -801,6 +801,12 @@ A host or delivery id reaches a path only when it is a UUID, and a reason
 that is not one word of `a-z`, `0-9` and `-` is sent as `invalid-reason`.
 The host's credentials are a store at a named directory, so the two grants
 of section 3.3 rule 3 never share a file.
+
+**2026-12-19 (implementation): the host directory and the pin.** It holds
+`enrolment.json` (the origin, and the person by the token's `email` or
+`sub`, for display), `issuer-root.json`, `worker.lock` and `worker.json`,
+each owner-only. A pin is a version 2 or 3 root set that verifies; a
+version 1 set is refused `issuer-root-invalid`.
 
 ## 6. Open for the owner
 

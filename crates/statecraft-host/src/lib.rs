@@ -1,0 +1,82 @@
+//! Host mode (spec 121).
+//!
+//! A host is one user account on one machine running this product. This
+//! crate holds what is host-scoped and nothing a verb records: run, loop,
+//! halt and review records stay in the product home, where their own specs
+//! put them (section 3.1).
+//!
+//! - [`dir`]: the host directory, `~/.statecraft-host/`, and the owner-only
+//!   rule every file in it keeps;
+//! - [`pin`]: the platform issuer's root set the person names at login, read
+//!   under spec 036's independent-pin rule (section 3.2 rule 7);
+//! - [`enrolment`]: which cell this host is enrolled with, and as whom;
+//! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1).
+//!
+//! Nothing here speaks HTTP, reads a project or runs a program.
+#![forbid(unsafe_code)]
+
+pub mod dir;
+pub mod enrolment;
+pub mod lock;
+pub mod pin;
+
+/// Write `bytes` to `path` owner-only (`0600`), through a staged file in the
+/// same directory and a rename, so a reader never sees half of one.
+pub(crate) fn write_owner_only(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let parent = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the path has no directory"))?;
+    let mut staged = tempfile::Builder::new()
+        .prefix(".staged.")
+        .permissions(std::fs::Permissions::from_mode(0o600))
+        .tempfile_in(parent)?;
+    staged.write_all(bytes)?;
+    staged.as_file().sync_all()?;
+    staged.persist(path).map(|_| ()).map_err(|e| e.error)
+}
+
+/// Remove `path`; whether there was one.
+pub(crate) fn remove(path: &std::path::Path) -> std::io::Result<bool> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// Read a regular, owner-only file of at most `max` bytes, refusing a link,
+/// anything not regular, a file another user could read or write, and a
+/// larger one. `Ok(None)` when it is absent.
+pub(crate) fn read_owner_only(path: &std::path::Path, max: u64) -> Result<Option<Vec<u8>>, String> {
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+    let name = path.display();
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{name}: {}", e.kind())),
+        Ok(m) if !m.file_type().is_file() => {
+            return Err(format!("{name} is not a regular file"));
+        }
+        Ok(_) => {}
+    }
+    let file = std::fs::File::open(path).map_err(|e| format!("{name}: {}", e.kind()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("{name}: {}", e.kind()))?;
+    if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
+        return Err(format!("{name} is not an owner-only regular file"));
+    }
+    if meta.len() > max {
+        return Err(format!("{name} is larger than {max} bytes"));
+    }
+    let mut bytes = Vec::new();
+    file.take(max + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("{name}: {}", e.kind()))?;
+    if bytes.len() as u64 > max {
+        return Err(format!("{name} is larger than {max} bytes"));
+    }
+    Ok(Some(bytes))
+}

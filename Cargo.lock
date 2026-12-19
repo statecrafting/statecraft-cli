@@ -887,6 +887,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "statecraft-host"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "statecraft-envelope",
+ "tempfile",
+]
+
+[[package]]
 name = "statecraft-hosted"
 version = "0.1.0"
 dependencies = [
