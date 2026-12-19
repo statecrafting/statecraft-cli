@@ -80,8 +80,9 @@ version (section 5); this is it. Earlier versions keep rule 3 as written.
 This spec establishes no file. The implementing change edits
 `crates/statecraft-envelope/` (`dimensions.rs` for the member and the
 version, `admission.rs` for the rule, `bundle.rs` for the reader) and
-declares its additive `extends` edge on spec 005's crate; a draft declares
-none. No other crate changes unless section 6 item 7 is answered so that
+declares its additive `extends` edge on spec
+005-acceptance-and-evidence, which establishes `crates/statecraft-envelope/`
+(as spec 161's edge does); a draft declares none. No other crate changes unless section 6 item 7 is answered so that
 `hosted decision` renders a new member.
 
 ## 3. Behavior
@@ -131,7 +132,7 @@ section 3.4):
    its `execution` names `run` and `attempt`: that attempt is the authoring
    attempt. A direct submission names none, so a delegated decision on it
    counts as none (section 6 item 6).
-3. **Not self-made.** The decision's own `via.execution` names neither the
+3. **Not self-made.** The decision's own `via.execution` does not name the
    authoring attempt, and its `via.delegation` is not the submission's.
 4. **The chain is rooted in the owner's pinned key set.** The decision
    carries the chain verification the platform recorded (section 3.5), and

@@ -74,17 +74,17 @@
     ],
     "sectionDigests": {
       "1-purpose": "e039ced2998c9a00c006eb08e04fdb4eb6dd853d3db403f9e8f780ec807c9485",
-      "170-admissionpolicy-version-3-in-the-shared-envelope": "010fb7493e07fa626c1a1d6c7f66726a3836eb9af2270e944b4939baa4241785",
-      "2-territory": "1f42207ad3c9ed9fd3f48d2f9140d57f87e2ea2d381f2e2b87069e0b9df8fc61",
+      "170-admissionpolicy-version-3-in-the-shared-envelope": "acd81ed4f4ab9a1b4169b826532e49cf0ca9dc7fe83b29d9c9e785a307b496f8",
+      "2-territory": "58e9020f85bf8d3eadd0b40fb2d4ff03954f0ebd8a0ab641fe24f83fa40a2e89",
       "3-1-the-policy-type": "704305e663a8948391725b06cbaf7f56ff71585c366318810d652a89f242c9df",
       "3-2-reading-a-version": "5053f4b7d31ecff4456dc74e2fca836b1df923e301c5ff0cfff495c0f277ef55",
-      "3-3-when-a-delegated-decision-counts": "e3f20dbe2ae04be00f5cd1bb6e243ff45a2af6f4da5d0ac66698d64f56e7d3e1",
+      "3-3-when-a-delegated-decision-counts": "a137a0246ca1ee69817e5e2cb6bff1262015bbd023c9e7cd47e46ec4b4552616",
       "3-4-the-evidence-of-independence": "bb4d1330a9a3c988c711e0fadfce66c15ece820b63f6081f01a9f4376ffda962",
       "3-5-where-the-chain-is-verified": "5cc871595102f293c50ceadede29c17d47e048e40764279dc0da1ad919b81a69",
       "3-6-the-bundle-reader": "155b0e416050ce803cf0a8f52578f5373d2a78c16d8a052715c6c3d9b107b33b",
       "3-7-what-does-not-change": "d617fd8b90ce79eae7dca387d48a15f3eb9716825f1c04a10b0c7787ffb76268",
       "3-8-reader-compatibility-and-who-does-what": "300cd3ee3704944ff1cbda4c3e6667190fb03e6e263df86dab93de74dcf4ad23",
-      "3-behavior": "74e458de05a6ff9ac7db8678b1d6247104c866a8ed94ca63082cce3315a04c89",
+      "3-behavior": "a9d9de219b5237ce6866361feb1477cc9a4c80169c3ba59fe9d095330d54bbbf",
       "4-out-of-scope": "1081db5669c8c509b8488adfc1524d1414681d17913b4c289b3baa829f120f59",
       "5-resolved-decisions": "cdb2d3f6aba122486d7520ffca1a948bd113e70a0aadf4babd24bf02264e12e7",
       "6-open-for-the-owner": "e7ad8d92e9c03ed9b6acf07aa12ec0df7c7c61975054f6cd3f0185cee202dc16",
@@ -113,6 +113,6 @@
     "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
     "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
   },
-  "shardHash": "0d4b30928b050d3989cb734cdbffc32bad054b6c289692e9a629ab97dfd48944",
+  "shardHash": "0a3b02e528a2af145cd67cd77a53721c0cfa1298b50e78244adf072cb3afed19",
   "specVersion": "1.11.0"
 }
