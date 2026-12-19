@@ -242,7 +242,9 @@ fn a_session_record_for_a_withdrawing_act_checks() {
 fn an_idp_record_checks_and_its_assurance_is_reported() {
     let c = case("run.decide", Value::text("land"));
     let r = record(&c.issuer, c.act.id, "idp", 150);
-    assert_eq!(check(&c.act, &r, &c.set).unwrap().assurance, Assurance::Idp);
+    let checked = check(&c.act, &r, &c.set).unwrap();
+    assert_eq!(checked.assurance, Assurance::Idp);
+    assert_eq!(checked.credential, None);
 }
 
 #[test]
@@ -310,9 +312,22 @@ fn a_passkey_record_verifies_its_assertion_under_the_key_it_carries() {
     let set = pinned(&signer("owner"), &issuer);
     for name in ["es256-ok", "eddsa-ok", "rs256-ok", "ps256-ok"] {
         let (act, members) = passkey_case(name);
-        let r = record_with(&issuer, act.id, "passkey", act.issued_at + 50, members);
+        let r = record_with(
+            &issuer,
+            act.id,
+            "passkey",
+            act.issued_at + 50,
+            members.clone(),
+        );
         let checked = check(&act, &r, &set).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(checked.assurance, Assurance::Passkey);
+        // The credential whose assertion verified, for the ratification
+        // record of spec 130 section 3.3.
+        let carried = members.iter().find(|(k, _)| *k == "credential").unwrap();
+        let Some(Value::Bytes(id)) = carried.1.as_map().unwrap().get("id") else {
+            panic!("{name}: no credential id");
+        };
+        assert_eq!(checked.credential.as_ref(), Some(id), "{name}");
     }
 }
 

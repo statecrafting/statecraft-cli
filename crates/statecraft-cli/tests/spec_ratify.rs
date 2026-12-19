@@ -276,7 +276,7 @@ fn ratify_inside_a_run_attempt_refuses_before_usage_and_writes_nothing() {
 }
 
 #[test]
-fn ratify_without_a_head_an_operator_or_a_reason_is_usage_and_an_act_is_not_yet_taken() {
+fn ratify_without_a_head_an_operator_or_a_reason_is_usage() {
     let (f, _) = Fixture::ratifiable();
     let head = f.head();
     let root = f.root();
@@ -292,10 +292,9 @@ fn ratify_without_a_head_an_operator_or_a_reason_is_usage_and_an_act_is_not_yet_
         vec![
             "spec", "ratify", &root, SPEC, "--head", &head, "--blob", "x", "bart", "why",
         ],
-        // `--act` (section 3.4) is a later part of spec 130's implementation:
-        // until then the flag is unknown, never silently ignored.
         vec![
-            "spec", "ratify", &root, SPEC, "--head", &head, "--act", "f", "bart", "why",
+            "spec", "ratify", &root, SPEC, "--head", &head, "--act", "f", "--act", "f", "bart",
+            "why",
         ],
     ] {
         let out = f.cli(&args);

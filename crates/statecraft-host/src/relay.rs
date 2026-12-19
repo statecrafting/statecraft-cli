@@ -4,7 +4,7 @@
 //! The worker answers each delivery of [`KIND`] here. Nothing in a body is
 //! a program, a path or a command line: the argument vector is built from
 //! the table, the project's path from the host's own registry, and the act
-//! bytes a ratification needs are written to a file of the host's own.
+//! and record a ratification needs are written to a file of the host's own.
 
 use crate::dir::HostDir;
 use crate::state::Project;
@@ -23,7 +23,7 @@ pub const KIND: &str = "statecraft/relayed-act/v1";
 /// The file of every act id answered (section 3.6 rule 4).
 pub const ANSWERED: &str = "acts-answered";
 
-/// The directory the act bytes a ratification names are written to.
+/// The directory the act files a ratification names are written to.
 pub const ACTS: &str = "acts";
 
 /// Whether this build's verbs take cli draft 126's `--expect-*` operands.
@@ -85,18 +85,25 @@ fn b64(v: Option<&Value>) -> Option<Vec<u8>> {
         .ok()
 }
 
-fn body(v: &Value) -> Option<Body> {
-    let obj = v.as_object()?;
-    let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    if keys != ["act", "actId", "expect", "record"] {
-        return None;
-    }
+fn b64_text(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The act and its id, as a relayed body and an act file both carry them.
+fn act_of(obj: &serde_json::Map<String, Value>) -> Option<Act> {
     let act = Act::parse(&b64(obj.get("act"))?).ok()?;
-    if obj.get("actId")?.as_str()? != act.id.to_hex() {
+    (obj.get("actId")?.as_str()? == act.id.to_hex()).then_some(act)
+}
+
+/// The human-act record beside `act`: the attestation id, the entry and
+/// the objects by CID, with the act bytes added under their raw CID.
+fn record_of(v: &Value, act: &Act) -> Option<Record> {
+    let record = v.as_object()?;
+    let mut keys: Vec<&str> = record.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    if keys != ["attestation", "entry", "objects"] {
         return None;
     }
-    let record = obj.get("record")?.as_object()?;
     let attestation = Hash::from_hex(record.get("attestation")?.as_str()?).ok()?;
     let entry = b64(record.get("entry"))?;
     let mut objects = BTreeMap::new();
@@ -104,19 +111,94 @@ fn body(v: &Value) -> Option<Body> {
         objects.insert(k.clone(), b64(Some(v))?);
     }
     objects.insert(Cid::raw(&act.bytes).to_string_key(), act.bytes.clone());
+    Some(Record {
+        attestation,
+        entry,
+        objects,
+    })
+}
+
+fn body(v: &Value) -> Option<Body> {
+    let obj = v.as_object()?;
+    let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    if keys != ["act", "actId", "expect", "record"] {
+        return None;
+    }
+    let act = act_of(obj)?;
+    let record = record_of(obj.get("record")?, &act)?;
     let mut expect = BTreeMap::new();
     for (k, v) in obj.get("expect")?.as_object()? {
         expect.insert(k.clone(), v.as_str()?.to_string());
     }
     Some(Body {
         act,
-        record: Record {
-            attestation,
-            entry,
-            objects,
-        },
+        record,
         expect,
     })
+}
+
+/// The largest act file read.
+pub const MAX_ACT_FILE: u64 = 4 << 20;
+
+/// The bytes of the file `spec ratify --act` names (spec 130 section 3.4):
+/// one JSON object `{ act, actId, record }`, the act bytes and the
+/// human-act record exactly as a relayed body carries them, base64url
+/// without padding, the act's own object left out of `record.objects`.
+#[must_use]
+pub fn act_file_bytes(act: &Act, record: &Record) -> Vec<u8> {
+    let own = Cid::raw(&act.bytes).to_string_key();
+    let objects: serde_json::Map<String, Value> = record
+        .objects
+        .iter()
+        .filter(|(k, _)| **k != own)
+        .map(|(k, v)| (k.clone(), Value::String(b64_text(v))))
+        .collect();
+    let file = serde_json::json!({
+        "act": b64_text(&act.bytes),
+        "actId": act.id.to_hex(),
+        "record": {
+            "attestation": record.attestation.to_hex(),
+            "entry": b64_text(&record.entry),
+            "objects": objects,
+        },
+    });
+    serde_json::to_vec(&file).unwrap_or_default()
+}
+
+/// Why an act file does not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActFileError {
+    /// The file carries the act and no record (`signature-unavailable`).
+    NoRecord,
+    /// The file is not [`act_file_bytes`]'s form, or its act or record
+    /// does not read (`signature-invalid`).
+    Invalid,
+}
+
+/// Read an act file's bytes, by the one parser a relayed body is read
+/// with. The record is not checked here.
+///
+/// # Errors
+///
+/// [`ActFileError`].
+pub fn read_act_file(bytes: &[u8]) -> Result<(Act, Record), ActFileError> {
+    let v: Value = serde_json::from_slice(bytes).map_err(|_| ActFileError::Invalid)?;
+    let obj = v.as_object().ok_or(ActFileError::Invalid)?;
+    let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    match keys.as_slice() {
+        ["act", "actId", "record"] => {}
+        ["act", "actId"] => return Err(ActFileError::NoRecord),
+        _ => return Err(ActFileError::Invalid),
+    }
+    let act = act_of(obj).ok_or(ActFileError::Invalid)?;
+    let record = match obj.get("record") {
+        Some(Value::Null) => return Err(ActFileError::NoRecord),
+        Some(r) => record_of(r, &act).ok_or(ActFileError::Invalid)?,
+        None => return Err(ActFileError::NoRecord),
+    };
+    Ok((act, record))
 }
 
 /// Platform draft 009's `actor.operator` set: 1 to 254 bytes of 0x21 to
@@ -343,7 +425,7 @@ fn argv(
             v
         }
         "spec.ratify" => {
-            let file = act_file(cx.dir, act).map_err(|_| "act-unwritable")?;
+            let file = act_file(cx.dir, act, &b.record).map_err(|_| "act-unwritable")?;
             let mut v = w(&["spec", "ratify", path]);
             v.extend([
                 s("spec")?,
@@ -361,9 +443,10 @@ fn argv(
     Ok(v)
 }
 
-/// Write the act bytes to a file of the host's own, for `spec ratify --act`
-/// (cli draft 130 section 3.4).
-fn act_file(dir: &HostDir, act: &Act) -> std::io::Result<String> {
+/// Write the act and its record to a file of the host's own, owner-only,
+/// in [`act_file_bytes`]'s form, for `spec ratify --act` (cli draft 130
+/// section 3.4), which checks the record again itself.
+fn act_file(dir: &HostDir, act: &Act, record: &Record) -> std::io::Result<String> {
     let acts = dir.file(ACTS);
     match std::fs::create_dir(&acts) {
         Ok(()) => {
@@ -373,7 +456,7 @@ fn act_file(dir: &HostDir, act: &Act) -> std::io::Result<String> {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e),
     }
-    let path = acts.join(format!("{}.cbor", act.id.to_hex()));
-    crate::write_owner_only(&path, &act.bytes)?;
+    let path = acts.join(format!("{}.json", act.id.to_hex()));
+    crate::write_owner_only(&path, &act_file_bytes(act, record))?;
     Ok(path.to_string_lossy().into_owned())
 }

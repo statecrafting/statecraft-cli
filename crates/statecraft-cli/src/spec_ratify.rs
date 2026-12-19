@@ -8,6 +8,12 @@
 //! `statecraft_run::ratification`'s; the fetch is `statecraft_land`'s, with
 //! the operator's own `git`.
 //!
+//! With `--act` (section 3.4) the verb checks a relayed `spec.ratify` act
+//! itself: the issuer-signed human-act record under the issuer root the
+//! host pins, by `statecraft_envelope::human_act::check`, never trusting
+//! that the worker checked it, and then that the act is for this
+//! repository, this spec, this head and these bytes.
+//!
 //! The verb ratifies nothing (section 3.9, I-1): the spec becomes `approved`
 //! only when the pull request `land ratify` opens merges under the owner's
 //! review-exception approval.
@@ -17,14 +23,17 @@ use crate::decision::{now, refused};
 use crate::exit::Exit;
 use crate::render::{Answer, ErrorKind};
 use serde_json::{Value, json};
+use statecraft_envelope::admission::Assurance;
+use statecraft_envelope::human_act;
+use statecraft_host::relay::{self, ActFileError};
 use statecraft_land::deliver;
-use statecraft_run::ratification::{self, Act, Ratification};
+use statecraft_run::ratification::{self, Act, Ratification, VerifiedAct};
 use statecraft_run::record::Chain;
 use std::path::Path;
 
 /// `spec ratify`'s usage line.
 pub const USAGE: &str = "usage: spec ratify <path> <spec-id> --head <commit> \
-     [--expect-digest <sha256>] <operator> <reason...>";
+     [--expect-digest <sha256>] [--act <file>] <operator> <reason...>";
 
 /// What `spec ratify` was given, as typed.
 pub struct Operands<'a> {
@@ -36,6 +45,8 @@ pub struct Operands<'a> {
     pub head: Option<&'a str>,
     /// `--expect-digest`.
     pub expect_digest: Option<&'a str>,
+    /// `--act`: the file holding a relayed act and its human-act record.
+    pub act: Option<&'a Path>,
     /// Who ratifies, as supplied.
     pub operator: Option<&'a str>,
     /// Why.
@@ -179,7 +190,7 @@ fn on_branch(root: &Path, commit: &str, tip: &str) -> Result<bool, String> {
 }
 
 /// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>]
-/// <operator> <reason...>`. Exit 0 with one record appended, 2 a refusal
+/// [--act <file>] <operator> <reason...>`. Exit 0 with one record appended, 2 a refusal
 /// with nothing appended, 4 a read or write that failed.
 ///
 /// # Errors
@@ -267,6 +278,11 @@ fn record(
     {
         return Err(stale_draft(expected, &sha256, &commit));
     }
+    // The act, when one is carried: it verifies and matches (section 3.4).
+    let act = match ops.act {
+        None => Act::not_recorded(),
+        Some(file) => Act::Verified(verified_act(root, file, spec_id, &commit, &sha256)?),
+    };
 
     let (mut chain, _) = Chain::open(ctx.home, root).map_err(|e| failed(&e.to_string()))?;
     let earlier = ratification::fold(&chain).map_err(|e| failed(&e.to_string()))?;
@@ -280,7 +296,7 @@ fn record(
             blob: text.blob,
             operator: operator.to_string(),
             reason: reason.to_string(),
-            act: Act::not_recorded(),
+            act,
             at: now(ctx),
         },
     )
@@ -301,4 +317,144 @@ fn record(
             recorded.digest
         ),
     ))
+}
+
+/// The SHA-256 construction an act's `subject.digest` must name.
+pub const FILE_BYTES_SHA256: &str = "file-bytes-sha256";
+
+/// `signature-unavailable`: no record is carried, or no issuer root is
+/// pinned.
+fn unavailable(detail: impl Into<String>) -> Response {
+    refused("signature-unavailable", detail)
+}
+
+/// `act-mismatch`: the act verified and is not for this ratification.
+fn mismatch(detail: impl Into<String>) -> Response {
+    refused("act-mismatch", detail)
+}
+
+/// The cell `RepositoryId` the project maps to for an act of `cell`: the
+/// `repository` of the hosted declaration committed at HEAD, when that
+/// declaration names `cell` (spec 121 sections 3.5 and 3.6 rule 7).
+fn repository_id(root: &Path, cell: &str) -> Option<String> {
+    let object = format!("HEAD:{}", statecraft_hosted::declaration::PATH);
+    let bytes = git(root, &["cat-file", "blob", &object]).ok()?;
+    let declaration = statecraft_hosted::declaration::Declaration::parse(&bytes).ok()?;
+    let same_cell = statecraft_hosted::Origin::parse(cell)
+        .is_ok_and(|c| c.as_str() == declaration.cell.as_str());
+    same_cell.then_some(declaration.repository)
+}
+
+/// Read the act file: a regular file of at most
+/// [`relay::MAX_ACT_FILE`] bytes. One that cannot be read is the
+/// ordinary failure.
+fn act_file(file: &Path) -> Result<Vec<u8>, Response> {
+    use std::io::Read;
+    let name = file.display();
+    let opened = std::fs::File::open(file).map_err(|e| failed(&format!("{name}: {e}")))?;
+    let meta = opened
+        .metadata()
+        .map_err(|e| failed(&format!("{name}: {e}")))?;
+    if !meta.is_file() || meta.len() > relay::MAX_ACT_FILE {
+        return Err(refused(
+            "signature-invalid",
+            format!("{name} is not a regular file of at most 4 MiB"),
+        ));
+    }
+    let mut bytes = Vec::new();
+    opened
+        .take(relay::MAX_ACT_FILE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| failed(&format!("{name}: {e}")))?;
+    if bytes.len() as u64 > relay::MAX_ACT_FILE {
+        return Err(refused(
+            "signature-invalid",
+            format!("{name} is larger than 4 MiB"),
+        ));
+    }
+    Ok(bytes)
+}
+
+/// Section 3.4: the act's record verifies under the issuer root the host
+/// pins (step 1), then the act is this ratification's (step 2). The
+/// record is checked here, whatever checked it before; the act's window
+/// is judged by the issuer's `verified_at`, never this host's clock.
+fn verified_act(
+    root: &Path,
+    file: &Path,
+    spec_id: &str,
+    commit: &str,
+    sha256: &str,
+) -> Result<VerifiedAct, Response> {
+    let bytes = act_file(file)?;
+    let (act, record) = match relay::read_act_file(&bytes) {
+        Ok(read) => read,
+        Err(ActFileError::NoRecord) => {
+            return Err(unavailable(format!(
+                "{} carries no human-act record",
+                file.display()
+            )));
+        }
+        Err(ActFileError::Invalid) => {
+            return Err(refused(
+                "signature-invalid",
+                format!("{} is not an act and its human-act record", file.display()),
+            ));
+        }
+    };
+    let pin = crate::host_key::host_dir()
+        .map(statecraft_host::dir::HostDir::new)
+        .and_then(|dir| statecraft_host::pin::load(&dir).ok().flatten())
+        .ok_or_else(|| unavailable("no issuer root is pinned on this host"))?;
+    let checked = human_act::check(&act, &record, pin.set()).map_err(|r| {
+        refused(
+            r.word(),
+            format!("the human-act record does not verify: {r:?}"),
+        )
+    })?;
+    if !matches!(checked.assurance, Assurance::Idp | Assurance::Passkey) {
+        return Err(unavailable(format!(
+            "the record's assurance is {}, and a ratification grants",
+            checked.assurance.as_str()
+        )));
+    }
+
+    if act.kind != "spec.ratify" {
+        return Err(mismatch(format!(
+            "the act is a {}, not spec.ratify",
+            act.kind
+        )));
+    }
+    if act.decision_word() != Some("approved") || act.decision_scope().is_some() {
+        return Err(mismatch("the act's decision is not approved"));
+    }
+    let repository = repository_id(root, &act.cell);
+    if repository.is_none() || act.subject_text("repository") != repository.as_deref() {
+        return Err(mismatch(
+            "the act's subject.repository is not the RepositoryId this project maps to",
+        ));
+    }
+    if act.subject_text("spec") != Some(spec_id) {
+        return Err(mismatch(format!("the act's subject.spec is not {spec_id}")));
+    }
+    if act.subject_text("head") != Some(commit) {
+        return Err(mismatch(format!("the act's subject.head is not {commit}")));
+    }
+    let digest = act
+        .subject
+        .as_map()
+        .and_then(|m| m.get("digest"))
+        .and_then(|d| d.as_map());
+    let member = |k: &str| digest.and_then(|d| d.get(k)).and_then(|v| v.as_text());
+    if member("construction") != Some(FILE_BYTES_SHA256) || member("value") != Some(sha256) {
+        return Err(mismatch(format!(
+            "the act's subject.digest is not {FILE_BYTES_SHA256} {sha256}"
+        )));
+    }
+    Ok(VerifiedAct {
+        id: act.id.to_hex(),
+        assurance: checked.assurance.as_str().to_string(),
+        credential: checked.credential.map(hex::encode),
+        record: record.attestation.to_hex(),
+    })
 }

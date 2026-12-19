@@ -163,13 +163,16 @@ pub struct Record {
 }
 
 /// What a record that checks says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
     /// The record's assurance: `idp` or `passkey` for a granting act,
     /// `session` for a withdrawing one.
     pub assurance: Assurance,
     /// The issuer's `verified_at`, Unix milliseconds.
     pub verified_at: u64,
+    /// For `passkey`, the id of the credential whose assertion verified;
+    /// `None` at any other assurance.
+    pub credential: Option<Vec<u8>>,
 }
 
 /// Why a record does not check.
@@ -320,6 +323,7 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
     };
     // Step 3: a passkey record's assertion, under the key it carries, with
     // no stored counter.
+    let mut credential_id = None;
     if assurance == Assurance::Passkey {
         let (assertion, credential) = passkey_members(claim)
             .ok_or_else(|| invalid("the claim's passkey members are malformed"))?;
@@ -331,6 +335,7 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
             None,
         )
         .map_err(Refusal::Assertion)?;
+        credential_id = Some(credential.id);
     }
     // Step 4: the issuer's time, never this host's clock.
     if verified_at < act.issued_at || verified_at > act.not_after {
@@ -341,5 +346,6 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
     Ok(Checked {
         assurance,
         verified_at,
+        credential: credential_id,
     })
 }
