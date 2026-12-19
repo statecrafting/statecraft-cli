@@ -823,11 +823,13 @@ A member no verb answers yet (a lane's `spec`, an attempt's start time, a
 question's input digest, the halt head, `providers`) is omitted or
 `absent`, never invented. Applying a generation is keeping it in
 `directives.json`; admission reading it is cli draft 120's.
+
 **2026-12-19 (implementation): a passkey record waits for its verifier.**
 The check in `statecraft-envelope::human_act` performs platform draft 009
 section 3.10 steps 1, 2 and 4. Step 3 needs a P-256 verifier, a new
 dependency in its own change (owner, 2026-12-10); until it lands a
-`passkey` record is refused `signature-unavailable`, never executed.
+`passkey` record is refused `signature-unavailable`
+(`Refusal::word`), never executed.
 
 ## 6. Open for the owner
 

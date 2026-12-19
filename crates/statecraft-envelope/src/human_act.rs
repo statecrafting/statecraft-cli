@@ -182,6 +182,19 @@ pub enum Refusal {
     Unverifiable(String),
 }
 
+impl Refusal {
+    /// The word a refusal is answered with on the wire (spec 121 section 5,
+    /// 2026-12-19): `signature-invalid` for a record that does not verify,
+    /// `signature-unavailable` for one this build cannot judge.
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        match self {
+            Refusal::Invalid(_) => "signature-invalid",
+            Refusal::Unverifiable(_) => "signature-unavailable",
+        }
+    }
+}
+
 fn invalid(why: impl Into<String>) -> Refusal {
     Refusal::Invalid(why.into())
 }

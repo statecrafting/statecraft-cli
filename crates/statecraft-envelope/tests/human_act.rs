@@ -248,16 +248,14 @@ fn verified_at_is_judged_against_the_acts_window_never_a_clock() {
 fn a_passkey_record_is_unverifiable_here_never_success() {
     let c = case("call.allow", Value::text("allow-once"));
     let r = record(&c.issuer, c.act.id, "passkey", 150);
-    assert!(matches!(
-        check(&c.act, &r, &c.set),
-        Err(Refusal::Unverifiable(_))
-    ));
+    let refused = check(&c.act, &r, &c.set).expect_err("a passkey record is not admitted");
+    assert!(matches!(refused, Refusal::Unverifiable(_)));
+    assert_eq!(refused.word(), "signature-unavailable");
     // One that fails a step this build performs is invalid, as any record.
     let late = record(&c.issuer, c.act.id, "passkey", 999_999);
-    assert!(matches!(
-        check(&c.act, &late, &c.set),
-        Err(Refusal::Invalid(_))
-    ));
+    let refused = check(&c.act, &late, &c.set).expect_err("a late record is not admitted");
+    assert!(matches!(refused, Refusal::Invalid(_)));
+    assert_eq!(refused.word(), "signature-invalid");
 }
 
 #[test]
