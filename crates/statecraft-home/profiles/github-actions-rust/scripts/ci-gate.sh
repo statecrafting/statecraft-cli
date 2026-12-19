@@ -49,6 +49,13 @@
 # (spec 085 section 3.4). The gate proves the shape and not who made it: a
 # hand-made commit of the same shape passes.
 #
+# Where the base says `review` (revision 47, spec 166), a move to complete
+# needs nothing more when the AI review of this run returned no-findings, or
+# in the merge queue when the review recorded for the entry's pull request
+# did and its ci-gate passed; any other verdict needs the exception. A
+# candidate whose head declares a policy neither `owner` nor the base's needs
+# the exception whatever the base's policy.
+#
 # The owner exception is the owner's signed act (revision 37, spec 119).
 # Wherever a rule above requires the exception, the gate also requires an SSH
 # signature, by a key the policy at the base pins (governance.owner_signers),
@@ -236,7 +243,9 @@ completion_policy_at() {
     git show "$1:${DECLARATION}" > "$work/declaration.json"
     word="$(jq -r '.project.review.completion // "" | if type == "string" then . else "" end' "$work/declaration.json" 2> /dev/null || true)"
   fi
-  if [ "$word" = delivery ]; then echo delivery; else echo owner; fi
+  # Revision 47 (spec 166): `review` is read too; `platform` is reserved, and
+  # it and every other word are `owner`.
+  case "$word" in delivery | review) echo "$word" ;; *) echo owner ;; esac
 }
 implementation_at() {
   if git cat-file -e "$1:$2" 2> /dev/null; then
@@ -248,6 +257,8 @@ implementation_at() {
 }
 completion=no
 completion_policy=owner
+head_policy=owner
+policy_change=no
 : > "$work/completed"
 case "$BASE_SHA" in
   "" | 0000000000000000000000000000000000000000) ;;
@@ -261,13 +272,18 @@ case "$BASE_SHA" in
         printf '%s (%s -> complete)\n' "$path" "${before:-absent}" >> "$work/completed"
       fi
     done < "$work/changed-all"
-    # The policy itself: under `owner`, the candidate that commits `delivery`
-    # hands every later completion to delivery, so it is the owner's too.
-    if [ "$completion_policy" = owner ] && grep -qxF "$DECLARATION" "$work/changed-all" \
-      && [ "$(completion_policy_at "$HEAD_SHA")" = delivery ]; then
-      printf '%s (project.review.completion: owner -> delivery)\n' "$DECLARATION" >> "$work/completed"
+    # The policy itself (revision 47, spec 166 section 3.5): a head that
+    # declares a policy neither `owner` nor the base's loosens a rule, so it
+    # is the owner's act whatever the base's policy; a change to `owner`
+    # needs no one.
+    if grep -qxF "$DECLARATION" "$work/changed-all"; then
+      head_policy="$(completion_policy_at "$HEAD_SHA")"
+      if [ "$head_policy" != owner ] && [ "$head_policy" != "$completion_policy" ]; then
+        printf '%s (project.review.completion: %s -> %s)\n' "$DECLARATION" "$completion_policy" "$head_policy" >> "$work/completed"
+        policy_change=yes
+      fi
     fi
-    if [ "$completion_policy" = owner ] && [ -s "$work/completed" ]; then
+    if [ -s "$work/completed" ] && { [ "$completion_policy" = owner ] || [ "$policy_change" = yes ]; }; then
       completion=yes
     fi
     ;;
@@ -387,7 +403,7 @@ completion_line() {
 }
 delivered=no
 shape_why=""
-if [ "$completion_policy" = delivery ] && [ -s "$work/completed" ]; then
+if [ "$completion_policy" = delivery ] && [ "$policy_change" = no ] && [ -s "$work/completed" ]; then
   case "$EVENT_NAME" in
     pull_request)
       if completion_commit "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA" && completion_line "$HEAD_SHA"; then
@@ -400,6 +416,29 @@ if [ "$completion_policy" = delivery ] && [ -s "$work/completed" ]; then
     merge_group)
       # Decided below, once the record of the entry's pull request is read.
       completion=queued ;;
+  esac
+fi
+
+# Revision 47 (spec 166 section 3.2): under the completion policy `review`, a
+# move to complete needs nothing more on a pull request whose ai-review job of
+# this run ended success with the result no-findings. Any other verdict
+# (findings, answered or not, a skipped class, no result) puts it under the
+# owner's rule. In the queue it is decided below, from the review recorded for
+# the entry's pull request at its head.
+reviewed=""
+if [ "$completion_policy" = review ] && [ "$policy_change" = no ] && [ -s "$work/completed" ]; then
+  case "$EVENT_NAME" in
+    pull_request)
+      review_job="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].result // ""')"
+      if [ "$review_job" = success ] && [ "$review_result" = no-findings ]; then
+        reviewed="the AI review of this run returned no-findings"
+      else
+        completion=yes
+        say "completion: under the completion policy review the AI review of this run did not end success with no-findings (job '${review_job:-absent}', result '${review_result:-none}'), so the owner exception decides (spec 166)"
+      fi
+      ;;
+    merge_group)
+      completion=queued-review ;;
   esac
 fi
 
@@ -744,7 +783,7 @@ while IFS=$'\t' read -r job rule; do
     # complete is the owner's act, so the exception is required for it too.
     if [ "$completion" = yes ] && [ "$EVENT_NAME" = pull_request ]; then
       if [ "$result" != success ]; then
-        block "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
+        block "this candidate moves a spec to complete, or changes the completion policy, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
         continue
       fi
       rule=required
@@ -1003,14 +1042,34 @@ if [ "$completion" = queued ]; then
     fi
   fi
 fi
+# Revision 47 (spec 166 section 3.3): a queued move under `review` needs
+# nothing more only when the review recorded for the entry's pull request at
+# its head returned no-findings and that run's ci-gate passed; otherwise the
+# recorded owner exception decides, as under `owner`.
+if [ "$completion" = queued-review ]; then
+  completion=yes
+  if [ "$recorded" = no ] && recorded_review; then
+    recorded=yes
+  fi
+  if [ "$recorded" = yes ]; then
+    if [ "$recorded_result" = no-findings ] && [ "$recorded_gate" = success ]; then
+      completion=no
+      reviewed="the review recorded for #${pr} at ${pr_head} returned no-findings and its ci-gate passed"
+    else
+      say "completion: under the completion policy review the review recorded for #${pr} at ${pr_head} is not no-findings with its ci-gate passed (review '${recorded_result}', ci-gate '${recorded_gate}'), so the recorded owner exception decides (spec 166)"
+    fi
+  fi
+fi
 
 # Revision 38 (spec 133): a move to complete is named. Under the completion
 # policy `owner` it needs the owner's exception on a pull request or a queue
 # entry, as a ratification does; one approved exception, and so one signature,
 # covers a candidate that is both. Under `delivery` (revision 39, spec 134)
 # it needs the same unless it is land open's completion commit.
+# Under `review` (revision 47, spec 166) it needs the same unless the review
+# said no-findings.
 if [ "$completion" = yes ]; then
-  say "completion: the completion policy at the base is ${completion_policy}, and this candidate moves a spec to complete, or sets the policy to delivery:"
+  say "completion: the completion policy at the base is ${completion_policy}, and this candidate moves a spec to complete, or changes the policy:"
   say "$(cat "$work/completed")"
   case "$EVENT_NAME" in
     pull_request)
@@ -1023,7 +1082,7 @@ if [ "$completion" = yes ]; then
         if [ "$recorded_exception" = success ]; then
           say "completion: admitted by the owner exception recorded for #${pr} at ${pr_head}"
         else
-          block "the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
+          block "the queued group moves a spec to complete, or changes the completion policy, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
         fi
       fi
       # An unread record has already blocked with its reason, as above.
@@ -1034,9 +1093,43 @@ if [ "$completion" = yes ]; then
 elif [ "$delivered" = yes ]; then
   say "completion: this candidate moves a spec to complete in the shape of land open's completion commit, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:"
   say "$(cat "$work/completed")"
-elif [ -s "$work/completed" ]; then
-  say "completion: this candidate moves a spec to complete under the completion policy delivery; reported on ${EVENT_NAME}, it was judged on its pull request:"
+elif [ -n "$reviewed" ]; then
+  say "completion: this candidate moves a spec to complete, the completion policy at the base is review, and ${reviewed}, so the gate asks no owner exception for it (spec 166):"
   say "$(cat "$work/completed")"
+elif [ -s "$work/completed" ]; then
+  say "completion: this candidate moves a spec to complete under the completion policy ${completion_policy}; reported on ${EVENT_NAME}, it was judged on its pull request:"
+  say "$(cat "$work/completed")"
+fi
+# Revision 47 (spec 166 section 3.9): a candidate that sets the policy to
+# `review` shows what an adopter gives up, so the owner signs with it on the
+# page.
+gives_up() {
+  cat <<'GIVES_UP'
+- **A person.** Under `owner` the owner signs every completion; under
+  `review` a model reviewer's verdict admits it. An AI review that returns
+  `no-findings` on a flip that is wrong (code not actually complete, a
+  requirement unbuilt, a test that does not test it) lands with no human.
+- **The suite.** `delivery` exempts only a completion `land open` decided
+  after an acceptance in force ran the spec's whole suite (spec 085 section
+  3.3), though the gate proves only the commit's shape (spec 134 section
+  3.6). `review` asks for no acceptance: the reviewer reads the diff's
+  hunks, not the spec's verification run.
+- **A deterministic answer.** One head can draw `findings`, then
+  `no-findings` on a re-run; the gate counts no earlier verdict, so
+  re-running the review until it passes admits the move.
+- **A signed record.** The owner's signature records who completed the
+  spec; under `review` the record is the review's evidence artifact, kept
+  for the run's retention period.
+- **What it keeps.** A review with findings, a skipped review and every
+  other reserved act still need the owner. Compared with `delivery`,
+  `review` admits a hand-made flip anywhere in a pull request and needs no
+  run of the product; `delivery` admits only the completion commit and does
+  not depend on the reviewer's verdict for the flip.
+GIVES_UP
+}
+if [ "$policy_change" = yes ] && [ "$head_policy" = review ]; then
+  say "completion: this candidate sets the completion policy to review; what an adopter gives up (spec 166 section 3.9):"
+  say "$(gives_up)"
 fi
 
 # Revision 19 (spec 060): a blocked gate names what failed. Best effort and

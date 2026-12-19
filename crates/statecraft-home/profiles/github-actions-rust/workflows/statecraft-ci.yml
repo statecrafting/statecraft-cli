@@ -155,7 +155,7 @@ jobs:
               git show "$1:${declaration}" > "${work}/declaration.json"
               word="$(jq -r '.project.review.completion // "" | if type == "string" then . else "" end' "${work}/declaration.json" 2>/dev/null || true)"
             fi
-            if [ "$word" = delivery ]; then echo delivery; else echo owner; fi
+            case "$word" in delivery | review) echo "$word" ;; *) echo owner ;; esac
           }
           implementation_at() {
             if git cat-file -e "$1:$2" 2>/dev/null; then
@@ -269,7 +269,8 @@ jobs:
             shape_why=""
           }
           completion=false
-          if [ "$(completion_policy_at "$BASE_SHA")" = owner ]; then
+          base_policy="$(completion_policy_at "$BASE_SHA")"
+          if [ "$base_policy" = owner ]; then
             while IFS= read -r path; do
               case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
               if [ "$(implementation_at "$HEAD_SHA" "$path")" = complete ] && [ "$(implementation_at "$BASE_SHA" "$path")" != complete ]; then
@@ -277,10 +278,17 @@ jobs:
                 echo "completion: ${path} becomes complete; the owner exception is required for this run"
               fi
             done < "${work}/changed-all"
-            if grep -qxF "$declaration" "${work}/changed-all" && [ "$(completion_policy_at "$HEAD_SHA")" = delivery ]; then
-              completion=true
-              echo "completion: ${declaration} sets the completion policy to delivery; the owner exception is required for this run"
-            fi
+          elif [ "$base_policy" = review ]; then
+            # Revision 47 (spec 166): under `review` a move to complete needs
+            # the owner exception unless the AI review of this run returns
+            # no-findings; the review-exception job reads that result itself.
+            while IFS= read -r path; do
+              case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+              if [ "$(implementation_at "$HEAD_SHA" "$path")" = complete ] && [ "$(implementation_at "$BASE_SHA" "$path")" != complete ]; then
+                completion=review
+                echo "completion: ${path} becomes complete under the policy review; the owner exception is required unless the AI review returns no-findings"
+              fi
+            done < "${work}/changed-all"
           else
             moved=false
             while IFS= read -r path; do
@@ -296,6 +304,16 @@ jobs:
             else
               completion=true
               echo "completion: the policy at the base is delivery and the candidate is not land open's completion commit (${shape_why}); the owner exception is required for this run"
+            fi
+          fi
+          # Revision 47 (spec 166 section 3.5): a head that declares a policy
+          # neither `owner` nor the base's needs the owner exception whatever
+          # the review says.
+          if grep -qxF "$declaration" "${work}/changed-all"; then
+            head_policy="$(completion_policy_at "$HEAD_SHA")"
+            if [ "$head_policy" != owner ] && [ "$head_policy" != "$base_policy" ]; then
+              completion=true
+              echo "completion: ${declaration} changes the completion policy from ${base_policy} to ${head_policy}; the owner exception is required for this run"
             fi
           fi
           echo "completion=${completion}" >> "$GITHUB_OUTPUT"
@@ -805,8 +823,9 @@ jobs:
     # (spec 068): findings that are all low and answered need none. Revision
     # 38 (spec 133): any pull request that moves a spec to complete under the
     # completion policy `owner`. Revision 39 (spec 134): and under `delivery`,
-    # unless it has the shape of land open's completion commit.
-    if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || needs.governance.outputs.completion == 'true' || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
+    # unless it has the shape of land open's completion commit. Revision 47
+    # (spec 166): and under `review`, unless the review returned no-findings.
+    if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || needs.governance.outputs.completion == 'true' || (needs.governance.outputs.completion == 'review' && needs.ai-review.outputs.result != 'no-findings') || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
     runs-on: {{sc:ci.runner}}
     environment: statecraft-review-exception
     steps:
