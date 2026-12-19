@@ -44,8 +44,9 @@ statecraft-acceptance = { path = "../statecraft-acceptance" }
 statecraft-adapter = { path = "../statecraft-adapter" }
 statecraft-adapter-claude-code = { path = "../statecraft-adapter-claude-code" }
 statecraft-envelope = { path = "../statecraft-envelope" }
-# Spec 038: the only crate that speaks HTTP to a cell.
+# Spec 121: the host directory, the issuer root pin and the worker.
 statecraft-host = { path = "../statecraft-host" }
+# Spec 038: the only crate that speaks HTTP to a cell.
 statecraft-hosted = { path = "../statecraft-hosted" }
 # Spec 027's observation and proposals, bound by its verbs.
 statecraft-observe = { path = "../statecraft-observe" }
