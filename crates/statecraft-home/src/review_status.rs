@@ -84,6 +84,25 @@ pub struct Run {
     /// Elapsed seconds for a completed review job.
     pub review_job_duration_seconds: Option<u64>,
 }
+/// One AI review verdict recorded on the head, before the current one.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Verdict {
+    /// The check run that carries the verdict.
+    pub check_run_id: u64,
+    /// The record's `result`, verbatim, absent when it carries none.
+    pub result: Option<String>,
+}
+/// Spec 166 section 3.11: every verdict recorded on the head, so a re-run
+/// until clean is visible. The gate reads none of it.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VerdictsOnHead {
+    /// How many counting verdicts the head carries, the current one included.
+    pub count: u64,
+    /// Every verdict before the current one, oldest first.
+    pub earlier: Vec<Verdict>,
+}
 /// Both human and JSON output render this value.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +124,9 @@ pub struct Status {
     pub reason: Option<String>,
     /// The exact counting evidence value, with all fields retained.
     pub record: Option<Value>,
+    /// The verdicts recorded on the head (spec 166 section 3.11), absent
+    /// when the head's check runs were not read.
+    pub verdicts_on_head: Option<VerdictsOnHead>,
 }
 
 /// A usage error or a sanitized host read failure.
@@ -204,6 +226,29 @@ fn counting<'a>(checks: &'a [Value], pr: u64, head: &str) -> Option<(&'a Value, 
         .filter_map(|check| Some((check, record(check, pr, head)?, check["id"].as_u64()?)))
         .max_by_key(|(_, _, id)| *id)
         .map(|(check, record, _)| (check, record))
+}
+
+/// Every counting verdict on the head in check-run order; the newest is the
+/// one [`counting`] selects, and the rest are the earlier ones.
+fn verdicts(checks: &[Value], pr: u64, head: &str) -> VerdictsOnHead {
+    let mut all: Vec<Verdict> = checks
+        .iter()
+        .filter_map(|check| {
+            let record = record(check, pr, head)?;
+            Some(Verdict {
+                check_run_id: check["id"].as_u64()?,
+                result: record["result"].as_str().map(str::to_owned),
+            })
+        })
+        .collect();
+    all.sort_by_key(|v| v.check_run_id);
+    all.dedup_by_key(|v| v.check_run_id);
+    let count = all.len() as u64;
+    all.pop();
+    VerdictsOnHead {
+        count,
+        earlier: all,
+    }
 }
 
 // GitHub REST job timestamps are UTC YYYY-MM-DDTHH:MM:SSZ. Validate the
@@ -377,6 +422,7 @@ pub fn status_at(host: &dyn Host, request: Request<'_>, now: i64) -> Result<Stat
         run: None,
         reason: None,
         record: None,
+        verdicts_on_head: None,
     };
     if request.head.is_some_and(|head| head != current) {
         answer.outcome = Outcome::Stale;
@@ -395,6 +441,7 @@ pub fn status_at(host: &dyn Host, request: Request<'_>, now: i64) -> Result<Stat
         "check_runs",
     )?;
     let selected = counting(&checks, request.pull_request, current);
+    answer.verdicts_on_head = Some(verdicts(&checks, request.pull_request, current));
     let run = runs(host, &repo, current, request.pull_request)?;
     let pending = run.as_ref().is_some_and(|(_, active)| *active);
     answer.run = run.map(|(run, _)| run);
@@ -581,6 +628,80 @@ mod tests {
         ];
         assert_eq!(counting(&checks, 7, "abc").unwrap().0["id"], 4);
         assert!(counting(&checks, 9, "abc").is_none());
+    }
+    fn verdict(id: u64, pr: u64, head: &str, result: &str) -> Value {
+        let record = json!({"subject":{"pullRequest":pr,"head":head},"result":result});
+        json!({"id":id,"name":"statecraft-ai-review","html_url":format!("https://github.com/o/r/runs/{id}"),"output":{"text":format!("```json\n{record}\n```")}})
+    }
+    fn earlier(entries: &[(u64, &str)]) -> Vec<Verdict> {
+        entries
+            .iter()
+            .map(|(id, result)| Verdict {
+                check_run_id: *id,
+                result: Some((*result).into()),
+            })
+            .collect()
+    }
+    #[test]
+    fn earlier_verdicts_on_the_head_are_counted_in_order() {
+        // Spec 166 section 3.11: a head admitted after three runs shows the
+        // two earlier findings, oldest first, whatever order the host lists.
+        let checks = vec![
+            verdict(30, 7, "abc", "no-findings"),
+            verdict(10, 7, "abc", "findings"),
+            verdict(20, 7, "abc", "findings"),
+        ];
+        let answer = verdicts(&checks, 7, "abc");
+        assert_eq!(answer.count, 3);
+        assert_eq!(
+            answer.earlier,
+            earlier(&[(10, "findings"), (20, "findings")])
+        );
+        assert_eq!(counting(&checks, 7, "abc").unwrap().0["id"], 30);
+        assert_eq!(
+            serde_json::to_value(&answer).unwrap(),
+            json!({"count":3,"earlier":[
+                {"checkRunId":10,"result":"findings"},
+                {"checkRunId":20,"result":"findings"}
+            ]})
+        );
+    }
+    #[test]
+    fn a_single_verdict_has_no_earlier_and_none_counts_zero() {
+        let one = verdicts(&[verdict(5, 7, "abc", "no-findings")], 7, "abc");
+        assert_eq!((one.count, one.earlier), (1, vec![]));
+        let none = verdicts(&[], 7, "abc");
+        assert_eq!((none.count, none.earlier), (0, vec![]));
+    }
+    #[test]
+    fn verdicts_on_other_heads_or_pull_requests_are_not_counted() {
+        let checks = vec![
+            verdict(1, 7, "def", "findings"),
+            verdict(2, 8, "abc", "findings"),
+            verdict(3, 7, "abc", "findings"),
+            json!({"id":4,"name":"other-check","output":{"text":"```json\n{}\n```"}}),
+            verdict(5, 7, "abc", "no-findings"),
+        ];
+        let answer = verdicts(&checks, 7, "abc");
+        assert_eq!(answer.count, 2);
+        assert_eq!(answer.earlier, earlier(&[(3, "findings")]));
+    }
+    #[test]
+    fn status_reports_the_verdicts_only_when_the_head_was_read() {
+        let (status, _) = unrun(
+            "2026-01-01T00:00:00Z",
+            vec![
+                verdict(2, 7, "abc", "findings"),
+                verdict(1, 7, "abc", "findings"),
+            ],
+            NOON,
+        );
+        assert_eq!(status.outcome, Outcome::Findings);
+        let on_head = status.verdicts_on_head.unwrap();
+        assert_eq!(on_head.count, 2);
+        assert_eq!(on_head.earlier, earlier(&[(1, "findings")]));
+        let (absent, _) = unrun("2026-01-01T00:00:00Z", vec![], NOON);
+        assert_eq!(absent.verdicts_on_head.map(|v| v.count), Some(0));
     }
     #[test]
     fn malformed_and_unfenced_records_do_not_count() {
