@@ -67,6 +67,14 @@ obligations:
     kind: requirement
     text: "Every plan carries a revision 47 line among its obligations; a revision 46 project upgrades in one ordinary plan in which ci-gate.sh and the CI workflow are the only templates that change beyond the revision and identity they name; a recorded governance.owner_signers is kept; no required remote check and no branch-protection authority changes."
     anchor: "3-8-the-workflow-the-plan-and-the-upgrade"
+  - id: "R-9"
+    kind: requirement
+    text: "A plan that writes review into project.review.completion, from init or env upgrade, prints section 3.9's list verbatim before it applies and its record carries that the list was shown; doctor's review.completion finding repeats the list."
+    anchor: "3-10-the-list-is-shown"
+  - id: "R-10"
+    kind: requirement
+    text: "review status reports, for the head it reads, the number of AI review verdicts recorded on that head and each earlier verdict in order; the gate still reads only this run's verdict and never the count."
+    anchor: "3-11-re-runs-are-counted"
   - id: "V-1"
     kind: verification
     text: "Under review at the base the rendered gate passes a move to complete with no-findings and no exception, bare and inside other work; blocks it with findings, answered findings, each skipped class and no result, and passes those once the exception is approved and signed; still blocks an authority change and a ratification beside a no-findings move; a queue entry passes only on a recorded no-findings with its ci-gate success; owner to review, delivery to review and review to delivery are blocked without the exception, review to owner is not; review in the candidate only reads owner; platform reads owner; spec 133's and 134's cases hold; the workflow's output agrees in each; land open records not-configured under review and refuses platform; doctor --remote reports review drifted; a revision 46 project upgrades."
@@ -184,7 +192,10 @@ a pull request the gate judges under section 3.2.
 The word `platform` is reserved for a policy that defers to the platform's
 authority policy (the platform's draft spec 021). It is not built: the
 reader refuses it, exit 2, naming the member and saying it is reserved for
-a later spec, and the gate reads it as `owner`.
+a later spec, and the gate reads it as `owner`. When the platform can take
+the act, declaring or changing the completion value is to be an owner act
+confirmed from the phone, with section 3.9's list on the card; the later
+spec that defines `platform` states it.
 
 ### 3.7 doctor names the value
 
@@ -192,7 +203,8 @@ a later spec, and the gate reads it as `owner`.
 `.statecraft/environment.json` on the default branch through the host, as
 spec 141's `reviewException.ownerAct` reads the policy there. It is
 `drifted` when the file declares `review`, with the reason "a move to
-complete is admitted by the AI review's verdict with no person asked";
+complete is admitted by the AI review's verdict with no person asked"
+followed by section 3.9's list (section 3.10);
 `matching` for `owner`, `delivery`, no member or no file; and `unavailable`
 or `unauthorized` when the read fails, as the existing fields report it.
 Under spec 012 section 3.2 a `drifted` field is a finding, which a
@@ -233,11 +245,28 @@ recorded `governance.owner_signers`, and is judged by revision 46.
   run of the product; `delivery` admits only the completion commit and does
   not depend on the reviewer's verdict for the flip.
 
+### 3.10 The list is shown
+
+The value is never declared silently. A plan that writes `review` into
+`project.review.completion`, from `init` or from `env upgrade`, prints
+section 3.9's list verbatim before it applies, and its record carries that
+the list was shown. A hand edit writes no plan, so `doctor --remote` reports
+it (section 3.7), and its finding repeats the same list.
+
+### 3.11 Re-runs are counted
+
+No person decides under `review`, so re-running the review until it is
+clean must be visible. Every AI review verdict on a head is kept as its own
+check run (spec 062), and `review status` reports for the head it reads how
+many verdicts were recorded on it and each earlier verdict in order. A head
+admitted after three runs shows the two earlier `findings`. The gate still
+reads only this run's verdict (section 3.2) and never the count.
+
 ## 4. Out of scope
 
 - The `platform` value's meaning, and any reading of the platform's
   authority policy (section 3.6).
-- A count of earlier verdicts on the same head, or a quorum of reviews.
+- A quorum of reviews, or a gate that refuses on the re-run count.
 - Any change to the AI review itself, its prompt, or what it reports.
 - An edit of an approved spec's text, which stays with the review.
 - This repository's and other repositories' adoptions of revision 47.
@@ -296,6 +325,15 @@ value it does not know.
 6. **Whether this repository declares `review`.** Recommendation: no; it
    stays at `delivery` (#522) under spec 134. Consequence: nothing here
    loosens; adopting revision 47 is an ordinary upgrade.
+
+7. **Requiring the spec's own verification on the head.** The `code` job
+   already runs the workspace's tests on every head, so a flip never lands
+   on a red build. Option: under `review`, also require each spec the
+   candidate moves to complete to pass its declared verification (`make
+   verify SPEC=<n>`) in that run. Recommendation: not now; decide after the
+   first adopter's flips. Consequence: adding it costs one verification run
+   per moved spec in CI and needs a new job the gate reads; without it the
+   review is the only check that the flipped spec's own acceptance holds.
 
 ## Verification
 

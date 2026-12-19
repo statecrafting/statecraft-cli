@@ -80,6 +80,18 @@
         "text": "Every plan carries a revision 47 line among its obligations; a revision 46 project upgrades in one ordinary plan in which ci-gate.sh and the CI workflow are the only templates that change beyond the revision and identity they name; a recorded governance.owner_signers is kept; no required remote check and no branch-protection authority changes."
       },
       {
+        "anchor": "3-10-the-list-is-shown",
+        "id": "R-9",
+        "kind": "requirement",
+        "text": "A plan that writes review into project.review.completion, from init or env upgrade, prints section 3.9's list verbatim before it applies and its record carries that the list was shown; doctor's review.completion finding repeats the list."
+      },
+      {
+        "anchor": "3-11-re-runs-are-counted",
+        "id": "R-10",
+        "kind": "requirement",
+        "text": "review status reports, for the head it reads, the number of AI review verdicts recorded on that head and each earlier verdict in order; the gate still reads only this run's verdict and never the count."
+      },
+      {
         "anchor": "verification",
         "id": "V-1",
         "inputs": [
@@ -96,21 +108,23 @@
     ],
     "sectionDigests": {
       "1-purpose": "f28cb9c77138debc7e9e385fa17d7f019755dce9bc881899084c17975a7923d4",
-      "166-setup-profile-revision-47-the-completion-policy-review": "c2158821a9fd7f428b4053b3856e0a636ccc85117cea40904748f6abf2f4d341",
+      "166-setup-profile-revision-47-the-completion-policy-review": "9952d5cd8a2209822be6d7ce5a805899a7962d25f5f51a0b1df6e59db56b2dd0",
       "2-territory": "4620961476c0c46c84ef05ec3b25dc9f03537986682c3332039b1727a5119a0e",
       "3-1-the-value-and-how-it-is-read": "8f70c45acf0aa50b1696a392e377c5c4bbc13f7e7cf9c16514cef2eae3b8f874",
+      "3-10-the-list-is-shown": "7b67673c2db9be6c6de9da77989d07d00e3ba8281e873fd10fc6e4c38aab9751",
+      "3-11-re-runs-are-counted": "df0b2918c1d551c9544fc9af6ae50ed02cd25ce35234159ab11290ed6dc1ebd5",
       "3-2-the-rule-under-review": "0606155dca103feae521659d1ef8ab1db524ca2f4341b2fb12fd75777153f7e9",
       "3-3-the-merge-queue-and-the-push": "5c96bc6147ee811cdd082a4b0d538fffb3170262b306dc1b96e3e0f007551649",
       "3-4-what-does-not-loosen": "966ca6cd416a427d2b8141953faaff9310eb26cbc34ecaf6327b791ec44efb03",
       "3-5-setting-the-policy": "b88b83b269cd93e653b0b2b12311095f508ef82bd468a4da1ff0cb5830aab409",
-      "3-6-the-reader-in-the-product": "3d65eac61f848045e89300227a764fc15168a716cc58ce54edbc2a5204c6dd59",
-      "3-7-doctor-names-the-value": "80331febc4f1399dc20d9efc750fba8108a238503e806a2646fd9c48108d421a",
+      "3-6-the-reader-in-the-product": "5c41996fdfb5ef7e83d894a9311d7dc17502ec29e759d05e823b678e5b25847f",
+      "3-7-doctor-names-the-value": "d6951c8cc1f66f4d7f3ff87c6a9480af2de69d550e304fdb45c370b261469ffe",
       "3-8-the-workflow-the-plan-and-the-upgrade": "ab562f7c1494784636dfa65f83e37f69724451b2746a5dc100b62bd45bf7dfd6",
       "3-9-what-an-adopter-gives-up": "59b904d370f605398dc4c7e512b43b891b4fae22675b6c6ed8262f9518ddb91b",
-      "3-behavior": "c24bf07ba8f22cf7575f205a8578e84ce5a7c656ce6f36d6e4f1cea599351de6",
-      "4-out-of-scope": "d6616971f8c068d5ee008a700add7a829ae8f330f5669824f816df2fbdb2c5f3",
+      "3-behavior": "368147f124a0f3956d1373c2391f3a01ec7f7a014e2277207a320b8b05a32bed",
+      "4-out-of-scope": "fdd8aec9b9bff2c368224e083af53d53dd37b58ec885c883c8a06d3cf7d8d130",
       "5-resolved-decisions": "e7cac1f6313473a9dd83a5732727ee7170c7cf057717bed91727d541d0d68dae",
-      "6-open-for-the-owner": "f7d015cdedd5f9d7cb5a0dd170623fdf808cf42efde278d4f3e852b10b9b8e99",
+      "6-open-for-the-owner": "c1d8c29352ae6ccbeebd203d81e8346dff0eff8b73b35b2527cedfcfef9e3c61",
       "verification": "bcc475be48db720500c9cceae7b9686b484c1bc42e94b50f07ac14a465dfd4a1"
     },
     "sectionHeadings": [
@@ -127,6 +141,8 @@
       "3.7 doctor names the value",
       "3.8 The workflow, the plan and the upgrade",
       "3.9 What an adopter gives up",
+      "3.10 The list is shown",
+      "3.11 Re-runs are counted",
       "4. Out of scope",
       "5. Resolved decisions",
       "6. Open for the owner",
@@ -137,6 +153,6 @@
     "summary": "Amends specs 002, 012, 085, 133 and 134. Under revision 46 every hand-made move of a spec to complete needs the owner's signed exception. Revision 47 adds a third declared completion policy, review: a move to complete needs no owner exception when the AI review of the run returned no-findings, and needs it as today otherwise. Authority changes and ratifications are unchanged; the value is read at the base and absent still means owner; doctor --remote names it; a later value, platform, is reserved.\n",
     "title": "Setup profile revision 47: under the completion policy review, a move of a spec to complete is admitted by a no-findings AI review of its head, and needs the owner exception otherwise"
   },
-  "shardHash": "b3c613597c604458de373c9c6b13f360e1d17266b938ababe39674ac1c7033b3",
+  "shardHash": "3196d834930a3423cdbcc675463f038ce2ca302633fac53bb534e363b3b1710f",
   "specVersion": "1.11.0"
 }
