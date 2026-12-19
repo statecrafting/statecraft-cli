@@ -327,6 +327,13 @@ that lets a plan write the value prints the list as R-9 says. R-10 is built
 in `crates/statecraft-home/src/review_status.rs` and tested there by
 `review_status::tests` cases, which the Verification block does not list.
 
+**2026-12-19 (implementation): where review status puts the count.** The
+answer carries `verdictsOnHead`, `{count, earlier}`: `count` includes the
+verdict the gate reads, and `earlier` lists the others oldest first, each by
+its check run and its result. Only a verdict whose record names this pull
+request and head counts. The member is null where `review status` answers
+before reading any check run (`stale`, `skipped:fork`).
+
 ## 6. Open for the owner
 
 1. **The value's name.** Closed by the owner on 2026-12-18 (section 5):
