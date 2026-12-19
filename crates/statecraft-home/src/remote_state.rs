@@ -665,7 +665,9 @@ pub fn compare(
                 Some(serde_json::json!(OWNER_ACT_ENFORCED)),
             ),
         );
-        // Spec 166 section 3.7: the completion value, right after it.
+        // Spec 166 section 3.7: the completion value, at `at + 1`, so the
+        // entry directly after the `reviewException.ownerAct` entry just
+        // inserted at `at`.
         all.insert(
             at + 1,
             (
