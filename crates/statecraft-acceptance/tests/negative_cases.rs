@@ -498,13 +498,13 @@ fn no_recorded_absence_reason_claims_anything_about_what_a_release_carries() {
 #[test]
 fn an_envelope_this_build_does_not_read_is_refused_and_says_why() {
     let wrong_schema =
-        envelope("", "", false).replace(r#""schemaVersion":"0.1.0""#, r#""schemaVersion":"0.3.0""#);
+        envelope("", "", false).replace(r#""schemaVersion":"0.1.0""#, r#""schemaVersion":"0.4.0""#);
     let wrong_side = envelope("", "", false)
         .replace(r#""classifiedUnder":"base""#, r#""classifiedUnder":"head""#);
     let wrong_verb = envelope("", "", false).replace(r#""verb":"delta""#, r#""verb":"couple""#);
 
     for (bytes, expected) in [
-        (wrong_schema, "0.3.0"),
+        (wrong_schema, "0.4.0"),
         (wrong_side, "head"),
         (wrong_verb, "couple"),
     ] {
