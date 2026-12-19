@@ -665,6 +665,17 @@ pub fn compare(
                 Some(serde_json::json!(OWNER_ACT_ENFORCED)),
             ),
         );
+        // Spec 166 section 3.7: the completion value, at `at + 1`, so the
+        // entry directly after the `reviewException.ownerAct` entry just
+        // inserted at `at`.
+        all.insert(
+            at + 1,
+            (
+                REVIEW_COMPLETION.to_string(),
+                true,
+                Some(serde_json::json!(COMPLETION_EXPECTED)),
+            ),
+        );
         c.fields = all
             .into_iter()
             .map(|(field, declared, expected)| FieldResult {
@@ -696,6 +707,7 @@ pub fn compare(
     merge_queue_leaves(&doc, &repo, &rules, &mut out);
     exception_leaves(&doc, &reads, &repo, &mut out, &mut extras);
     out.push(owner_act(&doc, &reads));
+    out.push(review_completion(&doc, &reads));
     token_leaves(&doc, &reads, &repo, &mut out);
     secret_leaves(&doc, &reads, &repo, &mut out);
     property_leaves(&doc, &reads, &repo, &mut out, &mut extras);
@@ -1742,6 +1754,100 @@ fn owner_act(doc: &DesiredState, reads: &Reads<'_>) -> FieldResult {
         expected,
         format!("the Environment {name} asks a reviewer who is not the author"),
     )
+}
+
+/// The field spec 166 section 3.7 adds beside the document's own.
+pub const REVIEW_COMPLETION: &str = "review.completion";
+
+const COMPLETION_EXPECTED: &str = "a person or delivery completes a spec";
+
+/// Why a declaration of `review` is a finding (spec 166 section 3.7).
+pub const REVIEW_COMPLETION_REASON: &str =
+    "a move to complete is admitted by the AI review's verdict with no person asked";
+
+/// What an adopter gives up under `review`. This text must equal spec 166
+/// section 3.9, one line per item; section 3.10 has the finding repeat it.
+/// The reader's own copy lives with the completion member; this one is kept
+/// here so doctor does not depend on it.
+pub const REVIEW_GIVES_UP: &str = concat!(
+    "- **A person.** Under `owner` the owner signs every completion; under `review` a model reviewer's verdict admits it. An AI review that returns `no-findings` on a flip that is wrong (code not actually complete, a requirement unbuilt, a test that does not test it) lands with no human.\n",
+    "- **The suite.** `delivery` exempts only a completion `land open` decided after an acceptance in force ran the spec's whole suite (spec 085 section 3.3), though the gate proves only the commit's shape (spec 134 section 3.6). `review` asks for no acceptance: the reviewer reads the diff's hunks, not the spec's verification run.\n",
+    "- **A deterministic answer.** One head can draw `findings`, then `no-findings` on a re-run; the gate counts no earlier verdict, so re-running the review until it passes admits the move.\n",
+    "- **A signed record.** The owner's signature records who completed the spec; under `review` the record is the review's evidence artifact, kept for the run's retention period.\n",
+    "- **What it keeps.** A review with findings, a skipped review and every other reserved act still need the owner. Compared with `delivery`, `review` admits a hand-made flip anywhere in a pull request and needs no run of the product; `delivery` admits only the completion commit and does not depend on the reviewer's verdict for the flip.",
+);
+
+/// Spec 166 section 3.7: who completes a spec, as the declaration on the
+/// default branch says, read through the host the way [`owner_act`] reads
+/// the policy there. `review` is `drifted`, a finding that repeats section
+/// 3.9's list (section 3.10); `owner`, `delivery`, no member and no file are
+/// `matching`; a failed read is reported as the existing fields report it.
+/// A value this product does not read, or a declaration that is not JSON,
+/// is `unverified`: no comparison is possible without guessing.
+fn review_completion(doc: &DesiredState, reads: &Reads<'_>) -> FieldResult {
+    use serde_json::json;
+    let expected = Some(json!(COMPLETION_EXPECTED));
+    let branch = &doc.default_branch;
+    let path = statecraft_environment::manifest::MANIFEST_PATH;
+    let text = match reads.file(path, branch) {
+        Ok(text) => text,
+        Err(HostError::NotFound) => {
+            return result(
+                REVIEW_COMPLETION,
+                FieldState::Matching,
+                expected,
+                Some(json!("owner")),
+                format!("{branch} has no {path}, so the owner completes a spec"),
+            );
+        }
+        Err(e) => {
+            return from_error(
+                REVIEW_COMPLETION,
+                expected,
+                "the default branch's declaration",
+                &e,
+            );
+        }
+    };
+    let Ok(declaration) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return result(
+            REVIEW_COMPLETION,
+            FieldState::Unverified,
+            expected,
+            None,
+            format!("{path} on {branch} does not parse as JSON"),
+        );
+    };
+    match declaration["project"]["review"].get("completion") {
+        None => result(
+            REVIEW_COMPLETION,
+            FieldState::Matching,
+            expected,
+            Some(json!("owner")),
+            format!("{path} on {branch} declares no completion, so the owner completes a spec"),
+        ),
+        Some(serde_json::Value::String(word)) if word == "owner" || word == "delivery" => result(
+            REVIEW_COMPLETION,
+            FieldState::Matching,
+            expected,
+            Some(json!(word)),
+            format!("{path} on {branch} declares {word}"),
+        ),
+        Some(serde_json::Value::String(word)) if word == "review" => result(
+            REVIEW_COMPLETION,
+            FieldState::Drifted,
+            expected,
+            Some(json!(word)),
+            format!("{REVIEW_COMPLETION_REASON}\n{REVIEW_GIVES_UP}"),
+        ),
+        Some(other) => result(
+            REVIEW_COMPLETION,
+            FieldState::Unverified,
+            expected,
+            Some(other.clone()),
+            format!("{path} on {branch} declares {other}, which this product does not read"),
+        ),
+    }
 }
 
 fn token_leaves(

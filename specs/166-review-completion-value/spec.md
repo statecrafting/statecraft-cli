@@ -333,6 +333,12 @@ verdict the gate reads, and `earlier` lists the others oldest first, each by
 its check run and its result. Only a verdict whose record names this pull
 request and head counts. The member is null where `review status` answers
 before reading any check run (`stale`, `skipped:fork`).
+**2026-12-19 (implementation): doctor on a value it cannot judge.**
+Section 3.7 names the states for `review`, the other known values and a
+failed read. A declaration whose value is none of `owner`, `delivery` or
+`review` (the reserved `platform` included), or that does not parse, is
+reported `unverified`: doctor cannot say which rule the gate applies there,
+and `unverified` is a finding, so the repository is not reported clean.
 
 ## 6. Open for the owner
 
