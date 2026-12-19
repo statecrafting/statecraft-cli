@@ -1,0 +1,28 @@
+{
+  "mapping": {
+    "amends": [
+      "169-github-app-identities",
+      "002-environment-lifecycle",
+      "006-command-surface",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "006-command-surface",
+      "024-review-budget-and-ratification",
+      "119-signed-owner-exception",
+      "127-host-signing-key",
+      "130-ratify-verb",
+      "133-mechanical-completion-rule",
+      "141-owner-signers-required",
+      "169-github-app-identities",
+      "170-admission-policy-v3"
+    ],
+    "implementingPaths": [],
+    "specId": "172-signed-act-verification",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "8165ff2fa85015dc846efcc5c332f62b18da5e29232e7aba550e7d720626e0b8"
+}
