@@ -16,6 +16,9 @@ summary: >
   in section 3.3.2's table.
 amends:
   - "005-acceptance-and-evidence"
+extends:
+  # Section 2: the schema lines, the known classes and the reading in delta.rs.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-acceptance/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
 obligations:
