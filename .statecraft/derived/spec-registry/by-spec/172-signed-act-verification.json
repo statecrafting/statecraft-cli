@@ -28,7 +28,7 @@
         "anchor": "3-3-the-pinned-owner-credentials",
         "id": "R-1",
         "kind": "requirement",
-        "text": "The optional setup parameter governance.cell_acts is exactly an object with the members cell, an https origin with no path and no default port; repository, the platform RepositoryId the project maps to; verifier, an exact statecraft-cli release version; credentials, one to sixteen entries each exactly owner, a rauthy subject, id, a base64url credential id, alg, one of -7, -8, -37 and -257, and key, the base64url COSE public key, with every owner named by at least two entries and no id repeated; and optionally delegated, exactly an object whose one member root_set is sha256: and 64 lowercase hex; anything else refuses the plan; it is rendered into the policy as parameters.cellActs and is absent when not declared."
+        "text": "The optional setup parameter governance.cell_acts is exactly an object with the members cell, an https origin with no path and no default port; repository, the platform RepositoryId the project maps to; verifier, an exact statecraft-cli release version; credentials, one to sixteen entries each exactly owner, a rauthy subject, id, a base64url credential id, alg, one of -7, -8, -37 and -257, and key, the base64url COSE public key, with every owner named by at least two entries and no id repeated; optionally root_set, sha256: and 64 lowercase hex, the digest of the version 3 root set that holds the platform issuer's root and enrols host keys; and optionally delegated, exactly true, declared only with root_set; anything else refuses the plan; it is rendered into the policy as parameters.cellActs and is absent when not declared."
       },
       {
         "anchor": "3-4-an-owner-act-from-the-cell",
@@ -40,19 +40,19 @@
         "anchor": "3-4-an-owner-act-from-the-cell",
         "id": "I-1",
         "kind": "invariant",
-        "text": "ci-gate never takes a credential key, cell origin, RepositoryId, root set or verifier from the record or the candidate, never admits a record whose carried credential key differs from the pinned one, never admits on an idp or session assurance, on the issuer's signature, on a check run's conclusion or on which App or person posted, and never admits a delegated act of kind repository.authority."
+        "text": "ci-gate never takes a credential key, cell origin, RepositoryId, root set or verifier from the record or the candidate, never admits a record whose carried credential key differs from the pinned one, never admits on an idp or session assurance, on the issuer's signature alone, on a check run's conclusion or on which App or person posted, and never admits a delegated act of kind repository.authority."
       },
       {
         "anchor": "3-5-which-act-each-reason-needs",
         "id": "R-3",
         "kind": "requirement",
-        "text": "Each reason ci-gate requires the owner for needs its own cell act: a ratification a spec.ratify deciding approved whose subject.digest is the SHA-256 of the spec.md bytes at the merge base, with the head's file differing from them only as spec 130 R-5 allows; a move to complete a spec.complete whose subject.digest is the SHA-256 of the spec.md bytes at the head; an authority change a repository.authority whose subject.tree is section 3.5's digest over the authority set; unanswered findings a review.exception whose subject.tree is spec 169 section 3.3's digest and whose subject.verdict is the SHA-256 of the review record ci-gate reads for the head; each with subject.repository the pinned RepositoryId; a skipped release-candidate review has no cell act; one version 1 or version 2 signature still admits every reason, as specs 133 and 169 say."
+        "text": "Each reason ci-gate requires the owner for needs its own cell act: a ratification a spec.ratify deciding approved whose subject.digest is the SHA-256 of the spec.md bytes at the merge base, with the head's file differing from them only as spec 130 R-5 allows; a move to complete a spec.complete whose subject.digest is the SHA-256 of the spec.md bytes at the head; an authority change a repository.authority whose subject.tree is the head's git tree oid with its format; unanswered findings a review.exception whose subject.tree is the head's git tree oid with its format and whose subject.verdict and subject.findings match the review record ci-gate reads for the head, or, on a head whose tree differs, whose subject.content equals the base branch and the spec 169 section 3.3 digest ci-gate computes for the head and whose subject.findings is the SHA-256 of that head's verdict's findings member; each with subject.repository the pinned RepositoryId; a skipped release-candidate review has no cell act; one version 1 or version 2 signature still admits every reason, as specs 133 and 169 say."
       },
       {
         "anchor": "3-6-a-delegated-act",
         "id": "R-4",
         "kind": "requirement",
-        "text": "A delegate act admits nothing unless governance.cell_acts declares delegated; then ci-gate admits a delegated spec.ratify, spec.complete or review.exception only after verifying from the pinned credentials each condition of section 3.6: the policy chain's assertions back to the first link, a strict link with no overrides excepted; each loosening link's disclosure digest against the text rebuilt from its two links; the latest link naming delegate for the act's kind and repository; the grant's assertion, scope, expiry at the act's time and absence from the revocations carried; the delegate's signature over the act bytes by the key the grant names; a chain of depth one rooted in a pinned owner; the act no more than 24 hours newer than the carried chain checkpoint; and, for spec.complete and review.exception, spec 170 section 3.4's evidence bound to the head's tree under the root set whose digest the base pins; any condition that fails or cannot be read admits nothing."
+        "text": "A delegate act admits nothing unless governance.cell_acts declares delegated; then ci-gate admits a delegated spec.ratify, spec.complete or review.exception only after verifying from the pinned credentials each condition of section 3.6: the policy chain's assertions back to the first link, a strict link with no overrides excepted; each loosening link's disclosure digest against the platform 021 section 3.10 record rebuilt from its two links and the overrides in force; the latest link naming delegate for the act's kind and repository; the grant's assertion, scope, expiry at the act's time and absence from the revocations carried; the delegate's signature over the act bytes by the key the grant names; the issuer's signature on the record under the root set the base pins; a chain of depth one rooted in a pinned owner; the act no more than 24 hours newer than the carried chain checkpoint; and, for spec.complete and review.exception, spec 170 section 3.4's evidence bound to the head's tree under the root set whose digest the base pins; a delegated review.exception binds the head's git tree oid only, with no carry-over; any condition that fails or cannot be read admits nothing."
       },
       {
         "anchor": "3-7-the-verifier-verb",
@@ -77,27 +77,28 @@
           "specs/169-github-app-identities/spec.md"
         ],
         "kind": "verification",
-        "text": "With throwaway credentials and an issuer made in the test, the rendered gate admits a passkey record for each reason with the subject section 3.5 computes, including on a new head whose digest is unchanged, and refuses an idp or session record, an unpinned credential, a record carrying another key for a pinned id, UV clear, another cell origin, another RepositoryId, the wrong kind for the reason, a ratification whose head file differs beyond spec 130's shape, one act for a change with two reasons, and an unverified verifier; without delegated it refuses every delegate act, and with it refuses each failing condition of section 3.6 in turn and any repository.authority; a plan refuses a credential list naming an owner once; a project without cell_acts renders as spec 169 alone."
+        "text": "With throwaway credentials and an issuer made in the test, the rendered gate admits a passkey record for each reason with the subject section 3.5 computes, and an owner review.exception on a rebased head whose content digest and findings are unchanged, and refuses that act when either changed, a repository.authority or delegated act on a moved tree, a delegated act without the issuer's signature, an idp or session record, an unpinned credential, a record carrying another key for a pinned id, UV clear, another cell origin, another RepositoryId, the wrong kind for the reason, a ratification whose head file differs beyond spec 130's shape, one act for a change with two reasons, and an unverified verifier; without delegated it refuses every delegate act, and with it refuses each failing condition of section 3.6 in turn and any repository.authority; a plan refuses a credential list naming an owner once; a project without cell_acts renders as spec 169 alone."
       }
     ],
     "sectionDigests": {
       "1-purpose": "13a21856632e8d61d3d9de6908d55f0d74aedaed51dd57347b9f73153eb438f4",
-      "172-revision-48-verifies-signed-acts-as-platform-021-says": "24fa2f96138773ff54bac5a6a8959f02aa2e4e37ce738c14e37322dc44e98f2d",
+      "172-revision-48-verifies-signed-acts-as-platform-021-says": "dcc27f12ff1f7f9ba7cedbf828c32a29a61d39e5ef572f5ad8bc3e0aea732533",
       "2-territory": "3f77dd4a9f8b000f5108e684ce5bde32ca23e9f9b460373e0e2ce5b1baa717f2",
-      "3-1-which-text-decides": "016302bc27842c263906c5ce4a50929eac8fca999b9ff75034ea9a10236932bf",
+      "3-1-which-text-decides": "2aeb127d877a10dde1fbfff6e4821182102f240b8387f77586f39dd5a40de383",
       "3-10-the-revision": "03eaf76011a837c5d5b41efa1d4fa0a00924e4ef8fa9c0eafb7711a633d2a7de",
-      "3-2-the-conflicts-and-how-each-is-settled": "3181e5b1b4454bd0806c3a2428167d0c845e48a353566299626eced206a1c0c3",
-      "3-3-the-pinned-owner-credentials": "a89ef0e6d3e280ae78e2f546cfcae1d81b84c73cbd60cea5fb26d599ddbfeff4",
-      "3-4-an-owner-act-from-the-cell": "b0efb28cae2f3766b0269e0afad29d890440dbbce15689634fa68bc784ee4f86",
-      "3-5-which-act-each-reason-needs": "aabdf4d8ccc6c58e16082e0e230862cacb1e51db88f347837f9c2b336c0f86cc",
-      "3-6-a-delegated-act": "65dbd8d51c5fa335bae341e6c0b610f6578c54876e0926842ec177404ad32352",
+      "3-2-the-conflicts-and-how-each-is-settled": "50fb7e23f0799f4bc9d99ddb9e27bc6c29cb2de44990b1950aeef2fa21be5797",
+      "3-3-the-pinned-owner-credentials": "28a38acee9e63710bbd0f24dbeb6b3a6ede066da284462d8e6068a17060beaa7",
+      "3-4-an-owner-act-from-the-cell": "92a23907592d67d5893fcf10f3abb7eb9bafb33f62c105a048161d6384cfa8e5",
+      "3-5-which-act-each-reason-needs": "5c506ca912b039bf26ee3b169da4b3965bf440d3db665e0d1a6daccd951493cf",
+      "3-6-1-the-disclosure-record-the-gate-rebuilds": "4ba330966a755966ce3f1c64dac61b2effad1423ba1b0df977655049b3c1ed9b",
+      "3-6-a-delegated-act": "9ba4b3819559e5853b569baf01d82d524da29549cf13ea4a21877069f7448c02",
       "3-7-the-verifier-verb": "32b685f4dccbbed0ec98adf9539365928562ed236e8fda9eb77df91c3feea75b",
-      "3-8-the-courier-and-the-record": "cc0cfef4413dbec97147280f662ffea1014939b80d079997b92b8a8c33684f35",
-      "3-9-what-the-platform-is-asked-for": "6ca7c3356c2ceddfd274b6c673bc8c305d80295eb63eaebbc651fba46d1167bd",
-      "3-behavior": "0045dd251698266540259b68b4738c39ab8dbc8619d74d937fb23be038d262c0",
+      "3-8-the-courier-and-the-record": "8f992a7d786e5dfe4846c2ea3b63b82b7fe9fa462c41fce116943653769564a4",
+      "3-9-what-the-platform-is-asked-for": "f0f6c6b27c7d01a3942c919c612a2b2fb6e60e01e615337748a17d0cf17474c7",
+      "3-behavior": "a81027e3ebdac8988761737574e82f9561e5af57e8ab6e41d57f061b3bb13fd7",
       "4-out-of-scope": "bfe568839700a988de65508de4851fddf2700e597d526e2d5c6eb45f3cb7d3d1",
-      "5-resolved-decisions": "066d52ace8dfd475db698b02fbaa0def92f12623ef0fc893bd4648eb25813e54",
-      "6-open-for-the-owner": "0eb7716db29674f1c381683515295250710743dcd0b487015465fc9a3a848461",
+      "5-resolved-decisions": "617d0f706618957efba3d90b66da935b77a1c3f182ad4fc0c07bc21a0d52967d",
+      "6-open-for-the-owner": "3d97f454ee66ed6480a4a744407a2c0ef14a20164add4820af6192e7767fc8ca",
       "verification": "ea422c4b52dc707e83474615e5799ed931788030d437fb7f14c678e23c59e8e4"
     },
     "sectionHeadings": [
@@ -111,6 +112,7 @@
       "3.4 An owner act from the cell",
       "3.5 Which act each reason needs",
       "3.6 A delegated act",
+      "3.6.1 The disclosure record the gate rebuilds",
       "3.7 The verifier verb",
       "3.8 The courier and the record",
       "3.9 What the platform is asked for",
@@ -125,6 +127,6 @@
     "summary": "Amends spec 169, and through it specs 119 and 133, spec 002 for one setup parameter and spec 006 for one verb. Platform spec 010 M-7 asks for a statecraft-cli profile revision whose gate verifies every act it consumes as platform 021 says: an owner act by its raw passkey assertion against owner keys pinned outside the cell (B-6), a delegated act by the chain from those keys (B-7), and a loosening policy link by its disclosure digest (B-9). Spec 169's gate verifies only an SSH signature over its own statement. This spec adds the cell's act record beside it, typed per reason, verified by a pinned statecraft-cli release, carried by 169's approval App, and built into the same revision 48. The delegated path is off unless declared.\n",
     "title": "Setup profile revision 48 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
   },
-  "shardHash": "8165ff2fa85015dc846efcc5c332f62b18da5e29232e7aba550e7d720626e0b8",
+  "shardHash": "17ab8c2841dac855703476d42a838bd7c491ee2650590c29a775f4610e7509a9",
   "specVersion": "1.11.0"
 }
