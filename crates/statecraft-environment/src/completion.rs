@@ -37,7 +37,8 @@ pub enum Completion {
     /// `land open`, when spec 085 section 3.3 holds.
     Delivery,
     /// A person, whose move to complete a no-findings AI review admits in
-    /// the gate (spec 166). `land open` reads it as [`Completion::Owner`].
+    /// the gate (spec 166). `land open` completes nothing under it, as under
+    /// [`Completion::Owner`], and its detail names `review`.
     Review,
 }
 

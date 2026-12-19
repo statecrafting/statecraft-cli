@@ -357,6 +357,10 @@ gate prints section 3.9's list under "what an adopter gives up (spec 166
 section 3.9):" in its output and its step summary, so the owner signs with
 it in view. The test reads section 3.9 from this file and asserts the gate
 prints it verbatim, so the two cannot drift apart.
+**2026-12-19 (implementation): how land open words `review`.** Under
+`review` land open completes nothing, as under `owner`: the body says
+`Statecraft-Completion: owner not-configured`, and the record's detail names
+the policy read at the base, `review`, so a reader sees which policy held.
 
 ## 6. Open for the owner
 
