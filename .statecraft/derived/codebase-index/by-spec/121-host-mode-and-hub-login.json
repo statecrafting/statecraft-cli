@@ -28,21 +28,17 @@
         "source": "spec-edge"
       },
       {
-        "path": "crates/statecraft-host/",
+        "path": "crates/statecraft-hosted/",
         "source": "spec-edge"
       },
       {
-        "path": "crates/statecraft-hosted/",
+        "path": "crates/statecraft-update-verify/",
         "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
       {
-        "locations": [
-          {
-            "file": "crates/statecraft-host/"
-          }
-        ],
+        "locations": [],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -51,7 +47,11 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/statecraft-update-verify/"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -103,5 +103,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "9556c76d77595b7aee9b70897493acb7f4ffc21c10bc4e3f6961c4198bdd3ab9"
+  "shardHash": "bc74cab2e1b8c2499009a020181a0bb4b56cadc33040a5d835b72a73663d95dc"
 }
