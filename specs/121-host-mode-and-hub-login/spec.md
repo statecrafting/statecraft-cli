@@ -784,18 +784,14 @@ recommendation: section 3.5 keeps reading it from the project's committed
 declaration so the worker parses no file. A project with no known id reports
 it absent and every act for it is refused `project-unknown`.
 
-**2026-12-19 (implementation): where the code goes, and in what order.**
+**2026-12-19 (implementation): where the code goes.**
 Section 2's territory is declared before any code: the two crates as
 planned claims, and `extends` on spec 038's `statecraft-hosted` (the hub
 routes), spec 006's `statecraft-cli` (the `host` verbs) and spec 005's
 `statecraft-envelope`. The human-act check of section 3.6 rule 4 lives in
 the envelope crate because it is pure verification of a platform record,
 like the decision bundle reader there, and cli draft 130's `spec ratify
---act` needs the same check. The changes then land in this order: the hub
-client and the host directory, the `host login`, `host logout` and `host
-status` verbs, the human-act check, the worker and its host state, the
-relayed acts with `host run`, the moved `update-verify` crate, and the
-update path.
+--act` needs the same check.
 
 ## 6. Open for the owner
 
