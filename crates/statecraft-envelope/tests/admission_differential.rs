@@ -648,6 +648,8 @@ fn seeded_mixed_inputs_agree() {
             policy_version: rng.flip().then_some(1),
             refuse_on_prescreen_findings: false,
             delegator_may_approve: false,
+            count_delegated_decisions: false,
+            critical_decision_kinds: Vec::new(),
         };
         let verdicts: Vec<(AttestationId, EvidenceVerdict)> = ids(rng.below(5))
             .map(|id| {

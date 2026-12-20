@@ -20,6 +20,15 @@
 //! delegated submission follows `delegator_may_approve`. A version 1 policy
 //! is evaluated on the same path with `delegator_may_approve: false`, every
 //! decision counted as before.
+//!
+//! Version 3 (spec 170, platform spec 021 section 3.8) is version 2 plus one
+//! switch. Off, it evaluates as version 2. On, a decision made under a
+//! delegation counts when [`DelegatedEvidence`] establishes every condition
+//! of spec 170 sections 3.3 and 3.4: the chain's root, the grant and its
+//! passkey act, and independent acceptance and judge records for the
+//! candidate. The reader verifies the signatures and the root against the
+//! pinned set and hands the evaluator their verdicts, so the evaluator still
+//! verifies nothing and reads nothing but its arguments.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -27,12 +36,14 @@ use std::sync::Arc;
 use action_gate_core::{ActionContext, Check, Decision as GateDecision, Gate, Outcome};
 use serde::Serialize;
 
+use crate::attestation::PrincipalKind;
 use crate::attestation::{AttestationId, Principal};
 use crate::dimensions::{
-    Admission, AdmissionPolicy, Integrity, IssuerTrust, PolicyVersion, RefusalCode, Signature,
-    SignatureRequirement, SubjectBinding,
+    Admission, AdmissionPolicy, DecisionKind, Integrity, IssuerTrust, PolicyVersion, RefusalCode,
+    Signature, SignatureRequirement, SubjectBinding,
 };
-use crate::hash::Hash;
+use crate::hash::{Hash, KeyId};
+use crate::hlc::Hlc;
 use crate::value::Value;
 use crate::verdict::{Evidence, EvidenceVerdict};
 use crate::via::{Submitter, Via};
@@ -116,6 +127,388 @@ impl Decision {
             && self.submission == Some(registration)
             && self.delegation.is_none()
     }
+}
+
+// ---------------------------------------------------------------------------
+// Version 3: the evidence a delegated decision counts on (spec 170)
+// ---------------------------------------------------------------------------
+
+/// A git tree id with its format, as platform spec 005's
+/// `revision.registered` `tree` names the candidate (spec 170 section 3.4
+/// rule 2). Two trees are equal only when both members are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateTree {
+    /// The object format, such as `sha1` or `sha256`.
+    pub format: String,
+    /// The tree's object id.
+    pub oid: String,
+}
+
+/// Who signed a record, as the reader verified it against the operator's
+/// pinned root set (spec 170 section 3.4 rule 4). The evaluator verifies no
+/// signature; it reads this verdict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordSigner {
+    /// Spec 127's verifier answered `signature` `pass` and `issuerTrust`
+    /// `pass` against a version 3 root set, for this host id, at the
+    /// record's time.
+    Host(String),
+    /// The issuer: the entry's hash and signature verify under spec 038
+    /// section 3.6 rule 3 against the pinned root set.
+    Issuer,
+    /// Neither: unsigned, self-anchored, no root set, a `fail` row, a
+    /// commit-signing key or an owner root. The reason, as the reader read it.
+    Unqualified(String),
+}
+
+/// The session a record names as its producer (spec 082 section 3.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordSession {
+    /// The host id, when the record names one.
+    pub host: Option<String>,
+    /// The run.
+    pub run: String,
+    /// The attempt.
+    pub attempt: String,
+    /// The provider's session identity, when recorded. An unrecorded identity
+    /// establishes no independence.
+    pub session: Option<String>,
+}
+
+/// A signed record and who produced it: the common part of the authoring
+/// attempt's record and of every evidence record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordOrigin {
+    /// The session that produced it.
+    pub session: RecordSession,
+    /// Whether the cell itself produced it.
+    pub cell: bool,
+    /// Who signed it, as verified.
+    pub signer: RecordSigner,
+}
+
+impl RecordOrigin {
+    /// Whether its signature qualifies (spec 170 section 3.4 rule 4): a
+    /// record naming a host is signed by that host's enrolled key; only a
+    /// record the cell produced, naming no host, may be signed by the issuer
+    /// alone.
+    pub fn signed(&self) -> bool {
+        match (&self.session.host, &self.signer) {
+            (Some(host), RecordSigner::Host(signed)) => host == signed,
+            (None, RecordSigner::Issuer) => self.cell,
+            _ => false,
+        }
+    }
+}
+
+/// A judge verdict word (spec 082 section 3.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JudgeVerdict {
+    /// `no-findings`: counts.
+    NoFindings,
+    /// `findings`: bars.
+    Findings,
+    /// `no-verdict`: neither counts nor bars.
+    NoVerdict,
+}
+
+/// The acceptance in force for the candidate tree (specs 082 and 107).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcceptanceRecord {
+    /// The acceptance record's digest, which judge records name.
+    pub digest: Hash,
+    /// Its word; only `accepted` counts.
+    pub word: String,
+    /// The candidate tree it names.
+    pub tree: Option<CandidateTree>,
+    /// Who produced and signed it.
+    pub origin: RecordOrigin,
+}
+
+/// A judge record (spec 082).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgeRecord {
+    /// The acceptance digest it names.
+    pub acceptance: Hash,
+    /// Its verdict.
+    pub verdict: JudgeVerdict,
+    /// Whether its verdict is in force under spec 082, as the reader read it.
+    pub in_force: bool,
+    /// The candidate tree it names.
+    pub tree: Option<CandidateTree>,
+    /// Who produced and signed it.
+    pub origin: RecordOrigin,
+}
+
+/// The chain verification the platform recorded with the decision, signed
+/// by the issuer (spec 170 section 3.5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChainRecord {
+    /// The chain's digest; it must be the decision's `via.chain`.
+    pub digest: String,
+    /// The chain's depth; only 1 counts.
+    pub depth: u32,
+    /// The key id of the chain's root, as recorded. Which pinned key set it
+    /// is checked against is not yet settled, so no root counts yet
+    /// (condition 4; see [`assess`]).
+    pub root: KeyId,
+}
+
+/// The delegation's `delegation.granted` fact, verified in the bundle (spec
+/// 153 section 3.5), and the grant's own act.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GrantRecord {
+    /// The delegation id.
+    pub id: String,
+    /// The human who granted it.
+    pub sub: String,
+    /// Milliseconds after which it no longer authorizes.
+    pub not_after: i64,
+    /// The assurance of the grant's own act named by its `actRef`, when that
+    /// act is in the bundle and verified; `None` otherwise.
+    pub act: Option<Assurance>,
+}
+
+/// What the reader established for one delegated decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DelegatedDecision {
+    /// The act's kind.
+    pub kind: DecisionKind,
+    /// The decision's time.
+    pub at: Option<Hlc>,
+    /// Section 3.5's record, when the decision carries one.
+    pub chain: Option<ChainRecord>,
+    /// The grant, when the bundle carries it verified.
+    pub grant: Option<GrantRecord>,
+    /// Whether the bundle carries a verified `delegation.revoked` fact for
+    /// the delegation, whatever its time.
+    pub revoked: bool,
+}
+
+/// The evidence a version 3 policy with `count_delegated_decisions` reads
+/// (spec 170 sections 3.3 and 3.4), as the reader supplies it: per revision,
+/// the candidate and its records; per delegated decision, its own. Absent
+/// inputs count the decision as none; the default supplies nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DelegatedEvidence {
+    /// The registration's `tree`; `None` for `tree: null` or unread.
+    pub tree: Option<CandidateTree>,
+    /// The authoring attempt's own record, named by the registration's
+    /// `via.execution`.
+    pub authoring: Option<RecordOrigin>,
+    /// The acceptance in force for the candidate tree.
+    pub acceptance: Option<AcceptanceRecord>,
+    /// The judge records naming the candidate.
+    pub judges: Vec<JudgeRecord>,
+    /// Each delegated decision's own inputs, by its attestation.
+    pub decisions: BTreeMap<AttestationId, DelegatedDecision>,
+}
+
+/// Why a delegated decision counts as none: the condition of spec 170
+/// section 3.3 that failed, and the reason within it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Uncounted {
+    /// `policy`, `inputs`, `act`, `authoring-attempt`, `not-self-made`,
+    /// `chain`, `human-root`, `unexpired-unrevoked` or `evidence`.
+    pub condition: &'static str,
+    /// The reason within it, one kebab-case word.
+    pub reason: &'static str,
+}
+
+/// How a delegated decision was counted (spec 170 section 5, item 7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DelegatedCount {
+    /// Whether it counts.
+    pub counted: bool,
+    /// The first condition that failed, when it does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<Uncounted>,
+    /// Whether any record of its evidence came from the authoring host
+    /// (section 3.4 rule 3, the residual), when it counts.
+    pub shared_host: bool,
+}
+
+fn uncounted(condition: &'static str, reason: &'static str) -> DelegatedCount {
+    DelegatedCount {
+        counted: false,
+        failed: Some(Uncounted { condition, reason }),
+        shared_host: false,
+    }
+}
+
+/// Whether `decision`, made under a delegation, counts under `policy` on
+/// `evidence` (spec 170 section 3.3), and if not, the first condition that
+/// failed. A decision with no delegation is not assessed here.
+pub fn assess(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+    decision: &Decision,
+) -> DelegatedCount {
+    let Some(via) = &decision.delegation else {
+        return uncounted("inputs", "not-delegated");
+    };
+    if !policy.counts_delegated() {
+        return uncounted("policy", "delegated-decisions-not-counted");
+    }
+    let Some(own) = evidence.decisions.get(&decision.id) else {
+        return uncounted("inputs", "no-delegated-record");
+    };
+    // 1. Its act: bound by submission to the registration evaluated.
+    if decision.submission != Some(input.registration) {
+        return uncounted("act", "not-bound-to-registration");
+    }
+    // 2. The authoring attempt is named.
+    let Some(authoring_via) = input.submitter.via() else {
+        return uncounted("authoring-attempt", "direct-submission");
+    };
+    let authoring_exec = &authoring_via.execution;
+    if authoring_exec.run.is_empty() || authoring_exec.attempt.is_empty() {
+        return uncounted("authoring-attempt", "attempt-not-named");
+    }
+    // 3. Not self-made.
+    if (via.execution.run.as_str(), via.execution.attempt.as_str())
+        == (authoring_exec.run.as_str(), authoring_exec.attempt.as_str())
+    {
+        return uncounted("not-self-made", "authoring-attempt");
+    }
+    if via.delegation == authoring_via.delegation {
+        return uncounted("not-self-made", "submission-delegation");
+    }
+    // 4. The chain is rooted in the owner's pinned key set, at depth 1.
+    let Some(chain) = &own.chain else {
+        return uncounted("chain", "no-chain-record");
+    };
+    if chain.digest != via.chain {
+        return uncounted("chain", "chain-digest-mismatch");
+    }
+    if chain.depth != 1 {
+        return uncounted("chain", "chain-depth");
+    }
+    // 5. The root is a human, by a grant whose own act is a passkey act.
+    let Some(grant) = &own.grant else {
+        return uncounted("human-root", "no-grant");
+    };
+    if grant.id != via.delegation {
+        return uncounted("human-root", "grant-mismatch");
+    }
+    if decision.reviewer.kind != PrincipalKind::Human {
+        return uncounted("human-root", "principal-not-human");
+    }
+    if grant.sub != decision.reviewer.id {
+        return uncounted("human-root", "grant-subject-mismatch");
+    }
+    match grant.act {
+        Some(Assurance::Passkey) => {}
+        Some(_) => return uncounted("human-root", "grant-act-not-passkey"),
+        None => return uncounted("human-root", "grant-act-absent"),
+    }
+    // 6. Unexpired and unrevoked.
+    let Some(at) = own.at else {
+        return uncounted("unexpired-unrevoked", "decision-time-unknown");
+    };
+    if grant.not_after < 0 || at.physical > grant.not_after as u64 {
+        return uncounted("unexpired-unrevoked", "expired");
+    }
+    if own.revoked {
+        return uncounted("unexpired-unrevoked", "revoked");
+    }
+    // 7. Independent evidence.
+    let critical = policy.critical_decision_kinds.contains(&own.kind);
+    if let Err(reason) = independence(evidence, authoring_exec, critical) {
+        return uncounted("evidence", reason);
+    }
+    // 4, the root half, last so every other condition reports its own
+    // failure: the key set the chain's root is checked against is not yet
+    // settled (the platform's chain roots at the owner's passkey credential,
+    // which spec 170 section 3.3 checks against the offline root set). Until
+    // it is, no root is established, and the decision counts as none.
+    let _ = chain.root;
+    uncounted("chain", "root-check-not-built")
+}
+
+/// Spec 170 section 3.4: whether the evidence for the candidate is
+/// independent of the authoring attempt, and if so whether any of it came
+/// from the authoring host.
+fn independence(
+    evidence: &DelegatedEvidence,
+    authoring_exec: &crate::via::Execution,
+    critical: bool,
+) -> Result<bool, &'static str> {
+    let tree = evidence.tree.as_ref().ok_or("no-candidate")?;
+    let authoring = evidence.authoring.as_ref().ok_or("no-authoring-record")?;
+    if authoring.session.run != authoring_exec.run
+        || authoring.session.attempt != authoring_exec.attempt
+    {
+        return Err("authoring-record-mismatch");
+    }
+    if !authoring.signed() {
+        return Err("authoring-record-unsigned");
+    }
+    let authoring_session = authoring
+        .session
+        .session
+        .as_deref()
+        .ok_or("authoring-session-unrecorded")?;
+    let independent = |origin: &RecordOrigin| -> Result<(), &'static str> {
+        let session = origin
+            .session
+            .session
+            .as_deref()
+            .ok_or("evidence-session-unrecorded")?;
+        if session == authoring_session {
+            return Err("same-session");
+        }
+        if !origin.signed() {
+            return Err("evidence-unsigned");
+        }
+        Ok(())
+    };
+    let same_host = |origin: &RecordOrigin| -> bool {
+        !origin.cell
+            && (origin.session.host.is_none()
+                || authoring.session.host.is_none()
+                || origin.session.host == authoring.session.host)
+    };
+
+    let acceptance = evidence.acceptance.as_ref().ok_or("no-acceptance")?;
+    if acceptance.word != "accepted" {
+        return Err("not-accepted");
+    }
+    if acceptance.tree.as_ref() != Some(tree) {
+        return Err("acceptance-tree-mismatch");
+    }
+    independent(&acceptance.origin)?;
+    let mut shared = same_host(&acceptance.origin);
+
+    let bound: Vec<&JudgeRecord> = evidence
+        .judges
+        .iter()
+        .filter(|j| j.in_force && j.acceptance == acceptance.digest)
+        .collect();
+    if bound.iter().any(|j| j.verdict == JudgeVerdict::Findings) {
+        return Err("judge-findings");
+    }
+    let counting: Vec<&&JudgeRecord> = bound
+        .iter()
+        .filter(|j| j.verdict == JudgeVerdict::NoFindings)
+        .collect();
+    if counting.is_empty() {
+        return Err("no-judge");
+    }
+    for judge in counting {
+        if judge.tree.as_ref() != Some(tree) {
+            return Err("judge-tree-mismatch");
+        }
+        independent(&judge.origin)?;
+        let from_authoring_host = same_host(&judge.origin);
+        if critical && from_authoring_host {
+            return Err("judge-from-authoring-host");
+        }
+        shared |= from_authoring_host;
+    }
+    Ok(shared)
 }
 
 /// The two words a pre-screen verdict may be (spec 054 section 3.1).
@@ -321,6 +714,11 @@ enum Requirement {
     ApproverIsSubmitter {
         forbidden: bool,
         approvers: Arc<Vec<Principal>>,
+        /// Under version 3 with the switch on, the counted delegated
+        /// approvals' principals, and whether the submitter's is forbidden
+        /// among them (spec 170 section 3.3, self-approval). Empty otherwise.
+        delegated_forbidden: bool,
+        delegated: Arc<Vec<Principal>>,
         submitter: Principal,
     },
     /// `min_approvals`, counting distinct principals when `approvers_distinct`,
@@ -330,6 +728,8 @@ enum Requirement {
         distinct: bool,
         exclude_submitter: bool,
         approvers: Arc<Vec<Principal>>,
+        delegated_exclude_submitter: bool,
+        delegated: Arc<Vec<Principal>>,
         submitter: Principal,
     },
     /// `refuse_on_prescreen_findings` (spec 054 section 3.3): registered only
@@ -406,19 +806,29 @@ impl Requirement {
             Requirement::ApproverIsSubmitter {
                 forbidden,
                 approvers,
+                delegated_forbidden,
+                delegated,
                 submitter,
-            } => (*forbidden && approvers.contains(submitter))
-                .then_some(RefusalCode::ApproverIsSubmitter),
+            } => ((*forbidden && approvers.contains(submitter))
+                || (*delegated_forbidden && delegated.contains(submitter)))
+            .then_some(RefusalCode::ApproverIsSubmitter),
             Requirement::ApprovalCount {
                 need,
                 distinct,
                 exclude_submitter,
                 approvers,
+                delegated_exclude_submitter,
+                delegated,
                 submitter,
             } => {
                 let counted = approvers
                     .iter()
-                    .filter(|p| !(*exclude_submitter && *p == submitter));
+                    .filter(|p| !(*exclude_submitter && *p == submitter))
+                    .chain(
+                        delegated
+                            .iter()
+                            .filter(|p| !(*delegated_exclude_submitter && *p == submitter)),
+                    );
                 let have = if *distinct {
                     counted.collect::<BTreeSet<_>>().len() as u32
                 } else {
@@ -467,7 +877,11 @@ impl Check for AdmissionCheck {
 
 /// The checks one evaluation registers (spec 037): one required check per
 /// requirement, in the order the refusals are reported.
-fn checks(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Vec<AdmissionCheck> {
+fn checks(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+) -> Vec<AdmissionCheck> {
     let mut checks = Vec::new();
     let mut add =
         |id: String, requirement: Requirement| checks.push(AdmissionCheck { id, requirement });
@@ -526,7 +940,8 @@ fn checks(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Vec<Admission
 
     // Spec 161: the version decides which decisions count and nothing else.
     // Version 1 counts every decision and reads `delegator_may_approve` as
-    // false, which the reading of the policy guarantees it is.
+    // false, which the reading of the policy guarantees it is. Version 3
+    // counts a person's own decision exactly as version 2 does.
     let version = policy.version().expect("an evaluated policy is readable");
     let approvers: Arc<Vec<Principal>> = Arc::new(
         input
@@ -537,18 +952,34 @@ fn checks(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Vec<Admission
             .map(|d| d.reviewer.clone())
             .collect(),
     );
+    // Spec 170 section 3.3: under version 3 with the switch on, a delegated
+    // approval counts on its evidence; otherwise none does.
+    let delegated_approvers: Arc<Vec<Principal>> = Arc::new(if policy.counts_delegated() {
+        input
+            .decisions
+            .iter()
+            .filter(|d| d.approves && d.delegation.is_some())
+            .filter(|d| assess(policy, input, evidence, d).counted)
+            .map(|d| d.reviewer.clone())
+            .collect()
+    } else {
+        Vec::new()
+    });
     // Section 3.5: the submitter's own approval is forbidden unless the
     // submission was delegated and the policy lets the delegator approve; a
     // direct submission is never relaxed, and when it is allowed it counts.
+    // A delegated approval by the submitter is never relaxed (spec 170).
     let delegated = input.submitter.via().is_some();
     let self_forbidden = policy.approver_may_not_be_submitter
-        && !(version == PolicyVersion::V2 && delegated && policy.delegator_may_approve);
+        && !(version >= PolicyVersion::V2 && delegated && policy.delegator_may_approve);
     let submitter = input.submitter.principal().clone();
     add(
         "approver-is-submitter".into(),
         Requirement::ApproverIsSubmitter {
             forbidden: self_forbidden,
             approvers: approvers.clone(),
+            delegated_forbidden: policy.approver_may_not_be_submitter,
+            delegated: delegated_approvers.clone(),
             submitter: submitter.clone(),
         },
     );
@@ -559,6 +990,8 @@ fn checks(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Vec<Admission
             distinct: policy.approvers_distinct,
             exclude_submitter: self_forbidden,
             approvers,
+            delegated_exclude_submitter: policy.approver_may_not_be_submitter,
+            delegated: delegated_approvers,
             submitter,
         },
     );
@@ -587,8 +1020,12 @@ fn gate_of(checks: Vec<AdmissionCheck>) -> Gate {
 }
 
 /// The closed gate for one evaluation.
-fn gate(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Gate {
-    gate_of(checks(policy, input))
+fn gate(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+) -> Gate {
+    gate_of(checks(policy, input, evidence))
 }
 
 /// The refusal a deny names. Every check here always decides and writes its
@@ -611,7 +1048,21 @@ fn refusal_of(deny: &GateDecision) -> RefusalCode {
 /// one (spec 161 R-2), so only a value built in code can reach here, and such
 /// a policy is never evaluated.
 pub fn evaluate(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> Admission {
-    let evaluation = gate(policy, input).evaluate_exhaustive(&ActionContext::new(ACTION));
+    evaluate_with(policy, input, &DelegatedEvidence::default())
+}
+
+/// [`evaluate`], with the evidence a version 3 policy with
+/// `count_delegated_decisions` reads for delegated decisions (spec 170).
+/// Every other policy reads none of it, and [`evaluate`] supplies none, so
+/// under it every delegated decision counts as none.
+///
+/// Panics as [`evaluate`] does.
+pub fn evaluate_with(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+) -> Admission {
+    let evaluation = gate(policy, input, evidence).evaluate_exhaustive(&ActionContext::new(ACTION));
     if evaluation.denials.is_empty() {
         Admission::Admit
     } else {
@@ -671,10 +1122,19 @@ pub struct TracedAdmission {
 /// trace asks each registered check for its own answer on the same input; the
 /// checks are pure, so the trace's denies are the decision's reasons.
 pub fn evaluate_traced(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) -> TracedAdmission {
-    let admission = evaluate(policy, input);
+    evaluate_traced_with(policy, input, &DelegatedEvidence::default())
+}
+
+/// [`evaluate_traced`] with spec 170's evidence, as [`evaluate_with`].
+pub fn evaluate_traced_with(
+    policy: &AdmissionPolicy,
+    input: &AdmissionInput<'_>,
+    evidence: &DelegatedEvidence,
+) -> TracedAdmission {
+    let admission = evaluate_with(policy, input, evidence);
     let ctx = ActionContext::new(ACTION);
     let refused = !admission.is_admit();
-    let checks = checks(policy, input)
+    let checks = checks(policy, input, evidence)
         .iter()
         .map(|check| CheckResult {
             id: check.id.clone(),
@@ -795,7 +1255,7 @@ mod tests {
             registration: Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         };
-        let gate = gate(&policy, &input);
+        let gate = gate(&policy, &input, &DelegatedEvidence::default());
         assert_eq!(gate.mode(), Mode::Closed);
         let mut registered = gate.check_ids();
         assert_eq!(
@@ -832,7 +1292,11 @@ mod tests {
             registration: Hash::of(b"registration"),
             prescreen: Prescreen::Missing,
         };
-        let without = gate(&AdmissionPolicy::permissive(), &input);
+        let without = gate(
+            &AdmissionPolicy::permissive(),
+            &input,
+            &DelegatedEvidence::default(),
+        );
         assert_eq!(
             without.check_ids(),
             ["approver-is-submitter", "approval-count"]
@@ -841,7 +1305,7 @@ mod tests {
             refuse_on_prescreen_findings: true,
             ..AdmissionPolicy::permissive()
         };
-        let with = gate(&opting, &input);
+        let with = gate(&opting, &input, &DelegatedEvidence::default());
         assert_eq!(
             with.check_ids(),
             ["approver-is-submitter", "approval-count", "prescreen"]

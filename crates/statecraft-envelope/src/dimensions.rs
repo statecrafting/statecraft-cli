@@ -394,6 +394,67 @@ pub struct AdmissionPolicy {
     /// added). Never relaxes a direct submission; `true` only under version 2.
     #[serde(default, skip_serializing_if = "is_false")]
     pub delegator_may_approve: bool,
+    /// Under version 3, whether a decision made under a delegation may count
+    /// on the evidence of spec 170 section 3.3 (added). Off, version 3
+    /// evaluates exactly as version 2; `true` only under version 3.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub count_delegated_decisions: bool,
+    /// Under version 3, the decision kinds whose judge records must come from
+    /// a host other than the authoring attempt's, or from the cell (spec 170
+    /// section 3.4 rule 3, added). Sorted, no repeats; non-empty only under
+    /// version 3.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub critical_decision_kinds: Vec<DecisionKind>,
+}
+
+/// A decision act kind a version 3 policy may mark critical (spec 170
+/// section 3.1). Declared in the order of its wire words, so a sorted list
+/// of kinds is a sorted list of words.
+///
+/// The words are platform spec 009's act kinds, dotted as the platform
+/// spells them, so they are written by hand through [`DecisionKind::as_str`]
+/// and read through [`DecisionKind::parse`] rather than renamed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DecisionKind {
+    /// `review.decide`.
+    ReviewDecide,
+    /// `run.decide`.
+    RunDecide,
+}
+
+impl Serialize for DecisionKind {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for DecisionKind {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(d)?;
+        DecisionKind::parse(&word).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "{word:?} is not a decision kind; only review.decide and run.decide are"
+            ))
+        })
+    }
+}
+
+impl DecisionKind {
+    /// The wire word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DecisionKind::ReviewDecide => "review.decide",
+            DecisionKind::RunDecide => "run.decide",
+        }
+    }
+    /// The word, exactly; nothing else is a decision kind.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "review.decide" => Some(DecisionKind::ReviewDecide),
+            "run.decide" => Some(DecisionKind::RunDecide),
+            _ => None,
+        }
+    }
 }
 
 /// The wire form [`AdmissionPolicy`] is read through: the same members,
@@ -419,6 +480,10 @@ struct PolicyWire {
     refuse_on_prescreen_findings: bool,
     #[serde(default)]
     delegator_may_approve: bool,
+    #[serde(default)]
+    count_delegated_decisions: bool,
+    #[serde(default)]
+    critical_decision_kinds: Vec<String>,
 }
 
 impl TryFrom<PolicyWire> for AdmissionPolicy {
@@ -437,6 +502,18 @@ impl TryFrom<PolicyWire> for AdmissionPolicy {
             approver_may_not_be_submitter: w.approver_may_not_be_submitter,
             refuse_on_prescreen_findings: w.refuse_on_prescreen_findings,
             delegator_may_approve: w.delegator_may_approve,
+            count_delegated_decisions: w.count_delegated_decisions,
+            critical_decision_kinds: w
+                .critical_decision_kinds
+                .iter()
+                .map(|k| {
+                    DecisionKind::parse(k).ok_or_else(|| {
+                        crate::Error::Validation(format!(
+                            "critical_decision_kinds names {k:?}; only review.decide and run.decide are decision kinds"
+                        ))
+                    })
+                })
+                .collect::<Result<_, _>>()?,
         };
         policy.version()?;
         Ok(policy)
@@ -451,6 +528,9 @@ pub enum PolicyVersion {
     V1,
     /// `policy_version: 2`.
     V2,
+    /// `policy_version: 3` (spec 170): version 2 plus
+    /// `count_delegated_decisions` and `critical_decision_kinds`.
+    V3,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -474,17 +554,22 @@ impl AdmissionPolicy {
             ..Self::default()
         }
     }
-    /// The version this policy is read as (spec 161 section 3.2): absent or
-    /// `1` is [`PolicyVersion::V1`], `2` is [`PolicyVersion::V2`]. Any other
-    /// version is refused, naming it, and so is a version 1 policy carrying
-    /// `delegator_may_approve: true`, which no reading may evaluate as `false`.
+    /// The version this policy is read as (spec 161 section 3.2, spec 170
+    /// section 3.2): absent or `1` is [`PolicyVersion::V1`], `2` is
+    /// [`PolicyVersion::V2`], `3` is [`PolicyVersion::V3`]. Any other version
+    /// is refused, naming it. So is a member set under a version that does not
+    /// read it, which no reading may evaluate as unset: `delegator_may_approve:
+    /// true` under version 1, and `count_delegated_decisions: true` or a
+    /// non-empty `critical_decision_kinds` under version 1 or 2. A
+    /// `critical_decision_kinds` that is unsorted or repeats a kind is refused.
     pub fn version(&self) -> Result<PolicyVersion, crate::Error> {
         let version = match self.policy_version {
             None | Some(1) => PolicyVersion::V1,
             Some(2) => PolicyVersion::V2,
+            Some(3) => PolicyVersion::V3,
             Some(n) => {
                 return Err(crate::Error::Validation(format!(
-                    "admission policy version {n} is not one this reader knows; it reads versions 1 and 2"
+                    "admission policy version {n} is not one this reader knows; it reads versions 1, 2 and 3"
                 )));
             }
         };
@@ -493,7 +578,36 @@ impl AdmissionPolicy {
                 "a version 1 admission policy cannot carry delegator_may_approve: true".into(),
             ));
         }
+        if version < PolicyVersion::V3 {
+            if self.count_delegated_decisions {
+                return Err(crate::Error::Validation(format!(
+                    "a version {} admission policy cannot carry count_delegated_decisions: true",
+                    if version == PolicyVersion::V1 { 1 } else { 2 }
+                )));
+            }
+            if !self.critical_decision_kinds.is_empty() {
+                return Err(crate::Error::Validation(format!(
+                    "a version {} admission policy cannot carry critical_decision_kinds",
+                    if version == PolicyVersion::V1 { 1 } else { 2 }
+                )));
+            }
+        }
+        if self
+            .critical_decision_kinds
+            .windows(2)
+            .any(|w| w[0] >= w[1])
+        {
+            return Err(crate::Error::Validation(
+                "critical_decision_kinds must be sorted and name each kind once".into(),
+            ));
+        }
         Ok(version)
+    }
+
+    /// Whether this policy counts delegated decisions on evidence (spec 170
+    /// section 3.3): version 3 with `count_delegated_decisions: true`.
+    pub fn counts_delegated(&self) -> bool {
+        self.count_delegated_decisions && self.version().ok() == Some(PolicyVersion::V3)
     }
     /// The digest that pins this policy: BLAKE3 over its canonical value.
     pub fn digest(&self) -> crate::hash::Hash {

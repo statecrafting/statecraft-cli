@@ -18,6 +18,16 @@
       "153-offline-reader-via",
       "161-admission-policy-v2"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "id": "170-admission-policy-v3",
     "implementation": "pending",
     "obligations": [
@@ -74,7 +84,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "e039ced2998c9a00c006eb08e04fdb4eb6dd853d3db403f9e8f780ec807c9485",
-      "170-admissionpolicy-version-3-in-the-shared-envelope": "c7107cc44691d8d5c58114280f08ea94eca2079248311a67c5d03a7e38095762",
+      "170-admissionpolicy-version-3-in-the-shared-envelope": "6c88a924fb153c49f42810fa12a3be0e66af09ed59b2f178d56581947e712032",
       "2-territory": "5d5704e4243cbbd3486e3896f72561729b6f564129ec173fbb8bbdb6868ebcfd",
       "3-1-the-policy-type": "26974899216b4be7c171216f9c4c7c28a0850ac71394eb084415495714440533",
       "3-2-reading-a-version": "5053f4b7d31ecff4456dc74e2fca836b1df923e301c5ff0cfff495c0f277ef55",
@@ -86,7 +96,7 @@
       "3-8-reader-compatibility-and-who-does-what": "300cd3ee3704944ff1cbda4c3e6667190fb03e6e263df86dab93de74dcf4ad23",
       "3-behavior": "076ee874e590cb67367c041f8d158f272ce8f1044232988319e7a9bf32570766",
       "4-out-of-scope": "1081db5669c8c509b8488adfc1524d1414681d17913b4c289b3baa829f120f59",
-      "5-resolved-decisions": "3076fca682547b557a412eee20fd737030ed57a52c869d01d66f94266066a669",
+      "5-resolved-decisions": "e253d3d21dcce4401152f24fadc8820d456b36eae0371f3e6255222fb54d4638",
       "6-open-for-the-owner": "9b5f356c8ed12ed69fe47231d36f5cf23afaeb69ac822c47ca0199814cd67b52",
       "verification": "7888ba8b43131aca5f7efab3abb2c78d1d21e2e03cd5891e293e7e185153d551"
     },
@@ -113,6 +123,6 @@
     "summary": "Amends specs 161 and 153. Platform spec 021 (approved 2026-12-18) asks in its section 3.8 for a policy version after 2 under which a delegated review.decide or run.decide counts only with 021 B-4's evidence of independence and a chain verified from the owner's pinned key set (021 B-7). Version 3 is version 2 plus one switch, off by default and then identical to version 2. Earlier versions keep 161's rule 3, readers of versions 1 and 2 refuse version 3, and the evaluator stays pure. Until this is built a delegated decision confers nothing on admission.\n",
     "title": "AdmissionPolicy version 3 in the shared envelope: a delegated review or run decision counts only with signed evidence of independence for the candidate and a delegation chain rooted in the owner's pinned key set, as platform spec 021 requests"
   },
-  "shardHash": "5b40a2e9f616c936d720336d9d5c6a9f9354f6fe7a1d93cef2263ab92ea8baf1",
+  "shardHash": "29f957ccb3ca8818df989baba86794fb46e52f14439e53e9e5b1f1db4c767f29",
   "specVersion": "1.11.0"
 }
