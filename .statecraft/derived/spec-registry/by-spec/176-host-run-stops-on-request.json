@@ -1,0 +1,92 @@
+{
+  "record": {
+    "amends": [
+      "121-host-mode-and-hub-login"
+    ],
+    "created": "2026-12-19",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "121-host-mode-and-hub-login"
+    ],
+    "id": "176-host-run-stops-on-request",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-signals",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "host run treats SIGINT and SIGTERM as a requested stop. After the first such signal it starts no new delivery, sends no heartbeat and makes no renewal; SIGKILL and any other signal are not handled and remain a crash."
+      },
+      {
+        "anchor": "3-2-a-requested-stop",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "On a requested stop the act in flight, if any, runs to its end, its answer is offered once on the ack route, and the worker writes its envelope with report member stopped set to requested, the signal's name in signal, and the count of answers the hub did not take in unacked; it exits 0."
+      },
+      {
+        "anchor": "3-3-a-forced-stop",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A second SIGINT or SIGTERM during a requested stop, or the stop bound of section 3.4 running out, makes the stop forced: the child in flight receives SIGTERM and is reaped, nothing more is sent to the hub, and the worker writes its envelope with stopped set to forced and exits 1."
+      },
+      {
+        "anchor": "3-4-how-long-a-stop-takes",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A requested stop ends within 10 seconds of the first signal; when it has not, it becomes forced."
+      },
+      {
+        "anchor": "3-5-what-host-status-reads-afterwards",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "After any stop, requested, forced or a crash, the worker lock is released, so host status reads workerRunning no. worker.json records lastStop, running while a worker holds the lock and the stop word once it writes its envelope, and host status answers it beside workerRunning."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "specs/121-host-mode-and-hub-login/spec.md",
+          "specs/006-command-surface/spec.md"
+        ],
+        "kind": "verification",
+        "text": "A built host run against a fake hub, sent SIGTERM, then SIGINT, writes stopped requested with exit 0; sent two signals while an act is held in flight, writes stopped forced with exit 1; sent SIGKILL, writes no envelope; in each case host status then reads workerRunning no, with lastStop requested, forced or running respectively, and no heartbeat reaches the fake hub after the first signal."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "b74b48a333c90dffaee31c773ee8b7806fddcd10b2cd7a82a26786c24e931738",
+      "176-host-run-stops-on-request": "c8f2184676c4c3da5432c4e58e2ab25d2a547b3b289142f2bc9ee5a7e7edd9f5",
+      "2-territory": "2e97d179e2bd477462f6b41097c6dce99d898a0717f2a481e407ab8074464324",
+      "3-1-the-signals": "672890afb76e1272c843de91e6c8021250eb9417b10d971cca8c6d115b4db280",
+      "3-2-a-requested-stop": "7de2c6879bbe31031767dd213f0e628a064049be96c479e185bb4230c44c117c",
+      "3-3-a-forced-stop": "1b4bf4aaa67e3061d03dda44cea8cfb4dbab17a85de0b15d4e54b6bc4df9ff6e",
+      "3-4-how-long-a-stop-takes": "fc4c2bc68ee9d6df965cc00c036313e9b6609d76d1e3afa4b95fdd7a46192685",
+      "3-5-what-host-status-reads-afterwards": "5ecaff4053dad3a606fda649063f446375d58325a159d455ab9a330addf5e517",
+      "3-behavior": "ca5ff7d46cfe27beb944885051e68e62dc0e71489c7c72ff21a5099f984a195a",
+      "4-out-of-scope": "0b89e9b10804e11c66b4978d683d6ec24c08f6d103959cdfd8620ad7b7d18a96",
+      "5-resolved-decisions": "b9fd30a313b15cc4cbf3462ed6f540b8e4b8f7b90c42a5b4c30c39e1c56fc228",
+      "6-open-for-the-owner": "ee6c30b91b421aee85a59d33368e885f8282aaa225facbb0f28f8a20e24f2a87",
+      "verification": "8c95a7321038fb5951eb63803ceb2829b366d3532469229ccb7cc03be51b9a50"
+    },
+    "sectionHeadings": [
+      "176: host run stops on request",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The signals",
+      "3.2 A requested stop",
+      "3.3 A forced stop",
+      "3.4 How long a stop takes",
+      "3.5 What host status reads afterwards",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/176-host-run-stops-on-request/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 121. The host worker installs no signal handler, so a stop asked by a terminal, launchd or systemd kills it by the signal, writes no --json envelope, and reads to a supervisor exactly as a crash does. This spec makes SIGINT and SIGTERM a requested stop: the worker takes no new delivery and sends no heartbeat, lets the act in flight finish within a bound, writes its envelope with the stop word requested and exits 0. A second signal, or the bound running out, is a forced stop that exits 1. SIGKILL stays a crash. The lock is released in every case, so host status reads workerRunning no afterwards, with the last stop's word beside it.\n",
+    "title": "host run answers SIGINT and SIGTERM as a requested stop, with an envelope and an exit code a supervisor can read"
+  },
+  "shardHash": "94bcdfccfaa901d0448a662bc01099a9c9d7c43d7b0d8f2015dbe36e834efa65",
+  "specVersion": "1.11.0"
+}
