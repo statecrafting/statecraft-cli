@@ -39,7 +39,7 @@ pub enum Verb {
     WorkList,
     /// `work show <path> <id>`
     WorkShow,
-    /// `run <path> <id>`
+    /// `run <path> <id> [--account <label>]`
     Run,
     /// `run list <path>`
     RunList,
@@ -469,9 +469,16 @@ impl Verb {
             Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
                 "121-host-mode-and-hub-login"
             },
+            // Spec 168 section 3.8: "Spec 006 section 3.1 gains five rows
+            // owned by `002`". The account store is the home crate's, spec
+            // 002's, and 168 reaches it through its edge on that crate.
+            Verb::ProviderAccountAdd
+            | Verb::ProviderAccountList
+            | Verb::ProviderAccountSet
+            | Verb::ProviderAccountRemove
+            | Verb::ProviderPoolRule => "002-environment-lifecycle",
             // Spec 042 section 3.2: the provider token's custody, in the
             // home crate, reached through 042's edge on this crate.
-            Verb::ProviderAccountAdd | Verb::ProviderAccountList | Verb::ProviderAccountSet | Verb::ProviderAccountRemove | Verb::ProviderPoolRule => "002-environment-lifecycle",
             Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
                 "042-per-run-provider-configuration"
             }

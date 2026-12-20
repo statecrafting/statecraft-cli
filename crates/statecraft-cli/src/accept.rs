@@ -405,6 +405,7 @@ fn prepare(
             git_writes: vec![],
             provider: false,
             authenticated: false,
+            credential: None,
             witness: false,
         },
         &executable,

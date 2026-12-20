@@ -777,6 +777,7 @@ fn the_reading_confinement_reads_the_workspace_and_cannot_write_it() {
         git_writes,
         provider: false,
         authenticated: false,
+        credential: None,
         witness: false,
     };
     let executable = Path::new(env!("CARGO_BIN_EXE_statecraft-cli"));

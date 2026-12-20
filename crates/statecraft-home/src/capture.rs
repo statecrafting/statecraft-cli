@@ -329,6 +329,7 @@ pub fn launch(request: &Request) -> Result<Launched, Failed> {
             git_writes: vec![],
             provider: true,
             authenticated: true,
+            credential: None,
             witness: false,
         },
         &executable,

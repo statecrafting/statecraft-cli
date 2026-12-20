@@ -1,5 +1,8 @@
 //! Product launch admission using the provider-neutral boundary (004 section 3.18).
 
+/// Pre-resolved provider credential delivered only at the boundary.
+pub use statecraft_secret::SecretString;
+
 use statecraft_adapter::boundary::{DataRoot, Grant, Policy, Prepared, Probe};
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -22,6 +25,8 @@ pub const TMPDIR_VARIABLE: &str = "CLAUDE_CODE_TMPDIR";
 
 /// Existing supervisor-owned paths for one launch.
 pub struct Roots<'a> {
+    /// Spec 168: the placed credential, otherwise resolve the existing token.
+    pub credential: Option<statecraft_secret::SecretString>,
     /// Protected product home.
     pub home: &'a Path,
     /// Read-only operator checkout.
@@ -299,9 +304,13 @@ fn admit_as(
             // Spec 101 section 3.2: the configured backend, file or helper,
             // resolved here, before the gateway opens.
             let token = if roots.authenticated {
-                let (token, backend) = crate::provider_token::resolve(roots.home)?;
-                credential_backend = Some(backend);
-                Some(token)
+                if let Some(token) = roots.credential {
+                    Some(token)
+                } else {
+                    let (token, backend) = crate::provider_token::resolve(roots.home)?;
+                    credential_backend = Some(backend);
+                    Some(token)
+                }
             } else {
                 None
             };

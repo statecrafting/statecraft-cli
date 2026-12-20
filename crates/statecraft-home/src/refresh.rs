@@ -76,6 +76,7 @@ pub fn refresh(r: &Refresh<'_>) -> Result<(), String> {
             git_writes: vec![],
             provider: false,
             authenticated: false,
+            credential: None,
             witness: false,
         },
         r.probe,

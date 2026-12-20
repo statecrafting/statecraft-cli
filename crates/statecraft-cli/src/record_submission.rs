@@ -50,6 +50,8 @@ pub enum Reason {
     Subject,
     /// `--withhold-operator-text`, and it carries operator-typed text.
     OperatorText,
+    /// Spec 168 I-2: a local account label cannot leave the host.
+    AccountLabel,
     /// Its line holds a known secret value (section 3.4 rule 1).
     SecretValue,
     /// Its line holds a known local path prefix (section 3.4 rule 2).
@@ -69,6 +71,7 @@ impl Reason {
         match self {
             Reason::Subject => "subject",
             Reason::OperatorText => "operator-text",
+            Reason::AccountLabel => "account-label",
             Reason::SecretValue => "secret-value",
             Reason::LocalPath => "local-path",
             Reason::NoRevision => "no-revision",
@@ -527,6 +530,14 @@ pub fn plan(
         };
         if options.withhold_operator_text && operator_text(entry) {
             withhold(Reason::OperatorText);
+            continue;
+        }
+        if entry
+            .detail
+            .pointer("/providerAccount/label")
+            .is_some_and(|label| label != "default")
+        {
+            withhold(Reason::AccountLabel);
             continue;
         }
         let Some(line) = lines[position] else {
@@ -1009,6 +1020,30 @@ mod tests {
         assert_eq!(reason_of(&withheld, 4), None);
         assert_eq!(reason_of(&withheld, 5), Some(Reason::OperatorText));
         assert_eq!(withheld.withheld_counts()["operator-text"], 2);
+    }
+
+    #[test]
+    fn account_labels_withhold_the_whole_record_except_default() {
+        let mut f = Fixture::new();
+        for label in [Some("subscription-a"), Some("default"), None] {
+            let mut detail = json!({"baseCommit": BASE});
+            if let Some(label) = label {
+                detail["providerAccount"] = json!({"label":label});
+            }
+            f.append(
+                Kind::Intent,
+                "r",
+                1,
+                statecraft_run::session::INTENT_SUBJECT,
+                detail,
+            );
+        }
+        let plan = f.plan();
+        assert_eq!(reason_of(&plan, 0), Some(Reason::AccountLabel));
+        assert_eq!(Reason::AccountLabel.word(), "account-label");
+        assert_eq!(reason_of(&plan, 1), None);
+        assert_eq!(reason_of(&plan, 2), None);
+        assert_eq!(plan.submitted(), 2);
     }
 
     /// R-4: a known secret value withholds the record whole, a secret under

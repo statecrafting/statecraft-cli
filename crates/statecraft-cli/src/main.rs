@@ -1849,6 +1849,7 @@ fn run_verb(
             // that cannot be read is usage; one the order's rules refuse is
             // refused by the operation, under the lock.
             "--adapter" => value("--adapter").map(|name| choices.adapter = Some(name)),
+            "--account" => value("--account").map(|label| choices.account = Some(label)),
             "--mode" => value("--mode").and_then(|word| {
                 Mode::parse(&word)
                     .map(|mode| choices.mode = Some(mode))

@@ -702,7 +702,7 @@ pub fn run_witnessed(
 /// `run`'s usage line.
 pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-witness] \
      [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
-     [--question-expiry <duration>] [--budget-tokens <n>] [--budget-cost <usd>] \
+     [--question-expiry <duration>] [--budget-tokens <n>] [--budget-cost <usd>] [--account <label>] \
      [--check <name>]... [--judges <n>] [--operator <name>] \
      [--dry-run] [--session-metadata <key>=<value>]... | run <path> <spec-id> --rework <run-id> \
      | run <path> <spec-id> --revise <return-id> [the flags above, without --dry-run]";

@@ -107,6 +107,9 @@ pub struct Revise {
 pub struct WorkOrder {
     /// The ratified adapter the attempt runs.
     pub adapter: String,
+    /// Spec 168: the optional account pin, included in the digest only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_account: Option<String>,
     /// The authority mode.
     pub mode: Mode,
     /// The budget, in seconds.
@@ -163,6 +166,8 @@ fn default_judges() -> u8 {
 pub struct Choices {
     /// `--adapter <name>`.
     pub adapter: Option<String>,
+    /// `--account <label>` (spec 168 section 3.3).
+    pub account: Option<String>,
     /// `--mode <worktree|ask>`.
     pub mode: Option<Mode>,
     /// `--budget <duration>`, in seconds.
@@ -315,8 +320,25 @@ pub fn digest_of(order: &WorkOrder) -> String {
     if let Some(revise) = &order.revise {
         members.insert("revise", serde_json::json!(revise));
     }
+    if let Some(account) = &order.provider_account {
+        members.insert("providerAccount", serde_json::json!(account));
+    }
     let canonical = serde_json::to_vec(&members).unwrap_or_default();
     digest_bytes(&canonical)
+}
+
+fn validate_account(label: Option<&str>) -> Result<(), Refusal> {
+    if let Some(label) = label
+        && (label.is_empty()
+            || label.len() > 32
+            || label.starts_with('-')
+            || !label
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'))
+    {
+        return Err(refuse("providerAccount", "invalid-account-label".into()));
+    }
+    Ok(())
 }
 
 fn bounded(member: &'static str, seconds: u64, max: u64) -> Result<u64, Refusal> {
@@ -466,7 +488,9 @@ pub fn resolve(choices: &Choices, ratified: &[String], host: &str) -> Result<Wor
     let mut review = vec![ACCEPTANCE.to_string()];
     add_checks(&mut review, &choices.checks, &choices.declared)?;
     let limits = limits(choices)?;
+    validate_account(choices.account.as_deref())?;
     let mut order = WorkOrder {
+        provider_account: choices.account.clone(),
         adapter,
         mode: choices.mode.unwrap_or(Mode::Worktree),
         budget_seconds: bounded(
@@ -592,6 +616,12 @@ pub fn for_attempt(
     let Some((_, first)) = orders.first() else {
         return resolve(choices, ratified, host);
     };
+    validate_account(choices.account.as_deref())?;
+    unchanged(
+        "providerAccount",
+        choices.account.clone().map(Some).as_ref(),
+        &first.provider_account,
+    )?;
     unchanged("adapter", choices.adapter.as_ref(), &first.adapter)?;
     unchanged("mode", choices.mode.as_ref(), &first.mode)?;
     unchanged(

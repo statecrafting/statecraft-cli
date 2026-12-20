@@ -25,7 +25,10 @@ pub struct Skipped {
 #[derive(Debug, thiserror::Error)]
 pub enum NoHeadroom {
     /// No eligible account.
-    #[error("no-account-headroom: {0:?}")]
+    #[error(
+        "no-account-headroom: no account is eligible ({})",
+        .0.iter().map(|s| format!("{} {}", s.label, s.reason)).collect::<Vec<_>>().join(", ")
+    )]
     NoAccountHeadroom(Vec<Skipped>),
     /// A pin names no account.
     #[error("no-such-account")]

@@ -307,10 +307,24 @@ and the least recently placed is read from the ledger's `at`. Each ledger line
 also names the account's `credentialType`, and `requests` is the per-model
 request count plus the provider's rejected requests.
 
+**2026-12-19 (implementation): placement at the attempt launch, and the
+label's open conflict.** Placement runs for the authenticated Claude Code
+attempt launch only; judge sessions, captures and the Codex adapter resolve as
+before and record no `providerAccount`. The placed credential is resolved
+before admission and is the one the gateway, or the witnessed environment,
+receives; a store that cannot be read refuses `provider-account-unavailable`,
+exit 2, before the intent. After the outcome is durable its ledger line is
+appended and a `429` parks the account; a failure of either is a warning on the
+answer and changes no outcome, record or exit. Hosted record submission (spec
+123), which sends exact bytes or nothing, withholds a record naming any label
+but `default` as `account-label`, and the tests find no label in ledger lines,
+hosted request bodies or the disclosure; section 6 item 9 holds the conflict
+this answers.
+
 ## 6. Open for the owner
 
-Each item was closed by the owner on 2026-12-19 (section 5) as its
-recommendation read; each is kept as a numbered item so references to it
+Items 1 to 8 were closed by the owner on 2026-12-19 (section 5) as their
+recommendations read; each is kept as a numbered item so references to it
 hold. The measurements named here, of response headers, windows,
 exhaustion signals and the API-key forwarding form, remain owner-run acts
 before the behaviour that rests on each.
@@ -326,6 +340,12 @@ before the behaviour that rests on each.
 6. **An attempt whose account is parked.** Closed: it runs on.
 7. **No eligible account.** Closed: refused `no-account-headroom`.
 8. **The verb names.** Closed: `provider account` and `provider pool`.
+9. **The label in records.** Open: R-2 has the intent record the account's
+   label, while V-1's scan finds no label in any record and I-2 sends none to
+   a network peer. Either V-1 is narrowed to records sent off the machine
+   (recommended), or R-2 is narrowed to the account's reference. Until an
+   amendment settles it, the build keeps R-2 and withholds such a record from
+   hosted submission.
 
 ## Verification
 
