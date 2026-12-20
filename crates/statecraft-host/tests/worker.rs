@@ -144,6 +144,7 @@ fn run(dir: &HostDir, c: &Cell, cycles: u64) -> Stop {
         clock: &clock,
         reader: &reader,
         answerer: &RefuseAll,
+        updater: None,
         cycles: Some(cycles),
     }
     .run()
@@ -375,6 +376,7 @@ fn a_second_worker_is_refused_and_an_open_directory_stops_the_first() {
         clock: &clock,
         reader: &reader,
         answerer: &RefuseAll,
+        updater: None,
         cycles: Some(1),
     };
     assert!(matches!(w.run(), Err(Refusal::Running)));

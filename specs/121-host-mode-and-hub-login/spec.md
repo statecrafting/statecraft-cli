@@ -802,21 +802,22 @@ that is not one word of `a-z`, `0-9` and `-` is sent as `invalid-reason`.
 The host's credentials are a store at a named directory, so the two grants
 of section 3.3 rule 3 never share a file.
 
-**2026-12-19 (implementation): the host directory and the pin.** It holds
-`enrolment.json` (the origin, and the person by the token's `email` or
+**2026-12-19 (implementation): the host directory, the pin and one hub.** It
+holds `enrolment.json` (the origin, and the person by the token's `email` or
 `sub`, for display), `issuer-root.json`, `worker.lock` and `worker.json`,
-each owner-only. A pin is a version 2 or 3 root set that verifies; a
-version 1 set is refused `issuer-root-invalid`.
+each owner-only. A pin is a version 2 or 3 root set that verifies; a version
+1 set is refused `issuer-root-invalid`. A login naming another origin while
+enrolled is refused, exit 2; one without `--issuer-root` deletes an earlier
+pin. `host logout` keeps the host id, which belongs to the machine.
 
-**2026-12-19 (implementation): `update-verify` moves byte for byte.** Only
-its manifest changes: this workspace's fields, the library name kept, and
-`unsafe_code` allowed for the Security framework calls. `minisign` stays at
-0.10.0, the release its tests were written against.
-
-**2026-12-19 (implementation): one hub at a time, one pin per login.** A
-login naming another origin while enrolled is refused, exit 2. A login
-without `--issuer-root` deletes an earlier pin. `host logout` keeps the
-host id, which belongs to the machine.
+**2026-12-19 (implementation): the update channel.** Manifest, address and
+`.sig` follow draft spec 175; team, identifiers and `update-verify` are the
+prototype's. Until 175 signs the manifest the archive's updater signature is
+the one trust check; with no updater key yet, all are refused
+`bad-signature`. An apply whose re-verified archive no longer has the staged
+digest is refused `staged-changed`. `ureq` and `semver` join
+`statecraft-host` at locked versions (spec 044). Relayed `check update` and
+`apply update` wait.
 
 **2026-12-19 (implementation): the worker sends only what a verb answers.**
 A member no verb answers yet (a lane's `spec`, an attempt's start time, a
@@ -841,15 +842,15 @@ the verbs take `--expect-*`, an act that needs them is refused
 act for another cell is refused `cell-mismatch`. A ratify act's file is cli
 draft 130's form, with its record, written owner-only as `acts/<id>.json`.
 
-**2026-12-19 (implementation): `host status --json`'s members.** Rule 6
-names none; these are its output contract, the `report` of spec 007's
-envelope, exit 0: `enrolled` (boolean); `hub`, `hostId`, `person`,
-`issuerRoot` (origin, id, person, pin digest); `workerRunning` (`"yes"`,
-`"no"`, `"unknown"`); `lastContact` (Unix seconds); `appliedGeneration`
-(number); `update` (`staged`, `last`). An absent value is `"none"`, never
-an omitted member; with no host directory the report is exactly `enrolled`
-false, `hub` and `hostId` `"none"`. An unreadable directory is `config`,
-exit 2.
+**2026-12-19 (implementation): `host status --json`'s members.** Rule 6 names
+none; these are its output contract, spec 007's `report`, exit 0: `enrolled`
+(boolean); `hub`, `hostId`, `person`, `issuerRoot` (origin, id, person, pin
+digest); `workerRunning` (`"yes"`, `"no"`, `"unknown"`); `lastContact` (Unix
+seconds); `appliedGeneration` (number); `update`, as the heartbeat sends it:
+`staged` (`version`, `release`, `sha256`, `verifiedAt`, or `refused`) and
+`last` (`updates/last.json`). An absent value is `"none"`, never omitted;
+with no host directory the report is exactly `enrolled` false, `hub` and
+`hostId` `"none"`. Unreadable is `config`, exit 2.
 
 ## 6. Open for the owner
 

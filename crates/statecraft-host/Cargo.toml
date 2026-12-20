@@ -2,7 +2,8 @@
 #
 # Host mode: the host directory and what it holds, the issuer root pin, the
 # worker loop, the update channel fetch and the swap (section 2). It speaks
-# HTTP to no cell itself: `statecraft-hosted` holds the routes.
+# HTTP to no cell itself: `statecraft-hosted` holds the routes. Its one
+# request of its own is the update channel's (section 3.8).
 [package]
 name = "statecraft-host"
 description = "Host mode: the host directory, the issuer root pin and the worker"
@@ -21,6 +22,12 @@ serde_json = "1.0.151"
 statecraft-envelope = { path = "../statecraft-envelope" }
 statecraft-hosted = { path = "../statecraft-hosted" }
 tempfile = "3.27.0"
+# Section 3.8: the channel fetch to GitHub Releases (not a cell, so spec 038's
+# one-crate rule is untouched), the version comparison, and the verifier.
+# Versions are the ones already in the lock (spec 044; section 5).
+semver = "1.0.28"
+statecraft-update-verify = { path = "../statecraft-update-verify" }
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 
 [lints]
 workspace = true

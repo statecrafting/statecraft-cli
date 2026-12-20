@@ -314,13 +314,13 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
             "workerRunning": running,
             "lastContact": worker.last_contact.map_or(json!("none"), |t| json!(t)),
             "appliedGeneration": worker.applied_generation.map_or(json!("none"), |g| json!(g)),
-            "update": { "staged": "none", "last": "none" },
+            "update": statecraft_host::update::report(dir),
         }))
     };
     match read() {
         Ok(v) => {
             let text = format!(
-                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast contact {}\napplied generation {}\nstaged update none\nlast update none\n",
+                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\n",
                 v["hub"].as_str().unwrap_or("none"),
                 v["person"].as_str().unwrap_or("none"),
                 v["hostId"].as_str().unwrap_or("none"),
@@ -328,11 +328,34 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
                 v["workerRunning"].as_str().unwrap_or("unknown"),
                 v["lastContact"],
                 v["appliedGeneration"],
+                staged_text(&v["update"]["staged"]),
+                last_text(&v["update"]["last"]),
             )
             .replace('"', "");
             Answer::new(v, Exit::Ok, text)
         }
         Err(why) => refused(ErrorKind::Config, why, Value::Null),
+    }
+}
+
+/// The staged update in one line: its version and release, or the refusal.
+fn staged_text(v: &Value) -> String {
+    match (
+        v["version"].as_str(),
+        v["release"].as_str(),
+        v["refused"].as_str(),
+    ) {
+        (Some(version), Some(release), _) => format!("{version} release {release}"),
+        (_, _, Some(reason)) => format!("refused {reason}"),
+        _ => "none".into(),
+    }
+}
+
+/// The last apply in one line.
+fn last_text(v: &Value) -> String {
+    match (v["from"].as_str(), v["to"].as_str()) {
+        (Some(from), Some(to)) => format!("{from} to {to} at {}", v["at"]),
+        _ => "none".into(),
     }
 }
 
@@ -465,13 +488,27 @@ pub fn run(rest: &[String]) -> Outcome {
         Err(e) => return Ok(no("no-program", &e.to_string())),
     };
     let http = Http::new();
+    // Section 3.8: only a binary installed from a bundle looks at the
+    // channel; a development build never updates itself (rule 6).
+    let version = env!("CARGO_PKG_VERSION");
+    let channel = statecraft_host::update::GitHubReleases::default();
+    let verify = statecraft_host::update::verify_real(version);
+    let updater = statecraft_host::update::bundle_of(&program).map(|installed| {
+        statecraft_host::update::Updater {
+            dir: &dir,
+            running_version: version,
+            channel: &channel,
+            verify: &verify,
+            installed: Some(installed),
+        }
+    });
     let children = Children { program };
     let worker = statecraft_host::worker::Worker {
         dir: &dir,
         http: &http,
         origin: &origin,
         host_id: &host_id,
-        version: env!("CARGO_PKG_VERSION"),
+        version,
         heartbeat_secs: statecraft_host::state::HEARTBEAT_SECS,
         clock: &SystemClock,
         reader: &children,
@@ -480,6 +517,7 @@ pub fn run(rest: &[String]) -> Outcome {
             origin: origin.as_str(),
             children: &children,
         },
+        updater: updater.as_ref(),
         cycles: None,
     };
     eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
