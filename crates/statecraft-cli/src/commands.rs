@@ -377,7 +377,11 @@ impl Verb {
             | Verb::EnvUpgrade
             | Verb::EnvRemove
             | Verb::Doctor => "002-environment-lifecycle",
-            Verb::WorkList | Verb::WorkShow | Verb::RunList | Verb::RunReport => "003-work-and-run-semantics",
+            Verb::WorkList | Verb::WorkShow | Verb::RunList => "003-work-and-run-semantics",
+            // Spec 164 section 3.8: spec 006's command tree gains the row
+            // `run report`, "owned by `003`", whose run records it folds. The
+            // fold is 003's crate, reached through spec 164's additive edge.
+            Verb::RunReport => "003-work-and-run-semantics",
             // Spec 006 section 3.11.5: the readiness override of 003 section
             // 3.1.4, in 003's crate.
             // Section 3.11.6: the reconciliation of 003 section 3.6.1.
