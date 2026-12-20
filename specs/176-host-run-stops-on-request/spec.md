@@ -18,6 +18,8 @@ amends:
   - "121-host-mode-and-hub-login"
 depends_on:
   - "121-host-mode-and-hub-login"
+# `obligations` is spec-spine's own frontmatter field, used by approved specs
+# such as 013, 014 and 018; `make gate` lints it with --fail-on-warn.
 obligations:
   - id: "R-1"
     kind: requirement

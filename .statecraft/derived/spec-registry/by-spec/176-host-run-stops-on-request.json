@@ -87,6 +87,6 @@
     "summary": "Amends spec 121. The host worker installs no signal handler, so a stop asked by a terminal, launchd or systemd kills it by the signal, writes no --json envelope, and reads to a supervisor exactly as a crash does. This spec makes SIGINT and SIGTERM a requested stop: the worker takes no new delivery and sends no heartbeat, lets the act in flight finish within a bound, writes its envelope with the stop word requested and exits 0. A second signal, or the bound running out, is a forced stop that exits 1. SIGKILL stays a crash. The lock is released in every case, so host status reads workerRunning no afterwards.\n",
     "title": "host run answers SIGINT and SIGTERM as a requested stop, with an envelope and an exit code a supervisor can read"
   },
-  "shardHash": "95f5ee17600b54c378c351963b4b9c326bfea71bd44b2960003aa5c358a761cd",
+  "shardHash": "ef5be260a2273fed001714d8af153c64e8a8b4d661f30faea68b87adada9e1fe",
   "specVersion": "1.11.0"
 }
