@@ -17447,3 +17447,31 @@ fn changing_the_completion_policy_away_from_owner_is_the_owners_act() {
         assert_eq!(authority_output(repo).output("completion"), "true");
     }
 }
+
+// ------------------------------------------------------------- spec 167
+
+/// Spec 167 R-4 and V-1: every plan of the profile, whole or withheld,
+/// prints the guard block after the prerequisites, naming the three tiers,
+/// what each rests on, the floor and `doctor --remote`. A plan takes no host,
+/// so it performs no remote read.
+#[test]
+fn the_plan_prints_the_guard_block() {
+    let block = "guard      what the owner act rests on depends on the GitHub plan and visibility\n             enforced     public, or private on Enterprise Cloud: required checks, code owners, Environment reviewer, signature\n             signature    private on Pro or Team: required checks, code owners, signature; the Environment approval asks no one\n             report-only  private on GitHub Free: nothing can require a check; the profile can only report\n             run `statecraft doctor --remote` after adoption to learn this repository's tier\n";
+    assert_eq!(setup::GUARD_BLOCK, block);
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "spec-spine.toml", TOML);
+    for params in [
+        vec![(OWNER_SIGNERS, serde_json::json!([FIXTURE_KEY]))],
+        vec![(OWNER_SIGNERS, serde_json::Value::Null)],
+    ] {
+        let plan = plan_profile(root, &Profile::registered(), &params).unwrap();
+        let said = plan.render();
+        let at = said.find(block).unwrap_or_else(|| panic!("{said}"));
+        let last_prerequisite = said
+            .rfind("setup      prerequisite ")
+            .expect("a prerequisite line");
+        assert!(at > last_prerequisite, "after the prerequisites: {said}");
+        assert_eq!(said.matches("guard      ").count(), 1, "{said}");
+    }
+}

@@ -345,6 +345,17 @@ pub const SUPPLY_CHAIN_OFF: &str = "supply-chain: off (ci.supply_chain is none)"
 /// decision of 2026-12-10). A note only: it withholds nothing and selects
 /// nothing.
 pub const SUPPLY_CHAIN_CARGO_NOTE: &str = "ci.supply_chain is cargo and the target has no Cargo.toml at its root; the supply-chain job will fail";
+/// What the owner act rests on per GitHub plan and visibility, as every
+/// plan of this profile prints it after the prerequisites (spec 167 section
+/// 3.5). It performs no remote read: `doctor --remote` names the tier.
+pub const GUARD_BLOCK: &str = concat!(
+    "guard      what the owner act rests on depends on the GitHub plan and visibility\n",
+    "             enforced     public, or private on Enterprise Cloud: required checks, code owners, Environment reviewer, signature\n",
+    "             signature    private on Pro or Team: required checks, code owners, signature; the Environment approval asks no one\n",
+    "             report-only  private on GitHub Free: nothing can require a check; the profile can only report\n",
+    "             run `statecraft doctor --remote` after adoption to learn this repository's tier\n",
+);
+
 /// The revision from which `governance.owner_signers` is a prerequisite of
 /// the profile, an entry may be marked [`VERIFY_REQUIRED`], and the aggregate
 /// gate reads a security-key signature's flags itself (spec 141).
@@ -2599,6 +2610,8 @@ impl Plan {
                 }
             }
         }
+        // Spec 167 section 3.5: stated before adoption, from no remote read.
+        out.push_str(GUARD_BLOCK);
         if let Some(why) = &self.withheld {
             out.push_str(&format!("setup      withheld: {why}\n"));
         }

@@ -520,6 +520,10 @@ pub struct Comparison {
     pub extras: Vec<Extra>,
     /// How many leaves stand in each state. It never replaces the leaves.
     pub summary: BTreeMap<String, usize>,
+    /// What the guard rests on (spec 167 section 3.3), outside the leaves,
+    /// so no leaf, count or summary changes. Absent when no host was asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guard: Option<Guard>,
 }
 
 impl Comparison {
@@ -532,13 +536,15 @@ impl Comparison {
             fields: Vec::new(),
             extras: Vec::new(),
             summary: BTreeMap::new(),
+            guard: None,
         }
     }
 
-    /// Whether it is a finding: a local finding, or any declared leaf that
-    /// is not `matching`.
+    /// Whether it is a finding: a local finding, a `report-only` guard
+    /// (spec 167 section 3.3), or any declared leaf that is not `matching`.
     pub fn has_findings(&self) -> bool {
         self.finding.is_some()
+            || self.guard.as_ref().is_some_and(|g| g.finding.is_some())
             || self
                 .fields
                 .iter()
@@ -567,6 +573,9 @@ impl Comparison {
                 "remote     observed, undeclared: {} = {}\n",
                 e.field, e.observed
             ));
+        }
+        if let Some(g) = &self.guard {
+            out.push_str(&g.render());
         }
         out
     }
@@ -629,11 +638,25 @@ fn short(s: &str) -> &str {
 pub const OWNER_ACT: &str = "reviewException.ownerAct";
 
 /// The comparison, from the local read and the host. The host is asked
-/// nothing when the local side is a finding or has no document.
+/// nothing when the local side is a finding or has no document. A plan name
+/// decides a tier only when it is in [`MEASURED_PLANS`] (spec 167 section
+/// 3.3).
 pub fn compare(
     local: Result<Option<DesiredState>, String>,
     slug: Option<&str>,
     host: &dyn Host,
+) -> Comparison {
+    compare_with_plans(local, slug, host, MEASURED_PLANS)
+}
+
+/// [`compare`], deciding a tier from the plan names in `plans` instead of
+/// [`MEASURED_PLANS`]. The product calls [`compare`]; a recorded host's test
+/// names the plans it measures against.
+pub fn compare_with_plans(
+    local: Result<Option<DesiredState>, String>,
+    slug: Option<&str>,
+    host: &dyn Host,
+    plans: &[(&str, PlanClass)],
 ) -> Comparison {
     let doc = match local {
         Err(finding) => return Comparison::without_fields(Some(finding), None),
@@ -701,12 +724,13 @@ pub fn compare(
     profile_leaf(&doc, &reads, &mut out);
     default_branch_leaf(&doc, &repo, &mut out);
     let rules = Rules::read(&reads, &doc.default_branch);
+    let guard = guard(&reads, &repo, &rules, plans);
     required_checks_leaves(&doc, &rules, &mut out, &mut extras);
     extra_job_leaves(&doc, &reads, &mut out);
     code_owner_leaves(&doc, &reads, &rules, &mut out);
-    merge_queue_leaves(&doc, &repo, &rules, &mut out);
+    merge_queue_leaves(&doc, &repo, &rules, guard.tier, &mut out);
     exception_leaves(&doc, &reads, &repo, &mut out, &mut extras);
-    out.push(owner_act(&doc, &reads));
+    out.push(owner_act(&doc, &reads, guard.tier));
     out.push(review_completion(&doc, &reads));
     token_leaves(&doc, &reads, &repo, &mut out);
     secret_leaves(&doc, &reads, &repo, &mut out);
@@ -719,6 +743,7 @@ pub fn compare(
         summary: summary(&out),
         fields: out,
         extras,
+        guard: Some(guard),
     }
 }
 
@@ -967,6 +992,11 @@ fn equal(
 
 fn owner_is_user(repo: &Result<serde_json::Value, HostError>) -> Option<bool> {
     repo.as_ref().ok().map(|r| r["owner"]["type"] == "User")
+}
+
+fn is_private(repo: &Result<serde_json::Value, HostError>) -> bool {
+    repo.as_ref()
+        .is_ok_and(|r| r["private"] == serde_json::json!(true))
 }
 
 fn owner_login(repo: &Result<serde_json::Value, HostError>) -> Option<String> {
@@ -1422,6 +1452,7 @@ fn merge_queue_leaves(
     doc: &DesiredState,
     repo: &Result<serde_json::Value, HostError>,
     rules: &Rules,
+    tier: Tier,
     out: &mut Vec<FieldResult>,
 ) {
     use serde_json::json;
@@ -1451,8 +1482,30 @@ fn merge_queue_leaves(
             "merge queues are available only to organization repositories (public, or private on GitHub Enterprise Cloud)".to_string(),
         ),
         (_, Err(HostError::Unsupported(why))) => Some(format!("rulesets: {why}")),
+        // Spec 167 section 3.3: a private organization repository below
+        // Enterprise Cloud has no queue.
+        (Some(false), _) if is_private(repo) && matches!(tier, Tier::Signature | Tier::ReportOnly) => {
+            Some(format!(
+                "merge queues on private organization repositories need GitHub Enterprise Cloud, and the guard tier is {}",
+                tier.word()
+            ))
+        }
         _ => None,
     };
+    if owner_is_user(repo) == Some(false) && is_private(repo) && tier == Tier::Unknown {
+        // Section 3.3: whether the queue is available is not known, so
+        // neither drifted nor matching.
+        for (field, e) in expected {
+            out.push(result(
+                field,
+                FieldState::Unverified,
+                Some(e),
+                None,
+                "the guard tier of this private organization repository is unknown, so whether a merge queue is available is not known",
+            ));
+        }
+        return;
+    }
     if let Some(why) = unsupported_reason {
         // Section 3.3 rule 4: neither matching nor drifted.
         for (field, e) in expected {
@@ -1679,10 +1732,23 @@ const OWNER_ACT_ENFORCED: &str = "an owner act cannot pass by itself";
 /// Environment that cannot have reviewers on this plan is `drifted` like any
 /// other: pinning a signer is open on every plan. The Environment is the one
 /// the existing fields read, from the same cache.
-fn owner_act(doc: &DesiredState, reads: &Reads<'_>) -> FieldResult {
+///
+/// Spec 167 section 3.4: on a `report-only` repository it is `unsupported`,
+/// signer or not, because no rule requires the check that verifies the
+/// signature.
+fn owner_act(doc: &DesiredState, reads: &Reads<'_>, tier: Tier) -> FieldResult {
     use serde_json::json;
     let expected = Some(json!(OWNER_ACT_ENFORCED));
     let branch = &doc.default_branch;
+    if tier == Tier::ReportOnly {
+        return result(
+            OWNER_ACT,
+            FieldState::Unsupported,
+            expected,
+            None,
+            "the guard tier is report-only: no required check makes the owner's signature binding, because ci-gate verifies it and no rule on this plan requires ci-gate",
+        );
+    }
     // A policy that is absent or is not JSON pins no signer; one that cannot
     // be read says nothing either way.
     let signer_pinned = match reads.file(crate::setup::POLICY_PATH, branch) {
@@ -2123,4 +2189,354 @@ fn property_leaves(
             });
         }
     }
+}
+
+/// The guard tier of spec 167 section 3.2: what the owner act rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tier {
+    /// Public, any plan; private on Enterprise Cloud.
+    Enforced,
+    /// Private on Pro or Team: the owner's signature is the effective guard.
+    Signature,
+    /// Private on GitHub Free: below the floor, the profile only reports.
+    ReportOnly,
+    /// No answer decided.
+    Unknown,
+}
+
+impl Tier {
+    /// The word the report uses.
+    pub fn word(self) -> &'static str {
+        match self {
+            Tier::Enforced => "enforced",
+            Tier::Signature => "signature",
+            Tier::ReportOnly => "report-only",
+            Tier::Unknown => "unknown",
+        }
+    }
+}
+
+/// How the tier was learned (spec 167 section 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LearnedFrom {
+    /// The repository's visibility, or a refusal naming an upgrade.
+    Answers,
+    /// A plan name the product lists.
+    Plan,
+    /// Nothing decided.
+    None,
+}
+
+impl LearnedFrom {
+    /// The word the report uses.
+    pub fn word(self) -> &'static str {
+        match self {
+            LearnedFrom::Answers => "answers",
+            LearnedFrom::Plan => "plan",
+            LearnedFrom::None => "none",
+        }
+    }
+}
+
+/// A plan, as a measured plan name maps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanClass {
+    /// GitHub Free, personal or organization.
+    Free,
+    /// GitHub Pro (personal).
+    Pro,
+    /// GitHub Team (organization).
+    Team,
+    /// GitHub Enterprise Cloud.
+    EnterpriseCloud,
+}
+
+/// The `plan.name` values that decide a tier. GitHub's documentation does
+/// not list them, so a name is added only once the owner has measured it on
+/// a real account; none is listed yet, and any other name, or none, decides
+/// nothing (spec 167 section 3.3, section 5 item 3).
+pub const MEASURED_PLANS: &[(&str, PlanClass)] = &[];
+
+/// Whether a feature of spec 167 section 3.1 is offered to this repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Availability {
+    /// Offered.
+    Available,
+    /// Not offered on this plan or to this owner.
+    Unsupported,
+    /// Not known.
+    Unverified,
+}
+
+impl Availability {
+    /// The word the report uses.
+    pub fn word(self) -> &'static str {
+        match self {
+            Availability::Available => "available",
+            Availability::Unsupported => "unsupported",
+            Availability::Unverified => "unverified",
+        }
+    }
+}
+
+/// One row of spec 167 section 3.1.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardFeature {
+    /// The feature.
+    pub feature: String,
+    /// Whether it is offered here.
+    pub state: Availability,
+    /// The docs.github.com path the availability was read from.
+    pub documentation: String,
+    /// What the profile does when it is absent.
+    pub consequence: String,
+}
+
+/// The `guard` block of `remoteState` (spec 167 section 3.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guard {
+    /// The tier.
+    pub tier: Tier,
+    /// How it was learned.
+    pub learned_from: LearnedFrom,
+    /// One entry per row of section 3.1.
+    pub features: Vec<GuardFeature>,
+    /// A `report-only` tier: the floor and the remedy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finding: Option<String>,
+    /// A `signature` or `unknown` tier: what it rests on, or what could not
+    /// be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+impl Guard {
+    /// A human-readable rendering.
+    pub fn render(&self) -> String {
+        let mut out = format!(
+            "remote     guard tier {} (learned from {})\n",
+            self.tier.word(),
+            self.learned_from.word()
+        );
+        if let Some(f) = &self.finding {
+            out.push_str(&format!("remote     guard finding: {f}\n"));
+        }
+        if let Some(n) = &self.note {
+            out.push_str(&format!("remote     guard note: {n}\n"));
+        }
+        for f in &self.features {
+            out.push_str(&format!(
+                "remote     guard {:<34} {} ({})\n",
+                f.feature,
+                f.state.word(),
+                f.documentation
+            ));
+        }
+        out
+    }
+}
+
+const PROTECTED_BRANCHES: &str = "/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches";
+const RULESET_RULES: &str = "/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets";
+const CODE_OWNERS: &str = "/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners";
+const MANAGE_ENVIRONMENTS: &str =
+    "/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments";
+const DEPLOYMENTS: &str =
+    "/en/actions/reference/workflows-and-actions/deployments-and-environments";
+const MERGE_QUEUE: &str = "/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue";
+
+/// The rows of spec 167 section 3.1, in order: the feature, its page, and
+/// what the profile does when it is absent.
+const FEATURES: [(&str, &str, &str); 7] = [
+    (
+        "required-status-checks",
+        PROTECTED_BRANCHES,
+        "ci-gate runs and can fail, and nothing blocks the merge; the signature it checks binds nothing (the floor)",
+    ),
+    (
+        "pinned-check-source",
+        RULESET_RULES,
+        "comes and goes with required checks; a candidate workflow's ci-gate still arrives from the pinned App (spec 119 section 4)",
+    ),
+    (
+        "code-owner-review",
+        CODE_OWNERS,
+        "no code owner's approval is required on the governed paths, so nothing closes a workflow edit",
+    ),
+    (
+        "exception-environment",
+        MANAGE_ENVIRONMENTS,
+        "a job naming a missing Environment creates one with no protection rules",
+    ),
+    (
+        "environment-required-reviewers",
+        DEPLOYMENTS,
+        "the exception job succeeds unapproved; the owner's signature carries the owner act (spec 141)",
+    ),
+    (
+        "prevent-self-review",
+        DEPLOYMENTS,
+        "as required reviewers: nothing keeps the author from approving",
+    ),
+    (
+        "merge-queue",
+        MERGE_QUEUE,
+        "no merge_group run, so spec 119 R-4's re-verification never happens; strict checks stand in for it",
+    ),
+];
+
+const REPORT_ONLY_FINDING: &str = "report-only: this private repository is below the floor, the ability to require a status check, so no signature, code-owner review or Environment can block a merge and the profile can only report; the remedy is a plan with required checks on private repositories (Pro, Team or Enterprise Cloud) or a public repository";
+
+const SIGNATURE_NOTE: &str = "signature: on this plan the exception Environment's approval asks no one and there is no merge queue, so the owner's signature, checked by the required ci-gate, is the effective guard; unless the repository keeps GitHub's default strict setting (up to date before merging), a signed head can merge onto a base that moved after ci-gate judged it";
+
+/// Spec 167 section 3.3: the tier, from the reads `doctor --remote` makes,
+/// in order. Observed answers decide first; a plan name decides only when
+/// `plans` lists it.
+fn guard(
+    reads: &Reads<'_>,
+    repo: &Result<serde_json::Value, HostError>,
+    rules: &Rules,
+    plans: &[(&str, PlanClass)],
+) -> Guard {
+    let owner_user = owner_is_user(repo);
+    let (tier, learned_from, why) = match repo {
+        Err(e) => (
+            Tier::Unknown,
+            LearnedFrom::None,
+            Some(format!("the repository could not be read ({})", e.reason())),
+        ),
+        Ok(r) => match r["private"].as_bool() {
+            None => (
+                Tier::Unknown,
+                LearnedFrom::None,
+                Some("the repository's visibility is not stated".to_string()),
+            ),
+            Some(false) => (Tier::Enforced, LearnedFrom::Answers, None),
+            Some(true) => {
+                let refused = |x: Option<&HostError>| matches!(x, Some(HostError::Unsupported(_)));
+                if refused(rules.protection.as_ref().err())
+                    || refused(rules.rulesets.as_ref().err())
+                {
+                    (Tier::ReportOnly, LearnedFrom::Answers, None)
+                } else {
+                    match plan_name(reads, repo, owner_user) {
+                        Err(why) => (Tier::Unknown, LearnedFrom::None, Some(why)),
+                        Ok(name) => match plans.iter().find(|(n, _)| *n == name) {
+                            Some((_, class)) => (
+                                match class {
+                                    PlanClass::Free => Tier::ReportOnly,
+                                    PlanClass::Pro | PlanClass::Team => Tier::Signature,
+                                    PlanClass::EnterpriseCloud => Tier::Enforced,
+                                },
+                                LearnedFrom::Plan,
+                                None,
+                            ),
+                            None => (
+                                Tier::Unknown,
+                                LearnedFrom::None,
+                                Some(format!(
+                                    "the plan name {name:?} is not one this product has measured, so it decides nothing"
+                                )),
+                            ),
+                        },
+                    }
+                }
+            }
+        },
+    };
+    let features = FEATURES
+        .iter()
+        .enumerate()
+        .map(|(i, (feature, documentation, consequence))| {
+            let state = match tier {
+                Tier::Enforced => Availability::Available,
+                Tier::Signature if i < 4 => Availability::Available,
+                Tier::Signature | Tier::ReportOnly => Availability::Unsupported,
+                Tier::Unknown => Availability::Unverified,
+            };
+            // The queue is never offered to a personal repository.
+            let state = match (*feature, owner_user) {
+                ("merge-queue", Some(true)) => Availability::Unsupported,
+                ("merge-queue", None) if state == Availability::Available => {
+                    Availability::Unverified
+                }
+                _ => state,
+            };
+            GuardFeature {
+                feature: (*feature).to_string(),
+                state,
+                documentation: (*documentation).to_string(),
+                consequence: (*consequence).to_string(),
+            }
+        })
+        .collect();
+    let (finding, note) = match tier {
+        Tier::Enforced => (None, None),
+        Tier::Signature => (None, Some(SIGNATURE_NOTE.to_string())),
+        Tier::ReportOnly => (Some(REPORT_ONLY_FINDING.to_string()), None),
+        Tier::Unknown => (
+            None,
+            Some(format!(
+                "unknown: {}",
+                why.unwrap_or_else(|| "no answer decided the tier".into())
+            )),
+        ),
+    };
+    Guard {
+        tier,
+        learned_from,
+        features,
+        finding,
+        note,
+    }
+}
+
+/// The owner's `plan.name`: an organization's from `orgs/{org}`, a user's
+/// from `user` when the authenticated user owns the repository. `Err` says
+/// why none was read.
+fn plan_name(
+    reads: &Reads<'_>,
+    repo: &Result<serde_json::Value, HostError>,
+    owner_user: Option<bool>,
+) -> Result<String, String> {
+    let Some(login) = owner_login(repo) else {
+        return Err("the repository's owner is not stated".into());
+    };
+    let plan = match owner_user {
+        Some(false) => match reads.raw(&format!("orgs/{login}")) {
+            Ok(org) => org["plan"]["name"].clone(),
+            Err(e) => {
+                return Err(format!(
+                    "the organization's plan could not be read ({})",
+                    e.reason()
+                ));
+            }
+        },
+        Some(true) => match reads.raw("user") {
+            Ok(user) if user["login"].as_str() == Some(login.as_str()) => {
+                user["plan"]["name"].clone()
+            }
+            Ok(_) => {
+                return Err(
+                    "the repository is another user's, whose plan this credential cannot read"
+                        .into(),
+                );
+            }
+            Err(e) => {
+                return Err(format!(
+                    "the authenticated user could not be read ({})",
+                    e.reason()
+                ));
+            }
+        },
+        None => return Err("the repository's owner type is not stated".into()),
+    };
+    plan.as_str().map(str::to_string).ok_or_else(|| {
+        "the plan is not shown to this credential (an organization's plan needs an owner, admin:org or the Organization plan permission)".to_string()
+    })
 }
