@@ -838,7 +838,8 @@ cell's.
 id is appended to `acts-answered` before anything else is judged. Until
 the verbs take `--expect-*`, an act that needs them is refused
 `expectation-unsupported`, since `halt` would read them as its reason. An
-act for another cell is refused `cell-mismatch`.
+act for another cell is refused `cell-mismatch`. A ratify act's file is cli
+draft 130's form, with its record, written owner-only as `acts/<id>.json`.
 
 **2026-12-19 (implementation): `host status --json`'s members.** Rule 6
 names none; these are its output contract, the `report` of spec 007's

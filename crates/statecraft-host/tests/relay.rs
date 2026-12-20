@@ -492,7 +492,7 @@ fn the_verbs_refusal_is_passed_back() {
 }
 
 #[test]
-fn a_ratification_passes_the_act_bytes_in_a_file_of_the_hosts_own() {
+fn a_ratification_writes_its_act_file_with_the_record_owner_only() {
     let h = host(true);
     let fake = Fake::ok();
     let ratify = act("spec.ratify", Value::text("approved"))
@@ -514,7 +514,52 @@ fn a_ratification_passes_the_act_bytes_in_a_file_of_the_hosts_own() {
     );
     let file = &call[call.iter().position(|a| a == "--act").unwrap() + 1];
     assert!(file.starts_with(h.dir.root().to_str().unwrap()));
-    assert_eq!(std::fs::read(file).unwrap(), bytes);
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "the act file is owner-only");
+    // The file is read by the parser a relayed body is read with, and its
+    // record still checks under the pin.
+    let (read, record) = relay::read_act_file(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(read.bytes, bytes);
+    let pin = statecraft_host::pin::load(&h.dir).unwrap().unwrap();
+    let checked = statecraft_envelope::human_act::check(&read, &record, pin.set()).unwrap();
+    assert_eq!(checked.assurance.as_str(), "idp");
+}
+
+#[test]
+fn an_act_file_round_trips_and_one_without_a_record_says_so() {
+    let bytes = act("spec.ratify", Value::text("approved")).bytes();
+    let carried = body(&bytes, &issuer(), "idp", json!({}));
+    // The relayed body without `expect` is the file's form.
+    let mut file = carried.clone();
+    file.as_object_mut().unwrap().remove("expect");
+    let file = serde_json::to_vec(&file).unwrap();
+    let (a, r) = relay::read_act_file(&file).unwrap();
+    assert_eq!(a.bytes, bytes);
+    assert_eq!(
+        relay::read_act_file(&relay::act_file_bytes(&a, &r)).unwrap(),
+        (a.clone(), r)
+    );
+
+    let mut bare = carried.clone();
+    bare.as_object_mut().unwrap().remove("expect");
+    bare.as_object_mut().unwrap().remove("record");
+    let bare = serde_json::to_vec(&bare).unwrap();
+    assert_eq!(
+        relay::read_act_file(&bare),
+        Err(relay::ActFileError::NoRecord)
+    );
+    for bad in [
+        bytes.clone(),
+        b"{}".to_vec(),
+        serde_json::to_vec(&carried).unwrap(),
+        serde_json::to_vec(&json!({"act": "AA", "actId": "00", "record": {}})).unwrap(),
+    ] {
+        assert_eq!(
+            relay::read_act_file(&bad),
+            Err(relay::ActFileError::Invalid)
+        );
+    }
 }
 
 #[test]

@@ -1656,7 +1656,7 @@ fn spec_return_verb(
 }
 
 /// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>]
-/// <operator> <reason...>` (spec 130 section 3.1). The library decides every
+/// [--act <file>] <operator> <reason...>` (spec 130 section 3.1). The library decides every
 /// refusal; this reads the operands.
 fn spec_ratify_verb(
     rest: &[String],
@@ -1667,12 +1667,13 @@ fn spec_ratify_verb(
     use statecraft_cli::application::Context;
     use statecraft_cli::spec_ratify::{Operands, USAGE, execute};
     let mut words: Vec<&str> = Vec::new();
-    let (mut head, mut expect) = (None, None);
+    let (mut head, mut expect, mut act) = (None, None, None);
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
         let flag = match arg.as_str() {
             "--head" if head.is_none() => &mut head,
             "--expect-digest" if expect.is_none() => &mut expect,
+            "--act" if act.is_none() => &mut act,
             flag if flag.starts_with("--") => {
                 return usage(format, format!("{USAGE}; unknown or repeated {flag}"));
             }
@@ -1702,6 +1703,7 @@ fn spec_ratify_verb(
         spec_id: words.get(1).copied(),
         head,
         expect_digest: expect,
+        act: act.map(std::path::Path::new),
         operator: words.get(2).copied(),
         reason: &reason,
     };

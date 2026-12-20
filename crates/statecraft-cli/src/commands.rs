@@ -223,7 +223,7 @@ pub enum Verb {
     RunExport,
     /// `spec return <path> <spec-id> <operator> <reason...> --expect-digest <sha256> --finding <finding>...`
     SpecReturn,
-    /// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>] <operator> <reason...>`
+    /// `spec ratify <path> <spec-id> --head <commit> [--expect-digest <sha256>] [--act <file>] <operator> <reason...>`
     SpecRatify,
     /// `land ratify <path> <spec-id>`
     LandRatify,

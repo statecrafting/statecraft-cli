@@ -47,6 +47,12 @@ extends:
   # The confined refresh of spec 085 section 3.4 step 3, asked whether the
   # producer reports the spec approved.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The `--act` file's one form, written by the host worker's relay and read
+  # by `spec ratify` through the parser the relayed body is read with.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # The credential id of a passkey record, which the human-act check reports
+  # for the record's `act` member.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -89,6 +95,9 @@ obligations:
       - "crates/statecraft-land/src/completion.rs"
       - "crates/statecraft-run/src/record.rs"
       - "crates/statecraft-cli/src/commands.rs"
+      - "crates/statecraft-cli/src/spec_ratify.rs"
+      - "crates/statecraft-host/src/relay.rs"
+      - "crates/statecraft-envelope/src/human_act.rs"
   - id: "V-2"
     kind: verification
     text: "Both verbs with STATECRAFT_RUN_ID set refuse inside-run-attempt and write nothing; a re-run after a failed push resumes without a second commit; a delivered record answers already-delivered naming the pull request."
@@ -144,8 +153,10 @@ declares them for:
   confined refresh and the tree bound of spec 085 section 3.4.
 - `crates/statecraft-cli/` (spec 006): the `spec` group, its one verb, and
   the `land ratify` entry.
-- the host's act verification, wherever cli draft 121 places it
-  (`crates/statecraft-host/` in that draft, not yet on `main`).
+- `crates/statecraft-host/` (spec 121): the `--act` file the worker writes
+  and the verb reads.
+- `crates/statecraft-envelope/` (spec 005): the human-act check of spec 121,
+  which reports a passkey record's credential id.
 
 ## 3. Behavior
 
@@ -568,6 +579,24 @@ assertion verifier. The owner decided:
 - `producer-unresolved` (section 3.5) is answered when the base's pinned
   producer program, or the export of the base, does not resolve.
 
+**2026-12-19 (implementation): the `--act` file and the act member.**
+Spec 121's pin, worker and human-act check are on `main`, so `--act` is
+built. The file is one JSON object `{ act, actId, record }`, the act bytes
+and the human-act record (`attestation`, `entry`, `objects`) exactly as
+spec 121's relayed body carries them, base64url without padding; the
+worker writes it owner-only under its host directory's `acts/`, and the
+verb reads it with the parser the relayed body is read with, then checks
+the record again under the host directory's `issuer-root.json`. A file of
+another form, or larger than 4 MiB, is `signature-invalid`; one without
+`record` is `signature-unavailable`, as is a record at `session`
+assurance, and a file that cannot be read is the ordinary failure, exit 4.
+The act's `subject.head` is compared with the commit `--head` resolved to.
+The `RepositoryId` is the `repository` of `.statecraft/hosted.json` as
+committed at HEAD, when that declaration names the act's `cell`; with no
+such declaration the act is `act-mismatch`. The record's `act.record` is
+the human-act attestation's id, and `act.credential`, for `passkey`, is
+the credential id in lowercase hexadecimal.
+
 ## 6. Open for the owner
 
 1. **F-02 for `land ratify`.** Closed by the owner on 2026-12-09 (section 5):
@@ -597,10 +626,10 @@ and V-2). The third is the ratification change's edit, entry, title and
 body. The fourth is `land ratify` through the built binary: the change on an
 unchanged tip, each refusal of sections 3.5 to 3.7, the resumes and
 `already-delivered` (R-4 to R-7, the delivery half of V-1 and V-2). The
-last is `land status`'s listing.
-
-The `--act` cases of V-1 (R-3) have no command here: section 3.4 is not
-built, and until it is the verb takes `--act` as usage.
+fifth is `land status`'s listing. The sixth is `spec ratify --act` through
+the built binary: an act that verifies under the pinned issuer root, and
+each refusal of section 3.4 (R-3, the act cases of V-1); the seventh is the
+act file's one form, shared by the worker and the verb.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test ratification
@@ -608,4 +637,6 @@ cargo test -p statecraft-cli --locked --test spec_ratify
 cargo test -p statecraft-land --locked --lib ratify
 cargo test -p statecraft-cli --locked --test land_ratify
 cargo test -p statecraft-cli --locked --test land status_lists_an_open_ratification_pull_request
+cargo test -p statecraft-cli --locked --test spec_ratify_act
+cargo test -p statecraft-host --locked --test relay act_file
 ```
