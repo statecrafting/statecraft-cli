@@ -516,6 +516,7 @@ pub struct LandedCost {
     /// The metered accounts it covers.
     pub accounts: Vec<String>,
     /// Attempts of landed runs it leaves out, by why.
+    #[serde(serialize_with = "counts_as_rows")]
     pub attempts_left_out: BTreeMap<String, u64>,
     /// Tokens of every attempt of the landed runs, per class.
     pub tokens: Tokens,
@@ -550,6 +551,7 @@ pub struct ReworkRate {
     /// Runs with at least one redelivery.
     pub runs_redelivered: u64,
     /// `delivery-result` records, by word.
+    #[serde(serialize_with = "counts_as_rows")]
     pub delivery_results: BTreeMap<String, u64>,
 }
 
@@ -574,6 +576,7 @@ pub struct Measures {
     /// Attempts.
     pub attempts: u64,
     /// Runs by standing.
+    #[serde(serialize_with = "counts_as_rows")]
     pub standings: BTreeMap<String, u64>,
     /// Cost per landed change.
     pub cost_per_landed_change: LandedCost,
@@ -582,8 +585,10 @@ pub struct Measures {
     /// The rework rate.
     pub rework: ReworkRate,
     /// Tokens on attempts of runs that never landed, by how the run stands.
+    #[serde(serialize_with = "tokens_as_rows")]
     pub never_landed: BTreeMap<String, Tokens>,
     /// Values the records do not hold, counted by word (R-2).
+    #[serde(serialize_with = "counts_as_rows")]
     pub not_recorded: BTreeMap<String, u64>,
     /// Judges' provider-claimed cost.
     pub provider_claimed: Claimed,
@@ -790,6 +795,7 @@ pub struct AccountLine {
     /// subscription has no per-token price, and an attempt of no recorded
     /// type shows tokens only.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "costs_as_rows")]
     pub cost: Option<BTreeMap<String, u64>>,
     /// A subscription's headroom: `not-recorded` while no record states its
     /// window.
@@ -890,5 +896,57 @@ pub fn report(chains: &[(String, ChainFacts)], by_loop: bool) -> Report {
         accounts: accounts.into_values().collect(),
         catalogs: catalogs.into_iter().collect(),
         loops_cost_not_recorded: chains.iter().map(|(_, f)| f.loops).sum(),
+    }
+}
+
+// Recorded words and catalog identities are data, not JSON member names.
+// Keep maps for the fold and serialize rows at the report boundary.
+fn counts_as_rows<S: serde::Serializer>(
+    counts: &BTreeMap<String, u64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct Row<'a> {
+        word: &'a str,
+        count: u64,
+    }
+    serializer.collect_seq(counts.iter().map(|(word, count)| Row {
+        word,
+        count: *count,
+    }))
+}
+
+fn tokens_as_rows<S: serde::Serializer>(
+    tokens: &BTreeMap<String, Tokens>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    struct Row<'a> {
+        standing: &'a str,
+        tokens: &'a Tokens,
+    }
+    serializer.collect_seq(
+        tokens
+            .iter()
+            .map(|(standing, tokens)| Row { standing, tokens }),
+    )
+}
+
+fn costs_as_rows<S: serde::Serializer>(
+    costs: &Option<BTreeMap<String, u64>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Row<'a> {
+        catalog: &'a str,
+        micro_usd: u64,
+    }
+    match costs {
+        Some(costs) => serializer.collect_seq(costs.iter().map(|(catalog, micro_usd)| Row {
+            catalog,
+            micro_usd: *micro_usd,
+        })),
+        None => serializer.serialize_none(),
     }
 }

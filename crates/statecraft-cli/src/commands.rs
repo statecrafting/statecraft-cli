@@ -45,6 +45,8 @@ pub enum Verb {
     RunList,
     /// `run show <path> <run>`
     RunShow,
+    /// `run report <path> | --all-projects [--since <date>] [--until <date>] [--loop]`
+    RunReport,
     /// `accept <path> <run>`
     Accept,
     /// `home show`
@@ -275,6 +277,7 @@ impl Verb {
             Verb::Run => "run",
             Verb::RunList => "run list",
             Verb::RunShow => "run show",
+            Verb::RunReport => "run report",
             Verb::Accept => "accept",
             Verb::HomeShow => "home show",
             Verb::HomePlan => "home plan",
@@ -374,7 +377,7 @@ impl Verb {
             | Verb::EnvUpgrade
             | Verb::EnvRemove
             | Verb::Doctor => "002-environment-lifecycle",
-            Verb::WorkList | Verb::WorkShow | Verb::RunList => "003-work-and-run-semantics",
+            Verb::WorkList | Verb::WorkShow | Verb::RunList | Verb::RunReport => "003-work-and-run-semantics",
             // Spec 006 section 3.11.5: the readiness override of 003 section
             // 3.1.4, in 003's crate.
             // Section 3.11.6: the reconciliation of 003 section 3.6.1.
@@ -536,6 +539,7 @@ impl Verb {
             Verb::Run,
             Verb::RunList,
             Verb::RunShow,
+            Verb::RunReport,
             Verb::Accept,
             Verb::HomeShow,
             Verb::HomePlan,
@@ -714,6 +718,7 @@ impl Verb {
             ("run", Some("op")) => Some((Verb::RunOp, 2)),
             ("run", Some("events")) => Some((Verb::RunEvents, 2)),
             ("run", Some("answer")) => Some((Verb::RunAnswer, 2)),
+            ("run", Some("report")) => Some((Verb::RunReport, 2)),
             ("run", Some("export")) => Some((Verb::RunExport, 2)),
             ("spec", Some("return")) => Some((Verb::SpecReturn, 2)),
             ("spec", Some("ratify")) => Some((Verb::SpecRatify, 2)),

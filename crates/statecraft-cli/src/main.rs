@@ -686,6 +686,20 @@ fn run(args: &[String]) -> i32 {
         // spec 040's callable operation. The CLI's operator is the local
         // user, so no control grant is asked of it.
         Verb::RunAnswer => answer_verb(&invocation.rest, &registry, &home, format),
+        // Spec 164: cost and outcome per landed change, read only.
+        Verb::RunReport => {
+            let operands = match statecraft_cli::run_report::parse(&invocation.rest, absolute) {
+                Ok(operands) => operands,
+                Err(u) => return usage(format, u.0),
+            };
+            let clock = statecraft_cli::application::process_clock();
+            let ctx = statecraft_cli::application::Context {
+                home: &home,
+                registry: &registry,
+                clock: clock.as_ref(),
+            };
+            emit(&statecraft_cli::run_report::report(&ctx, &operands), format)
+        }
         // Spec 102: one attempt as an ATIF trajectory, to the file named.
         Verb::RunExport => export_verb(&invocation.rest, &registry, &home, format),
         // Spec 131: a draft returned with findings bound to its bytes.
