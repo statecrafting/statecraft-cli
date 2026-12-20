@@ -435,6 +435,7 @@ fn render(remote: &RemoteParameters) -> DesiredState {
         },
         default_branch: "main",
         gate_app_id: setup::GATE_APP_ID,
+        approval_app: None,
         extra_jobs: vec![("platform".into(), ".github/workflows/platform.yml".into())],
         governed_paths: vec![
             "/.github/workflows/statecraft-ci.yml".into(),
@@ -449,6 +450,7 @@ fn render(remote: &RemoteParameters) -> DesiredState {
 
 fn full_remote() -> RemoteParameters {
     RemoteParameters {
+        authoring_apps: Some(vec![42]),
         merge_queue: Some(
             remote_state::merge_queue(&serde_json::json!({"required": true, "merge_method": "squash", "build_concurrency": 5, "all_entries_must_pass": true}))
                 .unwrap(),
@@ -473,7 +475,7 @@ fn matching(doc: &DesiredState) -> Fake {
     let workflow = "jobs:\n  platform:\n    uses: ./.github/workflows/platform.yml\n  ci-gate:\n    needs: [governance, code, platform]\n";
     let codeowners =
         "# governed\n/.github/workflows/statecraft-ci.yml @owner\n/.statecraft/setup/ @owner\n";
-    let answers = BTreeMap::from([
+    let mut answers = BTreeMap::from([
         (
             r(""),
             Ok(
@@ -504,7 +506,7 @@ fn matching(doc: &DesiredState) -> Fake {
         (
             r("/rules/branches/main"),
             Ok(
-                json!([{"type": "merge_queue", "parameters": {"merge_method": "SQUASH", "max_entries_to_build": 5, "grouping_strategy": "ALLGREEN"}}]),
+                json!([{"ruleset_id": 7, "type": "merge_queue", "parameters": {"merge_method": "SQUASH", "max_entries_to_build": 5, "grouping_strategy": "ALLGREEN"}}]),
             ),
         ),
         (
@@ -549,6 +551,21 @@ fn matching(doc: &DesiredState) -> Fake {
             Ok(json!([{"property_name": "team", "value_type": "string"}])),
         ),
     ]);
+    // Spec 169 section 3.5: every ruleset exposes its bypass list by default.
+    let ids: Vec<_> = answers[&r("/rules/branches/main")]
+        .as_ref()
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|rule| rule["ruleset_id"].as_u64())
+        .collect();
+    for id in ids {
+        answers.insert(
+            r(&format!("/rulesets/{id}")),
+            Ok(json!({"name": "fixture", "bypass_actors": []})),
+        );
+    }
     Fake {
         answers,
         asked: RefCell::new(Vec::new()),
@@ -632,6 +649,7 @@ fn an_omitted_field_is_unverified_and_not_a_finding() {
         "mergeQueue",
         "reviewException.reviewers",
         "customProperties",
+        "authoringApps",
     ] {
         let f = c.fields.iter().find(|f| f.field == leaf).unwrap();
         assert_eq!(f.state, FieldState::Unverified, "{leaf}");
@@ -639,6 +657,7 @@ fn an_omitted_field_is_unverified_and_not_a_finding() {
         assert!(f.reason.contains("no claim"), "{leaf}: {}", f.reason);
     }
     assert!(!c.has_findings(), "{c:#?}");
+    assert!(!host.asked.borrow().iter().any(|p| p.contains("/rulesets/")));
     // The undeclared reviewers and property are reported as observed extra
     // state, never added to the desired state.
     assert!(
@@ -1942,4 +1961,270 @@ fn the_owner_act_below_the_floor_is_unsupported_signer_or_not() {
     pin(&mut host, &doc, serde_json::json!([FIXTURE_KEY]));
     let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
     assert_eq!(state(&c, remote_state::OWNER_ACT), FieldState::Matching);
+}
+
+/// Spec 169 section 3.5: opt-in policy and desired-state rendering.
+#[test]
+fn the_approval_app_check_is_a_second_required_check_only_when_declared() {
+    use serde_json::json;
+    for declared in [false, true] {
+        let dir = project();
+        let block = if declared {
+            BTreeMap::from([
+                ("governance.approval_app".into(), json!({"id": u64::MAX})),
+                ("remote.authoring_apps".into(), json!([42, 43])),
+            ])
+        } else {
+            BTreeMap::new()
+        };
+        let plan = plan_with(dir.path(), &manifest(), &block).unwrap();
+        let mut m = manifest();
+        apply(dir.path(), &plan, &mut m);
+        let doc = DesiredState::parse(&std::fs::read(dir.path().join(remote_state::PATH)).unwrap())
+            .unwrap();
+        let policy: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(setup::POLICY_PATH)).unwrap())
+                .unwrap();
+        assert_eq!(
+            policy["parameters"].get("approvalApp"),
+            declared.then_some(&json!({"id": u64::MAX}))
+        );
+        assert_eq!(doc.required_checks.len(), if declared { 2 } else { 1 });
+        assert_eq!(
+            serde_json::to_value(&doc.required_checks[0]).unwrap(),
+            json!({"name": "ci-gate", "appId": setup::GATE_APP_ID})
+        );
+        assert_eq!(doc.authoring_apps, declared.then_some(vec![42, 43]));
+        assert_eq!(
+            serde_json::to_value(&doc).unwrap().get("authoringApps"),
+            declared.then_some(&json!([42, 43]))
+        );
+        if declared {
+            assert_eq!(
+                serde_json::to_value(&doc.required_checks[1]).unwrap(),
+                json!({"name": remote_state::OWNER_ACT_CHECK, "appId": u64::MAX})
+            );
+        } else {
+            let host = matching(&doc);
+            let comparison = remote_state::compare(Ok(Some(doc)), None, &host);
+            assert!(
+                !comparison
+                    .fields
+                    .iter()
+                    .any(|f| f.field == "requiredChecks.statecraft-owner-act")
+            );
+            assert!(
+                comparison
+                    .fields
+                    .iter()
+                    .any(|f| f.field == "authoringApps" && !f.declared)
+            );
+        }
+    }
+}
+
+/// Spec 169 sections 3.5 and 3.6: both protection APIs bind the check to its App.
+#[test]
+fn the_approval_app_check_from_another_app_is_drifted() {
+    use serde_json::json;
+    let mut doc = render(&full_remote());
+    doc.required_checks.push(remote_state::RequiredCheck {
+        name: remote_state::OWNER_ACT_CHECK.into(),
+        app_id: 42,
+    });
+    for classic in [false, true] {
+        for id in [Some(42), Some(43), None] {
+            let mut host = matching(&doc);
+            let checks = id.map(|id| json!({"context": remote_state::OWNER_ACT_CHECK, "app_id": id, "integration_id": id})).into_iter().collect::<Vec<_>>();
+            if classic {
+                host.answers.insert(
+                    r("/branches/main/protection"),
+                    Ok(json!({"required_status_checks": {"checks": checks}})),
+                );
+            } else {
+                host.answers.insert(r("/rules/branches/main"), Ok(json!([{"ruleset_id": 7, "type": "required_status_checks", "parameters": {"required_status_checks": checks}}])));
+            }
+            let c = remote_state::compare(Ok(Some(doc.clone())), Some(SLUG), &host);
+            assert_eq!(
+                state(&c, "requiredChecks.statecraft-owner-act"),
+                if id == Some(42) {
+                    FieldState::Matching
+                } else {
+                    FieldState::Drifted
+                }
+            );
+        }
+    }
+}
+
+/// Spec 169 section 3.5: no alternate approval identity forms are admitted.
+#[test]
+fn the_approval_app_check_refuses_every_other_form() {
+    use serde_json::json;
+    let dir = project();
+    for value in [
+        json!(null),
+        json!(true),
+        json!(42),
+        json!([]),
+        json!({}),
+        json!({"id": 0}),
+        json!({"id": -1}),
+        json!({"id": "42"}),
+        json!({"id": 1.0}),
+        json!({"id": 1, "extra": 2}),
+    ] {
+        let error = plan_with(
+            dir.path(),
+            &manifest(),
+            &BTreeMap::from([("governance.approval_app".into(), value)]),
+        )
+        .unwrap_err();
+        assert!(error.contains("governance.approval_app"), "{error}");
+    }
+}
+
+/// Spec 169 section 3.5: authoring ids are a bounded, distinct positive list.
+#[test]
+fn the_approval_app_check_refuses_an_invalid_authoring_app_list() {
+    use serde_json::json;
+    let dir = project();
+    for value in [
+        json!(null),
+        json!(42),
+        json!({}),
+        json!([]),
+        json!([0]),
+        json!([-1]),
+        json!(["42"]),
+        json!([1.0]),
+        json!([true]),
+        json!([1, 1]),
+        json!((1..=33).collect::<Vec<_>>()),
+    ] {
+        let error = plan_with(
+            dir.path(),
+            &manifest(),
+            &BTreeMap::from([("remote.authoring_apps".into(), value)]),
+        )
+        .unwrap_err();
+        assert!(error.contains("remote.authoring_apps"), "{error}");
+    }
+    for value in [json!([u64::MAX]), json!((1..=32).collect::<Vec<_>>())] {
+        assert!(
+            plan_with(
+                dir.path(),
+                &manifest(),
+                &BTreeMap::from([("remote.authoring_apps".into(), value)])
+            )
+            .is_ok()
+        );
+    }
+}
+
+/// Spec 169 section 3.5: bypass evidence wins; hidden lists cannot establish absence.
+#[test]
+fn the_approval_app_check_names_an_authoring_app_bypass_actor_as_drifted() {
+    use serde_json::json;
+    let mut remote = full_remote();
+    remote.authoring_apps = Some(vec![42, 43]);
+    let doc = render(&remote);
+    for (answer, expected) in [
+        (
+            json!({"name": "release", "bypass_actors": []}),
+            FieldState::Matching,
+        ),
+        (
+            json!({"name": "release", "bypass_actors": [{"actor_type": "Integration", "actor_id": 42}]}),
+            FieldState::Drifted,
+        ),
+        (
+            json!({"name": "release", "bypass_actors": [{"actor_type": "Team", "actor_id": 42}]}),
+            FieldState::Matching,
+        ),
+        (json!({"name": "release"}), FieldState::Unverified),
+    ] {
+        let mut host = matching(&doc);
+        host.answers.insert(
+            r("/rules/branches/main"),
+            Ok(json!([{"ruleset_id": 7}, {"ruleset_id": 8}, {"ruleset_id": 8}])),
+        );
+        host.answers.insert(r("/rulesets/8"), Ok(answer));
+        let c = remote_state::compare(Ok(Some(doc.clone())), Some(SLUG), &host);
+        assert_eq!(state(&c, "authoringApps.42"), expected);
+        assert_eq!(
+            state(&c, "authoringApps.43"),
+            if expected == FieldState::Unverified {
+                expected
+            } else {
+                FieldState::Matching
+            }
+        );
+        let leaf = c
+            .fields
+            .iter()
+            .find(|f| f.field == "authoringApps.42")
+            .unwrap();
+        assert!(leaf.declared);
+        assert_eq!(leaf.expected, Some(json!({"bypassActor": false})));
+        if expected == FieldState::Drifted {
+            assert!(leaf.reason.contains("8 (release)"));
+        }
+        if expected == FieldState::Unverified {
+            assert!(leaf.reason.contains("not visible to the credential"));
+        }
+        for id in [7, 8] {
+            assert_eq!(
+                host.asked
+                    .borrow()
+                    .iter()
+                    .filter(|p| **p == r(&format!("/rulesets/{id}")))
+                    .count(),
+                1
+            );
+        }
+    }
+    for (error, expected) in [
+        (
+            HostError::Unauthorized("403".into()),
+            FieldState::Unauthorized,
+        ),
+        (
+            HostError::Unreachable("offline".into()),
+            FieldState::Unavailable,
+        ),
+        (
+            HostError::Unsupported("plan".into()),
+            FieldState::Unsupported,
+        ),
+    ] {
+        for path in ["/rulesets/7", "/rules/branches/main"] {
+            let mut host = matching(&doc);
+            host.answers.insert(r(path), Err(error.clone()));
+            let c = remote_state::compare(Ok(Some(doc.clone())), Some(SLUG), &host);
+            assert_eq!(state(&c, "authoringApps.42"), expected);
+        }
+    }
+}
+
+/// Spec 169 section 3.5: no rulesets means no bypass, with ordered declared leaves.
+#[test]
+fn the_approval_app_check_authoring_apps_match_without_rulesets() {
+    let doc = render(&full_remote());
+    let mut host = matching(&doc);
+    host.answers
+        .insert(r("/rules/branches/main"), Ok(serde_json::json!([])));
+    for slug in [Some(SLUG), None] {
+        let c = remote_state::compare(Ok(Some(doc.clone())), slug, &host);
+        assert_eq!(
+            state(&c, "authoringApps.42"),
+            if slug.is_some() {
+                FieldState::Matching
+            } else {
+                FieldState::Unverified
+            }
+        );
+        let at = |name| c.fields.iter().position(|f| f.field == name).unwrap();
+        assert_eq!(at("authoringApps.42"), at("requiredChecks.ci-gate") + 1);
+    }
 }

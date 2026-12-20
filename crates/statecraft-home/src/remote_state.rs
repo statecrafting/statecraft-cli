@@ -24,6 +24,8 @@ pub const SCHEMA: &str = "statecraft/remote-desired-state/1";
 pub const PATH: &str = ".statecraft/setup/github-actions-rust.remote.json";
 /// The aggregate job that requires each declared extra job.
 pub const AGGREGATE: &str = "ci-gate";
+/// Approval courier required check (spec 169 section 3.5).
+pub const OWNER_ACT_CHECK: &str = "statecraft-owner-act";
 /// The visibility classes a required secret may be satisfied from.
 pub const SECRET_VISIBILITY: [&str; 2] = ["repository", "organization"];
 
@@ -32,6 +34,9 @@ pub const SECRET_VISIBILITY: [&str; 2] = ["repository", "organization"];
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesiredState {
+    /// Apps forbidden to bypass default-branch rulesets (spec 169 section 3.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authoring_apps: Option<Vec<u64>>,
     /// [`SCHEMA`].
     pub schema: String,
     /// The profile that rendered it.
@@ -204,6 +209,9 @@ impl DesiredState {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteParameters {
+    /// `remote.authoring_apps` (spec 169 section 3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authoring_apps: Option<Vec<u64>>,
     /// `remote.merge_queue`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub merge_queue: Option<MergeQueue>,
@@ -213,6 +221,26 @@ pub struct RemoteParameters {
     /// `remote.custom_properties`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_properties: Option<BTreeMap<String, String>>,
+}
+
+/// Validate distinct positive App ids, bounded to 32 (spec 169 section 3.5).
+pub fn authoring_apps(value: &serde_json::Value) -> Result<Vec<u64>, String> {
+    let invalid = || {
+        "remote.authoring_apps must be a list of 1 to 32 distinct positive integer App ids"
+            .to_string()
+    };
+    let list = value
+        .as_array()
+        .filter(|v| (1..=32).contains(&v.len()))
+        .ok_or_else(invalid)?;
+    let mut seen = BTreeSet::new();
+    list.iter()
+        .map(|v| {
+            v.as_u64()
+                .filter(|id| *id > 0 && seen.insert(*id))
+                .ok_or_else(invalid)
+        })
+        .collect()
 }
 
 fn handle(key: &str, v: &str) -> Result<String, String> {
@@ -347,6 +375,8 @@ pub struct Rendering<'a> {
     pub default_branch: &'a str,
     /// The App that must report `ci-gate`.
     pub gate_app_id: u64,
+    /// Optional approval check source (spec 169 section 3.5).
+    pub approval_app: Option<u64>,
     /// The declared extra jobs, as `(job, workflow)`.
     pub extra_jobs: Vec<(String, String)>,
     /// The governed paths `CODEOWNERS` must cover.
@@ -366,14 +396,22 @@ pub fn render(r: &Rendering<'_>) -> DesiredState {
     let mut paths = r.governed_paths.clone();
     paths.sort();
     paths.dedup();
+    let mut required_checks = vec![RequiredCheck {
+        name: AGGREGATE.to_string(),
+        app_id: r.gate_app_id,
+    }];
+    if let Some(app_id) = r.approval_app {
+        required_checks.push(RequiredCheck {
+            name: OWNER_ACT_CHECK.to_string(),
+            app_id,
+        });
+    }
     DesiredState {
+        authoring_apps: r.remote.authoring_apps.clone(),
         schema: SCHEMA.to_string(),
         profile: r.profile.clone(),
         default_branch: r.default_branch.to_string(),
-        required_checks: vec![RequiredCheck {
-            name: AGGREGATE.to_string(),
-            app_id: r.gate_app_id,
-        }],
+        required_checks,
         extra_required_jobs: ExtraJobs {
             aggregate: AGGREGATE.to_string(),
             jobs: r
@@ -726,6 +764,7 @@ pub fn compare_with_plans(
     let rules = Rules::read(&reads, &doc.default_branch);
     let guard = guard(&reads, &repo, &rules, plans);
     required_checks_leaves(&doc, &rules, &mut out, &mut extras);
+    authoring_app_leaves(&doc, &reads, &rules, &mut out);
     extra_job_leaves(&doc, &reads, &mut out);
     code_owner_leaves(&doc, &reads, &rules, &mut out);
     merge_queue_leaves(&doc, &repo, &rules, guard.tier, &mut out);
@@ -768,6 +807,16 @@ fn leaves(doc: &DesiredState) -> Vec<(String, bool, Option<serde_json::Value>)> 
     ];
     for c in &doc.required_checks {
         v.push((format!("requiredChecks.{}", c.name), true, Some(json!(c))));
+    }
+    match &doc.authoring_apps {
+        None => v.push(("authoringApps".into(), false, None)),
+        Some(ids) => v.extend(ids.iter().map(|id| {
+            (
+                format!("authoringApps.{id}"),
+                true,
+                Some(json!({"bypassActor": false})),
+            )
+        })),
     }
     for j in &doc.extra_required_jobs.jobs {
         v.push((format!("extraRequiredJobs.{}", j.job), true, Some(json!(j))));
@@ -1127,6 +1176,108 @@ impl Rules {
             }
         }
         out
+    }
+}
+
+/// Compare authoring identities against every applicable bypass list (spec 169 section 3.5).
+fn authoring_app_leaves(
+    doc: &DesiredState,
+    reads: &Reads<'_>,
+    rules: &Rules,
+    out: &mut Vec<FieldResult>,
+) {
+    let Some(apps) = &doc.authoring_apps else {
+        out.push(FieldResult {
+            field: "authoringApps".into(),
+            state: FieldState::Unverified,
+            declared: false,
+            expected: None,
+            observed: None,
+            reason: "the profile makes no claim: remote.authoring_apps is not declared".into(),
+        });
+        return;
+    };
+    for app in apps {
+        let field = format!("authoringApps.{app}");
+        let expected = Some(serde_json::json!({"bypassActor": false}));
+        let entries = match &rules.rulesets {
+            Ok(entries) => entries,
+            Err(e) => {
+                out.push(from_error(field, expected, "default-branch rulesets", e));
+                continue;
+            }
+        };
+        let ids: BTreeSet<_> = entries
+            .iter()
+            .filter_map(|r| r["ruleset_id"].as_u64())
+            .collect();
+        let mut uncertainty = entries
+            .iter()
+            .any(|r| r["ruleset_id"].as_u64().is_none())
+            .then(|| {
+                result(
+                    &field,
+                    FieldState::Unverified,
+                    expected.clone(),
+                    None,
+                    "a default-branch rule has no ruleset id",
+                )
+            });
+        let mut bypass = None;
+        for id in ids {
+            match reads.get(&format!("/rulesets/{id}")) {
+                Err(e) => {
+                    if uncertainty.is_none() {
+                        uncertainty = Some(from_error(
+                            &field,
+                            expected.clone(),
+                            "ruleset bypass actors",
+                            &e,
+                        ));
+                    }
+                }
+                Ok(rule) => match rule["bypass_actors"].as_array() {
+                    None => {
+                        if uncertainty.is_none() {
+                            uncertainty = Some(result(
+                                &field,
+                                FieldState::Unverified,
+                                expected.clone(),
+                                None,
+                                format!(
+                                    "ruleset {id}: the bypass list is not visible to the credential"
+                                ),
+                            ));
+                        }
+                    }
+                    Some(actors) => {
+                        if actors.iter().any(|a| {
+                            a["actor_type"] == "Integration" && a["actor_id"].as_u64() == Some(*app)
+                        }) {
+                            bypass = Some(result(
+                                &field,
+                                FieldState::Drifted,
+                                expected.clone(),
+                                Some(serde_json::json!({"bypassActor": true})),
+                                format!(
+                                    "ruleset {id} ({}) names this App as a bypass actor",
+                                    rule["name"].as_str().unwrap_or("unnamed")
+                                ),
+                            ));
+                        }
+                    }
+                },
+            }
+        }
+        out.push(bypass.or(uncertainty).unwrap_or_else(|| {
+            result(
+                field,
+                FieldState::Matching,
+                expected.clone(),
+                expected,
+                "no applicable ruleset names this App as a bypass actor",
+            )
+        }));
     }
 }
 
