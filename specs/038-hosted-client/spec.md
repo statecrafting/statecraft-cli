@@ -325,8 +325,8 @@ code to standard error while it polls. An expired access token is renewed
 late, by the refresh rule, before a request.
 
 **2026-12-19 (implementation): supersession from the bundle's policies.**
-Platform spec 005 B-4, as statecraft PR #254 amends it with its spec 017
-section 3.4, adds `policies` to the bundle: the stored
+Platform spec 005 B-4, as statecraft PR #254 amended it with its spec 017
+section 3.4 (merged as `09640d6f`), adds `policies` to the bundle: the stored
 canonical bytes of every policy a `repository.policy-changed` fact among
 its entries names, `from` and `to`. The reader now reads that member, keyed
 by the hexadecimal digest the fact writes, the way it reads `delegations`;
