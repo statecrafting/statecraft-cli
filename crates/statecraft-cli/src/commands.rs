@@ -135,6 +135,16 @@ pub enum Verb {
     HostStatus,
     /// `host run` (spec 121 section 3.4).
     HostRun,
+    /// `provider account add` (spec 168).
+    ProviderAccountAdd,
+    /// `provider account list` (spec 168).
+    ProviderAccountList,
+    /// `provider account set` (spec 168).
+    ProviderAccountSet,
+    /// `provider account remove` (spec 168).
+    ProviderAccountRemove,
+    /// `provider pool rule` (spec 168).
+    ProviderPoolRule,
     /// `provider token set` (the token on standard input)
     ProviderTokenSet,
     /// `provider token clear`
@@ -322,6 +332,11 @@ impl Verb {
             Verb::HostLogout => "host logout",
             Verb::HostStatus => "host status",
             Verb::HostRun => "host run",
+            Verb::ProviderAccountAdd => "provider account add",
+            Verb::ProviderAccountList => "provider account list",
+            Verb::ProviderAccountSet => "provider account set",
+            Verb::ProviderAccountRemove => "provider account remove",
+            Verb::ProviderPoolRule => "provider pool rule",
             Verb::ProviderTokenSet => "provider token set",
             Verb::ProviderTokenClear => "provider token clear",
             Verb::ProviderTokenShow => "provider token show",
@@ -456,6 +471,7 @@ impl Verb {
             },
             // Spec 042 section 3.2: the provider token's custody, in the
             // home crate, reached through 042's edge on this crate.
+            Verb::ProviderAccountAdd | Verb::ProviderAccountList | Verb::ProviderAccountSet | Verb::ProviderAccountRemove | Verb::ProviderPoolRule => "002-environment-lifecycle",
             Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
                 "042-per-run-provider-configuration"
             }
@@ -588,6 +604,11 @@ impl Verb {
             Verb::HostLogout,
             Verb::HostStatus,
             Verb::HostRun,
+            Verb::ProviderAccountAdd,
+            Verb::ProviderAccountList,
+            Verb::ProviderAccountSet,
+            Verb::ProviderAccountRemove,
+            Verb::ProviderPoolRule,
             Verb::ProviderTokenSet,
             Verb::ProviderTokenClear,
             Verb::ProviderTokenShow,
@@ -796,6 +817,17 @@ impl Verb {
             ("host", Some("status")) => Some((Verb::HostStatus, 2)),
             ("host", Some("run")) => Some((Verb::HostRun, 2)),
             // The first three-word group: `provider token <act>` (spec 042).
+            ("provider", Some("account")) => match args.get(2).map(String::as_str) {
+                Some("add") => Some((Verb::ProviderAccountAdd, 3)),
+                Some("list") => Some((Verb::ProviderAccountList, 3)),
+                Some("set") => Some((Verb::ProviderAccountSet, 3)),
+                Some("remove") => Some((Verb::ProviderAccountRemove, 3)),
+                _ => None,
+            },
+            ("provider", Some("pool")) => match args.get(2).map(String::as_str) {
+                Some("rule") => Some((Verb::ProviderPoolRule, 3)),
+                _ => None,
+            },
             ("provider", Some("token")) => match args.get(2).map(String::as_str) {
                 Some("set") => Some((Verb::ProviderTokenSet, 3)),
                 Some("clear") => Some((Verb::ProviderTokenClear, 3)),

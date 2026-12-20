@@ -773,8 +773,30 @@ fn run(args: &[String]) -> i32 {
         // Dispatched above, before the product home is read (spec 049
         // section 3.3); the match stays exhaustive without a second route.
         Verb::AdmissionDryRun => unreachable!("admission dry-run returns before the home is read"),
-        Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
+        Verb::ProviderAccountAdd
+        | Verb::ProviderAccountList
+        | Verb::ProviderAccountSet
+        | Verb::ProviderAccountRemove
+        | Verb::ProviderPoolRule
+        | Verb::ProviderTokenSet
+        | Verb::ProviderTokenClear
+        | Verb::ProviderTokenShow => {
             let outcome = match invocation.verb {
+                Verb::ProviderAccountAdd => {
+                    statecraft_cli::provider::account_add(&home, &invocation.rest)
+                }
+                Verb::ProviderAccountList => {
+                    statecraft_cli::provider::account_list(&home, &invocation.rest)
+                }
+                Verb::ProviderAccountSet => {
+                    statecraft_cli::provider::account_set(&home, &invocation.rest)
+                }
+                Verb::ProviderAccountRemove => {
+                    statecraft_cli::provider::account_remove(&home, &invocation.rest)
+                }
+                Verb::ProviderPoolRule => {
+                    statecraft_cli::provider::pool_rule(&home, &invocation.rest)
+                }
                 Verb::ProviderTokenSet => {
                     statecraft_cli::provider::token_set(&home, &invocation.rest)
                 }
