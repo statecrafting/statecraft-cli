@@ -1141,11 +1141,14 @@ name = "statecraft-host"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
+ "semver",
  "serde",
  "serde_json",
  "statecraft-envelope",
  "statecraft-hosted",
+ "statecraft-update-verify",
  "tempfile",
+ "ureq",
 ]
 
 [[package]]

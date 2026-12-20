@@ -242,6 +242,42 @@ fn status_reads_the_host_directory_and_sends_nothing() {
         ]
     );
     assert_eq!(r["update"], json!({ "staged": "none", "last": "none" }));
+
+    // Section 3.8: a staged update and the last apply, as the host
+    // directory holds them.
+    let staged = json!({ "version": "0.3.0", "release": "0f0e", "sha256": "ab", "verifiedAt": 5 });
+    let last =
+        json!({ "from": "0.1.0", "to": "0.2.0", "release": "0e0f", "sha256": "cd", "at": 4 });
+    let updates = h.dir().join("updates");
+    std::fs::create_dir_all(updates.join("staged")).unwrap();
+    for (path, v) in [
+        (updates.join("staged/state.json"), &staged),
+        (updates.join("last.json"), &last),
+    ] {
+        std::fs::write(&path, v.to_string()).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let (_, v) = h.report(&["host", "status", "--json"]);
+    assert_eq!(
+        v["report"]["update"],
+        json!({ "staged": staged, "last": last })
+    );
+    let text = String::from_utf8_lossy(&h.run(&["host", "status"]).stdout).to_string();
+    assert!(
+        text.contains("staged update 0.3.0 release 0f0e\n"),
+        "{text}"
+    );
+    assert!(text.contains("last update 0.1.0 to 0.2.0 at 4\n"), "{text}");
+    std::fs::write(
+        updates.join("staged/state.json"),
+        r#"{"refused":"wrong-team"}"#,
+    )
+    .unwrap();
+    let (_, v) = h.report(&["host", "status", "--json"]);
+    assert_eq!(
+        v["report"]["update"]["staged"],
+        json!({ "refused": "wrong-team" })
+    );
 }
 
 #[test]

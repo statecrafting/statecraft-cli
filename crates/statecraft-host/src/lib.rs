@@ -10,9 +10,11 @@
 //! - [`pin`]: the platform issuer's root set the person names at login, read
 //!   under spec 036's independent-pin rule (section 3.2 rule 7);
 //! - [`enrolment`]: which cell this host is enrolled with, and as whom;
-//! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1).
+//! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1);
+//! - [`update`]: the signed update's fetch, staging and swap (section 3.8).
 //!
-//! Nothing here speaks HTTP, reads a project or runs a program.
+//! Nothing here speaks HTTP to a cell, reads a project or runs a program;
+//! [`update`] fetches from the release channel alone.
 #![cfg(unix)]
 #![forbid(unsafe_code)]
 
@@ -22,6 +24,7 @@ pub mod lock;
 pub mod pin;
 pub mod relay;
 pub mod state;
+pub mod update;
 pub mod worker;
 
 /// Write `bytes` to `path` owner-only (`0600`), through a staged file in the

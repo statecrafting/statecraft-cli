@@ -130,6 +130,10 @@ pub struct Worker<'a> {
     pub reader: &'a dyn Reader,
     /// How a delivery is answered.
     pub answerer: &'a dyn Answerer,
+    /// The updater, for a binary installed from a bundle; `None` for a
+    /// development build, which never looks at the channel (section 3.8
+    /// rule 6).
+    pub updater: Option<&'a crate::update::Updater<'a>>,
     /// Stop after this many heartbeat attempts; `None` in production.
     pub cycles: Option<u64>,
 }
@@ -165,11 +169,19 @@ impl Worker<'_> {
         let mut unapplied = json!([]);
         let mut failures: u32 = 0;
         let mut done = 0u64;
+        let mut next_check = 0u64;
         loop {
             if self.cycles.is_some_and(|n| done >= n) {
                 return Stop::Bounded;
             }
             done += 1;
+            // Section 3.8 rule 2: on start and every six hours.
+            if let Some(updater) = self.updater
+                && self.clock.now() >= next_check
+            {
+                updater.check(self.clock.now());
+                next_check = self.clock.now() + crate::update::CHECK_SECS;
+            }
             let credential = match self.credential(&store) {
                 Ok(c) => c,
                 Err(stop) => return stop,
@@ -180,7 +192,7 @@ impl Worker<'_> {
                 heartbeat_secs: self.heartbeat_secs,
                 applied_generation: worker.applied_generation,
                 acked: &pending,
-                update: json!({ "staged": "none" }),
+                update: crate::update::report(self.dir),
                 unapplied: unapplied.clone(),
             };
             let body = state::heartbeat(self.reader, self.origin.as_str(), &facts);
