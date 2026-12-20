@@ -313,6 +313,14 @@ of distinct positive App ids, rendered as `authoringApps` in the desired
 state, and an id is drifted when a ruleset on the default branch names it
 as an `Integration` bypass actor.
 
+**2026-12-19 (implementation): how the gate shows the digest.** The gate
+computes the digest only where it requires the owner's signature, prints
+it with the range it covers and every derived prefix it did not exclude,
+and prints the version 2 statement beside spec 119's signing command, so
+the owner signs what the gate will build. Spec 145's guard is copied into
+`ci-gate.sh` rather than shared with `ai-review.sh`, as each template is
+read at the base on its own.
+
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its
