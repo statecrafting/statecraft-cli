@@ -178,7 +178,7 @@ fn validate_spec(spec: &AccountSpec) -> Result<(), Error> {
         return Err(Error::Refused("invalid-account-window"));
     }
     if spec.credential_type != CredentialType::Subscription && spec.window.is_some() {
-        return Err(Error::Refused("window-requires-subscription"));
+        return Err(Error::Refused("window-only-for-subscription"));
     }
     if spec.allowance_tokens.is_some() && spec.window.is_none() {
         return Err(Error::Refused("allowance-requires-window"));
