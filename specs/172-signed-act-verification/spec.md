@@ -335,20 +335,30 @@ record and is not hashed.
    section 3.6; an override a new tenant link leaves behind. A cap added
    or lowered, or `distinct` or `critical` set, tightens. Empty `items`
    means no record and no `disclosure` member.
-6. The gate rebuilds the record from the links in force at the act's
-   position in the chain, never the latest links or the act's own claims:
-   the tenant link in force, every repository override in force under it
-   (an override is in force only while it was set over the current tenant
-   head, so a stale one contributes no item), for a new tenant link the
-   overrides it leaves behind, and for an override change the override in
-   force. A `policy.set` act is admitted only when its `disclosure` equals
-   the BLAKE3-256 digest of that record, or both are absent because the
-   record has no items. A wrong digest, a missing digest on a loosening,
-   and a digest present on a change that only tightens are each refused
-   `act-not-binding` (021 B-9, statecrafting/statecraft main cb1f939, PR
-   #251; built by PR #252 at 5bfca140). That includes an override landed
-   under an unchanged tenant head: `previous` still matches, so the act is
-   not stale, but its disclosure no longer binds what the links determine.
+6. The gate rebuilds the record at the link's position in its chain, as
+   the platform's reference verifier `PolicySetBinding` does
+   (`crates/statecraft-trust/src/authority_chain.rs`, statecrafting/statecraft
+   main 4a28a8e0, PR #261). Position decides which links are in force,
+   never the latest links, an act's `issued_at` or the act's `policy`
+   pair. A tenant link's position is its `previous` plus, for each
+   repository, the last override of that repository's chain bound to that
+   `previous`; an override that landed under an unchanged tenant head
+   counts even when its act was issued after the tenant change's act. An
+   override's position is the tenant link its `over` names plus its own
+   `previous` while that is bound to the same tenant link, so a stale one
+   contributes no item. A `policy.set` act binds its link only when it is
+   canonical, decision `set`, for the link's tenant, and its subject names
+   exactly that link's repository (none for a tenant link), digest and
+   `previous`; and its `disclosure` equals the BLAKE3-256 digest of the
+   record rebuilt at that position, or both are absent because the record
+   has no items. Anything else is refused `act-not-binding` (021 B-9,
+   main cb1f939, PR #251): a wrong digest, a missing digest on a
+   loosening, and a digest present on a change that only tightens. An
+   override whose `over` moves back to an earlier tenant link than its
+   predecessor's has no position, so no act binds it, and it is refused
+   `act-not-binding` with no new word
+   (platform test
+   `b9_an_override_bound_to_an_earlier_tenant_link_than_its_predecessor_binds_to_no_act`).
    The verifier's tests reproduce the shared vector
    `crates/statecraft-trust/tests/vectors/policy-disclosure-v1.json` at
    statecrafting/statecraft main 4478bae0 (PR #245), copied byte for byte:
@@ -477,12 +487,13 @@ merged as 4e345dd and PR #245 as 4478bae0; section 3.6.1 cites both, adds
 disclosure vector by its file and record digests. Q-2 is closed.
 
 **2026-12-19: the binding rule for `policy.set`.** Platform PR #251
-names `act-not-binding` in 021 B-9, and PR #252 builds it; section 3.6.1
-rule 6 reads that rule. Refusing a digest on a tightening-only change is new
-enforcement from #251, where B-9 was silent before; the verifier follows it
-so the gate and the cell refuse the same acts. This spec is a draft, so
-the rule is written into section 3.6.1 before ratification, not amended
-after it.
+names `act-not-binding` in 021 B-9, and PR #261, merged as 4a28a8e0,
+builds it as the reference verifier `PolicySetBinding`; section 3.6.1
+rule 6 states the rule that verifier implements, position included.
+Refusing a digest on a tightening-only change is new enforcement from
+#251, where B-9 was silent before; the verifier follows it so the gate and
+the cell refuse the same acts. This spec is a draft, so the rule is
+written into section 3.6.1 before ratification, not amended after it.
 
 ## 6. Open for the owner
 
