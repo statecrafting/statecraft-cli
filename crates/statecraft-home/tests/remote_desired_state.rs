@@ -2173,6 +2173,8 @@ fn the_approval_app_check_names_an_authoring_app_bypass_actor_as_drifted() {
         if expected == FieldState::Unverified {
             assert!(leaf.reason.contains("not visible to the credential"));
         }
+        // Two Apps are declared and ruleset 8 is listed twice, yet each
+        // ruleset's bypass list is asked of the host exactly once.
         for id in [7, 8] {
             assert_eq!(
                 host.asked

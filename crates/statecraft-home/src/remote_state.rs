@@ -1197,20 +1197,26 @@ fn authoring_app_leaves(
         });
         return;
     };
+    // Each ruleset is read once, before any App is judged, so its bypass
+    // list is asked of the host once however many Apps are declared.
+    let entries = rules.rulesets.as_ref();
+    let ids: BTreeSet<u64> = entries
+        .map(|e| e.iter().filter_map(|r| r["ruleset_id"].as_u64()).collect())
+        .unwrap_or_default();
+    let rulesets: Vec<(u64, Result<serde_json::Value, HostError>)> = ids
+        .into_iter()
+        .map(|id| (id, reads.get(&format!("/rulesets/{id}"))))
+        .collect();
     for app in apps {
         let field = format!("authoringApps.{app}");
         let expected = Some(serde_json::json!({"bypassActor": false}));
-        let entries = match &rules.rulesets {
+        let entries = match entries {
             Ok(entries) => entries,
             Err(e) => {
                 out.push(from_error(field, expected, "default-branch rulesets", e));
                 continue;
             }
         };
-        let ids: BTreeSet<_> = entries
-            .iter()
-            .filter_map(|r| r["ruleset_id"].as_u64())
-            .collect();
         let mut uncertainty = entries
             .iter()
             .any(|r| r["ruleset_id"].as_u64().is_none())
@@ -1224,15 +1230,15 @@ fn authoring_app_leaves(
                 )
             });
         let mut bypass = None;
-        for id in ids {
-            match reads.get(&format!("/rulesets/{id}")) {
+        for (id, answer) in &rulesets {
+            match answer {
                 Err(e) => {
                     if uncertainty.is_none() {
                         uncertainty = Some(from_error(
                             &field,
                             expected.clone(),
                             "ruleset bypass actors",
-                            &e,
+                            e,
                         ));
                     }
                 }
