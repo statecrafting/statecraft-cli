@@ -260,8 +260,16 @@ pub struct Usage {
     /// section 3.1). Absent when none was.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub uncounted_requests: BTreeMap<String, u64>,
-    /// The cost derived from the tokens above.
-    pub cost: Cost,
+    /// Provider 429 responses to usage-bearing requests.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rate_limited_requests: u64,
+    /// The cost derived from the tokens above, absent for subscriptions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<Cost>,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 impl Usage {
@@ -298,5 +306,30 @@ mod tests {
         };
         assert_eq!(model_cost(&price, &totals), 1);
         assert_eq!(model_cost(&price, &ModelTotals::default()), 0);
+    }
+}
+
+#[cfg(test)]
+mod account_usage_tests {
+    use super::*;
+    const OLD: &str = r#"{"source":"gateway","dialect":"anthropic-messages","models":{},"incompleteRequests":0,"unreadableRequests":0,"refusedRequests":0,"cost":{"catalog":"fixture:catalog","microUsd":0,"unpriced":[]}}"#;
+
+    #[test]
+    fn existing_and_subscription_records_round_trip_exactly() {
+        let rejected = OLD.replace("\"cost\":", "\"rejectedRequests\":{\"4xx\":2},\"cost\":");
+        let subscription = OLD.replace(
+            ",\"cost\":{\"catalog\":\"fixture:catalog\",\"microUsd\":0,\"unpriced\":[]}",
+            "",
+        );
+        for text in [OLD, rejected.as_str(), subscription.as_str()] {
+            let usage: Usage = serde_json::from_str(text).unwrap();
+            assert_eq!(serde_json::to_string(&usage).unwrap(), text);
+        }
+        let zero = OLD.replace("\"cost\":", "\"rateLimitedRequests\":0,\"cost\":");
+        let mut usage: Usage = serde_json::from_str(&zero).unwrap();
+        assert_eq!(serde_json::to_string(&usage).unwrap(), OLD);
+        usage.rate_limited_requests = 2;
+        let value = serde_json::to_value(usage).unwrap();
+        assert_eq!(value["rateLimitedRequests"], 2);
     }
 }

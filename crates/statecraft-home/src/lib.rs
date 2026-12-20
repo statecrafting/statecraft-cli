@@ -85,6 +85,7 @@ pub mod launch;
 pub mod prerequisite;
 pub mod producer;
 pub mod project;
+pub mod provider_account;
 pub mod provider_token;
 pub mod question;
 pub mod question_policy;

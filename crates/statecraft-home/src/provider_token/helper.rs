@@ -208,6 +208,10 @@ pub fn set(
 /// runs the helper. No refusal names the program or the work tree, because
 /// a launch's refusal is recorded.
 pub fn read_document(home: &Path) -> Result<Document, HelperError> {
+    read_document_at(&Layout::new(home).provider_token_helper_file())
+}
+
+pub(crate) fn read_document_at(path: &Path) -> Result<Document, HelperError> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let unsafe_document = || {
         HelperError::Unsafe(
@@ -215,11 +219,10 @@ pub fn read_document(home: &Path) -> Result<Document, HelperError> {
                 .into(),
         )
     };
-    let path = Layout::new(home).provider_token_helper_file();
     let mut f = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
-        .open(&path)
+        .open(path)
         .map_err(|_| unsafe_document())?;
     let meta = f.metadata().map_err(|_| unsafe_document())?;
     if !meta.is_file() || meta.permissions().mode() & 0o077 != 0 {
@@ -294,7 +297,11 @@ fn pass(expired: bool, exited: bool, read: bool) -> Pass {
 
 /// Run the helper once (section 3.2) and validate its output. The instant it
 /// exited is returned with the token, for the cache.
-fn run(document: &Document, home: &Path) -> Result<(SecretString, Instant), HelperError> {
+fn run(
+    document: &Document,
+    home: &Path,
+    validate: fn(&[u8]) -> Result<SecretString, TokenError>,
+) -> Result<(SecretString, Instant), HelperError> {
     use std::os::unix::process::{CommandExt, ExitStatusExt};
     let timeout = Duration::from_secs(document.timeout_seconds);
     let mut command = Command::new(&document.argv[0]);
@@ -412,23 +419,53 @@ pub fn obtain(home: &Path) -> Result<SecretString, HelperError> {
 }
 
 fn obtain_at(home: &Path, now: Instant) -> Result<SecretString, HelperError> {
-    let document = read_document(home)?;
+    obtain_document(home, home, read_document(home)?, now, validate)
+}
+
+/// Resolve an account helper with an independent cache, in the product home.
+pub(crate) fn obtain_account(
+    home: &Path,
+    path: &Path,
+    validate: fn(&[u8]) -> Result<SecretString, TokenError>,
+) -> Result<SecretString, HelperError> {
+    let result = read_document_at(path)
+        .and_then(|document| obtain_document(home, path, document, Instant::now(), validate));
+    if result.is_err() {
+        forget_cached(path);
+    }
+    result
+}
+
+pub(crate) fn encode(document: &Document) -> Result<Vec<u8>, TokenError> {
+    document
+        .check()
+        .map_err(|p| HelperError::Unsafe(p.reason.to_string()))?;
+    serde_json::to_vec(document).map_err(|_| TokenError::Io("helper encoding failed".into()))
+}
+
+fn obtain_document(
+    home: &Path,
+    key: &Path,
+    document: Document,
+    now: Instant,
+    validate: fn(&[u8]) -> Result<SecretString, TokenError>,
+) -> Result<SecretString, HelperError> {
     {
         let mut cached = cache();
         cached.retain(|c| c.until > now);
         if let Some(c) = cached
             .iter()
-            .find(|c| c.home == home && c.document == document)
+            .find(|c| c.home == key && c.document == document)
         {
             return Ok(c.token.clone());
         }
     }
-    let (token, exited) = run(&document, home)?;
+    let (token, exited) = run(&document, home, validate)?;
     if document.cache_seconds > 0 {
         let mut cached = cache();
-        cached.retain(|c| c.home != home);
+        cached.retain(|c| c.home != key);
         cached.push(Cached {
-            home: home.to_path_buf(),
+            home: key.to_path_buf(),
             token: token.clone(),
             until: exited + Duration::from_secs(document.cache_seconds),
             document,

@@ -143,6 +143,8 @@ struct Ledger {
     unreadable: u64,
     refused: u64,
     rejected: BTreeMap<String, u64>,
+    rate_limited: u64,
+    first_rate_limited_at: Option<String>,
     /// Spec 114 section 3.1: refused because a limit is set and they cannot
     /// be counted, by key.
     uncounted: BTreeMap<String, u64>,
@@ -235,7 +237,8 @@ impl Meter {
             Usage {
                 source: GATEWAY_SOURCE.to_string(),
                 dialect: self.dialect.to_string(),
-                cost: self.cost_of(&models),
+                cost: Some(self.cost_of(&models)),
+                rate_limited_requests: l.rate_limited,
                 incomplete_requests: l.incomplete + l.open.len() as u64,
                 unreadable_requests: l.unreadable,
                 refused_requests: l.refused,
@@ -244,6 +247,12 @@ impl Meter {
                 models,
             }
         })
+    }
+
+    /// Wall-clock time of the first provider 429, for account parking.
+    #[must_use]
+    pub fn first_rate_limited_at(&self) -> Option<String> {
+        self.with(|l| l.first_rate_limited_at.clone())
     }
 
     fn cost_of(&self, models: &BTreeMap<String, ModelTotals>) -> Cost {
@@ -286,7 +295,16 @@ impl Meter {
     /// A usage-bearing request the provider answered outside `2xx`.
     pub(super) fn rejected(&self, status: u16) {
         let class = format!("{}xx", status / 100);
-        self.with(|l| *l.rejected.entry(class).or_default() += 1);
+        self.with(|l| {
+            *l.rejected.entry(class).or_default() += 1;
+            if status == 429 {
+                l.rate_limited += 1;
+                l.first_rate_limited_at.get_or_insert_with(|| {
+                    use statecraft_environment::time::{Clock, SystemClock, rfc3339_utc};
+                    rfc3339_utc(SystemClock.now_unix())
+                });
+            }
+        });
     }
 
     /// A usage-bearing response that cannot be read at all. It is counted
@@ -852,3 +870,68 @@ impl Drop for Tap<'_> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod account_429_tests {
+    use super::*;
+
+    #[test]
+    fn provider_429_counts_both_classes_and_keeps_the_first_time() {
+        let meter = Meter::new(run_usage::ANTHROPIC_MESSAGES);
+        assert!(meter.first_rate_limited_at().is_none());
+        assert!(
+            serde_json::to_value(meter.usage())
+                .unwrap()
+                .get("rateLimitedRequests")
+                .is_none()
+        );
+        let head =
+            Head::parse("HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n").unwrap();
+        assert!(Tap::open(&meter, &head).is_none());
+        assert_eq!(meter.usage().rate_limited_requests, 1);
+        assert_eq!(meter.usage().rejected_requests["4xx"], 1);
+        let first = meter.first_rate_limited_at().unwrap();
+        // A known earlier value proves the later answer does not overwrite it.
+        meter.with(|l| l.first_rate_limited_at = Some("2000-01-01T00:00:00Z".into()));
+        assert!(Tap::open(&meter, &head).is_none());
+        assert_eq!(
+            meter.first_rate_limited_at().as_deref(),
+            Some("2000-01-01T00:00:00Z")
+        );
+        assert!(first.ends_with('Z'));
+        assert_eq!(meter.usage().rate_limited_requests, 2);
+        assert_eq!(meter.usage().rejected_requests["4xx"], 2);
+    }
+
+    #[test]
+    fn gateway_spent_limit_429_is_not_a_provider_rate_limit() {
+        let meter = Meter::new(run_usage::ANTHROPIC_MESSAGES);
+        meter.set_limits(Limits {
+            tokens: Some(1),
+            cost_micro_usd: None,
+        });
+        let id = meter.begin();
+        meter.observe(
+            id,
+            Some("fixture-model"),
+            Fields {
+                input_tokens: Some(1),
+                ..Fields::default()
+            },
+        );
+        assert!(matches!(
+            meter.admit("POST", "/v1/messages", true),
+            Admission::Spent
+        ));
+        assert_eq!(meter.usage().refused_requests, 1);
+        assert_eq!(meter.usage().rate_limited_requests, 0);
+        assert!(meter.usage().rejected_requests.is_empty());
+        assert!(meter.first_rate_limited_at().is_none());
+        assert!(
+            serde_json::to_value(meter.usage())
+                .unwrap()
+                .get("rateLimitedRequests")
+                .is_none()
+        );
+    }
+}
