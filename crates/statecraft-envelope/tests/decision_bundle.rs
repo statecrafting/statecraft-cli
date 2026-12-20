@@ -12,7 +12,8 @@ use statecraft_envelope::attestation::{
 };
 use statecraft_envelope::bundle::{
     AI_PRESCREEN, APPROVAL, AdmissionCheck, DecisionBundle, EVIDENCE_VERDICT, HUMAN_ACT,
-    NamedPrescreen, POLICY_EVAL, admission_inputs, policy_digest, verify,
+    NamedPrescreen, POLICY_CHANGED, POLICY_EVAL, Superseded, admission_inputs, policy_digest,
+    verify,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
 use statecraft_envelope::dimensions::{Admission, AdmissionPolicy};
@@ -184,6 +185,7 @@ impl Scope {
             admission,
             decisions,
             delegations: None,
+            policies: BTreeMap::new(),
         }
     }
 }
@@ -1389,4 +1391,211 @@ fn via_a_delegated_submission_is_never_reevaluated_as_direct() {
     };
     assert!(why.contains("version 1"), "{why}");
     assert!(!v.passes());
+}
+
+// Platform spec 017 section 3.4, its spec 005 B-4: the bundle's `policies`
+// and the supersession they derive.
+
+fn v2(policy: &AdmissionPolicy) -> AdmissionPolicy {
+    AdmissionPolicy {
+        policy_version: Some(2),
+        ..policy.clone()
+    }
+}
+
+/// A policy's stored canonical bytes, the encoding its digest is over.
+fn policy_bytes(policy: &AdmissionPolicy) -> Vec<u8> {
+    encode(&Value::from_json(&serde_json::to_value(policy).unwrap()).unwrap())
+}
+
+/// Append a `repository.policy-changed` fact as the platform writes it.
+fn change_policy(s: &mut Scope, from: &str, to: &AdmissionPolicy) -> usize {
+    let mut body = BTreeMap::new();
+    body.insert("repository".into(), Value::text("11".repeat(32)));
+    body.insert("from".into(), Value::text(from));
+    body.insert("to".into(), Value::text(policy_digest(to).to_hex()));
+    body.insert("by".into(), Value::text("ada"));
+    s.append(&FactEnvelope::new(POLICY_CHANGED, 1, body));
+    s.entries.len() - 1
+}
+
+fn carry(b: &mut DecisionBundle, policies: &[&AdmissionPolicy]) {
+    for p in policies {
+        b.policies
+            .insert(policy_digest(p).to_hex(), policy_bytes(p));
+    }
+}
+
+#[test]
+fn policies_a_revision_open_at_the_move_to_version_2_is_superseded() {
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, eval) = decided(&policy);
+    let entry = change_policy(&mut s, &policy_digest(&policy).to_hex(), &v2(&policy));
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&policy, &v2(&policy)]);
+    // Through the cell's JSON, the member as B-4 names it.
+    let json = serde_json::json!({
+        "revision": b.revision, "entries": b.entries, "objects": b.objects,
+        "tombstones": b.tombstones, "root_set": b.root_set, "admission": b.admission,
+        "decisions": b.decisions, "policies": b.policies, "admissionWord": "recorded",
+    });
+    let parsed = DecisionBundle::parse(&serde_json::to_vec(&json).unwrap()).unwrap();
+    assert_eq!(parsed, b);
+    let v = verify(&parsed, &set, SCOPE, Some(&policy));
+    assert_eq!(v.divergence, None);
+    // The version 1 record still reproduces; the answer is the supersession.
+    assert_eq!(
+        v.admission,
+        AdmissionCheck::Reproduced {
+            decision: "admit".into()
+        }
+    );
+    assert_eq!(
+        v.superseded,
+        Some(Superseded {
+            registered: policy_digest(&policy),
+            current: policy_digest(&v2(&policy)),
+            entry,
+        })
+    );
+    assert!(!v.passes());
+}
+
+#[test]
+fn policies_no_change_or_a_change_within_one_version_supersedes_nothing() {
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, eval) = decided(&policy);
+    let v = verify(
+        &s.bundle(set.digest, Some(eval), vec![approval]),
+        &set,
+        SCOPE,
+        Some(&policy),
+    );
+    assert_eq!((v.superseded.clone(), v.passes()), (None, true));
+
+    // Version 1 to version 1, then version 1 to version 1 again.
+    let other = AdmissionPolicy {
+        min_approvals: 1,
+        ..policy.clone()
+    };
+    change_policy(&mut s, &policy_digest(&policy).to_hex(), &other);
+    change_policy(&mut s, &policy_digest(&other).to_hex(), &policy);
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&policy, &other]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert_eq!(v.divergence, None);
+    assert_eq!(v.superseded, None);
+    assert!(v.passes());
+
+    // A chain through version 2 that ends at version 1 is not possible on the
+    // cell (forward-only), and the rule reads only its ends.
+    let (mut s, set, approval, eval) = decided(&policy);
+    change_policy(&mut s, &policy_digest(&policy).to_hex(), &v2(&policy));
+    change_policy(&mut s, &policy_digest(&v2(&policy)).to_hex(), &v2(&other));
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&policy, &v2(&policy), &v2(&other)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert_eq!(v.divergence, None);
+    assert_eq!(
+        v.superseded.map(|x| x.current),
+        Some(policy_digest(&v2(&other)))
+    );
+}
+
+#[test]
+fn policies_missing_or_mismatched_bytes_fail_verification_whole() {
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, eval) = decided(&policy);
+    let entry = change_policy(&mut s, &policy_digest(&policy).to_hex(), &v2(&policy));
+    let good = {
+        let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+        carry(&mut b, &[&policy, &v2(&policy)]);
+        b
+    };
+
+    // The version 2 policy's bytes are not carried: never "not superseded".
+    let mut b = good.clone();
+    b.policies.remove(&policy_digest(&v2(&policy)).to_hex());
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    let why = v.divergence.clone().unwrap();
+    assert!(
+        why.starts_with(&format!("entry {entry}: {POLICY_CHANGED}"))
+            && why.contains("carries no bytes"),
+        "{why}"
+    );
+    assert_eq!(v.superseded, None);
+    assert!(!v.passes());
+
+    // Bytes that do not hash to the digest that names them.
+    let mut b = good.clone();
+    b.policies
+        .get_mut(&policy_digest(&policy).to_hex())
+        .unwrap()
+        .push(0);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert!(v.divergence.unwrap().contains("do not hash"));
+
+    // Another policy's bytes under the digest: they hash to their own.
+    let mut b = good.clone();
+    b.policies.insert(
+        policy_digest(&v2(&policy)).to_hex(),
+        policy_bytes(&AdmissionPolicy::strict()),
+    );
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert!(!v.passes());
+    assert!(v.divergence.unwrap().contains("do not hash"));
+}
+
+#[test]
+fn policies_a_chain_that_does_not_connect_fails_verification_whole() {
+    let policy = AdmissionPolicy::permissive();
+    let stranger = AdmissionPolicy::strict();
+
+    // The first change is not from the policy the admission was taken under.
+    let (mut s, set, approval, eval) = decided(&policy);
+    let entry = change_policy(&mut s, &policy_digest(&stranger).to_hex(), &v2(&policy));
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&stranger, &v2(&policy)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    let why = v.divergence.clone().unwrap();
+    assert!(
+        why.starts_with(&format!("entry {entry}:")) && why.contains("do not chain"),
+        "{why}"
+    );
+    assert!(!v.passes());
+
+    // A later change is not from the previous one's `to`.
+    let (mut s, set, approval, eval) = decided(&policy);
+    change_policy(&mut s, &policy_digest(&policy).to_hex(), &stranger);
+    change_policy(&mut s, &policy_digest(&policy).to_hex(), &v2(&policy));
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&policy, &stranger, &v2(&policy)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert!(v.divergence.unwrap().contains("do not chain"));
+
+    // A first pin from no policy cannot be the revision's registered one.
+    let (mut s, set, approval, eval) = decided(&policy);
+    change_policy(&mut s, "none", &v2(&policy));
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&v2(&policy)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert!(v.divergence.unwrap().contains("do not chain"));
+}
+
+#[test]
+fn policies_without_an_admission_the_chain_is_not_checked_but_the_bytes_are() {
+    let policy = AdmissionPolicy::permissive();
+    let stranger = AdmissionPolicy::strict();
+    let (mut s, set, approval, _) = decided(&policy);
+    change_policy(&mut s, &policy_digest(&stranger).to_hex(), &v2(&policy));
+    let mut b = s.bundle(set.digest, None, vec![approval]);
+    carry(&mut b, &[&stranger, &v2(&policy)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert_eq!(v.divergence, None);
+    assert_eq!(v.admission, AdmissionCheck::None);
+    assert_eq!(v.superseded, None);
+
+    b.policies.remove(&policy_digest(&stranger).to_hex());
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert!(v.divergence.unwrap().contains("carries no bytes"));
 }

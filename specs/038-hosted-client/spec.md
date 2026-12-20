@@ -324,6 +324,27 @@ state and never committed. `hosted login` writes the verification address and
 code to standard error while it polls. An expired access token is renewed
 late, by the refresh rule, before a request.
 
+**2026-12-19 (implementation): supersession from the bundle's policies.**
+Platform spec 005 B-4, as statecraft PR #254 amends it with its spec 017
+section 3.4, adds `policies` to the bundle: the stored
+canonical bytes of every policy a `repository.policy-changed` fact among
+its entries names, `from` and `to`. The reader now reads that member, keyed
+by the hexadecimal digest the fact writes, the way it reads `delegations`;
+the other members and their checks are unchanged. Every carried policy must
+hash to its key and be its own canonical encoding, every policy a fact
+names (a first pin's `from` of `none` aside) must be carried, and each
+version is read from its own bytes; otherwise the bundle diverges. With an
+admission, the facts must chain from the policy its
+`statecraft/policy-eval/v1` claim names, each later `from` the previous
+`to`, or the bundle diverges; the revision is superseded when that policy
+is version 1 and the last `to` is version 2. Without an admission the chain
+is not checked. A superseded revision's version 1 record is still
+re-evaluated and reported as before, and its answer is `refuse` with
+`policy-superseded` (platform spec 017 B-4), so section 3.6 rule 4 exits 1:
+`hosted decision` reports it as `superseded` beside `admission`, naming
+both policies. No requirement here changes; this applies the platform's
+format description that section 3.6 rule 3 names.
+
 ## Verification
 
 Implementation acceptance. These commands declare what the implementing change

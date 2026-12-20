@@ -346,6 +346,7 @@ impl Repo {
             admission,
             decisions,
             delegations,
+            policies: BTreeMap::new(),
         }
     }
 }
