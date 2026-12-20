@@ -226,8 +226,13 @@ pub enum RecordError {
         detail: String,
     },
     /// The chain's hash links do not verify.
-    #[error("chain {path} does not verify: {detail}")]
+    #[error(
+        "chain {path} does not verify{}: {detail}",
+        record_hash.as_ref().map(|h| format!(" at record_hash {h}")).unwrap_or_default()
+    )]
     BrokenChain {
+        /// Stored hash of the first failing record, when the verifier names an index.
+        record_hash: Option<String>,
         /// The chain file.
         path: String,
         /// What attest-ledger said.
@@ -380,6 +385,13 @@ impl Chain {
         if !records.is_empty() {
             verify_chain(&records).map_err(|e| RecordError::BrokenChain {
                 path: path.display().to_string(),
+                record_hash: match &e {
+                    attest_ledger_core::VerifyError::RecordHashMismatch { index }
+                    | attest_ledger_core::VerifyError::BrokenLink { index } => {
+                        records.get(*index).map(|r| r.record_hash.clone())
+                    }
+                    _ => None,
+                },
                 detail: format!("{e:?}"),
             })?;
         }

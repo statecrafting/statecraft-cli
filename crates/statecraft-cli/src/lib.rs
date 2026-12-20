@@ -57,6 +57,7 @@ pub mod adapters;
 pub mod admission;
 pub mod application;
 pub mod attempt;
+pub mod attestation;
 pub mod bind;
 pub mod candidate;
 pub mod capture;

@@ -23,6 +23,24 @@
       "150-host-request-and-commit-key",
       "161-admission-policy-v2"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
     "id": "165-standard-export-formats",
     "implementation": "pending",
     "obligations": [
@@ -72,7 +90,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "ad4eeb21b256c52c09c4d6b3dd2a8a371571551cf9208a6f05dc4bef5c62fc34",
-      "165-standard-export-formats": "b8a0e13cd81641e08d59dd84311a49d7979ea65f15961d3238048120bdf2d3a1",
+      "165-standard-export-formats": "1e86811df8e506f8c7fa914b9a5b9bfd6c65e137799dfdcbf61e66400de1adc7",
       "2-territory": "378d71229410146b28f2703dc02bce3a0710e893ce62fc0c301d7ac36dbfa29d",
       "3-1-the-projection": "0c0eec4c49b4b570eec7629453b5aa5ce25b07d54f221c81cb2e790cab7ac8f0",
       "3-2-the-statement": "a616ff3a49b81eda34af87d811cb638b5009abbd5639157081f6b4a542d8a9fc",
@@ -82,7 +100,7 @@
       "3-6-where-it-is-written": "3a87dcf6d58ae03d9e831efd2c8fa46fb467d35b79c811baf0f3d4ce0c8a628a",
       "3-behavior": "6c39b2be6cbe7b960c0e1e5e5e5a016f2adfd50cfe36900197e6b5c3c6c27d45",
       "4-out-of-scope": "a7194c9cc9d4283485345c0a03e37a6b550aba22d1923e93b15f36f6f5f9503d",
-      "5-resolved-decisions": "1d59633b4cc1960d8928338dd7eec2b835878807d41dd09f75ec8407f7bfa6c3",
+      "5-resolved-decisions": "fe2abf9255013d79aa9475976da6f175f41c3131dec86607e9b607bce1a7992e",
       "6-open-for-the-owner": "2b2cb0afb2c12983963aa24c13d5c6452aac0821bcd2c3008793db5251f53d04",
       "verification": "083d8c62956709e34228cc6dc2f82dd81ba860493dbc4b826047e3184a23fce1"
     },
@@ -107,6 +125,6 @@
     "summary": "Amends specs 006 and 102. The run record is hash-chained and is the one authority on what an attempt built, how acceptance judged it, what the judges said and whether it landed, but only this product reads it. This spec adds a one-way projection of one attempt's committed records into in-toto Statement v1 documents: SLSA provenance v1 for the attempt as a build, and statecraft predicates for the acceptance, the judge verdicts and the decision, each with the candidate commit and tree as its subject. It states which claims map cleanly, which map with loss and which do not map, including the owner's SSH reserved-act signature, which is not a Sigstore signature. The export carries only identifiers, digests, counts, times and closed words, is never read back by any verb, decision or gate, and leaves the signing route, the predicate names and any transparency log to the owner.\n",
     "title": "An attempt's evidence is exported as in-toto statements and SLSA provenance a buyer verifies with standard tools, a projection that is never read back"
   },
-  "shardHash": "6e022b62a07114458b6b6be89b04825f5a45cadbdee3b01c558060b89b598570",
+  "shardHash": "5d78e0dab2a81ff32fa117155ee92bb9179ee7f5d801ba77c241c6b6b61c39f4",
   "specVersion": "1.11.0"
 }

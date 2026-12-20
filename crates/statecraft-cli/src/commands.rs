@@ -219,7 +219,7 @@ pub enum Verb {
     LoopRun,
     /// `run answer <path> <run-id> <question-id> <allow|deny> <operator> <reason...> [--note <text>]`
     RunAnswer,
-    /// `run export --trajectory <path> <run-id> --attempt <n> --out <file> [--include-unaccepted]`
+    /// `run export (--trajectory | --attestation) <path> <run-id> --attempt <n> --out <file> [--include-unaccepted] [--name-repository]`
     RunExport,
     /// `spec return <path> <spec-id> <operator> <reason...> --expect-digest <sha256> --finding <finding>...`
     SpecReturn,
