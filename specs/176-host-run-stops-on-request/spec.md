@@ -13,7 +13,7 @@ summary: >
   bound, writes its envelope with the stop word requested and exits 0. A
   second signal, or the bound running out, is a forced stop that exits 1.
   SIGKILL stays a crash. The lock is released in every case, so host status
-  reads workerRunning no afterwards.
+  reads workerRunning no afterwards, with the last stop's word beside it.
 amends:
   - "121-host-mode-and-hub-login"
 depends_on:
@@ -39,11 +39,11 @@ obligations:
     anchor: "3-4-how-long-a-stop-takes"
   - id: "R-5"
     kind: requirement
-    text: "After any stop, requested, forced or a crash, the worker lock is released, so host status reads workerRunning no."
+    text: "After any stop, requested, forced or a crash, the worker lock is released, so host status reads workerRunning no. worker.json records lastStop, running while a worker holds the lock and the stop word once it writes its envelope, and host status answers it beside workerRunning."
     anchor: "3-5-what-host-status-reads-afterwards"
   - id: "V-1"
     kind: verification
-    text: "A built host run against a fake hub, sent SIGTERM, then SIGINT, writes stopped requested with exit 0; sent two signals while an act is held in flight, writes stopped forced with exit 1; sent SIGKILL, writes no envelope; in each case host status then reads workerRunning no and no heartbeat reaches the fake hub after the first signal."
+    text: "A built host run against a fake hub, sent SIGTERM, then SIGINT, writes stopped requested with exit 0; sent two signals while an act is held in flight, writes stopped forced with exit 1; sent SIGKILL, writes no envelope; in each case host status then reads workerRunning no, with lastStop requested, forced or running respectively, and no heartbeat reaches the fake hub after the first signal."
     anchor: "verification"
     inputs:
       - "specs/121-host-mode-and-hub-login/spec.md"
@@ -74,6 +74,10 @@ The worker of spec 121 section 3.4, in `crates/statecraft-host/` and the
 No new verb, record or file; this spec claims no unit of its own.
 
 ## 3. Behavior
+
+This section is written to the recommendation of each item in section 6
+(items 1 to 4). An item the owner answers otherwise changes the sections
+its consequence names, at ratification.
 
 ### 3.1 The signals
 
@@ -144,7 +148,13 @@ open file, which the operating system releases when the process ends,
 however it ends. After a requested stop, a forced stop or a crash,
 `host status` reads `workerRunning` `no`, and a new `host run` is not
 refused `worker-running`. The lock tells whether a worker runs, not how the
-last one ended; that is the envelope's, or section 6 item 4's.
+last one ended.
+
+That is recorded in two places: the envelope of section 3.2,
+and `worker.json`'s `lastStop` (section 6 item 4), which the worker sets to
+`running` when it takes the lock and to the stop word when it writes its
+envelope. `host status` answers `lastStop` beside `workerRunning`, so
+`workerRunning` `no` with `lastStop` `running` reads as a crash.
 
 ## 4. Out of scope
 
@@ -173,16 +183,16 @@ entry there.
    Recommendation: (a). The person or supervisor asked for the stop, and
    exit 0 is what systemd's `Restart=on-failure` reads as "do not restart".
    (b) makes every routine logout of a login item a finding.
-   Consequence: with (b), the requested and forced rows of section 3.2's
-   table differ only by word.
+   Consequence: sections 3.2 and 3.3 as written; with (b), the requested
+   and forced rows of section 3.2's table differ only by word.
 
 2. **The bound.**
    (a) 10 seconds. (b) No bound: wait for the act in flight however long.
    Recommendation: (a), under launchd's 20-second default, so the worker
    answers before `SIGKILL`. A relayed `land` that runs longer is then
    forced, and its own records say how far it got.
-   Consequence: with (b), a slow act can turn a requested stop into a
-   supervisor's `SIGKILL` and no envelope.
+   Consequence: section 3.4 as written; with (b), a slow act can turn a
+   requested stop into a supervisor's `SIGKILL` and no envelope.
 
 3. **Answers the hub did not take.**
    (a) Counted in `unacked` and dropped. (b) Written to the host directory
@@ -190,8 +200,9 @@ entry there.
    Recommendation: (a) for this spec. The hub re-delivers an unanswered
    act, which a restarted worker refuses `act-replayed` (spec 121 section
    3.6 rule 4), so a lost answer reads as a refusal rather than vanishing.
-   Consequence: with (b), the host directory gains a pending-answers file
-   and spec 121's directory list grows by one.
+   Consequence: section 3.2 step 2 as written; with (b), the host
+   directory gains a pending-answers file and spec 121's directory list
+   grows by one.
 
 4. **Recording the last stop.**
    (a) The envelope only. (b) Also `worker.json` gains `lastStop` (a word,
@@ -199,9 +210,10 @@ entry there.
    it, so a stopped worker whose `lastStop` reads `running` is a crash.
    Recommendation: (b). A login item's standard output usually goes
    nowhere, and `host status` is where a tray app looks.
-   Consequence: with (b), `host status --json` gains a member beside
-   `workerRunning`; with (a), a crash is told apart only by a supervisor
-   that keeps the exit status.
+   Consequence: section 3.5 as written, and `host status --json` gains a
+   member beside `workerRunning`; with (a), section 3.5 keeps only its
+   first paragraph, R-5 drops `lastStop`, and a crash is told apart only by
+   a supervisor that keeps the exit status.
 
 ## Verification
 
