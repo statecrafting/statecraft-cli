@@ -16,6 +16,10 @@ summary: >
 amends:
   - "161-admission-policy-v2"
   - "153-offline-reader-via"
+extends:
+  # Section 2: the policy members and version reading, the typed inputs and
+  # sections 3.3 and 3.4 in the evaluator.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "035-offline-issuer-contract"
@@ -350,6 +354,27 @@ distinct-host rule; this draft had applied it to every evidence record, so
 section 3.4 rule 3, R-4 and V-1 now ask it of each judge record only, and
 the acceptance record may come from the authoring host in another session
 for every kind.
+
+**2026-12-19 (implementation): the policy and the evaluator, built; the
+reader, the CLI and the root check held.** `critical_decision_kinds` is a
+typed `DecisionKind` list, and `AdmissionPolicy::version` also refuses one
+built in code unsorted or repeating. Its words are platform 009's dotted act
+kinds, which spec 006's kebab-case rule cannot spell, so they are written by
+hand rather than renamed, and no naming exemption is added. The evidence reaches the evaluator as
+`DelegatedEvidence` through `evaluate_with` and `evaluate_traced_with`;
+`evaluate` and `evaluate_traced` pass none, so every existing caller is
+unchanged and counts no delegated decision. Signatures arrive as the
+reader's verdict per record (`RecordSigner`), so the evaluator verifies
+nothing. `assess` names the first failing condition and reason and whether
+the evidence shared the authoring host, for item 7. Every in-force
+`no-findings` judge record bound to the acceptance must qualify, not only
+one. Condition 4's root check refuses every decision, reason
+`root-check-not-built`, checked last so the other conditions report their
+own failure: the platform's chain roots at the owner's passkey credential,
+not a key of the offline root set, and which set `root` is read against is
+the owner's to settle. Spec 161's tests that a version 3 policy is refused
+now use version 4. Section 3.6's reader and item 7's `hosted decision` wait
+on the platform's bundle carriage of these inputs.
 
 ## 6. Open for the owner
 

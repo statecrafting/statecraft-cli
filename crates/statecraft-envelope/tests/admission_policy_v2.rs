@@ -140,7 +140,7 @@ fn a_version_is_read_and_an_unknown_one_is_refused_naming_it() {
     assert_eq!(absent.version().unwrap(), PolicyVersion::V1);
     assert_eq!(one.version().unwrap(), PolicyVersion::V1);
     assert_eq!(two.version().unwrap(), PolicyVersion::V2);
-    for n in [0, 3, 7, 4_000_000_000u32] {
+    for n in [0, 4, 7, 4_000_000_000u32] {
         let e = read(&format!("{{{base},\"policy_version\":{n}}}")).unwrap_err();
         let text = e.to_string();
         assert!(text.contains("validation"), "{text}");
@@ -163,7 +163,7 @@ fn a_version_is_read_and_an_unknown_one_is_refused_naming_it() {
     assert!(ok.delegator_may_approve);
     // A value built in code is judged by the same rule.
     let built = AdmissionPolicy {
-        policy_version: Some(3),
+        policy_version: Some(4),
         ..AdmissionPolicy::default()
     };
     assert!(built.version().is_err());
@@ -174,7 +174,7 @@ fn a_version_is_read_and_an_unknown_one_is_refused_naming_it() {
 #[should_panic(expected = "an evaluated policy is readable")]
 fn a_policy_naming_an_unknown_version_is_never_evaluated() {
     let built = AdmissionPolicy {
-        policy_version: Some(3),
+        policy_version: Some(4),
         ..AdmissionPolicy::default()
     };
     run(&built, &direct("sam"), &[]);
