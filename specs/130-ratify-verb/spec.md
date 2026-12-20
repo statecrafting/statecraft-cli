@@ -564,15 +564,13 @@ repository's exchange area. `land status` reads the spec id from the branch
 name and the record digest from the body's record line, as a `ratification`
 member of the pull request's row.
 
-**2026-12-10 (owner's decisions): `--act` is built with spec 121.** The
-build stopped at R-3 because three things it needs are not on `main`: the
-issuer root pin has no writer before spec 121's `host login --issuer-root`,
-the `--act` file has no byte form, and the repository holds no passkey
-assertion verifier. The owner decided:
+**2026-12-10 (owner's decisions): `--act` is built with spec 121.** R-3
+needs the issuer root pin that spec 121's `host login --issuer-root` writes,
+the `--act` file that spec 121's worker writes, and a passkey assertion
+verifier. The owner decided:
 
-- R-3 waits for spec 121, which defines the pin and the worker that writes
-  the file. No file form is fixed before then, `--act` stays a usage error,
-  and this spec stays `in-progress`.
+- R-3 is built after spec 121, which defines the pin and the worker that
+  writes the file, and the file's form is fixed with it.
 - The passkey assertion verifier comes from a new dependency of this
   repository, not from a platform crate. Under spec 044 a new direct
   dependency is its own change.
