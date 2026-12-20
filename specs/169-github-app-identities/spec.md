@@ -313,6 +313,13 @@ of distinct positive App ids, rendered as `authoringApps` in the desired
 state, and an id is drifted when a ruleset on the default branch names it
 as an `Integration` bypass actor.
 
+**2026-12-19 (implementation): what doctor reads for an authoring App.**
+`remote.authoring_apps` holds 1 to 32 ids. `doctor --remote` reads each
+ruleset on the default branch once, by the `ruleset_id` of its rules; a
+ruleset whose answer has no `bypass_actors` member (GitHub withholds it from
+a credential without admin read) leaves the id `unverified`, never
+`matching`, and with no `remote.authoring_apps` the field is no claim.
+
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its
