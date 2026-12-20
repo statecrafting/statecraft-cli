@@ -21,6 +21,13 @@ summary: >
 amends:
   - "006-command-surface"
   - "102-accepted-runs-as-agent-trajectories"
+extends:
+  # The attestation writer beside trajectory.rs, the verb's routing, and the
+  # no-replace write and known-secret collection shared with spec 102's export.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # A chain that does not verify names the stored record_hash of the first
+  # record that fails (section 3.1).
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "005-acceptance-and-evidence"
@@ -267,6 +274,25 @@ transparency log, revisited with the export key. Item 5: the buyer
 verification story is section 3.4's one documented sequence. Item 6: no
 repository identity by default, and `owner/name` behind
 `--name-repository` (section 3.5).
+
+**2026-12-19 (implementation): the verb fails closed until the domain is
+named.** Every statecraft URI derives from one constant,
+`attestation::PREDICATE_DOMAIN`, which the owner's domain fills:
+`https://<domain>/attestation/<build|acceptance|review-verdict|decision>/v1`
+and the builder id `https://<domain>/attestation/builder/statecraft-cli/<version>`.
+While it is unset the verb runs every other check (target, chain, run,
+attempt, exportability, `--out`) and then refuses `predicate-domain-unnamed`,
+exit 2, writing nothing; the projection is tested through the library with a
+domain the test names, and the schemas are published with the domain. The
+export is unsigned (section 3.4). Other refusal words: `chain-does-not-verify`
+naming the first failing `record_hash`, `not-accepted`, `no-candidate` (no
+acceptance candidate and tree to be the subject), `secret-in-export` naming the
+secret, and `repository-not-recorded` when `--name-repository` finds no
+delivery record holding `owner/name`. A decision's finding the policy did not
+count as blocking is carried with the decision record's own word,
+`not-blocking`, beside `carried` and `waived`, rather than dropped. No record
+holds a harness identity, so the provenance's `harness` dependency is omitted
+until one does, and is never invented.
 
 ## 6. Open for the owner
 

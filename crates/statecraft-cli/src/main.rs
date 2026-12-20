@@ -1570,6 +1570,22 @@ fn export_verb(
     format: Format,
 ) -> i32 {
     use statecraft_cli::application::Context;
+    if rest.iter().any(|s| s == "--attestation") {
+        let operands = match statecraft_cli::attestation::parse(rest, absolute) {
+            Ok(operands) => operands,
+            Err(u) => return usage(format, u.0),
+        };
+        let clock = statecraft_cli::application::process_clock();
+        let ctx = Context {
+            home,
+            registry,
+            clock: clock.as_ref(),
+        };
+        return emit(
+            &statecraft_cli::attestation::export(&ctx, &operands),
+            format,
+        );
+    }
     let operands = match statecraft_cli::trajectory::parse(rest, absolute) {
         Ok(operands) => operands,
         Err(u) => return usage(format, u.0),

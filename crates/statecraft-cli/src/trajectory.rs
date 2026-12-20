@@ -314,53 +314,22 @@ pub fn export(ctx: &Context<'_>, operands: &Operands) -> Response {
             .ok()
             .map(|p| p.display().to_string()),
     );
-    let mut redactor = Redactor::new(
-        &roots.iter().map(String::as_str).collect::<Vec<_>>(),
-        &homes.iter().map(String::as_str).collect::<Vec<_>>(),
-    );
-    // The operator's provider token from its configured backend (spec 042;
-    // spec 101: the file is read, or the helper is run).
-    let token = statecraft_home::provider_token::resolve(ctx.home);
-    match &token {
-        Ok((token, _)) => redactor.know(PROVIDER_TOKEN, token.expose()),
-        Err(statecraft_home::provider_token::TokenError::Absent) => {}
-        Err(_) => redactor.unobtainable(PROVIDER_TOKEN),
-    }
-    // Every hosted credential's tokens (spec 038, held as spec 046's type).
-    let hosted = statecraft_hosted::credential::Store::new(ctx.home).held();
-    let names: Vec<(String, Option<String>)> = hosted
-        .as_ref()
-        .map(|held| {
-            held.iter()
-                .map(|c| {
-                    (
-                        format!("hosted-access-token@{}", c.origin),
-                        c.refresh_token
-                            .as_ref()
-                            .map(|_| format!("hosted-refresh-token@{}", c.origin)),
-                    )
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    match &hosted {
-        Ok(held) => {
-            for (c, (access, refresh)) in held.iter().zip(&names) {
-                redactor.know(access, c.access_token.expose());
-                if let (Some(token), Some(name)) = (&c.refresh_token, refresh) {
-                    redactor.know(name, token.expose());
-                }
-            }
+    let encoded = with_known_secrets(ctx.home, |known, unavailable| {
+        let mut redactor = Redactor::new(
+            &roots.iter().map(String::as_str).collect::<Vec<_>>(),
+            &homes.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        for (name, value) in known {
+            redactor.know(name, value);
         }
-        Err(_) => redactor.unobtainable(HOSTED_CREDENTIALS),
-    }
-    // The per-attempt token died with its gateway (spec 051 section 3.2).
-    redactor.unobtainable(ATTEMPT_TOKEN);
-    let prompt = String::from_utf8_lossy(&prompt);
-    let encoded = atif::export(&provenance, &prompt, &mapped, &redactor);
-    drop(redactor);
-    drop(hosted);
-    drop(token);
+        for name in unavailable {
+            redactor.unobtainable(name);
+        }
+        // The per-attempt token died with its gateway (spec 051 section 3.2).
+        redactor.unobtainable(ATTEMPT_TOKEN);
+        let prompt = String::from_utf8_lossy(&prompt);
+        atif::export(&provenance, &prompt, &mapped, &redactor)
+    });
     let bytes = match encoded {
         Ok(bytes) => bytes,
         Err(why) => return failed(&format!("the document is not a valid trajectory: {why}")),
@@ -443,7 +412,7 @@ fn read_recorded(path: &Path, length: u64, digest: &str) -> Result<Vec<u8>, Resp
 }
 
 /// Create `out` with no-replace and write `bytes`.
-fn write_new(
+pub(crate) fn write_new(
     out: &Path,
     workspaces: &[&Path],
     canonical_workspace: Option<&Path>,
@@ -451,6 +420,36 @@ fn write_new(
 ) -> Result<(), Response> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
+    let resolved = validate_out(out, workspaces, canonical_workspace)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&resolved)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                refused(
+                    "out-exists",
+                    format!("{} exists; nothing was written", out.display()),
+                )
+            } else {
+                failed(&format!("{} could not be created: {e}", out.display()))
+            }
+        })?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&resolved);
+            failed(&format!("{} could not be written: {e}", out.display()))
+        })
+}
+
+/// Validate the destination without creating it.
+pub(crate) fn validate_out(
+    out: &Path,
+    workspaces: &[&Path],
+    canonical_workspace: Option<&Path>,
+) -> Result<PathBuf, Response> {
     if out.symlink_metadata().is_ok() {
         return Err(refused(
             "out-exists",
@@ -481,27 +480,50 @@ fn write_new(
             format!("{} is inside the run's workspace", out.display()),
         ));
     }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&resolved)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                refused(
-                    "out-exists",
-                    format!("{} exists; nothing was written", out.display()),
-                )
-            } else {
-                failed(&format!("{} could not be created: {e}", out.display()))
-            }
-        })?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&resolved);
-            failed(&format!("{} could not be written: {e}", out.display()))
+    Ok(resolved)
+}
+
+/// Lend obtainable secrets to an exporter, retaining the secret types until it returns.
+pub(crate) fn with_known_secrets<T>(
+    home: &Path,
+    export: impl FnOnce(&[(&str, &str)], &[&str]) -> T,
+) -> T {
+    let token = statecraft_home::provider_token::resolve(home);
+    let mut unavailable = Vec::new();
+    if token
+        .as_ref()
+        .is_err_and(|e| !matches!(e, statecraft_home::provider_token::TokenError::Absent))
+    {
+        unavailable.push(PROVIDER_TOKEN);
+    }
+    let hosted = statecraft_hosted::credential::Store::new(home)
+        .held()
+        .unwrap_or_else(|_| {
+            unavailable.push(HOSTED_CREDENTIALS);
+            Vec::new()
+        });
+    let names: Vec<_> = hosted
+        .iter()
+        .map(|c| {
+            (
+                format!("hosted-access-token@{}", c.origin),
+                c.refresh_token
+                    .as_ref()
+                    .map(|_| format!("hosted-refresh-token@{}", c.origin)),
+            )
         })
+        .collect();
+    let mut values = Vec::new();
+    if let Ok((token, _)) = &token {
+        values.push((PROVIDER_TOKEN, token.expose()));
+    }
+    for (c, (access, refresh)) in hosted.iter().zip(&names) {
+        values.push((access.as_str(), c.access_token.expose()));
+        if let (Some(token), Some(name)) = (&c.refresh_token, refresh) {
+            values.push((name.as_str(), token.expose()));
+        }
+    }
+    export(&values, &unavailable)
 }
 
 #[cfg(test)]
