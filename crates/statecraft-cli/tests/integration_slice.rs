@@ -499,6 +499,7 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // publishes anything; and one more with spec 121's `host run`, the
     // worker, which reports the host to that hub and answers its
     // deliveries, under F-01's lift for exactly those acts, and publishes
-    // nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 105);
+    // nothing; and one more with spec 164's `run report`, which reads the
+    // run record and writes nothing at all.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 106);
 }

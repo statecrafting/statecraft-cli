@@ -129,3 +129,6 @@ pub fn product_home() -> std::path::PathBuf {
 }
 
 pub mod land;
+
+/// Read-only cost and outcome reports (spec 164).
+pub mod run_report;
