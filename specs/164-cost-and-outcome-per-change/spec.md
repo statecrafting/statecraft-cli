@@ -19,6 +19,11 @@ summary: >
   change merged outside land open.
 amends:
   - "006-command-surface"
+extends:
+  # The fold: `outcome_report.rs` beside `usage.rs` and `review.rs`.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # `run report`, its binding and its rendering.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -280,6 +285,26 @@ then a crashed attempt's spend is `not-recorded`. Item 7: the report shows
 only what the records link and reads no GitHub. Item 8: an attempt of no
 recorded type shows tokens only. Item 9: the rework rate's denominator is
 landed or held runs.
+
+**2026-12-19 (implementation): the choices the text left open.** The fold
+is `crates/statecraft-run/src/outcome_report.rs` and the verb
+`crates/statecraft-cli/src/run_report.rs`. `run report` takes a path or
+`--all-projects`, never both. `--since` and `--until` take `YYYY-MM-DD` and
+both are inclusive of the named day. A run stands by its latest
+pull-request end (`landed`, `closed`); else `open` when delivered or its
+latest attempt's decision in force is `land`; else `held` when any
+attempt's decision in force is `hold`, so a held run awaiting its rework
+stays held; else `undecided` when its latest attempt is accepted; else
+`not-accepted`. Every attempt is grouped by repository, spec, adapter,
+provider and account (and loop with `--loop`); a run counts in each group
+one of its attempts falls in, and cost per landed change divides each
+catalog's sum by the landed runs that contributed to it, rounded up. The
+account is read from the intent's `providerAccount` as spec 168 section
+3.3 records it; a subscription's headroom is `not-recorded` until a record
+states its window. A usage that does not read as spec 095 wrote it is
+counted `usage-not-recorded`, and an `unknown` usage is
+`usage-unknown-witnessed` when the outcome's witness posture shows a
+requested witness, otherwise `usage-unknown`.
 
 ## 6. Open for the owner
 

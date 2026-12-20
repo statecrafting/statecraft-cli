@@ -71,6 +71,9 @@
 //! - [`socket_census`] is spec 096's `socket-census` evidence record: the
 //!   sockets an attempt's process group held when the supervisor ended it.
 //!   Added by spec 096's edge.
+//! - [`outcome_report`] is spec 164's read-only fold of the run record into
+//!   cost per landed change, acceptance and rework rates and the tokens on
+//!   runs that never landed. Added by spec 164's edge.
 //!
 //! - [`spec_return`] is spec 131's run-crate half: a draft spec returned with
 //!   findings bound to its bytes, the record in the product home, the
@@ -104,6 +107,7 @@ pub mod input;
 pub mod lock;
 pub mod loop_record;
 pub mod operation;
+pub mod outcome_report;
 pub mod overrides;
 pub mod policy;
 pub mod question;

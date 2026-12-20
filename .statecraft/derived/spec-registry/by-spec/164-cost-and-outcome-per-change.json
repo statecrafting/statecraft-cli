@@ -16,6 +16,24 @@
       "095-gateway-usage-and-spend-limits",
       "114-spend-limits-fail-closed"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "164-cost-and-outcome-per-change",
     "implementation": "pending",
     "obligations": [
@@ -60,7 +78,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "2411075b118c8773ffc18505e9f26c076fed59ad5c964af2551919b5d714f86c",
-      "164-cost-and-outcome-per-landed-change": "65360a1ee6db782beddfbc4c6002c4be0876abe3d44e8fe60685fd9fb26a2ce2",
+      "164-cost-and-outcome-per-landed-change": "d0b5b50ece2acf1577b402a4261ac595ace20293508b9abdf9489a1b17a2a1f0",
       "2-territory": "44c0e82d8454391b45d0e82119ea074e8a9b81a6e3b4002b0801d9e792005fe4",
       "3-1-the-verb-and-its-dimensions": "f7eade3677c3d9c6a17a589d13949d127287fb98f7efaaaafd39df40c6fe0c89",
       "3-2-the-measures": "d43f85d0388c950aff7fbe801c2d53b6b837e0f808e7155c108f50f8f1370cfa",
@@ -72,7 +90,7 @@
       "3-8-the-amended-spec": "cfa8f229b2d861163a0782a56b8b2acd5b3ef15e2422835957bfe58b99768cdf",
       "3-behavior": "183899bf0ab486e54e6c004a982ae1382b7d12f4fcab7ce45da3280944a25790",
       "4-out-of-scope": "b6d09420f94a390e99ec15342d39f2979dd71110217a466242f03d67cfbcb532",
-      "5-resolved-decisions": "533b05cfcea0339ede52f40846e4f557404fcf38585b1430f98330b1d0f070de",
+      "5-resolved-decisions": "c97503031fb94ffd3278c42a8af12fff4e764064537235b9b6b5d8b5e00c9c7d",
       "6-open-for-the-owner": "7f654f52e73509ca6c09307e1e77817638191b7008b27175ffd7948bd60366f7",
       "verification": "5174f8dece4c0e4db8efe5469e895df0a0bdfe69bc364dfbcb9b2e01694408f6"
     },
@@ -99,6 +117,6 @@
     "summary": "Amends spec 006. Spec 095's gateway usage and priced cost, spec 082's acceptance, decision and delivery records, spec 087's outer results and redeliveries and the rework intent are recorded, and nothing folds them. This spec adds one read-only verb that folds them into cost per landed change, rework rate, acceptance rate and tokens on attempts that never landed, by repository, spec, adapter, provider and provider account. An API-key account's line is priced cost; a subscription's is utilisation and headroom, never a per-token price. It writes no record and feeds no decision. It states what is not recorded: no account identity or credential type, no gateway usage for judge sessions, no usage on witnessed, Codex, pre-095 or reconciled attempts, and no link for a change merged outside land open.\n",
     "title": "A read-only report states, per repository, spec, adapter and provider, the cost of each landed change, the rework and acceptance rates, and the tokens spent on attempts that never landed"
   },
-  "shardHash": "60c73d6be3a89ab6245d678de370ae919f3878e3b3396d11423a66c4b89f6727",
+  "shardHash": "cdc46ea5465e490c866e301651aa36afadf9e2be87541cbc432ac2ae7ddb7372",
   "specVersion": "1.11.0"
 }

@@ -14,10 +14,47 @@
       "095-gateway-usage-and-spend-limits",
       "114-spend-limits-fail-closed"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
     "specId": "164-cost-and-outcome-per-change",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "60c73d6be3a89ab6245d678de370ae919f3878e3b3396d11423a66c4b89f6727"
+  "shardHash": "cdc46ea5465e490c866e301651aa36afadf9e2be87541cbc432ac2ae7ddb7372"
 }
