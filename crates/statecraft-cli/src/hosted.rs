@@ -11,7 +11,9 @@
 //! approves, merges or dispatches anything.
 
 use serde_json::{Value, json};
-use statecraft_envelope::bundle::{AdmissionCheck, DecisionBundle, DelegatedEntry, verify};
+use statecraft_envelope::bundle::{
+    AdmissionCheck, DecisionBundle, DelegatedEntry, POLICY_SUPERSEDED, verify,
+};
 use statecraft_envelope::dimensions::AdmissionPolicy;
 use statecraft_envelope::issuer::{RootSetPin, RootSetV2, admit_pinned, strict_hash};
 use statecraft_envelope::reference::Reference;
@@ -562,6 +564,15 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
             "advisory": true,
         })),
         "admission": admission,
+        // Platform spec 017 section 3.4: derived from the bundle's policy
+        // changes, the admission's answer is `refuse` whatever the version 1
+        // record reproduces.
+        "superseded": v.superseded.as_ref().map(|x| json!({
+            "reason": POLICY_SUPERSEDED,
+            "registered": x.registered.to_hex(),
+            "current": x.current.to_hex(),
+            "entry": x.entry,
+        })),
         // Spec 153 section 3.4: each record carrying `via`, as recorded, and
         // what the reader does not establish about it.
         "delegated": v.delegated.iter().map(delegated_json).collect::<Vec<_>>(),
@@ -589,6 +600,14 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
             "admission diverges: the cell recorded {recorded}, the pinned policy gives {reproduced}\n"
         )),
         AdmissionCheck::NotReproduced(why) => summary.push_str(&format!("admission not reproduced: {why}\n")),
+    }
+    if let Some(x) = &v.superseded {
+        summary.push_str(&format!(
+            "admission: refuse, {POLICY_SUPERSEDED}: registered under version 1 policy {}, the repository's policy is now version 2 policy {} (entry {})\n",
+            x.registered.to_hex(),
+            x.current.to_hex(),
+            x.entry
+        ));
     }
     for x in &v.decisions {
         summary.push_str(&format!(

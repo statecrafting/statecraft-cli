@@ -33,6 +33,20 @@
 //! by their `platform`-scope run of entries under the pinned set, and no
 //! other fact of that scope may be carried.
 //!
+//! **Supersession** (platform spec 017 section 3.4, its spec 005 B-4). The
+//! bundle's `policies` carries the stored canonical bytes of every policy a
+//! `repository.policy-changed` fact among its entries names, `from` and
+//! `to`, keyed by the digest the fact writes. Each is checked against that
+//! digest and its version read from its own bytes. With an admission, the
+//! facts must chain from the policy the admission was evaluated under (its
+//! claim's `policy`), each later `from` the previous `to`; the revision is
+//! superseded when that policy is version 1 and the last `to` is version 2.
+//! A missing or mismatched policy, a chain that does not connect, and, with
+//! an admission, a carried tombstone whose target is an entry's payload (a
+//! tombstone does not record what it erased) is a divergence and never reads as not
+//! superseded. Without an admission there is nothing to supersede and
+//! neither is checked.
+//!
 //! One limit is the format's: the first entry's parent lies outside the
 //! bundle, so its parent link cannot be checked from the bundle alone.
 
@@ -47,6 +61,9 @@ use crate::admission::{
 use crate::attestation::{Attestation, AttestationId, Principal, PrincipalKind};
 use crate::delegation::{DelegationFact, DelegationRevoked, PLATFORM_SCOPE};
 use crate::dimensions::{Admission, AdmissionPolicy, PolicyVersion};
+
+/// The fact recording a repository's policy change (platform spec 004 B-13).
+pub const POLICY_CHANGED: &str = "repository.policy-changed";
 use crate::entry::Entry;
 use crate::fact::{FactEnvelope, Tombstone, TombstoneSet};
 use crate::hash::{Cid, Codec, Hash};
@@ -95,6 +112,11 @@ pub struct DecisionBundle {
     /// Absent from every bundle whose records carry no `via`.
     #[serde(default)]
     pub delegations: Option<DelegationFacts>,
+    /// The stored canonical bytes of every policy a `repository.policy-changed`
+    /// fact among the entries names, `from` and `to`, by the digest the fact
+    /// writes (platform spec 005 B-4). Absent from a bundle with no such fact.
+    #[serde(default)]
+    pub policies: BTreeMap<String, Vec<u8>>,
 }
 
 /// The delegation facts a bundle carries (platform spec 019 B-6, spec 153
@@ -192,6 +214,24 @@ pub enum AdmissionCheck {
     NotReproduced(String),
 }
 
+/// A superseded revision (platform spec 017 B-4, section 3.4): registered
+/// under a version 1 policy, its repository's policy now version 2. Its
+/// admission answers `refuse` with [`POLICY_SUPERSEDED`], whatever its
+/// version 1 evaluation reproduces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Superseded {
+    /// The policy the revision was registered under: the first fact's `from`.
+    pub registered: Hash,
+    /// The repository's current policy: the last fact's `to`.
+    pub current: Hash,
+    /// The entry of the last `repository.policy-changed` fact.
+    pub entry: usize,
+}
+
+/// The refusal a superseded revision's admission answers (platform spec 017
+/// B-4).
+pub const POLICY_SUPERSEDED: &str = "policy-superseded";
+
 /// A record carrying `via`, as the issuer signed it (spec 153 section 3.4).
 /// Its `via.claimed` members are the host's statements, never verified.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,6 +271,9 @@ pub struct Verification {
     /// Every record carrying `via` (spec 153), in entry order; empty when
     /// the bundle carries none or did not verify.
     pub delegated: Vec<DelegatedEntry>,
+    /// The supersession the bundle's policy changes derive; none when the
+    /// revision is not superseded or the bundle did not verify.
+    pub superseded: Option<Superseded>,
 }
 
 impl Verification {
@@ -240,10 +283,12 @@ impl Verification {
     }
 
     /// Exit 0 only when the bundle verifies and the reproduced admission is a
-    /// pass (section 3.6 rule 4).
+    /// pass (section 3.6 rule 4). A superseded revision's admission is
+    /// `refuse` (platform spec 017 B-4), so it never passes.
     pub fn passes(&self) -> bool {
         self.root_set_matches()
             && self.divergence.is_none()
+            && self.superseded.is_none()
             && matches!(&self.admission, AdmissionCheck::Reproduced { decision } if decision == "admit")
     }
 }
@@ -341,6 +386,7 @@ pub fn verify(
         prescreen: None,
         admission: AdmissionCheck::NotReproduced("the bundle did not verify".into()),
         delegated: Vec::new(),
+        superseded: None,
     };
     let mut reader = Reader {
         bundle,
@@ -350,11 +396,12 @@ pub fn verify(
         tombstoned: BTreeSet::new(),
     };
     match walk(&mut reader, policy) {
-        Ok((decisions, prescreen, admission, delegated)) => {
+        Ok((decisions, prescreen, admission, delegated, superseded)) => {
             out.decisions = decisions;
             out.prescreen = prescreen;
             out.admission = admission;
             out.delegated = delegated;
+            out.superseded = superseded;
         }
         Err(why) => out.divergence = Some(why),
     }
@@ -429,7 +476,16 @@ type Walked = (
     Option<NamedPrescreen>,
     AdmissionCheck,
     Vec<DelegatedEntry>,
+    Option<Superseded>,
 );
+
+/// A `repository.policy-changed` fact as recorded: the digests it names, in
+/// the hexadecimal text the platform writes (`from` may be `none`).
+struct PolicyChange {
+    entry: usize,
+    from: String,
+    to: String,
+}
 
 /// What the entries commit to, once every one of them is read.
 struct Resolved {
@@ -439,6 +495,13 @@ struct Resolved {
     submitter: Option<String>,
     via: Option<Via>,
     decisions: Vec<NamedDecision>,
+    /// Every `repository.policy-changed` fact, in entry order.
+    policy_changes: Vec<PolicyChange>,
+    /// The entries whose payload is a carried tombstone's target, in entry
+    /// order.
+    /// A tombstone does not record the erased payload's kind, so any of them
+    /// may have been a policy change.
+    erased: Vec<usize>,
 }
 
 /// The objects, the entry chain, the tombstones, the attestations, the
@@ -485,6 +548,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
     // A tombstone is trusted only when a verified entry commits to it: one the
     // bundle merely carries could hide a missing object.
     let committed: BTreeSet<Cid> = entries.iter().map(|e| e.body.payload).collect();
+    let mut targets: BTreeSet<Cid> = BTreeSet::new();
     for (i, bytes) in r.bundle.tombstones.iter().enumerate() {
         let fact = FactEnvelope::decode(bytes)
             .map_err(|e| format!("tombstone {i} does not decode: {e}"))?;
@@ -494,12 +558,22 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             ));
         }
         let t = Tombstone::from_fact(&fact).map_err(|e| format!("tombstone {i}: {e}"))?;
+        targets.insert(t.target);
         r.tombstones.add(t);
     }
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
     let mut entry_of: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut submitter: Option<String> = None;
     let mut via: Option<Via> = None;
+    let mut policy_changes: Vec<PolicyChange> = Vec::new();
+    // Only a tombstone whose target is an entry's own payload; one naming a
+    // claim or an attestation is skipped as before.
+    let erased: Vec<usize> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| targets.contains(&e.body.payload))
+        .map(|(i, _)| i)
+        .collect();
     for (i, entry) in entries.iter().enumerate() {
         let Some(payload) = r.object(&entry.body.payload, &format!("entry {i} payload"))? else {
             // The revision is identified by its first fact; erased, it cannot
@@ -522,6 +596,18 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             }
             submitter = text(&fact.body, "registeredBy").map(str::to_string);
             via = crate::via::registration_via(&fact).map_err(|e| format!("entry 0: {e}"))?;
+        }
+        if fact.kind == POLICY_CHANGED {
+            let digest = |k: &str| {
+                text(&fact.body, k).map(str::to_string).ok_or_else(|| {
+                    format!("entry {i}: {POLICY_CHANGED} names no {k} policy digest")
+                })
+            };
+            policy_changes.push(PolicyChange {
+                entry: i,
+                from: digest("from")?,
+                to: digest("to")?,
+            });
         }
         if fact.kind == "attestation.issued" {
             let Some(Value::Link(cid)) = fact.body.get("attestation") else {
@@ -618,7 +704,106 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
         submitter,
         via,
         decisions,
+        policy_changes,
+        erased,
     })
+}
+
+/// A policy the bundle carries, read from its bytes: they must hash to the
+/// digest that names it and be its canonical encoding, and its version is
+/// the one its own bytes state (platform spec 004 B-10).
+fn carried_policy(r: &Reader<'_>, digest: &str, named_by: &str) -> Result<PolicyVersion, String> {
+    let what = format!("{named_by} names policy {digest}");
+    let bytes = r
+        .bundle
+        .policies
+        .get(digest)
+        .ok_or_else(|| format!("{what}, and the bundle carries no bytes for it"))?;
+    let policy = crate::cbor::decode(bytes)
+        .map_err(|e| format!("{what}: its bytes do not decode: {e}"))
+        .and_then(|v| {
+            serde_json::from_value::<AdmissionPolicy>(v.to_json())
+                .map_err(|e| format!("{what}: its bytes are not an admission policy: {e}"))
+        })?;
+    if policy_digest(&policy).to_hex() != digest {
+        return Err(format!("{what}: its bytes do not hash to that digest"));
+    }
+    policy
+        .version()
+        .map_err(|e| format!("{what}: its version is not readable: {e}"))
+}
+
+/// The supersession the bundle's policy changes derive (platform spec 005
+/// B-4, spec 017 section 3.4), or the divergence that stops it.
+///
+/// Every carried policy must hash to its key, and every policy a fact names
+/// must be carried, in every bundle. With an admission, the first fact's
+/// `from` must be the policy the admission was evaluated under and each
+/// later `from` the previous `to`; the revision is superseded when that
+/// policy is version 1 and the last `to` is version 2. With an admission, a
+/// carried tombstone whose target is an entry's payload also diverges: the
+/// tombstone does not record the payload's kind, so an erased change to
+/// version 2 would otherwise read as not superseded. With no admission
+/// there is nothing to supersede, and neither is checked.
+fn supersession(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Option<Superseded>, String> {
+    for (key, bytes) in &r.bundle.policies {
+        let digest =
+            Hash::from_hex(key).map_err(|_| format!("policy {key}: not a policy digest"))?;
+        if Hash::of(bytes) != digest {
+            return Err(format!("policy {key}: the bytes do not hash to the digest"));
+        }
+    }
+    let mut versions: BTreeMap<&str, PolicyVersion> = BTreeMap::new();
+    for c in &resolved.policy_changes {
+        let named_by = format!("entry {}: {POLICY_CHANGED}", c.entry);
+        for (role, digest) in [("from", c.from.as_str()), ("to", c.to.as_str())] {
+            // A repository's first pin changes from no policy.
+            if (role == "from" && digest == "none") || versions.contains_key(digest) {
+                continue;
+            }
+            versions.insert(digest, carried_policy(r, digest, &named_by)?);
+        }
+    }
+    if resolved.policy_changes.is_empty() && resolved.erased.is_empty() {
+        return Ok(None);
+    }
+    let Some(claim) = admission_claim(r, resolved)? else {
+        return Ok(None);
+    };
+    if let Some(i) = resolved.erased.first() {
+        return Err(format!(
+            "entry {i}: its payload is tombstoned, and a tombstone does not record what it erased, so whether the revision is superseded cannot be derived"
+        ));
+    }
+    let (Some(first), Some(last)) = (
+        resolved.policy_changes.first(),
+        resolved.policy_changes.last(),
+    ) else {
+        return Ok(None);
+    };
+    let registered = text(&claim, "policy")
+        .ok_or("the admission names no policy, so its policy changes cannot be chained")?;
+    let mut expected = registered;
+    for c in &resolved.policy_changes {
+        if c.from != expected {
+            return Err(format!(
+                "entry {}: {POLICY_CHANGED} changes from policy {}, not {expected}; the policy changes do not chain from the policy the admission was evaluated under",
+                c.entry, c.from
+            ));
+        }
+        expected = &c.to;
+    }
+    let superseded = versions.get(first.from.as_str()) == Some(&PolicyVersion::V1)
+        && versions.get(last.to.as_str()) == Some(&PolicyVersion::V2);
+    if !superseded {
+        return Ok(None);
+    }
+    let hash = |h: &str| Hash::from_hex(h).map_err(|_| format!("policy {h}: not a policy digest"));
+    Ok(Some(Superseded {
+        registered: hash(&first.from)?,
+        current: hash(&last.to)?,
+        entry: last.entry,
+    }))
 }
 
 /// The spec 009 human act a decision's claim names (platform spec 009
@@ -1044,8 +1229,9 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
     if let Some(pinned) = r.pinned {
         delegation_facts(r, pinned, &mut entries)?;
     }
+    let superseded = supersession(r, &resolved)?;
     let (decisions, shown, admission) = admit(r, resolved, policy)?;
-    Ok((decisions, shown, admission, entries))
+    Ok((decisions, shown, admission, entries, superseded))
 }
 
 /// The pre-screen and the admission, re-evaluated under `policy`.
