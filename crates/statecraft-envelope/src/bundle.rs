@@ -41,9 +41,11 @@
 //! facts must chain from the policy the admission was evaluated under (its
 //! claim's `policy`), each later `from` the previous `to`; the revision is
 //! superseded when that policy is version 1 and the last `to` is version 2.
-//! A missing or mismatched policy, and a chain that does not connect, is a
-//! divergence and never reads as not superseded. Without an admission there
-//! is nothing to supersede and the chain is not checked.
+//! A missing or mismatched policy, a chain that does not connect, and, with
+//! an admission, a carried tombstone whose target is an entry's payload (a
+//! tombstone does not record what it erased) is a divergence and never reads as not
+//! superseded. Without an admission there is nothing to supersede and
+//! neither is checked.
 //!
 //! One limit is the format's: the first entry's parent lies outside the
 //! bundle, so its parent link cannot be checked from the bundle alone.
@@ -495,6 +497,11 @@ struct Resolved {
     decisions: Vec<NamedDecision>,
     /// Every `repository.policy-changed` fact, in entry order.
     policy_changes: Vec<PolicyChange>,
+    /// The entries whose payload is a carried tombstone's target, in entry
+    /// order.
+    /// A tombstone does not record the erased payload's kind, so any of them
+    /// may have been a policy change.
+    erased: Vec<usize>,
 }
 
 /// The objects, the entry chain, the tombstones, the attestations, the
@@ -541,6 +548,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
     // A tombstone is trusted only when a verified entry commits to it: one the
     // bundle merely carries could hide a missing object.
     let committed: BTreeSet<Cid> = entries.iter().map(|e| e.body.payload).collect();
+    let mut targets: BTreeSet<Cid> = BTreeSet::new();
     for (i, bytes) in r.bundle.tombstones.iter().enumerate() {
         let fact = FactEnvelope::decode(bytes)
             .map_err(|e| format!("tombstone {i} does not decode: {e}"))?;
@@ -550,6 +558,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             ));
         }
         let t = Tombstone::from_fact(&fact).map_err(|e| format!("tombstone {i}: {e}"))?;
+        targets.insert(t.target);
         r.tombstones.add(t);
     }
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
@@ -557,6 +566,14 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
     let mut submitter: Option<String> = None;
     let mut via: Option<Via> = None;
     let mut policy_changes: Vec<PolicyChange> = Vec::new();
+    // Only a tombstone whose target is an entry's own payload; one naming a
+    // claim or an attestation is skipped as before.
+    let erased: Vec<usize> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| targets.contains(&e.body.payload))
+        .map(|(i, _)| i)
+        .collect();
     for (i, entry) in entries.iter().enumerate() {
         let Some(payload) = r.object(&entry.body.payload, &format!("entry {i} payload"))? else {
             // The revision is identified by its first fact; erased, it cannot
@@ -688,6 +705,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
         via,
         decisions,
         policy_changes,
+        erased,
     })
 }
 
@@ -722,8 +740,11 @@ fn carried_policy(r: &Reader<'_>, digest: &str, named_by: &str) -> Result<Policy
 /// must be carried, in every bundle. With an admission, the first fact's
 /// `from` must be the policy the admission was evaluated under and each
 /// later `from` the previous `to`; the revision is superseded when that
-/// policy is version 1 and the last `to` is version 2. With no admission
-/// there is nothing to supersede, and the chain is not checked.
+/// policy is version 1 and the last `to` is version 2. With an admission, a
+/// carried tombstone whose target is an entry's payload also diverges: the
+/// tombstone does not record the payload's kind, so an erased change to
+/// version 2 would otherwise read as not superseded. With no admission
+/// there is nothing to supersede, and neither is checked.
 fn supersession(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Option<Superseded>, String> {
     for (key, bytes) in &r.bundle.policies {
         let digest =
@@ -743,13 +764,21 @@ fn supersession(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Option<Supers
             versions.insert(digest, carried_policy(r, digest, &named_by)?);
         }
     }
+    if resolved.policy_changes.is_empty() && resolved.erased.is_empty() {
+        return Ok(None);
+    }
+    let Some(claim) = admission_claim(r, resolved)? else {
+        return Ok(None);
+    };
+    if let Some(i) = resolved.erased.first() {
+        return Err(format!(
+            "entry {i}: its payload is tombstoned, and a tombstone does not record what it erased, so whether the revision is superseded cannot be derived"
+        ));
+    }
     let (Some(first), Some(last)) = (
         resolved.policy_changes.first(),
         resolved.policy_changes.last(),
     ) else {
-        return Ok(None);
-    };
-    let Some(claim) = admission_claim(r, resolved)? else {
         return Ok(None);
     };
     let registered = text(&claim, "policy")

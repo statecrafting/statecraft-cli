@@ -1599,3 +1599,143 @@ fn policies_without_an_admission_the_chain_is_not_checked_but_the_bytes_are() {
     let v = verify(&b, &set, SCOPE, Some(&policy));
     assert!(v.divergence.unwrap().contains("carries no bytes"));
 }
+
+/// Erase entry `i`'s payload and record the tombstone in the scope.
+fn erase_entry_payload(s: &mut Scope, i: usize) {
+    let target = s.entries[i].body.payload;
+    s.objects.remove(&target.to_string_key());
+    let tombstone = Tombstone {
+        target,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Object,
+    }
+    .to_fact();
+    s.tombstones.push(tombstone.canonical_bytes());
+    s.append(&tombstone);
+}
+
+#[test]
+fn policies_an_erased_entry_payload_fails_verification_whole_with_an_admission() {
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, eval) = decided(&policy);
+    // The erased fact was the move to version 2; the bundle cannot say so.
+    let entry = change_policy(&mut s, &policy_digest(&policy).to_hex(), &v2(&policy));
+    erase_entry_payload(&mut s, entry);
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&policy, &v2(&policy)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    let why = v.divergence.clone().unwrap();
+    assert!(
+        why.starts_with(&format!("entry {entry}:")) && why.contains("cannot be derived"),
+        "{why}"
+    );
+    assert_eq!(v.superseded, None);
+    assert!(!v.passes());
+
+    // So does any erased entry payload, whatever it was: the kind is gone.
+    let (mut s, set, approval, eval) = decided(&policy);
+    let mut body = BTreeMap::new();
+    body.insert("note".into(), Value::text("an unregistered fact"));
+    s.append(&FactEnvelope::new("x.note", 1, body));
+    let entry = s.entries.len() - 1;
+    erase_entry_payload(&mut s, entry);
+    let v = verify(
+        &s.bundle(set.digest, Some(eval), vec![approval]),
+        &set,
+        SCOPE,
+        Some(&policy),
+    );
+    assert!(
+        v.divergence
+            .unwrap()
+            .starts_with(&format!("entry {entry}:"))
+    );
+}
+
+#[test]
+fn policies_an_erased_entry_payload_is_skipped_without_an_admission() {
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, _) = decided(&policy);
+    let entry = change_policy(&mut s, &policy_digest(&policy).to_hex(), &v2(&policy));
+    erase_entry_payload(&mut s, entry);
+    let v = verify(
+        &s.bundle(set.digest, None, vec![approval]),
+        &set,
+        SCOPE,
+        Some(&policy),
+    );
+    assert_eq!(v.divergence, None);
+    assert_eq!(v.admission, AdmissionCheck::None);
+    assert_eq!(v.superseded, None);
+    assert_eq!(
+        v.tombstoned,
+        vec![s.entries[entry].body.payload.to_string_key()]
+    );
+}
+
+#[test]
+fn policies_a_tombstone_naming_a_claim_is_skipped_even_with_an_admission() {
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, eval) = decided(&policy);
+    // A pre-screen's claim, erased: not an entry's payload, and the
+    // pre-screen is advisory, so the bundle still verifies and admits.
+    let pre = s.attest(
+        AI_PRESCREEN,
+        prescreen_claim(PrescreenVerdict::NoFindings, 0),
+    );
+    let a = s
+        .objects
+        .values()
+        .find_map(|b| Attestation::decode(b).ok().filter(|a| a.id().0 == pre))
+        .unwrap();
+    let claim = a.body.claim;
+    s.objects.remove(&claim.to_string_key());
+    let tombstone = Tombstone {
+        target: claim,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Object,
+    }
+    .to_fact();
+    s.tombstones.push(tombstone.canonical_bytes());
+    s.append(&tombstone);
+    let v = verify(
+        &s.bundle(set.digest, Some(eval), vec![approval]),
+        &set,
+        SCOPE,
+        Some(&policy),
+    );
+    assert_eq!(v.divergence, None);
+    assert_eq!(v.tombstoned, vec![claim.to_string_key()]);
+    assert_eq!(v.superseded, None);
+    assert!(v.passes(), "{v:?}");
+}
+
+#[test]
+fn policies_the_cells_own_member_names_are_read_and_not_held_to_the_registry() {
+    // The fact exactly as the cell writes it (platform `policy_changed_fact`):
+    // `by`, not the registry's `changed_by`. The reader never checks a bundle
+    // fact against `FactRegistry::first_slice()`, which would refuse it.
+    let policy = AdmissionPolicy::permissive();
+    let (mut s, set, approval, eval) = decided(&policy);
+    let mut body = BTreeMap::new();
+    body.insert("repository".into(), Value::text("11".repeat(32)));
+    body.insert("from".into(), Value::text(policy_digest(&policy).to_hex()));
+    body.insert(
+        "to".into(),
+        Value::text(policy_digest(&v2(&policy)).to_hex()),
+    );
+    body.insert("by".into(), Value::text("ada"));
+    let fact = FactEnvelope::new(POLICY_CHANGED, 1, body);
+    assert!(matches!(
+        statecraft_envelope::fact::FactRegistry::first_slice().check(&fact),
+        FactVerdict::Invalid(_)
+    ));
+    s.append(&fact);
+    let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
+    carry(&mut b, &[&policy, &v2(&policy)]);
+    let v = verify(&b, &set, SCOPE, Some(&policy));
+    assert_eq!(v.divergence, None);
+    assert!(v.superseded.is_some());
+    // The registration as the cell writes it, camelCase `registeredBy`.
+    assert_eq!(v.decisions[0].reviewer.id, "rae");
+}

@@ -337,8 +337,13 @@ version is read from its own bytes; otherwise the bundle diverges. With an
 admission, the facts must chain from the policy its
 `statecraft/policy-eval/v1` claim names, each later `from` the previous
 `to`, or the bundle diverges; the revision is superseded when that policy
-is version 1 and the last `to` is version 2. Without an admission the chain
-is not checked. A superseded revision's version 1 record is still
+is version 1 and the last `to` is version 2. With an admission, a carried
+tombstone whose target is the payload of one of the bundle's entries also
+diverges: a tombstone does not record the erased payload's kind, so an
+erased change to version 2 would otherwise read as not superseded. A
+tombstone naming a claim, or an attestation an `attestation.issued` fact
+links, is skipped as before, with an admission or without. Without an
+admission neither the chain nor erased payloads are checked. A superseded revision's version 1 record is still
 re-evaluated and reported as before, and its answer is `refuse` with
 `policy-superseded` (platform spec 017 B-4), so section 3.6 rule 4 exits 1:
 `hosted decision` reports it as `superseded` beside `admission`, naming
