@@ -138,6 +138,16 @@ impl Layout {
             .join("claude-code-token-helper.json")
     }
 
+    /// The supervisor's provider account pool (spec 168).
+    pub fn provider_accounts_dir(&self) -> PathBuf {
+        self.root.join("credentials/accounts")
+    }
+
+    /// An account directory. Callers validate the label before using it.
+    pub fn provider_account_dir(&self, label: &str) -> PathBuf {
+        self.provider_accounts_dir().join(label)
+    }
+
     /// Every directory a complete home has.
     pub fn directories(&self) -> Vec<PathBuf> {
         vec![self.root.clone(), self.harness_dir(), self.approvals_dir()]

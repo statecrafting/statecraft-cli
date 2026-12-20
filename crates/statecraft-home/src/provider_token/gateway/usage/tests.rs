@@ -224,14 +224,17 @@ fn streamed_and_unstreamed_responses_fold_into_per_model_totals() {
     assert_eq!(usage.rejected_requests.get("5xx"), Some(&1));
     assert_eq!(usage.tokens(), 11 + 20 + 32 + 45 + 10);
     // Cost is derived from the compiled catalog and names it.
-    assert_eq!(usage.cost.catalog, statecraft_run::usage::identity());
-    assert!(usage.cost.unpriced.is_empty());
+    assert_eq!(
+        usage.cost.as_ref().unwrap().catalog,
+        statecraft_run::usage::identity()
+    );
+    assert!(usage.cost.as_ref().unwrap().unpriced.is_empty());
     let catalog = statecraft_run::usage::catalog();
     assert_eq!(
-        usage.cost.micro_usd,
+        usage.cost.as_ref().unwrap().micro_usd,
         catalog.cost("anthropic", &usage.models).micro_usd
     );
-    assert!(usage.cost.micro_usd > 0);
+    assert!(usage.cost.as_ref().unwrap().micro_usd > 0);
 }
 
 #[test]
@@ -324,7 +327,7 @@ fn a_model_name_is_cut_to_128_bytes_and_nothing_read_is_written_to_a_file() {
     let usage = gateway.meter().usage();
     let (model, _) = usage.models.iter().next().unwrap();
     assert_eq!(model.len(), MAX_MODEL);
-    assert_eq!(usage.cost.unpriced, vec![model.clone()]);
+    assert_eq!(usage.cost.as_ref().unwrap().unpriced, vec![model.clone()]);
     // I-1: the configuration directory holds the attempt's token and
     // nothing the gateway read.
     let entries: Vec<_> = std::fs::read_dir(configuration.path())

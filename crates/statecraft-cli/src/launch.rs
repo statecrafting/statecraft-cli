@@ -1973,7 +1973,9 @@ fn spend_evidence(
 ) -> serde_json::Value {
     let usage = meter.map(statecraft_home::provider_token::gateway::Meter::usage);
     let tokens = usage.as_ref().map(statecraft_run::usage::Usage::tokens);
-    let cost = usage.as_ref().map(|u| u.cost.micro_usd);
+    let cost = usage
+        .as_ref()
+        .and_then(|u| u.cost.as_ref().map(|c| c.micro_usd));
     let over =
         |total: Option<u64>, limit: Option<u64>| total.zip(limit).map(|(t, l)| t.saturating_sub(l));
     serde_json::json!({
@@ -2499,7 +2501,7 @@ impl<'c> HaltPoller<'c> {
         let why = format!("{}; the attempt is interrupted", spent.detail);
         self.polled.spent = Some(SpendStop {
             tokens: usage.tokens(),
-            cost_micro_usd: usage.cost.micro_usd,
+            cost_micro_usd: usage.cost.as_ref().map_or(0, |c| c.micro_usd),
             in_flight: meter.in_flight(),
             spent,
         });

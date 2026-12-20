@@ -21,6 +21,15 @@ amends:
   - "080-work-order-and-questions"
   - "095-gateway-usage-and-spend-limits"
   - "101-provider-token-helper"
+extends:
+  # The account store, the pool rule, the ledger, park and headroom, the
+  # per-type forwarding and the gateway's 429 count.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The work order's providerAccount, the intent's providerAccount and the
+  # usage members rateLimitedRequests and an optional cost.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The provider account and provider pool verbs, run --account and placement.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -277,6 +286,26 @@ its own outcome. Item 7: with no eligible account the attempt is refused
 `no-account-headroom`, and nothing waits. Item 8: the verbs are `provider
 account` and `provider pool`, and `provider token` stays the single
 `default` account.
+
+**2026-12-19 (implementation): the untyped default, the usage shape and
+the unmeasured key.** The account `default` that spec 101's single token or
+helper reads as (section 3.7) is never parked and passes the rule and the
+`budgetCost` filter, so a single-token home launches and limits exactly as
+before (I-1); once `provider account set default --type` types it, it is an
+account like any other. `usage.rateLimitedRequests` is written only when it is
+not zero, and `usage.cost` is optional, written for every attempt but a
+subscription's, so a record written before this spec reads and re-serializes
+byte for byte. Until the owner measures the `anthropic` `api-key` forwarding
+form, placement skips every such account `credential-route-unmeasured` and
+the gateway has no api-key route; an api-key attempt's priced cost is
+therefore tested at the accounting function, not end to end. The label
+`default` is reserved for spec 101's store. A park lasts to the end of the
+declared window containing the first `429`, windows counted from the account's
+add time, or 15 minutes; a later park never shortens an earlier one. Among
+eligible accounts a declared numeric headroom sorts before `not-recorded`,
+and the least recently placed is read from the ledger's `at`. Each ledger line
+also names the account's `credentialType`, and `requests` is the per-model
+request count plus the provider's rejected requests.
 
 ## 6. Open for the owner
 

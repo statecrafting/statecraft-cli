@@ -103,6 +103,15 @@ pub(crate) fn validate(input: &[u8]) -> Result<SecretString, TokenError> {
 /// directory, by a no-replace rename. An existing token or helper is not
 /// replaced.
 pub fn set(home: &Path, input: &[u8]) -> Result<(), TokenError> {
+    if std::fs::symlink_metadata(
+        Layout::new(home)
+            .provider_account_dir("default")
+            .join("account.json"),
+    )
+    .is_ok()
+    {
+        return Err(TokenError::Exists);
+    }
     let token = validate(input)?;
     write_new(
         home,
@@ -124,7 +133,7 @@ pub(crate) fn write_new(
 ) -> Result<(), TokenError> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-    let dir = target.parent().expect("a backend file has a parent");
+    let dir = target.parent().ok_or(TokenError::Unsafe)?;
     let io = |e: std::io::Error| TokenError::Io(e.kind().to_string());
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -132,7 +141,14 @@ pub(crate) fn write_new(
         .create(dir)
         .map_err(io)?;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(io)?;
-    if configured(home) != Ok(None) {
+    if configured(home) != Ok(None)
+        || std::fs::symlink_metadata(
+            Layout::new(home)
+                .provider_account_dir("default")
+                .join("account.json"),
+        )
+        .is_ok()
+    {
         return Err(TokenError::Exists);
     }
     let staged = tempfile::Builder::new()
