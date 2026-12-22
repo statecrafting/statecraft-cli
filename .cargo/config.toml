@@ -1,0 +1,8 @@
+# Cargo's runner on Linux. Cargo hands this script every binary it executes:
+# tests, benches and `cargo run`. On a GitHub Actions runner the script gives a
+# test or bench binary its own network namespace, so a listener that host
+# happens to hold is out of the boundary check's sight (spec 004 section 3.18
+# and its 2026-12-22 entry). It executes `cargo run`'s binary, and everything
+# off GitHub Actions, unchanged.
+[target.'cfg(target_os = "linux")']
+runner = "scripts/test/netns-runner.sh"
