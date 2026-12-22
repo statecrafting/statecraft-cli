@@ -18,6 +18,9 @@ amends:
   - "002-environment-lifecycle"
   - "017-ai-review-diff-cap"
   - "061-review-call-stall"
+extends:
+  # The ci-gate template, the revision and its line, and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "119-signed-owner-exception"
   - "166-review-completion-value"
@@ -132,6 +135,18 @@ Item 1: tighten (section 3.1). Item 2: a transient skip blocks and the
 exception admits a review that keeps failing; there is no admission after
 a second transient result.
 
+**2026-12-19 (implementation): where the rule sits in the gate.** The two
+skips join unanswered findings in the `owner-exception` rule, so an
+approved exception there also sets the signature requirement spec 119 adds,
+and an unapproved one blocks before any signature is read. In the queue the
+recorded skip is judged as a recorded unanswered finding is, and the
+recorded exception, when it ended success, is verified again by the
+signature over its pull request, as every recorded exception is. The tests
+are the `an_unread_review_` cases of `setup_workflows` and the revision 47
+to 48 upgrade case of `setup_upgrade`: the rule is built as revision 48,
+because spec 177 (the owner's decision of 2026-12-22) lands it before spec
+169 and gives it that number.
+
 ## 6. Open for the owner
 
 Each item is closed by the owner's ratification (section 5) as its
@@ -146,5 +161,9 @@ hold.
 
 ## Verification
 
-No command is declared until the implementing change writes the tests V-1
-names; a filter that matches no test would pass with none run.
+Each line is one command.
+
+```verify:cli
+cargo test -p statecraft-home --locked --test setup_workflows an_unread_review_
+cargo test -p statecraft-home --locked --test setup_upgrade a_revision_forty_seven_project_upgrades_to_revision_forty_eight
+```
