@@ -1,0 +1,266 @@
+//! Spec 129: the hub's item publish route, against a scripted cell on a
+//! loopback port. The body is platform spec 011's, member for member.
+
+mod support;
+
+use serde_json::{Value, json};
+use statecraft_hosted::Origin;
+use statecraft_hosted::credential::Credential;
+use statecraft_hosted::http::Http;
+use statecraft_hosted::items::{As, Cite, Kind, NotTaken, Op, Publish, Published, publish};
+use std::collections::BTreeMap;
+use support::cell::{Answer, Cell, json as answer};
+
+const HOST: &str = "0b9f6c1e-3d2a-4c5b-8e7f-1a2b3c4d5e6f";
+const TOKEN: &str = "access-token-secret-value";
+
+fn credential(origin: &str) -> Credential {
+    serde_json::from_value(json!({
+        "origin": origin, "accessToken": TOKEN, "expiresIn": 3600, "issuedAt": 1,
+        "scope": "hub:host",
+    }))
+    .unwrap()
+}
+
+fn digest(c: char) -> String {
+    format!("sha256:{}", c.to_string().repeat(64))
+}
+
+fn cite(id: &str, c: char) -> Cite {
+    Cite {
+        id: id.into(),
+        digest: digest(c),
+    }
+}
+
+fn map(members: &[(&str, &str)]) -> BTreeMap<String, String> {
+    members
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect()
+}
+
+fn open() -> Publish {
+    Publish {
+        op: Op::Open,
+        kind: Kind::Question,
+        repository: "ab".repeat(32),
+        spec: Some("080-work-order".into()),
+        source: map(&[
+            ("run", "run-1"),
+            ("attempt", "1"),
+            ("question", "question-000001"),
+        ]),
+        subject: cite("run-1/1/question/4", 'a'),
+        assignee: Some("ada".into()),
+        expires: Some(1_793_001_800_000),
+        detail: map(&[("tool", "Bash"), ("inputDigest", &digest('b'))]),
+        record: None,
+        closes: None,
+    }
+}
+
+fn resolve() -> Publish {
+    Publish {
+        op: Op::Resolve,
+        assignee: None,
+        expires: None,
+        detail: BTreeMap::new(),
+        record: Some(cite("run-1/1/question-answer/5", 'c')),
+        closes: Some(As::ResolvedElsewhere),
+        ..open()
+    }
+}
+
+fn send(cell: &Cell, entry: &Publish) -> Result<Published, NotTaken> {
+    let origin = Origin::parse(&cell.origin).unwrap();
+    publish(
+        &Http::new(),
+        &origin,
+        &credential(&cell.origin),
+        HOST,
+        entry,
+    )
+}
+
+fn answering(status: u16, body: Value) -> Cell {
+    Cell::start(Box::new(move |_, _, _| answer(status, body.clone())))
+}
+
+#[test]
+fn an_entry_is_the_platforms_body_with_the_bearer() {
+    let cell = answering(200, json!({ "outcome": "opened", "item": HOST }));
+    assert_eq!(send(&cell, &open()).unwrap().outcome, "opened");
+    send(&cell, &resolve()).unwrap();
+    let reqs = cell.requests();
+    assert_eq!(
+        (reqs[0].method.as_str(), reqs[0].path.as_str()),
+        ("POST", "/api/hub/items")
+    );
+    assert_eq!(
+        reqs[0].header("authorization"),
+        Some(format!("Bearer {TOKEN}").as_str())
+    );
+    let sent = |n: usize| serde_json::from_slice::<Value>(&reqs[n].body).unwrap();
+    let source = json!({ "run": "run-1", "attempt": "1", "question": "question-000001" });
+    let subject = json!({ "id": "run-1/1/question/4", "digest": digest('a') });
+    assert_eq!(
+        sent(0),
+        json!({
+            "host": HOST, "op": "open", "kind": "question", "repository": "ab".repeat(32),
+            "spec": "080-work-order", "source": source, "subject": subject,
+            "assignee": "ada", "expires": 1_793_001_800_000u64,
+            "detail": { "tool": "Bash", "inputDigest": digest('b') },
+        })
+    );
+    assert_eq!(
+        sent(1),
+        json!({
+            "host": HOST, "op": "resolve", "kind": "question", "repository": "ab".repeat(32),
+            "spec": "080-work-order", "source": source, "subject": subject,
+            "record": { "id": "run-1/1/question-answer/5", "digest": digest('c') },
+            "as": "resolved-elsewhere",
+        })
+    );
+}
+
+/// R-4: the id covers the kind, key, action, subject and cited digest, and
+/// nothing that a replay could change.
+#[test]
+fn a_publish_id_covers_its_key_action_and_digests_only() {
+    let id = open().id();
+    let changed = |f: &dyn Fn(&mut Publish)| {
+        let mut p = open();
+        f(&mut p);
+        p.id()
+    };
+    assert_eq!(id, changed(&|p| p.expires = None));
+    assert_eq!(id, changed(&|p| p.assignee = None));
+    assert_eq!(id.len(), 64);
+    let others = [
+        changed(&|p| p.subject.digest = digest('d')),
+        changed(&|p| p.repository = "cd".repeat(32)),
+        changed(&|p| p.source = map(&[("run", "run-2")])),
+        resolve().id(),
+        Publish {
+            record: Some(cite("other", 'e')),
+            ..resolve()
+        }
+        .id(),
+    ];
+    for (n, other) in others.iter().enumerate() {
+        assert_ne!(&id, other, "{n}");
+        assert!(!others[..n].contains(other), "{n}");
+    }
+}
+
+#[test]
+fn each_refusal_is_read_and_none_is_an_acknowledgement() {
+    let entry = |status, member: Option<&str>| NotTaken::Entry {
+        status,
+        member: member.map(str::to_string),
+    };
+    for (status, body, expected) in [
+        (401, json!({}), NotTaken::LoggedOut),
+        (404, json!({ "error": "not found" }), NotTaken::NotFound),
+        (
+            422,
+            json!({ "error": "invalid", "member": "detail.tool" }),
+            entry(422, Some("detail.tool")),
+        ),
+        (
+            413,
+            json!({ "member": "source.run" }),
+            entry(413, Some("source.run")),
+        ),
+        // The hub's words are kept only where they name a member.
+        (
+            422,
+            json!({ "member": "a sentence the hub wrote" }),
+            entry(422, None),
+        ),
+        (422, json!("no object"), entry(422, None)),
+        (429, json!({}), NotTaken::Busy),
+        (403, json!({ "error": "forbidden" }), NotTaken::Caller(403)),
+        (409, json!({}), NotTaken::Caller(409)),
+        (503, json!({}), NotTaken::Unanswered),
+        (302, json!({}), NotTaken::Unanswered),
+        // A success whose word cannot be read acknowledges nothing.
+        (200, json!({ "ok": true }), NotTaken::Unanswered),
+    ] {
+        let cell = answering(status, body);
+        assert_eq!(send(&cell, &open()), Err(expected), "{status}");
+    }
+}
+
+#[test]
+fn a_hub_never_reached_is_told_from_an_answer_that_was_lost() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let nobody = Cell {
+        origin: format!("http://127.0.0.1:{port}"),
+        requests: Default::default(),
+    };
+    assert_eq!(send(&nobody, &open()), Err(NotTaken::Unsent));
+    // Read in full, then answered with a body shorter than it declares.
+    let cell = Cell::start(Box::new(|_, _, _| Answer {
+        status: 200,
+        headers: vec![("Content-Encoding".into(), "identity".into())],
+        body: b"{\"outcome\":".to_vec(),
+    }));
+    assert_eq!(send(&cell, &open()), Err(NotTaken::Unanswered));
+    assert_eq!(cell.requests().len(), 1);
+}
+
+/// I-1: a value outside its member's pattern is refused here, so no sentence,
+/// path or unnamed member is ever put in a request.
+#[test]
+fn an_entry_that_breaks_the_platforms_rules_is_never_sent() {
+    let cell = answering(200, json!({ "outcome": "opened" }));
+    type Break = Box<dyn Fn(&mut Publish)>;
+    let source = |k: &'static str, v: &'static str| -> Break {
+        Box::new(move |p| {
+            p.source.insert(k.into(), v.into());
+        })
+    };
+    let detail = |k: &'static str, v: &'static str| -> Break {
+        Box::new(move |p| {
+            p.detail.insert(k.into(), v.into());
+        })
+    };
+    let cases: Vec<(&str, Break)> = vec![
+        (
+            "repository",
+            Box::new(|p| p.repository = "/work/alpha".into()),
+        ),
+        ("spec", Box::new(|p| p.spec = Some("two words".into()))),
+        ("source", source("run", "~/run")),
+        ("source", source("question", "question-one")),
+        ("source", source("path", "x")),
+        ("subject", Box::new(|p| p.subject.digest = "a".repeat(64))),
+        ("subject", Box::new(|p| p.subject.id = "x".repeat(257))),
+        ("assignee", Box::new(|p| p.assignee = Some("a b".into()))),
+        ("detail", detail("tool", "run the tests")),
+        ("detail", detail("input", "x")),
+        ("detail", detail("inputDigest", "b")),
+        ("record", Box::new(|p| p.record = Some(cite("r", 'c')))),
+        ("record", Box::new(|p| p.op = Op::Withdraw)),
+        ("as", Box::new(|p| p.closes = Some(As::Expired))),
+    ];
+    for (member, change) in cases {
+        let mut p = open();
+        change(&mut p);
+        let refused = NotTaken::Entry {
+            status: 422,
+            member: Some(member.into()),
+        };
+        assert_eq!(send(&cell, &p), Err(refused), "{member}");
+    }
+    let origin = Origin::parse(&cell.origin).unwrap();
+    let c = credential(&cell.origin);
+    assert!(publish(&Http::new(), &origin, &c, "../x", &open()).is_err());
+    assert!(cell.requests().is_empty());
+}
