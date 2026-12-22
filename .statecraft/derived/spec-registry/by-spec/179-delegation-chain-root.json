@@ -10,6 +10,16 @@
       "141-owner-signers-required",
       "170-admission-policy-v3"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "id": "179-delegation-chain-root",
     "implementation": "pending",
     "obligations": [
@@ -43,14 +53,14 @@
     ],
     "sectionDigests": {
       "1-purpose": "e4dac6ab2d9344355c4ba6345c969d8fa424d2c206d2a7b72de9221b789fae92",
-      "179-the-delegation-chain-s-root-is-the-owner-s-passkey-credential": "dda9dd6f36f8423d1997a4191ed012eb665417a108822d5036deb4f751f6e57e",
+      "179-the-delegation-chain-s-root-is-the-owner-s-passkey-credential": "bd6d8860ee422cabb75fda4873e49a3d741d9887398ddd98c13618b08f332135",
       "2-territory": "b8b7c6df345a16cabe7f228c01cf77d3816c9c5f16cd0c20713732d6a889dba2",
       "3-1-what-the-root-is-checked-against": "b172672e8b98dfbf9bc3d5e8c4c41d1e56e3fd5cfd739919395644a741137253",
       "3-2-where-the-set-comes-from": "fabbc651d4e6680c1f2ff2f5f430e5de97374ecc81a9a5d4e0b6f64243754e64",
       "3-3-what-does-not-change": "a8f6520a4bcecd6c996f5755c5dc7caec37736a0ad80350c381f2d0939498228",
       "3-behavior": "174ab46e4061722933eadfa785d55e8920bc9ea41c4ebc2cad3f6ee6bfa5002c",
       "4-out-of-scope": "bfb24f6e5cac25f20ee756522416c358362e16a2c6723c78f75033a0cb98efe6",
-      "5-resolved-decisions": "ae6b1067cd98d1e7813554a8581ad58f2962d2d3e58f86cf4fb5fcc8f093e48f",
+      "5-resolved-decisions": "b238cd29e525d31faedef7e0141b5c6dfd47f496df63e3106c7b90d6e276ae68",
       "6-open-for-the-owner": "25e8ab5783001fc1c744c28af2401071cc5e3062ddef3206e08eb4231229cce1",
       "verification": "7005bb30bc1f7380ed54c8fa2fb54af17d944c4e454fe260a645bd21d9f7abd0"
     },
@@ -72,6 +82,6 @@
     "summary": "Amends spec 170. Its R-3 and section 3.3 condition 4 root a delegation chain in an owner root of the offline root set of spec 035. Platform spec 021 O-8 pins the owner's credential keys elsewhere: in the owner key set of the repository's governance profile, which is where the chain the platform records is rooted. This spec reads the root against that set. Every other condition of spec 170 is unchanged, and until the platform's record of the root is on its main branch no delegated decision counts.\n",
     "title": "A delegated decision's chain is rooted in the owner's passkey credential, checked against the owner key set the repository's governance profile pins, not against the offline root set"
   },
-  "shardHash": "7839c08958292d343a201df1b7abf76949117ea1a9567f71e04fe39d404c44c8",
+  "shardHash": "2f30a31301bcb5d3fe9d4e8850f3678454922ce92a4d7ffd3623e8c4d1d937c9",
   "specVersion": "1.11.0"
 }

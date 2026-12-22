@@ -1,11 +1,13 @@
 //! Spec 170, R-1 through R-4: policy compatibility and delegated evidence.
-//! Complete evidence reaches the deliberately unbuilt root check, never admission.
+//! Spec 179, R-1, R-2 and I-1: the chain's root against the owner key set. A
+//! root that is a member reaches the hold on the platform's record of the
+//! root, never admission.
 
 use statecraft_envelope::admission::{
-    AcceptanceRecord, AdmissionInput, Assurance, CandidateTree, ChainRecord, Decision,
+    AcceptanceRecord, AdmissionInput, Assurance, CandidateTree, ChainRecord, ChainRoot, Decision,
     DelegatedCount, DelegatedDecision, DelegatedEvidence, GrantRecord, JudgeRecord, JudgeVerdict,
-    Prescreen, RecordOrigin, RecordSession, RecordSigner, Uncounted, assess, evaluate_traced,
-    evaluate_traced_with, evaluate_with,
+    OwnerKeySet, Prescreen, RecordOrigin, RecordSession, RecordSigner, Uncounted, assess,
+    check_chain_root, evaluate_traced, evaluate_traced_with, evaluate_with,
 };
 use statecraft_envelope::attestation::{AttestationId, Principal, PrincipalKind};
 use statecraft_envelope::bundle::policy_digest;
@@ -13,8 +15,10 @@ use statecraft_envelope::cbor::encode;
 use statecraft_envelope::dimensions::{
     Admission, AdmissionPolicy, DecisionKind, PolicyVersion, RefusalCode,
 };
-use statecraft_envelope::hash::{Hash, KeyId};
+use statecraft_envelope::hash::Hash;
 use statecraft_envelope::hlc::Hlc;
+use statecraft_envelope::passkey::Credential;
+use statecraft_envelope::sign::Signer;
 use statecraft_envelope::value::Value;
 use statecraft_envelope::via::{Claimed, Execution, Submitter, Via};
 
@@ -82,6 +86,23 @@ fn cell(origin: &mut RecordOrigin) {
     origin.signer = RecordSigner::Issuer;
 }
 
+/// A P-256 COSE_Key (ES256) whose coordinates are filler: nothing here
+/// verifies a signature, so no private key exists for it.
+fn passkey(label: u8) -> Credential {
+    let mut cose_key = vec![0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20];
+    cose_key.extend([label; 32]);
+    cose_key.extend([0x22, 0x58, 0x20]);
+    cose_key.extend([label ^ 0xff; 32]);
+    Credential {
+        id: vec![label; 16],
+        cose_key,
+    }
+}
+
+fn owner_keys() -> OwnerKeySet {
+    OwnerKeySet::new([passkey(1).cose_key, passkey(2).cose_key])
+}
+
 struct Fixture {
     policy: AdmissionPolicy,
     submitter: Submitter,
@@ -128,7 +149,7 @@ impl Fixture {
             chain: Some(ChainRecord {
                 digest: review_via.chain,
                 depth: 1,
-                root: KeyId(Hash::of(b"owner-root")),
+                root: ChainRoot::Passkey(passkey(1)),
             }),
             grant: Some(GrantRecord {
                 id: review_via.delegation,
@@ -149,6 +170,7 @@ impl Fixture {
             acceptance: Some(acceptance),
             judges: vec![judge],
             decisions: [(decision.id, own)].into(),
+            owner_keys: Some(owner_keys()),
         };
         Self {
             policy: AdmissionPolicy {
@@ -175,6 +197,10 @@ impl Fixture {
 
     fn own(&mut self) -> &mut DelegatedDecision {
         self.evidence.decisions.get_mut(&self.decision.id).unwrap()
+    }
+
+    fn root(&mut self, root: ChainRoot) {
+        self.own().chain.as_mut().unwrap().root = root;
     }
 
     fn acceptance(&mut self) -> &mut AcceptanceRecord {
@@ -411,12 +437,13 @@ fn switched_off_v3_matches_v2_admission_and_checks() {
     }
 }
 
-/// R-3, R-4: complete independent evidence gets only the final, unbuilt root refusal.
+/// R-3, R-4: complete independent evidence and an owner's root get only the final hold (spec
+/// 179 section 3.2: the platform's record of the root is not on its main branch).
 #[test]
 fn complete_evidence_still_counts_no_delegated_approval() {
     let fixture = Fixture::full();
     assert!(fixture.policy.counts_delegated());
-    fixture.check("chain", "root-check-not-built");
+    fixture.check("chain", "root-record-not-pinned");
 }
 
 /// R-3: policy, record presence, binding, authoring and self-made checks fail separately.
@@ -490,7 +517,7 @@ fn expiry_is_inclusive_and_revocation_counts() {
     changed("unexpired-unrevoked", "expired", |f| {
         f.own().at = Some(Hlc::new(201, 0))
     });
-    changed("chain", "root-check-not-built", |f| {
+    changed("chain", "root-record-not-pinned", |f| {
         f.own().at = Some(Hlc::new(200, 9))
     });
     changed("unexpired-unrevoked", "revoked", |f| f.own().revoked = true);
@@ -546,7 +573,7 @@ fn acceptance_signatures_must_qualify_for_the_record_producer() {
             f.acceptance().origin.signer = signer
         });
     }
-    changed("chain", "root-check-not-built", |f| {
+    changed("chain", "root-record-not-pinned", |f| {
         cell(&mut f.acceptance().origin)
     });
     changed("evidence", "evidence-unsigned", |f| {
@@ -581,7 +608,7 @@ fn judges_must_supply_no_findings_without_any_findings() {
         (JudgeVerdict::Findings, false, true),
         (JudgeVerdict::Findings, true, false),
     ] {
-        changed("chain", "root-check-not-built", |f| {
+        changed("chain", "root-record-not-pinned", |f| {
             let mut ignored = f.evidence.judges[0].clone();
             ignored.verdict = verdict;
             ignored.in_force = in_force;
@@ -637,10 +664,10 @@ fn critical_kinds_restrict_judge_hosts_but_not_acceptance_hosts() {
             if critical.contains(&kind) {
                 fixture.check("evidence", "judge-from-authoring-host");
             } else {
-                fixture.check("chain", "root-check-not-built");
+                fixture.check("chain", "root-record-not-pinned");
             }
             cell(&mut fixture.evidence.judges[0].origin);
-            fixture.check("chain", "root-check-not-built");
+            fixture.check("chain", "root-record-not-pinned");
 
             let mut fixture = Fixture::full();
             fixture.own().kind = kind;
@@ -648,7 +675,7 @@ fn critical_kinds_restrict_judge_hosts_but_not_acceptance_hosts() {
             let acceptance = &mut fixture.acceptance().origin;
             acceptance.session.host = Some("authoring-host".into());
             acceptance.signer = RecordSigner::Host("authoring-host".into());
-            fixture.check("chain", "root-check-not-built");
+            fixture.check("chain", "root-record-not-pinned");
         }
     }
 }
@@ -684,4 +711,86 @@ fn delegated_change_requests_do_not_change_admission() {
             }
         }
     }
+}
+
+/// Spec 179 R-1, R-2: the root is a passkey credential whose key the owner key set pins.
+#[test]
+fn chain_root_is_a_member_of_the_owner_key_set() {
+    let keys = owner_keys();
+    for label in [1, 2] {
+        let root = ChainRoot::Passkey(passkey(label));
+        assert_eq!(check_chain_root(Some(&keys), &root), Ok(()));
+    }
+    // The set pins keys: a member's credential id under another key roots nothing.
+    let borrowed = ChainRoot::Passkey(Credential {
+        id: passkey(1).id,
+        ..passkey(3)
+    });
+    assert_eq!(
+        check_chain_root(Some(&keys), &borrowed),
+        Err("root-not-owner-key")
+    );
+}
+
+/// Spec 179 R-2: no set, an empty set, no member and an unreadable root each count as none.
+#[test]
+fn chain_root_refusals_are_the_chains() {
+    changed("chain", "no-owner-key-set", |f| {
+        f.evidence.owner_keys = None
+    });
+    changed("chain", "owner-key-set-empty", |f| {
+        f.evidence.owner_keys = Some(OwnerKeySet::default())
+    });
+    changed("chain", "root-not-owner-key", |f| {
+        f.root(ChainRoot::Passkey(passkey(3)))
+    });
+    changed("chain", "root-unread", |f| f.root(ChainRoot::Unread));
+}
+
+/// Spec 179 R-1, I-1: an owner root of the offline set, an issuer, a host and a
+/// commit-signing key are never a root, even when the owner key set names their bytes.
+#[test]
+fn chain_root_is_never_a_key_of_another_role() {
+    // One Ed25519 key per role. The check takes no offline root set, so a key's
+    // standing there cannot reach it.
+    for seed in 1..=4 {
+        let public = Signer::from_seed(&[seed; 32]).public();
+        changed("chain", "root-not-passkey", |f| {
+            f.root(ChainRoot::Other(public.id()))
+        });
+        changed("chain", "root-not-passkey", |f| {
+            f.evidence.owner_keys = Some(OwnerKeySet::new([public.0.to_vec()]));
+            f.root(ChainRoot::Other(public.id()));
+        });
+    }
+}
+
+/// Spec 179 section 3.3: every other condition still reports its own failure
+/// before the root's, so an unread root hides none of them.
+#[test]
+fn chain_root_is_checked_after_every_unchanged_condition() {
+    let unrooted = |condition, reason, change: fn(&mut Fixture)| {
+        changed(condition, reason, |f| {
+            f.evidence.owner_keys = None;
+            f.root(ChainRoot::Unread);
+            change(f);
+        });
+    };
+    unrooted("act", "not-bound-to-registration", |f| {
+        f.decision.submission = None
+    });
+    unrooted("authoring-attempt", "direct-submission", |f| {
+        f.submitter = direct()
+    });
+    unrooted("not-self-made", "submission-delegation", |f| {
+        f.decision.delegation.as_mut().unwrap().delegation = via().delegation;
+    });
+    unrooted("chain", "chain-depth", |f| {
+        f.own().chain.as_mut().unwrap().depth = 2
+    });
+    unrooted("human-root", "grant-act-not-passkey", |f| {
+        f.own().grant.as_mut().unwrap().act = Some(Assurance::Idp)
+    });
+    unrooted("unexpired-unrevoked", "revoked", |f| f.own().revoked = true);
+    unrooted("evidence", "no-judge", |f| f.evidence.judges.clear());
 }

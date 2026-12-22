@@ -14,6 +14,9 @@ summary: >
   record of the root is on its main branch no delegated decision counts.
 amends:
   - "170-admission-policy-v3"
+extends:
+  # Section 2: the owner key set and the root check in the evaluator.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "035-offline-issuer-contract"
   - "141-owner-signers-required"
@@ -106,6 +109,25 @@ root.** The passkey in the governance profile is the chain's root, and spec
 170 is amended to read the root against platform 021 O-8's key set. This entry
 records that decision. It is not the ratification, which is the owner's own
 signed act on the pull request.
+
+**2026-12-22 (implementation): the root check, built; the count, held.**
+`check_chain_root` reads the root against an `OwnerKeySet`, which reaches the
+evaluator as `DelegatedEvidence.owner_keys` and defaults to none. Its members
+are public keys as COSE_Key bytes, the form a human-act record's credential
+already has here, compared byte for byte: a credential id alone matches
+nothing, and another encoding of a pinned key is no member. The recorded root
+is typed: a passkey credential, a key of another role, or unread. A key of
+another role is refused before membership is asked, because
+`governance.owner_signers` admits plain SSH keys, which are no passkey. The
+chain's reasons are `no-owner-key-set`, `owner-key-set-empty`, `root-unread`,
+`root-not-passkey` and `root-not-owner-key`, checked after every other
+condition as `root-check-not-built` was. A root that passes is still refused,
+`root-record-not-pinned`, whatever a caller supplies, until the platform's
+record is pinned (section 3.2). V-1's counted case therefore waits: its test
+now shows the member root passing the check and the decision held. Also
+waiting are the reading of the record, and the caller that reads the set from
+the profile: neither the parameter that holds an owner's passkey key nor its
+encoding there is settled.
 
 ## 6. Open for the owner
 
