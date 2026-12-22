@@ -78,7 +78,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "5936973007a12d191ddc497e8a16afe9f2901db587c96803272f31b7569562df",
-      "150-the-host-request-domain-and-a-separate-commit-signing-key": "b8aae9ab23f3e747428decb5e3a021f5705319c4a85bb33a3f2dc521d87161b0",
+      "150-the-host-request-domain-and-a-separate-commit-signing-key": "99704781735cff8a1561aa909741c900c5cfcd08f357ed8e65bd5c00ffe13896",
       "2-territory": "5d713fea1a29cf655f4f137cc45953d54300bd672a185cb3d808e176cd3e31f5",
       "3-1-the-host-request-domain": "af87550e77cb8baeb664c160ad57f8e8071c2c0a39268a25369578f698d4ed3d",
       "3-2-what-a-request-signature-carries": "633f06390c7350a663a7e8769faeaebd780942defe54b8e458a65424ae1b6993",
@@ -87,7 +87,7 @@
       "3-5-what-does-not-change": "40fb5ed96dc1c529cf8e156afd96c65237132e02c653cff110fa7cf2ae663e05",
       "3-behavior": "9dd4ed15e7724744f00064755c8fddbf8223452471cd026b88830929b2da0c57",
       "4-out-of-scope": "0abd1c316a46b5b1eb1663c0af0b124017fb5a84ca2369ef8a893e849a4f5fee",
-      "5-resolved-decisions": "f6a5751731e334d66225c9d8f182b3fff1cc7234a03683a20a2ffc337d4fc828",
+      "5-resolved-decisions": "c242a3ba6c2fd29f98987cf17dfa35378f3234622260de24a72d4e1df6cd0198",
       "6-open-for-the-owner": "68060d6c8bc7bfa4eb69ebed760c20c2a76956adf174e3afcf60c9f0aaba6a38",
       "verification": "422fe208323c007e838e8641e4a5bb770885265b7051f33c03d61cd04b2be4da"
     },
@@ -111,6 +111,6 @@
     "summary": "Amends spec 127. The platform's design 12 (agent delegation), adopted 2026-12-11, makes a delegation a possession, not a bearer: each request under a delegation chain is signed by the host key the Execution block names, under a new closed signing domain, host.request, which an amending spec of this repository adds to spec 127's domains, and the cell refuses a revoked host and a request outside its replay window. The same design has commits on agent branches signed by a separate commit-signing key, enrolled under the owner root as its own entry kind in root set version 3, never by the host key or its seed. This spec states both for spec 127. Nothing is built before it is ratified, and no delegated submission is admitted until the design's acceptance contract (G-09's later contract) is ratified.\n",
     "title": "A host signs its requests to the cell under a host.request domain the cell checks within a replay window, and signs agent-branch commits with a separate commit-signing key the owner root enrols, never with its host key"
   },
-  "shardHash": "85cd81b13681dd4135ec8ebfbe836487364ddb74aeab5691dab21fca6040e555",
+  "shardHash": "96d1121ce8d4f4747e3af35c290b1d8e4d84b409fab07d80c54e14c59a4c19e0",
   "specVersion": "1.11.0"
 }
