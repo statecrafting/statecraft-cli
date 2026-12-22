@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::WorkerState;
 use statecraft_host::state::{self, Facts, Reader, Reason};
+use statecraft_host::stop::Stopper;
 use statecraft_host::worker::{self, Answerer, Kept, Refusal, Stop, Worker};
 use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::http::Http;
@@ -158,6 +159,7 @@ fn run(dir: &HostDir, c: &Cell, cycles: u64) -> Stop {
         answerer: &RefuseAll,
         updater: None,
         cycles: Some(cycles),
+        stopper: &Stopper::default(),
     }
     .run()
     .unwrap_or_else(|e| panic!("{e:?}"))
@@ -425,6 +427,7 @@ fn a_second_worker_is_refused_and_an_open_directory_stops_the_first() {
         answerer: &RefuseAll,
         updater: None,
         cycles: Some(1),
+        stopper: &Stopper::default(),
     };
     assert!(matches!(w.run(), Err(Refusal::Running)));
     use std::os::unix::fs::PermissionsExt;
@@ -482,6 +485,7 @@ fn a_worker_whose_bundle_was_replaced_sends_its_answer_and_exits() {
         answerer: &Replacing,
         updater: None,
         cycles: Some(5),
+        stopper: &Stopper::default(),
     }
     .run()
     .unwrap();

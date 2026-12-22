@@ -540,6 +540,8 @@ pub fn run(rest: &[String]) -> Outcome {
         },
         updater: updater.as_ref(),
         cycles: None,
+        // Nothing asks it to stop until the signals are handled (spec 176).
+        stopper: &statecraft_host::stop::Stopper::default(),
     };
     eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
     Ok(match worker.run() {
