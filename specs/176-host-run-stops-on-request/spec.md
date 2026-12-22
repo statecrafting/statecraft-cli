@@ -200,6 +200,13 @@ envelope's members and `host status` follow as their own change, and until
 then `SIGINT` and `SIGTERM` end the worker as before. The entries below say how
 the library does it.
 
+**2026-12-22 (implementation): the handler is in the binary.**
+This completes what the entry above left open. The host crate
+and the command library forbid `unsafe`, and a signal crate would be a new
+dependency, so `crates/statecraft-cli/src/host_signals.rs` declares the three
+C functions it needs, in the binary target, which allows them for that one
+module. The handler writes one byte to a pipe and does nothing else.
+
 **2026-12-22 (implementation): the worker's cycle has its own thread.** The
 main thread waits for a signal or the cycle's own stop. With no act in flight
 it answers a request at once and exits, which is how a heartbeat, a renewal,

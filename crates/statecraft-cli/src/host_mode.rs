@@ -10,6 +10,8 @@
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::{Enrolment, WorkerState, person_of};
+use statecraft_host::stop::{self, EndsOn, Signals, Sink, Stopper};
+use statecraft_host::worker::{self, Stop};
 use statecraft_host::{lock, pin};
 use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::discovery::discover;
@@ -18,6 +20,7 @@ use statecraft_hosted::http::Http;
 use statecraft_hosted::hub::{self, HOST_CLIENT_ID, HOST_SCOPE};
 use statecraft_hosted::{Error as HostedError, Origin, SystemClock};
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::exit::Exit;
 use crate::host_key;
@@ -312,6 +315,7 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
             "hostId": host_id,
             "issuerRoot": pin,
             "workerRunning": running,
+            "lastStop": worker.last_stop.as_deref().unwrap_or("none"),
             "lastContact": worker.last_contact.map_or(json!("none"), |t| json!(t)),
             "appliedGeneration": worker.applied_generation.map_or(json!("none"), |g| json!(g)),
             "update": statecraft_host::update::report(dir),
@@ -320,12 +324,13 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
     match read() {
         Ok(v) => {
             let text = format!(
-                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\n",
+                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast stop {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\n",
                 v["hub"].as_str().unwrap_or("none"),
                 v["person"].as_str().unwrap_or("none"),
                 v["hostId"].as_str().unwrap_or("none"),
                 v["issuerRoot"].as_str().unwrap_or("none"),
                 v["workerRunning"].as_str().unwrap_or("unknown"),
+                v["lastStop"].as_str().unwrap_or("none"),
                 v["lastContact"],
                 v["appliedGeneration"],
                 staged_text(&v["update"]["staged"]),
@@ -367,17 +372,21 @@ pub const RUN_USAGE: &str = "usage: host run [--json]";
 /// committed `hosted.json` through the trusted Git.
 struct Children {
     program: std::path::PathBuf,
+    /// Runs each child, so that a stop can end it (spec 176).
+    stopper: Arc<Stopper>,
+    /// Which stop ends one: any, for a heartbeat's reads; a forced one alone,
+    /// for an act's.
+    ends_on: EndsOn,
 }
 
 impl Children {
     /// The `--json` envelope of `statecraft-cli <args> --json`.
     fn envelope(&self, args: &[&str]) -> Result<Value, &'static str> {
-        let out = std::process::Command::new(&self.program)
-            .args(args)
-            .arg("--json")
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
+        let mut command = std::process::Command::new(&self.program);
+        command.args(args).arg("--json");
+        let out = self
+            .stopper
+            .run(&mut command, self.ends_on)
             .map_err(|_| "verb-not-started")?;
         serde_json::from_slice(&out.stdout).map_err(|_| "verb-unreadable")
     }
@@ -394,17 +403,19 @@ impl statecraft_host::state::Reader for Children {
 
     fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, &'static str> {
         let path = statecraft_hosted::declaration::PATH;
-        let listed = statecraft_run::trusted_git::output(
-            root,
-            &["ls-tree", "--name-only", "HEAD", "--", path],
-        )
-        .map_err(|_| "git-unreadable")?;
-        if listed.stdout.is_empty() {
+        let git = |args: &[&str]| -> Result<Vec<u8>, &'static str> {
+            let mut command =
+                statecraft_run::trusted_git::command(root).map_err(|_| "git-unreadable")?;
+            command.args(args).current_dir(root);
+            match self.stopper.run(&mut command, self.ends_on) {
+                Ok(out) if out.status.success() => Ok(out.stdout),
+                _ => Err("git-unreadable"),
+            }
+        };
+        if git(&["ls-tree", "--name-only", "HEAD", "--", path])?.is_empty() {
             return Ok(None);
         }
-        statecraft_run::trusted_git::output(root, &["show", &format!("HEAD:{path}")])
-            .map(|o| Some(o.stdout))
-            .map_err(|_| "git-unreadable")
+        git(&["show", &format!("HEAD:{path}")]).map(Some)
     }
 }
 
@@ -472,9 +483,72 @@ impl statecraft_host::worker::Answerer for Relay<'_> {
     }
 }
 
+/// What `host run` asks of the operating system that only a C call gives
+/// (spec 176). The binary supplies it, because this library forbids `unsafe`.
+pub struct System {
+    /// Handle SIGINT and SIGTERM from now on, calling what it is given with
+    /// each.
+    pub listen: fn(Sink) -> std::io::Result<()>,
+    /// Send SIGTERM to a child not yet reaped.
+    pub terminate: fn(u32),
+}
+
+/// The worker's cycle until it stops, with everything it reads and sends
+/// through owned by its own thread.
+fn cycle(
+    dir: &HostDir,
+    origin: &Origin,
+    host_id: &str,
+    program: &Path,
+    stopper: &Arc<Stopper>,
+) -> Stop {
+    let http = Http::new();
+    // Section 3.8: only a binary installed from a bundle looks at the
+    // channel; a development build never updates itself (rule 6).
+    let version = env!("CARGO_PKG_VERSION");
+    let channel = statecraft_host::update::GitHubReleases::default();
+    let verify = statecraft_host::update::verify_real(version);
+    let updater = statecraft_host::update::bundle_of(program).map(|installed| {
+        statecraft_host::update::Updater {
+            dir,
+            running_version: version,
+            channel: &channel,
+            verify: &verify,
+            installed: Some(installed),
+        }
+    });
+    let children = |ends_on| Children {
+        program: program.to_path_buf(),
+        stopper: Arc::clone(stopper),
+        ends_on,
+    };
+    worker::Worker {
+        dir,
+        http: &http,
+        origin,
+        host_id,
+        version,
+        heartbeat_secs: statecraft_host::state::HEARTBEAT_SECS,
+        clock: &SystemClock,
+        reader: &children(EndsOn::Requested),
+        answerer: &Relay {
+            dir,
+            origin: origin.as_str(),
+            children: &children(EndsOn::Forced),
+            host_id,
+            updater: updater.as_ref(),
+            replaced: std::cell::Cell::new(false),
+        },
+        updater: updater.as_ref(),
+        cycles: None,
+        stopper,
+    }
+    .cycle_until_stopped()
+}
+
 /// `host run [--json]` (section 3.4): the worker, in the foreground until it
-/// stops or is interrupted.
-pub fn run(rest: &[String]) -> Outcome {
+/// stops or a signal asks it to (spec 176).
+pub fn run(rest: &[String], system: &System) -> Outcome {
     no_arguments(rest, RUN_USAGE)?;
     let no =
         |reason: &str, why: &str| refused(ErrorKind::Refused, why, json!({ "reason": reason }));
@@ -505,76 +579,67 @@ pub fn run(rest: &[String]) -> Outcome {
         Ok(p) => p,
         Err(e) => return Ok(no("no-program", &e.to_string())),
     };
-    let http = Http::new();
-    // Section 3.8: only a binary installed from a bundle looks at the
-    // channel; a development build never updates itself (rule 6).
-    let version = env!("CARGO_PKG_VERSION");
-    let channel = statecraft_host::update::GitHubReleases::default();
-    let verify = statecraft_host::update::verify_real(version);
-    let updater = statecraft_host::update::bundle_of(&program).map(|installed| {
-        statecraft_host::update::Updater {
-            dir: &dir,
-            running_version: version,
-            channel: &channel,
-            verify: &verify,
-            installed: Some(installed),
+    let signals = Signals::default();
+    if let Err(e) = (system.listen)(signals.sink()) {
+        return Ok(Answer::new(
+            json!({}),
+            Exit::Failed,
+            format!("SIGINT and SIGTERM cannot be handled: {}", e.kind()),
+        )
+        .with_kind(ErrorKind::Io));
+    }
+    // Held until this process ends, after the stop word is recorded.
+    let _lock = match worker::begin(&dir) {
+        Ok(lock) => lock,
+        Err(worker::Refusal::Running) => {
+            return Ok(no(
+                worker::RUNNING,
+                "another worker runs for this host user",
+            ));
         }
-    });
-    let children = Children { program };
-    let worker = statecraft_host::worker::Worker {
-        dir: &dir,
-        http: &http,
-        origin: &origin,
-        host_id: &host_id,
-        version,
-        heartbeat_secs: statecraft_host::state::HEARTBEAT_SECS,
-        clock: &SystemClock,
-        reader: &children,
-        answerer: &Relay {
-            dir: &dir,
-            origin: origin.as_str(),
-            children: &children,
-            host_id: &host_id,
-            updater: updater.as_ref(),
-            replaced: std::cell::Cell::new(false),
-        },
-        updater: updater.as_ref(),
-        cycles: None,
-        // Nothing asks it to stop until the signals are handled (spec 176).
-        stopper: &statecraft_host::stop::Stopper::default(),
+        Err(worker::Refusal::Directory(e)) => return Ok(no("host-directory", &e)),
     };
     eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
-    Ok(match worker.run() {
-        Err(statecraft_host::worker::Refusal::Running) => refused(
-            ErrorKind::Refused,
-            "another worker runs for this host user",
-            json!({ "reason": statecraft_host::worker::RUNNING }),
-        ),
-        Err(statecraft_host::worker::Refusal::Directory(e)) => refused(
-            ErrorKind::Refused,
-            &e,
-            json!({ "reason": "host-directory" }),
-        ),
-        Ok(stop) => {
-            let word = stop.word();
-            let why = match &stop {
-                statecraft_host::worker::Stop::RenewalRefused(w)
-                | statecraft_host::worker::Stop::Refused(w) => format!(": {w}"),
-                _ => String::new(),
-            };
-            let exit = if matches!(
-                stop,
-                statecraft_host::worker::Stop::LoggedOut | statecraft_host::worker::Stop::Updated
-            ) {
-                Exit::Ok
-            } else {
-                Exit::Refused
-            };
-            Answer::new(
-                json!({ "hub": origin.as_str(), "stopped": word }),
-                exit,
-                format!("host run stopped: {word}{why}\n"),
+    let stopper = Arc::new(Stopper::default());
+    let stop = {
+        let (dir, origin, shared) = (dir.clone(), origin.clone(), Arc::clone(&stopper));
+        stop::supervise(
+            &stopper,
+            signals,
+            system.terminate,
+            stop::BOUND,
+            move || cycle(&dir, &origin, &host_id, &program, &shared),
+        )
+    };
+    let word = stop.word();
+    if let Err(e) = WorkerState::record_stop(&dir, word) {
+        eprintln!(
+            "host run: the last stop could not be recorded: {}",
+            e.kind()
+        );
+    }
+    let mut report = json!({ "hub": origin.as_str(), "stopped": word });
+    let why = match &stop {
+        Stop::RenewalRefused(w) | Stop::Refused(w) => format!(": {w}"),
+        Stop::Requested(asked) | Stop::Forced(asked) => {
+            report["signal"] = json!(asked.signal.name());
+            report["unacked"] = json!(asked.unacked);
+            format!(
+                " by {}; {} answer(s) the hub did not take",
+                asked.signal.name(),
+                asked.unacked
             )
         }
-    })
+        _ => String::new(),
+    };
+    let exit = match stop {
+        Stop::LoggedOut | Stop::Updated | Stop::Requested(_) => Exit::Ok,
+        Stop::Forced(_) => Exit::Finding,
+        _ => Exit::Refused,
+    };
+    Ok(Answer::new(
+        report,
+        exit,
+        format!("host run stopped: {word}{why}\n"),
+    ))
 }

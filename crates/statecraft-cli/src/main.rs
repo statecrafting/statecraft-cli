@@ -22,6 +22,12 @@ use statecraft_run::record::Chain;
 use statecraft_run::report::ReportSource;
 use std::path::PathBuf;
 
+/// Spec 176: the signals `host run` answers, the one item of this binary that
+/// calls C.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+mod host_signals;
+
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The boundary self-test re-executes this binary inside the confinement.
@@ -880,7 +886,13 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Verb::HostLogin => host_mode::login(rest),
         Verb::HostLogout => host_mode::logout(rest),
         Verb::HostStatus => host_mode::status(rest),
-        Verb::HostRun => host_mode::run(rest),
+        Verb::HostRun => host_mode::run(
+            rest,
+            &host_mode::System {
+                listen: host_signals::listen,
+                terminate: host_signals::terminate,
+            },
+        ),
         _ => unreachable!("only the spec 121 host verbs reach here"),
     };
     match outcome {
