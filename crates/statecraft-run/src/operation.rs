@@ -20,9 +20,12 @@
 //! decides: the lease (rule 0), a held key with a different operation or
 //! version (rule 1), a held key with the same ones (rule 2), a stale version
 //! (rule 3), and only then the operation's own precondition (section 3.1).
+//!
+//! [`record_events`] is spec 125's repository-wide form of [`events`]: every
+//! record of the chain after a cursor of position and record hash.
 
 use crate::attempt::{Attempt, Outcome};
-use crate::record::{Chain, EffectId, Entry, Identity, Kind, RecordError};
+use crate::record::{Chain, EffectId, Entry, Identity, Kind, RecordError, TornTail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -981,6 +984,214 @@ pub fn events(chain: &Chain, run_id: &str, after: Option<u64>) -> Events {
         events,
         next,
     }
+}
+
+// ---------------------------------------------------------------------------
+// The repository's record after a cursor (spec 125 section 3.5).
+// ---------------------------------------------------------------------------
+
+/// How many records [`record_events`] answers when no limit is given.
+pub const RECORD_EVENTS_DEFAULT_LIMIT: usize = 1000;
+/// The most records [`record_events`] answers at once.
+pub const RECORD_EVENTS_MAX_LIMIT: usize = 10_000;
+
+/// A place in a repository's chain: a record's zero-based position and that
+/// record's hash, so a cursor from a replaced or foreign chain is told apart
+/// from one of this chain, which a bare position cannot do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordCursor {
+    /// The record's zero-based position among the chain's complete records.
+    pub position: u64,
+    /// The record's `record_hash`, as the chain writes it.
+    pub record_hash: String,
+}
+
+impl RecordCursor {
+    /// Read `<position>:<record-hash>`: a decimal position as this product
+    /// writes one, then `sha256:` and 64 lowercase hex digits.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (position, record_hash) = text.split_once(':')?;
+        let parsed: u64 = position.parse().ok()?;
+        let hex = record_hash.strip_prefix("sha256:")?;
+        let is_digest = hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        // `u64` also reads `+4` and `04`; a cursor has one spelling.
+        (is_digest && parsed.to_string() == position).then(|| Self {
+            position: parsed,
+            record_hash: record_hash.to_string(),
+        })
+    }
+
+    fn at(chain: &Chain, position: usize) -> Option<Self> {
+        chain.records().get(position).map(|r| Self {
+            position: position as u64,
+            record_hash: r.record_hash.clone(),
+        })
+    }
+}
+
+impl std::fmt::Display for RecordCursor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.position, self.record_hash)
+    }
+}
+
+/// One record of the chain, whatever run it is of, or of none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordEvent {
+    /// Its position.
+    pub position: u64,
+    /// Its hash.
+    pub record_hash: String,
+    /// Its identity.
+    pub id: String,
+    /// Its envelope timestamp, as the appending process wrote it.
+    pub at: String,
+    /// Its payload, or none where the payload does not decode as an entry.
+    pub entry: Option<Entry>,
+    /// Present, and true, exactly where the payload does not decode, so a
+    /// reader never steps over a record unseen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub undecodable: bool,
+}
+
+/// The chain's records after a cursor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordEvents {
+    /// The cursor read after, or none for the start of the chain.
+    pub after: Option<RecordCursor>,
+    /// The records after it, in chain order, at most the limit.
+    pub events: Vec<RecordEvent>,
+    /// The last record returned, or `after` when none was.
+    pub next: Option<RecordCursor>,
+    /// The chain's last complete record, or none for an empty chain.
+    pub head: Option<RecordCursor>,
+    /// Whether records remain past `next`.
+    pub more: bool,
+    /// A trailing incomplete record (spec 003 section 3.8): not a record, and
+    /// at no position.
+    pub torn_tail: Option<TornTail>,
+}
+
+/// Why a cursor cannot be read after.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CursorRefusal {
+    /// The record at the cursor's position has another hash.
+    #[error(
+        "the record at position {} is {found}, not the cursor's {}; the cursor was not taken \
+         from this chain",
+        cursor.position,
+        cursor.record_hash
+    )]
+    Mismatch {
+        /// The cursor given.
+        cursor: RecordCursor,
+        /// The hash of the record at its position.
+        found: String,
+    },
+    /// The cursor's position is past the head.
+    #[error(
+        "position {} is past the head, {}",
+        cursor.position,
+        head.as_ref().map_or("none: the chain is empty".to_string(), ToString::to_string)
+    )]
+    Ahead {
+        /// The cursor given.
+        cursor: RecordCursor,
+        /// The chain's last complete record.
+        head: Option<RecordCursor>,
+    },
+}
+
+impl CursorRefusal {
+    /// The refusal's word.
+    #[must_use]
+    pub fn reason(&self) -> &'static str {
+        match self {
+            CursorRefusal::Mismatch { .. } => "cursor-mismatch",
+            CursorRefusal::Ahead { .. } => "cursor-ahead",
+        }
+    }
+}
+
+/// Read the repository's records after a cursor, at most `limit` of them:
+/// every run's, and those of no run. Takes no lock and writes nothing.
+///
+/// # Errors
+///
+/// [`CursorRefusal`], when the cursor names no record of this chain.
+pub fn record_events(
+    chain: &Chain,
+    after: Option<&RecordCursor>,
+    limit: usize,
+) -> Result<RecordEvents, CursorRefusal> {
+    let records = chain.records();
+    let head = records
+        .len()
+        .checked_sub(1)
+        .and_then(|last| RecordCursor::at(chain, last));
+    let start = match after {
+        None => 0,
+        Some(cursor) => {
+            let found = usize::try_from(cursor.position)
+                .ok()
+                .and_then(|position| records.get(position).map(|r| (position, r)));
+            match found {
+                None => {
+                    return Err(CursorRefusal::Ahead {
+                        cursor: cursor.clone(),
+                        head,
+                    });
+                }
+                Some((_, record)) if record.record_hash != cursor.record_hash => {
+                    return Err(CursorRefusal::Mismatch {
+                        cursor: cursor.clone(),
+                        found: record.record_hash.clone(),
+                    });
+                }
+                Some((position, _)) => position + 1,
+            }
+        }
+    };
+    let events: Vec<RecordEvent> = records
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(limit)
+        .map(|(position, record)| {
+            let entry = Entry::deserialize(&record.payload).ok();
+            RecordEvent {
+                position: position as u64,
+                record_hash: record.record_hash.clone(),
+                id: record.id.clone(),
+                at: record.timestamp.clone(),
+                undecodable: entry.is_none(),
+                entry,
+            }
+        })
+        .collect();
+    let end = start + events.len();
+    let next = match events.last() {
+        Some(last) => Some(RecordCursor {
+            position: last.position,
+            record_hash: last.record_hash.clone(),
+        }),
+        None => after.cloned(),
+    };
+    Ok(RecordEvents {
+        after: after.cloned(),
+        events,
+        next,
+        head,
+        more: end < records.len(),
+        torn_tail: chain.torn_tail().cloned(),
+    })
 }
 
 // ---------------------------------------------------------------------------
