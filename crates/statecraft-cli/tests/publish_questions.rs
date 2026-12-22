@@ -27,6 +27,9 @@ use std::path::Path;
 struct Binary<'a>(&'a Fixture);
 
 impl Reader for Binary<'_> {
+    fn idle(&self) -> Result<std::time::Duration, Reason> {
+        panic!("publishing does not read the last input")
+    }
     fn report(&self, args: &[&str]) -> Result<Value, Reason> {
         let mut args = args.to_vec();
         args.push("--json");
