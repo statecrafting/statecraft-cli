@@ -9,7 +9,8 @@ summary: >
   release names the tagged commit today, but a host.update approval names a
   RevisionId, so a manifest carrying a commit id is staged and can never be
   approved. This draft makes release the RevisionId, refuses any other form
-  in the worker, and has the release job register the commit first. The
+  in the worker, and has one principal register the commit first: a person
+  until the platform enrols a runner, then a release-only runner. The
   systemd unit keeps the control-group kill mode, which on a stop signals
   the act that spec 176 lets finish. This draft states KillMode=mixed and a
   stop timeout longer than spec 176's bound.
@@ -27,15 +28,15 @@ obligations:
     anchor: "3-1-the-manifest-s-release"
   - id: "R-2"
     kind: requirement
-    text: "The release job registers the tagged commit with the platform before it writes and signs the manifest, sending the same body under the same principal on every run, so a repeat returns the first id; with no id it writes no manifest and publishes no bundle set. A dry run registers nothing."
-    anchor: "3-2-the-release-job-registers-first"
+    text: "Exactly one principal registers a release's tagged commit, before the manifest is written and signed, and only that principal repeats the request, with the same body: a person holding submitter, who puts the id the cell answered in the signed tag's message, or, once the platform enrols one, a release-only runner the job acts as when the tag carries no id. The job never computes an id, and refuses a malformed or repeated one; with no id it writes no manifest and publishes no bundle set. A dry run registers nothing."
+    anchor: "3-2-one-principal-registers-first"
   - id: "R-3"
     kind: requirement
     text: "The systemd user unit states KillMode=mixed and TimeoutStopSec=30, so a stop signals the worker alone, and what is left is killed when the worker has exited or 30 seconds have passed."
     anchor: "3-3-the-unit-s-stop"
   - id: "V-1"
     kind: verification
-    text: "A manifest whose release is a 40-character commit id, 64 uppercase hexadecimal characters or 63 lowercase ones is refused channel with no archive fetched, and one with 64 lowercase characters is staged; the rendered unit holds KillMode=mixed and TimeoutStopSec=30; and under a systemd user manager, systemctl --user stop during an act lets the act end and the worker exit 0 with stopped requested."
+    text: "A manifest whose release is a 40-character commit id, 64 uppercase hexadecimal characters or 63 lowercase ones is refused channel with no archive fetched, and one with 64 lowercase characters is staged; against a fake cell, a tag carrying one well-formed id gives a manifest with that id and no registration request, a tag carrying a malformed id or two ids is refused before signing, a tag carrying none gives the id the cell answered the runner, the same on a repeat, and with no runner gives no manifest; the rendered unit holds KillMode=mixed and TimeoutStopSec=30; and under a systemd user manager, systemctl --user stop during an act lets the act end and the worker exit 0 with stopped requested."
     anchor: "verification"
     inputs:
       - "crates/statecraft-host/src/update.rs"
@@ -82,21 +83,37 @@ tagged commit: 64 characters, each `0` to `9` or `a` to `f`. The worker
 refuses any other form with its existing word for a bad manifest, `channel`,
 before it downloads an archive. The other members are unchanged.
 
-### 3.2 The release job registers first
+### 3.2 One principal registers first
 
-After the tag is admitted and before the manifest is written and signed, the
-job registers the tagged commit under this repository's `RepositoryId`
-(`POST /api/repositories/{id}/revisions`) and writes the id it is given.
+The id comes from the cell's answer to `POST
+/api/repositories/{id}/revisions` for the tagged commit, never from a
+computation here. Exactly one principal registers a given release, and only
+that principal repeats the request:
 
-The platform has no route that finds a revision by its commit. Reading an
-existing registration back is therefore sending the same request again, which
-answers the first id. The job sends the commit and its tree, never a base,
-always as the same principal: another tree, base or principal gives the same
-commit a second id.
+- **A person, until the platform enrols a runner.** Someone holding
+  `submitter` on this repository registers the commit from their own `hosted
+  login`, before tagging. They put the id in the signed tag's message as one
+  line, `Release-Revision: <id>`. The job registers nothing.
+- **A release-only runner, after that.** When the tag carries no such line,
+  the job registers the commit as the runner and takes the id it is answered.
+
+The request is the one `hosted submit` sends: the commit, its tree and the
+base its receipt names, if any. The same principal then submits the evidence.
+An identical request by the same principal answers `200` and the first id;
+another tree, base or registrant answers `201` and a second id, which has
+none of the first one's evidence.
+
+**What the job can check.** The form, and that there is one line. It cannot
+confirm a person's id. No route finds a revision by commit. The decision
+route returns an id's registration, commit included, but needs a login the
+job does not hold, and platform spec 026 B-2 does not list it for a runner.
+The person can read it there before tagging. Otherwise a wrong id is found
+only at approval, and not even there when it names another admitted revision
+of the tenant.
 
 With no id, the job writes no manifest and publishes no bundle set; spec
-057's set is unaffected. A dry run registers nothing: its manifest carries 64
-zeros and is never published.
+057's set is unaffected. A dry run registers nothing and reads no id: its
+manifest carries 64 zeros and is never published.
 
 Registration is not admission. The platform accepts an approval only for an
 admitted revision of a repository of the tenant (platform spec 009 H-11), so
@@ -107,8 +124,8 @@ the approval, though not before the release.
 hand (spec 175 section 3.5), so it needs no approval, and registering needs
 the cell and no host. A host must run some bundle to stage the next one, never
 the one being approved. The repository itself must be registered once, by an
-admin, before the first manifest. The id cannot be committed in the release,
-because it covers the commit.
+admin, before the first manifest. The id covers the commit, so it cannot be
+committed; it does not cover the tag, so the tag's message can carry it.
 
 ### 3.3 The unit's stop
 
@@ -144,7 +161,7 @@ None. Every choice here is a recommendation in section 6.
 ## 6. Open for the owner
 
 1. **What `release` carries.**
-   (a) The `RevisionId`, registered by the job (sections 3.1 and 3.2).
+   (a) The `RevisionId`, from the cell's answer (sections 3.1 and 3.2).
    (b) The `RevisionId` and a `commit` member beside it: a person can read
    which commit it is, but it costs all that (a) costs, and the worker cannot
    check that the two agree.
@@ -156,24 +173,34 @@ None. Every choice here is a recommendation in section 6.
    later: this repository then copies the platform's encoding, and an id
    whose registration differs in any field can never be approved.
    Recommendation: (a).
-   Consequence: no manifest can be made while the cell is down; a release
-   needs a credential that may register a revision (item 2); and a published
-   release stays unapprovable until its revision is admitted.
+   Consequence: no release can be registered while the cell is down, so none
+   without an id gets a manifest; someone must hold a credential that may
+   register (item 2); and a published release stays unapprovable until its
+   revision is admitted.
 
-2. **Which credential registers.**
-   (a) A `runner` principal holding `submitter` on this repository only, its
-   secret in the `release` environment. The platform enrols none today: its
-   specs 017 and 026 keep that shut until named prerequisites are met.
-   (b) The person who cuts the release registers from their own `hosted
-   login` and puts the id in the signed tag's message; the job then checks
-   only its form. It works today, but is a manual step, a wrong id is found
-   only at approval, and that person is the submitter, whose own approval a
-   policy may refuse (`approver-is-submitter`).
-   (c) A person's login kept as a release secret: it gives the job every role
-   that person holds.
+2. **Who registers the release.**
+   (a) A person holding `submitter`, from their own `hosted login`, until the
+   platform enrols a runner; a release-only `runner` holding `submitter` on
+   this repository alone, its secret in the `release` environment, after
+   that. The change needs no amendment.
+   (b) A runner only. None can be enrolled today: platform spec 026's P-4,
+   P-5 and P-9 are open, with no date, so no bundle set would be published
+   until they are met.
+   (c) A person's login kept as a release secret: the job then holds every
+   role that person holds.
    Recommendation: (a).
-   Consequence: until the platform enrols a runner, no bundle set is
-   published; (b) is the way to release sooner. (c) is not advised.
+   Consequence: while a person registers, each release has a manual step, the
+   job cannot confirm the id (section 3.2), and the tagged commit needs a
+   local acceptance receipt.
+   In a repository with one owner there is a further cost. Registering makes
+   that person the submitter. A policy with `approver_may_not_be_submitter`
+   then refuses their own approval (`approver-is-submitter`), the revision is
+   never admitted, H-11 is never met, and no host can be updated from the
+   phone. It takes a second person to register or to approve, a policy
+   without that rule, or the runner.
+   Which policy would judge this repository is not known: this repository
+   names no cell, and the platform's records show no registration of it. The
+   platform reports that none of this has been tried on the live cell.
 
 3. **How the unit stops the worker.**
    (a) `KillMode=mixed` with `TimeoutStopSec=30`.

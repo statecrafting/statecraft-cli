@@ -20,10 +20,10 @@
         "text": "The update manifest's release is the RevisionId the platform returned for the tagged commit, 64 lowercase hexadecimal characters; the worker refuses a manifest whose release has any other form with the word channel, downloads no archive for it and stages nothing."
       },
       {
-        "anchor": "3-2-the-release-job-registers-first",
+        "anchor": "3-2-one-principal-registers-first",
         "id": "R-2",
         "kind": "requirement",
-        "text": "The release job registers the tagged commit with the platform before it writes and signs the manifest, sending the same body under the same principal on every run, so a repeat returns the first id; with no id it writes no manifest and publishes no bundle set. A dry run registers nothing."
+        "text": "Exactly one principal registers a release's tagged commit, before the manifest is written and signed, and only that principal repeats the request, with the same body: a person holding submitter, who puts the id the cell answered in the signed tag's message, or, once the platform enrols one, a release-only runner the job acts as when the tag carries no id. The job never computes an id, and refuses a malformed or repeated one; with no id it writes no manifest and publishes no bundle set. A dry run registers nothing."
       },
       {
         "anchor": "3-3-the-unit-s-stop",
@@ -41,20 +41,20 @@
           "specs/176-host-run-stops-on-request/spec.md"
         ],
         "kind": "verification",
-        "text": "A manifest whose release is a 40-character commit id, 64 uppercase hexadecimal characters or 63 lowercase ones is refused channel with no archive fetched, and one with 64 lowercase characters is staged; the rendered unit holds KillMode=mixed and TimeoutStopSec=30; and under a systemd user manager, systemctl --user stop during an act lets the act end and the worker exit 0 with stopped requested."
+        "text": "A manifest whose release is a 40-character commit id, 64 uppercase hexadecimal characters or 63 lowercase ones is refused channel with no archive fetched, and one with 64 lowercase characters is staged; against a fake cell, a tag carrying one well-formed id gives a manifest with that id and no registration request, a tag carrying a malformed id or two ids is refused before signing, a tag carrying none gives the id the cell answered the runner, the same on a repeat, and with no runner gives no manifest; the rendered unit holds KillMode=mixed and TimeoutStopSec=30; and under a systemd user manager, systemctl --user stop during an act lets the act end and the worker exit 0 with stopped requested."
       }
     ],
     "sectionDigests": {
       "1-purpose": "a9f3383dfe0c794b7714157de8f86279e0564bf8ac6d6fdabdd505c427e7b2b0",
-      "185-the-manifest-s-release-id-and-the-unit-s-kill-mode": "ef0deb35f2736b8ff8ae93f2c126f3a7bd4a50fea00aa6492b213ab258dd8b97",
+      "185-the-manifest-s-release-id-and-the-unit-s-kill-mode": "80d6be8262236eb61f76c2598cfd575c4c1ceae8d39f674fa6d21243077a208a",
       "2-territory": "783750fddbf40c372ab227ebb0b74d1ffa9c4bdb7bd20e80e2c6bcd7d4abe221",
       "3-1-the-manifest-s-release": "d19fcef64ff577f8402af3a37d2e4dae70541a1ff8cfcdc2390d29a85e8c6268",
-      "3-2-the-release-job-registers-first": "0589a75b9d301102004a56340b0069edce49b5981080827fcb918d8eb1ddd570",
+      "3-2-one-principal-registers-first": "79b89a3eef3a233563399fb8e4509fa65491c46c9b21405879658d0e57cc3916",
       "3-3-the-unit-s-stop": "3f149e781d7a3872f8053a94cca95e2db8ae30501835aa141ba80bcfb3f8ba26",
-      "3-behavior": "62c432aa27d8bf2f93761b41ed35dcfb6aca016a0d18102dc4f9eb06fc6c38e5",
+      "3-behavior": "73202eb9c230f23276a5dc6eb563e70dae85a3fd1059911f3d8b755925a5ab98",
       "4-out-of-scope": "d70ee49d0661dea88575e6e8bf2dd13d2e6d58ca11dd6e1337988a73c9100dcc",
       "5-resolved-decisions": "9f7cfebdbf48f64c46bf8557a0afa6e224bd139aae20a9ab3792e3dc74b5344a",
-      "6-open-for-the-owner": "8fcde6983dfcb1027d6ac221caf3618cf0a3ab4506644165073c2b7609cdcbf2",
+      "6-open-for-the-owner": "3407afa1db30bd6cc0c8b950258897c373bd9632344030b524e102df4b176258",
       "verification": "c1a5ec9d8c533901906c82208bd46f73a5b7bbd6122c0e5e22b92f1d3b6a99e2"
     },
     "sectionHeadings": [
@@ -63,7 +63,7 @@
       "2. Territory",
       "3. Behavior",
       "3.1 The manifest's release",
-      "3.2 The release job registers first",
+      "3.2 One principal registers first",
       "3.3 The unit's stop",
       "4. Out of scope",
       "5. Resolved decisions",
@@ -72,9 +72,9 @@
     ],
     "specPath": "specs/185-release-id-and-kill-mode/spec.md",
     "status": "draft",
-    "summary": "Amends spec 175 in two places; nothing here is decided. The manifest's release names the tagged commit today, but a host.update approval names a RevisionId, so a manifest carrying a commit id is staged and can never be approved. This draft makes release the RevisionId, refuses any other form in the worker, and has the release job register the commit first. The systemd unit keeps the control-group kill mode, which on a stop signals the act that spec 176 lets finish. This draft states KillMode=mixed and a stop timeout longer than spec 176's bound.\n",
+    "summary": "Amends spec 175 in two places; nothing here is decided. The manifest's release names the tagged commit today, but a host.update approval names a RevisionId, so a manifest carrying a commit id is staged and can never be approved. This draft makes release the RevisionId, refuses any other form in the worker, and has one principal register the commit first: a person until the platform enrols a runner, then a release-only runner. The systemd unit keeps the control-group kill mode, which on a stop signals the act that spec 176 lets finish. This draft states KillMode=mixed and a stop timeout longer than spec 176's bound.\n",
     "title": "The update manifest's release is the platform's RevisionId, and the Linux unit stops the worker with KillMode=mixed"
   },
-  "shardHash": "a1f8604a36ceeb618aef1bc1a4cea9ef971c0ba10276cd6d76a816e0f8449fca",
+  "shardHash": "948a5072692a7744f151fc0fe1a82d7ddd5208b66a06eb8c430f05461262e067",
   "specVersion": "1.11.0"
 }
