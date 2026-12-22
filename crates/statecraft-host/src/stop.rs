@@ -96,13 +96,23 @@ impl Stopper {
         self.lock().requested()
     }
 
-    /// Run `keep` unless a stop was requested; no stop is concluded while it
-    /// runs.
-    pub fn unless_stopping<T>(&self, keep: impl FnOnce() -> T) -> Result<T, Stop> {
-        let state = self.lock();
+    /// Keep a heartbeat's answer, which says the hub took every answer the
+    /// heartbeat carried, unless a stop was requested.
+    ///
+    /// The lock is held while `keep` writes, on purpose: a signal that lands
+    /// then is recorded after it. Were the lock dropped first, the stop could
+    /// be answered in the middle of the write, and the process could exit or
+    /// write `lastStop` to the same `worker.json` under it. `keep` only
+    /// touches local files and must not call this `Stopper`.
+    pub fn keep_heartbeat<T>(&self, keep: impl FnOnce() -> T) -> Result<T, Stop> {
+        let mut state = self.lock();
         match state.requested() {
             Some(stop) => Err(stop),
-            None => Ok(keep()),
+            None => {
+                let kept = keep();
+                state.unacked = 0;
+                Ok(kept)
+            }
         }
     }
 
@@ -132,11 +142,6 @@ impl Stopper {
     pub fn taken(&self) {
         let mut state = self.lock();
         state.unacked = state.unacked.saturating_sub(1);
-    }
-
-    /// The hub took every answer a heartbeat carried.
-    pub fn all_taken(&self) {
-        self.lock().unacked = 0;
     }
 
     /// The act ran to its end and its answer was offered.

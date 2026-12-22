@@ -97,9 +97,42 @@ fn after_a_request_nothing_is_read_renewed_or_sent() {
     assert_eq!(stop, asked);
     assert_eq!(told.recv_timeout(Duration::from_secs(30)).unwrap(), asked);
     assert!(stopper.begin_act().is_err());
-    assert!(stopper.unless_stopping(|| ()).is_err());
+    assert!(stopper.keep_heartbeat(|| ()).is_err());
     let refused = stopper.run(&mut Command::new("/usr/bin/true"), EndsOn::Requested);
     assert!(refused.is_err());
+}
+
+#[test]
+fn a_signal_while_an_answer_is_kept_is_recorded_after_it() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stopper = Arc::new(Stopper::default());
+    let shared = Arc::clone(&stopper);
+    let whole = Arc::new(AtomicBool::new(false));
+    let kept = Arc::clone(&whole);
+    let signals = Signals::default();
+    let ask = signals.sink();
+    let stop = supervise(&stopper, signals, terminate, BOUND, move || {
+        // An answer the heartbeat carried, so the hub has it.
+        shared.answered();
+        shared
+            .keep_heartbeat(|| {
+                ask(Signal::Terminate);
+                // Long enough for the signal to be taken up in the middle.
+                std::thread::sleep(Duration::from_millis(300));
+                kept.store(true, Ordering::SeqCst);
+            })
+            .unwrap();
+        std::thread::park();
+        unreachable!()
+    });
+    // The stop was concluded only once the keeping was whole, and it does not
+    // count the answer the hub took.
+    assert!(whole.load(Ordering::SeqCst));
+    let signal = Signal::Terminate;
+    assert_eq!(stop, Stop::Requested(Asked { signal, unacked: 0 }));
+    // Nothing is kept afterwards.
+    let later = stopper.keep_heartbeat(|| panic!("an answer was kept after the stop"));
+    assert!(later.is_err());
 }
 
 #[test]

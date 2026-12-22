@@ -208,6 +208,13 @@ heartbeat is sent `SIGTERM` and reaped then. An abandoned renewal may have
 been granted: if the cell rotated the refresh token, the next `host run` needs
 a new `host login`.
 
+**2026-12-22 (implementation): when a stop is requested.** A stop is requested
+from the moment the worker records the signal. Keeping a heartbeat's answer is
+one step with the check before it: a signal that lands during that local write
+is recorded after it, the answer stays kept and the answers that heartbeat
+carried are not in `unacked`. An answer that arrives after the record is the
+abandoned request's, and nothing of it is kept.
+
 **2026-12-22 (implementation): what is in flight.** An act is in flight from
 the moment the worker takes up its delivery, because its id is recorded as
 answered before its verb is invoked (spec 121 section 3.6 rule 4), until its

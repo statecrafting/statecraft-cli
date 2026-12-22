@@ -248,9 +248,10 @@ impl Worker<'_> {
             match hub::heartbeat(self.http, self.origin, &credential, self.host_id, &body) {
                 Ok(ack) => {
                     failures = 0;
-                    // After a requested stop this answer is an abandoned
-                    // request's: nothing of it is kept (spec 176 section 3.1).
-                    let kept = self.stopper.unless_stopping(|| {
+                    // Once a stop is recorded this answer is an abandoned
+                    // request's and nothing of it is kept (spec 176 section
+                    // 3.1). A signal during the keeping is recorded after it.
+                    let kept = self.stopper.keep_heartbeat(|| {
                         match apply(self.dir, &ack) {
                             Ok(generation) => {
                                 worker.applied_generation = Some(generation);
@@ -267,7 +268,6 @@ impl Worker<'_> {
                         return stop;
                     }
                     pending.clear();
-                    self.stopper.all_taken();
                     for delivery in &ack.deliveries {
                         if let Err(stop) = self.stopper.begin_act() {
                             return stop;
