@@ -110,7 +110,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a27cc2e6928ce4e84a1b9c57d9bfe2633857acfa742b33eef5c82ec89f5e93b",
-      "129-the-inbox-publisher": "f9eb7f4a736cca5735df5bf3a7e3ea4fb7446fe4ba66dd55a41d81c87e566b27",
+      "129-the-inbox-publisher": "84eff4bc53906133486f2694f33865b824fc235c03783021abb939874c3969d2",
       "2-territory": "0569b5d71098d0d4c28dcb46c3894f86f9a6f0bec206d36b0dd0536dc8968694",
       "3-1-words": "39c049d048de14eb9c4050551f48eb7a25f1919f153c8d490af02fcaa1d6991f",
       "3-10-surfaces-that-do-not-exist": "efde70020951d4cad7305acdcad2ca7f80e5abf4d1b6bd4437ed9152adcec64c",
@@ -124,9 +124,9 @@
       "3-9-surfaces-that-exist": "147d49815b74bdc90e80317021271749fd1707f41537365ebb8028b2840886d4",
       "3-behavior": "cf2c5b0bc91084575d4124004308ed9f3eea46f87a5398ffedc0add989428634",
       "4-out-of-scope": "0cbbb962db8d568d019e4f4d71bbe0e4408534c1a8672490d0efe04e5cb1dece",
-      "5-resolved-decisions": "5fe673c0c47ad3bb3636e2a2996c4f772c788a3317a3e87ef0c4c408644cffdf",
+      "5-resolved-decisions": "12eb5029d261d7be621e5d4dc07b747530dfd95b05ae203fc39bc5a74d02aa6e",
       "6-open-for-the-owner": "17ab68e0f458194b26750b60b2961dd62f271d06bdfb839fa259024d629a8a85",
-      "verification": "318430518cd6ee10945d625e6c03fc3d0698ea68cad80e882b7533bd3e05f6aa"
+      "verification": "db3e60ad78804f52552297bbc3f207a778b3cecaf5ee5fd07aef1ef6797e14fc"
     },
     "sectionHeadings": [
       "129: The inbox publisher",
@@ -153,6 +153,6 @@
     "summary": "Platform draft 011 (attention inbox) names its publisher as missing: the part of the host worker that turns this product's records into hub items of six kinds and into \"moved\" lines. This spec is that publisher. It runs inside the host-mode worker of cli draft 121, under the hub credential and delivery model of platform draft 008, and calls POST /api/hub/items (open, resolve, withdraw) and POST /api/hub/moves. It fixes which record raises, resolves or withdraws which item, with 011's kinds, keys and subjects; derives the open set from the records on every cycle rather than from remembered events, so an outage loses nothing and the hub can be rebuilt by republishing; sends only identifiers, digests, closed words, times and operator names; and states its ordering, bounds and refusals. It amends no ratified spec: it adds a duty to draft 121's worker, which is not yet in this corpus.\n",
     "title": "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
   },
-  "shardHash": "683b9ec508e5294178d6c6f3ae8e53dd7f8b0355e3847ffb94672543bc5481ab",
+  "shardHash": "f68a53b2583310c2cbf1d0edcd7dd0f425213c851cb16f71c4fc433303131903",
   "specVersion": "1.11.0"
 }

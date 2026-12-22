@@ -11,6 +11,7 @@
 //!   under spec 036's independent-pin rule (section 3.2 rule 7);
 //! - [`enrolment`]: which cell this host is enrolled with, and as whom;
 //! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1);
+//! - [`publish`]: the inbox publisher's derivation and ledger (spec 129);
 //! - [`update`]: the signed update's fetch, staging and swap (section 3.8).
 //!
 //! Nothing here speaks HTTP to a cell, reads a project or runs a program;
@@ -22,6 +23,7 @@ pub mod dir;
 pub mod enrolment;
 pub mod lock;
 pub mod pin;
+pub mod publish;
 pub mod relay;
 pub mod state;
 pub mod update;

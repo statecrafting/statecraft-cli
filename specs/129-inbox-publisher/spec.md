@@ -530,6 +530,37 @@ unnamed member, so `publishId` and `recordedAt` are not sent; the id is
 computed for the ledger. An entry that breaks the hub's patterns is refused
 before it is sent.
 
+**2026-12-22 (implementation): the question items; the worker's cycle does
+not call this yet.** Built in `crates/statecraft-host/src/publish.rs`: the
+`question` row of section 3.3, its comparison with the ledger, and a cycle
+that sends the difference through the items call. Unbuilt: the call from the
+worker, the five other kinds, the moved lines, the `host status` members, and
+replay step 3's read of the hub's open items; until that read, an item whose
+ledger was lost and whose question has since ended stays open at the hub
+until its expiry. `implementation` stays `pending`.
+
+- *An open at or past its expiry*, by the host's clock, is not sent and not
+  owed: the hub would close it at once and keep another row for every replay.
+  An item already open is still closed only by a record.
+- *An expiry* is any `question-state` record of `expired`, one written because
+  the attempt ended included: the record's word is the item's. The withdrawal
+  is for a question still open when a record gave its attempt an outcome, a
+  conclusive reconciliation included, and cites that record.
+- *A repository with no repository id* publishes nothing, `no-repository`: no
+  `--json` answer names the `origin` remote section 3.4 falls back to.
+- *The whole record is folded* when a record follows the cursor; the cursor
+  is only probed otherwise. The worker's reader does not pass on a refusal's
+  word, so the mismatch is found by comparing the hash at the cursor's
+  position; a chain shorter than the cursor is one too.
+- *The ledger's `<project>`* is the digest of the stored root, since two
+  projects can share a directory name. A `pending` entry is written before it
+  is sent and kept only while the hub may have taken it: a lost answer or a
+  `5xx`, not a refused connection, a `429` or a refusal.
+- *A record that does not decode* ends nothing and is named; the cursor passes
+  it, and the replay of a newer build's start reads it again.
+- *At the open-item bound* the ledger keeps no cursor, so waiting opens are
+  derived again each cycle.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform
@@ -551,10 +582,12 @@ before it is sent.
 
 ## Verification
 
-Each line is one command. It covers the items call alone; each later part
-adds its own when it is built, so passing it is not this spec's whole
+Each line is one command. They cover the `question` items; each later part
+adds its own when it is built, so passing them is not this spec's whole
 acceptance.
 
 ```verify:cli
 cargo test -p statecraft-hosted --locked --test items
+cargo test -p statecraft-host --locked --test publish
+cargo test -p statecraft-cli --locked --test publish_questions
 ```
