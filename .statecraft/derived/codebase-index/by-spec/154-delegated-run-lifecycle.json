@@ -8,6 +8,7 @@
       "063-land-verbs",
       "082-judges-and-decision",
       "083-loop-driver",
+      "123-run-record-submission",
       "135-return-file-digest-and-revision-run"
     ],
     "dependsOn": [
@@ -35,5 +36,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "777772baa9780c3c03a18ad22fd4e60c4c6c0ab6aa76c410a8e7d3555b9c75a5"
+  "shardHash": "888b6d5d755c33ed309d2ef9b22607276274f051944b35e99a6e666e63ca9fa9"
 }

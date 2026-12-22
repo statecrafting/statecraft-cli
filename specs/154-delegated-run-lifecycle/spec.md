@@ -24,6 +24,7 @@ amends:
   - "063-land-verbs"
   - "082-judges-and-decision"
   - "083-loop-driver"
+  - "123-run-record-submission"
   - "135-return-file-digest-and-revision-run"
 depends_on:
   - "003-work-and-run-semantics"
@@ -51,7 +52,7 @@ obligations:
     anchor: "3-1-a-delegated-attempt"
   - id: "R-2"
     kind: requirement
-    text: "An Execution block serves one attempt only: a retry, continuation or rework is a new attempt of the same run and gets a new block; a renewal request names the delegation, the repository, the run and the attempt, and nothing else, and yields a block for that same attempt."
+    text: "An Execution block serves one attempt only: a retry, continuation or rework is a new attempt of the same run and gets a new block; a renewal request names the delegation, the repository, the run and the attempt, and nothing else, and yields a block for that same attempt; once a later attempt is recorded that block is for submission only, the product accepts it with fewer operations than the attempt asked for, and nothing is run under it."
     anchor: "3-2-one-block-per-attempt"
   - id: "R-3"
     kind: requirement
@@ -71,7 +72,7 @@ obligations:
     anchor: "3-6-the-branch-prefix"
   - id: "R-7"
     kind: requirement
-    text: "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`, and the product sends none without it; it presents the chain of the attempt that made the revision; the product never writes via, and records locally the chain digest via will carry."
+    text: "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration and a delegated intake each name `spec`, the block's, at the top level of the registration body and of the `submission` JSON; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`; the product sends none without these members; a registration presents the chain of the attempt that made the revision, and each evidence submission holds the records of one attempt and presents that attempt's chain; the product never writes via, and records locally the chain digest via will carry."
     anchor: "3-7-submissions-carry-via"
   - id: "R-8"
     kind: requirement
@@ -95,7 +96,7 @@ obligations:
     anchor: "3-12-the-loop-under-a-delegation"
   - id: "V-1"
     kind: verification
-    text: "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
+    text: "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; after a later attempt an earlier one is renewed with fewer operations, its revision is registered under that block, and nothing else is sent or run under it; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
     anchor: "verification"
     inputs:
       - "crates/statecraft-run/src/record.rs"
@@ -106,6 +107,7 @@ obligations:
       - "crates/statecraft-hosted/src/api.rs"
       - "crates/statecraft-cli/src/commands.rs"
       - "crates/statecraft-cli/src/launch.rs"
+      - "crates/statecraft-cli/src/record_submission.rs"
 ---
 
 # 154: A delegated run's lifecycle, and the chainless local run
@@ -202,6 +204,16 @@ reference or operations differ from what it sent: `execution-block-mismatch`,
 exit 2, before the intent. This check is advisory, as design 12 makes every
 verification on a host, and never replaces the cell's.
 
+**The header's length.** The platform draft proposes at most 7,680 bytes for
+the whole `Statecraft-Delegation-Chain` line, name and line end included,
+refused both when the grant is requested and at any request that presents it
+(its B-9, open there as O-14). The mint carries no chain, so a run could do
+its work and then fail to register it. The product therefore measures the
+line when it reads the mint's answer, refuses a longer one
+`execution-block-mismatch`, and never sends one. The number rests on an
+nginx default of 8 KiB a line that nobody has verified; it follows the
+platform's text if that changes.
+
 **The record.** The attempt's intent (spec 003 section 3.3) gains `spec`
 (section 3.11) and `delegation`: the delegation id, the chain's digest and
 the block's members. A renewal is recorded as evidence of the attempt with
@@ -212,11 +224,16 @@ records and never enter the chain of records.
 members in the product home, outside the directories a launch creates. It
 repeats a mint whose answer was lost once, with equal members, a new nonce
 and a new signature; the cell answers an equal repeat with the stored block.
-Attempt numbers start at 1 and rise by one in the local record, and a number
-whose intent was never written is used again. So a later launch of that
-number sends the kept members, its account included (section 6 item 13). For
-attempt 1 there is no local run yet, and the next invocation starts a new
-run id.
+
+**A number minted but never launched** is left behind (section 6 item 13).
+The next launch places its account afresh and takes the number after the
+highest one the run has recorded or sent. The cell needs only a higher
+number, so it accepts the gap. The local record then has one too, so the
+four places that number an attempt by counting (`session.rs:629` and
+`attempt.rs:177` in `statecraft-run/src/`, `launch.rs:556` and
+`dry_run.rs:561` in `statecraft-cli/src/`) take the highest number instead.
+A run whose first attempt was never launched has no local record, and the
+next invocation starts a new run id.
 
 ### 3.2 One block per attempt
 
@@ -228,16 +245,28 @@ a new delegated run.
 **A renewal** is `POST /api/executions/renew` with exactly `delegation`,
 `repository`, `run` and `attempt`. A run and attempt alone would be
 ambiguous between repositories. The cell reads everything else from its own
-record; the old chain is not presented. It renews after a lapse, never once
-a later attempt is recorded, and never past the Root. A Root is renewed only
-by a new `delegation.grant` act.
+record; the old chain is not presented. It renews after a lapse and never
+past the Root. A Root is renewed only by a new `delegation.grant` act.
 
-**When.** The supervisor renews while the attempt runs, once half of the
-time from the block's `issuedAt` to its `notAfter` has passed. An attempt's
-budget may be a day (`MAX_BUDGET_SECONDS`) and a lease is 4 hours at most,
-so a long attempt renews more than once. A renewal sent earlier returns the
-current block and does no harm. A block that already ends with the Root also
-comes back unchanged, and the product then asks no more.
+**After a later attempt** of the run is recorded, a renewal of an earlier one
+gives a block for submission only (platform O-13, section 6 item 14). It
+needs no new member: its `operations` are at most
+`repository.revision.register` and `evidence.submit`, so the cell refuses
+anything else under it. The product accepts a renewed block whose operations
+are fewer than the attempt asked for. It refuses one with an operation it did
+not ask for, or with any other member changed but the times and `hostKey`. It
+runs nothing under such a block: no launch, no continued attempt, no push, no
+hub call. The block takes no lease. It holds no other host off the spec, and
+another host's lease does not refuse it.
+
+**When.** The verb that submits asks for a renewal when the attempt's lease
+has ended, since no supervisor runs then. The supervisor renews while the
+attempt runs, once half of the time from the block's `issuedAt` to its
+`notAfter` has passed. An attempt's budget may be a day
+(`MAX_BUDGET_SECONDS`) and a lease is 4 hours at most, so a long attempt
+renews more than once. A renewal sent earlier returns the current block and
+does no harm. A block that already ends with the Root also comes back
+unchanged, and the product then asks no more.
 
 **The key.** The product reads the host's current key from disk for each
 request it signs. `host key rotate` deletes the retired seed, so after a
@@ -335,11 +364,33 @@ signed under `host.request` with that chain's digest, and carries no bearer.
   nothing written, and otherwise records it in `via.branch` as claimed
   (platform 019 B-5). The product sends no delegated registration without
   it.
-- **Which chain.** A revision is registered under the chain of the attempt
-  that made it, since spec 170 reads the author from it. The cell renews no
-  attempt once a later one is recorded, so a revision whose attempt has
-  lapsed and been followed can no longer be registered as delegated:
-  `delegation-scope`, and the product says so.
+- **The spec.** Every delegated registration and intake carries `spec`, the
+  spec id of the block, spelled as at the mint: at the top level of the
+  registration's JSON body, beside `commit`, and at the top level of the
+  intake's `submission` JSON, beside `repository` and `revision`, never
+  inside `manifest`. The cell compares it with the block and answers
+  `delegation-scope` when it is absent or another. This depends on the
+  platform's draft amendment of its spec 017 (O-11 there), which is not
+  merged; the owner approved the member as the direction on 2026-12-22
+  (item 30). A direct submission sends none.
+- **Which chain, a revision.** A revision is registered under the chain of
+  the attempt that made it, since spec 170 reads the author from it. When
+  that attempt's lease has ended the product renews it first, also after a
+  later attempt (section 3.2). Only the end of the Root or a revocation
+  closes that way.
+- **Which chain, evidence.** A submission holds the records of one attempt
+  and presents that attempt's chain (section 6 item 15). Today
+  `hosted submit-records` groups records by the revision they name and not
+  by attempt, so two attempts on one base share a group
+  (`record_submission.rs`, `plan`). A delegated run's groups are therefore
+  split by attempt as well, and a revision shared by two of them is
+  registered once. The segment lists the hashes and marks of the whole
+  range, whatever attempt each is from, and stays in the last submission,
+  under that submission's chain. It makes no attempt's record another's.
+- **A base revision.** An attempt's own records are submitted against its
+  base, which no attempt made. It is registered under the chain of the first
+  attempt whose records name it, with that attempt's branch, on which it is
+  an ancestor. Its `via` says who registered it, not who wrote it.
 - **One run at a time.** `hosted submit-records` under a delegation needs
   `--run` and sends only that run's records.
 - **`via`** is the cell's. This product never writes it, and the digest
@@ -460,11 +511,13 @@ each.
   `spec` and `delegation`. One attempt is still live per repository.
 - **006**: `run` and `loop run` gain `--delegation <id>`.
 - **038**: the client gains the two routes, a delegated request with no
-  bearer, `branch` on a registration, and section 3.10's reading of words.
+  bearer, `branch` on a registration, `spec` on a registration and an
+  intake, and section 3.10's reading of words.
 - **048**: a retry or continuation of a delegated run mints first.
 - **063** and **082**: `land open` and `land arm` on a delegated run follow
   sections 3.4 and 3.6; a rework finds its spec by section 3.11.
 - **083**: section 3.12; its stop reasons gain the words named there.
+- **123** sections 3.5 and 3.6: a delegated run's groups are split by attempt.
 - **135** section 3.4: a delegated revision's run id is section 3.11's.
 
 No acceptance command is replaced, so there is no `amends_verification`.
@@ -479,8 +532,7 @@ No acceptance command is replaced, so there is no `amends_verification`.
 - What a bound host sends outside a delegation (draft 149 section 6 item 6).
 - Moving a run to another host: a run's record lives in one host's chain, and
   another host starts its own run.
-- Splitting or shortening the chain header. This client sets no limit on a
-  request header's length.
+- Splitting or shortening the chain header.
 
 ## 5. Resolved decisions
 
@@ -574,12 +626,52 @@ Numbers are kept so that references to them hold. Item 7 is settled.
     later grant, needs the cell to keep a history of delegations per run.
 13. **A number minted but never launched.** After a crash or a lost answer
     the cell may hold attempt `n` with one account while the next launch
-    would place it on another; the platform draft refuses a repeat that
-    differs, `delegation-scope`. Recommendation: the kept request's account
-    acts as a pin for that number. Consequence: if that account is parked,
-    the attempt waits for it (`no-account-headroom`). The alternative is a
-    platform change that lets the account of an unused attempt be replaced,
-    which the cell cannot tell from a used one.
+    would place it on another, and it refuses a repeat that differs,
+    `delegation-scope`. The cell accepts skipped numbers, so no platform
+    change is needed either way. Recommendation: leave `n` behind and take
+    the next number (section 3.1). Consequence: attempt numbers in the local
+    record may have gaps, four places that count attempts change, and the
+    cell keeps an attempt that never ran. The alternative is to use `n`
+    again with the kept request, its account included. It leaves no gap, but
+    an attempt then waits for an account that is parked while another has
+    headroom.
+14. **Renewing an earlier attempt to submit its finished work** (platform
+    O-13). Registering is the operator's own act, often made the next
+    morning, when the attempt's lease has lapsed and a later attempt exists.
+    Recommendation: allow it as sections 3.2 and 3.7 are written, on two
+    conditions: the block allows nothing but submission, and it takes no
+    lease. Consequence: finished work can be registered as delegated until
+    the Root ends. Two limits stay open:
+    - The cell cannot tell finished work from new. Within the Root's time
+      and reach a host can still register new work under the old attempt,
+      and the record cannot show it. This product does not do so, since it
+      registers a revision only under the attempt that made it.
+    - A run's latest attempt, finished and lapsed, is not covered: its
+      renewal is an ordinary one, refused `delegation-lease-held` while
+      another host holds the spec, and it waits.
+
+    The alternative, no such renewal, means each attempt's work is submitted
+    before the next attempt is minted, or never as delegated.
+
+    **If the owner says no, these change and no others:**
+    - R-2 loses its last clause, and V-1 its clause on an earlier attempt's
+      renewal;
+    - section 3.2, "It renews after a lapse and never past the Root" gains
+      "never once a later attempt is recorded", and the paragraph "After a
+      later attempt" goes;
+    - section 3.7, "Which chain, a revision": its last two sentences read
+      "A revision whose attempt has lapsed and been followed can no longer
+      be registered as delegated: `delegation-scope`, and the product says
+      so";
+    - item 15's Consequence: an earlier attempt's records are lost to the
+      delegated record once its lease has ended.
+15. **The chain for evidence that spans attempts.** Recommendation: one
+    submission per attempt, each under its own chain (section 3.7).
+    Consequence: `via` names the attempt whose records these are, there are
+    more requests, and an earlier attempt's records need item 14's renewal. The
+    alternative is to send everything under the latest attempt's chain. It
+    needs no old lease for evidence, but the cell would sign that attempt's
+    name to another attempt's records.
 
 ## Verification
 
