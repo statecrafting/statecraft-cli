@@ -9,10 +9,30 @@
       "119-signed-owner-exception",
       "166-review-completion-value"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "173-unread-review-blocks",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "c0f69883be53fc4f679e024ebf0f9c4c646ff1a07475e541cf845034540d0d0b"
+  "shardHash": "9b3b5c221a2bc0c297e7ddefc70723e6726f7bcf81e3c89968162e711900f812"
 }

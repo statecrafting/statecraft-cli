@@ -54,6 +54,8 @@ mod profile_r44;
 mod profile_r45;
 #[path = "support/profile_r46.rs"]
 mod profile_r46;
+#[path = "support/profile_r47.rs"]
+mod profile_r47;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -1221,11 +1223,11 @@ fn gate_cases() -> Vec<(&'static str, &'static str, String, &'static str, i32)> 
             0,
         ),
         (
-            "pr, a visible skip does not block (S-2)",
+            "pr, an unread oversized review needs the exception (spec 173)",
             "pull_request",
             needs(&ALL_OK, Some("skipped:oversized"), false),
             "topic",
-            0,
+            1,
         ),
     ];
     for (job, result) in [
@@ -1393,6 +1395,10 @@ fn reason(label: &str) -> &'static str {
         || label.contains("not answered")
     {
         "returned findings"
+    } else if label.contains("unread oversized")
+        || label.contains("release candidate, review skipped, no exception")
+    {
+        "the AI review was skipped:oversized"
     } else if label.ends_with("vanished") {
         "vanished"
     } else if label.ends_with("skipped") || label.contains("no exception") {
@@ -1931,7 +1937,7 @@ fn queue_cases() -> Vec<Queue> {
         },
         Queue {
             record: Some(record("skipped:oversized", 7, PR_HEAD)),
-            ..queue("queue, recorded skip, not a release candidate", 0)
+            ..queue("queue, recorded skip, not a release candidate", 1)
         },
         Queue {
             group_ref: "gh-readonly-queue/main/not-a-queue-entry",
@@ -1999,6 +2005,14 @@ fn queue_cases() -> Vec<Queue> {
             ..queue("queue, recorded skip, release candidate, no exception", 1)
         },
         Queue {
+            record: Some(record("skipped:draft", 7, PR_HEAD)),
+            pr_ref: "release/1.0",
+            ..queue(
+                "queue, recorded draft skip, release candidate, no exception",
+                1,
+            )
+        },
+        Queue {
             record: Some(record("", 7, PR_HEAD)),
             ..queue("queue, record without a result", 1)
         },
@@ -2034,8 +2048,10 @@ fn queue_reason(label: &str) -> Option<&'static str> {
         "names another pull request or head"
     } else if label.contains("ran in the queue") {
         "not re-run in the merge queue"
-    } else if label.contains("release candidate") {
-        "release candidate #7"
+    } else if label.contains("recorded draft skip") {
+        "release candidate #7 was skipped:draft"
+    } else if label.contains("recorded skip") {
+        "was skipped:oversized"
     } else if label.contains("recorded findings") {
         "returned findings and its owner exception was not approved"
     } else if label.contains("without a result") {
@@ -6451,7 +6467,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 47, "the registered profile is revision 47");
+    assert_eq!(p.revision, 48, "the registered profile is revision 48");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10825,13 +10841,27 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// Revision 47 of the registered profile: revision 48 (spec 173) changed
+/// one template, `ci-gate.sh`, so revision 47 is the registered profile with
+/// it as revision 47 held it, byte for byte (`profile_r47`).
+fn revision_forty_seven() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 48, "the registered profile is revision 48");
+    p.revision = 47;
+    for (path, _) in profile_r47::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r47::before(path, &t.body);
+    }
+    p
+}
+
 /// Revision 46 of the registered profile: revision 47 (spec 166) changed two
 /// templates, `ci-gate.sh` and `statecraft-ci.yml`, so revision 46 is the
-/// registered profile with both as revision 46 held them, byte for byte
+/// revision 47 with both as revision 46 held them, byte for byte
 /// (`profile_r46`).
 fn revision_forty_six() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 47, "the registered profile is revision 47");
+    let mut p = revision_forty_seven();
+    assert_eq!(p.revision, 47);
     p.revision = 46;
     for (path, _) in profile_r46::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13052,7 +13082,7 @@ fn a_pull_request_that_needs_no_owner_exception_is_read_for_no_signature() {
     for repo in [&pinned, &none] {
         for needs_json in [
             needs(&ALL_OK, Some("no-findings"), false),
-            needs(&ALL_OK, Some("skipped:oversized"), false),
+            needs(&ALL_OK, Some("skipped:draft"), false),
             answered(needs(&ALL_OK, Some("findings"), false), "true"),
         ] {
             let ran = run_gate_signed(repo, "pull_request", &needs_json, "topic", Signed::Nobody);
@@ -14649,7 +14679,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 47"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 48"
             ),
             "{value}: {err}"
         );
@@ -17474,4 +17504,186 @@ fn the_plan_prints_the_guard_block() {
         assert!(at > last_prerequisite, "after the prerequisites: {said}");
         assert_eq!(said.matches("guard      ").count(), 1, "{said}");
     }
+}
+
+// ------------------------------------------------------------ revision 48
+
+/// Spec 173 V-1: unread classes block without approval, naming the class
+/// and, only for transient failures, the re-run remedy before an exception.
+#[test]
+fn an_unread_review_blocks_without_the_owner_exception() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    for class in ["skipped:oversized", "skipped:transient"] {
+        let ran = run_gate(
+            &repo,
+            "pull_request",
+            &needs(&ALL_OK, Some(class), false),
+            "topic",
+        );
+        assert_eq!(ran.exit, 1, "{class}: {}", ran.text);
+        assert!(
+            ran.text.contains(&format!(
+                "the AI review was {class} (it never read this change)"
+            )),
+            "{}",
+            ran.text
+        );
+        assert!(ran.text.contains("owner exception 'review-exception' was not approved for this run (it ended 'skipped')"), "{}", ran.text);
+        assert_eq!(
+            ran.text
+                .contains("re-running the review job is the first remedy"),
+            class == "skipped:transient",
+            "{}",
+            ran.text
+        );
+        if class == "skipped:transient" {
+            assert!(
+                ran.text
+                    .contains("a re-run that reviews the head supersedes the skip"),
+                "{}",
+                ran.text
+            );
+            assert!(
+                ran.text
+                    .contains("the exception is for a review that keeps failing"),
+                "{}",
+                ran.text
+            );
+        }
+    }
+}
+
+/// Spec 173 V-1: approval alone cannot admit an unread change without the
+/// owner's signature over the pull request head.
+#[test]
+fn an_unread_review_blocks_an_approved_but_unsigned_exception() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    for class in ["skipped:oversized", "skipped:transient"] {
+        let ran = run_gate_signed(
+            &repo,
+            "pull_request",
+            &approved(class, false),
+            "topic",
+            Signed::Nobody,
+        );
+        assert_eq!(ran.exit, 1, "{class}: {}", ran.text);
+        assert!(
+            ran.text.contains("no owner signature admits"),
+            "{}",
+            ran.text
+        );
+    }
+}
+
+/// Spec 173 V-1: the approved exception with the owner's signature admits
+/// either unread class through the existing signature verification.
+#[test]
+fn an_unread_review_passes_with_the_signed_exception() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    for class in ["skipped:oversized", "skipped:transient"] {
+        let ran = run_gate_signed(
+            &repo,
+            "pull_request",
+            &approved(class, false),
+            "topic",
+            Signed::Owner,
+        );
+        assert_eq!(ran.exit, 0, "{class}: {}", ran.text);
+        assert!(
+            ran.text.contains("owner signature: verified"),
+            "{}",
+            ran.text
+        );
+    }
+}
+
+/// Spec 173 V-1: the three exempt classes still pass an ordinary pull request
+/// without an exception; every release-candidate skip still needs one.
+#[test]
+fn an_unread_review_leaves_draft_fork_and_dependabot_as_revision_forty_seven() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    for class in ["skipped:draft", "skipped:fork", "skipped:dependabot"] {
+        let ran = run_gate_signed(
+            &repo,
+            "pull_request",
+            &needs(&ALL_OK, Some(class), false),
+            "topic",
+            Signed::Nobody,
+        );
+        assert_eq!(ran.exit, 0, "{class}: {}", ran.text);
+        assert!(!ran.text.contains("owner signature"), "{}", ran.text);
+    }
+    for class in [
+        "skipped:draft",
+        "skipped:fork",
+        "skipped:dependabot",
+        "skipped:oversized",
+        "skipped:transient",
+    ] {
+        let ran = run_gate(
+            &repo,
+            "pull_request",
+            &needs(&ALL_OK, Some(class), true),
+            "release/1.0",
+        );
+        assert_eq!(ran.exit, 1, "{class}: {}", ran.text);
+        let ran = run_gate(&repo, "pull_request", &approved(class, true), "release/1.0");
+        assert_eq!(ran.exit, 0, "{class}: {}", ran.text);
+    }
+}
+
+/// Spec 173 V-1: ordinary queue entries with an unread review need the
+/// recorded exception and its signature over the pull request head, while
+/// a recorded draft skip still needs neither.
+#[test]
+fn an_unread_review_in_the_merge_queue_needs_the_recorded_exception() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    for class in ["skipped:oversized", "skipped:transient"] {
+        for exception in ["skipped", "failure"] {
+            let q = Queue {
+                record: Some(record(class, PR_NUMBER, PR_HEAD)),
+                exception,
+                gate: "success",
+                ..queue("unread review without recorded approval", 1)
+            };
+            let ran = run_queue(&repo, &q);
+            assert_eq!(ran.exit, 1, "{class}, {exception}: {}", ran.text);
+            assert!(ran.text.contains(&format!("was {class}")), "{}", ran.text);
+            assert!(
+                ran.text.contains(&format!(
+                    "owner exception was not approved (it ended '{exception}')"
+                )),
+                "{}",
+                ran.text
+            );
+        }
+        for (signed, want) in [(Signed::Owner, 0), (Signed::Nobody, 1)] {
+            let q = Queue {
+                record: Some(record(class, PR_NUMBER, PR_HEAD)),
+                exception: "success",
+                signed,
+                ..queue("unread review with recorded approval", want)
+            };
+            let ran = run_queue(&repo, &q);
+            assert_eq!(ran.exit, want, "{class}, {signed:?}: {}", ran.text);
+            if want == 0 {
+                assert!(
+                    ran.text
+                        .contains(&format!("owner signature: verified for #7 at {PR_HEAD}")),
+                    "{}",
+                    ran.text
+                );
+            }
+        }
+    }
+    let ran = run_queue(
+        &repo,
+        &Queue {
+            record: Some(record("skipped:draft", PR_NUMBER, PR_HEAD)),
+            signed: Signed::Nobody,
+            ..queue("ordinary draft skip", 0)
+        },
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(!ran.text.contains("owner signature"), "{}", ran.text);
 }

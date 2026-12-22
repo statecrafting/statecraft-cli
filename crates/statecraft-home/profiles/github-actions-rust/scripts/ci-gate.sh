@@ -8,7 +8,10 @@
 #                     no-findings, or a visible skipped:<class>)
 #   owner-exception   required (success) for a pull request whose review
 #                     returned findings, and for a release candidate whose
-#                     review was skipped; otherwise inapplicable (revision 2)
+#                     review was skipped; otherwise inapplicable (revision 2).
+#                     Revision 48 (spec 173): also for every pull request
+#                     whose review was skipped:oversized or skipped:transient,
+#                     a change the review never read
 #   rc-exception      revision 1's rule: the release-candidate case only
 #   recorded-review   a merge-queue entry (revision 3): the review is not
 #                     re-run, so the job must be `skipped`, and the verdict
@@ -745,6 +748,9 @@ while IFS=$'\t' read -r job rule; do
   if [ "$rule" = rc-exception ] || [ "$rule" = owner-exception ]; then
     exception_rule="$rule"
     case "$review_result" in
+      # Revision 48 (spec 173): an unread review needs the owner exception.
+      skipped:oversized | skipped:transient)
+        if [ "$exception_rule" = owner-exception ] || [ "$release_candidate" = yes ]; then rule=required; else rule=inapplicable; fi ;;
       skipped:*)
         if [ "$release_candidate" = yes ]; then rule=required; else rule=inapplicable; fi ;;
       findings)
@@ -760,6 +766,20 @@ while IFS=$'\t' read -r job rule; do
     if [ "$exception_rule" = owner-exception ] && [ "$review_result" = findings ] && [ "$review_answered" != true ] && [ "$result" != success ]; then
       block "the AI review returned findings and the owner exception '${job}' was not approved for this run (it ended '${result}')"
       continue
+    fi
+    # Revision 48 (spec 173): name the unread class and the transient remedy.
+    # The findings block above reads only the result `findings`, so an
+    # unread review that the exception does not admit is blocked here.
+    if [ "$exception_rule" = owner-exception ] && [ "$result" != success ]; then
+      case "$review_result" in
+        skipped:oversized | skipped:transient)
+          remedy=""
+          if [ "$review_result" = skipped:transient ]; then
+            remedy="; re-running the review job is the first remedy: a re-run that reviews the head supersedes the skip; the exception is for a review that keeps failing"
+          fi
+          block "the AI review was ${review_result} (it never read this change) and the owner exception '${job}' was not approved for this run (it ended '${result}')${remedy}"
+          continue ;;
+      esac
     fi
     # Revision 5, rule 2: a change to the gate is the owner's, so the
     # exception is required whatever the review said.
@@ -844,7 +864,13 @@ while IFS=$'\t' read -r job rule; do
               continue
             fi
           fi ;;
-        skipped:draft | skipped:fork | skipped:dependabot | skipped:oversized | skipped:transient)
+        # Revision 48 (spec 173): every unread entry needs its recorded exception.
+        skipped:oversized | skipped:transient)
+          if [ "$recorded_exception" != success ]; then
+            block "the review recorded for #${pr} was ${recorded_result} (it never read this change) and its owner exception was not approved (it ended '${recorded_exception}')"
+            continue
+          fi ;;
+        skipped:draft | skipped:fork | skipped:dependabot)
           if [ "$entry_rc" = yes ] && [ "$recorded_exception" != success ]; then
             block "the review recorded for release candidate #${pr} was ${recorded_result} and its owner exception was not approved"
             continue
