@@ -167,12 +167,12 @@ leaves `findings` as the platform defines it and adds a second member
 rather than redefining it, because a redefinition would change the meaning
 of acts already issued under PR #244.
 
-**2026-12-22 (owner's decision): ratified to its recommendations.**
+**2026-12-22 (owner's decision): the open items follow the recommendations.**
 Item 1: a new optional subject member carries the set's digest and `findings`
 keeps its meaning. Item 2: severity stays out of the identity. Item 3: the
 cited line only.
-The owner ratifies this spec by their signature on the pull request that sets
-`status: approved`.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
 
 ## 6. Open for the owner
 

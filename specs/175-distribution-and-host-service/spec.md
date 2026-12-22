@@ -338,13 +338,13 @@ lock would keep a process exec'd from a bundle an update may since have
 replaced; exiting lets the service manager start a fresh one from the
 installed path.
 
-**2026-12-22 (owner's decision): ratified to its recommendations,
+**2026-12-22 (owner's decision): the open items follow the recommendations,
 the keys not named.** Items 2 and 4 to 9 are taken as recommended. Items 1 and
 3 stay open: they name a signing identity and a key the owner has not named,
 and until they do no bundle is signed and every host update is refused. Item
 2 decides the credential's form; the credential itself is not yet named.
-The owner ratifies this spec by their signature on the pull request that sets
-`status: approved`.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
 
 ## 6. Open for the owner
 

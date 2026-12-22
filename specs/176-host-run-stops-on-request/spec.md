@@ -175,13 +175,13 @@ a stop may take, and what `host status` reads afterwards. Spec 121's section
 5 is at its 200-line cap, so the amendment is this spec rather than an
 entry there.
 
-**2026-12-22 (owner's decision): ratified to its recommendations.**
+**2026-12-22 (owner's decision): the open items follow the recommendations.**
 Items 1 to 4: `requested` and exit 0, a bound of 10 seconds, answers the hub
 did not take counted and dropped, and `lastStop` recorded. A supervisor that
 waits for the worker waits longer than the bound, since at 10 seconds the
 worker is only then turning a requested stop into a forced one.
-The owner ratifies this spec by their signature on the pull request that sets
-`status: approved`.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
 
 ## 6. Open for the owner
 

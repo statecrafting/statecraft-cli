@@ -134,12 +134,12 @@ M-9 and 011. Platform 011 (the attention inbox) names no presence member;
 its items are settled by the host's publish, and it reads nothing from
 `lastInputAt`.
 
-**2026-12-22 (owner's decision): ratified to its recommendations.**
+**2026-12-22 (owner's decision): the open items follow the recommendations.**
 Items 1 to 4: the operating system's last keyboard or pointer event, whole
 seconds, `unsupported` on every platform but macOS, and read by the worker as
 the one exception to spec 121 section 3.5.
-The owner ratifies this spec by their signature on the pull request that sets
-`status: approved`.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
 
 ## 6. Open for the owner
 

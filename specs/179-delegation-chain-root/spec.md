@@ -103,9 +103,9 @@ signatures are checked against, the self-approval rule, and versions 1 and 2.
 
 **2026-12-22 (owner's decision): the governance profile's key set is the
 root.** The passkey in the governance profile is the chain's root, and spec
-170 is amended to read the root against platform 021 O-8's key set. The owner
-ratifies this spec by their signature on the pull request that adds it as
-`approved`.
+170 is amended to read the root against platform 021 O-8's key set. This entry
+records that decision. It is not the ratification, which is the owner's own
+signed act on the pull request.
 
 ## 6. Open for the owner
 

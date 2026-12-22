@@ -41,14 +41,14 @@
     ],
     "sectionDigests": {
       "1-purpose": "cd42a9f8b6633ddcc7f9a8fb13c69a50284fc702d6d3510aff667dc3865911d0",
-      "171-the-host-reports-when-a-person-last-gave-it-input": "b83244fd2f9326274fa3189bbd5fb173fedd81a9bd980d862fb4b1af0ba6d1b2",
+      "171-the-host-reports-when-a-person-last-gave-it-input": "fa6274d03766368d4c45a6a9651e54cd5433a06fb59734a6145984cd3e6be824",
       "2-territory": "38c08e309927836ccc65ce98e83ddd8faac3bb9c2702eaa3c0fa5e00bd616a11",
       "3-1-the-member": "7995556435b342e1e20b70f44066a1f927843f8bbbee46cb055f9feb65fb2b9c",
       "3-2-the-reading": "b589f9d64366b6395358e44d69488c83d7fbe7d851ed03ff7c8df66503e6bbe1",
       "3-3-what-it-does-not-carry": "5c8d35760fb91497c4bc106ccc9ccecebec12a9d16b7b705d6c91176205a4bd5",
       "3-behavior": "a890a8727a0e27f129096b4a74a7a190e6e6d79d7be5636bb7b7e42b4db1b22e",
       "4-out-of-scope": "208cde2e5e0cdbec4af5a00ea65e5118c28686160651ab975b387e71f67ad1eb",
-      "5-resolved-decisions": "96f60977bb80ffd527858c0035b5aa16fd3d4deaf73b141a9c3d60cd2d106ff3",
+      "5-resolved-decisions": "fcb3b34d905983de997f4170b91c305aa89c02071b64da93eb7c5d933594e4ba",
       "6-open-for-the-owner": "5a46649c2c96fff06a6ffa6090a078bf4d30709a94e7b7ccfaf6ab7d1493a42d",
       "verification": "b7c6cb9f791e78b3bf944b64acf608d8d15f4e1f93760726f0af8e88443b9ea0"
     },
@@ -70,6 +70,6 @@
     "summary": "Amends spec 121. Platform spec 010 delays a question's buzz while a person is present at the host the question came from, and reads presence as input within the last two minutes (010 M-9). Spec 121's host report carries the host's heartbeat time, which says the host is alive, not that a person is at it. This spec adds one member, lastInputAt, to the host-state type: the time of the last keyboard or pointer input the operating system reports at the host, in whole seconds of UTC, null until any input has come since the worker started, and absent with a reason where the platform gives no reading.\n",
     "title": "A host in host mode reports when a person last gave it input, as lastInputAt in statecraft-cli/host-state/v1"
   },
-  "shardHash": "68cb23efe9273fcb2c297ebcf9222d3919c9b56b891e1e2bc580ef6d346dada9",
+  "shardHash": "28441d8efb734b61beeac500da1f546a7dba94d06dfb84bb0f0ae349dc8e3ef8",
   "specVersion": "1.11.0"
 }
