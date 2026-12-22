@@ -2,19 +2,35 @@
   "record": {
     "amends": [
       "003-work-and-run-semantics",
-      "083-loop-driver"
+      "006-command-surface",
+      "038-hosted-client",
+      "048-run-operations",
+      "063-land-verbs",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "135-return-file-digest-and-revision-run"
     ],
     "created": "2026-12-12",
     "declaresAcceptance": true,
     "dependsOn": [
       "003-work-and-run-semantics",
+      "006-command-surface",
       "038-hosted-client",
+      "048-run-operations",
       "050-local-halt",
+      "063-land-verbs",
       "082-judges-and-decision",
       "083-loop-driver",
       "084-the-run-commits-the-candidate",
+      "087-rework-after-failed-delivery",
       "121-host-mode-and-hub-login",
-      "127-host-signing-key"
+      "123-run-record-submission",
+      "127-host-signing-key",
+      "135-return-file-digest-and-revision-run",
+      "149-host-key-auth-no-refresh-token",
+      "150-host-request-and-commit-key",
+      "151-envelope-delegation-via",
+      "168-provider-account-pool"
     ],
     "id": "154-delegated-run-lifecycle",
     "implementation": "pending",
@@ -23,25 +39,25 @@
         "anchor": "3-1-a-delegated-attempt",
         "id": "R-1",
         "kind": "requirement",
-        "text": "Before each attempt of a run started under a Root is launched, run obtains from the cell an Execution block for that run and attempt on this host and records the delegation id, the chain digest and the block's members in the attempt's intent; a block that does not name this host, repository, spec, run and attempt refuses the attempt before its intent."
+        "text": "Before each attempt of a run started under a Root is launched, run obtains from the cell an Execution block for that run and attempt on this host and records the delegation id, the chain digest and the block's members in the attempt's intent; the mint is the last step before the intent and follows account placement; a block that does not name this host and key, repository, spec, run, attempt, provider and account reference refuses the attempt before its intent."
       },
       {
         "anchor": "3-2-one-block-per-attempt",
         "id": "R-2",
         "kind": "requirement",
-        "text": "An Execution block serves one attempt only: a retry, continuation or rework gets a new block, and a renewal request names only the attempt and yields a new block for that same attempt."
+        "text": "An Execution block serves one attempt only: a retry, continuation or rework is a new attempt of the same run and gets a new block; a renewal request names the delegation, the repository, the run and the attempt, and nothing else, and yields a block for that same attempt."
       },
       {
         "anchor": "3-3-the-hub-is-required",
         "id": "R-3",
         "kind": "requirement",
-        "text": "When the cell cannot be reached or refuses the block, a delegated attempt is refused hub-required and nothing is spent; no offline path launches one."
+        "text": "When the cell cannot be reached or cannot decide, a delegated attempt is refused hub-required, and when the cell refuses the block it is refused with the cell's word; either way exit 2, no attempt intent is written and no attempt is spent, and no offline path launches one."
       },
       {
         "anchor": "3-4-the-github-token",
         "id": "R-4",
         "kind": "requirement",
-        "text": "A delegated run's delivery uses only installation tokens the cell mints for the attempt's lease, a token renewed within the lease when it nears its hour; no token reaches an output, a record, a commit or the supervised process, and none is used after the lease."
+        "text": "A delegated run's delivery uses only installation tokens the cell mints for the attempt's lease, a token renewed within the lease when it nears its hour; no token reaches an output, a record, a commit or the supervised process, and none is used after the lease; while the platform has no route that mints one, land open and land arm on a delegated run are refused github-token-unavailable before any write, and never fall back to the operator's credential."
       },
       {
         "anchor": "3-5-commits",
@@ -53,19 +69,19 @@
         "anchor": "3-6-the-branch-prefix",
         "id": "R-6",
         "kind": "requirement",
-        "text": "Every push of a delegated run is refused branch-outside-prefix, before any network write, unless the branch lies under the attempt's Execution block's branch prefix."
+        "text": "The product proposes no branch prefix; every push of a delegated run is refused branch-outside-prefix, before any network write, unless the branch starts with the `branchPrefix` of the attempt's Execution block."
       },
       {
         "anchor": "3-7-submissions-carry-via",
         "id": "R-7",
         "kind": "requirement",
-        "text": "A delegated run's submissions present the attempt's chain so the cell records via; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`, and the product sends none without it; the product never writes via, and records locally the chain digest via will carry."
+        "text": "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`, and the product sends none without it; it presents the chain of the attempt that made the revision; the product never writes via, and records locally the chain digest via will carry."
       },
       {
         "anchor": "3-8-the-chainless-local-run",
         "id": "R-8",
         "kind": "requirement",
-        "text": "A run with no delegation is valid locally as today: it requests no Execution block and no installation token, submits only as a direct submission, and never becomes delegated."
+        "text": "A run with no delegation is valid locally as today: it keeps its run id, requests no Execution block and no installation token, submits only as a direct submission, and never becomes delegated."
       },
       {
         "anchor": "3-9-not-run-dispatch",
@@ -77,40 +93,59 @@
         "anchor": "3-10-expiry-and-revocation",
         "id": "R-10",
         "kind": "requirement",
-        "text": "A delegated run tells the cell's `delegation-expired` from `delegation-revoked` by the word, whatever the status: after `delegation-expired` it asks once for a new Execution block naming only the attempt and continues under it if the cell signs one; after `delegation-revoked`, or a refused renewal, it makes no further request under that chain and stops."
+        "text": "On a delegated request the hosted client compares the body's error member, byte for byte, with the words of section 3.3 under any 4xx or 503 status and hands a match to the run, which acts on the word and never on the status: after `delegation-expired` it asks once for a renewal and continues under the block if the cell signs one; after `delegation-revoked`, or a refused renewal, it makes no further request under that chain and stops."
+      },
+      {
+        "anchor": "3-11-the-run-id-and-the-spec-it-is-for",
+        "id": "R-11",
+        "kind": "requirement",
+        "text": "A delegated run's id is its spec id, a dot and 32 lowercase hexadecimal characters from the operating system's random source, chosen when the run starts and used in the local chain and at the cell alike; every attempt intent of a delegated run records `spec`, and every reader takes the spec of a run from that member when it is present and never from the run id; a run without the member is read as today."
+      },
+      {
+        "anchor": "3-12-the-loop-under-a-delegation",
+        "id": "R-12",
+        "kind": "requirement",
+        "text": "loop run under a delegation starts and continues only runs of that delegation, and a `delegation-lease-held` or `rate-limited` answer to a mint stops it `waiting` with that word, starting nothing."
       },
       {
         "anchor": "verification",
         "id": "V-1",
         "inputs": [
           "crates/statecraft-run/src/record.rs",
+          "crates/statecraft-run/src/session.rs",
+          "crates/statecraft-run/src/spec_return.rs",
           "crates/statecraft-loop/src/lib.rs",
           "crates/statecraft-land/src/lib.rs",
-          "crates/statecraft-cli/src/commands.rs"
+          "crates/statecraft-hosted/src/api.rs",
+          "crates/statecraft-cli/src/commands.rs",
+          "crates/statecraft-cli/src/launch.rs"
         ],
         "kind": "verification",
-        "text": "Against a fake cell: each attempt records its own block; an unreachable cell refuses hub-required with the chain unchanged; a block naming another host, a push outside the prefix and a registration naming no branch are refused; `delegation-expired` leads to one renewal request naming only the attempt and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; no token byte appears in any output or record; a chainless run requests no block or token and submits no chain."
+        "text": "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
       }
     ],
     "sectionDigests": {
-      "1-purpose": "d4fe05fd5bccaaf5bc9737caf991189cfa18dcfbbd814cd26ab40ca81900a937",
-      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "4006247a9a53f08952b75de20eb52d925e8d388df140839221d67ffbdf5a33bb",
-      "2-territory": "7124d350b349ccac4ac1365ad5a85f1d72dab9e05c17732b42f5ae600a77ffaf",
-      "3-1-a-delegated-attempt": "9d38d9fd9f120f6bae7bb27e8e605466c4dc4c03e70742d41725c8d79c9a67d9",
-      "3-10-expiry-and-revocation": "3ee0f0ca5eed2d6e3c5435fbe028012bc55230ae4b09c45bc3bf8c88e9a6c8c5",
-      "3-2-one-block-per-attempt": "1706b9635db7630e892bc374cfb24edd4db1e1a33b1a8cdfcfd31cd7864e907d",
-      "3-3-the-hub-is-required": "e410974dda282ad8e8c09e4e5d42a95b9457b0023649924ee4d0e8f154fe0dbd",
-      "3-4-the-github-token": "7faab475e0f7143b5f336ae4fd8e1b3fc9141ec6875bc920c3a87f99ff9a3334",
-      "3-5-commits": "13cc569b1c7f6e9e6c5b6bd54803d5b69b6a60d9db1999d9f811d3899f82d5dc",
-      "3-6-the-branch-prefix": "8570824160e1d8d5d601bbb6a76536af6805d2254b87b73f009fee93d33e8a88",
-      "3-7-submissions-carry-via": "e1c630930864d109c95432e2667f6df259b29f629fcf263e4805cdd0425fca63",
-      "3-8-the-chainless-local-run": "ae51488817ba5ef9c250e887d51db5e1c97e954d268c1226fdf9b6f26754492c",
-      "3-9-not-run-dispatch": "7250adf7cc12531e14ea5e2a582f7be010497f2b850d6b25cf17b2d2972e0421",
-      "3-behavior": "acaa7ede6bc117da5b2d4eb3f24c066676449e066f4201af4cb9eacd34f36408",
-      "4-out-of-scope": "96903112769e7c8f2fa072909a197e2a2d4e159d0109721c12c71d82bd7ae1c3",
-      "5-resolved-decisions": "65b09c5e8858481cf3eb60cabddae2353ac6404ee4dae5f1140d5dc94185c5d5",
-      "6-open-for-the-owner": "6dd64073c72058f2f016acf74fbdfbf91490ec9a744c3bc2e2acaad14e87e540",
-      "verification": "ff219f2c4950235197ee605679550968e865e12ef662041d492dd83886368739"
+      "1-purpose": "1e67bc51ae4a90726e7d329667669d841c52637f35dc0ef2625b8a59f246721f",
+      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "67581a8bb5316e3b80713f645d6089b81d140c42b8be2d55cdce6e9246dc93af",
+      "2-territory": "95cdf9c37d3542788e6f592af2ee1a0bc6ca247e2514e8329a9035a1812ef673",
+      "3-1-a-delegated-attempt": "a95ae685036a8098a29f84ebd90b2f2a2522a4e9e0318431a6855e7bf035fe26",
+      "3-10-expiry-and-revocation": "fbaf2783b21c1b164d14c3d3b6de7baf92b63847225ffd256556d871d6927afe",
+      "3-11-the-run-id-and-the-spec-it-is-for": "ac6f28433a3850360e9de315761859fda33c97fa24c913e7a08e63fdfa0a44a4",
+      "3-12-the-loop-under-a-delegation": "c7011894e7a2f1c7f723858bf4cd90c7ad709cc325db8883a9e686c56814b566",
+      "3-13-the-amended-specs": "baff63ef61144aaa6ac4741aa02549b7b61b53425b5cd234f4d266070303239f",
+      "3-2-one-block-per-attempt": "444ea8658d78f71defef766bb35271fb9e7242aacd402af6e79ceb9d9d5e79cb",
+      "3-3-the-hub-is-required": "0defc0500e0961c03e11e1db2f63849e483e2274009fb37eca15dba770215c88",
+      "3-4-the-github-token": "8ddd2e79414d94ce802744bff1721ac52d194f46be4ba0991615aa1bd18a023b",
+      "3-5-commits": "7e6dbe3fe732bfb60a9f087788a63e8a8b2ad267580d430847fe41179bec12d9",
+      "3-6-the-branch-prefix": "1bcd111555fcb8b2ac2b3e49f82eee2c587b6d143905e1cb913da2ce55e9181c",
+      "3-7-submissions-carry-via": "860cdf0ff237fd704aa3d27383b3c0a14f3679d866e7317f34f57beb13c57bf9",
+      "3-8-the-chainless-local-run": "d653d77452cee7b2fee0fbb62b2b8d1d2df30c0d20b96597259348e805ed69af",
+      "3-9-not-run-dispatch": "d9e1756720f616d12751e4ba117760f5a70a90434f0a2d32a978e5f0d20fce63",
+      "3-behavior": "ae8e50fe063976f89ada3c6815d26917c4c1f56112cb4a19bf3aaa4e255f8dc3",
+      "4-out-of-scope": "cd46f1e6d75faf23a63a41aeb4028565c1f074ca3616d7b02d755b29b26f2ba6",
+      "5-resolved-decisions": "c5fa60782008458e568b58ca4802fed4f1ddd946f7af12b229d8bf42686df9fe",
+      "6-open-for-the-owner": "fa7c327cb6b098bceaae6aa89b4685a6bf14dec2a32a375ecabd5ad226dad5f2",
+      "verification": "9409569e2555b8d96db0b6b9bbebc29748cf37c0ea87fb3ccf5e5b3712734f71"
     },
     "sectionHeadings": [
       "154: A delegated run's lifecycle, and the chainless local run",
@@ -127,6 +162,9 @@
       "3.8 The chainless local run",
       "3.9 Not `run.dispatch`",
       "3.10 Expiry and revocation",
+      "3.11 The run id and the spec it is for",
+      "3.12 The loop under a delegation",
+      "3.13 The amended specs",
       "4. Out of scope",
       "5. Resolved decisions",
       "6. Open for the owner",
@@ -134,9 +172,9 @@
     ],
     "specPath": "specs/154-delegated-run-lifecycle/spec.md",
     "status": "draft",
-    "summary": "Amends specs 083 and 003 as the platform's design 12 (agent delegation), adopted 2026-12-11, statecrafting/statecraft #160 (894672d), requires: a delegated run's attempts each run under a cell-signed Execution block inside a Root, need the hub, deliver with installation tokens renewed within a lease under the block's branch prefix, carry no commit trailer, and submit so that the cell records via. A run with no delegation stays valid locally, cannot submit as delegated and gets no GitHub token; starting a run inside a Root is not run.dispatch. Nothing is built before ratification, and no delegated submission is admitted until G-09's later contract is ratified.\n",
+    "summary": "The platform's design 12 (agent delegation) runs agent work under a chain of two blocks the cell signs. This spec is this product's half of the second one, the Execution block, written to say the same as the platform's draft 028. Before each attempt of a delegated run, `run` asks the cell to mint that attempt's block; it renews the block while it needs it, and stops when the delegation is revoked or its Root ends. A delegated run has a unique run id, so the spec a run is for is recorded and no longer read from the id. A run with no delegation stays the local run it is today and needs no hub. Delivery under a delegation waits for a platform spec that is not written. Every choice of substance is open in section 6.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "afc4f3ab058d0735d91e7b9dc339341a90d08c5f91724a91bfddd35631eae830",
+  "shardHash": "777772baa9780c3c03a18ad22fd4e60c4c6c0ab6aa76c410a8e7d3555b9c75a5",
   "specVersion": "1.11.0"
 }
