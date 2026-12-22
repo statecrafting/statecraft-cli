@@ -753,6 +753,16 @@ confinement and accounts for no part of Constitution IX of its own, so
 section 3.18 rule 12's open route keeps spec 004 from `complete`, not this
 spec.
 
+**2026-12-22 (owner's decision): the cell's recorded fact member names
+stand.** The names are `by`, `objectFormat`, `defaultBranch` and
+`registeredBy`, and `FactRegistry::first_slice` is aligned to them:
+`repository.registered` requires `objectFormat`, `defaultBranch` and
+`registeredBy` where it required `object_format`, `default_branch` and
+`registered_by`, and `repository.policy-changed` and `trust.root-set-changed`
+require `by` where they required `changed_by`. The former names are not also
+accepted: no spec requires them and this product writes none of these facts.
+No recorded byte or digest changes.
+
 ## Verification
 
 Each line is one command. §3.10's twenty-two rows are integration tests named

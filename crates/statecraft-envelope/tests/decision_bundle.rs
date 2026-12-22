@@ -1711,10 +1711,9 @@ fn policies_a_tombstone_naming_a_claim_is_skipped_even_with_an_admission() {
 }
 
 #[test]
-fn policies_the_cells_own_member_names_are_read_and_not_held_to_the_registry() {
-    // The fact exactly as the cell writes it (platform `policy_changed_fact`):
-    // `by`, not the registry's `changed_by`. The reader never checks a bundle
-    // fact against `FactRegistry::first_slice()`, which would refuse it.
+fn policies_the_cells_own_member_names_are_read_and_registered() {
+    // The fact exactly as the cell writes it (platform `policy_changed_fact`),
+    // which the registry requires under the same member names.
     let policy = AdmissionPolicy::permissive();
     let (mut s, set, approval, eval) = decided(&policy);
     let mut body = BTreeMap::new();
@@ -1726,10 +1725,10 @@ fn policies_the_cells_own_member_names_are_read_and_not_held_to_the_registry() {
     );
     body.insert("by".into(), Value::text("ada"));
     let fact = FactEnvelope::new(POLICY_CHANGED, 1, body);
-    assert!(matches!(
+    assert_eq!(
         statecraft_envelope::fact::FactRegistry::first_slice().check(&fact),
-        FactVerdict::Invalid(_)
-    ));
+        FactVerdict::Valid
+    );
     s.append(&fact);
     let mut b = s.bundle(set.digest, Some(eval), vec![approval]);
     carry(&mut b, &[&policy, &v2(&policy)]);
