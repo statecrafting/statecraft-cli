@@ -183,8 +183,8 @@ None. Every choice here is a recommendation in section 6.
    platform enrols a runner; a release-only `runner` holding `submitter` on
    this repository alone, its secret in the `release` environment, after
    that. The change needs no amendment.
-   (b) A runner only. None can be enrolled today: platform spec 026's P-4,
-   P-5 and P-9 are open, with no date, so no bundle set would be published
+   (b) A runner only. None can be enrolled today: platform spec 026's P-4
+   and P-9 are open, with no date, so no bundle set would be published
    until they are met.
    (c) A person's login kept as a release secret: the job then holds every
    role that person holds.
