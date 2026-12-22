@@ -250,8 +250,8 @@ fn live(list: &Value) -> Vec<(String, u64)> {
     out
 }
 
-/// A project's halted scopes. The halt head is cli draft 126's, which no
-/// verb answers yet.
+/// A project's halted scopes and halt head (spec 126 section 3.3). `null` is
+/// a record that holds no halt; a missing member says nothing.
 fn halt_of(project: &str, list: &Value) -> Value {
     let halt = list.get("halt");
     if let Some(reason) = halt
@@ -268,10 +268,11 @@ fn halt_of(project: &str, list: &Value) -> Value {
         .flatten()
         .filter_map(|h| h.get("scope").cloned())
         .collect();
-    let head = halt
-        .and_then(|h| h.get("head"))
-        .and_then(Value::as_str)
-        .map_or_else(|| absent("not-reported"), |h| json!(h));
+    let head = match halt.and_then(|h| h.get("head")) {
+        Some(Value::Null) => json!("none"),
+        Some(Value::String(h)) => json!(h),
+        _ => absent("not-reported"),
+    };
     json!({ "project": project, "scopes": scopes, "head": head })
 }
 

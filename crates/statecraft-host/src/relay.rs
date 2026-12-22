@@ -30,12 +30,6 @@ pub const ANSWERED: &str = "acts-answered";
 /// The directory the act files a ratification names are written to.
 pub const ACTS: &str = "acts";
 
-/// Whether this build's verbs take cli draft 126's `--expect-*` operands.
-/// They do not yet: `halt` and `resume` would read the operands as their
-/// operator and reason words, so an act that needs them is refused before
-/// anything is invoked.
-pub const EXPECT_OPERANDS: bool = false;
-
 /// What a verb answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answered {
@@ -431,6 +425,12 @@ fn argv(
     if let Some(a) = assurance {
         reason.push_str(&format!(" assurance {}", a.as_str()));
     }
+    // The verbs read `--scope=...` and the like as an option wherever it
+    // stands and take no `--` terminator, so a note that begins as one is
+    // passed behind a space.
+    if reason.starts_with("--") {
+        reason.insert(0, ' ');
+    }
     let op = act.operator.clone();
     let w = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
     let expect = |keys: &[(&str, &str, &str)]| -> Result<Vec<String>, &'static str> {
@@ -438,9 +438,6 @@ fn argv(
         for (operand, subject, body) in keys {
             let v = expected(b, subject, body).ok_or("expectation-missing")?;
             out.extend([(*operand).to_string(), v]);
-        }
-        if !EXPECT_OPERANDS {
-            return Err("expectation-unsupported");
         }
         Ok(out)
     };
