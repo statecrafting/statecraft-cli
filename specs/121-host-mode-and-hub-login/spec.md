@@ -574,7 +574,7 @@ dispatches:
 | Admitting a relayed dispatch | none until the owner lifts `F-02` and rules section 6 item 8 |
 | A `relayed` structured member on `run answer`, `review land`, `review hold`, `halt` and `resume` records, in place of the reason suffix | this spec's implementation, extending specs 080, 082 and 050 |
 | A provider executable's version without launching a session | spec 004, or this spec's implementation |
-| The macOS bundle, login item and signed release workflow in this repository | the distribution spec spec 039 section 3.3 requires (founding row AG, `032-distribution-and-release`) |
+| The macOS bundle, login item and signed release workflow in this repository | the distribution spec spec 039 section 3.3 requires (founding row AG, `175-distribution-and-host-service`) |
 | Interactive panes: start, keys, screen capture, Wall view | a later cli spec |
 | Parallel lanes on one host | cli draft 120 |
 
@@ -778,7 +778,7 @@ in the prototype's `docs/release.md`.
 
 **2026-12-09 (owner's decision): the distribution and release spec is drafted
 next.** Former section 6 item 7. The owner took the recommendation:
-`032-distribution-and-release` (founding row AG) is drafted next, moving the
+`175-distribution-and-host-service` (founding row AG) is drafted next, moving the
 prototype's release workflow, so this spec's update path has a channel to
 read. The draft is its own change and its own ratification.
 
@@ -879,7 +879,7 @@ stays deferred under ruling R2, and no behaviour of this spec depends on it.
    the compiled-in updater key is kept for the first release. Kept as a
    numbered entry so later references stay stable.
 7. **The bundle and release workflow in this repository.** Closed by the owner
-   on 2026-12-09 (section 5): `032-distribution-and-release` (founding row AG)
+   on 2026-12-09 (section 5): `175-distribution-and-host-service` (founding row AG)
    is drafted next. Kept as a numbered entry so later references stay stable.
 8. **Which surfaces may dispatch through the hub.** The canvas makes
    dispatch desk-only and the phone a surface that authors nothing; the

@@ -1,7 +1,7 @@
 ---
 id: "171-host-reports-last-input"
 title: "A host in host mode reports when a person last gave it input, as lastInputAt in statecraft-cli/host-state/v1"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-19"
 summary: >
@@ -134,43 +134,35 @@ M-9 and 011. Platform 011 (the attention inbox) names no presence member;
 its items are settled by the host's publish, and it reads nothing from
 `lastInputAt`.
 
+**2026-12-22 (owner's decision): the open items follow the recommendations.**
+Items 1 to 4: the operating system's last keyboard or pointer event, whole
+seconds, `unsupported` on every platform but macOS, and read by the worker as
+the one exception to spec 121 section 3.5.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
+
 ## 6. Open for the owner
 
-1. **What counts as input.**
-   (a) The operating system's last keyboard or pointer event at the host.
-   (b) The last act a person took through statecraft at the host (a desk
-   verb run at a terminal, input to a statecraft pane).
-   (c) The later of the two.
-   Recommendation: (a). It answers 010's question, whether a person is at
-   the host, and it needs no record of what the person did. (b) misses a
-   person who is at the host reading, and needs every verb to record its
-   caller as a person.
-   Consequence: section 3.2 as written; with (b), a new operator-act record
-   in spec 053's terms and no OS read.
+Each closed item was closed by the owner on 2026-12-22 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it hold.
 
-2. **Precision.**
-   (a) Whole seconds. (b) Truncated to the minute.
-   Recommendation: (a). 010's window is two minutes, and the minute loses up
-   to half of it; the value goes only to the team's own cell.
-   Consequence: with (b), section 3.1's example ends `:00Z` and the phone
-   reads presence up to a minute late.
-
-3. **Platforms other than macOS.**
-   (a) Absent `unsupported` until a later spec measures a reading.
-   (b) A Linux reading now, through the X screensaver extension where a
-   display is present.
-   Recommendation: (a). The hosts in use are macOS, and a Linux reading
-   needs a display that a headless host does not have.
-   Consequence: with (b), section 3.2 names the extension and a headless
-   Linux host still reports `unsupported`.
-
-4. **How the member is read.**
-   (a) By the worker, from the operating system, as the one exception to
-   spec 121 section 3.5's rule that members are read through verbs.
-   (b) Through a new `host show --json` verb that the worker calls.
-   Recommendation: (a). A verb that only the worker calls adds a surface
-   and spec 006 entry and reads the same value.
-   Consequence: with (b), this spec amends spec 006 for the verb.
+1. **What counts as input.** Closed: the operating system's last keyboard or
+   pointer event at the host.
+2. **Precision.** Closed: whole seconds.
+3. **Platforms other than macOS.** Closed: `unsupported` until a later spec
+   measures a reading.
+4. **How the member is read.** Closed: by the worker, from the operating
+   system.
+5. **A locked screen.** Open. The prototype counted a person as present only
+   while the last input was recent and the screen was not locked. This member
+   carries the input alone, so a person who locks the screen and leaves reads
+   as present for up to platform 010's two minutes, and a question that opens
+   then waits its three minutes before it buzzes.
+   (a) Leave it: the delay is bounded, and no question is lost. (b) A later
+   spec adds a member for the lock, once its reading is measured on a locked
+   screen, and platform 010 reads it.
+   Recommendation: (b), after the member of this spec is in use.
+   Consequence: nothing in this spec changes either way.
 
 ## Verification
 

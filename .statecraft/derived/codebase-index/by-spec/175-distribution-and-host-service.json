@@ -12,8 +12,8 @@
     ],
     "implementingPaths": [],
     "specId": "175-distribution-and-host-service",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "159a8e6b9a514d7baae7691cf4bcca00eacb09734bd0e3ce60d918605f1ccfc7"
+  "shardHash": "0c982f4e74adaa58b7a412e7770e41f81c6e149bece7ac3acf2929e4a6657438"
 }

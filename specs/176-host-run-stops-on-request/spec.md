@@ -1,7 +1,7 @@
 ---
 id: "176-host-run-stops-on-request"
 title: "host run answers SIGINT and SIGTERM as a requested stop, with an envelope and an exit code a supervisor can read"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-19"
 summary: >
@@ -75,9 +75,8 @@ No new verb, record or file; this spec claims no unit of its own.
 
 ## 3. Behavior
 
-This section is written to the recommendation of each item in section 6
-(items 1 to 4). An item the owner answers otherwise changes the sections
-its consequence names, at ratification.
+This section is written to the owner's answer to each item in section 6
+(items 1 to 4).
 
 ### 3.1 The signals
 
@@ -176,44 +175,24 @@ a stop may take, and what `host status` reads afterwards. Spec 121's section
 5 is at its 200-line cap, so the amendment is this spec rather than an
 entry there.
 
+**2026-12-22 (owner's decision): the open items follow the recommendations.**
+Items 1 to 4: `requested` and exit 0, a bound of 10 seconds, answers the hub
+did not take counted and dropped, and `lastStop` recorded. A supervisor that
+waits for the worker waits longer than the bound, since at 10 seconds the
+worker is only then turning a requested stop into a forced one.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
+
 ## 6. Open for the owner
 
-1. **The stop word and exit code.**
-   (a) `stopped` `requested`, exit 0. (b) Exit 1 for every signalled stop.
-   Recommendation: (a). The person or supervisor asked for the stop, and
-   exit 0 is what systemd's `Restart=on-failure` reads as "do not restart".
-   (b) makes every routine logout of a login item a finding.
-   Consequence: sections 3.2 and 3.3 as written; with (b), the requested
-   and forced rows of section 3.2's table differ only by word.
+Each closed item was closed by the owner on 2026-12-22 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it hold.
 
-2. **The bound.**
-   (a) 10 seconds. (b) No bound: wait for the act in flight however long.
-   Recommendation: (a), under launchd's 20-second default, so the worker
-   answers before `SIGKILL`. A relayed `land` that runs longer is then
-   forced, and its own records say how far it got.
-   Consequence: section 3.4 as written; with (b), a slow act can turn a
-   requested stop into a supervisor's `SIGKILL` and no envelope.
-
-3. **Answers the hub did not take.**
-   (a) Counted in `unacked` and dropped. (b) Written to the host directory
-   and sent in the next start's first heartbeat.
-   Recommendation: (a) for this spec. The hub re-delivers an unanswered
-   act, which a restarted worker refuses `act-replayed` (spec 121 section
-   3.6 rule 4), so a lost answer reads as a refusal rather than vanishing.
-   Consequence: section 3.2 step 2 as written; with (b), the host
-   directory gains a pending-answers file and spec 121's directory list
-   grows by one.
-
-4. **Recording the last stop.**
-   (a) The envelope only. (b) Also `worker.json` gains `lastStop` (a word,
-   and `running` while a worker holds the lock), and `host status` answers
-   it, so a stopped worker whose `lastStop` reads `running` is a crash.
-   Recommendation: (b). A login item's standard output usually goes
-   nowhere, and `host status` is where a tray app looks.
-   Consequence: section 3.5 as written, and `host status --json` gains a
-   member beside `workerRunning`; with (a), section 3.5 keeps only its
-   first paragraph, R-5 drops `lastStop`, and a crash is told apart only by
-   a supervisor that keeps the exit status.
+1. **The stop word and exit code.** Closed: `requested`, exit 0.
+2. **The bound.** Closed: 10 seconds.
+3. **Answers the hub did not take.** Closed: counted in `unacked` and dropped.
+4. **Recording the last stop.** Closed: `worker.json` gains `lastStop` and
+   `host status` answers it.
 
 ## Verification
 

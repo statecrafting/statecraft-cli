@@ -54,8 +54,8 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "3ba4278d3f17e14dcd0590d9c185498ee2f69a8704408462beeadf006610111a",
-      "174-an-identity-for-ai-review-findings": "f6a29ec377a62df1aa7ac5f1ab8924279c9de1fb08ae79a47be2bb766ca67961",
+      "1-purpose": "41e1a8202f847ad019fd47456a5070539ea3acc8811459b4b1e98c084d94eb24",
+      "174-an-identity-for-ai-review-findings": "8464049281ed9248a1d45ff8e03d83bdf5a99f9c3a28056e6a6350468dc1b2f7",
       "2-territory": "46d161b6d4454501745629ce90b275806b2e18764e26772922881ee7de676e35",
       "3-1-the-identity": "6a7dcefe0223f8b64c0b7055b5ca1d1710ad33033ebbb52553fe6c14106faf3e",
       "3-2-the-cited-line": "b97ab98a589f8fe8bbbe082bb8b3abbb4345945e31ff72d08af5ef7880fdcc59",
@@ -65,8 +65,8 @@
       "3-6-what-the-platform-is-asked-for": "1764faf96acef4c8564a245b4808dd98ca58d38d1f5727c3f47ea35eebe58186",
       "3-behavior": "cc4c6dfed0ebe0ce562bf086c1ba1bc60e5160e3f2a25c9610aaf9ca46730545",
       "4-out-of-scope": "aeac42d3f64d30397884335590c9743bedff18a829f55b848ea48a0acc5337f4",
-      "5-resolved-decisions": "3e08c0bc1a71b0a6cc020bb0dac90f786cca507660af09ed8d45750f603f5819",
-      "6-open-for-the-owner": "10d10911a96373ba866fdb86bdfce0d88fa6a1a4e0949918faff9e708146a9d5",
+      "5-resolved-decisions": "2366e0636ac828f0254b2ddf4cb6f109bd8e23b75d928f02458a421f9e89d3e6",
+      "6-open-for-the-owner": "9de5e438b0c4dcc8c7ed4859819b2e60273b88babb4f41748058c2a45fad48db",
       "verification": "5a8b347340552086351f362f4a038b3533c54de2738d44162295d63165a2497d"
     },
     "sectionHeadings": [
@@ -86,10 +86,10 @@
       "Verification"
     ],
     "specPath": "specs/174-finding-identity/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 068. Each finding in the review's evidence record gains an identity: SHA-256 over its path, its category and the normalised text of the head line it cites, with the summary, the severity and the line number left out. The record also carries the sorted identity set. Spec 172's owner review.exception binds the findings member as bytes, so it carries across a rebase only on byte-identical findings; this spec gives the platform a second value to bind, the identity set's digest, and asks for it. The identity is only as stable as the model's agreement with itself.\n",
     "title": "AI review findings carry an identity over path, category and the cited head line, so an owner's review exception can carry across a rebase when the findings are the same in substance"
   },
-  "shardHash": "bb2c4b459ac0f32583228e35f67fd9057896418d4f9298304374d4d7a9bd8dd0",
+  "shardHash": "d3e4fc58227657c1bb44729189334f34fb2b6c0a5e609387c9d76e063080e8c0",
   "specVersion": "1.11.0"
 }

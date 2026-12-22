@@ -1,0 +1,77 @@
+{
+  "record": {
+    "amends": [
+      "170-admission-policy-v3"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "035-offline-issuer-contract",
+      "141-owner-signers-required",
+      "170-admission-policy-v3"
+    ],
+    "id": "179-delegation-chain-root",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-the-root-is-checked-against",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Spec 170 section 3.3 condition 4 is read as: the decision carries the chain verification the platform recorded, and the root it names is the passkey credential of an owner whose public key is in the owner key set the repository's governance profile pins, at depth 1; an issuer, host or commit-signing key, or a key the bundle or the cell supplies, is never a root. Where R-3 and section 3.5 of spec 170 name an owner root of the pinned root set, they are read with this set."
+      },
+      {
+        "anchor": "3-2-where-the-set-comes-from",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The owner key set reaches the evaluator as a typed input its caller read from the governance profile at the base the candidate is judged against, never from the candidate, the bundle or the cell; with no set, an empty set, a root that names no member, or a root that cannot be read, the decision counts as none and the condition reported is the chain's."
+      },
+      {
+        "anchor": "3-3-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The offline root set keeps every use spec 170 gives it other than the chain's root: an evidence record's host key is still checked against a version 3 root set, and an issuer's signature against the pinned root set. The envelope gains no file, clock, entropy or network access and no chain verifier."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs"
+        ],
+        "kind": "verification",
+        "text": "With every other condition of spec 170 met, a decision whose recorded root is a member of the owner key set is counted, and is counted as none when the set is absent or empty, when the root is no member, when it is an owner root of the offline root set and no member, and when it is an issuer, host or commit-signing key."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "e4dac6ab2d9344355c4ba6345c969d8fa424d2c206d2a7b72de9221b789fae92",
+      "179-the-delegation-chain-s-root-is-the-owner-s-passkey-credential": "dda9dd6f36f8423d1997a4191ed012eb665417a108822d5036deb4f751f6e57e",
+      "2-territory": "b8b7c6df345a16cabe7f228c01cf77d3816c9c5f16cd0c20713732d6a889dba2",
+      "3-1-what-the-root-is-checked-against": "b172672e8b98dfbf9bc3d5e8c4c41d1e56e3fd5cfd739919395644a741137253",
+      "3-2-where-the-set-comes-from": "fabbc651d4e6680c1f2ff2f5f430e5de97374ecc81a9a5d4e0b6f64243754e64",
+      "3-3-what-does-not-change": "a8f6520a4bcecd6c996f5755c5dc7caec37736a0ad80350c381f2d0939498228",
+      "3-behavior": "174ab46e4061722933eadfa785d55e8920bc9ea41c4ebc2cad3f6ee6bfa5002c",
+      "4-out-of-scope": "bfb24f6e5cac25f20ee756522416c358362e16a2c6723c78f75033a0cb98efe6",
+      "5-resolved-decisions": "ae6b1067cd98d1e7813554a8581ad58f2962d2d3e58f86cf4fb5fcc8f093e48f",
+      "6-open-for-the-owner": "25e8ab5783001fc1c744c28af2401071cc5e3062ddef3206e08eb4231229cce1",
+      "verification": "7005bb30bc1f7380ed54c8fa2fb54af17d944c4e454fe260a645bd21d9f7abd0"
+    },
+    "sectionHeadings": [
+      "179: The delegation chain's root is the owner's passkey credential",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What the root is checked against",
+      "3.2 Where the set comes from",
+      "3.3 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/179-delegation-chain-root/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 170. Its R-3 and section 3.3 condition 4 root a delegation chain in an owner root of the offline root set of spec 035. Platform spec 021 O-8 pins the owner's credential keys elsewhere: in the owner key set of the repository's governance profile, which is where the chain the platform records is rooted. This spec reads the root against that set. Every other condition of spec 170 is unchanged, and until the platform's record of the root is on its main branch no delegated decision counts.\n",
+    "title": "A delegated decision's chain is rooted in the owner's passkey credential, checked against the owner key set the repository's governance profile pins, not against the offline root set"
+  },
+  "shardHash": "7839c08958292d343a201df1b7abf76949117ea1a9567f71e04fe39d404c44c8",
+  "specVersion": "1.11.0"
+}

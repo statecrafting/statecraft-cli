@@ -114,11 +114,11 @@
     ],
     "sectionDigests": {
       "1-purpose": "136e4a5088b3677c3ff48abb3d2b343e305441629893ded954fbfc159bd8ee6f",
-      "121-host-mode-and-hub-login": "f2a18b2018478e2cc8e1267fcbd4f776d661113197e56dc4c08b172e4b64179d",
+      "121-host-mode-and-hub-login": "358ec339f243b2f8dec4a7e8e7e7d90b2eee6b0474950492a3bff2ea68d85290",
       "2-territory": "4c994fc5c1fd1a9423e7f2edf438ff38b1c64e4a2c20dff1e175f2f2b2fe3fdf",
       "3-1-words-and-names": "3a43b158602f0c27d30f060e23ef7fb1a302884c58d5f960ac94638567fb3105",
       "3-10-surfaces-that-exist-today": "be70ffc1b24efbc7b7065b33b38cea32b509fb27e06ad7d577b7c303ecf983d5",
-      "3-11-surfaces-that-do-not-exist": "7d839292a604c5eeca80849b6a0b30ac1d4b3e70f9489db62bb1e63736b3dad8",
+      "3-11-surfaces-that-do-not-exist": "95d4c0da6d11d5fc54f7e987180cf8966abb95e9af9b3480485a15820841e7f2",
       "3-12-the-amended-specs": "5587d42dd52d62317d344c89c0e6c5ddf52fe2a64c0a9dd6c66b85e016a51705",
       "3-13-observable-negative-cases": "4904b8ad715098fecfa296188f6019c181858113fdaf08dd6905221ae9898899",
       "3-2-logging-in-to-the-hub": "4dc8c509f3e96c8676b87ce7eb2fbf859cb798ee1fc05142949ce58054201e8d",
@@ -129,10 +129,10 @@
       "3-7-dispatch-is-not-admitted": "a2b078a2daf0ddf0dcab01976c17cfb1801427eeccc2899b119996b2235b92e0",
       "3-8-the-signed-update": "5f242fdaff77dfdb8168bb53a591b59320546f5f4b4e4fc7e230b759b72bd7be",
       "3-9-interactive-panes-and-judged-runs": "e1fed36de95d41cc96dd902d99aacae407caf617d8ec49baea9c0d8f38faf8a3",
-      "3-behavior": "42eb88f7dea1c1a8eaddef986eb7e30e2e8f897f8186c250c67dbf4429011872",
+      "3-behavior": "e2caaa966ab9b973cc03910a418abe5a90a55a08f822efa8e40a79cf076628f8",
       "4-out-of-scope": "efcb1c2a87e50660f6c46a96eea741660393247548d9abf571b4c63161c28b5a",
-      "5-resolved-decisions": "01ddfa883729c6a70a704acba18028a64db4eea971831d68e6716697ba0843b6",
-      "6-open-for-the-owner": "eb74a7c27aef47e4af8568caabba44aa6ca4c25115c3a8d5a3c4647ad5706b60"
+      "5-resolved-decisions": "0a96dd838a2307c4e5022a1a712bb0f12ebe03cdc825d69ecf1bc89f3df49c57",
+      "6-open-for-the-owner": "7ad4d6a02984014a7e7652a37affb20445a29fc24ac5142a4a00bc73f45d75b5"
     },
     "sectionHeadings": [
       "121: Host mode and hub login",
@@ -161,6 +161,6 @@
     "summary": "Amends specs 006 and 039. A host enrols with the hub in the platform cell through spec 038's device grant and, in host mode, runs one worker that registers by its first heartbeat, reports its state as one statecraft-cli/host-state/v1 value, applies the hub's directives, and executes a closed set of relayed decisions through the existing verbs as the person who decided. Granting acts need an issuer-signed human-act record the host verifies under its pinned root, at assurance idp or passkey; withdrawing acts need only the cell's session-confirmed record. A relayed dispatch is not admitted. The worker is a per-user login item listening on no port, which spec 039 section 3.1 excluded and this spec amends for it alone. A signed update is verified on the host and applied only after an approval the host can check.\n",
     "title": "A host logs in to the hub in the platform cell, and in host mode reports itself, executes relayed decisions through the existing verbs, and applies an update the owner approved"
   },
-  "shardHash": "3e5dbb74de43f5b74e88520731a2a5b4721778141df8e928d703628007ad856a",
+  "shardHash": "89269ae7b34c7460662b2065a4b8392e7ef3fb4d7452c80635d353c3b218616c",
   "specVersion": "1.11.0"
 }

@@ -8,8 +8,8 @@
     ],
     "implementingPaths": [],
     "specId": "176-host-run-stops-on-request",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "94bcdfccfaa901d0448a662bc01099a9c9d7c43d7b0d8f2015dbe36e834efa65"
+  "shardHash": "a3a4b6fb89b6b6f7299f1da57540857480630d99442d95cccbf7e1712f5867a2"
 }

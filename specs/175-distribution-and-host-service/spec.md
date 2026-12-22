@@ -1,7 +1,7 @@
 ---
 id: "175-distribution-and-host-service"
 title: "statecraft-cli reaches a machine as attested archives or a signed, notarized macOS bundle, and its host worker runs after a reboot only as a service its person registered"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-19"
 summary: >
@@ -67,8 +67,8 @@ section 3.11 lists "the macOS bundle, login item and signed release
 workflow in this repository" as a surface that does not exist and names
 its owner as "the distribution spec ... `032-distribution-and-release`",
 founding row AG. **This is that spec.** The number 032 in this corpus is a
-different spec; spec 121's text is unchanged here, and section 6 item 9
-asks that ratification correct its reference.
+different spec, and spec 121's reference is corrected to this one at
+ratification (section 6 item 9).
 
 Spec 039 section 3.3 requires the distribution spec to define exact-byte
 signatures, rooted trust, rollback refusal, verified staging, atomic
@@ -338,9 +338,20 @@ lock would keep a process exec'd from a bundle an update may since have
 replaced; exiting lets the service manager start a fresh one from the
 installed path.
 
+**2026-12-22 (owner's decision): the open items follow the recommendations,
+the keys not named.** Items 2 and 4 to 9 are taken as recommended. Items 1 and
+3 stay open: they name a signing identity and a key the owner has not named,
+and until they do no bundle is signed and every host update is refused. Item
+2 decides the credential's form; the credential itself is not yet named.
+This entry records the owner's answers. It is not the ratification, which is
+the owner's own signed act on the pull request.
+
 ## 6. Open for the owner
 
-1. **The Apple team and the Developer ID Application identity.**
+Each closed item was closed by the owner on 2026-12-22 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it hold.
+
+1. **The Apple team and the Developer ID Application identity.** Open.
    Recommendation: the team the prototype released under, with a
    Developer ID Application certificate created by its Account Holder and
    held only as `release` environment secrets.
@@ -349,14 +360,10 @@ installed path.
    (spec 121 section 3.8 rule 1), so changing it later means a host
    installs by hand.
 
-2. **The notarization credential.**
-   (a) An App Store Connect API team key with the lowest role that can
-   notarize. (b) An Apple ID with an app-specific password.
-   Recommendation: (a). It can notarize and nothing else, and no person's
-   password enters CI.
-   Consequence: with (b), a person's Apple ID is a release secret.
+2. **The notarization credential.** Closed: an App Store Connect API team key
+   with the lowest role that can notarize.
 
-3. **The updater signing key.**
+3. **The updater signing key.** Open.
    (a) The prototype's key, as spec 121's 2026-12-09 decision kept it for
    the first release. (b) A new key for this repository.
    Recommendation: (a), so a prototype host takes the first bundle through
@@ -365,46 +372,16 @@ installed path.
    Consequence: with (b), every prototype host installs the first bundle by
    hand.
 
-4. **The bundle and worker identifiers.** Recommendation:
-   `ing.statecraft.app` and `ing.statecraft.app.worker`, the prototype's
-   and those `statecraft-update-verify`'s tests use, so a prototype host
-   updates in place.
-   Consequence: other identifiers mean a new login item and a manual
-   install on every prototype host.
-
-5. **Release signing and `F-03`.** Recommendation: record at ratification
-   that Developer ID signing, notarization and the updater key are
-   repository delivery under the 2026-10-20 `F-02` narrowing, as spec 057
-   treats provenance, and lift nothing of `F-03`.
-   Consequence: otherwise the bundle set waits for an `F-03` lift.
-
-6. **Bundle architectures.** (a) Universal. (b) `arm64` only, as the
-   prototype. Recommendation: (a), one update archive per version and the
-   same two macOS targets the CLI ships.
-   Consequence: with (b), section 3.3 drops `x86_64` and an Intel Mac runs
-   the host from the CLI only.
-
-7. **What the bundle is.** (a) The CLI and worker only, with no window;
-   registration from a terminal. (b) Wait for a windowed app before
-   shipping a bundle. Recommendation: (a); a windowed app is a later spec
-   that adds to this bundle.
-   Consequence: with (b), spec 121's update path has nothing to replace
-   until that spec lands.
-
-8. **A login item outside the bundle on macOS.** (a) Refuse
-   `not-installed-from-bundle`. (b) Write a LaunchAgent under
-   `~/Library/LaunchAgents` for a CLI-only install. Recommendation: (a);
-   the bundle's registration is the one the system attributes to a signed
-   team, and an unsigned agent invites the update confusion the prototype
-   had to migrate away from.
-   Consequence: with (b), section 3.4 gains a second macOS path and
-   `status` must tell the two apart.
-
-9. **Spec 121's reference to "032".** Recommendation: at this spec's
-   ratification, correct spec 121 section 3.11's row and its 2026-12-09
-   decision to name `175-distribution-and-host-service`.
-   Consequence: until then spec 121 names a different spec as its
-   distribution spec.
+4. **The bundle and worker identifiers.** Closed: `ing.statecraft.app` and
+   `ing.statecraft.app.worker`.
+5. **Release signing and `F-03`.** Closed: Developer ID signing, notarization
+   and the updater key are repository delivery under the 2026-10-20 `F-02`
+   narrowing, and nothing of `F-03` is lifted.
+6. **Bundle architectures.** Closed: universal.
+7. **What the bundle is.** Closed: the CLI and worker only, with no window.
+8. **A login item outside the bundle on macOS.** Closed: refused
+   `not-installed-from-bundle`.
+9. **Spec 121's reference to "032".** Closed: spec 121 names this spec.
 
 ## Verification
 
