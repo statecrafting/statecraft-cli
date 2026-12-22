@@ -12,9 +12,11 @@
 //! - [`enrolment`]: which cell this host is enrolled with, and as whom;
 //! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1);
 //! - [`publish`]: the inbox publisher's derivation and ledger (spec 129);
+//! - [`stop`]: the requested and the forced stop of the worker (spec 176);
 //! - [`update`]: the signed update's fetch, staging and swap (section 3.8).
 //!
-//! Nothing here speaks HTTP to a cell, reads a project or runs a program;
+//! Nothing here speaks HTTP to a cell, reads a project or chooses a program;
+//! [`stop`] holds the child a caller built so that a stop can end it, and
 //! [`update`] fetches from the release channel alone.
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -26,6 +28,7 @@ pub mod pin;
 pub mod publish;
 pub mod relay;
 pub mod state;
+pub mod stop;
 pub mod update;
 pub mod worker;
 

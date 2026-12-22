@@ -16,7 +16,13 @@ summary: >
   reads workerRunning no afterwards, with the last stop's word beside it.
 amends:
   - "121-host-mode-and-hub-login"
+extends:
+  # Section 2: the stop, the worker's checks and worker.json's lastStop.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Section 2: the host run binding, its signal handler and host status.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "006-command-surface"
   - "121-host-mode-and-hub-login"
 # `obligations` is spec-spine's own frontmatter field, used by approved specs
 # such as 013, 014 and 018; `make gate` lints it with --fail-on-warn.
@@ -48,6 +54,8 @@ obligations:
     inputs:
       - "specs/121-host-mode-and-hub-login/spec.md"
       - "specs/006-command-surface/spec.md"
+      - "crates/statecraft-cli/tests/host_login.rs"
+      - "crates/statecraft-host/tests/stop.rs"
 ---
 
 # 176: host run stops on request
@@ -183,6 +191,55 @@ worker is only then turning a requested stop into a forced one.
 This entry records the owner's answers. It is not the ratification, which is
 the owner's own signed act on the pull request.
 
+**2026-12-22 (implementation): the library first.** This spec was `approved`
+on `main` before this change, which implements it and ratifies nothing; the
+two `extends` edges are the crates section 2 names. The stop itself, the
+worker's checks and `worker.json`'s `lastStop` are built in the host crate and
+tested there. `host run` does not handle a signal yet: the handler, the
+envelope's members and `host status` follow as their own change, and until
+then `SIGINT` and `SIGTERM` end the worker as before. The entries below say how
+the library does it.
+
+**2026-12-22 (implementation): the worker's cycle has its own thread.** The
+main thread waits for a signal or the cycle's own stop. With no act in flight
+it answers a request at once and exits, which is how a heartbeat, a renewal,
+an update check or a wait is abandoned. A child that only reads the host for a
+heartbeat is sent `SIGTERM` and reaped then. An abandoned renewal may have
+been granted: if the cell rotated the refresh token, the next `host run` needs
+a new `host login`.
+
+**2026-12-22 (implementation): when a stop is requested.** A stop is requested
+from the moment the worker records the signal. Keeping a heartbeat's answer is
+one step with the check before it: a signal that lands during that local write
+is recorded after it, the answer stays kept and the answers that heartbeat
+carried are not in `unacked`. An answer that arrives after the record is the
+abandoned request's, and nothing of it is kept.
+
+**2026-12-22 (implementation): what is in flight.** An act is in flight from
+the moment the worker takes up its delivery, because its id is recorded as
+answered before its verb is invoked (spec 121 section 3.6 rule 4), until its
+answer has been offered once. Deliveries after it in the same acknowledgement
+are not started; the hub holds them.
+
+**2026-12-22 (implementation): each child leads its own process group.** A
+terminal sends its interrupt to the whole foreground group, which would end
+the act that section 3.2 rule 1 lets finish. The worker still waits for the
+child and does not detach it. A supervisor that itself signals every process,
+as systemd's default `KillMode=control-group` does, still reaches the child; a
+unit for this worker wants `KillMode=mixed`.
+
+**2026-12-22 (implementation): a child that ignores `SIGTERM`.** Section 3.3
+gives no bound for reaping it. After 3 seconds it is killed, so the longest
+stop is 13 seconds, under launchd's 20.
+
+**2026-12-22 (implementation): `unacked` and `lastStop`.** `unacked` counts
+answers that exist and that the hub did not confirm, those of an abandoned
+heartbeat included; an act forced to end before it answered has none.
+`lastStop` takes every stop word, not only this spec's two, and `host status`
+reads `none` before any worker has run. A worker that cannot record `running`
+does not start. An earlier release's `host status` refuses a `worker.json`
+that carries the member.
+
 ## 6. Open for the owner
 
 Each closed item was closed by the owner on 2026-12-22 (section 5) as its
@@ -202,4 +259,5 @@ change.
 
 ```verify:cli
 cargo test -p statecraft-cli --locked --test host_login host_run_stop
+cargo test -p statecraft-host --locked --test stop
 ```

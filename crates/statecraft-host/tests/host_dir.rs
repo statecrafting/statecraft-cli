@@ -180,9 +180,37 @@ fn the_enrolment_and_worker_state_round_trip_owner_only() {
     let w = WorkerState {
         last_contact: Some(5),
         applied_generation: Some(3),
+        last_stop: None,
     };
     w.write(&dir).unwrap();
-    assert_eq!(WorkerState::read(&dir).unwrap(), Some(w));
+    assert_eq!(WorkerState::read(&dir).unwrap(), Some(w.clone()));
+    // Spec 176 section 3.5: a stop word joins what the file holds.
+    WorkerState::record_stop(&dir, "requested").unwrap();
+    let last_stop = Some("requested".to_string());
+    let stopped = WorkerState { last_stop, ..w };
+    assert_eq!(WorkerState::read(&dir).unwrap(), Some(stopped));
+    // A file an earlier release wrote has no such member and still reads.
+    std::fs::write(
+        dir.file("worker.json"),
+        r#"{"lastContact":5,"appliedGeneration":3}"#,
+    )
+    .unwrap();
+    let earlier = WorkerState::read(&dir).unwrap().unwrap();
+    assert_eq!((earlier.last_contact, earlier.last_stop), (Some(5), None));
+
+    // One that cannot be read is an error, and what it holds is kept.
+    let path = dir.file("worker.json");
+    let open = |mode| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode));
+    let before = std::fs::read(&path).unwrap();
+    open(0o644).unwrap();
+    assert!(WorkerState::record_stop(&dir, "requested").is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    open(0o600).unwrap();
+    // One that does not parse holds nothing to keep.
+    std::fs::write(&path, "{").unwrap();
+    WorkerState::record_stop(&dir, "requested").unwrap();
+    let state = WorkerState::read(&dir).unwrap().unwrap();
+    assert_eq!(state.last_stop.as_deref(), Some("requested"));
 }
 
 #[test]

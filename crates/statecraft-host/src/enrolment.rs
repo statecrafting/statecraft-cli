@@ -28,7 +28,14 @@ pub struct WorkerState {
     pub last_contact: Option<u64>,
     /// The last directive generation applied.
     pub applied_generation: Option<u64>,
+    /// How the last worker ended (spec 176 section 3.5): [`RUNNING`] from
+    /// when it took the lock, then its stop word. A worker that wrote no stop
+    /// word leaves [`RUNNING`], which with the lock free reads as a crash.
+    pub last_stop: Option<String>,
 }
+
+/// The [`WorkerState::last_stop`] of a worker that has written no stop word.
+pub const RUNNING: &str = "running";
 
 fn read<T: for<'de> Deserialize<'de>>(dir: &HostDir, name: &str) -> Result<Option<T>, String> {
     match crate::read_owner_only(&dir.file(name), MAX)? {
@@ -71,6 +78,19 @@ impl WorkerState {
     /// Record it.
     pub fn write(&self, dir: &HostDir) -> std::io::Result<()> {
         write(dir, WORKER_STATE, self)
+    }
+
+    /// Record `word` as the last stop, keeping what else the file holds. A
+    /// file that cannot be read is an error and stays as it is. One that was
+    /// read and does not parse holds nothing to keep and is replaced, as the
+    /// worker's next write would replace it.
+    pub fn record_stop(dir: &HostDir, word: &str) -> std::io::Result<()> {
+        let mut state = crate::read_owner_only(&dir.file(WORKER_STATE), MAX)
+            .map_err(std::io::Error::other)?
+            .and_then(|bytes| serde_json::from_slice::<WorkerState>(&bytes).ok())
+            .unwrap_or_default();
+        state.last_stop = Some(word.to_string());
+        state.write(dir)
     }
 }
 

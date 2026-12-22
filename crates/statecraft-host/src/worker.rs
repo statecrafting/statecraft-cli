@@ -5,9 +5,10 @@
 //! a delivery is answered when it arrives or not at all.
 
 use crate::dir::HostDir;
-use crate::enrolment::WorkerState;
-use crate::lock::{self, LockError};
+use crate::enrolment::{self, WorkerState};
+use crate::lock::{self, LockError, WorkerLock};
 use crate::state::{self, Facts, Reader};
+use crate::stop::{Signal, Stopper};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use statecraft_hosted::credential::{Credential, Store};
@@ -38,8 +39,22 @@ pub enum Stop {
     Refused(String),
     /// An approved update was swapped in; the new bundle's worker takes over.
     Updated,
+    /// SIGINT or SIGTERM asked for the stop (spec 176 section 3.2).
+    Requested(Asked),
+    /// A requested stop a second signal or the bound cut short (spec 176
+    /// section 3.3).
+    Forced(Asked),
     /// The cycle bound a test set was reached.
     Bounded,
+}
+
+/// What a stop asked for by a signal reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// The first signal received.
+    pub signal: Signal,
+    /// The answers the hub did not take.
+    pub unacked: usize,
 }
 
 impl Stop {
@@ -50,6 +65,8 @@ impl Stop {
             Stop::RenewalRefused(_) => "renewal-refused",
             Stop::Refused(_) => "refused",
             Stop::Updated => "updated",
+            Stop::Requested(_) => "requested",
+            Stop::Forced(_) => "forced",
             Stop::Bounded => "bounded",
         }
     }
@@ -148,6 +165,8 @@ pub struct Worker<'a> {
     pub updater: Option<&'a crate::update::Updater<'a>>,
     /// Stop after this many heartbeat attempts; `None` in production.
     pub cycles: Option<u64>,
+    /// What a signal asks to stop (spec 176).
+    pub stopper: &'a Stopper,
 }
 
 /// Why the worker did not start.
@@ -159,19 +178,31 @@ pub enum Refusal {
     Directory(String),
 }
 
+/// Take the worker lock and record that a worker runs (spec 176 section
+/// 3.5). The caller holds the lock until the stop word is recorded.
+pub fn begin(dir: &HostDir) -> Result<WorkerLock, Refusal> {
+    dir.check_owner_only().map_err(Refusal::Directory)?;
+    let lock = match lock::acquire(dir) {
+        Ok(l) => l,
+        Err(LockError::Held) => return Err(Refusal::Running),
+        Err(LockError::Io(e)) => return Err(Refusal::Directory(e)),
+    };
+    WorkerState::record_stop(dir, enrolment::RUNNING)
+        .map_err(|e| Refusal::Directory(format!("worker.json: {}", e.kind())))?;
+    Ok(lock)
+}
+
 impl Worker<'_> {
-    /// Take the lock and run until a [`Stop`].
+    /// Take the lock and run until a [`Stop`], on this thread.
     pub fn run(&self) -> Result<Stop, Refusal> {
-        self.dir.check_owner_only().map_err(Refusal::Directory)?;
-        let _lock = match lock::acquire(self.dir) {
-            Ok(l) => l,
-            Err(LockError::Held) => return Err(Refusal::Running),
-            Err(LockError::Io(e)) => return Err(Refusal::Directory(e)),
-        };
-        Ok(self.cycle_until_stopped())
+        let _lock = begin(self.dir)?;
+        let stop = self.cycle_until_stopped();
+        let _ = WorkerState::record_stop(self.dir, stop.word());
+        Ok(stop)
     }
 
-    fn cycle_until_stopped(&self) -> Stop {
+    /// Run until a [`Stop`]. The caller holds [`begin`]'s lock.
+    pub fn cycle_until_stopped(&self) -> Stop {
         let store = Store::at(&self.dir.hub_credentials());
         let mut pending: Vec<Acked> = Vec::new();
         let mut worker = WorkerState::read(self.dir)
@@ -183,6 +214,9 @@ impl Worker<'_> {
         let mut done = 0u64;
         let mut next_check = 0u64;
         loop {
+            if let Some(stop) = self.stopper.requested() {
+                return stop;
+            }
             if self.cycles.is_some_and(|n| done >= n) {
                 return Stop::Bounded;
             }
@@ -208,32 +242,56 @@ impl Worker<'_> {
                 unapplied: unapplied.clone(),
             };
             let body = state::heartbeat(self.reader, self.origin.as_str(), &facts);
+            if let Some(stop) = self.stopper.requested() {
+                return stop;
+            }
             match hub::heartbeat(self.http, self.origin, &credential, self.host_id, &body) {
                 Ok(ack) => {
                     failures = 0;
-                    pending.clear();
-                    match apply(self.dir, &ack) {
-                        Ok(generation) => {
-                            worker.applied_generation = Some(generation);
-                            unapplied = json!([]);
+                    // Once a stop is recorded this answer is an abandoned
+                    // request's and nothing of it is kept (spec 176 section
+                    // 3.1). A signal during the keeping is recorded after it.
+                    let kept = self.stopper.keep_heartbeat(|| {
+                        match apply(self.dir, &ack) {
+                            Ok(generation) => {
+                                worker.applied_generation = Some(generation);
+                                unapplied = json!([]);
+                            }
+                            Err(_) => {
+                                unapplied = json!([{ "directive": "all", "reason": "not-kept" }]);
+                            }
                         }
-                        Err(_) => {
-                            unapplied = json!([{ "directive": "all", "reason": "not-kept" }]);
-                        }
+                        worker.last_contact = Some(self.clock.now());
+                        let _ = worker.write(self.dir);
+                    });
+                    if let Err(stop) = kept {
+                        return stop;
                     }
-                    worker.last_contact = Some(self.clock.now());
-                    let _ = worker.write(self.dir);
+                    pending.clear();
                     for delivery in &ack.deliveries {
+                        if let Err(stop) = self.stopper.begin_act() {
+                            return stop;
+                        }
                         let answer = self.answerer.answer(delivery);
+                        self.stopper.answered();
                         // The ack route first; what it does not take goes in
                         // the next heartbeat's `acked`. The answer is decided
                         // once, and its delivery to the hub is at least once:
                         // a reply lost after the hub took it sends the same
                         // answer again, which the hub keeps once per delivery.
-                        if hub::ack(self.http, self.origin, &credential, self.host_id, &answer)
-                            .is_err()
+                        // A forced stop sends nothing more (spec 176 section
+                        // 3.3).
+                        if self.stopper.may_offer()
+                            && hub::ack(self.http, self.origin, &credential, self.host_id, &answer)
+                                .is_ok()
                         {
+                            self.stopper.taken();
+                        } else {
                             pending.push(answer);
+                        }
+                        self.stopper.end_act();
+                        if let Some(stop) = self.stopper.requested() {
+                            return stop;
                         }
                         // This process is the replaced binary: it answers no
                         // later delivery, which the hub still holds.
@@ -261,7 +319,12 @@ impl Worker<'_> {
     fn settle(&self, credential: &Credential, mut owed: Vec<Acked>) {
         for failures in 1..=SETTLE_TRIES {
             owed.retain(|answer| {
-                hub::ack(self.http, self.origin, credential, self.host_id, answer).is_err()
+                let owed =
+                    hub::ack(self.http, self.origin, credential, self.host_id, answer).is_err();
+                if !owed {
+                    self.stopper.taken();
+                }
+                owed
             });
             if owed.is_empty() {
                 return;
@@ -278,6 +341,9 @@ impl Worker<'_> {
         };
         if self.clock.now() < held.expires_at() {
             return Ok(held);
+        }
+        if let Some(stop) = self.stopper.requested() {
+            return Err(stop);
         }
         let renewed = discovery::discover(self.http, self.origin).and_then(|endpoints| {
             grant::refresh(
