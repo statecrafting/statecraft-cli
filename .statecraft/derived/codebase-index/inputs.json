@@ -117,6 +117,9 @@
     "scripts/statecraft/verify-action-pins.sh": {
       "contentHash": "4ea54b3cb6902b3bcbea562df5f70d44129bffde8e73ad60c045921e0cc464f4"
     },
+    "scripts/test/netns-runner.sh": {
+      "contentHash": "60a1604a3047589b4f6b9f3ebe2d9ac34ae7851e951a789d6b88e757cd4f2122"
+    },
     "spec-spine.toml": {
       "contentHash": "af59e17ab20a93f015369890a862b58e96577009d2b5a98d5d256c55ef067c42"
     },

@@ -23,6 +23,7 @@ summary: >
 establishes:
   - { kind: directory, path: "crates/statecraft-adapter/" }
   - { kind: directory, path: "crates/statecraft-adapter-claude-code/" }
+  - { kind: file, path: "scripts/test/netns-runner.sh" }
 extends:
   # Bind the existing launch and capture services to section 3.18 admission.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
@@ -1037,6 +1038,19 @@ group: a signal that is refused means a member the supervisor may not
 signal, and is reported as a residual. The group is asked for a bounded
 time before the kill, because a descendant that already exited answers
 signal 0 until it is reaped.
+
+**2026-12-22 (owner's decision): a Linux test binary can run in its own
+network namespace.** A hosted Linux runner sometimes starts with a root TCP
+listener on port 443, and section 3.18 rightly refuses to launch beside it,
+so cases that launch the boundary failed for the runner and not the change.
+`scripts/test/netns-runner.sh`, written to be cargo's runner, makes a
+namespace with `sudo -n unshare --net` on a GitHub Actions runner and drops
+back to the calling user, with its environment and no capability, before the
+binary runs; a namespace it cannot make fails the run, naming the cause. No
+workflow setting changes. Elsewhere it executes the binary unchanged and asks
+for no privilege. The check is unchanged, and an operator's launch runs in
+the operator's namespace as before. A case in `acceptance_script` holds port
+443 inside a namespace and requires the refusal at `listener-check`.
 
 ## Verification
 

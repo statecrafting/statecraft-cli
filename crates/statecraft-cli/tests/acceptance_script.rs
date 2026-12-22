@@ -549,3 +549,49 @@ fn the_managed_startup_approval_is_its_own_and_the_routes_do_not_mix() {
     assert_eq!(run.trial_launches(), 0);
     assert!(!run.acc().join("trial-result").exists());
 }
+
+/// Run in a network namespace of its own by the test below: hold TCP port 443
+/// there, as a hosted runner's own service does on the host, and require the
+/// preflight to refuse beside it.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "run by a_port_443_listener_in_the_namespace_is_still_refused"]
+fn beside_a_port_443_listener() {
+    let _held = std::net::TcpListener::bind(("0.0.0.0", 443)).expect("bind port 443");
+    let run = Run::new();
+    let out = run.script("preflight", &[]);
+    let mut text = both(&out);
+    if let Ok(steps) = std::fs::read_dir(run.acc().join("steps")) {
+        for step in steps.flatten() {
+            text.push_str(&std::fs::read_to_string(step.path()).unwrap_or_default());
+        }
+    }
+    assert_ne!(code(&out), 0, "{text}");
+    assert!(
+        text.contains("listener-check: host tcp listener on port 443"),
+        "{text}"
+    );
+}
+
+/// The failure `scripts/test/netns-runner.sh` keeps out of the other cases,
+/// reproduced in a namespace: beside a TCP listener on port 443 the Linux
+/// boundary refuses the launch, named as the listener check. The namespace
+/// removes the host's listeners from the test's sight and not the refusal.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_port_443_listener_in_the_namespace_is_still_refused() {
+    if std::env::var_os("GITHUB_ACTIONS").is_none() && std::env::var_os("SC_TEST_NETNS").is_none() {
+        eprintln!("skipped: set SC_TEST_NETNS=1 where sudo needs no password");
+        return;
+    }
+    let out = Command::new(repo().join("scripts/test/netns-runner.sh"))
+        .arg(std::env::current_exe().expect("this test binary"))
+        .args(["--exact", "beside_a_port_443_listener", "--ignored"])
+        .env("SC_TEST_NETNS", "1")
+        .env("SC_TEST_NETNS_LOW_PORTS", "1")
+        .output()
+        .expect("the runner script runs");
+    let text = both(&out);
+    assert_eq!(code(&out), 0, "{text}");
+    assert!(text.contains("1 passed"), "{text}");
+}
