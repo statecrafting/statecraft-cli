@@ -65,19 +65,19 @@
     ],
     "sectionDigests": {
       "1-purpose": "951daa8a2746065e1d2e9f34ff4c60576139e9d4853f86ebd91cc1c0cc46982f",
-      "183-the-host-reports-reviews-and-executes-a-relayed-land": "f2a17dcb5e39b5cec63ed1e8ad15211ab1295ddf52d30da371277006381907da",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "9b89f344439b36d87b86a57c87261845a55be0818903abece8e3ef4a23a5a083",
       "2-territory": "4c099f8c8684397bfe442c55cae3a186a1e1939812e99ab575e8104f770c2bd9",
       "3-1-what-review-show-gains": "77e52b3221b49777033bee0b76628d807a5792c589f75d5b13513161f3dfc2e5",
       "3-2-two-operands-on-review-land": "a8c259fd64a3fd1c4e4c0edbc998a798066738a58659bb07b20b1918d82c62d7",
       "3-3-what-the-host-reports": "47a1da5dfab16039a98d411d0706a15d6f6b1721d4764a1b682dd01ce258b0aa",
-      "3-4-the-relayed-land": "9cbb6c42597a96627bc3aaa1c16d86d90d7ccd619bd799dc2f14a38b37425967",
+      "3-4-the-relayed-land": "c15a18eb531a4aacb31f54c878998e3e1284d774942b8bb098eaffd8300ab311",
       "3-5-what-a-relayed-land-never-does": "9442c9e5471ec100a53c01713ed4f0c3117ff9e4647a86d908ddaa2c845eeb95",
       "3-6-scenarios": "95ba715a557593a956c3840d1b7ab7fb00f8318dde9bb606f6a47a2a84001bbb",
       "3-7-the-amended-specs": "ed672abacea41cc61b0c9d0e141b862cebf2f110a0a7e515148f768597f55a50",
-      "3-behavior": "bdd1427d2af9c3ca7201b3d7fb63931613369d68b3747b2fffa5fef331c8a41f",
+      "3-behavior": "c058ce89286fafacdf58fa08784dbd209368bfaea76f3038e4a11c7146e91796",
       "4-out-of-scope": "ad686d674de97888b3084737ac710a6400f071593139ba3c55faea123a1ddc1f",
       "5-resolved-decisions": "0fb827f6e6f0f3242729a48f08c252012841c06410c9dfe729229b408e966213",
-      "6-open-for-the-owner": "3e6e8f52677246ff1d0f486456c36bdda8d9b06e412cbe620ad5675fb8e4630e",
+      "6-open-for-the-owner": "7f7f3e6c024567802592ff7c823383dc720589b8116ac1a3cb5590b2fecd6163",
       "verification": "71d06136769e3c35f288ac9ecb447b8a163364781091eed43f9407df9e050a16"
     },
     "sectionHeadings": [
@@ -102,6 +102,6 @@
     "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the digest of the verdicts it listed and the tamper answer. review land gains two expected-state operands, the candidate's head and that digest, because today a verdict that arrives after the person looked is waived under their name. A relayed land needs both and a passkey. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance, verdicts and decision the person was shown"
   },
-  "shardHash": "c147db354661ab7eec62e3293b1a7798e02319f5472a805c837e9ad361dff728",
+  "shardHash": "de7f599981f4ea6ad8b4a3bb9b58ea0f713456c0f808a642d7abc7013ab611cf",
   "specVersion": "1.11.0"
 }

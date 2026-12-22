@@ -168,10 +168,14 @@ Spec 121 section 3.6's Land row becomes:
    `assurance-insufficient` (spec 121 section 3.6 rule 4 provides the word).
 4. Everything else is spec 121 section 3.6's: the pinned root, the act id
    judged once, the operator, the project, the verb's refusal passed back.
+5. `reviews`, `verdictsDigest`, both operands and rules 1 to 3 ship in one
+   release. The cell offers Land only to a host that reports `reviews`, so a
+   host that reported it without comparing the head and the verdicts would land
+   unchecked.
 
-Implementing this needs spec 126's operands to be passed at all. The worker
-refuses every act that needs them today, `expectation-unsupported`
-(`EXPECT_OPERANDS` in `crates/statecraft-host/src/relay.rs` is false).
+The worker already passes spec 126's three operands (spec 121 section 5,
+2026-12-22). For a land it still takes one the act lacks from the relayed
+body, which rule 1 ends.
 
 ### 3.5 What a relayed land never does
 
@@ -310,8 +314,8 @@ when the draft was filed, or go further than those answers.
    draft's, not an owner's answer. The hub takes at most 128 KiB of `hostState`
    (platform spec 008 section 3.3). A finding is about 70 bytes here, so 20
    entries of 200 findings are about 270 KiB, and the hub refuses the value.
-   (a) A byte bound on `reviews`, for example 64 KiB; the findings of an entry
-   that would pass it are sent as `{ "absent": "too-many" }`. (b) A smaller
+   (a) A bound of 64 KiB on `reviews`: from the largest entry down, `findings`
+   is sent as `{ "absent": "too-many" }` until the member fits. (b) A smaller
    count, for example 40 findings in an entry.
    Recommendation: (a). Check names vary in length, so a count alone does not
    bound the size.
@@ -348,7 +352,10 @@ when the draft was filed, or go further than those answers.
    the cell shows the wrong card.
    Consequence: with (a), spec 121 section 3.6 rule 2 ("the worker re-validates
    nothing") gains an exception and the relay gains a reason word. A check
-   asked between that read and the land is still not caught.
+   asked between that read and the land is still not caught. Requiring
+   `clean` is seldom in the way: of the 21 attempts with a tamper answer in
+   this machine's records on 2026-12-22, 19 read `clean` and 2 `unchecked`.
+   None is known to be a Codex attempt, so nothing is measured for that adapter.
 
 7. **What `decision.by` sends.** In `review show` it is an object: an
    operator's `name`, or the policy's digest and layer. A name typed at a desk
