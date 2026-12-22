@@ -72,7 +72,7 @@ obligations:
     anchor: "3-6-the-branch-prefix"
   - id: "R-7"
     kind: requirement
-    text: "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration and a delegated intake each name `spec`, the block's, at the top level of the registration body and of the `submission` JSON; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`; the product sends none without these members; a registration presents the chain of the attempt that made the revision, a base is never registered under a delegation but directly, with the person's sign-in, and records whose base is not registered stay local as `base-not-registered`, and each evidence submission holds the records of one attempt and presents that attempt's chain; the product never writes via, and records locally the chain digest via will carry."
+    text: "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration and a delegated intake each name `spec`, the block's, at the top level of the registration body and of the `submission` JSON; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`; the product sends none without these members; a registration presents the chain of the attempt that made the revision, and always names `base`; an attempt's base is registered under that attempt's chain with no `base` member, which names no author, and the attempt's own records go to it only once the attempt's revision is registered, and each evidence submission holds the records of one attempt and presents that attempt's chain; the product never writes via, and records locally the chain digest via will carry."
     anchor: "3-7-submissions-carry-via"
   - id: "R-8"
     kind: requirement
@@ -96,7 +96,7 @@ obligations:
     anchor: "3-12-the-loop-under-a-delegation"
   - id: "V-1"
     kind: verification
-    text: "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; with no sign-in no base is registered, its records stay local as `base-not-registered` and the attempt's own revision is still registered and submitted, and a later signed-in run of the verb registers the base with no chain and sends them; a revision once registered is not registered again under a renewed chain; after a later attempt an earlier one is renewed with fewer operations, its revision is registered under that block, and nothing else is sent or run under it; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
+    text: "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; with no sign-in an attempt's base is registered under its chain with no `base` member in the request, its revision with one, and a receipt that names no base is sent with the attempt's recorded base; an attempt's own records are held as `candidate-not-registered` until its revision is registered, and then sent; a revision once registered is not registered again under a renewed chain; after a later attempt an earlier one is renewed with fewer operations, its revision is registered under that block, and nothing else is sent or run under it; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
     anchor: "verification"
     inputs:
       - "crates/statecraft-run/src/record.rs"
@@ -229,7 +229,7 @@ and a new signature; the cell answers an equal repeat with the stored block.
 The next launch places its account afresh and takes the number after the
 highest one the run has recorded or sent. The cell needs only a higher
 number, so it accepts the gap. The local record then has one too, so the
-four places that number an attempt by counting (`session.rs:629` and
+four places that number an attempt by counting (`session.rs:633` and
 `attempt.rs:177` in `statecraft-run/src/`, `launch.rs:556` and
 `dry_run.rs:561` in `statecraft-cli/src/`) take the highest number instead.
 A run whose first attempt was never launched has no local record, and the
@@ -359,7 +359,6 @@ A delegated run's submissions are spec 038's registration and spec 038's and
 123's evidence. They stay the operator's explicit verbs; no loop step sends
 one. For a delegated run each request presents the attempt's chain, is
 signed under `host.request` with that chain's digest, and carries no bearer.
-The one exception is a base, below.
 
 - **The branch.** A delegated registration names `branch`, the branch the
   revision is on, which starts with the block's `branchPrefix`. The cell
@@ -380,11 +379,12 @@ The one exception is a base, below.
   the attempt that made it, since spec 170 reads the author from it. When
   that attempt's lease has ended the product renews it first, also after a
   later attempt (section 3.2). Only the end of the Root or a revocation
-  closes that way. The product registers under a chain only the candidate
-  that attempt recorded, and only when it is not the attempt's base; it
-  always names `base`. It registers a commit once and keeps the
-  `RevisionId`: `via` is part of the id and holds the chain's digest, so
-  registering again under a renewed chain would make a second revision.
+  closes that way. The request always names `base`, the attempt's recorded
+  base commit, even where a receipt names none; a commit equal to the
+  attempt's base is registered as a base. The product registers a commit
+  once and keeps the `RevisionId`: `via` is part of the id and holds the
+  chain's digest, so registering again under a renewed chain would make a
+  second revision.
 - **Which chain, evidence.** A submission holds the records of one attempt
   and presents that attempt's chain (section 6 item 15). Today
   `hosted submit-records` groups records by the revision they name and not
@@ -394,22 +394,20 @@ The one exception is a base, below.
   registered once. The segment lists the hashes and marks of the whole
   range, whatever attempt each is from, and stays in the last submission,
   under that submission's chain. It makes no attempt's record another's.
-- **A base is never registered under a delegation** (section 6 item 16). An
-  attempt's own records, its intent first, are submitted against its base,
-  a commit it did not make. `hosted submit-records` registers the base with
-  the person's `hosted login`, as a direct registration: a bearer, no chain,
-  no `branch` and so no `via`. It keeps the `RevisionId`, and the attempt
-  then submits its records to it under its own chain. Later attempts on the
-  same base use the kept id and need no sign-in.
-- **With no usable sign-in and no kept id** the base is not registered. Its
-  records stay local, reported as withheld for `base-not-registered`, with
-  `hosted login` named. That is no failure and holds nothing else up: the
-  attempt's own revision is registered and its records submitted, since the
-  cell stores the `base` a registration names without looking it up. The
-  next `hosted submit-records` with a sign-in considers the held records
-  again by itself, because it selects what its ledger does not show as
-  accepted. `hosted submit` sends one receipt and never these records. If
-  the Root has ended by then they can only be sent directly, with no `via`.
+- **A base** (section 6 item 16). An attempt's own records, its intent first,
+  are submitted against its base, a commit it did not make. The attempt
+  registers its base under its own chain, with its branch, on which the base
+  is an ancestor, and with no `base` member. A registration with no `base`
+  names no author: its `via` says who submitted the commit, not who wrote
+  it. Draft 184 section 3.5 gives spec 170 that reading. Later attempts on
+  the same base use the kept id. No sign-in is needed.
+- **The revision first.** A decision bundle starts at the revision's own
+  registration and carries nothing earlier, and spec 170 section 3.4 reads
+  the author's session from the attempt's outcome, which is on the base. So
+  an attempt's own records are sent only after its revision is registered.
+  Until then they stay local, withheld as `candidate-not-registered`. They
+  are sent without one when the attempt can have none: it did not complete,
+  or a later attempt exists.
 - **One run at a time.** `hosted submit-records` under a delegation needs
   `--run` and sends only that run's records.
 - **`via`** is the cell's. This product never writes it, and the digest
@@ -478,7 +476,7 @@ runs keep their ids and their meaning, and nothing is migrated.
 
 **The readers.** `spec_of_run` becomes the only place that turns a run into
 its spec, and `detail.revise`, not the run's name, becomes the only test for
-a revision. Read at `bac134e6`; paths are under `crates/`:
+a revision. Read at `a290caf3`; paths are under `crates/`:
 
 | Reader | What it assumes | What must change |
 |---|---|---|
@@ -536,10 +534,9 @@ each.
 - **063** and **082**: `land open` and `land arm` on a delegated run follow
   sections 3.4 and 3.6; a rework finds its spec by section 3.11.
 - **083**: section 3.12; its stop reasons gain the words named there.
-- **123** sections 3.5 and 3.6: a delegated run's groups are split by attempt;
-  a base that cannot be registered holds back its own groups only, where
-  rule 2 today ends the whole invocation; `base-not-registered` joins the
-  local reasons.
+- **123** sections 3.5 and 3.6: a delegated run's groups are split by attempt,
+  its candidates are registered with `base` and its bases without, and
+  `candidate-not-registered` joins the local reasons.
 - **135** section 3.4: a delegated revision's run id is section 3.11's.
 
 No acceptance command is replaced, so there is no `amends_verification`.
@@ -634,9 +631,8 @@ Numbers are kept so that references to them hold. Item 7 is settled.
     submissions. Consequence: a loop runs unattended after one login. That
     login's refresh token stays in the product home until `hosted logout`
     (draft 149 section 4), so a person who wants none on the host logs out
-    after the first mint, and signs in again to register a base (item 16).
-    With the bearer on every call instead, section 3.1's "Who is calling",
-    R-7 and V-1 change, and the login must stay.
+    after the first mint. With the bearer on every call instead, section
+    3.1's "Who is calling", R-7 and V-1 change, and the login must stay.
 11. **What a loop does when another host holds the spec.** Recommendation:
     stop `waiting` (section 3.12 rule 2). Consequence: whatever starts the
     loop again decides how long to wait. The alternative is to try again
@@ -697,32 +693,53 @@ Numbers are kept so that references to them hold. Item 7 is settled.
     It needs no old lease for evidence, but the cell would sign that
     attempt's name to another attempt's records.
 16. **Who registers an attempt's base** (platform O-15). A registration's
-    `via` names an attempt, and spec 170 section 3.3 rule 2 reads that
+    `via` names an attempt, and spec 170 section 3.3 condition 2 reads that
     attempt as the author of the commit. No attempt made its base.
-    - (a) A person's sign-in registers the base, directly, and the attempt
-      submits its records to it under its own chain.
-    - (b) The attempt registers its base under its chain, and `via` means
-      only "registered by". Spec 170 section 3.3 and platform 019 would then
-      have to tell the one who registered a commit from the one who wrote
-      it, and take the author from elsewhere.
+    - (a) The attempt registers its base under its own chain, with no `base`
+      member, and such a registration names no author.
+    - (b) A base is never registered under a delegation. A person's sign-in
+      registers it directly, and the attempt submits its records to it under
+      its own chain.
 
-    Recommendation: (a), a base is never registered under a delegation. Both
-    sessions recommend it. Consequences:
-    - each base needs one registration by a signed-in person;
-    - the cell cannot enforce the rule, since it holds no Git objects and
-      cannot tell a base from a candidate, so only this product keeps it;
-    - where the verb runs unattended, a base that moves on after the last
-      sign-in cannot be registered, and the records of attempts on it wait
-      for a person. The revisions those attempts produce do not wait.
+    Recommendation: (a). Both sessions recommend it. Consequences:
+    - nothing waits for a person, so an unattended loop's work can be
+      submitted whole;
+    - spec 170 section 3.3 gains a condition, carried by draft 184: a
+      delegated decision on a registration without `base` counts as none.
+      Until it is in force no delegated decision may be counted, or an
+      attempt could be read as the author of its base;
+    - a delegated revision must always name its `base`. A host gains nothing
+      by leaving it out, since decisions then count as none.
 
-    Sending an attempt's records with the revision it produced is not open:
-    the cell refuses an intent whose declared commit is not its base
-    (`RevisionMismatch`), and an intake to a revision that is not registered
-    is answered `404`. Read at the platform's `0ecb4859`:
-    `crates/statecraft-evidence/src/run_record.rs:330-338` and
-    `crates/statecraft-platform/src/routes.rs:880-888`. If the owner chooses
-    (b), the two paragraphs on a base in section 3.7, R-7's and V-1's
-    clauses on it and the 123 line of section 3.13 change.
+    The cost of (b): the attempt's outcome is a record on the base and holds
+    the author's session. Without it a delegated decision counts as none
+    (`no-authoring-record`, `independence` in
+    `crates/statecraft-envelope/src/admission.rs`). So where nobody signs in,
+    an unattended loop's delegated decisions do not count until somebody
+    does, once for each new base. The cell cannot enforce (b) either, since
+    it holds no Git objects and cannot tell a base from a candidate.
+
+    **If the owner chooses (b), these change:**
+    - section 3.7, "A base": the person's sign-in registers it, with no
+      chain, no `branch` and so no `via`; with no sign-in and no kept id its
+      records stay local as `base-not-registered`, while the attempt's
+      revision is still registered and submitted, and the next signed-in
+      `hosted submit-records` sends them;
+    - R-7's and V-1's clauses on a base say the same;
+    - section 3.13, the 123 line: a base that cannot be registered holds back
+      its own groups only, where 123 section 3.6 rule 2 ends the invocation;
+    - item 10: a person who logged out signs in again for each new base;
+    - draft 184 section 3.5, its R-4 and its open item 3 go.
+
+    The request for a base has no `base` member today: the client adds the
+    member only when it has one (`crates/statecraft-hosted/src/api.rs`,
+    `register_revision`). The cell reads a missing member and a `null` alike
+    and always writes `base: null` in the fact
+    (`crates/statecraft-review/src/registration.rs:156-159` at the platform's
+    `0ecb4859`), so a reader of the fact tests for `null`.
+    An attempt's records cannot go with the revision it produced instead: the
+    cell refuses an intent whose declared commit is not its base
+    (`crates/statecraft-evidence/src/run_record.rs:330-338`).
 
 ## Verification
 
