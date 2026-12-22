@@ -10,8 +10,9 @@ use statecraft_run::review::{self, Acceptance, Recorded};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-/// The owner names this domain (spec 165 section 3.3).
-pub const PREDICATE_DOMAIN: Option<&str> = None;
+/// The domain every statecraft URI derives from, named by the owner on
+/// 2026-12-22 (spec 165 sections 3.3 and 5).
+pub const PREDICATE_DOMAIN: &str = "statecraft.ing";
 /// The verb's operands.
 pub const USAGE: &str = "usage: run export --attestation <path> <run-id> --attempt <n> --out <file> [--include-unaccepted] [--name-repository]";
 
@@ -156,14 +157,8 @@ pub fn export(ctx: &Context<'_>, operands: &Operands) -> Response {
     {
         return answer;
     }
-    let Some(domain) = PREDICATE_DOMAIN else {
-        return crate::decision::refused(
-            "predicate-domain-unnamed",
-            "the owner has not named the predicate domain",
-        );
-    };
     let options = Options {
-        domain,
+        domain: PREDICATE_DOMAIN,
         include_unaccepted: operands.include_unaccepted,
         name_repository: operands.name_repository,
     };

@@ -294,6 +294,16 @@ count as blocking is carried with the decision record's own word,
 holds a harness identity, so the provenance's `harness` dependency is omitted
 until one does, and is never invented.
 
+**2026-12-22 (owner's decision): the predicate domain is `statecraft.ing`.**
+`attestation::PREDICATE_DOMAIN` is that name, so every statecraft URI is the
+2026-12-19 implementation entry's form under it, for example
+`https://statecraft.ing/attestation/decision/v1`, and `run export
+--attestation` writes. The refusal `predicate-domain-unnamed` is removed: no
+condition gives it. Each statecraft predicate's schema is in
+`crates/statecraft-cli/schemas/attestation/`, its `$id` the predicate type
+URI. The export signing key is not decided, so the export stays unsigned
+(section 3.4).
+
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its
@@ -305,7 +315,7 @@ hold.
 2. **A verb of this CLI or a release-time artifact.** Closed: the local
    verb.
 3. **Predicate types.** Closed: SLSA provenance v1 and three statecraft
-   predicates.
+   predicates, under the domain `statecraft.ing` (named 2026-12-22).
 4. **A transparency log.** Closed: none.
 5. **The buyer verification story.** Closed: section 3.4's sequence.
 6. **Naming the repository.** Closed: none by default, `owner/name` behind
