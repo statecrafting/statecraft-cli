@@ -1,7 +1,7 @@
 ---
 id: "174-finding-identity"
 title: "AI review findings carry an identity over path, category and the cited head line, so an owner's review exception can carry across a rebase when the findings are the same in substance"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-19"
 summary: >
@@ -62,8 +62,7 @@ differ and the owner's phone approval is void even when the findings are
 the same ones. Spec 172 section 5 names the cause: "no finding has an
 identity that survives a re-run". This spec defines one.
 
-**Status: draft, for the owner to ratify.** Its carry-over half also waits
-on the platform (section 3.6).
+Its carry-over half also waits on the platform (section 3.6).
 
 ## 2. Territory
 
@@ -168,36 +167,23 @@ leaves `findings` as the platform defines it and adds a second member
 rather than redefining it, because a redefinition would change the meaning
 of acts already issued under PR #244.
 
+**2026-12-22 (owner's decision): ratified to its recommendations.**
+Item 1: a new optional subject member carries the set's digest and `findings`
+keeps its meaning. Item 2: severity stays out of the identity. Item 3: the
+cited line only.
+The owner ratifies this spec by their signature on the pull request that sets
+`status: approved`.
+
 ## 6. Open for the owner
 
-1. **What the act binds for the identity set.**
-   (a) A new optional subject member for the set's digest (P-1), `findings`
-   unchanged.
-   (b) Redefine `findings` as the set's digest.
-   (c) Carry the accepted record in the act's bundle and let the gate
-   recompute both sets, with no new member.
-   **Recommendation:** (a). It keeps every issued act's meaning and gives
-   the gate one value to compare.
-   **Consequence:** with (b), an act issued under PR #244 changes meaning;
-   with (c), the bundle grows and the platform still has to amend its
-   carry-over rule.
-2. **Severity in the identity.**
-   (a) Leave it out, as the scope agreed.
-   (b) Include it, so a re-review that raises a finding's severity asks the
-   owner again.
-   **Recommendation:** (a). The owner accepted the defect, and severity is
-   the least stable of the model's answers.
-   **Consequence:** with (a), a finding accepted as `low` can carry over as
-   `high` unseen; with (b), a regraded but unchanged finding voids the
-   approval.
-3. **One line or a window.**
-   (a) The cited line only.
-   (b) The cited line with one line either side, which tells repeated lines
-   such as a lone `}` apart.
-   **Recommendation:** (a). A window changes the identity whenever a
-   neighbouring line is edited, which a rebase often does.
-   **Consequence:** with (a), two findings on identical lines of one file
-   collide and are told apart only by the set's duplicates.
+Each closed item was closed by the owner on 2026-12-22 (section 5) as its
+recommendation read; each is kept as a numbered item so references to it hold.
+
+1. **What the act binds for the identity set.** Closed: a new optional subject
+   member for the set's digest (P-1), `findings` unchanged.
+2. **Severity in the identity.** Closed: left out, so a finding accepted as
+   `low` can carry over as `high` unseen.
+3. **One line or a window.** Closed: the cited line only.
 
 ## Verification
 

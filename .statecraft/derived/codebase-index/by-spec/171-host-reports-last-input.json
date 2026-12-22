@@ -8,8 +8,8 @@
     ],
     "implementingPaths": [],
     "specId": "171-host-reports-last-input",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "34d8274040659777ed6f2326a664e90ca48979c845de8d70ed8b302e78f795ae"
+  "shardHash": "68cb23efe9273fcb2c297ebcf9222d3919c9b56b891e1e2bc580ef6d346dada9"
 }
