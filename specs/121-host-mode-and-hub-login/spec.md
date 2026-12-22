@@ -790,25 +790,31 @@ declaration so the worker parses no file. A project with no known id reports
 it absent and every act for it is refused `project-unknown`.
 
 **2026-12-19 (implementation): the human-act check lives in the envelope
-crate.** Section 2 names where the worker, the routes and the verbs go and
-is silent on the check of section 3.6 rule 4. It lives in spec 005's
-`statecraft-envelope`, because it is pure verification of a platform
-record, like the decision bundle reader there, and cli draft 130's `spec
-ratify --act` needs the same check.
+crate.** The check of section 3.6 rule 4 is in spec 005's
+`statecraft-envelope`, because it is pure verification of a platform record,
+like the decision bundle reader there, and cli draft 130's `spec ratify --act`
+needs the same check. Its `passkey` module performs platform draft 009 section
+3.10 step 3 for ES256, EdDSA, PS256 and RS256 with `ring` 0.17.14, a new
+direct dependency (spec 130 section 5, 2026-12-10, bullet 2; spec 044), and
+gives the platform's pinned vector (its main cab5b114) its words. A failed
+step is answered `signature-invalid` (rule 4, section 3.13), not the cell's
+per-step word, which `Refusal::step()` keeps. The host stores no sign count,
+so step 5's comparison is the cell's.
 
-**2026-12-19 (implementation): the hub client sends no unchecked value.**
-A host or delivery id reaches a path only when it is a UUID, and a reason
-that is not one word of `a-z`, `0-9` and `-` is sent as `invalid-reason`.
-The host's credentials are a store at a named directory, so the two grants
-of section 3.3 rule 3 never share a file.
-
-**2026-12-19 (implementation): the host directory, the pin and one hub.** It
-holds `enrolment.json` (the origin, and the person by the token's `email` or
-`sub`, for display), `issuer-root.json`, `worker.lock` and `worker.json`,
-each owner-only. A pin is a version 2 or 3 root set that verifies; a version
-1 set is refused `issuer-root-invalid`. A login naming another origin while
-enrolled is refused, exit 2; one without `--issuer-root` deletes an earlier
-pin. `host logout` keeps the host id, which belongs to the machine.
+**2026-12-19 (implementation): the host directory, one hub, and only what a
+verb answers.** It holds `enrolment.json` (the origin, and the person by the
+token's `email` or `sub`, for display), `issuer-root.json`, `worker.lock` and
+`worker.json`, each owner-only. A pin is a version 2 or 3 root set that
+verifies; a version 1 set is refused `issuer-root-invalid`. A login naming
+another origin while enrolled is refused, exit 2; one without `--issuer-root`
+deletes an earlier pin. `host logout` keeps the host id, the machine's. A host
+or delivery id reaches a path only when it is a UUID, and a reason that is not
+one word of `a-z`, `0-9` and `-` is sent as `invalid-reason`. The host's
+credentials are a store at a named directory: section 3.3 rule 3's grants
+share no file. A member no verb answers yet (a lane's `spec`, an attempt's
+start time, a question's input digest, the halt head until 2026-12-22,
+`providers`) is `absent` or omitted, never invented. Applying a generation is
+keeping it in `directives.json`; admission reading it is cli draft 120's.
 
 **2026-12-19 (implementation): the update channel.** Manifest, address and
 `.sig` follow draft spec 175; team, identifiers and `update-verify` are the
@@ -819,28 +825,13 @@ digest is refused `staged-changed`. `ureq` and `semver` join
 `statecraft-host` at locked versions (spec 044). A relayed `host.update`
 applies, its `ok` sent before exit; no delivery carries `check update` yet.
 
-**2026-12-19 (implementation): the worker sends only what a verb answers.**
-A member no verb answers yet (a lane's `spec`, an attempt's start time, a
-question's input digest, the halt head, `providers`) is omitted or
-`absent`, never invented. Applying a generation is keeping it in
-`directives.json`; admission reading it is cli draft 120's.
-
-**2026-12-19 (implementation): the passkey assertion is checked here.**
-`statecraft-envelope::passkey` performs platform draft 009 section 3.10
-step 3 for ES256, EdDSA, PS256 and RS256 with `ring` 0.17.14, a new direct
-dependency (spec 130 section 5, 2026-12-10 owner's decisions, bullet 2;
-spec 044), and gives the platform's pinned vector (its main cab5b114) its
-words. A failed step is answered `signature-invalid` (rule 4, section
-3.13), not the cell's per-step word, which `Refusal::step()` keeps
-internally. The host stores no sign count, so step 5's comparison is the
-cell's.
-
-**2026-12-19 (implementation): relayed acts before cli draft 126.** An act
-id is appended to `acts-answered` before anything else is judged. Until
-the verbs take `--expect-*`, an act that needs them is refused
-`expectation-unsupported`, since `halt` would read them as its reason. An
-act for another cell is refused `cell-mismatch`. A ratify act's file is cli
-draft 130's form, with its record, written owner-only as `acts/<id>.json`.
+**2026-12-19 (implementation): relayed acts before cli draft 126.** An act id
+is appended to `acts-answered` before anything else is judged. Until the verbs
+take `--expect-*`, an act that needs them is refused
+`expectation-unsupported`, since `halt` would read them as its reason
+(superseded 2026-12-22). Another cell's act is refused `cell-mismatch`. A
+ratify act's file is cli draft 130's form with its record, owner-only,
+`acts/<id>.json`.
 
 **2026-12-19 (implementation): `host status --json`'s members.** Rule 6 names
 none; these are its output contract, spec 007's `report`, exit 0: `enrolled`
@@ -851,6 +842,13 @@ seconds); `appliedGeneration` (number); `update`, as the heartbeat sends it:
 `last` (`updates/last.json`). An absent value is `"none"`, never omitted;
 with no host directory the report is exactly `enrolled` false, `hub` and
 `hostId` `"none"`. Unreadable is `config`, exit 2.
+
+**2026-12-22 (implementation): a relayed act carries its expected state.**
+Spec 126 is built: rule 3's operands are always passed as the act or the body
+carries them, and `expectation-unsupported` is gone. A `null` `halt.head` is
+sent as `none`; an answer without the member leaves it `absent`. The next
+change settles a real head's form; here the verb's `sha256:<hex>` passes
+unconverted.
 
 ## 6. Open for the owner
 

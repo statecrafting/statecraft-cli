@@ -21,6 +21,7 @@ use std::path::Path;
 
 const HOST: &str = "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab";
 const DELIVERY: &str = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+const HEAD: &str = "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 const EPOCH: &str = "0123456789abcdef0123456789abcdef";
 
 struct Fake {
@@ -37,9 +38,13 @@ impl Clock for Fake {
 }
 
 /// One project at `/work/alpha` with one live attempt holding one open
-/// question, halted at `dispatch`, its loop idle after `accepted`.
+/// question, halted at `dispatch` under `head`, its loop idle after
+/// `accepted`.
 struct Scripted {
     origin: String,
+    /// `run list`'s `halt.head`; `None` leaves the member out, as a binary
+    /// older than cli draft 126 does.
+    head: Option<Value>,
     fail: Option<&'static str>,
 }
 
@@ -52,13 +57,19 @@ impl Reader for Scripted {
         }
         Ok(match args {
             ["project", "list"] => json!([{ "path": "/work/alpha", "armed": true }]),
-            ["run", "list", "/work/alpha"] => json!({
-                "runs": [
-                    { "id": "run-1", "attempts": [{ "number": 1, "outcome": "accepted" }] },
-                    { "id": "run-2", "attempts": [{ "number": 3, "outcome": null }] },
-                ],
-                "halt": { "halted": [{ "scope": "dispatch", "operator": "o", "reason": "/etc/x", "at": "t" }], "unreadable": null },
-            }),
+            ["run", "list", "/work/alpha"] => {
+                let mut list = json!({
+                    "runs": [
+                        { "id": "run-1", "attempts": [{ "number": 1, "outcome": "accepted" }] },
+                        { "id": "run-2", "attempts": [{ "number": 3, "outcome": null }] },
+                    ],
+                    "halt": { "halted": [{ "scope": "dispatch", "operator": "o", "reason": "/etc/x", "at": "t" }], "unreadable": null },
+                });
+                if let Some(head) = &self.head {
+                    list["halt"]["head"] = head.clone();
+                }
+                list
+            }
             ["run", "show", "/work/alpha", "run-2"] => json!({
                 "openQuestions": [{ "id": "question-000001", "attempt": 3, "toolName": "Bash", "raisedAt": 1, "expiresAt": 2, "ageSeconds": 1 }],
                 "prompt": "never sent",
@@ -132,6 +143,7 @@ fn run(dir: &HostDir, c: &Cell, cycles: u64) -> Stop {
     };
     let reader = Scripted {
         origin: c.origin.clone(),
+        head: Some(json!(HEAD)),
         fail: None,
     };
     Worker {
@@ -187,7 +199,7 @@ fn the_heartbeat_reports_the_host_without_a_path_or_a_prompt() {
         json!([{ "id": "question-000001", "project": "alpha", "run": "run-2", "toolName": "Bash" }])
     );
     assert_eq!(s["halt"][0]["scopes"], json!(["dispatch"]));
-    assert_eq!(s["halt"][0]["head"], json!({ "absent": "not-reported" }));
+    assert_eq!(s["halt"][0]["head"], HEAD);
     assert_eq!(
         s["loop"],
         json!([{ "project": "alpha", "state": "idle", "lastStop": "accepted" }])
@@ -210,6 +222,7 @@ fn a_member_a_verb_cannot_answer_is_absent_never_partial() {
     let origin = Origin::parse("http://127.0.0.1:9").unwrap();
     let reader = Scripted {
         origin: origin.to_string(),
+        head: Some(json!(HEAD)),
         fail: Some("run"),
     };
     let facts = Facts {
@@ -227,16 +240,49 @@ fn a_member_a_verb_cannot_answer_is_absent_never_partial() {
     }
     let reader = Scripted {
         origin: origin.to_string(),
+        head: Some(json!(HEAD)),
         fail: Some("project"),
     };
     let s = state::host_state(&reader, origin.as_str(), &facts);
     assert_eq!(s["projects"], json!({ "absent": "verb-failed" }));
 }
 
+/// Section 3.5: the halt head, or `none` where the record holds no halt,
+/// which `run list` answers `null`. An answer without the member says
+/// nothing about it.
+#[test]
+fn a_null_halt_head_is_none_and_a_missing_one_is_absent() {
+    let facts = Facts {
+        label: "h",
+        version: "0",
+        heartbeat_secs: 15,
+        applied_generation: None,
+        acked: &[],
+        update: json!({ "staged": "none" }),
+        unapplied: json!([]),
+    };
+    let absent = json!({ "absent": "not-reported" });
+    for (head, want) in [
+        (Some(json!(HEAD)), json!(HEAD)),
+        (Some(Value::Null), json!("none")),
+        (Some(json!(7)), absent.clone()),
+        (None, absent),
+    ] {
+        let reader = Scripted {
+            origin: "http://127.0.0.1:9".into(),
+            head,
+            fail: None,
+        };
+        let s = state::host_state(&reader, "http://127.0.0.1:9", &facts);
+        assert_eq!(s["halt"][0]["head"], want);
+    }
+}
+
 #[test]
 fn a_declaration_for_another_cell_gives_no_repository_id() {
     let reader = Scripted {
         origin: "https://other.example".into(),
+        head: Some(json!(HEAD)),
         fail: None,
     };
     let p = state::projects(&reader, "http://127.0.0.1:9").unwrap();
@@ -364,6 +410,7 @@ fn a_second_worker_is_refused_and_an_open_directory_stops_the_first() {
     };
     let reader = Scripted {
         origin: c.origin.clone(),
+        head: Some(json!(HEAD)),
         fail: None,
     };
     let w = Worker {
@@ -420,6 +467,7 @@ fn a_worker_whose_bundle_was_replaced_sends_its_answer_and_exits() {
     };
     let reader = Scripted {
         origin: c.origin.clone(),
+        head: Some(json!(HEAD)),
         fail: None,
     };
     let stop = Worker {

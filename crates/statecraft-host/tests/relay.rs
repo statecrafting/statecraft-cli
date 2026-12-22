@@ -111,6 +111,10 @@ impl Act {
     }
 
     fn bytes(&self) -> Vec<u8> {
+        self.bytes_noted("too far")
+    }
+
+    fn bytes_noted(&self, note: &str) -> Vec<u8> {
         let mut subject = Value::map();
         for (k, v) in &self.subject {
             subject = subject.with(k, v.clone()).unwrap();
@@ -140,7 +144,7 @@ impl Act {
                 .unwrap()
                 .with("decision", self.decision.clone())
                 .unwrap()
-                .with("note", Value::text("too far"))
+                .with("note", Value::text(note))
                 .unwrap()
                 .with("issued_at", Value::int((T0 + 100) as i64).unwrap())
                 .unwrap()
@@ -461,19 +465,140 @@ fn land_hold_pause_stop_and_resume_need_their_expected_state() {
     );
     let d = delivery(body(&halt.bytes(), &issuer(), "session", json!({})));
     assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
-    // With the operands present, this build's verbs cannot take them yet
-    // (cli draft 126), so nothing is invoked rather than the operands being
-    // read as an operator or a reason.
-    let halt = halt.with("halt_head", Value::text("none"));
-    let d = delivery(body(&halt.bytes(), &issuer(), "session", json!({})));
-    assert_eq!(answer(&h, &fake, &d), refused("expectation-unsupported"));
+    // One of three missing is missing.
     let hold = hold
         .with("attempt", Value::int(2).unwrap())
-        .with("acceptance_digest", Value::text("ab".repeat(32)))
-        .with("decision_in_force", Value::text("none"));
+        .with("acceptance_digest", Value::text("ab".repeat(32)));
     let d = delivery(body(&hold.bytes(), &issuer(), "session", json!({})));
-    assert_eq!(answer(&h, &fake, &d), refused("expectation-unsupported"));
+    assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
     assert!(fake.calls.borrow().is_empty());
+}
+
+fn scoped(value: &str, scope: &str) -> Value {
+    Value::map()
+        .with("value", Value::text(value))
+        .unwrap()
+        .with("scope", Value::text(scope))
+        .unwrap()
+}
+
+/// The argument vector `act` with `note` is invoked with, after its path,
+/// and the act's id.
+fn invoked(act: &Act, note: &str, assurance: &str, expect: Json) -> (Vec<String>, String) {
+    let h = host(true);
+    let fake = Fake::ok();
+    let bytes = act.bytes_noted(note);
+    let d = delivery(body(&bytes, &issuer(), assurance, expect));
+    assert_eq!(answer(&h, &fake, &d), (Outcome::Ok, None));
+    let calls = fake.calls.borrow();
+    assert_eq!(calls.len(), 1);
+    (calls[0].clone(), Hash::of(&bytes).to_hex())
+}
+
+/// Section 3.6's table and rule 3: the exact vector of pause, stop and
+/// resume, the halt head being the act's own, or the body's where the act
+/// carries none.
+#[test]
+fn pause_stop_and_resume_carry_the_expected_halt_head() {
+    let real = format!("sha256:{}", "ab".repeat(32));
+    for head in ["none", real.as_str()] {
+        for (kind, decision, assurance, words) in [
+            (
+                "repository.halt",
+                scoped("halt", "dispatch"),
+                "session",
+                &["halt", "/work/alpha", "--scope", "dispatch"][..],
+            ),
+            (
+                "repository.halt",
+                scoped("halt", "all"),
+                "session",
+                &["halt", "/work/alpha"][..],
+            ),
+            (
+                "repository.resume",
+                scoped("resume", "dispatch"),
+                "idp",
+                &["resume", "/work/alpha", "--scope", "dispatch"][..],
+            ),
+            (
+                "repository.resume",
+                scoped("resume", "all"),
+                "idp",
+                &["resume", "/work/alpha"][..],
+            ),
+        ] {
+            let bare = act(kind, decision.clone());
+            let subject = act(kind, decision).with("halt_head", Value::text(head));
+            for (a, expect) in [(subject, json!({})), (bare, json!({ "halt": head }))] {
+                let (argv, id) = invoked(&a, "too far", assurance, expect);
+                let mut reason = format!("too far relayed {id} from {CELL}");
+                if assurance == "idp" {
+                    reason.push_str(" assurance idp");
+                }
+                let mut want = words.to_vec();
+                want.extend(["rae@example.test", &reason, "--expect-halt", head]);
+                assert_eq!(argv, want);
+            }
+        }
+    }
+}
+
+/// The exact vector of land and hold: the digests pass unchanged.
+#[test]
+fn land_and_hold_carry_the_expected_attempt_acceptance_and_decision() {
+    let digest = "ab".repeat(32);
+    let other = "cd".repeat(32);
+    for (acceptance, decision) in [("none", "none"), (digest.as_str(), other.as_str())] {
+        for (kind, word, verb, assurance) in [
+            ("run.decide", "land", "land", "idp"),
+            ("review.hold", "hold", "hold", "session"),
+        ] {
+            let a = act(kind, Value::text(word))
+                .with("run", Value::text("run-1"))
+                .with("attempt", Value::int(2).unwrap())
+                .with("acceptance_digest", Value::text(acceptance))
+                .with("decision_in_force", Value::text(decision));
+            let (argv, id) = invoked(&a, "too far", assurance, json!({}));
+            let mut reason = format!("too far relayed {id} from {CELL}");
+            if assurance == "idp" {
+                reason.push_str(" assurance idp");
+            }
+            assert_eq!(
+                argv,
+                [
+                    "review",
+                    verb,
+                    "/work/alpha",
+                    "run-1",
+                    "rae@example.test",
+                    &reason,
+                    "--expect-attempt",
+                    "2",
+                    "--expect-acceptance",
+                    acceptance,
+                    "--expect-decision",
+                    decision,
+                ]
+            );
+        }
+    }
+}
+
+/// The verbs read an argument that begins with `--` as an option wherever it
+/// stands, so a note that does is passed behind one space.
+#[test]
+fn a_note_that_begins_as_an_option_is_never_passed_as_one() {
+    for note in ["--scope=dispatch", "--expect-halt=none", "--", "--json"] {
+        let a =
+            act("repository.halt", scoped("halt", "all")).with("halt_head", Value::text("none"));
+        let (argv, id) = invoked(&a, note, "session", json!({}));
+        assert_eq!(argv[3], format!(" {note} relayed {id} from {CELL}"));
+        assert_eq!(argv[4..], ["--expect-halt", "none"]);
+    }
+    let a = act("repository.halt", scoped("halt", "all")).with("halt_head", Value::text("none"));
+    let (argv, id) = invoked(&a, "too --far", "session", json!({}));
+    assert_eq!(argv[3], format!("too --far relayed {id} from {CELL}"));
 }
 
 #[test]
