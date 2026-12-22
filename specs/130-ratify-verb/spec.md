@@ -2,7 +2,7 @@
 id: "130-ratify-verb"
 title: "spec ratify records the owner's ratification of a spec.md digest at a named head, and land ratify opens the one change that flips it to approved"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 003, 006 and 063. Ratification today is a hand-written pull

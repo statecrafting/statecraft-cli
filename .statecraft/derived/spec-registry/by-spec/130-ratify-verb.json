@@ -66,7 +66,7 @@
       }
     ],
     "id": "130-ratify-verb",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-spec-ratify",
@@ -189,6 +189,6 @@
     "summary": "Amends specs 003, 006 and 063. Ratification today is a hand-written pull request that sets `status: approved`, adds a dated entry and regenerates the shards, made effective by the owner's approval of the `review-exception` Environment (spec 024 section 3.5). Nothing local records which text was ratified, and a phone has no verb to relay a ratification to (platform draft 010, missing surface M-7). This spec adds `spec ratify`, which records a ratification bound to the SHA-256 of the spec file's bytes at a named default-branch head and refuses when the text moved, and `land ratify`, which delivers that record as one commit, one branch and one pull request that change only the status line, one fixed dated entry and the derived shards. A desk invocation names its operator as supplied; a relayed invocation carries the owner's `spec.ratify` act with its issuer-signed record (platform draft 009), which the verb verifies against the issuer root the host pins. The review-exception stays the ratification of record until the owner decides that a profile revision accepts the signed act. Opening the pull request is publication, so `land ratify` needs its own narrowing of founding deferral F-02.\n",
     "title": "spec ratify records the owner's ratification of a spec.md digest at a named head, and land ratify opens the one change that flips it to approved"
   },
-  "shardHash": "f7ba98783ed616197444d701419dd9f53ed100c7e099cc78f371063beeb9b870",
+  "shardHash": "822395755b4a873bc2072d16e16821a5fac5a7cafb3dc339547745b7c07a720a",
   "specVersion": "1.11.0"
 }
