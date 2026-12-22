@@ -77,6 +77,10 @@ extra_hashed_inputs = [
   ".claude/rules/**/*",
   "docs/**/*",
   "scripts/**/*",
+  # The macOS bundle's property lists and entitlements (spec 175 section 2):
+  # plain files no crate hashes, so an edit to one must stale the index. They
+  # land with the code, after this line.
+  "packaging/**/*",
   "README.md",
   "AGENTS.md",
   # Claimed by spec 056 as the repository's own review guide; the file

@@ -10,10 +10,30 @@
       "057-release-delivery",
       "121-host-mode-and-hub-login"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      }
+    ],
     "specId": "175-distribution-and-host-service",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0c982f4e74adaa58b7a412e7770e41f81c6e149bece7ac3acf2929e4a6657438"
+  "shardHash": "af2e36c08a4691e813e8b25270aff600c102fb328f7f272d3245e21f39623392"
 }

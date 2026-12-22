@@ -28,6 +28,9 @@ tempfile = "3.27.0"
 semver = "1.0.28"
 statecraft-update-verify = { path = "../statecraft-update-verify" }
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
+# Spec 175 section 3.6: the agent property lists an update compares, at the
+# version the lock already holds through the verifier (spec 044).
+plist = "1"
 
 [lints]
 workspace = true
