@@ -29,6 +29,7 @@ pub mod discovery;
 pub mod grant;
 pub mod http;
 pub mod hub;
+pub mod items;
 pub mod origin;
 
 pub use origin::Origin;

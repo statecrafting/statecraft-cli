@@ -520,6 +520,16 @@ publish routes of platform spec 011 on its main branch. A pending spec
 declares its territory: the three `extends` edges are the crates section 2
 lists. Nothing is built by this change, and no requirement changes.
 
+**2026-12-22 (implementation): the items call.** Built:
+`crates/statecraft-hosted/src/items.rs`, which sends one `question` entry to
+`POST /api/hub/items` and reads the hub's answer. Nothing calls it yet, and
+`implementation` stays `pending`. The wire is platform spec 011's, to which
+section 3.10 yields: one entry a call, 64 KiB, `source`, `detail.tool`,
+`detail.inputDigest`, `assignee`, `expires` in milliseconds. It refuses an
+unnamed member, so `publishId` and `recordedAt` are not sent; the id is
+computed for the ledger. An entry that breaks the hub's patterns is refused
+before it is sent.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform
@@ -538,3 +548,13 @@ lists. Nothing is built by this change, and no requirement changes.
    owner on 2026-12-06 (section 5): option A, the hub drops that host and
    withdraws the item when its list is empty. Kept as a numbered entry so
    later references stay stable.
+
+## Verification
+
+Each line is one command. It covers the items call alone; each later part
+adds its own when it is built, so passing it is not this spec's whole
+acceptance.
+
+```verify:cli
+cargo test -p statecraft-hosted --locked --test items
+```
