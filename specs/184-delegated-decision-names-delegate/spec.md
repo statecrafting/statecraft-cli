@@ -5,13 +5,15 @@ status: draft
 implementation: pending
 created: "2026-12-22"
 summary: >
-  Amends specs 170 and 153. Spec 170 section 3.3 takes a delegated decision's
-  principal to be the human who granted the delegation. Platform spec 021 B-3
-  has the record name the delegate, and the owner's decision of 2026-12-22
-  keeps it. This spec rewrites condition 5 and the self-approval paragraph
-  over the grantor, read from the grant's own act, and lets the bundle reader
-  accept a decision's via under a delegate. The platform refuses a delegated
-  decision until version 3 is switched on, so none exists before then.
+  Amends specs 170 and 153. Spec 170 section 3.3 takes a delegated
+  decision's principal to be the human who granted the delegation. Platform
+  spec 021 B-3 has the record name the delegate, and the owner's decision of
+  2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval
+  paragraph over the grantor, read from the grant's own act, and lets the
+  bundle reader accept a decision's via under a delegate. It also has a
+  registration that names no base name no authoring attempt, which is open.
+  The platform refuses a delegated decision until version 3 is switched on,
+  so none exists before then.
 amends:
   - "170-admission-policy-v3"
   - "153-offline-reader-via"
@@ -34,9 +36,13 @@ obligations:
     kind: requirement
     text: "Under a pinned policy of version 3 with count_delegated_decisions true, the bundle reader accepts via on a decision whose principal is not human, and supplies the evaluator the grant act's actor and assurance; via on a decision under any other pinned policy, and via under a non-human actor on any other record, stay the divergences spec 153 section 3.2 makes them."
     anchor: "3-3-the-bundle-reader"
+  - id: "R-4"
+    kind: requirement
+    text: "Spec 170 section 3.3 condition 2 also requires the registration to name a `base`: one whose `base` is null, absent or unreadable names no authoring attempt, and a delegated decision on it counts as none; a decision carrying no delegation is not affected."
+    anchor: "3-5-condition-2-a-registration-without-a-base"
   - id: "V-1"
     kind: verification
-    text: "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
+    text: "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -132,7 +138,36 @@ platform never writes, so it is a divergence and not merely uncounted. Once
 the switch is on, a recorded decision that fails a condition still counts as
 none, as spec 170 has it.
 
-### 3.5 What the build must change
+### 3.5 Condition 2: a registration without a base
+
+Condition 2 of spec 170 section 3.3 reads:
+
+> 2. **The authoring attempt is named.** The registration carries `via`, its
+>    `execution` names `run` and `attempt`, and it names a `base`: that
+>    attempt is the authoring attempt. A direct submission names none, and
+>    neither does a registration whose `base` is `null`, absent or
+>    unreadable, so a delegated decision on either counts as none (section
+>    5).
+
+`via` says who submitted a commit. An attempt's own records are submitted
+against its base, a commit it did not make, and draft 154 section 3.7 has the
+attempt register that base under its own chain, naming no `base`. Without
+this condition the evaluator would take that attempt as the author of the
+base, and check independence from the wrong session.
+
+- **`null` is the usual form.** The platform writes `base: null` in the
+  `revision.registered` fact when the request had no such member. The
+  envelope's validator does not require the key, so an absent one reads the
+  same.
+- **A direct registration may lack `base` too,** and often does: a base
+  registered by a person, or a receipt that names none. It carries no `via`,
+  so it already names no authoring attempt, and nothing changes for it. No
+  rule here reads a missing `base` as a statement about who wrote the
+  commit, or as a mark that the commit is a base.
+- **Leaving `base` out gains nothing,** since the decision then counts as
+  none. A false `base` is the same false statement a host can make today.
+
+### 3.6 What the build must change
 
 `Decision.reviewer` stays the principal the record names. In `admission.rs`:
 
@@ -146,6 +181,11 @@ none, as spec 170 has it.
    the submitter's exclusion and the distinct count all read it. **Changing
    item 2 without this one passes silently:** a grantor who is the submitter,
    with a delegate as reviewer, is admitted.
+
+4. `assess` reads condition 2 from `via` alone. `DelegatedEvidence` carries the
+   registration's `tree` and not its `base`; the reader must supply whether
+   it names one, and the default must be that it does not. The delegated
+   fixtures register with `base` null today and must name one to count.
 
 Every delegated decision is refused `root-check-not-built` until spec 179's
 root check exists, so a test that expects a refusal proves nothing before
@@ -200,6 +240,18 @@ delegated decision is refused before then and is not recorded uncounted.
    Recommendation: (b), by a later spec once the platform's grant names it.
    Consequence: until then this spec requires only (a); (b) can only make
    fewer decisions count.
+3. **Whether a registration without `base` names an author.** Section 3.5 is
+   written as recommended and is not decided.
+   (a) It names none, and a delegated decision on it counts as none. (b)
+   Leave condition 2 as it is, and never register a base under a delegation:
+   a person's sign-in registers each one (draft 154 section 6 item 16).
+   Recommendation: (a), as draft 154 and the platform's draft 028 (its O-15)
+   recommend.
+   Consequence: an unattended loop can submit an attempt's own records, which
+   hold the author's session that spec 170 section 3.4 needs. Every delegated
+   registration of finished work must name its `base`. Under (b) section 3.5,
+   R-4, V-1's clause on a base and item 4 of section 3.6 go, and delegated
+   decisions wait for a person at each new base.
 
 ## Verification
 
