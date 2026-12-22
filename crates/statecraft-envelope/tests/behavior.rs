@@ -13,7 +13,8 @@ use statecraft_envelope::dimensions::{
 };
 use statecraft_envelope::entry::{Entry, LinearScope, UnsignedEntry};
 use statecraft_envelope::fact::{
-    EraseReason, FactEnvelope, Resolved, Tombstone, TombstoneScope, TombstoneSet, resolve_payload,
+    EraseReason, FactEnvelope, FactRegistry, FactVerdict, Resolved, Tombstone, TombstoneScope,
+    TombstoneSet, resolve_payload,
 };
 use statecraft_envelope::hash::{Cid, Codec, Hash, KeyId};
 use statecraft_envelope::hlc::Hlc;
@@ -595,4 +596,66 @@ fn a_predicate_that_does_not_match_the_grammar_is_refused() {
     assert!(PredicateType::new("Statecraft/Artifact/v1").is_err());
     assert!(PredicateType::new("statecraft/artifact").is_err());
     assert!(PredicateType::new(ARTIFACT).is_ok());
+}
+
+/// The facts as the hosted cell records them (platform `repository_registered`,
+/// `policy_changed_fact` and `root_set_changed_fact`), read back from their
+/// canonical bytes. The recorded member names are the required ones, and the
+/// names this registry required before them are not accepted.
+#[test]
+fn the_registry_requires_the_member_names_the_cell_records() {
+    let digest = "11".repeat(32);
+    type Pairs<'a> = &'a [(&'a str, &'a str)];
+    let cases: [(&str, Pairs, Pairs); 3] = [
+        (
+            "repository.registered",
+            &[
+                ("tenant", "statecrafting"),
+                ("origin", "https://example.invalid/acme/widget"),
+                ("objectFormat", "sha1"),
+                ("defaultBranch", "main"),
+                ("policy", &digest),
+                ("registeredBy", "ada"),
+            ],
+            &[
+                ("objectFormat", "object_format"),
+                ("defaultBranch", "default_branch"),
+                ("registeredBy", "registered_by"),
+            ],
+        ),
+        (
+            "repository.policy-changed",
+            &[
+                ("repository", &digest),
+                ("from", "none"),
+                ("to", &digest),
+                ("by", "ada"),
+            ],
+            &[("by", "changed_by")],
+        ),
+        (
+            "trust.root-set-changed",
+            &[("from", "none"), ("to", &digest), ("by", "operator")],
+            &[("by", "changed_by")],
+        ),
+    ];
+    let registry = FactRegistry::first_slice();
+    for (kind, members, renamed) in cases {
+        let body: BTreeMap<String, Value> = members
+            .iter()
+            .map(|(k, v)| (k.to_string(), Value::text(*v)))
+            .collect();
+        let bytes = FactEnvelope::new(kind, 1, body).canonical_bytes();
+        let fact = FactEnvelope::decode(&bytes).unwrap();
+        assert_eq!(registry.check(&fact), FactVerdict::Valid, "{kind}");
+        for (recorded, former) in renamed {
+            let mut old = fact.clone();
+            let value = old.body.remove(*recorded).unwrap();
+            old.body.insert(former.to_string(), value);
+            match registry.check(&old) {
+                FactVerdict::Invalid(why) => assert!(why.contains(recorded), "{kind}: {why}"),
+                other => panic!("{kind} with {former}: {other:?}"),
+            }
+        }
+    }
 }

@@ -134,6 +134,8 @@ impl FactRegistry {
     }
 
     /// The first-slice vocabulary (P-05), each with a required-keys validator.
+    /// The member names are the ones the hosted cell records (spec 005 section
+    /// 5, 2026-12-22).
     pub fn first_slice() -> Self {
         let mut r = FactRegistry::default();
         let kinds: &[(&str, &[&str])] = &[
@@ -142,15 +144,15 @@ impl FactRegistry {
                 &[
                     "tenant",
                     "origin",
-                    "object_format",
-                    "default_branch",
+                    "objectFormat",
+                    "defaultBranch",
                     "policy",
-                    "registered_by",
+                    "registeredBy",
                 ],
             ),
             (
                 "repository.policy-changed",
-                &["repository", "from", "to", "changed_by"],
+                &["repository", "from", "to", "by"],
             ),
             (
                 "attestation.issued",
@@ -173,7 +175,7 @@ impl FactRegistry {
                 "identity.key_revoked",
                 &["identity", "key", "reason", "effective"],
             ),
-            ("trust.root-set-changed", &["from", "to", "changed_by"]),
+            ("trust.root-set-changed", &["from", "to", "by"]),
         ];
         for (k, req) in kinds {
             r.register(
