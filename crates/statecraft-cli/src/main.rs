@@ -22,8 +22,12 @@ use statecraft_run::record::Chain;
 use statecraft_run::report::ReportSource;
 use std::path::PathBuf;
 
-/// Spec 176: the signals `host run` answers, the one item of this binary that
-/// calls C.
+/// Spec 171: the time since the last input at this host, which macOS gives
+/// only through a C call.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+mod host_idle;
+/// Spec 176: the signals `host run` answers, set and sent through C calls.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 mod host_signals;
@@ -891,6 +895,7 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
             &host_mode::System {
                 listen: host_signals::listen,
                 terminate: host_signals::terminate,
+                idle: host_idle::idle,
             },
         ),
         _ => unreachable!("only the spec 121 host verbs reach here"),

@@ -780,6 +780,10 @@ enum Runs {
 }
 
 impl Reader for Runs {
+    fn idle(&self) -> Result<std::time::Duration, Reason> {
+        Err("unsupported")
+    }
+
     fn report(&self, args: &[&str]) -> Result<Json, Reason> {
         match args[..2] {
             ["project", "list"] => Ok(json!([{ "path": "/work/alpha" }])),

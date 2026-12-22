@@ -213,6 +213,7 @@ impl Worker<'_> {
         let mut failures: u32 = 0;
         let mut done = 0u64;
         let mut next_check = 0u64;
+        let started = self.clock.now();
         loop {
             if let Some(stop) = self.stopper.requested() {
                 return stop;
@@ -240,6 +241,7 @@ impl Worker<'_> {
                 acked: &pending,
                 update: crate::update::report(self.dir),
                 unapplied: unapplied.clone(),
+                last_input_at: state::last_input_at(self.reader.idle(), self.clock.now(), started),
             };
             let body = state::heartbeat(self.reader, self.origin.as_str(), &facts);
             if let Some(stop) = self.stopper.requested() {
