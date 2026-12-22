@@ -8,10 +8,30 @@
       "141-owner-signers-required",
       "170-admission-policy-v3"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-envelope/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-envelope/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "specId": "179-delegation-chain-root",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "7839c08958292d343a201df1b7abf76949117ea1a9567f71e04fe39d404c44c8"
+  "shardHash": "2f30a31301bcb5d3fe9d4e8850f3678454922ce92a4d7ffd3623e8c4d1d937c9"
 }

@@ -26,9 +26,12 @@
 //! delegation counts when [`DelegatedEvidence`] establishes every condition
 //! of spec 170 sections 3.3 and 3.4: the chain's root, the grant and its
 //! passkey act, and independent acceptance and judge records for the
-//! candidate. The reader verifies the signatures and the root against the
-//! pinned set and hands the evaluator their verdicts, so the evaluator still
-//! verifies nothing and reads nothing but its arguments.
+//! candidate. The reader verifies the signatures against the pinned root set
+//! and hands the evaluator their verdicts, so the evaluator still verifies
+//! nothing and reads nothing but its arguments. The chain's root is checked
+//! here against the owner key set its caller read from the governance profile
+//! (spec 179), never against the offline root set. Until the platform's
+//! record of the root is pinned, no delegated decision counts.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -44,6 +47,7 @@ use crate::dimensions::{
 };
 use crate::hash::{Hash, KeyId};
 use crate::hlc::Hlc;
+use crate::passkey::Credential;
 use crate::value::Value;
 use crate::verdict::{Evidence, EvidenceVerdict};
 use crate::via::{Submitter, Via};
@@ -240,6 +244,54 @@ pub struct JudgeRecord {
     pub origin: RecordOrigin,
 }
 
+/// The root of a delegation chain, as the reader read it from the platform's
+/// record (spec 179 section 3.1). How that record names it is the platform's
+/// form, which is not pinned yet, so a reader has only [`ChainRoot::Unread`]
+/// to supply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChainRoot {
+    /// The passkey credential whose assertion confirmed the grant. Its key is
+    /// only what the record says; the owner key set alone says whether it is
+    /// an owner's.
+    Passkey(Credential),
+    /// A key of another role: an issuer, host or commit-signing key, or an
+    /// owner root of the offline root set. Never a root.
+    Other(KeyId),
+    /// The record's root cannot be read.
+    Unread,
+}
+
+/// The owner key set the repository's governance profile pins (platform spec
+/// 021 O-8, spec 179 section 3.2): the public key of each owner's passkey
+/// credential, as its COSE_Key bytes. The caller reads it from the profile at
+/// the base the candidate is judged against, never from the candidate, the
+/// bundle or the cell.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OwnerKeySet(BTreeSet<Vec<u8>>);
+
+impl OwnerKeySet {
+    /// The set of these COSE_Key bytes.
+    pub fn new(cose_keys: impl IntoIterator<Item = Vec<u8>>) -> Self {
+        OwnerKeySet(cose_keys.into_iter().collect())
+    }
+}
+
+/// Whether `root` is a passkey credential whose public key `keys` pins (spec
+/// 179 sections 3.1 and 3.2), and if not, the reason. A credential id alone
+/// never matches; another encoding of a pinned key is no member.
+pub fn check_chain_root(keys: Option<&OwnerKeySet>, root: &ChainRoot) -> Result<(), &'static str> {
+    let keys = keys.ok_or("no-owner-key-set")?;
+    if keys.0.is_empty() {
+        return Err("owner-key-set-empty");
+    }
+    match root {
+        ChainRoot::Unread => Err("root-unread"),
+        ChainRoot::Other(_) => Err("root-not-passkey"),
+        ChainRoot::Passkey(c) if keys.0.contains(&c.cose_key) => Ok(()),
+        ChainRoot::Passkey(_) => Err("root-not-owner-key"),
+    }
+}
+
 /// The chain verification the platform recorded with the decision, signed
 /// by the issuer (spec 170 section 3.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,10 +300,8 @@ pub struct ChainRecord {
     pub digest: String,
     /// The chain's depth; only 1 counts.
     pub depth: u32,
-    /// The key id of the chain's root, as recorded. Which pinned key set it
-    /// is checked against is not yet settled, so no root counts yet
-    /// (condition 4; see [`assess`]).
-    pub root: KeyId,
+    /// The chain's root, as recorded, checked by [`check_chain_root`].
+    pub root: ChainRoot,
 }
 
 /// The delegation's `delegation.granted` fact, verified in the bundle (spec
@@ -302,6 +352,9 @@ pub struct DelegatedEvidence {
     pub judges: Vec<JudgeRecord>,
     /// Each delegated decision's own inputs, by its attestation.
     pub decisions: BTreeMap<AttestationId, DelegatedDecision>,
+    /// The owner key set, from the governance profile at the base and never
+    /// from the bundle (spec 179 R-2); `None` when the caller has none.
+    pub owner_keys: Option<OwnerKeySet>,
 }
 
 /// Why a delegated decision counts as none: the condition of spec 170
@@ -420,12 +473,14 @@ pub fn assess(
         return uncounted("evidence", reason);
     }
     // 4, the root half, last so every other condition reports its own
-    // failure: the key set the chain's root is checked against is not yet
-    // settled (the platform's chain roots at the owner's passkey credential,
-    // which spec 170 section 3.3 checks against the offline root set). Until
-    // it is, no root is established, and the decision counts as none.
-    let _ = chain.root;
-    uncounted("chain", "root-check-not-built")
+    // failure: the root is a passkey credential the owner key set pins.
+    if let Err(reason) = check_chain_root(evidence.owner_keys.as_ref(), &chain.root) {
+        return uncounted("chain", reason);
+    }
+    // Spec 179 section 3.2: until the platform's record of the root is on its
+    // main branch and pinned here, no delegated decision counts, whatever a
+    // caller supplies.
+    uncounted("chain", "root-record-not-pinned")
 }
 
 /// Spec 170 section 3.4: whether the evidence for the candidate is
