@@ -1,0 +1,96 @@
+{
+  "record": {
+    "amends": [
+      "121-host-mode-and-hub-login"
+    ],
+    "created": "2026-12-22",
+    "dependsOn": [
+      "006-command-surface",
+      "007-family-envelope",
+      "121-host-mode-and-hub-login"
+    ],
+    "id": "180-host-tray",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-a-client-of-the-verbs",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The tray reaches this product only by running its binary with an argument vector and checking the spec 007 envelope before any member; a member that is missing, mistyped or unknown is shown as unknown, never guessed or filled from an earlier read."
+      },
+      {
+        "anchor": "3-3-starting-the-worker",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The tray starts host run only when the person asks and a fresh host status answers enrolled true and workerRunning no; any other answer refuses with the reason shown."
+      },
+      {
+        "anchor": "3-4-stopping-the-worker",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The tray stops only a worker it started, by SIGINT to its process group and a bounded wait, and never sends SIGKILL; a worker still running after the wait is left running and shown as running with its process id until the process exits."
+      },
+      {
+        "anchor": "3-7-the-process-id-of-the-worker",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "host status --json gains workerPid: the process id the running worker recorded, a number while the worker's lock is held, none when it is free, and absent with a reason when it cannot be read."
+      },
+      {
+        "anchor": "3-1-a-client-of-the-verbs",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The tray opens no port, holds no credential, sends nothing to a hub, confirms no act, applies no update and reads no file of the host directory."
+      },
+      {
+        "anchor": "3-6-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "specs/121-host-mode-and-hub-login/spec.md"
+        ],
+        "kind": "verification",
+        "text": "Against a stub binary, each row of section 3.6's table gives the state that row names."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "6a745bf022addb746c93637b893244458d48e9163345e14efb8b652cd008c152",
+      "180-the-host-s-tray": "072b9a477d0f924dc4a4b6bbc5a87ec7858a4374b105f82fd430de2150b4fd90",
+      "2-territory": "809ca869205f239204f9558fbc05adeaa2d8764a32b37d7bf45497c95533be08",
+      "3-1-a-client-of-the-verbs": "5799b71e963d1acf5d3006bdd1b641c1472b617ad386845b1def7b22fbdcfa7f",
+      "3-2-what-it-shows": "34db718ca083b28530b4f796499ef5b1b192acf26dbd126d4f433d2f38f7f086",
+      "3-3-starting-the-worker": "b4712312bf5380a4e39ec9f0c744d5684ec2a8bf2f4e205e12cdee5b3e0a898d",
+      "3-4-stopping-the-worker": "08c1dbd451395b6db7f365741149b52a09a3718f93e9649108052c92e6923669",
+      "3-5-what-the-tray-is-not": "3e221a72e6315b6fc6d5cc2b0d06e6b2c1aa002a0bdd23be5dadcac32b185e62",
+      "3-6-scenarios": "211dad729be2d619b6b1ed142270e1e832067bc9a79b2c79df7547f1d71bd03e",
+      "3-7-the-process-id-of-the-worker": "401fb8c2dcfc214088fe51fb4f0d5830da46657eb5b8b462600ebaa0a330f020",
+      "3-behavior": "05b4fa6e4b40258d6984d8371c84dec450a98bb3e5ce56daddbbaaea078294eb",
+      "4-out-of-scope": "f1b99f67d2d9074eadeceaaa3027c60e4ee5c5a09951aa9fcca72aac112fc873",
+      "5-resolved-decisions": "6da2fbaaba81b612c8a8aed8a637cdf4421b82a697e8ffe6b1975c5660995f0e",
+      "6-open-for-the-owner": "6ea469ea24a1794898f94186cf55e4dd88cfeebe01854be41e856399bfb99a05",
+      "verification": "01d688ba6d3df5eb42006820aab80d63cb10950692a10b19d187a85d67f80f52"
+    },
+    "sectionHeadings": [
+      "180: The host's tray",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A client of the verbs",
+      "3.2 What it shows",
+      "3.3 Starting the worker",
+      "3.4 Stopping the worker",
+      "3.5 What the tray is not",
+      "3.6 Scenarios",
+      "3.7 The process id of the worker",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/180-host-tray/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 121. A person who runs a host needs to see without a terminal whether the worker runs, which hub it reports to and what update waits. This spec states what a tray may read, may do and must show. It is a client of the verbs and their JSON envelopes: it reads no host file, holds no credential, confirms no act, applies no update, and sends no kill. Interactive panes and the question bridge are out of scope. host status answers the running worker's process id.\n",
+    "title": "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
+  },
+  "shardHash": "e4b4f3b2243352814cad913626cb36dcf16a6c430a6113dfd5053e8192af7876",
+  "specVersion": "1.11.0"
+}
