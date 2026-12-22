@@ -816,8 +816,8 @@ prototype's. Until 175 signs the manifest the archive's updater signature is
 the one trust check; with no updater key yet, all are refused
 `bad-signature`. An apply whose re-verified archive no longer has the staged
 digest is refused `staged-changed`. `ureq` and `semver` join
-`statecraft-host` at locked versions (spec 044). Relayed `check update` and
-`apply update` wait.
+`statecraft-host` at locked versions (spec 044). A relayed `host.update`
+applies, its `ok` sent before exit; no delivery carries `check update` yet.
 
 **2026-12-19 (implementation): the worker sends only what a verb answers.**
 A member no verb answers yet (a lane's `spec`, an attempt's start time, a
