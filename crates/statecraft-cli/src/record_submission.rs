@@ -475,6 +475,29 @@ fn signatures_for<'s>(file: &'s [u8], hash: &str, line: &[u8]) -> Vec<&'s [u8]> 
         .collect()
 }
 
+/// Whether a record names a provider account by a label other than `default`
+/// (spec 178 section 3.2), wherever in the record it stands: an intent holds
+/// its placement, an object with a `label`, and its work order holds the pin,
+/// a string. A label of any other form is read as one that names an account.
+fn names_account(value: &Value) -> bool {
+    match value {
+        Value::Object(members) => members.iter().any(|(key, member)| {
+            if key != "providerAccount" {
+                return names_account(member);
+            }
+            match member {
+                Value::Null => false,
+                Value::Object(account) => {
+                    account.get("label").is_some_and(|label| label != "default")
+                }
+                label => label != "default",
+            }
+        }),
+        Value::Array(items) => items.iter().any(names_account),
+        _ => false,
+    }
+}
+
 /// Everything the selection reads.
 pub struct Inputs<'a> {
     /// The chain's verified records, oldest first.
@@ -532,11 +555,7 @@ pub fn plan(
             withhold(Reason::OperatorText);
             continue;
         }
-        if entry
-            .detail
-            .pointer("/providerAccount/label")
-            .is_some_and(|label| label != "default")
-        {
+        if names_account(&entry.detail) {
             withhold(Reason::AccountLabel);
             continue;
         }
@@ -1025,11 +1044,34 @@ mod tests {
     #[test]
     fn account_labels_withhold_the_whole_record_except_default() {
         let mut f = Fixture::new();
-        for label in [Some("subscription-a"), Some("default"), None] {
-            let mut detail = json!({"baseCommit": BASE});
-            if let Some(label) = label {
-                detail["providerAccount"] = json!({"label":label});
-            }
+        let placed = |label: &str| json!({"label": label});
+        let cases = [
+            (json!({"providerAccount": placed("subscription-a")}), true),
+            // A pin the launch did not place on: the order alone names it.
+            (
+                json!({"workOrder": {"providerAccount": "subscription-a"}}),
+                true,
+            ),
+            (
+                json!({
+                    "providerAccount": placed("default"),
+                    "workOrder": {"providerAccount": "subscription-a"},
+                }),
+                true,
+            ),
+            (
+                json!({"steps": [{"providerAccount": "subscription-a"}]}),
+                true,
+            ),
+            (json!({"providerAccount": ["subscription-a"]}), true),
+            (json!({"providerAccount": placed("default")}), false),
+            (json!({"workOrder": {"providerAccount": "default"}}), false),
+            (json!({"providerAccount": null}), false),
+            (json!({}), false),
+        ];
+        for (detail, _) in &cases {
+            let mut detail = detail.clone();
+            detail["baseCommit"] = json!(BASE);
             f.append(
                 Kind::Intent,
                 "r",
@@ -1039,11 +1081,12 @@ mod tests {
             );
         }
         let plan = f.plan();
-        assert_eq!(reason_of(&plan, 0), Some(Reason::AccountLabel));
+        for (i, (detail, withheld)) in cases.iter().enumerate() {
+            let expected = withheld.then_some(Reason::AccountLabel);
+            assert_eq!(reason_of(&plan, i), expected, "{detail}");
+        }
         assert_eq!(Reason::AccountLabel.word(), "account-label");
-        assert_eq!(reason_of(&plan, 1), None);
-        assert_eq!(reason_of(&plan, 2), None);
-        assert_eq!(plan.submitted(), 2);
+        assert_eq!(plan.submitted(), 4);
     }
 
     /// R-4: a known secret value withholds the record whole, a secret under
