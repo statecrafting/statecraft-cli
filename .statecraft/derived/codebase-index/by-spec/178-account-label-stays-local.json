@@ -1,0 +1,16 @@
+{
+  "mapping": {
+    "amends": [
+      "168-provider-account-pool"
+    ],
+    "dependsOn": [
+      "123-run-record-submission",
+      "168-provider-account-pool"
+    ],
+    "implementingPaths": [],
+    "specId": "178-account-label-stays-local",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "9840da2b2dca432ed9eb95e7187706e81b16147f69124e7c927a3111b9876b95"
+}

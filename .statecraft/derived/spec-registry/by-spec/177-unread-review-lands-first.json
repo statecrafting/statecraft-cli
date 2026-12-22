@@ -1,0 +1,70 @@
+{
+  "record": {
+    "amends": [
+      "169-github-app-identities",
+      "173-unread-review-blocks"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "166-review-completion-value"
+    ],
+    "id": "177-unread-review-lands-first",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-numbers",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Spec 173's rule is revision 48 of github-actions-rust and follows revision 47: spec 173 R-4 and section 3.4 read revision 48 for 49, and a repository at revision 47 keeps its behaviour until it upgrades. The upgrade from 47 changes the text of ci-gate.sh and of no other template beyond the revision and identity they name."
+      },
+      {
+        "anchor": "3-1-the-numbers",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Spec 169's additions are revision 49 and follow revision 48: spec 169 R-5 and section 3.5 rule 3 read revision 49 for 48, and a revision 48 project for a revision 47 project; every other requirement of spec 169 is unchanged."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
+        ],
+        "kind": "verification",
+        "text": "A revision 47 project upgrades to revision 48 in one ordinary plan in which ci-gate.sh is the only template whose text changes beyond the revision and identity, and the rendered revision 48 gate carries spec 173's rule and reads no version 2 owner act."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "8b4083395e545e6c81721a5037b06b19e7330cb67ef7161c77560948380c4492",
+      "177-the-unread-review-rule-lands-before-the-owner-act-record": "fcb42635c73ac3474c49bb4b24a13496e167c6c86ab746d88709c06ec4cb7aa6",
+      "2-territory": "71e0aefe33206fadcd5908f02983a61d554d297ef233e067216a55413f481a10",
+      "3-1-the-numbers": "efffcfcd86d8e2b7232a95e5375c6a6dbe8c2ad2c92b4bd71b0dc220aec22713",
+      "3-2-what-does-not-change": "b56a5f6a73f3fff9acf865788439046840088b98a7c2f838f7ff762b93c290a9",
+      "3-behavior": "47d6ae897ce70e8453a338b2acebf439d036a5e6edad842a3cb4f301101f051a",
+      "4-out-of-scope": "1a7e2a2fab5bb6003e38dc2ba46b8fd8055926b5e4857b4fcf302b9475cfb8f4",
+      "5-resolved-decisions": "c011da4464bd0d46118f9177d63283adf91ef52f54b5834d25c924ef38faa586",
+      "6-open-for-the-owner": "3fc7b4f1d765df0d279671c61a06d7a41712173c5abd95b2ad9394e2a5db0fdd",
+      "verification": "048a3855e5529fdfe4367a29363c456558ba88684b8eda320a34efaa10fa3505"
+    },
+    "sectionHeadings": [
+      "177: The unread-review rule lands before the owner act record",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The numbers",
+      "3.2 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/177-unread-review-lands-first/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 169 and 173. Spec 169 names its profile revision 48 and spec 173 names its own 49, after 169's. 169's implementation waits on an owner-run GitHub App measurement; 173 waits on nothing but that order, and it closes a gap in which ci-gate is green on a change the AI review never read. This spec swaps the two numbers: 173's rule is revision 48, after 47, and 169's is revision 49, after 48. Neither rule changes.\n",
+    "title": "The unread-review rule is setup profile revision 48 and the content-bound owner act is revision 49, so the rule that needs no measurement lands first"
+  },
+  "shardHash": "cf60c10f4741733e7b9c080b9d6694331291ed1a649d9e1bc7730d6f8e625ae6",
+  "specVersion": "1.11.0"
+}

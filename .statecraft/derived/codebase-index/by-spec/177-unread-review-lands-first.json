@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "169-github-app-identities",
+      "173-unread-review-blocks"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "166-review-completion-value"
+    ],
+    "implementingPaths": [],
+    "specId": "177-unread-review-lands-first",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "cf60c10f4741733e7b9c080b9d6694331291ed1a649d9e1bc7730d6f8e625ae6"
+}
