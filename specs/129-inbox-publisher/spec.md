@@ -2,7 +2,7 @@
 id: "129-inbox-publisher"
 title: "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
 status: approved
-implementation: deferred
+implementation: pending
 created: "2026-12-05"
 summary: >
   Platform draft 011 (attention inbox) names its publisher as missing: the
@@ -18,6 +18,13 @@ summary: >
   operator names; and states its ordering, bounds and refusals. It amends no
   ratified spec: it adds a duty to draft 121's worker, which is not yet in
   this corpus.
+extends:
+  # Section 2: the publish cycle, the derivation and the publish ledger.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Section 2: the two hub calls, in the only crate that speaks HTTP to a cell.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # Section 2: the publisher's members in `host status`.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -505,6 +512,13 @@ afterwards only its table changes.
 **2026-12-09 (owner's decision): the worker publishes while a halt stands.**
 Former section 6 item 4. The owner took the recommendation: as this spec has
 it. A halted host that goes quiet is the case open ends exists for.
+
+**2026-12-22 (lifecycle): `pending`, with section 2's edges declared.** Spec
+121 is approved, which the entry of 2026-12-05 names as what moves this spec.
+Both things that entry waited for exist: the worker crate here, and the
+publish routes of platform spec 011 on its main branch. A pending spec
+declares its territory: the three `extends` edges are the crates section 2
+lists. Nothing is built by this change, and no requirement changes.
 
 ## 6. Open for the owner
 

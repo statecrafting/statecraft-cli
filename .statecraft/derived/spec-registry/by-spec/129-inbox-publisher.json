@@ -13,8 +13,34 @@
       "087-rework-after-failed-delivery",
       "106-loop-stop-and-operator"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "038-hosted-client",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-hosted/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "129-inbox-publisher",
-    "implementation": "deferred",
+    "implementation": "pending",
     "obligations": [
       {
         "anchor": "3-2-where-it-runs",
@@ -83,7 +109,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a27cc2e6928ce4e84a1b9c57d9bfe2633857acfa742b33eef5c82ec89f5e93b",
-      "129-the-inbox-publisher": "25277e0f886aca29a63027c323da12c683a1487def6c1b3ffc362672573cc4a7",
+      "129-the-inbox-publisher": "6c9c316412f2a346a379eadabbc4410526ea33d77c9d2e957294f5aaae2c7a1b",
       "2-territory": "0569b5d71098d0d4c28dcb46c3894f86f9a6f0bec206d36b0dd0536dc8968694",
       "3-1-words": "39c049d048de14eb9c4050551f48eb7a25f1919f153c8d490af02fcaa1d6991f",
       "3-10-surfaces-that-do-not-exist": "efde70020951d4cad7305acdcad2ca7f80e5abf4d1b6bd4437ed9152adcec64c",
@@ -97,7 +123,7 @@
       "3-9-surfaces-that-exist": "147d49815b74bdc90e80317021271749fd1707f41537365ebb8028b2840886d4",
       "3-behavior": "cf2c5b0bc91084575d4124004308ed9f3eea46f87a5398ffedc0add989428634",
       "4-out-of-scope": "0cbbb962db8d568d019e4f4d71bbe0e4408534c1a8672490d0efe04e5cb1dece",
-      "5-resolved-decisions": "dee944cc296356dafa01f7db4121578ad474bfd7ab8937c7cbadcd8c644e6317",
+      "5-resolved-decisions": "56579d0154c54f79f320d2d274101d59ad65eeb294ff961b6ecb79b704176e91",
       "6-open-for-the-owner": "9112293f895f81ab676ca285ef1a10d70ed097d55bb6b3bca8c4640ab3723b6e"
     },
     "sectionHeadings": [
@@ -124,6 +150,6 @@
     "summary": "Platform draft 011 (attention inbox) names its publisher as missing: the part of the host worker that turns this product's records into hub items of six kinds and into \"moved\" lines. This spec is that publisher. It runs inside the host-mode worker of cli draft 121, under the hub credential and delivery model of platform draft 008, and calls POST /api/hub/items (open, resolve, withdraw) and POST /api/hub/moves. It fixes which record raises, resolves or withdraws which item, with 011's kinds, keys and subjects; derives the open set from the records on every cycle rather than from remembered events, so an outage loses nothing and the hub can be rebuilt by republishing; sends only identifiers, digests, closed words, times and operator names; and states its ordering, bounds and refusals. It amends no ratified spec: it adds a duty to draft 121's worker, which is not yet in this corpus.\n",
     "title": "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
   },
-  "shardHash": "0b11b479f021e5dcb2aa3175b1cb36c954824595ee0a9996cf9dc6f4a6410b45",
+  "shardHash": "d1e482df76a603742a519d586d5198f83742e085c9d6f6ff24054d00cf0cd912",
   "specVersion": "1.11.0"
 }
