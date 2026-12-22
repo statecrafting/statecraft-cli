@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statecraft.ing/attestation/review-verdict/v1",
+  "title": "Statecraft review-verdict predicate, version 1 (spec 165 section 3.3)",
+  "description": "One judge's verdict on the candidate. A finding's path and summary are never carried.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "check",
+    "slot",
+    "verdict",
+    "standing",
+    "findings",
+    "records"
+  ],
+  "properties": {
+    "check": {
+      "type": "string",
+      "description": "The check the judge answered."
+    },
+    "slot": {
+      "description": "The judge's slot in that check.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "verdict": {
+      "description": "What the judge concluded.",
+      "enum": [
+        "no-findings",
+        "findings",
+        "no-verdict"
+      ]
+    },
+    "noVerdictReason": {
+      "description": "Why there is no verdict; present only with no-verdict.",
+      "enum": [
+        "malformed",
+        "missing",
+        "deadline",
+        "oversized",
+        "not-independent",
+        "judge-refused",
+        "session-failed"
+      ]
+    },
+    "independence": {
+      "description": "What the judge's independence from the builder is established to be, where it is.",
+      "enum": [
+        "separate-session",
+        "separate-model",
+        "separate-adapter"
+      ]
+    },
+    "standing": {
+      "description": "Whether the verdict counts for the candidate and acceptance in force.",
+      "enum": [
+        "counted",
+        "superseded"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      }
+    },
+    "records": {
+      "description": "The record_hash of each ledger record this predicate was projected from, in chain order.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    }
+  }
+}

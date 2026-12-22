@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statecraft.ing/attestation/decision/v1",
+  "title": "Statecraft decision predicate, version 1 (spec 165 section 3.3)",
+  "description": "The land or hold decision in force. An operator's name and reason are never carried.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "value",
+    "by",
+    "verdictsConsidered",
+    "findings",
+    "records"
+  ],
+  "properties": {
+    "value": {
+      "description": "The decision.",
+      "enum": [
+        "land",
+        "hold"
+      ]
+    },
+    "by": {
+      "description": "Who decided.",
+      "enum": [
+        "operator",
+        "policy"
+      ]
+    },
+    "policyDigest": {
+      "type": "string",
+      "description": "The digest of the review policy evaluated; present only when by is policy."
+    },
+    "verdictsConsidered": {
+      "description": "The record_hash of each verdict record considered.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "disposition"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "disposition": {
+            "enum": [
+              "carried",
+              "waived",
+              "not-blocking"
+            ]
+          }
+        }
+      }
+    },
+    "merge": {
+      "description": "What the delivery records hold of the pull request; the merge commit is the forge's answer, never a subject.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "pullRequest": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "head": {
+          "type": "string"
+        },
+        "mergeCommit": {
+          "type": "string"
+        }
+      }
+    },
+    "admissionPolicyDigest": {
+      "type": "string",
+      "description": "The admission policy's digest, where a record of the run holds one."
+    },
+    "rootSetDigest": {
+      "type": "string",
+      "description": "The root set's digest, where a record of the run holds one."
+    },
+    "repository": {
+      "type": "string",
+      "description": "The owner/name of the repository, only when the operator asked for it."
+    },
+    "records": {
+      "description": "The record_hash of each ledger record this predicate was projected from, in chain order.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://statecraft.ing/attestation/acceptance/v1",
+  "title": "Statecraft acceptance predicate, version 1 (spec 165 section 3.3)",
+  "description": "How acceptance judged one attempt's candidate against its written contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "word",
+    "base",
+    "contract",
+    "records"
+  ],
+  "properties": {
+    "word": {
+      "description": "The acceptance record's word.",
+      "enum": [
+        "accepted",
+        "failed",
+        "not-attempted",
+        "no-acceptance"
+      ]
+    },
+    "base": {
+      "type": "string",
+      "description": "The base revision's commit."
+    },
+    "policyDigest": {
+      "type": "string",
+      "description": "The policy digest, where one was computed."
+    },
+    "receiptDigest": {
+      "type": "string",
+      "description": "The evidence receipt's digest, where one was minted."
+    },
+    "contract": {
+      "description": "The contract the attempt was bound to, compared with the contract at acceptance.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "boundDigest": {
+          "type": "string"
+        },
+        "nowDigest": {
+          "type": "string"
+        },
+        "word": {
+          "enum": [
+            "current",
+            "changed",
+            "withdrawn",
+            "missing",
+            "stale",
+            "not-recorded"
+          ]
+        }
+      }
+    },
+    "records": {
+      "description": "The record_hash of each ledger record this predicate was projected from, in chain order.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    }
+  }
+}
