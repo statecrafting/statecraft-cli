@@ -204,7 +204,10 @@ fn a_relayed_halt_and_resume_join_at_the_head_the_worker_reports() {
     let halt = host.halt();
     assert_eq!(halt["scopes"], json!(["dispatch"]));
     let first = halt["head"].as_str().unwrap().to_string();
-    assert_ne!(first, "none");
+    assert!(
+        first.len() == 64 && !first.contains(':'),
+        "the cell's reader takes only bare hex: {first}"
+    );
 
     assert_eq!(host.halts("halt", "all", &first, "two"), OK);
     let second = host.halt()["head"].as_str().unwrap().to_string();

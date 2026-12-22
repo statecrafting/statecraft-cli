@@ -7,7 +7,7 @@
 //! and record a ratification needs are written to a file of the host's own.
 
 use crate::dir::HostDir;
-use crate::state::{Project, Reader};
+use crate::state::{self, Project, Reader};
 use crate::update::{Applying, Approval, Busy, Hosts, Updater};
 use base64::Engine;
 use serde_json::Value;
@@ -405,6 +405,16 @@ fn expected(b: &Body, subject_key: &str, body_key: &str) -> Option<String> {
     .or_else(|| b.expect.get(body_key).cloned())
 }
 
+/// The operand of a halt head the cell carries as `none` or bare hex
+/// (section 3.5): the verb's own form, or nothing for any other.
+fn halt_operand(head: &str) -> Option<String> {
+    match head {
+        "none" => Some(head.to_string()),
+        h if state::is_hex64(h) => Some(format!("{}{h}", state::HEAD_PREFIX)),
+        _ => None,
+    }
+}
+
 /// The table of section 3.6.
 fn argv(
     cx: &Context<'_>,
@@ -436,7 +446,12 @@ fn argv(
     let expect = |keys: &[(&str, &str, &str)]| -> Result<Vec<String>, &'static str> {
         let mut out = Vec::new();
         for (operand, subject, body) in keys {
-            let v = expected(b, subject, body).ok_or("expectation-missing")?;
+            let v = expected(b, subject, body)
+                .and_then(|v| match *operand {
+                    "--expect-halt" => halt_operand(&v),
+                    _ => Some(v),
+                })
+                .ok_or("expectation-missing")?;
             out.extend([(*operand).to_string(), v]);
         }
         Ok(out)

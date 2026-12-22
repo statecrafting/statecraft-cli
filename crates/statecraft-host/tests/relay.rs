@@ -497,11 +497,12 @@ fn invoked(act: &Act, note: &str, assurance: &str, expect: Json) -> (Vec<String>
 
 /// Section 3.6's table and rule 3: the exact vector of pause, stop and
 /// resume, the halt head being the act's own, or the body's where the act
-/// carries none.
+/// carries none. The cell's bare hex takes the verb's prefix back.
 #[test]
 fn pause_stop_and_resume_carry_the_expected_halt_head() {
-    let real = format!("sha256:{}", "ab".repeat(32));
-    for head in ["none", real.as_str()] {
+    let bare = "ab".repeat(32);
+    let real = format!("sha256:{bare}");
+    for (head, operand) in [("none", "none"), (bare.as_str(), real.as_str())] {
         for (kind, decision, assurance, words) in [
             (
                 "repository.halt",
@@ -528,20 +529,44 @@ fn pause_stop_and_resume_carry_the_expected_halt_head() {
                 &["resume", "/work/alpha"][..],
             ),
         ] {
-            let bare = act(kind, decision.clone());
+            let without = act(kind, decision.clone());
             let subject = act(kind, decision).with("halt_head", Value::text(head));
-            for (a, expect) in [(subject, json!({})), (bare, json!({ "halt": head }))] {
+            for (a, expect) in [(subject, json!({})), (without, json!({ "halt": head }))] {
                 let (argv, id) = invoked(&a, "too far", assurance, expect);
                 let mut reason = format!("too far relayed {id} from {CELL}");
                 if assurance == "idp" {
                     reason.push_str(" assurance idp");
                 }
                 let mut want = words.to_vec();
-                want.extend(["rae@example.test", &reason, "--expect-halt", head]);
+                want.extend(["rae@example.test", &reason, "--expect-halt", operand]);
                 assert_eq!(argv, want);
             }
         }
     }
+}
+
+/// A halt head of any other form is no expectation the verb could hold.
+#[test]
+fn a_halt_head_of_another_form_is_refused_and_nothing_is_invoked() {
+    let h = host(true);
+    let fake = Fake::ok();
+    for head in [
+        format!("sha256:{}", "ab".repeat(32)),
+        "AB".repeat(32),
+        "ab".repeat(31),
+        "None".into(),
+        String::new(),
+    ] {
+        let a = act("repository.halt", scoped("halt", "all"))
+            .with("halt_head", Value::text(head.clone()));
+        let d = delivery(body(&a.bytes(), &issuer(), "session", json!({})));
+        assert_eq!(
+            answer(&h, &fake, &d),
+            refused("expectation-missing"),
+            "{head:?}"
+        );
+    }
+    assert!(fake.calls.borrow().is_empty());
 }
 
 /// The exact vector of land and hold: the digests pass unchanged.

@@ -342,7 +342,9 @@ draft 008 section 9 item 4 asked for a cli owner). Its members:
 The worker reads these through the verbs' `--json` answers (spec 006
 section 3.4) and parses no record file. A member it cannot read is sent as
 `{ "absent": "<reason word>" }`; it is never filled from an earlier
-heartbeat. Question text, held input and prompts are not sent; the held
+heartbeat. A halt head is sent as its bare 64 lowercase hex, or `none`: the
+worker removes the verb's `sha256:` when it reports, and restores it for
+`--expect-halt`. Question text, held input and prompts are not sent; the held
 input stays on the host (section 6 item 5). The phone's question cards read
 the attention inbox (platform draft 011), whose items cli draft 129's
 publisher sends from inside this worker's cycle; the publisher is that
@@ -846,9 +848,11 @@ with no host directory the report is exactly `enrolled` false, `hub` and
 **2026-12-22 (implementation): a relayed act carries its expected state.**
 Spec 126 is built: rule 3's operands are always passed as the act or the body
 carries them, and `expectation-unsupported` is gone. A `null` `halt.head` is
-sent as `none`; an answer without the member leaves it `absent`. The next
-change settles a real head's form; here the verb's `sha256:<hex>` passes
-unconverted.
+sent as `none`; an answer without the member leaves it `absent`.
+
+**2026-12-22 (owner's decision): the halt head is bare hex on both hops.** By
+the owner's decision of 2026-12-22, as section 3.5 says. Any other head is
+sent as `absent`, and in an act is refused `expectation-missing`.
 
 ## 6. Open for the owner
 
