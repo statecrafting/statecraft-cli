@@ -720,3 +720,94 @@ fn budget_a_cost_limit_under_another_catalog_is_refused_on_retry() {
     assert_eq!(refused.member, "priceCatalog");
     assert!(refused.detail.contains("older:0000"), "{}", refused.detail);
 }
+
+#[test]
+fn account_absent_keeps_the_original_digest_and_wire_shape() {
+    let order = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    assert!(
+        serde_json::to_value(&order)
+            .unwrap()
+            .get("providerAccount")
+            .is_none()
+    );
+    let original = serde_json::json!({"adapter":"claude-code","budgetSeconds":900,"judges":1,"mode":"worktree","operator":"not-recorded","questionExpirySeconds":1800,"review":["acceptance"]});
+    assert_eq!(
+        order.digest,
+        statecraft_environment::digest::digest_bytes(&serde_json::to_vec(&original).unwrap())
+    );
+}
+
+#[test]
+fn account_pin_is_in_the_digest_and_retry_copies_it() {
+    let f = Fixture::new();
+    let choices = Choices {
+        account: Some("subscription-a".into()),
+        ..Choices::default()
+    };
+    let pinned = work_order::resolve(&choices, &ratified(), HOST).unwrap();
+    let unpinned = work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap();
+    assert_ne!(pinned.digest, unpinned.digest);
+    assert_eq!(
+        serde_json::to_value(&pinned).unwrap()["providerAccount"],
+        "subscription-a"
+    );
+    f.attempt(&pinned, 1000);
+    let copied =
+        work_order::for_attempt(&f.open(), RUN, &Choices::default(), &ratified(), HOST).unwrap();
+    assert_eq!(copied, pinned);
+    assert!(work_order::for_attempt(&f.open(), RUN, &choices, &ratified(), HOST).is_ok());
+    let changed = Choices {
+        account: Some("subscription-b".into()),
+        ..Choices::default()
+    };
+    assert_eq!(
+        work_order::for_attempt(&f.open(), RUN, &changed, &ratified(), HOST)
+            .unwrap_err()
+            .member,
+        "providerAccount"
+    );
+}
+
+#[test]
+fn account_invalid_labels_are_refused() {
+    for label in [
+        "",
+        "Bad",
+        "-leading",
+        "has/slash",
+        "white space",
+        "abcdefghijklmnopqrstuvwxyz0123456",
+        "é",
+    ] {
+        let choices = Choices {
+            account: Some(label.into()),
+            ..Choices::default()
+        };
+        assert_eq!(
+            work_order::resolve(&choices, &ratified(), HOST)
+                .unwrap_err()
+                .member,
+            "providerAccount",
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn account_retry_cannot_add_a_pin() {
+    let f = Fixture::new();
+    f.attempt(
+        &work_order::resolve(&Choices::default(), &ratified(), HOST).unwrap(),
+        1000,
+    );
+    let choices = Choices {
+        account: Some("subscription-a".into()),
+        ..Choices::default()
+    };
+    assert_eq!(
+        work_order::for_attempt(&f.open(), RUN, &choices, &ratified(), HOST)
+            .unwrap_err()
+            .member,
+        "providerAccount"
+    );
+}

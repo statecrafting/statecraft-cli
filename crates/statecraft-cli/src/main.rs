@@ -773,8 +773,30 @@ fn run(args: &[String]) -> i32 {
         // Dispatched above, before the product home is read (spec 049
         // section 3.3); the match stays exhaustive without a second route.
         Verb::AdmissionDryRun => unreachable!("admission dry-run returns before the home is read"),
-        Verb::ProviderTokenSet | Verb::ProviderTokenClear | Verb::ProviderTokenShow => {
+        Verb::ProviderAccountAdd
+        | Verb::ProviderAccountList
+        | Verb::ProviderAccountSet
+        | Verb::ProviderAccountRemove
+        | Verb::ProviderPoolRule
+        | Verb::ProviderTokenSet
+        | Verb::ProviderTokenClear
+        | Verb::ProviderTokenShow => {
             let outcome = match invocation.verb {
+                Verb::ProviderAccountAdd => {
+                    statecraft_cli::provider::account_add(&home, &invocation.rest)
+                }
+                Verb::ProviderAccountList => {
+                    statecraft_cli::provider::account_list(&home, &invocation.rest)
+                }
+                Verb::ProviderAccountSet => {
+                    statecraft_cli::provider::account_set(&home, &invocation.rest)
+                }
+                Verb::ProviderAccountRemove => {
+                    statecraft_cli::provider::account_remove(&home, &invocation.rest)
+                }
+                Verb::ProviderPoolRule => {
+                    statecraft_cli::provider::pool_rule(&home, &invocation.rest)
+                }
                 Verb::ProviderTokenSet => {
                     statecraft_cli::provider::token_set(&home, &invocation.rest)
                 }
@@ -1827,6 +1849,7 @@ fn run_verb(
             // that cannot be read is usage; one the order's rules refuse is
             // refused by the operation, under the lock.
             "--adapter" => value("--adapter").map(|name| choices.adapter = Some(name)),
+            "--account" => value("--account").map(|label| choices.account = Some(label)),
             "--mode" => value("--mode").and_then(|word| {
                 Mode::parse(&word)
                     .map(|mode| choices.mode = Some(mode))

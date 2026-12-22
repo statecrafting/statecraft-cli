@@ -52,6 +52,7 @@ fn probe_executable() -> &'static Path {
 
 fn roots(p: &Places, witness: bool) -> Roots<'_> {
     Roots {
+        credential: None,
         home: &p.home,
         target: &p.target,
         workspace: &p.workspace,

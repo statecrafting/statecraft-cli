@@ -50,6 +50,8 @@ pub enum Reason {
     Subject,
     /// `--withhold-operator-text`, and it carries operator-typed text.
     OperatorText,
+    /// Spec 168 I-2: a local account label cannot leave the host.
+    AccountLabel,
     /// Its line holds a known secret value (section 3.4 rule 1).
     SecretValue,
     /// Its line holds a known local path prefix (section 3.4 rule 2).
@@ -69,6 +71,7 @@ impl Reason {
         match self {
             Reason::Subject => "subject",
             Reason::OperatorText => "operator-text",
+            Reason::AccountLabel => "account-label",
             Reason::SecretValue => "secret-value",
             Reason::LocalPath => "local-path",
             Reason::NoRevision => "no-revision",
@@ -472,6 +475,29 @@ fn signatures_for<'s>(file: &'s [u8], hash: &str, line: &[u8]) -> Vec<&'s [u8]> 
         .collect()
 }
 
+/// Whether a record names a provider account by a label other than `default`
+/// (spec 178 section 3.2), wherever in the record it stands: an intent holds
+/// its placement, an object with a `label`, and its work order holds the pin,
+/// a string. A label of any other form is read as one that names an account.
+fn names_account(value: &Value) -> bool {
+    match value {
+        Value::Object(members) => members.iter().any(|(key, member)| {
+            if key != "providerAccount" {
+                return names_account(member);
+            }
+            match member {
+                Value::Null => false,
+                Value::Object(account) => {
+                    account.get("label").is_some_and(|label| label != "default")
+                }
+                label => label != "default",
+            }
+        }),
+        Value::Array(items) => items.iter().any(names_account),
+        _ => false,
+    }
+}
+
 /// Everything the selection reads.
 pub struct Inputs<'a> {
     /// The chain's verified records, oldest first.
@@ -527,6 +553,10 @@ pub fn plan(
         };
         if options.withhold_operator_text && operator_text(entry) {
             withhold(Reason::OperatorText);
+            continue;
+        }
+        if names_account(&entry.detail) {
+            withhold(Reason::AccountLabel);
             continue;
         }
         let Some(line) = lines[position] else {
@@ -1009,6 +1039,54 @@ mod tests {
         assert_eq!(reason_of(&withheld, 4), None);
         assert_eq!(reason_of(&withheld, 5), Some(Reason::OperatorText));
         assert_eq!(withheld.withheld_counts()["operator-text"], 2);
+    }
+
+    #[test]
+    fn account_labels_withhold_the_whole_record_except_default() {
+        let mut f = Fixture::new();
+        let placed = |label: &str| json!({"label": label});
+        let cases = [
+            (json!({"providerAccount": placed("subscription-a")}), true),
+            // A pin the launch did not place on: the order alone names it.
+            (
+                json!({"workOrder": {"providerAccount": "subscription-a"}}),
+                true,
+            ),
+            (
+                json!({
+                    "providerAccount": placed("default"),
+                    "workOrder": {"providerAccount": "subscription-a"},
+                }),
+                true,
+            ),
+            (
+                json!({"steps": [{"providerAccount": "subscription-a"}]}),
+                true,
+            ),
+            (json!({"providerAccount": ["subscription-a"]}), true),
+            (json!({"providerAccount": placed("default")}), false),
+            (json!({"workOrder": {"providerAccount": "default"}}), false),
+            (json!({"providerAccount": null}), false),
+            (json!({}), false),
+        ];
+        for (detail, _) in &cases {
+            let mut detail = detail.clone();
+            detail["baseCommit"] = json!(BASE);
+            f.append(
+                Kind::Intent,
+                "r",
+                1,
+                statecraft_run::session::INTENT_SUBJECT,
+                detail,
+            );
+        }
+        let plan = f.plan();
+        for (i, (detail, withheld)) in cases.iter().enumerate() {
+            let expected = withheld.then_some(Reason::AccountLabel);
+            assert_eq!(reason_of(&plan, i), expected, "{detail}");
+        }
+        assert_eq!(Reason::AccountLabel.word(), "account-label");
+        assert_eq!(plan.submitted(), 4);
     }
 
     /// R-4: a known secret value withholds the record whole, a secret under

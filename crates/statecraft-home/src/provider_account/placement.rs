@@ -25,7 +25,7 @@ pub struct Skipped {
 #[derive(Debug, thiserror::Error)]
 pub enum NoHeadroom {
     /// No eligible account.
-    #[error("no-account-headroom: {0:?}")]
+    #[error("no-account-headroom: {}", ineligible(.0))]
     NoAccountHeadroom(Vec<Skipped>),
     /// A pin names no account.
     #[error("no-such-account")]
@@ -33,6 +33,19 @@ pub enum NoHeadroom {
     /// The store could not be read safely.
     #[error(transparent)]
     Store(#[from] Error),
+}
+
+/// Each account's reason, or, for a home with no account at all, the command
+/// that stores one (spec 042's refusal, which spec 168 section 3.7 keeps).
+fn ineligible(skipped: &[Skipped]) -> String {
+    if skipped.is_empty() {
+        return crate::provider_token::TokenError::Absent.to_string();
+    }
+    let reasons: Vec<_> = skipped
+        .iter()
+        .map(|s| format!("{} {}", s.label, s.reason))
+        .collect();
+    format!("no account is eligible ({})", reasons.join(", "))
 }
 
 /// Immutable placement metadata for the attempt's intent and accounting.

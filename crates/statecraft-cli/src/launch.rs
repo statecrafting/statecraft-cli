@@ -633,6 +633,12 @@ pub fn launch_attempt(
     {
         return refused;
     }
+    let (placement, mut credential) =
+        match place_account(home, clock, per_run_config_dir, work_order.as_ref()) {
+            Ok(placed) => placed,
+            Err(answer) => return answer,
+        };
+    let placement_detail = placement.as_ref().map(|p| serde_json::json!(p));
     let mut admission =
         |workspace: &statecraft_run::workspace::Workspace, number: u32| -> Result<(), String> {
             let identity = statecraft_home::launch::AttemptIdentity {
@@ -730,6 +736,7 @@ pub fn launch_attempt(
                     git_writes: vec![objects, refs, logs, admin],
                     provider: per_run_config_dir,
                     authenticated: true,
+                    credential: credential.take(),
                     witness: reserves_witness,
                 },
                 &probe_executable,
@@ -809,6 +816,7 @@ pub fn launch_attempt(
             rework: plan.rework.as_ref(),
             revise: plan.revise.as_ref(),
             trace_context: trace_recorded.as_ref(),
+            provider_account: placement_detail.as_ref(),
         },
         Some(&mut admission),
     ) {
@@ -913,8 +921,10 @@ pub fn launch_attempt(
                     guard: "trial-sentinel".to_string(),
                     detail: format!("the trial's sentinel could not be placed: {e}"),
                 });
-                return crate::attempt::conclude(
+                return conclude_account(
                     clock,
+                    home,
+                    placement.as_ref(),
                     &mut chain,
                     &places,
                     &session,
@@ -983,8 +993,10 @@ pub fn launch_attempt(
             guard: statecraft_adapter::coverage::GUARD.to_string(),
             detail: why.clone(),
         });
-        return crate::attempt::conclude(
+        return conclude_account(
             clock,
+            home,
+            placement.as_ref(),
             &mut chain,
             &places,
             &session,
@@ -1014,8 +1026,10 @@ pub fn launch_attempt(
                 guard: "adapter-preflight".to_string(),
                 detail: refusal.to_string(),
             });
-            return crate::attempt::conclude(
+            return conclude_account(
                 clock,
+                home,
+                placement.as_ref(),
                 &mut chain,
                 &places,
                 &session,
@@ -1039,8 +1053,10 @@ pub fn launch_attempt(
             guard: statecraft_adapter::capabilities::REASON.to_string(),
             detail: undeclared.to_string(),
         });
-        return crate::attempt::conclude(
+        return conclude_account(
             clock,
+            home,
+            placement.as_ref(),
             &mut chain,
             &places,
             &session,
@@ -1087,8 +1103,10 @@ pub fn launch_attempt(
                 guard: statecraft_run::work_order::REFUSED.to_string(),
                 detail: detail.clone(),
             });
-            return crate::attempt::conclude(
+            return conclude_account(
                 clock,
+                home,
+                placement.as_ref(),
                 &mut chain,
                 &places,
                 &session,
@@ -1134,8 +1152,10 @@ pub fn launch_attempt(
                         guard: statecraft_home::spec_spine::SELECTION_GUARD.to_string(),
                         detail: detail.clone(),
                     });
-                    return crate::attempt::conclude(
+                    return conclude_account(
                         clock,
+                        home,
+                        placement.as_ref(),
                         &mut chain,
                         &places,
                         &session,
@@ -1228,8 +1248,10 @@ pub fn launch_attempt(
                     detail: format!("the witness outcome could not be written: {error}"),
                 });
             }
-            return crate::attempt::conclude(
+            return conclude_account(
                 clock,
+                home,
+                placement.as_ref(),
                 &mut chain,
                 &places,
                 &session,
@@ -1307,8 +1329,10 @@ pub fn launch_attempt(
                 guard: "context-bundle".to_string(),
                 detail: why.clone(),
             });
-            return crate::attempt::conclude(
+            return conclude_account(
                 clock,
+                home,
+                placement.as_ref(),
                 &mut chain,
                 &places,
                 &session,
@@ -1356,8 +1380,10 @@ pub fn launch_attempt(
                 guard: "documentation-bundle".to_string(),
                 detail: why.clone(),
             });
-            return crate::attempt::conclude(
+            return conclude_account(
                 clock,
+                home,
+                placement.as_ref(),
                 &mut chain,
                 &places,
                 &session,
@@ -1670,8 +1696,10 @@ pub fn launch_attempt(
                     detail: format!("the witness outcome could not be written: {error}"),
                 });
             }
-            return crate::attempt::conclude(
+            return conclude_account(
                 clock,
+                home,
+                placement.as_ref(),
                 &mut chain,
                 &places,
                 &session,
@@ -1933,8 +1961,10 @@ pub fn launch_attempt(
             provider_usage.as_deref(),
         );
     }
-    crate::attempt::conclude(
+    conclude_account(
         clock,
+        home,
+        placement.as_ref(),
         &mut chain,
         &places,
         &session,
@@ -1946,6 +1976,183 @@ pub fn launch_attempt(
         &contract,
         trial,
     )
+}
+
+type AccountPlacement = (
+    Option<statecraft_home::provider_account::Placement>,
+    Option<statecraft_home::confinement::SecretString>,
+);
+
+/// Spec 168 section 3.3: place authenticated Anthropic launches before the intent.
+/// This launch path is Claude Code's; Codex, judges and captures use other paths.
+fn place_account(
+    home: &std::path::Path,
+    clock: &dyn Clock,
+    authenticated: bool,
+    order: Option<&statecraft_run::work_order::WorkOrder>,
+) -> Result<AccountPlacement, Response> {
+    use statecraft_home::provider_account::{self, NoHeadroom, Provider, Request};
+    if !authenticated {
+        return Ok((None, None));
+    }
+    let now = statecraft_environment::time::rfc3339_utc(clock.now_unix());
+    let placed = provider_account::place(home, Request {
+        provider: Provider::Anthropic,
+        pin: order.and_then(|o| o.provider_account.clone()),
+        has_budget_cost: order.is_some_and(|o| o.budget_cost_micro_usd.is_some()),
+    }, &now).map_err(|error| {
+        let reason = match &error {
+            NoHeadroom::NoSuchAccount => "no-such-account",
+            NoHeadroom::NoAccountHeadroom(_) => "no-account-headroom",
+            NoHeadroom::Store(_) => "provider-account-unavailable",
+        };
+        Answer::new(serde_json::json!({"outcome": "refused", "reason": reason, "detail": error.to_string()}),
+            Exit::Refused, format!("statecraft: {error}"))
+    })?;
+    let account = provider_account::accounts(home)
+        .and_then(|accounts| {
+            accounts
+                .into_iter()
+                .find(|a| a.reference == placed.reference)
+                .ok_or(provider_account::Error::Refused("no-such-account"))
+        })
+        .and_then(|account| provider_account::resolve(home, &account))
+        .map_err(|error| {
+            // The store changed or became unreadable after placement: the same
+            // pre-intent refusal a store error in `place` gives.
+            Answer::new(
+                serde_json::json!({
+                    "outcome": "refused",
+                    "reason": "provider-account-unavailable",
+                    "detail": error.to_string(),
+                }),
+                Exit::Refused,
+                format!("statecraft: provider-account-unavailable: {error}"),
+            )
+        })?;
+    Ok((Some(placed), Some(account)))
+}
+
+/// Spec 168 section 3.3: retain the immutable placement through every outcome.
+/// Account only after the outcome is durable; accounting errors are warnings.
+#[allow(clippy::too_many_arguments)]
+fn conclude_account(
+    clock: &dyn Clock,
+    home: &std::path::Path,
+    placement: Option<&statecraft_home::provider_account::Placement>,
+    chain: &mut Chain,
+    places: &statecraft_home::launch::Places,
+    session: &statecraft_run::session::Session,
+    boundary: Option<&statecraft_home::confinement::Admission>,
+    termination: impl Into<statecraft_run::session::Termination>,
+    accounting: &statecraft_run::refusal::Accounting,
+    mut detail: serde_json::Value,
+    startup: statecraft_home::launch::RunStartup,
+    contract: &statecraft_run::contract::Binding,
+    trial: Option<TrialRun>,
+) -> Response {
+    use statecraft_home::provider_account::{self, CredentialType};
+    let Some(placement) = placement else {
+        return crate::attempt::conclude(
+            clock,
+            chain,
+            places,
+            session,
+            boundary,
+            termination,
+            accounting,
+            detail,
+            startup,
+            contract,
+            trial,
+        );
+    };
+    if let Some(boundary) = boundary {
+        boundary.revoke_provider_gateway();
+    }
+    let meter = boundary.and_then(statecraft_home::confinement::Admission::provider_usage);
+    let mut usage = meter.as_ref().map(|m| m.usage());
+    if placement.credential_type == CredentialType::Subscription
+        && let Some(usage) = &mut usage
+    {
+        usage.cost = None;
+    }
+    if detail.get("usage").is_some()
+        && let Some(usage) = &usage
+    {
+        detail["usage"] = serde_json::json!(usage);
+    }
+    // Spec 101 section 3.3: the outcome names the backend the credential
+    // came from. A pre-resolved credential leaves the admission without one,
+    // so it is read here: spec 101's store for the untyped default, else the
+    // placed account's own.
+    if placement.credential_type == CredentialType::NotRecorded {
+        if let Ok(Some(backend)) = statecraft_home::provider_token::configured(home) {
+            detail["credentialBackend"] = serde_json::json!(backend.word());
+        }
+    } else if let Ok(accounts) = provider_account::accounts(home)
+        && let Some(account) = accounts.iter().find(|a| a.reference == placement.reference)
+    {
+        detail["credentialBackend"] = serde_json::json!(account.backend);
+    }
+    let outcome_clock = statecraft_environment::time::FixedClock(clock.now_unix());
+    let at = statecraft_environment::time::rfc3339_utc(outcome_clock.now_unix());
+    let mut answer = crate::attempt::conclude(
+        &outcome_clock,
+        chain,
+        places,
+        session,
+        boundary,
+        termination,
+        accounting,
+        detail,
+        startup,
+        contract,
+        trial,
+    );
+    let recorded = chain.entries().iter().any(|entry| {
+        entry.run_id == session.run_id
+            && entry.attempt == session.attempt
+            && entry.kind == statecraft_run::record::Kind::Outcome
+            && entry.subject == statecraft_run::session::OUTCOME_SUBJECT
+    });
+    if recorded {
+        // Witnessed delivery has no gateway observations. Its ledger records
+        // no observed tokens or requests, and its outcome keeps unknown usage.
+        let usage = usage.unwrap_or_else(|| statecraft_run::usage::Usage {
+            source: statecraft_run::usage::UNKNOWN.into(),
+            dialect: statecraft_run::usage::ANTHROPIC_MESSAGES.into(),
+            models: Default::default(),
+            incomplete_requests: 0,
+            unreadable_requests: 0,
+            refused_requests: 0,
+            rejected_requests: Default::default(),
+            uncounted_requests: Default::default(),
+            rate_limited_requests: 0,
+            cost: None,
+        });
+        let mut warnings = Vec::new();
+        if let Err(error) = provider_account::line_for(placement, &usage, &at)
+            .and_then(|line| provider_account::ledger_append(home, &line))
+        {
+            warnings.push(format!("provider account ledger: {error}"));
+        }
+        if usage.rate_limited_requests > 0 {
+            let first = meter.as_ref().and_then(|m| m.first_rate_limited_at());
+            if let Err(error) =
+                provider_account::park(home, &placement.reference, first.as_deref().unwrap_or(&at))
+            {
+                warnings.push(format!("provider account park: {error}"));
+            }
+        }
+        if !warnings.is_empty() {
+            for warning in &warnings {
+                answer.summary.push_str(&format!("warning: {warning}\n"));
+            }
+            answer.value["providerAccountWarnings"] = serde_json::json!(warnings);
+        }
+    }
+    answer
 }
 
 /// What the supervisor found when a spent limit stopped the attempt (spec 095

@@ -497,6 +497,7 @@ pub fn begin_admitted(
             rework: None,
             revise: None,
             trace_context: None,
+            provider_account: None,
         },
     )
 }
@@ -505,6 +506,8 @@ pub fn begin_admitted(
 /// intent, before any effect.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IntentDetail<'a> {
+    /// Spec 168 section 3.3: placement, written once before any effect.
+    pub provider_account: Option<&'a serde_json::Value>,
     /// The attempt's contract (section 3.1.3 rule 2).
     pub contract: Option<&'a crate::contract::Binding>,
     /// How the spec was admitted (section 3.1.4 rule 5).
@@ -610,6 +613,7 @@ pub fn begin_checked(
         rework,
         revise,
         trace_context,
+        provider_account,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
     // opened under the lock, every time, before anything is appended. A halted
@@ -739,6 +743,9 @@ pub fn begin_checked(
                     "baseRevision": base_revision,
                     "baseCommit": base_commit,
                 });
+                if let Some(account) = provider_account {
+                    detail["providerAccount"] = account.clone();
+                }
                 if let Some(contract) = contract {
                     detail["contract"] = serde_json::to_value(contract)
                         .unwrap_or_else(|e| serde_json::json!({ "unserializable": e.to_string() }));

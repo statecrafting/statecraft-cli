@@ -111,7 +111,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "95f4e5e5e3ee188f872173970ab912534e3b6646fa982e2bfc907ba98828b3ca",
-      "168-the-provider-account-pool": "626506a8b6b9f69944ef3e0bd2dcc914b99e2ca9ac487dd44679fcc183b1c9f1",
+      "168-the-provider-account-pool": "05ea912c0d7eba9893fd12653a93899c53a541b1c2923b46e098e4d37c15f611",
       "2-territory": "bd9c4c4aa48cd24a7ff79d0fa54f0f7a751943763c8d9f94cccf91e559f0902e",
       "3-1-the-account": "9a54f0b7f42c9e8745ff76b7cdbdfb545b977aa96f61f7f8fc243570205b5856",
       "3-2-storage-and-forwarding-by-credential-type": "28ce0617f0cb667a6bc762463e56e5a37e2ac47a44605860c4e1f4a3eefd40c6",
@@ -123,8 +123,8 @@
       "3-8-the-amended-specs": "258d87c56411fa2012ffd1dafabfec29a73be709cca0db112439ec33a73bbfae",
       "3-behavior": "126f26931b17dda94453e66f294dd3e0588515f6d4c290d3b173c691b72570f2",
       "4-out-of-scope": "d8560c23d2617bf4bf4c6528830eadd9d23a10b9033fec25eb0366e4d3e7e9cc",
-      "5-resolved-decisions": "3abed31a7cd8a0930d1e16398b7416657413f005f5bc07098fca28431f6476a1",
-      "6-open-for-the-owner": "b4933a64839d104c9105e31040255edb70f768c91a8b57b748cc2349913a18e0",
+      "5-resolved-decisions": "410391f4daef6c38d10f8e3bd38f5fa15125be016f49f6a5f791f5cf93997e1f",
+      "6-open-for-the-owner": "d2df0d8c98222a47ec9ae6f6b4d8be4921c23a739b00a2fbe5144145a648b01c",
       "verification": "85f8c2c8ec45532aeea6b2137cf55de02236a3777d9ff8fcfa6e0d59c2f69b85"
     },
     "sectionHeadings": [
@@ -150,6 +150,6 @@
     "summary": "Amends specs 006, 042, 051, 080, 095 and 101. The home holds several provider accounts, each with an opaque label, a random reference and a credential type, subscription or api-key. Each attempt is placed on one by the work order, the operator's rule, park state and headroom, and its gateway holds that credential for its whole life; a rate-limited account is parked and the next attempt goes elsewhere. Usage is accounted per account: an API key's as priced cost, a subscription's as utilisation and headroom, never a per-token price. This is the account model spec 164 reads. A cell is told only a reference and a headroom word.\n",
     "title": "The supervisor holds several provider accounts as one pool, places each attempt on one by rule and headroom, fails over only between attempts, and accounts usage per account by its credential type"
   },
-  "shardHash": "f3bcacc7c2859aaa6e6d110527c734e1ae190046a93d53e2b7717e603b948db1",
+  "shardHash": "eb0e8f5f6afe3a31e88a66761451b58ca78dba5e921a031ff131269482dbcfdc",
   "specVersion": "1.11.0"
 }

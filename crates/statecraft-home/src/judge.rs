@@ -268,6 +268,7 @@ pub fn launch(judge: Judge<'_>) -> Result<Ended, NotLaunched> {
             git_writes: Vec::new(),
             provider: judge.per_run_config_dir,
             authenticated: true,
+            credential: None,
             witness: false,
         },
         judge.probe_executable,

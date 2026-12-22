@@ -295,6 +295,7 @@ fn a_home_path_over_100_bytes_is_admitted_with_the_probe_socket_under_tmp() {
         git_writes: Vec::new(),
         provider: false,
         authenticated: false,
+        credential: None,
         witness: false,
     };
     let executable = Path::new(env!("CARGO_BIN_EXE_statecraft-cli"));
