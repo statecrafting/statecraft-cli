@@ -10,6 +10,7 @@
 //! - [`pin`]: the platform issuer's root set the person names at login, read
 //!   under spec 036's independent-pin rule (section 3.2 rule 7);
 //! - [`enrolment`]: which cell this host is enrolled with, and as whom;
+//! - [`service`]: service preconditions and registration text (spec 175 sections 3.4 and 3.6);
 //! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1);
 //! - [`publish`]: the inbox publisher's derivation and ledger (spec 129);
 //! - [`stop`]: the requested and the forced stop of the worker (spec 176);
@@ -27,6 +28,7 @@ pub mod lock;
 pub mod pin;
 pub mod publish;
 pub mod relay;
+pub mod service;
 pub mod state;
 pub mod stop;
 pub mod update;

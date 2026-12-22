@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Spec 175 section 3.4: the host service registration. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>ing.statecraft.app.worker</string>
+    <key>BundleProgram</key><string>Contents/MacOS/statecraft-host-worker</string>
+    <key>ProgramArguments</key>
+    <array><string>statecraft-host-worker</string><string>host</string><string>run</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ThrottleInterval</key><integer>10</integer>
+    <key>EnvironmentVariables</key>
+    <dict><key>LANG</key><string>en_US.UTF-8</string></dict>
+</dict>
+</plist>
