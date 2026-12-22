@@ -7,13 +7,17 @@
 //! and record a ratification needs are written to a file of the host's own.
 
 use crate::dir::HostDir;
-use crate::state::Project;
+use crate::state::{Project, Reader};
+use crate::update::{Applying, Approval, Busy, Hosts, Updater};
 use base64::Engine;
 use serde_json::Value;
 use statecraft_envelope::admission::Assurance;
 use statecraft_envelope::hash::{Cid, Hash};
 use statecraft_envelope::human_act::{self, Act, Record};
+use statecraft_envelope::value::Value as Cbor;
+use statecraft_hosted::Clock;
 use statecraft_hosted::hub::{Acked, Delivery, Outcome};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
@@ -58,6 +62,25 @@ pub struct Context<'a> {
     pub projects: &'a [Project],
     /// How a verb is invoked.
     pub invoke: &'a dyn Invoke,
+    /// What an update approval is applied with; `None` for a development
+    /// build, which never updates itself (section 3.8 rule 6).
+    pub update: Option<HostUpdate<'a>>,
+}
+
+/// What a relayed `host.update` is applied with (section 3.8 rule 4).
+#[derive(Clone, Copy)]
+pub struct HostUpdate<'a> {
+    /// The updater that staged and verified the update.
+    pub updater: &'a Updater<'a>,
+    /// This host's id.
+    pub host_id: &'a str,
+    /// How open questions and live attempts are read, at the time of the
+    /// apply and not from an earlier heartbeat.
+    pub reader: &'a dyn Reader,
+    /// The clock.
+    pub clock: &'a dyn Clock,
+    /// Set once the bundle is swapped: the worker answers and exits.
+    pub replaced: &'a Cell<bool>,
 }
 
 /// The class of an act kind (platform draft 009 B-2), for the kinds the
@@ -281,8 +304,7 @@ pub fn answer(cx: &Context<'_>, d: &Delivery) -> Acked {
         },
     };
     if b.act.kind == "host.update" {
-        // Section 3.8 rule 6: a development build never updates itself.
-        return refused(d, "not-installed-from-bundle");
+        return host_update(cx, d, &b.act);
     }
     let path = match project(cx, &b.act) {
         Ok(p) => p,
@@ -303,6 +325,53 @@ pub fn answer(cx: &Context<'_>, d: &Delivery) -> Acked {
         1 => refused(d, a.reason.as_deref().unwrap_or("finding")),
         _ => refused(d, a.reason.as_deref().unwrap_or("verb-refused")),
     }
+}
+
+/// Section 3.8 rules 3 to 6 for a verified `host.update` act. The act names
+/// a version, a release revision and hosts; what is installed is only what
+/// this host fetched, verified and staged itself.
+fn host_update(cx: &Context<'_>, d: &Delivery, act: &Act) -> Acked {
+    let Some(u) = &cx.update else {
+        return refused(d, "not-installed-from-bundle");
+    };
+    if act.decision_word() != Some("approve") {
+        return refused(d, "unknown-act");
+    }
+    let Some(approval) = approval(act) else {
+        return refused(d, "body-invalid");
+    };
+    let busy = Busy::read(u.reader, cx.origin);
+    match u.updater.apply(&approval, u.host_id, busy, u.clock.now()) {
+        Applying::Applied(_) => {
+            u.replaced.set(true);
+            Acked::new(&d.delivery_id, Outcome::Ok, "")
+        }
+        Applying::Refused(reason) => refused(d, &reason),
+        Applying::Failed(reason) => Acked::new(&d.delivery_id, Outcome::Failed, &reason),
+    }
+}
+
+/// A `host.update` subject, exactly `{ release, version, hosts }` (platform
+/// draft 009 section 3.2), `hosts` being `"all"` or a non-empty list of ids.
+fn approval(act: &Act) -> Option<Approval> {
+    let subject = act.subject.as_map()?;
+    if subject.len() != 3 {
+        return None;
+    }
+    let hosts = match subject.get("hosts")? {
+        Cbor::Text(t) if t == "all" => Hosts::All,
+        Cbor::Array(ids) if !ids.is_empty() => Hosts::Listed(
+            ids.iter()
+                .map(|id| id.as_text().map(str::to_string))
+                .collect::<Option<_>>()?,
+        ),
+        _ => return None,
+    };
+    Some(Approval {
+        release: act.subject_text("release")?.to_string(),
+        version: act.subject_text("version")?.to_string(),
+        hosts,
+    })
 }
 
 /// Section 3.6 rule 4 for a granting act: the record checks under the pin.

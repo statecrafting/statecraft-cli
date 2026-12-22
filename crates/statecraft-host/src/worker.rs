@@ -21,6 +21,9 @@ pub const DIRECTIVES: &str = "directives.json";
 /// The longest wait between attempts to reach an unreachable hub, seconds.
 pub const MAX_BACKOFF: u64 = 300;
 
+/// How often an exiting worker tries to send an answer it still owes.
+pub const SETTLE_TRIES: u32 = 4;
+
 /// The refusal a second worker meets (section 3.4 rule 1).
 pub const RUNNING: &str = "worker-running";
 
@@ -33,6 +36,8 @@ pub enum Stop {
     RenewalRefused(String),
     /// The hub refused the host for a reason a retry does not cure.
     Refused(String),
+    /// An approved update was swapped in; the new bundle's worker takes over.
+    Updated,
     /// The cycle bound a test set was reached.
     Bounded,
 }
@@ -44,6 +49,7 @@ impl Stop {
             Stop::LoggedOut => "logged-out",
             Stop::RenewalRefused(_) => "renewal-refused",
             Stop::Refused(_) => "refused",
+            Stop::Updated => "updated",
             Stop::Bounded => "bounded",
         }
     }
@@ -55,6 +61,12 @@ impl Stop {
 pub trait Answerer {
     /// The answer to `delivery`.
     fn answer(&self, delivery: &Delivery) -> Acked;
+
+    /// Whether an answer replaced the installed bundle, after which the
+    /// worker sends what it owes the hub and exits (section 3.8 rule 4).
+    fn replaced(&self) -> bool {
+        false
+    }
 }
 
 /// The directives in force and the epoch they came under.
@@ -223,6 +235,12 @@ impl Worker<'_> {
                         {
                             pending.push(answer);
                         }
+                        // This process is the replaced binary: it answers no
+                        // later delivery, which the hub still holds.
+                        if self.answerer.replaced() {
+                            self.settle(&credential, pending);
+                            return Stop::Updated;
+                        }
                     }
                 }
                 Err(Error::LoginRequired(_)) => return Stop::LoggedOut,
@@ -234,6 +252,21 @@ impl Worker<'_> {
                 Err(e) => return Stop::Refused(e.to_string()),
             }
             self.clock.sleep(self.heartbeat_secs);
+        }
+    }
+
+    /// Send the answers still owed before exiting. They are held in memory
+    /// only, and the hub would otherwise ask again and be told
+    /// `act-replayed`; an unreachable hub is tried [`SETTLE_TRIES`] times.
+    fn settle(&self, credential: &Credential, mut owed: Vec<Acked>) {
+        for failures in 1..=SETTLE_TRIES {
+            owed.retain(|answer| {
+                hub::ack(self.http, self.origin, credential, self.host_id, answer).is_err()
+            });
+            if owed.is_empty() {
+                return;
+            }
+            self.clock.sleep(backoff(self.heartbeat_secs, failures));
         }
     }
 

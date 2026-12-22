@@ -386,3 +386,65 @@ fn a_second_worker_is_refused_and_an_open_directory_stops_the_first() {
     assert!(c.requests().is_empty());
     let _ = Outcome::Ok;
 }
+
+/// Answers `ok` and says the bundle was replaced.
+struct Replacing;
+
+impl Answerer for Replacing {
+    fn answer(&self, d: &Delivery) -> Acked {
+        Acked::new(&d.delivery_id, Outcome::Ok, "")
+    }
+    fn replaced(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_worker_whose_bundle_was_replaced_sends_its_answer_and_exits() {
+    // The first ack is lost, so the exiting worker sends it again; the
+    // second delivery is left for the new bundle's worker.
+    let acks = std::sync::atomic::AtomicUsize::new(0);
+    let c = Cell::start(Box::new(move |_, req, _| {
+        if req.path.ends_with("/ack") {
+            let n = acks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            return answer(if n == 0 { 503 } else { 200 }, json!({}));
+        }
+        let of = |id: &str| json!({ "deliveryId": id, "kind": "k", "body": {}, "created": 1, "expires": 2 });
+        ack(1, false, json!([of(DELIVERY), of(HOST)]))
+    }));
+    let (_t, dir) = host_dir();
+    let origin = Origin::parse(&c.origin).unwrap();
+    enrol(&dir, &origin, 5);
+    let clock = Fake {
+        now: StdCell::new(10),
+    };
+    let reader = Scripted {
+        origin: c.origin.clone(),
+        fail: None,
+    };
+    let stop = Worker {
+        dir: &dir,
+        http: &Http::new(),
+        origin: &origin,
+        host_id: HOST,
+        version: "0.1.0",
+        heartbeat_secs: 15,
+        clock: &clock,
+        reader: &reader,
+        answerer: &Replacing,
+        updater: None,
+        cycles: Some(5),
+    }
+    .run()
+    .unwrap();
+    assert_eq!(stop, Stop::Updated);
+    assert_eq!(bodies(&c, "/heartbeat").len(), 1);
+    let sent: Vec<String> = c
+        .requests()
+        .into_iter()
+        .map(|r| r.path)
+        .filter(|p| p.ends_with("/ack"))
+        .collect();
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|p| p.contains(DELIVERY)), "{sent:?}");
+}

@@ -281,6 +281,31 @@ pub struct Busy {
 }
 
 impl Busy {
+    /// What is live now, read through the host's own verbs. More projects
+    /// than the host state lists count as busy, since the rest are unread.
+    pub fn read(reader: &dyn crate::state::Reader, origin: &str) -> Busy {
+        use crate::state::{self, Facts, MAX_ENTRIES};
+        if !state::projects(reader, origin).is_ok_and(|p| p.len() <= MAX_ENTRIES) {
+            return Busy {
+                questions_open: true,
+                runs_live: true,
+            };
+        }
+        Busy::of(&state::host_state(
+            reader,
+            origin,
+            &Facts {
+                label: "",
+                version: "",
+                heartbeat_secs: 0,
+                applied_generation: None,
+                acked: &[],
+                update: Value::Null,
+                unapplied: Value::Null,
+            },
+        ))
+    }
+
     /// From a `statecraft-cli/host-state/v1` value. A member the host could
     /// not read counts as busy: an apply is refused rather than risked.
     pub fn of(host_state: &Value) -> Busy {

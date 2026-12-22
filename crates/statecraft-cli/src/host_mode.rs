@@ -414,6 +414,11 @@ struct Relay<'a> {
     dir: &'a HostDir,
     origin: &'a str,
     children: &'a Children,
+    host_id: &'a str,
+    /// The updater of a binary installed from a bundle.
+    updater: Option<&'a statecraft_host::update::Updater<'a>>,
+    /// Set when an approved update replaced the bundle.
+    replaced: std::cell::Cell<bool>,
 }
 
 impl statecraft_host::relay::Invoke for Children {
@@ -449,8 +454,21 @@ impl statecraft_host::worker::Answerer for Relay<'_> {
             origin: self.origin,
             projects: &projects,
             invoke: self.children,
+            update: self
+                .updater
+                .map(|updater| statecraft_host::relay::HostUpdate {
+                    updater,
+                    host_id: self.host_id,
+                    reader: self.children,
+                    clock: &SystemClock,
+                    replaced: &self.replaced,
+                }),
         };
         statecraft_host::relay::answer(&cx, d)
+    }
+
+    fn replaced(&self) -> bool {
+        self.replaced.get()
     }
 }
 
@@ -516,6 +534,9 @@ pub fn run(rest: &[String]) -> Outcome {
             dir: &dir,
             origin: origin.as_str(),
             children: &children,
+            host_id: &host_id,
+            updater: updater.as_ref(),
+            replaced: std::cell::Cell::new(false),
         },
         updater: updater.as_ref(),
         cycles: None,
@@ -539,7 +560,10 @@ pub fn run(rest: &[String]) -> Outcome {
                 | statecraft_host::worker::Stop::Refused(w) => format!(": {w}"),
                 _ => String::new(),
             };
-            let exit = if matches!(stop, statecraft_host::worker::Stop::LoggedOut) {
+            let exit = if matches!(
+                stop,
+                statecraft_host::worker::Stop::LoggedOut | statecraft_host::worker::Stop::Updated
+            ) {
                 Exit::Ok
             } else {
                 Exit::Refused

@@ -25,12 +25,13 @@ use statecraft_envelope::roots::RootStatus;
 use statecraft_envelope::sign::Signer;
 use statecraft_envelope::value::Value;
 use statecraft_host::dir::HostDir;
-use statecraft_host::relay::{self, Answered, Context, Invoke};
-use statecraft_host::state::Project;
+use statecraft_host::relay::{self, Answered, Context, HostUpdate, Invoke};
+use statecraft_host::state::{Project, Reader, Reason};
+use statecraft_host::update::{self, Channel, ChannelError, Updater};
 use statecraft_hosted::hub::{Delivery, Outcome};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const T0: u64 = 1_790_000_000_000;
 const CELL: &str = "https://cell.example";
@@ -274,11 +275,21 @@ fn host(pinned: bool) -> Host {
 }
 
 fn answer(h: &Host, fake: &Fake, d: &Delivery) -> (Outcome, Option<String>) {
+    answer_with(h, fake, d, None)
+}
+
+fn answer_with(
+    h: &Host,
+    fake: &Fake,
+    d: &Delivery,
+    update: Option<HostUpdate<'_>>,
+) -> (Outcome, Option<String>) {
     let cx = Context {
         dir: &h.dir,
         origin: CELL,
         projects: &h.projects,
         invoke: fake,
+        update,
     };
     let a = relay::answer(&cx, d);
     (a.outcome(), a.reason().map(str::to_string))
@@ -579,4 +590,215 @@ fn an_update_approval_on_a_development_build_is_refused() {
     let d = delivery(body(&update.bytes(), &issuer(), "idp", json!({})));
     assert_eq!(answer(&h, &fake, &d), refused("not-installed-from-bundle"));
     assert!(fake.calls.borrow().is_empty());
+}
+
+const HOST: &str = "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab";
+const OTHER_HOST: &str = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+/// A channel offering 0.3.0 at the release revision `ab...`.
+struct Offer;
+
+impl Channel for Offer {
+    fn get(&self, address: &str, _limit: u64) -> Result<Vec<u8>, ChannelError> {
+        Ok(if address == update::MANIFEST_URL {
+            let t = tempfile::NamedTempFile::new().unwrap();
+            std::fs::write(t.path(), b"archive").unwrap();
+            serde_json::to_vec(&json!({
+                "version": "0.3.0",
+                "release": "ab".repeat(32),
+                "archive": update::ARCHIVE_NAME,
+                "sha256": update_verify::sha256_file(t.path()).unwrap(),
+            }))
+            .unwrap()
+        } else if address.ends_with(".sig") {
+            b"sig".to_vec()
+        } else {
+            b"archive".to_vec()
+        })
+    }
+}
+
+fn unpack(
+    archive: &Path,
+    _: &str,
+    root: &Path,
+) -> Result<update_verify::Verified, update_verify::Refusal> {
+    let unpacked = root.join("unpack");
+    let bundle = unpacked.join("Statecraft.app");
+    std::fs::create_dir_all(&bundle).unwrap();
+    std::fs::write(bundle.join("mark"), "new").unwrap();
+    Ok(update_verify::Verified {
+        version: "0.3.0".into(),
+        sha256: update_verify::sha256_file(archive).unwrap(),
+        unpacked,
+        bundle,
+    })
+}
+
+struct Now;
+
+impl statecraft_hosted::Clock for Now {
+    fn now(&self) -> u64 {
+        77
+    }
+    fn sleep(&self, _: u64) {}
+}
+
+/// One project with one run: idle, live, live with an open question, or
+/// unreadable.
+#[derive(Clone, Copy, PartialEq)]
+enum Runs {
+    Idle,
+    Live,
+    Asking,
+    Unreadable,
+}
+
+impl Reader for Runs {
+    fn report(&self, args: &[&str]) -> Result<Json, Reason> {
+        match args[..2] {
+            ["project", "list"] => Ok(json!([{ "path": "/work/alpha" }])),
+            _ if *self == Runs::Unreadable => Err("verb-refused"),
+            ["run", "list"] => {
+                let outcome = if *self == Runs::Idle {
+                    json!("accepted")
+                } else {
+                    Json::Null
+                };
+                Ok(json!({ "runs": [{ "id": "run-1",
+                    "attempts": [{ "number": 1, "outcome": outcome }] }] }))
+            }
+            ["run", "show"] if *self == Runs::Asking => {
+                Ok(json!({ "openQuestions": [{ "id": "question-000001" }] }))
+            }
+            _ => Ok(json!({})),
+        }
+    }
+
+    fn declaration(&self, _: &Path) -> Result<Option<Vec<u8>>, Reason> {
+        Ok(None)
+    }
+}
+
+fn host_update(release: &str, version: &str, hosts: Value) -> Act {
+    Act {
+        kind: "host.update",
+        subject: vec![
+            ("release", Value::text(release)),
+            ("version", Value::text(version)),
+            ("hosts", hosts),
+        ],
+        decision: Value::text("approve"),
+        operator: "rae@example.test",
+        cell: CELL,
+    }
+}
+
+/// Answer `a` on a host installed from a bundle with 0.3.0 staged: the
+/// answer, whether the worker is told to exit, and the installed mark.
+fn relayed_update(a: &Act, record: &Signer, runs: Runs) -> (Outcome, Option<String>, bool, String) {
+    let h = host(true);
+    let installed = h.dir.root().parent().unwrap().join("Statecraft.app");
+    std::fs::create_dir(&installed).unwrap();
+    std::fs::write(installed.join("mark"), "old").unwrap();
+    let updater = Updater {
+        dir: &h.dir,
+        running_version: "0.2.0",
+        channel: &Offer,
+        verify: &unpack,
+        installed: Some(installed.clone()),
+    };
+    updater.check(5);
+    let replaced = Cell::new(false);
+    let fake = Fake::ok();
+    let d = delivery(body(&a.bytes(), record, "idp", json!({})));
+    let (outcome, reason) = answer_with(
+        &h,
+        &fake,
+        &d,
+        Some(HostUpdate {
+            updater: &updater,
+            host_id: HOST,
+            reader: &runs,
+            clock: &Now,
+            replaced: &replaced,
+        }),
+    );
+    assert!(fake.calls.borrow().is_empty());
+    let mark = std::fs::read_to_string(installed.join("mark")).unwrap();
+    (outcome, reason, replaced.get(), mark)
+}
+
+#[test]
+fn a_verified_update_approval_naming_this_host_or_all_is_applied() {
+    let release = "ab".repeat(32);
+    for hosts in [
+        Value::text("all"),
+        Value::Array(vec![Value::text(OTHER_HOST), Value::text(HOST)]),
+    ] {
+        assert_eq!(
+            relayed_update(
+                &host_update(&release, "0.3.0", hosts),
+                &issuer(),
+                Runs::Idle
+            ),
+            (Outcome::Ok, None, true, "new".into())
+        );
+    }
+}
+
+#[test]
+fn an_update_approval_is_refused_by_its_reason_and_nothing_is_swapped() {
+    let release = "ab".repeat(32);
+    let all = || Value::text("all");
+    let good = || host_update(&release, "0.3.0", all());
+    let mut declined = good();
+    declined.decision = Value::text("decline");
+    let mut extra = good();
+    extra.subject.push(("address", Value::text("x")));
+    let elsewhere = Value::Array(vec![Value::text(OTHER_HOST)]);
+    for (a, signer, runs, want) in [
+        (good(), owner(), Runs::Idle, "signature-invalid"),
+        (declined, issuer(), Runs::Idle, "unknown-act"),
+        (extra, issuer(), Runs::Idle, "body-invalid"),
+        (
+            host_update(&release, "0.3.0", Value::text("some")),
+            issuer(),
+            Runs::Idle,
+            "body-invalid",
+        ),
+        (
+            host_update(&release, "0.3.0", Value::Array(vec![])),
+            issuer(),
+            Runs::Idle,
+            "body-invalid",
+        ),
+        (
+            host_update(&release, "0.3.0", elsewhere),
+            issuer(),
+            Runs::Idle,
+            "host-not-named",
+        ),
+        (
+            host_update(&release, "0.3.1", all()),
+            issuer(),
+            Runs::Idle,
+            "nothing-staged",
+        ),
+        (
+            host_update(&"cd".repeat(32), "0.3.0", all()),
+            issuer(),
+            Runs::Idle,
+            "release-mismatch",
+        ),
+        (good(), issuer(), Runs::Asking, "questions-open"),
+        (good(), issuer(), Runs::Live, "runs-live"),
+        (good(), issuer(), Runs::Unreadable, "questions-open"),
+    ] {
+        assert_eq!(
+            relayed_update(&a, &signer, runs),
+            (Outcome::Refused, Some(want.into()), false, "old".into()),
+            "{want}"
+        );
+    }
 }
