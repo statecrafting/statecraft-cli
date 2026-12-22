@@ -1,0 +1,6 @@
+# Cargo's runner on Linux: on a GitHub Actions runner every test binary runs in
+# its own network namespace, so a listener that host happens to hold is out of
+# the boundary check's sight (spec 004 section 3.18 and its 2026-12-22 entry).
+# Anywhere else, and for a binary that is not a test, nothing changes.
+[target.'cfg(target_os = "linux")']
+runner = "scripts/test/netns-runner.sh"
