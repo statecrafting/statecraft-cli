@@ -700,6 +700,8 @@ fn run(args: &[String]) -> i32 {
             };
             emit(&statecraft_cli::run_report::report(&ctx, &operands), format)
         }
+        // Spec 125: the repository's record after a cursor, read only.
+        Verb::RecordEvents => record_events_verb(&invocation.rest, &registry, &home, format),
         // Spec 102: one attempt as an ATIF trajectory, to the file named.
         Verb::RunExport => export_verb(&invocation.rest, &registry, &home, format),
         // Spec 131: a draft returned with findings bound to its bytes.
@@ -1473,6 +1475,45 @@ fn run_operation_verb(
         },
     };
     match answer {
+        Ok(answer) => emit(&answer, format),
+        Err(u) => usage(format, u.0),
+    }
+}
+
+/// `record events` (spec 125 section 3.5), through spec 040's callable
+/// operation.
+fn record_events_verb(
+    rest: &[String],
+    registry: &Registry,
+    home: &std::path::Path,
+    format: Format,
+) -> i32 {
+    use statecraft_cli::application::{Context, RECORD_EVENTS_USAGE, record_events};
+    let shape = || usage(format, RECORD_EVENTS_USAGE.to_string());
+    let (mut path, mut after, mut limit) = (None, None, None);
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
+        let (slot, value) = match word.as_str() {
+            "--after" => (&mut after, words.next()),
+            "--limit" => (&mut limit, words.next()),
+            flag if flag.starts_with('-') => return shape(),
+            _ => (&mut path, Some(word)),
+        };
+        match value {
+            Some(value) if slot.is_none() => *slot = Some(value.as_str()),
+            _ => return shape(),
+        }
+    }
+    let Some(path) = path else {
+        return shape();
+    };
+    let clock = statecraft_cli::application::process_clock();
+    let ctx = Context {
+        home,
+        registry,
+        clock: clock.as_ref(),
+    };
+    match record_events(&ctx, &absolute(path), after, limit) {
         Ok(answer) => emit(&answer, format),
         Err(u) => usage(format, u.0),
     }

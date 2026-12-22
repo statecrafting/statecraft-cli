@@ -23,6 +23,11 @@ amends:
   - "048-run-operations"
   - "063-land-verbs"
   - "082-judges-and-decision"
+extends:
+  # The repository-wide cursor and its fold, beside `run events`' own.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # `record events`, its operation, its binding and its rendering.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -456,9 +461,46 @@ server exists.** Former open item 2, option (a), as recommended. Scripts and a
 host's heartbeat (cli draft 121) gain the reads now, and the cockpit server of
 cli draft 124 serves them unchanged later.
 
+**2026-12-22 (implementation): `record events` first, and the choices section
+3.5 left open.** This change builds section 3.5 only, because cli draft 129's
+publisher names a question by the record hash this read answers. Unbuilt:
+`review list` (3.3), the times on `run list` (3.4), the supervision lock and
+`run supervision` (3.6) and `land status <path>` (3.7), with their edges on
+other crates; `implementation` stays `pending`.
+
+- The fold is `record_events` in `crates/statecraft-run/src/operation.rs`,
+  beside `run events`' own; the operation and the verb are spec 006's crate's.
+- A record hash is written as the chain writes it, `sha256:` and 64 lowercase
+  hex digits, so a cursor reads `42:sha256:<hex>`. Any other spelling, a sign
+  or a leading zero in the position included, does not parse.
+- A repeated flag is usage, as is a limit outside 1 to 10000; usage is
+  answered before the registration is resolved.
+- A cursor over an empty chain is `cursor-ahead`. A refusal's `details` carry
+  `outcome`, `reason`, `detail` and `cursor`, with `found` (the position and
+  the hash it holds) for `cursor-mismatch` and `head` for `cursor-ahead`.
+- `undecodable` is present only where it is `true`, as section 3.5's example
+  row omits it.
+- The chain is read with `Chain::read` (spec 094 section 3.4), which creates
+  no records directory, and no lock is taken. A read made while a writer is
+  appending can therefore report the unfinished line as `tornTail`; the next
+  read answers it as a record.
+- The human rendering counts the records and names the cursors; the records
+  themselves are in the `--json` answer.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence of the recommendation |
 |---|---|---|---|
 | 1. How does the cockpit get the lifecycle counts M-1 asked for? | Closed by the owner on 2026-12-06 (section 5): option (a), the cockpit server reads `registry list --json` through a typed operation | (a) | Kept as a numbered row so later references stay stable. |
 | 2. Ratify this before the cockpit server exists? | Closed by the owner on 2026-12-09 (section 5): option (a), ratified on its own | (a) | Kept as a numbered row so later references stay stable. |
+
+## Verification
+
+Each line is one command. They cover section 3.5 (R-4, and R-1 for that read:
+items 3 and 6 of section 3.9); each later part adds its own when it is built,
+so passing them is not this spec's whole acceptance.
+
+```verify:cli
+cargo test -p statecraft-run --locked --test record_events
+cargo test -p statecraft-cli --locked --test record_events
+```

@@ -1551,6 +1551,101 @@ pub fn run_events(
     Ok(Answer::new(value, Exit::Ok, summary).erase())
 }
 
+/// The usage line of `record events`.
+pub const RECORD_EVENTS_USAGE: &str = "usage: record events <path> [--after \
+                                       <position>:<record-hash>] [--limit <1 to 10000>]";
+
+/// `record events <path> [--after <position>:<record-hash>] [--limit <n>]`
+/// (spec 125 section 3.5): the repository's whole record after a cursor, every
+/// run's and those of no run. A read: no lock is taken and nothing is created,
+/// not even the records directory of a repository with no chain yet.
+///
+/// # Errors
+///
+/// A cursor or a limit that does not parse is usage, before any read.
+pub fn record_events(
+    ctx: &Context<'_>,
+    path: &Path,
+    after: Option<&str>,
+    limit: Option<&str>,
+) -> Result<Response, Usage> {
+    use statecraft_run::operation::{
+        CursorRefusal, RECORD_EVENTS_DEFAULT_LIMIT, RECORD_EVENTS_MAX_LIMIT, RecordCursor,
+    };
+    let usage = || Usage(RECORD_EVENTS_USAGE.to_string());
+    let after = after
+        .map(|text| RecordCursor::parse(text).ok_or_else(usage))
+        .transpose()?;
+    let limit = match limit {
+        None => RECORD_EVENTS_DEFAULT_LIMIT,
+        Some(text) => text
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=RECORD_EVENTS_MAX_LIMIT).contains(n))
+            .ok_or_else(usage)?,
+    };
+    let root = match registered(ctx.registry, path) {
+        Ok(root) => root,
+        Err(answer) => return Ok(answer),
+    };
+    let chain = match Chain::read(ctx.home, &root) {
+        Ok((chain, _)) => chain,
+        Err(e) => return Ok(failed(&e.to_string())),
+    };
+    let read = match statecraft_run::operation::record_events(&chain, after.as_ref(), limit) {
+        Ok(read) => read,
+        Err(refusal) => {
+            let mut value = serde_json::json!({
+                "outcome": "refused",
+                "reason": refusal.reason(),
+                "detail": refusal.to_string(),
+            });
+            match &refusal {
+                CursorRefusal::Mismatch { cursor, found } => {
+                    value["cursor"] = serde_json::json!(cursor);
+                    value["found"] = serde_json::json!(RecordCursor {
+                        position: cursor.position,
+                        record_hash: found.clone(),
+                    });
+                }
+                CursorRefusal::Ahead { cursor, head } => {
+                    value["cursor"] = serde_json::json!(cursor);
+                    value["head"] = serde_json::json!(head);
+                }
+            }
+            let summary = format!("refused: {}: {refusal}\n", refusal.reason());
+            return Ok(Answer::new(value, Exit::Refused, summary)
+                .with_kind(crate::render::ErrorKind::Refused));
+        }
+    };
+    let word = |cursor: &Option<RecordCursor>, none: &str| {
+        cursor
+            .as_ref()
+            .map_or(none.to_string(), ToString::to_string)
+    };
+    let mut summary = format!(
+        "{} record(s) after {}; next cursor {}; head {}{}\n",
+        read.events.len(),
+        word(&read.after, "the start"),
+        word(&read.next, "none"),
+        word(&read.head, "none"),
+        if read.more { "; more remain" } else { "" }
+    );
+    let undecodable = read.events.iter().filter(|e| e.undecodable).count();
+    if undecodable > 0 {
+        summary.push_str(&format!(
+            "{undecodable} of them do not decode as an entry\n"
+        ));
+    }
+    if let Some(torn) = &read.torn_tail {
+        summary.push_str(&format!(
+            "torn tail: {} byte(s) at offset {} are an incomplete record, and are not counted\n",
+            torn.bytes, torn.offset
+        ));
+    }
+    Ok(Answer::new(read, Exit::Ok, summary).erase())
+}
+
 // --------------------------------------------------------- operator answers
 
 /// What `run answer` was told (spec 080 section 3.5).

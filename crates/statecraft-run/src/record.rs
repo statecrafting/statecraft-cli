@@ -253,7 +253,7 @@ pub struct OpenReport {
 }
 
 /// A trailing partial record left by a crash mid-append.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TornTail {
     /// Byte offset of the first byte of the incomplete record.
     pub offset: u64,

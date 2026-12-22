@@ -502,6 +502,7 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // nothing; and one more with spec 164's `run report`, which reads the
     // run record and writes nothing at all; and five more with spec 168's
     // four `provider account` verbs and `provider pool rule`, which change
-    // only the product home.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 111);
+    // only the product home; and one more with spec 125's `record events`,
+    // which reads the run record and writes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 112);
 }
