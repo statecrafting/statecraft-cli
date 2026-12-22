@@ -8,6 +8,9 @@
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
 
@@ -22,7 +25,8 @@ use statecraft_envelope::roots::RootStatus;
 use statecraft_envelope::sign::Signer;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 const REFRESH: &str = "refresh-secret-0121";
 const DEVICE: &str = "device-secret-0121";
@@ -221,6 +225,7 @@ fn status_reads_the_host_directory_and_sends_nothing() {
     assert_eq!(r["issuerRoot"], "none");
     assert_eq!(r["workerRunning"], "no");
     assert_eq!(r["lastContact"], "none");
+    assert_eq!(r["lastStop"], "none");
     assert_eq!(r["appliedGeneration"], "none");
     assert_eq!(c.requests().len(), before);
     // Section 5, 2026-12-19: the member set is the verb's output contract,
@@ -236,6 +241,7 @@ fn status_reads_the_host_directory_and_sends_nothing() {
             "hub",
             "issuerRoot",
             "lastContact",
+            "lastStop",
             "person",
             "update",
             "workerRunning"
@@ -540,4 +546,379 @@ fn a_second_host_run_is_refused_worker_running() {
     let _ = first.wait();
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("worker-running"));
+}
+
+// Spec 176: `host run` stops on request.
+
+const DELIVERY: &str = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+/// A heartbeat acknowledgement carrying `deliveries`.
+fn beat(deliveries: Value) -> Answer {
+    answer(
+        200,
+        json!({
+            "serverTime": 1, "storeEpoch": "0123456789abcdef0123456789abcdef",
+            "directives": { "paused": false, "laneLimit": null, "quotaLimits": {} },
+            "generation": 1, "setBy": null, "deliveries": deliveries,
+        }),
+    )
+}
+
+/// Wait until `ready`, or fail naming `what`.
+fn until(what: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !ready() {
+        assert!(Instant::now() < deadline, "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn beats(c: &Cell) -> usize {
+    let hub = |r: &cell::Request| r.path.ends_with("/heartbeat");
+    c.requests().into_iter().filter(hub).count()
+}
+
+/// A `host run --json` of `program` in its own process group.
+struct Running(Child);
+
+impl Running {
+    fn start(h: &Host, program: &Path) -> Running {
+        use std::os::unix::process::CommandExt;
+        Running(
+            Command::new(program)
+                .args(["host", "run", "--json"])
+                .env_clear()
+                .env("STATECRAFT_HOME", h.home.path().join("product"))
+                .env("HOME", h.home.path())
+                .env("PATH", "/usr/bin:/bin")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .process_group(0)
+                .spawn()
+                .unwrap(),
+        )
+    }
+
+    /// Send `signal` to the worker, or to its whole group as a terminal does.
+    fn signal(&self, signal: &str, group: bool) {
+        let target = format!("{}{}", if group { "-" } else { "" }, self.0.id());
+        let sent = Command::new("/bin/kill")
+            .args(["-s", signal, "--", &target])
+            .status()
+            .unwrap();
+        assert!(sent.success(), "kill {signal} {target}");
+    }
+
+    /// Its exit code and what it wrote.
+    fn ended(mut self) -> (Option<i32>, Vec<u8>) {
+        until("host run ends", || self.0.try_wait().unwrap().is_some());
+        let out = self.0.wait_with_output().unwrap();
+        (out.status.code(), out.stdout)
+    }
+
+    /// Its exit code and its envelope's report.
+    fn report(self) -> (Option<i32>, Value) {
+        let (code, out) = self.ended();
+        let v = json_naming::from_output(&out).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+        (code, v["report"].clone())
+    }
+}
+
+fn last_stop(h: &Host) -> (Value, Value) {
+    let (_, v) = h.report(&["host", "status", "--json"]);
+    let r = &v["report"];
+    (r["workerRunning"].clone(), r["lastStop"].clone())
+}
+
+/// A host whose first heartbeat brings one relayed `deny`, and whose verbs
+/// are, from that heartbeat on, a stand-in that holds `run answer` until
+/// `release` exists and notes a SIGTERM in `terminated`.
+struct Held {
+    h: Host,
+    c: Cell,
+    worker: Running,
+}
+
+/// The delivery of a `call.deny` for the project the stand-in lists.
+fn deny(cell: &str) -> Value {
+    use base64::Engine;
+    use statecraft_envelope::hash::Hash;
+    use statecraft_envelope::value::Value as Cbor;
+    let map = |members: &[(&str, Cbor)]| {
+        members
+            .iter()
+            .fold(Cbor::map(), |m, (k, v)| m.with(k, v.clone()).unwrap())
+    };
+    let t = |s: &str| Cbor::text(s);
+    let bytes = statecraft_envelope::cbor::encode(&map(&[
+        ("v", Cbor::int(1).unwrap()),
+        ("kind", t("call.deny")),
+        ("cell", t(cell)),
+        ("tenant", t("t-1")),
+        (
+            "actor",
+            map(&[
+                ("sub", t("s-1")),
+                ("principal", t("p-1")),
+                ("operator", t("rae@example.test")),
+            ]),
+        ),
+        (
+            "subject",
+            map(&[
+                ("repository", t(&"11".repeat(32))),
+                ("run", t("run-1")),
+                ("question", t("question-000001")),
+            ]),
+        ),
+        ("decision", t("deny")),
+        ("issued_at", Cbor::int(1).unwrap()),
+        ("not_after", Cbor::int(2).unwrap()),
+    ]));
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    json!([{
+        "deliveryId": DELIVERY,
+        "kind": "statecraft/relayed-act/v1",
+        "body": {
+            "act": b64.encode(&bytes),
+            "actId": Hash::of(&bytes).to_hex(),
+            "record": { "attestation": "11".repeat(32), "entry": "", "objects": {} },
+            "expect": {},
+        },
+        "created": 1,
+        "expires": 2,
+    }])
+}
+
+impl Held {
+    /// Start the worker and wait until its act's verb is running; the ack
+    /// route answers `ack`.
+    fn start(ack: u16) -> Held {
+        let h = Host::new();
+        let home = h.home.path().canonicalize().unwrap();
+        // The worker's verbs are the program it was started as, so the
+        // stand-in takes that program's path while the worker runs.
+        let program = home.join("statecraft-cli");
+        let stand_in = home.join("stand-in");
+        let script = r#"#!/bin/sh
+at=$(dirname "$0")
+say() { printf '{"exitCode":0,"report":%s}' "$1"; }
+case "$1 $2" in
+  "project list") say "[{\"path\":\"$at/alpha\"}]" ;;
+  "run answer")
+    trap 'touch "$at/terminated"; exit 143' TERM
+    touch "$at/started"
+    while [ ! -e "$at/release" ]; do sleep 0.05; done
+    say '{}' ;;
+  *) say '{}' ;;
+esac
+"#;
+        // Both files are written by a child, so no write descriptor of this
+        // process is inherited by another test's child while one of them is
+        // executed (the Linux ETXTBSY race).
+        let wrote = Command::new("/bin/sh")
+            .args([
+                "-c",
+                r#"cp "$3" "$4" && printf '%s' "$1" > "$2" && chmod 755 "$2""#,
+                "sh",
+                script,
+                stand_in.to_str().unwrap(),
+                env!("CARGO_BIN_EXE_statecraft-cli"),
+                program.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap();
+        assert!(wrote.success());
+
+        let swap = (stand_in, program.clone());
+        let c = cell(move |origin, req, n| {
+            if req.path.ends_with("/ack") {
+                return answer(ack, json!({}));
+            }
+            if !req.path.ends_with("/heartbeat") {
+                return answer(404, json!({}));
+            }
+            if n > 0 {
+                return beat(json!([]));
+            }
+            std::fs::rename(&swap.0, &swap.1).unwrap();
+            beat(deny(origin))
+        });
+        let alpha = home.join("alpha");
+        std::fs::create_dir_all(alpha.join(".statecraft")).unwrap();
+        let declaration = json!({
+            "schemaVersion": 1, "cell": c.origin, "repository": "11".repeat(32),
+            "clientId": "statecraft-cli", "scopes": ["hub:host"],
+        });
+        std::fs::write(
+            alpha.join(".statecraft/hosted.json"),
+            declaration.to_string(),
+        )
+        .unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", "-A"],
+            &["commit", "-q", "-m", "declare"],
+        ] {
+            let done = hermetic_git::command()
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+                .args(["-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(&alpha)
+                .status()
+                .unwrap();
+            assert!(done.success(), "git {args:?}");
+        }
+        h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+        let worker = Running::start(&h, &program);
+        let held = Held { h, c, worker };
+        until("the act's verb starts", || held.at("started").exists());
+        held
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.h.home.path().join(name)
+    }
+
+    fn acks(&self) -> Vec<Value> {
+        self.c
+            .requests()
+            .iter()
+            .filter(|r| r.path.ends_with("/ack"))
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect()
+    }
+}
+
+#[test]
+fn host_run_stop_by_either_signal_is_requested_and_exits_0() {
+    let c = cell(|_, req, _| match req.path.ends_with("/heartbeat") {
+        true => beat(json!([])),
+        false => answer(404, json!({})),
+    });
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    for (signal, name) in [("TERM", "SIGTERM"), ("INT", "SIGINT")] {
+        let before = beats(&c);
+        let worker = Running::start(&h, Path::new(env!("CARGO_BIN_EXE_statecraft-cli")));
+        until("a heartbeat", || beats(&c) > before);
+        assert_eq!(last_stop(&h), (json!("yes"), json!("running")));
+        let started = Instant::now();
+        worker.signal(signal, false);
+        let (code, report) = worker.report();
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(code, Some(0), "{report}");
+        assert_eq!(
+            report,
+            json!({ "hub": c.origin, "stopped": "requested", "signal": name, "unacked": 0 })
+        );
+        assert_eq!(beats(&c), before + 1);
+        assert_eq!(last_stop(&h), (json!("no"), json!("requested")));
+    }
+    let text = String::from_utf8_lossy(&h.run(&["host", "status"]).stdout).to_string();
+    assert!(text.contains("\nlast stop requested\n"), "{text}");
+}
+
+#[test]
+fn host_run_stop_abandons_a_heartbeat_on_the_wire() {
+    let c = cell(|_, req, _| {
+        if req.path.ends_with("/heartbeat") {
+            std::thread::sleep(Duration::from_secs(40));
+        }
+        answer(404, json!({}))
+    });
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    let worker = Running::start(&h, Path::new(env!("CARGO_BIN_EXE_statecraft-cli")));
+    until("a heartbeat", || beats(&c) == 1);
+    let started = Instant::now();
+    worker.signal("TERM", false);
+    let (code, report) = worker.report();
+    assert_eq!((code, &report["stopped"]), (Some(0), &json!("requested")));
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn host_run_stop_lets_the_act_in_flight_finish_and_offers_its_answer_once() {
+    // A terminal's interrupt goes to the whole group, and still ends no act.
+    for (ack, unacked) in [(200, 0), (503, 1)] {
+        let mut held = Held::start(ack);
+        held.worker.signal("INT", true);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(held.worker.0.try_wait().unwrap().is_none(), "ended early");
+        std::fs::write(held.at("release"), "").unwrap();
+        until("host run ends", || {
+            held.worker.0.try_wait().unwrap().is_some()
+        });
+        assert_eq!(held.acks(), [json!({ "outcome": "ok" })]);
+        assert_eq!(beats(&held.c), 1);
+        assert!(!held.at("terminated").exists());
+        assert_eq!(last_stop(&held.h), (json!("no"), json!("requested")));
+        let (code, report) = held.worker.report();
+        assert_eq!(code, Some(0), "{report}");
+        assert_eq!(report["stopped"], "requested");
+        assert_eq!(report["signal"], "SIGINT");
+        assert_eq!(report["unacked"], unacked);
+    }
+}
+
+#[test]
+fn host_run_stop_is_forced_by_a_second_signal() {
+    let held = Held::start(200);
+    held.worker.signal("TERM", false);
+    std::thread::sleep(Duration::from_millis(500));
+    held.worker.signal("INT", false);
+    let (c, h) = (held.c, held.h);
+    let (code, report) = held.worker.report();
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(
+        report,
+        json!({ "hub": c.origin, "stopped": "forced", "signal": "SIGTERM", "unacked": 0 })
+    );
+    // The act's verb received SIGTERM and was reaped before the envelope.
+    assert!(h.home.path().join("terminated").exists());
+    assert_eq!(
+        c.requests()
+            .iter()
+            .filter(|r| r.path.ends_with("/ack"))
+            .count(),
+        0
+    );
+    assert_eq!(beats(&c), 1);
+    assert_eq!(last_stop(&h), (json!("no"), json!("forced")));
+}
+
+#[test]
+fn host_run_stop_is_forced_when_its_ten_seconds_run_out() {
+    let held = Held::start(200);
+    let started = Instant::now();
+    held.worker.signal("TERM", false);
+    let (code, report) = held.worker.report();
+    let took = started.elapsed();
+    assert_eq!((code, &report["stopped"]), (Some(1), &json!("forced")));
+    assert!(took >= Duration::from_secs(10), "{took:?}");
+    assert!(took < Duration::from_secs(20), "{took:?}");
+    assert!(held.h.home.path().join("terminated").exists());
+}
+
+#[test]
+fn host_run_stop_by_sigkill_stays_a_crash() {
+    let c = cell(|_, req, _| match req.path.ends_with("/heartbeat") {
+        true => beat(json!([])),
+        false => answer(404, json!({})),
+    });
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    let program = Path::new(env!("CARGO_BIN_EXE_statecraft-cli"));
+    let worker = Running::start(&h, program);
+    until("a heartbeat", || beats(&c) == 1);
+    worker.signal("KILL", false);
+    let (code, out) = worker.ended();
+    assert_eq!((code, out), (None, vec![]));
+    assert_eq!(last_stop(&h), (json!("no"), json!("running")));
+    // The lock went with the process: a new worker is not refused.
+    let worker = Running::start(&h, program);
+    until("a second worker's heartbeat", || beats(&c) == 2);
+    worker.signal("TERM", false);
+    assert_eq!(worker.report().0, Some(0));
 }
