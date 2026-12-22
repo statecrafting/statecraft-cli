@@ -14,6 +14,16 @@
       "119-signed-owner-exception",
       "141-owner-signers-required"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "167-guards-per-github-plan",
     "implementation": "pending",
     "obligations": [
@@ -60,7 +70,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "48476fe543bc93c4040e1b8a5aeceb7a2c92610a7c4947a48f1b9f306a6c2e72",
-      "167-what-the-guard-rests-on-per-github-plan": "f3f54c2a2a4d593fbf0054af60228c7cf3ed89461baf8bbcbef5c099d1a55cfa",
+      "167-what-the-guard-rests-on-per-github-plan": "da219feb0cb37e186f01f242a1e7f8a2719f5c80357c5b61fd483470cb9482f5",
       "2-territory": "d2c075ce6957cde85934f08408bb64d1375ee660217bdd14f438c0caaa345221",
       "3-1-the-features-checked-against-github-s-documentation": "802ccdd707db69db2489e90ce7a31350ec8481dfc1da55b152b38d7a26f1a924",
       "3-2-three-tiers-and-the-floor": "c33200cc9d0788dfeec314c136824838d366d030b53c03f68d9f680a31dac9c2",
@@ -71,7 +81,7 @@
       "3-7-revision": "89ef6bc7e407e304fd8225dc36df07af57d332c891bffc8d2faadd2e186038b9",
       "3-behavior": "c5ff947ff710beb522d89a1488f3c4e7968949830d74bba742c8bdf352f4d714",
       "4-out-of-scope": "72dffa254146086a1e22e81d3900d6174db0fd52f2b06747554a7ca2afdf4a90",
-      "5-resolved-decisions": "38b4244f07b4d1fff96bb571b80e0e853bc63b6cfbd76a62f09da4ac0654aec4",
+      "5-resolved-decisions": "8515bc8afeb216e8a0e092c213d5982f01f5bd98361378c8e86382ed82f9aee2",
       "6-open-for-the-owner": "461a2d83a8ab330bf6d183cffbd3709bd0d72606157f30d81c69081fe2c50604",
       "verification": "a212d4b4b95dd09627c0218bdc82ac26368a43c394d7292f63fdc4b4d952485e"
     },
@@ -97,6 +107,6 @@
     "summary": "Amends specs 002, 012 and 141. The github-actions-rust guard rests on GitHub features whose availability depends on the plan and on whether the repository is public or private: required status checks, a pinned check source, code-owner review, the exception Environment and its reviewers, and the merge queue. Each is checked here against GitHub's documentation as read on 2026-12-18. The guard falls into three tiers: enforced, signature (a private repository on Pro or Team, where the Environment asks no one and the owner's signature is the effective guard), and report-only (a private repository on GitHub Free, where nothing can require a check and the profile can only report). init states the tiers before adoption without a remote read; doctor --remote names the repository's tier, reports report-only as a finding, and stops calling an absent queue drift. No rendered file changes, so no profile revision.\n",
     "title": "What the setup profile's guard rests on per GitHub plan and visibility, said by init before adoption and by doctor --remote after it"
   },
-  "shardHash": "2d7a42d8dc97c9fbac6a76b41673b00e8873bd5946b9b254b054fbab5a31c8be",
+  "shardHash": "d5a58195dfcf92e0a08452fd93025557d9c2ef7bf5ae607f3fe018115cb0f898",
   "specVersion": "1.11.0"
 }

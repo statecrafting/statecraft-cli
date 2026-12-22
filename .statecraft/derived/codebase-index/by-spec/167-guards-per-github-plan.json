@@ -12,10 +12,30 @@
       "119-signed-owner-exception",
       "141-owner-signers-required"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "167-guards-per-github-plan",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "2d7a42d8dc97c9fbac6a76b41673b00e8873bd5946b9b254b054fbab5a31c8be"
+  "shardHash": "d5a58195dfcf92e0a08452fd93025557d9c2ef7bf5ae607f3fe018115cb0f898"
 }

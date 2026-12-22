@@ -1535,3 +1535,411 @@ fn the_review_completion_policy_is_named_unavailable_or_unauthorized() {
     assert_eq!(at(REVIEW_COMPLETION), at(OWNER_ACT) + 1);
     assert!(host.asked.borrow().is_empty());
 }
+
+// ------------------------------------------------------------- spec 167
+
+/// The plan names these tests measure against. The product lists none yet
+/// (spec 167 section 3.3), so these are the recorded host's.
+const PLANS: &[(&str, remote_state::PlanClass)] = &[
+    ("free", remote_state::PlanClass::Free),
+    ("team", remote_state::PlanClass::Team),
+    ("enterprise", remote_state::PlanClass::EnterpriseCloud),
+];
+
+/// [`matching`], made a private repository of an organization whose plan
+/// reads as `plan` (`None`: the plan member is absent).
+fn private_org(doc: &DesiredState, plan: Option<&str>) -> Fake {
+    let mut host = matching(doc);
+    host.answers.insert(
+        r(""),
+        Ok(serde_json::json!({"default_branch": "main", "private": true, "owner": {"login": "owner", "type": "Organization"}})),
+    );
+    host.answers.insert(
+        "orgs/owner".to_string(),
+        Ok(match plan {
+            Some(name) => serde_json::json!({"login": "owner", "plan": {"name": name}}),
+            None => serde_json::json!({"login": "owner"}),
+        }),
+    );
+    host
+}
+
+/// Both rule reads refused naming an upgrade, as GitHub Free answers them
+/// for a private repository.
+fn below_the_floor(host: &mut Fake) {
+    for path in ["/branches/main/protection", "/rules/branches/main"] {
+        host.answers.insert(
+            r(path),
+            Err(HostError::Unsupported("HTTP 403, a plan limitation".into())),
+        );
+    }
+}
+
+fn guard(c: &Comparison) -> &remote_state::Guard {
+    c.guard
+        .as_ref()
+        .unwrap_or_else(|| panic!("no guard: {c:#?}"))
+}
+
+fn feature(c: &Comparison, name: &str) -> remote_state::Availability {
+    guard(c)
+        .features
+        .iter()
+        .find(|f| f.feature == name)
+        .unwrap_or_else(|| panic!("no feature {name}"))
+        .state
+}
+
+const FEATURES: [&str; 7] = [
+    "required-status-checks",
+    "pinned-check-source",
+    "code-owner-review",
+    "exception-environment",
+    "environment-required-reviewers",
+    "prevent-self-review",
+    "merge-queue",
+];
+
+/// Spec 167 R-1 and V-1: a public organization repository is `enforced`
+/// from the repository read alone, with no plan read; a private one is
+/// `enforced` only on a measured Enterprise Cloud plan. Every feature row is
+/// reported with its page, and neither is a finding or a note.
+#[test]
+fn the_guard_tier_is_enforced_for_a_public_repository_and_a_measured_enterprise_plan() {
+    use remote_state::{Availability, LearnedFrom, Tier};
+    let doc = render(&full_remote());
+    let host = matching(&doc);
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    let g = guard(&c);
+    assert_eq!(
+        (g.tier, g.learned_from),
+        (Tier::Enforced, LearnedFrom::Answers)
+    );
+    assert!(g.finding.is_none() && g.note.is_none(), "{g:?}");
+    assert_eq!(
+        g.features
+            .iter()
+            .map(|f| f.feature.as_str())
+            .collect::<Vec<_>>(),
+        FEATURES
+    );
+    for f in &g.features {
+        assert_eq!(f.state, Availability::Available, "{}", f.feature);
+        assert!(f.documentation.starts_with("/en/"), "{}", f.documentation);
+        assert!(!f.consequence.is_empty());
+    }
+    assert!(!c.has_findings(), "{}", c.render());
+    assert!(
+        !host
+            .asked
+            .borrow()
+            .iter()
+            .any(|p| p == "orgs/owner" || p == "user"),
+        "a public repository needs no plan read"
+    );
+    let json = serde_json::to_value(&c).unwrap();
+    assert_eq!(json["guard"]["tier"], "enforced");
+    assert_eq!(json["guard"]["learnedFrom"], "answers");
+    assert_eq!(json["guard"]["features"][0]["state"], "available");
+    // The leaves are spec 012's, unchanged by the block.
+    assert_eq!(c.summary["matching"], c.fields.len());
+
+    let host = private_org(&doc, Some("enterprise"));
+    let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+    let g = guard(&c);
+    assert_eq!(
+        (g.tier, g.learned_from),
+        (Tier::Enforced, LearnedFrom::Plan)
+    );
+    assert_eq!(feature(&c, "merge-queue"), Availability::Available);
+    assert_eq!(state(&c, "mergeQueue.required"), FieldState::Matching);
+    assert!(
+        c.render()
+            .contains("guard tier enforced (learned from plan)")
+    );
+}
+
+/// Spec 167 R-1 and V-1: a private organization repository with readable
+/// rulesets, no reviewers rule and a measured Team plan is `signature`: a
+/// note naming the vacuous Environment, the absent queue and the strictness
+/// risk, never a finding of its own.
+#[test]
+fn the_guard_tier_is_signature_for_a_private_team_repository() {
+    use remote_state::{Availability, LearnedFrom, Tier};
+    let doc = render(&full_remote());
+    let mut host = private_org(&doc, Some("team"));
+    host.answers.insert(
+        environment(),
+        Ok(serde_json::json!({"protection_rules": []})),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+    let g = guard(&c);
+    assert_eq!(
+        (g.tier, g.learned_from),
+        (Tier::Signature, LearnedFrom::Plan)
+    );
+    assert!(g.finding.is_none());
+    let note = g.note.as_deref().unwrap();
+    for word in ["asks no one", "no merge queue", "strict"] {
+        assert!(note.contains(word), "{word}: {note}");
+    }
+    for (name, want) in FEATURES.iter().zip([
+        Availability::Available,
+        Availability::Available,
+        Availability::Available,
+        Availability::Available,
+        Availability::Unsupported,
+        Availability::Unsupported,
+        Availability::Unsupported,
+    ]) {
+        assert_eq!(feature(&c, name), want, "{name}");
+    }
+    assert!(c.render().contains("remote     guard note: signature:"));
+}
+
+/// Spec 167 R-1 and V-1: a private repository whose ruleset and protection
+/// reads are refused naming an upgrade is `report-only`, a finding naming
+/// the floor and the remedy, whatever a plan name says and with no plan
+/// read; for an organization and for a user alike.
+#[test]
+fn the_guard_tier_is_report_only_where_the_rule_reads_are_refused_naming_an_upgrade() {
+    use remote_state::{Availability, LearnedFrom, Tier};
+    for owner in ["Organization", "User"] {
+        let doc = render(&full_remote());
+        let mut host = private_org(&doc, Some("enterprise"));
+        host.answers.insert(
+            r(""),
+            Ok(serde_json::json!({"default_branch": "main", "private": true, "owner": {"login": "owner", "type": owner}})),
+        );
+        below_the_floor(&mut host);
+        let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+        let g = guard(&c);
+        assert_eq!(
+            (g.tier, g.learned_from),
+            (Tier::ReportOnly, LearnedFrom::Answers),
+            "{owner}"
+        );
+        let finding = g.finding.as_deref().unwrap();
+        assert!(
+            finding.contains("floor") && finding.contains("public repository"),
+            "{finding}"
+        );
+        assert!(g.note.is_none());
+        for name in FEATURES {
+            assert_eq!(
+                feature(&c, name),
+                Availability::Unsupported,
+                "{owner} {name}"
+            );
+        }
+        assert!(c.has_findings());
+        assert!(
+            c.render()
+                .contains("remote     guard finding: report-only:")
+        );
+        assert!(
+            !host
+                .asked
+                .borrow()
+                .iter()
+                .any(|p| p == "orgs/owner" || p == "user"),
+            "{owner}: the refusal decides before any plan read"
+        );
+    }
+    // One refused read is enough.
+    let doc = render(&full_remote());
+    let mut host = private_org(&doc, None);
+    host.answers.insert(
+        r("/branches/main/protection"),
+        Err(HostError::Unsupported("HTTP 403, a plan limitation".into())),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+    assert_eq!(guard(&c).tier, Tier::ReportOnly);
+}
+
+/// Spec 167 R-1, I-1 and V-1: with no answer that decides, the tier is
+/// `unknown`, a note naming what could not be read: a plan the credential
+/// may not read, a plan member the host does not show, a plan name the
+/// product does not list (the product lists none yet), and an unread
+/// repository. A required-reviewers rule on a private repository decides
+/// nothing.
+#[test]
+fn the_guard_tier_is_unknown_when_the_plan_cannot_be_read() {
+    use remote_state::{Availability, LearnedFrom, Tier};
+    let doc = render(&full_remote());
+    let unknown = |c: &Comparison, why: &str| {
+        let g = guard(c);
+        assert_eq!((g.tier, g.learned_from), (Tier::Unknown, LearnedFrom::None));
+        assert!(g.finding.is_none());
+        let note = g.note.as_deref().unwrap();
+        assert!(
+            note.starts_with("unknown: ") && note.contains(why),
+            "{why}: {note}"
+        );
+        for name in FEATURES {
+            assert_eq!(feature(c, name), Availability::Unverified, "{name}");
+        }
+    };
+
+    let mut host = private_org(&doc, None);
+    host.answers.insert(
+        "orgs/owner".to_string(),
+        Err(HostError::Unauthorized("HTTP 403".into())),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    unknown(&c, "could not be read");
+
+    let host = private_org(&doc, None);
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    unknown(&c, "not shown");
+
+    // The matching host's Environment has a required-reviewers rule; on a
+    // private repository it decides nothing. The product's own table is
+    // empty, so a real plan name decides nothing either.
+    let host = private_org(&doc, Some("team"));
+    let c = remote_state::compare(Ok(Some(doc.clone())), Some(SLUG), &host);
+    unknown(&c, "not one this product has measured");
+    assert!(remote_state::MEASURED_PLANS.is_empty());
+
+    let mut host = private_org(&doc, Some("team"));
+    host.answers
+        .insert(r(""), Err(HostError::Unreachable("HTTP 502".into())));
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    unknown(&c, "repository could not be read");
+
+    // A personal repository's plan is the authenticated user's, and only
+    // when that user owns it.
+    let mut host = private_org(&doc, None);
+    host.answers.insert(
+        r(""),
+        Ok(serde_json::json!({"default_branch": "main", "private": true, "owner": {"login": "owner", "type": "User"}})),
+    );
+    host.answers.insert(
+        "user".to_string(),
+        Ok(serde_json::json!({"login": "someone-else", "plan": {"name": "team"}})),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    assert_eq!(guard(&c).tier, Tier::Unknown);
+    assert!(
+        guard(&c)
+            .note
+            .as_deref()
+            .unwrap()
+            .contains("another user's")
+    );
+    assert_eq!(feature(&c, "merge-queue"), Availability::Unsupported);
+    host.answers.insert(
+        "user".to_string(),
+        Ok(serde_json::json!({"login": "owner", "plan": {"name": "free"}})),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+    assert_eq!(
+        (guard(&c).tier, guard(&c).learned_from),
+        (Tier::ReportOnly, LearnedFrom::Plan)
+    );
+
+    // No GitHub origin: no host is asked, and there is no guard block.
+    let doc = render(&full_remote());
+    let host = matching(&doc);
+    let c = remote_state::compare(Ok(Some(doc)), None, &host);
+    assert!(c.guard.is_none());
+}
+
+const FIXTURE_KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey";
+
+const QUEUE_LEAVES: [&str; 4] = [
+    "mergeQueue.required",
+    "mergeQueue.mergeMethod",
+    "mergeQueue.buildConcurrency",
+    "mergeQueue.allEntriesMustPass",
+];
+
+/// Spec 167 R-2 and V-1: on a private organization repository the declared
+/// queue leaves are `unsupported` under `signature` and `report-only`,
+/// `unverified` under `unknown`, and `drifted` only where the queue is
+/// available and missing.
+#[test]
+fn the_queue_below_enterprise_is_unsupported_unverified_or_drifted_by_tier() {
+    let doc = render(&full_remote());
+
+    let host = private_org(&doc, Some("team"));
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    for leaf in QUEUE_LEAVES {
+        assert_eq!(state(&c, leaf), FieldState::Unsupported, "{leaf}");
+    }
+    assert!(reason(&c, "mergeQueue.required").contains("Enterprise Cloud"));
+
+    // Report-only from the protection read alone: rulesets still answer.
+    let mut host = private_org(&doc, None);
+    host.answers.insert(
+        r("/branches/main/protection"),
+        Err(HostError::Unsupported("HTTP 403, a plan limitation".into())),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    for leaf in QUEUE_LEAVES {
+        assert_eq!(state(&c, leaf), FieldState::Unsupported, "{leaf}");
+    }
+
+    let host = private_org(&doc, None);
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    for leaf in QUEUE_LEAVES {
+        assert_eq!(state(&c, leaf), FieldState::Unverified, "{leaf}");
+    }
+    assert!(reason(&c, "mergeQueue.required").contains("unknown"));
+
+    let mut host = private_org(&doc, Some("enterprise"));
+    host.answers
+        .insert(r("/rules/branches/main"), Ok(serde_json::json!([])));
+    let c = remote_state::compare_with_plans(Ok(Some(doc.clone())), Some(SLUG), &host, PLANS);
+    for leaf in QUEUE_LEAVES {
+        assert_eq!(state(&c, leaf), FieldState::Drifted, "{leaf}");
+    }
+
+    // A personal repository keeps spec 012's reason.
+    let mut host = matching(&doc);
+    host.answers.insert(
+        r(""),
+        Ok(serde_json::json!({"default_branch": "main", "private": true, "owner": {"login": "owner", "type": "User"}})),
+    );
+    let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+    assert_eq!(state(&c, "mergeQueue.required"), FieldState::Unsupported);
+    assert!(reason(&c, "mergeQueue.required").contains("organization repositories"));
+}
+
+/// Spec 167 R-3 and V-1: on a `report-only` repository the owner act is
+/// `unsupported`, signer pinned or not, with a reason saying no required
+/// check makes the signature binding; above the floor spec 141's states
+/// hold.
+#[test]
+fn the_owner_act_below_the_floor_is_unsupported_signer_or_not() {
+    for signers in [Some(serde_json::json!([FIXTURE_KEY])), None] {
+        let doc = render(&full_remote());
+        let mut host = private_org(&doc, None);
+        below_the_floor(&mut host);
+        if let Some(s) = &signers {
+            pin(&mut host, &doc, s.clone());
+        }
+        let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+        assert_eq!(
+            state(&c, remote_state::OWNER_ACT),
+            FieldState::Unsupported,
+            "{signers:?}"
+        );
+        assert!(
+            reason(&c, remote_state::OWNER_ACT)
+                .contains("no required check makes the owner's signature binding"),
+            "{}",
+            reason(&c, remote_state::OWNER_ACT)
+        );
+    }
+    // Signature tier with a signer pinned: matching, as spec 141 says.
+    let doc = render(&full_remote());
+    let mut host = private_org(&doc, Some("team"));
+    host.answers.insert(
+        environment(),
+        Ok(serde_json::json!({"protection_rules": []})),
+    );
+    pin(&mut host, &doc, serde_json::json!([FIXTURE_KEY]));
+    let c = remote_state::compare_with_plans(Ok(Some(doc)), Some(SLUG), &host, PLANS);
+    assert_eq!(state(&c, remote_state::OWNER_ACT), FieldState::Matching);
+}

@@ -22,6 +22,10 @@ amends:
   - "002-environment-lifecycle"
   - "012-remote-desired-state"
   - "141-owner-signers-required"
+extends:
+  # The guard block, the queue and ownerAct states below Enterprise Cloud,
+  # init's printed guard block, and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "012-remote-desired-state"
@@ -259,6 +263,18 @@ throwaway repositories before the implementing change lands, and (i) to
 (iii) stay as section 3.1 states them. Item 6: strict checks are not
 declared here; the `signature` note names the risk, and declaring them is
 its own spec if wanted.
+
+**2026-12-19 (implementation): the measured plan names are a table the
+tests supply.** `MEASURED_PLANS` in `remote_state.rs` is the product's list
+of `plan.name` values and is empty, so the product decides no tier from a
+plan name (section 3.3); `compare_with_plans` takes the table, and the tests
+of V-1 pass a recorded host's names for the "known" Team and Enterprise
+Cloud plans. Adding a name once measured is an edit of that list. R-2 is
+applied as written: under `unknown` the queue leaves of a private
+organization repository are `unverified` even where a queue rule is
+observed, because section 3.3 names no queue signal among the answers that
+decide. A personal repository's plan is read from `user` only when its
+login is the repository's owner.
 
 ## 6. Open for the owner
 
