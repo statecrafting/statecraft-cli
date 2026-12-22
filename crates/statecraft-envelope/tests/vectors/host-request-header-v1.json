@@ -1,0 +1,189 @@
+{
+  "cases": [
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "ok",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "valid",
+      "nonce_recorded": true,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "ok",
+      "header": "qGRwYXRoeCsvYXBpL2V2aWRlbmNlL3N1Ym1pc3Npb25zP2F0dGVtcHQ9MiZydW49ci0xZW5vbmNlUAICAgICAgICAgICAgICAgJma2V5X2lkWCB0bedCnZ_soEneSanWl2UZHJlF-Cbi7zXxhM882OH4_WZtZXRob2RkUE9TVGdob3N0X2lkeCQ3ZjNjMmExMC00YjVkLTRlNmYtOGE5Yi0wYzFkMmUzZjRhNWJpc2lnbmVkX2F0GwAAAaJli-4Ya2JvZHlfc2hhMjU2WCDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VWxjaGFpbl9kaWdlc3RYIPfeD6QC1iWOyYMrcsHgdzXi5ArNzTvJj-bGzeTaoHm5.cI1WairosNt_muvtqysnB5Rsl9nhlPoy2Ye-MuvIGZP-_nnjfJ6Zb9G8S0qnkZ9p2pUcgwQtYiIc9sjjo2EEAA",
+      "method": "POST",
+      "name": "valid-query",
+      "nonce_recorded": true,
+      "target": "/api/evidence/submissions?attempt=2&run=r-1"
+    },
+    {
+      "body": "",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "ok",
+      "header": "qGRwYXRoeQgAL3BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBlbm9uY2VQAwMDAwMDAwMDAwMDAwMDA2ZrZXlfaWRYIHRt50Kdn-ygSd5JqdaXZRkcmUX4JuLvNfGEzzzY4fj9Zm1ldGhvZGRQT1NUZ2hvc3RfaWR4JDdmM2MyYTEwLTRiNWQtNGU2Zi04YTliLTBjMWQyZTNmNGE1YmlzaWduZWRfYXQbAAABomWL7hhrYm9keV9zaGEyNTZYIOOwxEKY_BwUmvv0yJlvuSQnrkHkZJuTTKSVmRt4UrhVbGNoYWluX2RpZ2VzdFgg994PpALWJY7JgytyweB3NeLkCs3NO8mP5sbN5Nqgebk.Bu3dwTk5E76xziEd_XfhiO-w0htRpydP1YVgk56_vwqtCcuQnoZfscnMLbyYJfNzo-r7sjCc7skQj7sxA8IBDA",
+      "method": "POST",
+      "name": "valid-path-2048",
+      "nonce_recorded": true,
+      "target": "/ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-malformed",
+      "header": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "value-over-4096",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-malformed",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxC",
+      "method": "POST",
+      "name": "signature-85",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-malformed",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA.x",
+      "method": "POST",
+      "name": "three-parts",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-malformed",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ=.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "padding",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-malformed",
+      "header": "qGRw+XRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "non-base64url",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qHgEcGF0aHhcL2FwaS9yZXBvc2l0b3JpZXMvMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS9yZXZpc2lvbnNlbm9uY2VQAQEBAQEBAQEBAQEBAQEBAWZrZXlfaWRYIHRt50Kdn-ygSd5JqdaXZRkcmUX4JuLvNfGEzzzY4fj9Zm1ldGhvZGRQT1NUZ2hvc3RfaWR4JDdmM2MyYTEwLTRiNWQtNGU2Zi04YTliLTBjMWQyZTNmNGE1YmlzaWduZWRfYXQbAAABomWL7hhrYm9keV9zaGEyNTZYIMM5kJYNc_ISwvZexlMs2NoQDNLk04W1Q8-FGfOKK7XBbGNoYWluX2RpZ2VzdFgg994PpALWJY7JgytyweB3NeLkCs3NO8mP5sbN5Nqgebk.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "non-canonical",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.tuQ12Bc-rvZ3tDZLJCMvJ9s2g6t6r8feYnyN8tZR9Daqx4WOE5vU2TlTgukv73BSHnzlmVCMJ0Mca4pDkutnDA",
+      "method": "POST",
+      "name": "raw-signature",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "p2RwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVAEBAQEBAQEBAQEBAQEBAQEZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcE.e2NsVlZIqCQSyYA0Z7FbuR7F10L5i873bRFsHhIZGaUJFXijdlcFVuW1b748pWZxYm1xZueeIexy4uINet4PCA",
+      "method": "POST",
+      "name": "chain-digest-absent",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVAFBQUFBQUFBQUFBQUFBQUFZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCBZhRNDnQjt9tfver4cQDYwFSvSyLf2ZeiNw9QIHTuM2Q.JFMDwuN8BcigN_UW76-iE_Mo2CP4VdWBzvAvj-jAnXs5OLH8pgMFNsCQWHplnOfhPxdkCajCujyuSskV_SdhAg",
+      "method": "POST",
+      "name": "chain-digest-foreign",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "PUT",
+      "name": "method-mismatch",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "path-mismatch",
+      "nonce_recorded": false,
+      "target": "/api/repositories/2222222222222222222222222222222222222222222222222222222222222222/revisions"
+    },
+    {
+      "body": "",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeCsvYXBpL2V2aWRlbmNlL3N1Ym1pc3Npb25zP2F0dGVtcHQ9MiZydW49ci0xZW5vbmNlUAYGBgYGBgYGBgYGBgYGBgZma2V5X2lkWCB0bedCnZ_soEneSanWl2UZHJlF-Cbi7zXxhM882OH4_WZtZXRob2RkUE9TVGdob3N0X2lkeCQ3ZjNjMmExMC00YjVkLTRlNmYtOGE5Yi0wYzFkMmUzZjRhNWJpc2lnbmVkX2F0GwAAAaJli-4Ya2JvZHlfc2hhMjU2WCDjsMRCmPwcFJr79MiZb7kkJ65B5GSbk0yklZkbeFK4VWxjaGFpbl9kaWdlc3RYIPfeD6QC1iWOyYMrcsHgdzXi5ArNzTvJj-bGzeTaoHm5._x3XraooSu2_eLmTCz52MuQ_xJ1p7iG51z0PqsuAAcpbV7Xx0-sRhhwBgXwLt-bVWiFGlgVC431_UKIq-PMgAA",
+      "method": "POST",
+      "name": "query-mismatch",
+      "nonce_recorded": false,
+      "target": "/api/evidence/submissions?attempt=3&run=r-1"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616264227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZVABAQEBAQEBAQEBAQEBAQEBZmtleV9pZFggdG3nQp2f7KBJ3kmp1pdlGRyZRfgm4u818YTPPNjh-P1mbWV0aG9kZFBPU1RnaG9zdF9pZHgkN2YzYzJhMTAtNGI1ZC00ZTZmLThhOWItMGMxZDJlM2Y0YTViaXNpZ25lZF9hdBsAAAGiZYvuGGtib2R5X3NoYTI1NlggwzmQlg1z8hLC9l7GUyzY2hAM0uTThbVDz4UZ84ortcFsY2hhaW5fZGlnZXN0WCD33g-kAtYljsmDK3LB4Hc14uQKzc07yY_mxs3k2qB5uQ.jRt2j1I5-aR4E9SC6B7lvLP5y9Fl_G6Ux_S41FBdiYf4b-eqRhcNgrsTNgGR4EiT2949ebifHEx45pox86cxCA",
+      "method": "POST",
+      "name": "body-mismatch",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    },
+    {
+      "body": "7b22636f6d6d6974223a22616263227d",
+      "chain": "root-bytes.root-key.root-sig.exec-bytes.exec-key.exec-sig",
+      "expect": "host-request-invalid",
+      "header": "qGRwYXRoeFwvYXBpL3JlcG9zaXRvcmllcy8xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExL3JldmlzaW9uc2Vub25jZU8BAQEBAQEBAQEBAQEBAQFma2V5X2lkWCB0bedCnZ_soEneSanWl2UZHJlF-Cbi7zXxhM882OH4_WZtZXRob2RkUE9TVGdob3N0X2lkeCQ3ZjNjMmExMC00YjVkLTRlNmYtOGE5Yi0wYzFkMmUzZjRhNWJpc2lnbmVkX2F0GwAAAaJli-4Ya2JvZHlfc2hhMjU2WCDDOZCWDXPyEsL2XsZTLNjaEAzS5NOFtUPPhRnziiu1wWxjaGFpbl9kaWdlc3RYIPfeD6QC1iWOyYMrcsHgdzXi5ArNzTvJj-bGzeTaoHm5.jaXemLibxQwi3kFBipr0Px7gaO_AYjial2CjHSJpPzZ23LCD6bHIhdbVY_6xH9nmUTLlrX0hgC4hMLrHW2Z2BQ",
+      "method": "POST",
+      "name": "nonce-15",
+      "nonce_recorded": false,
+      "target": "/api/repositories/1111111111111111111111111111111111111111111111111111111111111111/revisions"
+    }
+  ],
+  "description": "Each case is one request as the cell receives it: the header value, the method, the raw request target (path and query), the body bytes in hex and the Statecraft-Delegation-Chain value presented. Every case is checked alone against a fresh nonce cache, by the host key derived from the seed, at now_ms with the window and skew given. The signature is over the envelope family preimage b\"statecraft-envelope/v1\\n\" || b\"host.request\" || b\"\\n\" || canonical bytes, verified strictly. chain_digest is BLAKE3-256 of the chain value's bytes. expect is ok or the one refusal word; nonce_recorded says whether the nonce entered the cache.",
+  "form": "statecraft/host-request-header/v1",
+  "in": {
+    "body_max": 1048576,
+    "empty_body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "host_id": "7f3c2a10-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+    "host_public_key": "31debe55d37c722768b137131caa6087080b2e0b60b94bd785d14575cfa498bc",
+    "host_seed": "1717171717171717171717171717171717171717171717171717171717171717",
+    "now_ms": 1797000000000,
+    "signature_part_len": 86,
+    "skew_ms": 60000,
+    "value_max": 4096,
+    "window_ms": 300000
+  },
+  "source": "statecraft platform spec 017, B-2 as the draft amendment of 2026-12-20 defines the Statecraft-Host-Request header"
+}

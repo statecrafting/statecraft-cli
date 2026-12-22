@@ -254,6 +254,19 @@ holds; with an unusable one, nothing is committed. No verb signs a request
 yet, since no delegated submission is admitted and draft 149 decides the
 rest; `sign_request` is the one signer such a caller uses.
 
+**2026-12-22: the platform's header vector, pinned.** The platform fixed how
+a request travels: `Statecraft-Host-Request` is the unpadded base64url of
+the canonical bytes, a dot, and that of the signature over the family
+preimage; the value is at most 4096 bytes, and on a delegation route
+`chain_digest` is required and is the BLAKE3-256 of the presented chain's
+bytes (platform 017 B-2, statecrafting/statecraft #284, 0ecb4859). Its
+vector `host-request-header-v1.json` is copied byte for byte, sha256
+`882e22850794cb8adf3af56358fa8f4115aca80ff3532c28d8c9bd28a0f95ebe`, and
+`tests/host_request.rs` checks that all 17 cases give its word and that
+this crate signs its three valid headers to the same bytes. The nonce cache
+and the body cap are the cell's and are not checked here. No requirement
+changes and no verb sends the header yet.
+
 ## 6. Open for the owner
 
 1. **The signed bytes of a request.** Closed by the owner on 2026-12-16

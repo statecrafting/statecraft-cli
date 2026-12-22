@@ -5,6 +5,8 @@
 //! derived from an ASCII label that says so. None is, or may become, a real
 //! host key.
 
+use serde_json::Value as Json;
+use sha2::{Digest, Sha256};
 use statecraft_envelope::cbor;
 use statecraft_envelope::host::{
     HostDomain, HostRequest, HostSignatureLine, REPLAY_SKEW_MAX_MS, REPLAY_WINDOW_MAX_MS,
@@ -14,7 +16,7 @@ use statecraft_envelope::sign::{
     DOMAIN_ATTESTATION, DOMAIN_COMMIT_KEY_ENROLMENT, DOMAIN_COMMIT_KEY_REVOCATION, DOMAIN_ENTRY,
     DOMAIN_HOST_ENROLMENT, DOMAIN_HOST_REQUEST, DOMAIN_HOST_REVOCATION, DOMAIN_HOST_RUN_RECORD,
     DOMAIN_HOST_RUN_RECORD_SEGMENT, DOMAIN_ISSUER_ENROLMENT, DOMAIN_ISSUER_REVOCATION,
-    DOMAIN_ISSUER_ROTATION, SignDomain, Signer,
+    DOMAIN_ISSUER_ROTATION, SignDomain, Signature, Signer,
 };
 use statecraft_envelope::value::Value;
 
@@ -258,4 +260,133 @@ fn the_window_is_capped_at_the_platforms_maximum() {
     // Skew: a request signed ahead of the cell's clock.
     assert!(r.within_window(T0 - REPLAY_SKEW_MAX_MS, 300_000, 60_000));
     assert!(!r.within_window(T0 - REPLAY_SKEW_MAX_MS - 1, 300_000, u64::MAX));
+}
+
+/// The platform's vector for the `Statecraft-Host-Request` header (its spec
+/// 017 B-2), copied byte for byte from statecrafting/statecraft main at
+/// 0ecb48598964557e767c81aa7e61aab6e31d8a6d,
+/// `crates/statecraft-trust/tests/vectors/host-request-header-v1.json` (a
+/// test-only seed).
+const HEADER_VECTOR: &[u8] = include_bytes!("vectors/host-request-header-v1.json");
+const HEADER_VECTOR_SHA256: &str =
+    "882e22850794cb8adf3af56358fa8f4115aca80ff3532c28d8c9bd28a0f95ebe";
+
+fn header_vector() -> Json {
+    assert_eq!(
+        hex::encode(Sha256::digest(HEADER_VECTOR)),
+        HEADER_VECTOR_SHA256
+    );
+    serde_json::from_slice(HEADER_VECTOR).unwrap()
+}
+
+/// Unpadded base64url, strictly: no padding, no other character and no
+/// leftover bit set.
+fn b64url_decode(s: &str) -> Option<Vec<u8>> {
+    let (mut out, mut acc, mut bits) = (Vec::new(), 0u32, 0u32);
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    (bits < 6 && acc == 0).then_some(out)
+}
+
+/// The header's two parts, or `None` for a value out of shape.
+fn header_parts(value: &str, vector_in: &Json) -> Option<(Vec<u8>, Signature)> {
+    let limit = |k: &str| vector_in[k].as_u64().unwrap() as usize;
+    if value.len() > limit("value_max") {
+        return None;
+    }
+    let (request, signature) = value.split_once('.')?;
+    if signature.len() != limit("signature_part_len") {
+        return None;
+    }
+    let signature = b64url_decode(signature)?.try_into().ok()?;
+    Some((b64url_decode(request)?, Signature(signature)))
+}
+
+/// The platform's checks in its order, up to the nonce cache, which is the
+/// cell's: this crate's `verify_host_request`, `binds` and `within_window`
+/// give each case the vector's word.
+#[test]
+fn every_case_of_the_platforms_header_vector_gives_its_word() {
+    let v = header_vector();
+    let host = Signer::from_seed(
+        &hex::decode(v["in"]["host_seed"].as_str().unwrap())
+            .unwrap()
+            .try_into()
+            .unwrap(),
+    );
+    assert_eq!(
+        hex::encode(host.public().0),
+        v["in"]["host_public_key"].as_str().unwrap()
+    );
+    let at = |k: &str| v["in"][k].as_u64().unwrap();
+    let cases = v["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 17);
+    for c in cases {
+        let t = |k: &str| c[k].as_str().unwrap();
+        let body = hex::decode(t("body")).unwrap();
+        let chain = *blake3::hash(t("chain").as_bytes()).as_bytes();
+        let word = match header_parts(t("header"), &v["in"]) {
+            None => "host-request-malformed",
+            Some((bytes, signature)) => {
+                match verify_host_request(&host.public(), &bytes, &signature) {
+                    Ok(r)
+                        if r.chain_digest == Some(chain)
+                            && r.binds(t("method"), t("target"), &body)
+                            && r.within_window(at("now_ms"), at("window_ms"), at("skew_ms")) =>
+                    {
+                        "ok"
+                    }
+                    _ => "host-request-invalid",
+                }
+            }
+        };
+        assert_eq!(word, t("expect"), "{}", t("name"));
+    }
+}
+
+/// What this crate signs is what the platform's valid headers carry: the
+/// same request built and signed here gives the same bytes and signature.
+#[test]
+fn this_crate_signs_the_vectors_valid_headers() {
+    let v = header_vector();
+    let host = Signer::from_seed(&[0x17; 32]);
+    let mut valid = 0;
+    for c in v["cases"].as_array().unwrap() {
+        let t = |k: &str| c[k].as_str().unwrap();
+        if t("expect") != "ok" {
+            continue;
+        }
+        valid += 1;
+        let (bytes, signature) = header_parts(t("header"), &v["in"]).unwrap();
+        let carried = HostRequest::decode(&bytes).unwrap();
+        let built = HostRequest::new(
+            t("method"),
+            t("target"),
+            &hex::decode(t("body")).unwrap(),
+            v["in"]["host_id"].as_str().unwrap(),
+            &host.public(),
+            carried.signed_at,
+            carried.nonce,
+            Some(*blake3::hash(t("chain").as_bytes()).as_bytes()),
+        )
+        .unwrap();
+        assert_eq!(built.canonical_bytes(), bytes, "{}", t("name"));
+        assert_eq!(built.sign(&host).unwrap().0, signature.0, "{}", t("name"));
+    }
+    assert_eq!(valid, 3);
 }
