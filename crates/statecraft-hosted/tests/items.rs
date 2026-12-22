@@ -1,5 +1,5 @@
-//! Spec 129: the hub's item publish route, against a scripted cell on a
-//! loopback port. The body is platform spec 011's, member for member.
+//! Spec 129: the hub's item routes for a host, against a scripted cell on a
+//! loopback port. The bodies are platform spec 011's, member for member.
 
 mod support;
 
@@ -7,7 +7,10 @@ use serde_json::{Value, json};
 use statecraft_hosted::Origin;
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
-use statecraft_hosted::items::{As, Cite, Kind, NotTaken, Op, Publish, Published, publish};
+use statecraft_hosted::items::{
+    As, Cite, Kind, Listing, MAX_PAGES, NotRead, NotTaken, Op, PAGE, Publish, Published,
+    holds_host, publish, published,
+};
 use std::collections::BTreeMap;
 use support::cell::{Answer, Cell, json as answer};
 
@@ -263,4 +266,135 @@ fn an_entry_that_breaks_the_platforms_rules_is_never_sent() {
     let c = credential(&cell.origin);
     assert!(publish(&Http::new(), &origin, &c, "../x", &open()).is_err());
     assert!(cell.requests().is_empty());
+}
+
+fn uuid(n: usize) -> String {
+    format!("{n:08x}-0000-4000-8000-000000000000")
+}
+
+/// One entry of platform B-13's page.
+fn listed(n: usize) -> Value {
+    json!({
+        "item": uuid(n), "kind": "question", "subjectDigest": digest('a'),
+        "key": { "repository": "ab".repeat(32), "source": {
+            "run": format!("run-{n}"), "attempt": "1", "question": "question-000001" } },
+    })
+}
+
+fn read(cell: &Cell) -> Result<Listing, NotRead> {
+    let origin = Origin::parse(&cell.origin).unwrap();
+    published(&Http::new(), &origin, &credential(&cell.origin), HOST)
+}
+
+fn holds(cell: &Cell) -> Result<bool, NotTaken> {
+    let origin = Origin::parse(&cell.origin).unwrap();
+    holds_host(&Http::new(), &origin, &credential(&cell.origin), HOST)
+}
+
+#[test]
+fn the_open_items_are_read_by_every_page_and_other_kinds_left_out() {
+    let base = format!("/api/hub/items/published?state=open&host={HOST}");
+    let after = format!("{base}&cursor={}", uuid(PAGE - 1));
+    let (first, second) = (base.clone(), after.clone());
+    let cell = Cell::start(Box::new(move |_, r, _| {
+        assert_eq!((r.method.as_str(), r.body.len()), ("GET", 0));
+        if r.path == first {
+            let items: Vec<Value> = (0..PAGE).map(listed).collect();
+            return answer(200, json!({ "items": items, "next": uuid(PAGE - 1) }));
+        }
+        assert_eq!(r.path, second);
+        let update = json!({ "item": uuid(PAGE), "kind": "host-update",
+            "subjectDigest": digest('b'),
+            "key": { "repository": null, "source": { "product": "statecraft" } } });
+        answer(
+            200,
+            json!({ "items": [update, listed(PAGE + 1)], "next": null }),
+        )
+    }));
+    let listing = read(&cell).unwrap();
+    assert!(listing.complete);
+    assert_eq!(listing.questions.len(), PAGE + 1);
+    let one = Publish {
+        source: map(&[
+            ("run", "run-1"),
+            ("attempt", "1"),
+            ("question", "question-000001"),
+        ]),
+        ..open()
+    };
+    assert_eq!(listing.questions[1].key(), one.key());
+    assert_eq!(listing.questions[1].subject_digest, digest('a'));
+    let paths: Vec<String> = cell.requests().iter().map(|r| r.path.clone()).collect();
+    assert_eq!(paths, [base, after]);
+}
+
+#[test]
+fn the_pages_are_bounded_and_the_read_says_it_stopped() {
+    let cell = Cell::start(Box::new(|_, r, _| {
+        let n = r
+            .path
+            .split_once("&cursor=")
+            .map_or(0, |(_, c)| usize::from_str_radix(&c[..8], 16).unwrap() + 1);
+        answer(200, json!({ "items": [listed(n)], "next": uuid(n) }))
+    }));
+    let listing = read(&cell).unwrap();
+    assert!(!listing.complete);
+    assert_eq!(listing.questions.len(), MAX_PAGES);
+    assert_eq!(cell.requests().len(), MAX_PAGES);
+}
+
+#[test]
+fn a_page_that_is_not_the_platforms_is_unreadable_whole() {
+    let with = |pointer: &str, v: Value| {
+        let mut e = listed(1);
+        *e.pointer_mut(pointer).unwrap() = v;
+        json!({ "items": [e], "next": null })
+    };
+    let mut extra = listed(1);
+    extra["state"] = json!("open");
+    let many: Vec<Value> = (0..=PAGE).map(listed).collect();
+    for (what, body) in [
+        ("no next", json!({ "items": [] })),
+        (
+            "a page member",
+            json!({ "items": [], "next": null, "x": 1 }),
+        ),
+        ("an item member", json!({ "items": [extra], "next": null })),
+        ("a kind", with("/kind", json!("poll"))),
+        ("an item id", with("/item", json!("../x"))),
+        ("a digest", with("/subjectDigest", json!("a"))),
+        ("a repository", with("/key/repository", Value::Null)),
+        ("a source", with("/key/source/question", json!("one"))),
+        ("a cursor", json!({ "items": [listed(1)], "next": "a&b" })),
+        ("an endless page", json!({ "items": [], "next": uuid(1) })),
+        (
+            "the order",
+            json!({ "items": [listed(2), listed(1)], "next": null }),
+        ),
+        (
+            "a repeated page",
+            json!({ "items": [listed(1)], "next": uuid(1) }),
+        ),
+        ("the page bound", json!({ "items": many, "next": null })),
+    ] {
+        let cell = answering(200, body);
+        assert_eq!(read(&cell), Err(NotRead::Unreadable), "{what}");
+    }
+}
+
+#[test]
+fn the_read_tells_a_host_the_hub_does_not_hold() {
+    assert_eq!(holds(&answering(404, json!({}))), Ok(false));
+    let empty = json!({ "items": [], "next": null });
+    assert_eq!(holds(&answering(200, empty)), Ok(true));
+    for (status, why) in [
+        (401, NotTaken::LoggedOut),
+        (403, NotTaken::Caller(403)),
+        (422, NotTaken::Caller(422)),
+        (503, NotTaken::Unanswered),
+    ] {
+        let cell = answering(status, json!({ "member": "state" }));
+        assert_eq!(holds(&cell), Err(why.clone()));
+        assert_eq!(read(&cell), Err(NotRead::Not(why)), "{status}");
+    }
 }

@@ -535,9 +535,8 @@ not call this yet.** Built in `crates/statecraft-host/src/publish.rs`: the
 `question` row of section 3.3, its comparison with the ledger, and a cycle
 that sends the difference through the items call. Unbuilt: the call from the
 worker, the five other kinds, the moved lines, the `host status` members, and
-replay step 3's read of the hub's open items; until that read, an item whose
-ledger was lost and whose question has since ended stays open at the hub
-until its expiry. `implementation` stays `pending`.
+replay step 3's read of the hub's open items (built next, below).
+`implementation` stays `pending`.
 
 - *An open at or past its expiry*, by the host's clock, is not sent and not
   owed: the hub would close it at once and keep another row for every replay.
@@ -560,6 +559,26 @@ until its expiry. `implementation` stays `pending`.
   it, and the replay of a newer build's start reads it again.
 - *At the open-item bound* the ledger keeps no cursor, so waiting opens are
   derived again each cycle.
+
+**2026-12-22 (implementation): the read of the hub's open items.** Built:
+the B-13 read in `items.rs`, 50 pages at most, a page taken whole or not at
+all; and its two uses in `publish.rs`. `implementation` stays `pending`.
+
+- *Replay step 3* reads the list before the replay's entries are sent, since
+  closes go first. An open question of this repository that the ledger lacks
+  is taken into it, so a record that ended it closes it. One no record
+  explains is `unexplained`, under its record's hash, as the hub gives no id.
+  A read that fails holds the replay; one that is not B-13's page is
+  `published-unreadable`, a list past the bound `published-incomplete`, and
+  the opens still go.
+- *A `404` to a publish* is settled by the same read, which checks the host
+  alone: `404` there is `host-not-registered`; an answer means the repository
+  is not held, `repository-not-held`, and it alone waits, by the backoff.
+- *An unregistered project* is named from the hub's list, not from its
+  ledger: a cycle that read the list reports the open questions of
+  repositories no registered project or ledger of one names, left open.
+- *A repository two projects name* gives `repository-shared` for the items
+  one project's records do not explain, since the other's may.
 
 ## 6. Open for the owner
 
