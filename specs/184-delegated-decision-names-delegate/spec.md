@@ -10,10 +10,11 @@ summary: >
   spec 021 B-3 has the record name the delegate, and the owner's decision of
   2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval
   paragraph over the grantor, read from the grant's own act, and lets the
-  bundle reader accept a decision's via under a delegate. It also has a
-  registration that names no base name no authoring attempt, which is open.
-  The platform refuses a delegated decision until version 3 is switched on,
-  so none exists before then.
+  bundle reader accept a decision's via under a delegate. It also counts a
+  delegated decision as none on a registration that names no base, when the
+  deciding key is the registering host's, and when the delegate registered
+  the revision itself; all three are open. The platform refuses a delegated
+  decision until version 3 is switched on, so none exists before then.
 amends:
   - "170-admission-policy-v3"
   - "153-offline-reader-via"
@@ -40,9 +41,17 @@ obligations:
     kind: requirement
     text: "Spec 170 section 3.3 condition 2 also requires the registration to name a `base`: one whose `base` is null, absent or unreadable names no authoring attempt, and a delegated decision on it counts as none; a decision carrying no delegation is not affected."
     anchor: "3-5-condition-2-a-registration-without-a-base"
+  - id: "R-5"
+    kind: requirement
+    text: "Spec 170 section 3.3 condition 3 also requires that the key that decided is not the host key the revision was registered under: the key id of the grant act's `delegate.key`, the BLAKE3-256 of its 32 bytes, differs from the registration's `via.execution.hostKey`; equal key ids count the decision as none, and so does either member absent or not 64 lowercase hexadecimal digits."
+    anchor: "3-6-condition-3-the-deciding-key-is-not-the-registering-host-key"
+  - id: "R-6"
+    kind: requirement
+    text: "Spec 170 section 3.3 condition 3 also requires that the delegate did not register the revision: the identifier of the decision's principal differs from the registration's `registeredBy`, compared as text and without regard to the kind either record gives; equal identifiers count the decision as none, and so does either one absent or empty."
+    anchor: "3-7-condition-3-the-delegate-did-not-register-the-revision"
   - id: "V-1"
     kind: verification
-    text: "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
+    text: "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; the same decision counts as none when the registration's hostKey is the key id of the grant's delegate.key, and when either is absent, is upper case or has another length, the equal case being built from the key's id so that comparing the two members as text fails the test; the same decision counts as none when the registration's registeredBy is the delegate's own identifier, on a registration that meets condition 2 so that no other condition stops it, whether the submitter's kind is supplied as human or as the delegate's own, and when registeredBy is absent; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -167,7 +176,72 @@ base, and check independence from the wrong session.
 - **Leaving `base` out gains nothing,** since the decision then counts as
   none. A false `base` is the same false statement a host can make today.
 
-### 3.6 What the build must change
+### 3.6 Condition 3: the deciding key is not the registering host key
+
+Condition 3 of spec 170 section 3.3 gains, at its end:
+
+> The key that decided is not the host key the revision was registered
+> under. The key id of the grant act's `delegate.key`, the BLAKE3-256 of its
+> 32 bytes, is not equal to the registration's `via.execution.hostKey`. When
+> the two are equal, or either is absent or not 64 lowercase hexadecimal
+> digits, the decision counts as none.
+
+**The two are not the same encoding.** `delegate.key` is the Ed25519 public
+key itself, as 64 lowercase hex digits (platform draft amendment of its spec
+018 section 3.1). `hostKey` is a key id, the hash of a public key, also 64
+lowercase hex digits (platform 019 section 5; the envelope's `KeyId::of`).
+Comparing them as text would never find them equal and would pass every
+decision, so the key id is computed first. Spec 151's type accepts any text
+as `hostKey`, so its form is checked here.
+
+**Why here, when the platform checks it too.** Its draft refuses a grant
+whose key the root set already holds in any role. It does not look again when
+a delegate's key is enrolled as a host key after the grant.
+
+**Why nothing wider is compared.** A registration under a delegation names a
+person and a host, never a delegate: a host is never a principal and appears
+only in an Execution block (platform 017 section 3.1). And in that draft a
+grant holds act operations or submission operations, never both, so one
+grant cannot both register a revision and decide on it.
+
+**The residual, not closed.** One machine, or one operator, may hold a host
+key and a separate delegate key. No comparison of ids or keys shows it. Nor
+does this rule find a decision by another key of the same host, such as one
+it held before a rotation. What stands against it is condition 7's
+independent evidence and, for a kind the policy marks critical, judge
+records from another host or the cell.
+
+The key is read from the carried grant act. No grant names one on the
+platform's main branch today, so until that text is merged every delegated
+decision counts as none by this condition.
+
+### 3.7 Condition 3: the delegate did not register the revision
+
+Condition 3 of spec 170 section 3.3 gains, after section 3.6's text:
+
+> The delegate did not register the revision. The identifier of the
+> decision's principal is not the registration's `registeredBy`, whatever
+> kind either record gives. When the two are equal, or either is absent or
+> empty, the decision counts as none.
+
+Section 3.2 compares the submitter with the grantor and never with the
+delegate. So where a machine registers a revision directly and then approves
+it as a delegate, only condition 2 stops it, by finding no `via`. This is
+the second barrier.
+
+**The two are one identifier.** By section 3.1 the decision's principal is
+the delegate, and its identifier is the claim's `reviewer.id`: in the
+platform's drafts the `sub` of the delegate's own principal record, which is
+also the act's `actor.sub`. `registeredBy` is the `sub` of the caller that
+registered the revision (platform spec 005 B-1). Both are text and are
+compared exactly.
+
+**The kind is left out on purpose.** `registeredBy` gives no kind, and the
+bundle reader supplies `human` for it, so comparing whole principals would
+never match a machine. A registration under a delegation names the grantor
+there, whom section 3.2 compares, so this rule stops no honest delegate.
+
+### 3.8 What the build must change
 
 `Decision.reviewer` stays the principal the record names. In `admission.rs`:
 
@@ -186,6 +260,21 @@ base, and check independence from the wrong session.
    registration's `tree` and not its `base`; the reader must supply whether
    it names one, and the default must be that it does not. The delegated
    fixtures register with `base` null today and must name one to count.
+5. `GrantRecord` carries no key. The reader must supply the grant act's
+   `delegate.key`, and `assess` must compare its key id with the
+   registration's `hostKey` as section 3.6 says, an absent key failing.
+6. `assess` must compare `Decision.reviewer`'s identifier with the
+   submitter's identifier alone, not the two principals. The reader already
+   reports an admission as not reproduced when the revision names no
+   `registeredBy`; that stays.
+7. **The registering kind.** The bundle reader sets the submitter's kind to
+   `human` in code, in the two places that read `registeredBy` (`bundle.rs`,
+   lines 895 and 1297). The platform proposes an optional member on
+   `revision.registered`, `registeredByKind`, written only for `service` or
+   `runner`. The reader must read it: absent means `human`; an unknown word,
+   and the member beside `via`, are refused. This comes before any delegated
+   decision counts, and waits on platform text that is not merged. It is an
+   honest label only: no rule here depends on it.
 
 Every delegated decision is refused `root-check-not-built` until spec 179's
 root check exists, so a test that expects a refusal proves nothing before
@@ -238,8 +327,9 @@ delegated decision is refused before then and is not recorded uncounted.
    3.5 does. (b) Also require the carried grant act to name the delegate and
    compare it.
    Recommendation: (b), by a later spec once the platform's grant names it.
-   Consequence: until then this spec requires only (a); (b) can only make
-   fewer decisions count.
+   Consequence: until then this spec requires only (a) for who the delegate
+   is; (b) can only make fewer decisions count. Item 4 already needs the key
+   the grant names, for another comparison.
 3. **Whether a registration without `base` names an author.** Section 3.5 is
    written as recommended and is not decided.
    (a) It names none, and a delegated decision on it counts as none. (b)
@@ -250,8 +340,31 @@ delegated decision is refused before then and is not recorded uncounted.
    Consequence: an unattended loop can submit an attempt's own records, which
    hold the author's session that spec 170 section 3.4 needs. Every delegated
    registration of finished work must name its `base`. Under (b) section 3.5,
-   R-4, V-1's clause on a base and item 4 of section 3.6 go, and delegated
+   R-4, V-1's clause on a base and item 4 of section 3.8 go, and delegated
    decisions wait for a person at each new base.
+4. **Whether the key that decides may be the registering host's.** Section
+   3.6 is written as recommended and is not decided.
+   (a) A delegated decision counts as none when the key id of the grant
+   act's `delegate.key` equals the registration's `via.execution.hostKey`, or
+   when either cannot be read. (b) Rely on the platform's check when the
+   grant is made.
+   Recommendation: (a), which the platform session proposed.
+   Consequence: a delegate's key enrolled as a host key after the grant does
+   not let that host approve what it registered. No delegated decision
+   counts until the platform's grant names the delegate's key. The residual
+   of section 3.6 stays under both. Under (b) section 3.6, R-5, V-1's clause
+   on the two keys and item 5 of section 3.8 go.
+5. **Whether a delegate may approve what it registered itself.** Section 3.7
+   is written as recommended and is not decided.
+   (a) A delegated decision counts as none when the delegate's identifier is
+   the registration's `registeredBy`, whatever the kinds, or when either is
+   absent. (b) Rely on condition 2, which counts as none every delegated
+   decision on a direct registration.
+   Recommendation: (a).
+   Consequence: self-approval by a machine stays shut even if condition 2 is
+   later relaxed for direct registrations. No new member is needed, and no
+   decision that would count today is lost. Under (b) section 3.7, R-6,
+   V-1's clause on `registeredBy` and item 6 of section 3.8 go.
 
 ## Verification
 

@@ -41,6 +41,18 @@
         "text": "Spec 170 section 3.3 condition 2 also requires the registration to name a `base`: one whose `base` is null, absent or unreadable names no authoring attempt, and a delegated decision on it counts as none; a decision carrying no delegation is not affected."
       },
       {
+        "anchor": "3-6-condition-3-the-deciding-key-is-not-the-registering-host-key",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Spec 170 section 3.3 condition 3 also requires that the key that decided is not the host key the revision was registered under: the key id of the grant act's `delegate.key`, the BLAKE3-256 of its 32 bytes, differs from the registration's `via.execution.hostKey`; equal key ids count the decision as none, and so does either member absent or not 64 lowercase hexadecimal digits."
+      },
+      {
+        "anchor": "3-7-condition-3-the-delegate-did-not-register-the-revision",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "Spec 170 section 3.3 condition 3 also requires that the delegate did not register the revision: the identifier of the decision's principal differs from the registration's `registeredBy`, compared as text and without regard to the kind either record gives; equal identifiers count the decision as none, and so does either one absent or empty."
+      },
+      {
         "anchor": "verification",
         "id": "V-1",
         "inputs": [
@@ -50,23 +62,25 @@
           "crates/statecraft-envelope/tests/decision_bundle.rs"
         ],
         "kind": "verification",
-        "text": "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
+        "text": "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; the same decision counts as none when the registration's hostKey is the key id of the grant's delegate.key, and when either is absent, is upper case or has another length, the equal case being built from the key's id so that comparing the two members as text fails the test; the same decision counts as none when the registration's registeredBy is the delegate's own identifier, on a registration that meets condition 2 so that no other condition stops it, whether the submitter's kind is supplied as human or as the delegate's own, and when registeredBy is absent; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
       }
     ],
     "sectionDigests": {
       "1-purpose": "75cb04dcbb11bb63eb961e198bb451100c5f2dd261431136bd22eed098028901",
-      "184-a-delegated-decision-names-the-delegate": "25237bc7e4b5ba486c057ca221d4ee9d288ae0fb17b18d3d12fc36a785ff450a",
+      "184-a-delegated-decision-names-the-delegate": "29efc8e195fa2f550d069e135bed3e73b93fbe5ddf4f544bf4b2d749567da217",
       "2-territory": "f69da4a4fdd1954d5d4d68212eb8f6fe0297f6ebb8a6b887393162013a222e53",
       "3-1-condition-5": "20ee1812419de12f3289a93d5f5cbdd401d45d424afb88ac30d5d81871b3b4fb",
       "3-2-self-approval-and-distinct-approvers": "3b6054dac65cdac90a8d03134c886499114f14ee5541f80dd4aa4fbc9c710133",
       "3-3-the-bundle-reader": "b7ca365c956e4483f87869758cd41bd10c079b18b2fc4aa04758dfe9c575f432",
       "3-4-no-delegated-decision-before-version-3": "058d63901b79d576b449c35faf0f11e85785e79c5ea31f07087db58acb20f0ff",
       "3-5-condition-2-a-registration-without-a-base": "93c15b73780d87169f87b9a5b35bc6b9801dc69ddc3620239b3965219ab97c45",
-      "3-6-what-the-build-must-change": "7bcec8a182a1bc957f245e2349c76f0d8ef9a573310f006b0c7312183652de48",
-      "3-behavior": "4f80fbfb1494fa26cab8f69f81ca130f795690e844a8f832417a74235cd1e94c",
+      "3-6-condition-3-the-deciding-key-is-not-the-registering-host-key": "9e8eee2c595522211874fda7b2d3f90ef8e5b17d3cbb9148778cd610100b8c45",
+      "3-7-condition-3-the-delegate-did-not-register-the-revision": "7d81c34b78c7b4ec534f61773b5ec297f3ab102776a2b3b24619f6c8de1d985d",
+      "3-8-what-the-build-must-change": "1f7b3665c91c0625340cd16e9a762f6f35f2e7c80e77bca823d0b08c0abd2960",
+      "3-behavior": "9148b34c9795dafefdb7e00f50c4f7c70c6d5daee11ee87e109edfa60bfc646f",
       "4-out-of-scope": "3b8459aa54fd70a82100a77b8af5e3dfab9f245ffae1f04113031041394163b1",
       "5-resolved-decisions": "71539a4af965c9137a3765b5633dda7188983076a7033bae0f9c669b69ebfbaf",
-      "6-open-for-the-owner": "2a754a6d99992e458207acd43e9fd3422c311ed8543d844d6415e48fda9a7c18",
+      "6-open-for-the-owner": "65ebbdb9c3dea219aaaa720cfdc7a940377ce8a91335b103ddaff5be16015b93",
       "verification": "9ff91eecdbf4cd01f57aca9c249f862d7e5ad9252826ff5eb6545c5231562735"
     },
     "sectionHeadings": [
@@ -79,7 +93,9 @@
       "3.3 The bundle reader",
       "3.4 No delegated decision before version 3",
       "3.5 Condition 2: a registration without a base",
-      "3.6 What the build must change",
+      "3.6 Condition 3: the deciding key is not the registering host key",
+      "3.7 Condition 3: the delegate did not register the revision",
+      "3.8 What the build must change",
       "4. Out of scope",
       "5. Resolved decisions",
       "6. Open for the owner",
@@ -87,9 +103,9 @@
     ],
     "specPath": "specs/184-delegated-decision-names-delegate/spec.md",
     "status": "draft",
-    "summary": "Amends specs 170 and 153. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. It also has a registration that names no base name no authoring attempt, which is open. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
+    "summary": "Amends specs 170 and 153. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. It also counts a delegated decision as none on a registration that names no base, when the deciding key is the registering host's, and when the delegate registered the revision itself; all three are open. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
     "title": "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
   },
-  "shardHash": "3a1dfcdcc8898ec70e0b196c7cd94b44180987dc5bea3fcb96c48a5b0d0d920c",
+  "shardHash": "92978b539badf48ca267327c87473942323cd4d7506d27a230c08c57069488a0",
   "specVersion": "1.11.0"
 }
