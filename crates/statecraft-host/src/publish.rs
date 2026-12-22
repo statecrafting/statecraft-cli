@@ -19,7 +19,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
-use statecraft_hosted::items::{self, As, Cite, Kind, NotTaken, Op, Publish, WITHHELD};
+use statecraft_hosted::items::{
+    self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenQuestion, Publish, WITHHELD,
+};
 use statecraft_hosted::{Clock, Origin, sha256_hex};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -96,6 +98,10 @@ pub struct Ledger {
     pub refused: BTreeMap<String, Refused>,
     /// What the last pass refused or could not explain.
     pub refusals: Vec<Refused>,
+    /// What the last replay's read of the hub's open items left to say.
+    pub notes: Vec<Refused>,
+    /// The hub holds this host and answered this repository `404`.
+    pub repository_not_held: bool,
     /// The chain is not the one the cursor was taken from; nothing is
     /// published until a replay succeeds.
     pub chain_mismatch: bool,
@@ -385,8 +391,8 @@ impl Fold {
     }
 }
 
-/// The entry that closes `item`, opened by [`Fold`], citing what ended it.
-fn close(item: &Publish, record: &Cite, how: End) -> Publish {
+/// The entry that closes the item `opened` opened, citing what ended it.
+fn close(opened: Publish, record: &Cite, how: End) -> Publish {
     let (op, closes) = match how {
         End::Answered => (Op::Resolve, Some(As::ResolvedElsewhere)),
         End::Expired => (Op::Resolve, Some(As::Expired)),
@@ -399,7 +405,7 @@ fn close(item: &Publish, record: &Cite, how: End) -> Publish {
         assignee: None,
         expires: None,
         detail: BTreeMap::new(),
-        ..item.clone()
+        ..opened
     }
 }
 
@@ -411,6 +417,21 @@ pub struct Difference {
     pub send: Vec<Publish>,
     /// What is refused here, or left open unexplained.
     pub refusals: Vec<Refused>,
+}
+
+impl Fold {
+    /// The question an item is about, by its key and its record's hash, with
+    /// the entry that opened it.
+    fn about(
+        &self,
+        source: &BTreeMap<String, String>,
+        digest: &str,
+    ) -> Option<(&Question, &Publish)> {
+        self.questions.iter().find_map(|q| {
+            let open = q.open.as_ref().ok()?;
+            (open.source == *source && open.subject.digest == digest).then_some((q, open))
+        })
+    }
 }
 
 /// Whether `entry` opens an item whose expiry is at or before `now`, Unix
@@ -440,15 +461,15 @@ pub fn compare(
         .map(Publish::key)
         .collect();
     for (key, item) in open {
-        let same = |q: &&Question| {
-            q.open
-                .as_ref()
-                .is_ok_and(|o| o.source == item.source && o.subject == item.subject)
-        };
-        match fold.questions.iter().find(same) {
-            Some(q) => {
+        match fold.about(&item.source, &item.subject.digest) {
+            Some((q, asked)) => {
                 if let Some((position, record, how)) = &q.ended {
-                    closes.push((*position, close(item, record, *how)));
+                    // Under the repository it was opened under.
+                    let opened = Publish {
+                        repository: item.repository.clone(),
+                        ..asked.clone()
+                    };
+                    closes.push((*position, close(opened, record, *how)));
                 }
             }
             // Another record now holds this key: its open supersedes the
@@ -467,7 +488,9 @@ pub fn compare(
             Err(word) => out.refusals.push(Refused::of(word, Some(&q.record))),
             Ok(p) if stale_open(p, now) => {}
             Ok(p) => {
-                let held = open.get(&p.key()).is_some_and(|h| h.subject == p.subject);
+                let held = open
+                    .get(&p.key())
+                    .is_some_and(|h| h.subject.digest == p.subject.digest);
                 if replay || !held {
                     out.send.push(p.clone());
                 }
@@ -520,6 +543,10 @@ pub struct Cycle {
     pub steps: Vec<Step>,
     /// Why it stopped early, if it did.
     pub stopped: Option<Stopped>,
+    /// The open items of repositories no registered project names, as the
+    /// last read of the hub's list in this cycle held them: left open and
+    /// unexplained. `None` when this cycle did not read the list.
+    pub unregistered: Option<Vec<OpenQuestion>>,
 }
 
 /// What the publisher needs, all of it the worker's.
@@ -556,6 +583,17 @@ impl Publisher<'_> {
             .iter()
             .filter_map(|(_, l)| Some(l.as_ref()?.open.len()))
             .sum();
+        let named: Vec<&String> = projects
+            .iter()
+            .filter_map(|p| p.repository_id.as_ref())
+            .collect();
+        let mut listing: Option<Listing> = None;
+        // The items a ledger holds under a repository id since changed.
+        let accounted: BTreeSet<String> = held
+            .iter()
+            .filter_map(|(_, l)| Some(l.as_ref()?.open.keys().cloned()))
+            .flatten()
+            .collect();
         let mut out = Cycle::default();
         for (project, (path, ledger)) in projects.iter().zip(&mut held) {
             let ledger = ledger.take().unwrap_or_else(|| Ledger {
@@ -578,17 +616,55 @@ impl Publisher<'_> {
                     torn: false,
                 },
                 elsewhere: total - before,
+                shared: named
+                    .iter()
+                    .filter(|n| Some(**n) == project.repository_id.as_ref())
+                    .count()
+                    > 1,
+                listing: None,
                 ledger,
             };
             let done = pass.run(project, store_epoch, started);
             total = pass.elsewhere + pass.ledger.open.len();
+            listing = pass.listing.take().or(listing);
             out.steps.push(pass.report(done.err()));
             if let Err(Hold::Host(stopped)) = done {
                 out.stopped = Some(stopped);
                 break;
             }
         }
+        // With no project left to replay, a start still reads the list.
+        if started && named.is_empty() {
+            match self.listing() {
+                Ok(read) => listing = Some(read),
+                Err(NotRead::Not(NotTaken::NotFound)) => {
+                    out.stopped = Some(Stopped::HostNotRegistered);
+                }
+                Err(NotRead::Not(why)) => out.stopped = stops(&why),
+                Err(NotRead::Unreadable) => {}
+            }
+        }
+        out.unregistered = listing.map(|l| {
+            l.questions
+                .into_iter()
+                .filter(|q| !named.contains(&&q.repository) && !accounted.contains(&q.key()))
+                .collect()
+        });
         Ok(out)
+    }
+
+    fn listing(&self) -> Result<Listing, NotRead> {
+        items::published(self.http, self.origin, self.credential, self.host_id)
+    }
+}
+
+/// Whether an answer stops the whole cycle. A `404` is not decided here.
+fn stops(why: &NotTaken) -> Option<Stopped> {
+    match why {
+        NotTaken::LoggedOut => Some(Stopped::LoggedOut),
+        NotTaken::Caller(status) => Some(Stopped::CallerRefused(*status)),
+        NotTaken::Unsent => Some(Stopped::Unreachable),
+        _ => None,
     }
 }
 
@@ -607,6 +683,10 @@ struct Pass<'a> {
     ledger: Ledger,
     /// The open items of the host's other repositories.
     elsewhere: usize,
+    /// Whether another registered project names the same repository.
+    shared: bool,
+    /// The hub's open items, where this step read them.
+    listing: Option<Listing>,
     step: Step,
 }
 
@@ -630,6 +710,7 @@ impl Pass<'_> {
             || l.repository != *repository
             || l.replayed_at
                 .is_none_or(|at| at > now || now - at >= REPLAY_SECS);
+        l.repository_not_held &= l.repository == *repository;
         l.store_epoch = epoch.to_string();
         l.repository.clone_from(repository);
         if l.chain_mismatch && !l.replay_due {
@@ -639,7 +720,7 @@ impl Pass<'_> {
         if l.retry_at > now && l.retry_at - now <= MAX_BACKOFF {
             // The replay owed is kept for the cycle that may send.
             self.save()?;
-            return Err(Hold::Repository(None));
+            return Err(Hold::Repository(self.waiting()));
         }
         let root = project.root.to_string_lossy();
         if self.unchanged(&root) {
@@ -662,6 +743,9 @@ impl Pass<'_> {
             Some(pending) => self.send(pending, false)?,
             None => {}
         }
+        if replay {
+            self.adopt(&fold)?;
+        }
         self.send_all(&fold, replay)
     }
 
@@ -683,6 +767,84 @@ impl Pass<'_> {
                         .and_then(Value::as_array)
                         .is_some_and(Vec::is_empty)
                 })
+    }
+
+    /// The word a repository waits under between two calls.
+    fn waiting(&self) -> Option<&'static str> {
+        self.ledger
+            .repository_not_held
+            .then_some("repository-not-held")
+    }
+
+    /// Replay step 3 (section 3.5): take the open items the hub holds for
+    /// this repository into the ledger, so that the comparison closes those
+    /// a record ended and names those no record explains. It runs before the
+    /// opens are sent, since closes go first (section 3.7).
+    fn adopt(&mut self, fold: &Fold) -> Result<(), Hold> {
+        self.ledger.notes.clear();
+        let listing = match self.cx.listing() {
+            Ok(listing) => listing,
+            Err(NotRead::Unreadable) => {
+                let note = Refused::of("published-unreadable", None);
+                self.ledger.notes.push(note);
+                return Ok(());
+            }
+            Err(NotRead::Not(NotTaken::NotFound)) => {
+                self.save()?;
+                return Err(Hold::Host(Stopped::HostNotRegistered));
+            }
+            Err(NotRead::Not(why)) => return Err(self.hold(&why)?),
+        };
+        let l = &mut self.ledger;
+        let mut held = BTreeSet::new();
+        for q in &listing.questions {
+            held.insert(q.key());
+            let known = l.open.get(&q.key());
+            if q.repository != l.repository
+                || known.is_some_and(|k| k.subject.digest == q.subject_digest)
+            {
+                continue;
+            }
+            let subject = Cite {
+                id: q.subject_digest.clone(),
+                digest: q.subject_digest.clone(),
+            };
+            let item = match fold.about(&q.source, &q.subject_digest) {
+                Some((_, asked)) => asked.clone(),
+                // It may be the other project's to explain.
+                None if self.shared => {
+                    l.notes
+                        .push(Refused::of("repository-shared", Some(&q.subject_digest)));
+                    continue;
+                }
+                // The hub names a record by its hash alone.
+                None => Publish {
+                    op: Op::Open,
+                    kind: Kind::Question,
+                    repository: q.repository.clone(),
+                    spec: None,
+                    source: q.source.clone(),
+                    subject,
+                    assignee: None,
+                    expires: None,
+                    detail: BTreeMap::new(),
+                    record: None,
+                    closes: None,
+                },
+            };
+            l.open.insert(q.key(), item);
+        }
+        if listing.complete {
+            // What no record explains and the hub no longer holds is not
+            // open. One a record explains stays: its record is still owed.
+            l.open.retain(|key, item| {
+                held.contains(key) || fold.about(&item.source, &item.subject.digest).is_some()
+            });
+        } else {
+            l.notes.push(Refused::of("published-incomplete", None));
+        }
+        self.listing = Some(listing);
+        Ok(())
     }
 
     fn send_all(&mut self, fold: &Fold, replay: bool) -> Result<(), Hold> {
@@ -742,6 +904,7 @@ impl Pass<'_> {
                 self.ledger.pending = None;
                 self.ledger.failures = 0;
                 self.ledger.retry_at = 0;
+                self.ledger.repository_not_held = false;
                 return Ok(());
             }
             Err(NotTaken::Entry { status, member }) => {
@@ -759,19 +922,34 @@ impl Pass<'_> {
         if fresh && why != NotTaken::Unanswered {
             self.ledger.pending = None;
         }
-        let hold = match why {
-            NotTaken::LoggedOut => Hold::Host(Stopped::LoggedOut),
-            NotTaken::NotFound => Hold::Host(Stopped::HostNotRegistered),
-            NotTaken::Caller(status) => Hold::Host(Stopped::CallerRefused(status)),
-            NotTaken::Unsent => Hold::Host(Stopped::Unreachable),
-            _ => Hold::Repository(None),
-        };
-        if matches!(hold, Hold::Repository(_) | Hold::Host(Stopped::Unreachable)) {
-            self.ledger.failures = self.ledger.failures.saturating_add(1);
-            self.ledger.retry_at = cx.clock.now() + backoff(cx.period, self.ledger.failures);
+        if why != NotTaken::NotFound {
+            return Err(self.hold(&why)?);
+        }
+        // The hub answers a host and a repository it does not hold alike.
+        match items::holds_host(cx.http, cx.origin, cx.credential, cx.host_id) {
+            Ok(false) => {
+                self.save()?;
+                Err(Hold::Host(Stopped::HostNotRegistered))
+            }
+            Ok(true) => {
+                self.ledger.repository_not_held = true;
+                Err(self.hold(&NotTaken::NotFound)?)
+            }
+            Err(why) => Err(self.hold(&why)?),
+        }
+    }
+
+    /// What an answer that is no acknowledgement holds, with the backoff
+    /// before the next call where one is owed.
+    fn hold(&mut self, why: &NotTaken) -> Result<Hold, Hold> {
+        let stopped = stops(why);
+        if matches!(stopped, None | Some(Stopped::Unreachable)) {
+            let l = &mut self.ledger;
+            l.failures = l.failures.saturating_add(1);
+            l.retry_at = self.cx.clock.now() + backoff(self.cx.period, l.failures);
         }
         self.save()?;
-        Err(hold)
+        Ok(stopped.map_or(Hold::Repository(self.waiting()), Hold::Host))
     }
 
     fn report(self, hold: Option<Hold>) -> Step {
@@ -782,6 +960,7 @@ impl Pass<'_> {
         step.unacknowledged = step.unacknowledged.max(usize::from(l.pending.is_some()));
         step.replayed_at = l.replayed_at;
         step.refusals = l.refusals;
+        step.refusals.extend(l.notes);
         step.refusals.extend(l.refused.into_values());
         let word = match hold {
             Some(Hold::Repository(word)) => word,

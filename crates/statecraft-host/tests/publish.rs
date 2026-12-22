@@ -102,13 +102,13 @@ impl Chain {
     }
 }
 
-/// Two registered projects; the second has no hosted declaration unless
-/// `both` is set.
+/// Two registered projects; the second has a hosted declaration only while
+/// `second` names its repository.
 struct Host {
     origin: String,
     alpha: RefCell<Chain>,
     beta: RefCell<Chain>,
-    both: bool,
+    second: Option<String>,
     reads: StdCell<usize>,
 }
 
@@ -151,8 +151,10 @@ impl Reader for Host {
     fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason> {
         let repository = match root.to_str().unwrap() {
             "/work/alpha" => "ab".repeat(32),
-            _ if self.both => "cd".repeat(32),
-            _ => return Ok(None),
+            _ => match &self.second {
+                Some(repository) => repository.clone(),
+                None => return Ok(None),
+            },
         };
         let declaration = json!({ "schemaVersion": 1, "cell": self.origin,
             "repository": repository, "clientId": "statecraft-cli", "scopes": ["hub:host"] });
@@ -177,9 +179,39 @@ struct Hub {
     taken: Vec<Value>,
     /// `(take it first, the answer)`.
     script: Vec<(bool, u16, Value)>,
+    /// Whether it does not hold this host.
+    host_unknown: bool,
+    /// A repository it answers `404`.
+    not_held: Option<String>,
+    /// What it answers instead of the next reads of its open items.
+    reads: Vec<(u16, Value)>,
 }
 
 impl Hub {
+    /// Its open items, in one page.
+    fn list(&mut self) -> Answer {
+        if self.host_unknown {
+            return answer(404, json!({ "error": "not found" }));
+        }
+        if !self.reads.is_empty() {
+            let (status, reply) = self.reads.remove(0);
+            return answer(status, reply);
+        }
+        let items: Vec<Value> = self
+            .open
+            .iter()
+            .enumerate()
+            .map(|(n, (key, digest))| {
+                let key: Value = serde_json::from_str(key).unwrap();
+                json!({
+                    "item": format!("{n:08x}-0000-4000-8000-000000000000"), "kind": key[1],
+                    "key": { "repository": key[0], "source": key[2] }, "subjectDigest": digest,
+                })
+            })
+            .collect();
+        answer(200, json!({ "items": items, "next": null }))
+    }
+
     fn take(&mut self, body: &Value) -> Value {
         self.taken.push(body.clone());
         let key = json!([body["repository"], body["kind"], body["source"]]).to_string();
@@ -214,12 +246,20 @@ impl World {
         let hub: Arc<Mutex<Hub>> = Arc::default();
         let shared = hub.clone();
         let cell = Cell::start(Box::new(move |_, r, _| -> Answer {
+            let mut hub = shared.lock().unwrap();
+            if r.method == "GET" {
+                let path = format!("/api/hub/items/published?state=open&host={HOST}");
+                assert_eq!((&r.path, r.body.len()), (&path, 0));
+                return hub.list();
+            }
             assert_eq!(
                 (r.method.as_str(), r.path.as_str()),
                 ("POST", "/api/hub/items")
             );
             let body: Value = serde_json::from_slice(&r.body).unwrap();
-            let mut hub = shared.lock().unwrap();
+            if hub.host_unknown || body["repository"].as_str() == hub.not_held.as_deref() {
+                return answer(404, json!({ "error": "not found" }));
+            }
             if hub.script.is_empty() {
                 let done = hub.take(&body);
                 return answer(200, done);
@@ -246,7 +286,7 @@ impl World {
                 origin: cell.origin.clone(),
                 alpha: chain("alpha"),
                 beta: chain("beta"),
-                both: false,
+                second: None,
                 reads: StdCell::new(0),
             },
             cell,
@@ -305,11 +345,12 @@ impl World {
         Ledger::read(&self.ledger_path()).unwrap()
     }
 
-    /// Every request body the hub was sent, taken or not.
+    /// Every entry the hub was sent, taken or not.
     fn sent(&self) -> Vec<Value> {
         self.cell
             .requests()
             .iter()
+            .filter(|r| r.method == "POST")
             .map(|r| serde_json::from_slice(&r.body).unwrap())
             .collect()
     }
@@ -331,6 +372,15 @@ impl World {
 
     fn hub_open(&self) -> usize {
         self.hub.lock().unwrap().open.len()
+    }
+
+    /// An open item the hub holds that this host's ledger does not name.
+    fn plant(&self, repository: &str, run: &str) -> String {
+        let source = json!({ "run": run, "attempt": "1", "question": "question-000001" });
+        let key = json!([repository, "question", source]).to_string();
+        let digest = hash(run, 0);
+        self.hub.lock().unwrap().open.insert(key, digest.clone());
+        digest
     }
 
     fn script(&self, take: bool, status: u16, reply: Value) {
@@ -655,7 +705,7 @@ fn a_question_past_its_expiry_is_not_opened_and_is_closed_by_its_record() {
     w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
     w.step();
     w.host.alpha.borrow_mut().ask("r1", 2, "Bash");
-    w.script(true, 503, json!({}));
+    w.script(false, 503, json!({}));
     assert_eq!(w.step().unacknowledged, 1);
     assert_eq!(w.ops(), ["open 01", "open 02"]);
     w.later(30);
@@ -738,10 +788,11 @@ fn a_stuck_repository_holds_no_other_and_a_refused_host_stops_all() {
     let cycle = w.cycle();
     assert_eq!(words(&cycle.steps[1]), ["no-repository"]);
     assert_eq!(w.sent().len(), 1);
-    w.host.both = true;
+    w.host.second = Some("cd".repeat(32));
     w.host.alpha.borrow_mut().ask("r1", 2, "Bash");
-    w.script(false, 404, json!({ "error": "not found" }));
+    w.hub.lock().unwrap().host_unknown = true;
     let cycle = w.cycle();
+    w.hub.lock().unwrap().host_unknown = false;
     assert_eq!(cycle.stopped, Some(Stopped::HostNotRegistered));
     assert_eq!(words(&cycle.steps[0]), ["host-not-registered"]);
     assert_eq!(cycle.steps.len(), 1);
@@ -752,6 +803,129 @@ fn a_stuck_repository_holds_no_other_and_a_refused_host_stops_all() {
     assert_eq!((cycle.stopped, cycle.steps[1].open), (None, 1));
     assert_eq!((w.sent().len(), w.hub_open()), (5, 2));
     assert_eq!(w.sent()[4]["repository"], "cd".repeat(32));
+}
+
+/// R-5 step 3: with the ledger lost, what ended meanwhile is closed by the
+/// record that ended it, and what no record explains is left open.
+#[test]
+fn a_lost_ledger_closes_what_the_records_show_has_ended() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        for n in 1..=4 {
+            c.ask("r1", n, "Bash");
+        }
+    }
+    w.step();
+    let ghost = w.plant(&"ab".repeat(32), "gone");
+    std::fs::remove_file(w.ledger_path()).unwrap();
+    w.now.0.set(EXPIRES);
+    let ended = {
+        let mut c = w.host.alpha.borrow_mut();
+        let answered = c.answer("r1", 1);
+        let expired = c.expire("r1", 2);
+        let outcome = json!({ "outcome": "interrupted" });
+        c.push("outcome", "r2", "attempt", outcome);
+        [("resolved-elsewhere", answered), ("expired", expired)]
+    };
+    let step = w.step();
+    // Two are past their expiry with no record yet: neither opened nor closed.
+    assert_eq!(w.ops()[4..], ["resolve 01", "resolve 02"]);
+    for (body, (closes, (record, digest))) in w.sent()[4..].iter().zip(&ended) {
+        assert_eq!(body["as"], *closes);
+        assert_eq!(body["record"], json!({ "id": record, "digest": digest }));
+    }
+    assert_eq!(words(&step), ["unexplained"]);
+    assert_eq!(step.refusals[0].record.as_deref(), Some(&*ghost));
+    assert_eq!((step.open, w.hub_open()), (3, 3));
+    // It is still named by the cycles after, and gone once the hub's is.
+    assert_eq!(words(&w.step()), ["unexplained"]);
+    w.hub
+        .lock()
+        .unwrap()
+        .open
+        .retain(|_, digest| *digest != ghost);
+    let step = w.cycle_as(EPOCH, true).steps.remove(0);
+    assert_eq!((step.refusals.len(), step.open), (0, 2));
+    assert_eq!(w.sent().len(), 6);
+}
+
+/// A read that fails holds the replay; one that is not the platform's page
+/// is named, and the opens still go.
+#[test]
+fn a_replay_waits_for_the_read_and_names_one_it_cannot_read() {
+    let w = World::new();
+    w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    w.hub.lock().unwrap().reads = vec![(503, json!({})), (200, json!({ "items": [] }))];
+    assert_eq!(w.step().replayed_at, None);
+    assert!(w.sent().is_empty() && w.ledger().replay_due);
+    w.later(30);
+    let step = w.step();
+    assert_eq!(words(&step), ["published-unreadable"]);
+    assert_eq!((step.open, step.replayed_at), (1, Some(RAISED + 30)));
+    // A host the hub does not hold stops the cycle at the read.
+    w.hub.lock().unwrap().host_unknown = true;
+    let cycle = w.cycle_as(EPOCH, true);
+    assert_eq!(cycle.stopped, Some(Stopped::HostNotRegistered));
+    assert_eq!(w.sent().len(), 1);
+}
+
+/// A `404` whose host the hub holds is the repository's: it alone waits.
+#[test]
+fn a_repository_the_hub_does_not_hold_is_skipped_and_the_others_go_on() {
+    let mut w = World::new();
+    w.host.second = Some("cd".repeat(32));
+    w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    w.host.beta.borrow_mut().ask("r9", 2, "Bash");
+    w.hub.lock().unwrap().not_held = Some("ab".repeat(32));
+    let cycle = w.cycle();
+    assert_eq!((cycle.stopped, cycle.steps[1].open), (None, 1));
+    assert_eq!(words(&cycle.steps[0]), ["repository-not-held"]);
+    assert_eq!(w.ops(), ["open 01", "open 02"]);
+    // It says so while it waits, and asks again after the backoff.
+    assert_eq!(words(&w.step()), ["repository-not-held"]);
+    assert_eq!(w.sent().len(), 2);
+    w.hub.lock().unwrap().not_held = None;
+    w.later(30);
+    let step = w.step();
+    assert_eq!((step.refusals.len(), step.open), (0, 1));
+}
+
+/// Items of a repository no registered project names are reported from the
+/// hub's own list, whether or not any project is left, and never closed.
+#[test]
+fn an_unregistered_projects_items_are_named_and_left_open() {
+    let mut w = World::new();
+    w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    let digest = w.plant(&"ef".repeat(32), "gone");
+    let named = |cycle: Cycle| -> Option<Vec<String>> {
+        let items = cycle.unregistered?;
+        Some(items.into_iter().map(|q| q.subject_digest).collect())
+    };
+    let cycle = w.cycle();
+    assert!(cycle.steps[0].refusals.is_empty());
+    assert_eq!(named(cycle), Some(vec![digest.clone()]));
+    assert_eq!(named(w.cycle()), None, "no replay, no read");
+    // Alpha's declaration is gone, its ledger not: its item is not foreign.
+    w.host.origin = "https://elsewhere.example".into();
+    assert_eq!(named(w.cycle_as(EPOCH, true)), Some(vec![digest]));
+    assert_eq!((w.ops().len(), w.hub_open()), (1, 2));
+}
+
+/// Two projects may name one repository: neither takes the other's item for
+/// one no record explains.
+#[test]
+fn a_repository_two_projects_name_is_not_unexplained() {
+    let mut w = World::new();
+    w.host.second = Some("ab".repeat(32));
+    w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    w.host.beta.borrow_mut().ask("r9", 2, "Bash");
+    for _ in 0..2 {
+        let cycle = w.cycle_as(EPOCH, true);
+        assert_eq!(words(&cycle.steps[1]), ["repository-shared"]);
+        assert_eq!((cycle.steps[0].open, cycle.steps[1].open), (1, 1));
+    }
+    assert_eq!(w.hub_open(), 2);
 }
 
 /// At the bound new opens wait and closes still go.

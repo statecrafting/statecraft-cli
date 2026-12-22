@@ -1,5 +1,6 @@
-//! The hub's item publish route (spec 129, platform spec 011 sections 3.1 and
-//! 3.2): one `open`, `resolve` or `withdraw` of one "Needs you" item.
+//! The hub's item routes for a host (spec 129, platform spec 011 sections 3.1
+//! and 3.2): one `open`, `resolve` or `withdraw` of one "Needs you" item, and
+//! the read of the open items the hub holds as published by this host.
 //!
 //! The body is platform spec 011's, which refuses any member it does not
 //! name: one entry per call, at most [`MAX_BODY`] bytes, and no publish id.
@@ -19,6 +20,17 @@ const ITEMS: Route = Route {
     method: "POST",
     template: "/api/hub/items",
 };
+
+const PUBLISHED: Route = Route {
+    method: "GET",
+    template: "/api/hub/items/published",
+};
+
+/// The most entries on one page of [`published`] (platform B-13).
+pub const PAGE: usize = 200;
+/// The most pages [`published`] asks for: ten thousand items, ten times what
+/// one host tracks.
+pub const MAX_PAGES: usize = 50;
 
 /// The largest publish body the hub reads, in bytes.
 pub const MAX_BODY: usize = 64 * 1024;
@@ -109,7 +121,7 @@ impl Publish {
     /// The item's key on this host: its repository, kind and source, as one
     /// string. The tenant is the hub's.
     pub fn key(&self) -> String {
-        json!([self.repository, self.kind, self.source]).to_string()
+        key(&self.repository, self.kind, &self.source)
     }
 
     /// The publish id (spec 129 R-4): SHA-256 over the kind, key, action,
@@ -126,13 +138,7 @@ impl Publish {
         let rule = |ok: bool, member: &'static str| if ok { Ok(()) } else { Err(member) };
         rule(is_ident(&self.repository), "repository")?;
         rule(self.spec.as_deref().is_none_or(is_ident), "spec")?;
-        let members: Vec<&str> = self.source.keys().map(String::as_str).collect();
-        rule(
-            members == ["attempt", "question", "run"]
-                && self.source.values().all(|v| is_ident(v))
-                && is_question_id(&self.source["question"]),
-            "source",
-        )?;
+        rule(is_question_source(&self.source), "source")?;
         rule(is_cite(&self.subject), "subject")?;
         rule(self.assignee.as_deref().is_none_or(is_operator), "assignee")?;
         rule(
@@ -150,6 +156,18 @@ impl Publish {
         )?;
         rule(self.closes.is_some() == (self.op == Op::Resolve), "as")
     }
+}
+
+fn key(repository: &str, kind: Kind, source: &BTreeMap<String, String>) -> String {
+    json!([repository, kind, source]).to_string()
+}
+
+/// A question's source: its run, attempt and question, and nothing else.
+fn is_question_source(source: &BTreeMap<String, String>) -> bool {
+    let members: Vec<&str> = source.keys().map(String::as_str).collect();
+    members == ["attempt", "question", "run"]
+        && source.values().all(|v| is_ident(v))
+        && is_question_id(&source["question"])
 }
 
 fn is_absolute_path(s: &str) -> bool {
@@ -266,23 +284,36 @@ pub fn publish(
             member: Some("body".to_string()),
         });
     }
+    let body = Body::Bytes {
+        content_type: "application/json",
+        bytes: &bytes,
+    };
+    let reply = exchange(http, ITEMS, &origin.url(ITEMS.template), credential, body)?;
+    serde_json::from_slice(&reply).map_err(|_| NotTaken::Unanswered)
+}
+
+/// Send one request and read its status: the body of a `2xx`, or why not.
+fn exchange(
+    http: &Http,
+    route: Route,
+    url: &str,
+    credential: &Credential,
+    body: Body<'_>,
+) -> Result<Vec<u8>, NotTaken> {
     let reply = http
         .send(
-            ITEMS,
-            &origin.url(ITEMS.template),
+            route,
+            url,
             Some(credential.access_token.expose()),
             &[("Accept", "application/json")],
-            Body::Bytes {
-                content_type: "application/json",
-                bytes: &bytes,
-            },
+            body,
         )
         .map_err(|e| match e {
             Error::Failed { why, .. } if never_connected(&why) => NotTaken::Unsent,
             _ => NotTaken::Unanswered,
         })?;
     match reply.status {
-        200..=299 => serde_json::from_slice(&reply.body).map_err(|_| NotTaken::Unanswered),
+        200..=299 => Ok(reply.body),
         401 => Err(NotTaken::LoggedOut),
         404 => Err(NotTaken::NotFound),
         429 => Err(NotTaken::Busy),
@@ -313,4 +344,173 @@ fn member_of(body: &[u8]) -> Option<String> {
         .as_str()
         .filter(|m| is_word(m))
         .map(str::to_string)
+}
+
+/// An open `question` item the hub holds as published by this host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenQuestion {
+    /// Its repository.
+    pub repository: String,
+    /// Its run, attempt and question.
+    pub source: BTreeMap<String, String>,
+    /// The digest of the record it is about.
+    pub subject_digest: String,
+}
+
+impl OpenQuestion {
+    /// Its key, as [`Publish::key`] gives it.
+    pub fn key(&self) -> String {
+        key(&self.repository, Kind::Question, &self.source)
+    }
+}
+
+/// What the hub holds open for this host.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listing {
+    /// The questions. An item of another kind is read and left out: nothing
+    /// here derives one, so nothing here can judge it.
+    pub questions: Vec<OpenQuestion>,
+    /// Whether the last page was reached within [`MAX_PAGES`].
+    pub complete: bool,
+}
+
+/// Why the open items were not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotRead {
+    /// The hub did not answer the read.
+    Not(NotTaken),
+    /// It answered something that is not platform B-13's page.
+    Unreadable,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPage {
+    items: Vec<RawItem>,
+    #[serde(deserialize_with = "present")]
+    next: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawItem {
+    item: String,
+    kind: String,
+    key: RawKey,
+    subject_digest: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawKey {
+    #[serde(deserialize_with = "present")]
+    repository: Option<String>,
+    source: BTreeMap<String, String>,
+}
+
+/// A member that may be `null` and may not be missing: a page without `next`
+/// must not read as the last one.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Option::deserialize(d)
+}
+
+const OTHER_KINDS: [&str; 5] = [
+    "candidate",
+    "ratify",
+    "host-update",
+    "delivery-failed",
+    "loop-stopped",
+];
+
+fn page(
+    http: &Http,
+    origin: &Origin,
+    credential: &Credential,
+    host_id: &str,
+    cursor: Option<&str>,
+) -> Result<RawPage, NotRead> {
+    if !crate::hub::is_uuid(host_id) {
+        return Err(NotRead::Not(NotTaken::Caller(422)));
+    }
+    let mut url = origin.url(&format!("{}?state=open&host={host_id}", PUBLISHED.template));
+    if let Some(cursor) = cursor {
+        url.push_str("&cursor=");
+        url.push_str(cursor);
+    }
+    let body = exchange(http, PUBLISHED, &url, credential, Body::None).map_err(|why| {
+        NotRead::Not(match why {
+            // The read names no entry: a refusal of it is the caller's.
+            NotTaken::Entry { status, .. } => NotTaken::Caller(status),
+            other => other,
+        })
+    })?;
+    serde_json::from_slice(&body).map_err(|_| NotRead::Unreadable)
+}
+
+/// The open items the hub holds as published by `host_id` (platform B-13),
+/// every page by its cursor, at most [`MAX_PAGES`]. A page is taken whole or
+/// not at all: an unknown member or kind, a key or digest outside its
+/// pattern, or items out of the hub's order are [`NotRead::Unreadable`].
+pub fn published(
+    http: &Http,
+    origin: &Origin,
+    credential: &Credential,
+    host_id: &str,
+) -> Result<Listing, NotRead> {
+    let mut out = Listing::default();
+    let mut cursor: Option<String> = None;
+    let mut last = String::new();
+    for _ in 0..MAX_PAGES {
+        let read = page(http, origin, credential, host_id, cursor.as_deref())?;
+        if read.items.len() > PAGE || (read.items.is_empty() && read.next.is_some()) {
+            return Err(NotRead::Unreadable);
+        }
+        for i in read.items {
+            // In item-id order, so no page repeats and a cursor advances.
+            if !crate::hub::is_uuid(&i.item) || i.item <= last {
+                return Err(NotRead::Unreadable);
+            }
+            last = i.item;
+            match (i.kind.as_str(), i.key.repository) {
+                ("question", Some(repository))
+                    if is_ident(&repository)
+                        && is_question_source(&i.key.source)
+                        && is_digest(&i.subject_digest) =>
+                {
+                    out.questions.push(OpenQuestion {
+                        repository,
+                        source: i.key.source,
+                        subject_digest: i.subject_digest,
+                    });
+                }
+                (kind, _) if OTHER_KINDS.contains(&kind) => {}
+                _ => return Err(NotRead::Unreadable),
+            }
+        }
+        match read.next {
+            None => {
+                out.complete = true;
+                break;
+            }
+            Some(next) if crate::hub::is_uuid(&next) => cursor = Some(next),
+            Some(_) => return Err(NotRead::Unreadable),
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the hub holds `host_id` for this caller. The published read
+/// checks the host and no repository, so after a `404` to a publish it says
+/// which of the two was refused.
+pub fn holds_host(
+    http: &Http,
+    origin: &Origin,
+    credential: &Credential,
+    host_id: &str,
+) -> Result<bool, NotTaken> {
+    match page(http, origin, credential, host_id, None) {
+        Ok(_) | Err(NotRead::Unreadable) => Ok(true),
+        Err(NotRead::Not(NotTaken::NotFound)) => Ok(false),
+        Err(NotRead::Not(why)) => Err(why),
+    }
 }
