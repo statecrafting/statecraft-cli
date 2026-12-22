@@ -2,7 +2,8 @@
   "record": {
     "amends": [
       "121-host-mode-and-hub-login",
-      "126-expected-state-operands"
+      "126-expected-state-operands",
+      "129-inbox-publisher"
     ],
     "created": "2026-12-22",
     "declaresAcceptance": true,
@@ -39,15 +40,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "db192f0be5c1e6cf2ebe70844000f4c23095907bf06e38d5554b4c5291dccb91",
-      "186-the-smaller-relayed-hold": "f44f6f9586c07a76fb460c6a47276731dd91b85ddb07e5e8917791ec3b09050a",
+      "186-the-smaller-relayed-hold": "d6aafb2b90d1307e775e136e363755b16790ad95656d3b3ca257678ca0d1635a",
       "2-territory": "e21277dc278d95e2f78e92d3ec69899e9650a425bbc6ca562dc8e1901e050a38",
       "3-1-the-relayed-hold": "a048076e0e7a45dcf5d2547b5eeae47765bd8a2ed31d6d4b2b21c661bbd8dff1",
       "3-2-what-does-not-change": "000011c2800acc624440ec1c349676fb226cbe3e57239d05c0bfe54a58d487fa",
       "3-3-what-a-smaller-hold-can-do": "8b7a4c0c807de5624752e32ed5beb741a2f22e33fdaa0b21975a1ee310a72a63",
-      "3-4-the-order-of-release": "2b69090b9ad6b6971b34701dfe044aa881a70174999af624d21cfa897c92b290",
+      "3-4-the-order-of-release": "1e566e5b95a5073aeca3519c53907def89a8d610a1411e405055ef8ab62e7a7d",
       "3-5-scenarios": "f8ac9e0ca1700c3c8e07f39a7355650ec459187a9af634fc00aad3c86d94733a",
-      "3-behavior": "16dd0048e5958e28cadcc08a94f154452c52a7cf4f540697e527bbb0a9a9c744",
-      "4-out-of-scope": "75d71ec351bd1392b0053ba9d2f00702a1492d0ceb92d03b8ae6fecd61654909",
+      "3-behavior": "2d414ca1eaafd3d5461fc9c19cea679e00e8b8b078ff1f14270ac19b74f20b43",
+      "4-out-of-scope": "e926e986de85fe3a0333a449c4c4d8203afd92d974eef708f60d27ac105a30db",
       "5-resolved-decisions": "ce713903def2795f574b927b314d47ee3c9851caf5a7311a298806d5a3611ad7",
       "6-open-for-the-owner": "55100c5a4fc9326b662f89e95b8234b5c20e9feab7888bd417084aa20143f802",
       "verification": "0ef3d7700500eb70df25715b994aebdb93f9e671b727a32747f7c7c4b33800f1"
@@ -69,9 +70,9 @@
     ],
     "specPath": "specs/186-smaller-relayed-hold/spec.md",
     "status": "draft",
-    "summary": "Amends specs 121 and 126. By the owner's decision of 2026-12-22 review.hold names repository, run and attempt only, so a phone can hold a run whose review is unknown. The worker, which would refuse that act today, passes the attempt from the signed act and the other two operands only when it carries them. The desk's hold and a relayed land do not change.\n",
+    "summary": "Amends specs 121, 126 and 129. By the owner's decision of 2026-12-22 review.hold names repository, run and attempt only, so a phone can hold a run whose review is unknown. The worker, which would refuse that act today, passes the attempt from the signed act and the other two operands only when it carries them. The desk's hold and a relayed land do not change.\n",
     "title": "A relayed hold is bound to the attempt its signed act names, and to nothing the review record holds"
   },
-  "shardHash": "586c1766f753feaee36ac2e09a20001da30b3662de02f8b9a4a8c007fec92bc8",
+  "shardHash": "8f3c48a8337b8bbf9f9935e7c8606c50cfb75c84f7150826e274b0057588a039",
   "specVersion": "1.11.0"
 }

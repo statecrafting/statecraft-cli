@@ -5,7 +5,7 @@ status: draft
 implementation: pending
 created: "2026-12-22"
 summary: >
-  Amends specs 121 and 126. By the owner's decision of 2026-12-22 review.hold
+  Amends specs 121, 126 and 129. By the owner's decision of 2026-12-22 review.hold
   names repository, run and attempt only, so a phone can hold a run whose
   review is unknown. The worker, which would refuse that act today, passes the
   attempt from the signed act and the other two operands only when it carries
@@ -13,6 +13,7 @@ summary: >
 amends:
   - "121-host-mode-and-hub-login"
   - "126-expected-state-operands"
+  - "129-inbox-publisher"
 depends_on:
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
@@ -105,6 +106,11 @@ The hub accepts `detail.attempt` on a `candidate` item; this change is
 released, taking both shapes; the hosts are updated; then the cell builds the
 new shape.
 
+`detail.attempt` is the sign that a host takes the new shape. No release may
+send it on a `candidate` item (spec 129, not built yet) unless it contains this
+relay change, and the cell builds the new shape only from the item's own
+`detail.attempt`. What remains is a host downgraded after it published.
+
 An older host refuses a new-shape act before it invokes any verb, so the act is
 never half applied, but the landing is not stopped. That host has also recorded
 the act id as answered, so after an update the person holds again. Read, not
@@ -125,7 +131,7 @@ run, at `5e197a20` and v0.2.0: `expectation-missing`.
 ## 4. Out of scope
 
 The act's bytes, the card and the hub (the platform's half); a `candidate`
-item's `detail.attempt` (spec 129's later part); the relayed land (draft 183).
+item's `detail.attempt` itself (spec 129's later part, under section 3.4's rule); the relayed land (draft 183).
 
 ## 5. Resolved decisions
 
