@@ -190,7 +190,8 @@ not accept. A relayed `run.decide` with any decision but `land` is refused
 | Given | Then |
 |---|---|
 | The person sees no findings; a judge then records a `high` finding; the land arrives | Refused `stale-verdicts`; nothing appended; no finding waived. |
-| The candidate branch gains a commit after the card | Refused `stale-head` (not so as the code stands: section 6 item 2). |
+| The workspace changes after the card | The verb's `candidate-moved`, passed back: the candidate reference never moves (section 6 item 2). |
+| The signed `head` is not the candidate's | Refused `stale-head`; nothing appended. |
 | A desk hold is recorded first | Refused `stale-decision`, naming the hold (spec 126). |
 | All five match, record at `passkey`, acceptance `accepted` | Recorded `land`; the reason names the act id and `assurance passkey`. |
 | The same act delivered again | Refused `act-replayed`. |
@@ -272,8 +273,8 @@ repository's `main` and the platform's.
 - `review show` answers `candidate.branchHead`, `statecraft_run::review::tamper`
   exists and is what `review decide` reads, and record digests come from
   `digest_bytes`, which writes 64 lowercase hex with no prefix.
-- Spec 129's publisher is `deferred`. Until it is built no `candidate` item
-  exists for this member to detail.
+- Spec 129 is `pending` and its `candidate` items are not built. Until they
+  are, no such item exists for this member to detail.
 
 ## 6. Open for the owner
 
@@ -301,12 +302,11 @@ when the draft was filed, or go further than those answers.
    `--expect-acceptance` already binds the candidate. So the operand fires only
    when the reference is gone, when the signed head was never this candidate's,
    or on an attempt that recorded no candidate.
-   (a) Keep the operand and correct section 3.6's second row to "a workspace
-   that no longer matches the candidate is refused `candidate-moved`". (b) Drop
+   (a) Keep the operand, as section 3.6's second and third rows have it. (b) Drop
    the operand and the act's `head`. (c) Compare with the work branch instead.
    Recommendation: (a). The host then checks that the commit the person signed
    is the one it holds, at little cost.
-   Consequence: with (a), one row changes and the rest stands. With (b), the
+   Consequence: with (a), the text stands. With (b), the
    platform's half drops `head`. With (c), a commit that is not part of the
    accepted candidate blocks a land of it.
 
@@ -346,8 +346,8 @@ when the draft was filed, or go further than those answers.
    cell keeps that rule: a relayed land that names the current verdicts is
    executed whatever they say.
    (a) The worker reads `review show` before it invokes the verb and refuses a
-   land when a finding is listed, a check is `missing` or `tamper` is not
-   `clean`. (b) The rule stays with the cell.
+   land `review-not-clear` when a finding is listed, a check is `missing` or
+   `tamper` is not `clean`. (b) The rule stays with the cell.
    Recommendation: (a). The host is the last place that can keep the rule if
    the cell shows the wrong card.
    Consequence: with (a), spec 121 section 3.6 rule 2 ("the worker re-validates
