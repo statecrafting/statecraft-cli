@@ -54,6 +54,7 @@ impl Host<'_> {
             acked: &[],
             update: json!("none"),
             unapplied: json!([]),
+            last_input_at: Value::Null,
         };
         state::host_state(self, CELL, &facts)["halt"][0].clone()
     }
@@ -128,6 +129,10 @@ impl Host<'_> {
 }
 
 impl Reader for Host<'_> {
+    fn idle(&self) -> Result<std::time::Duration, Reason> {
+        Err("unsupported")
+    }
+
     fn report(&self, args: &[&str]) -> Result<Value, Reason> {
         let v = self.envelope(args);
         match v["exitCode"].as_i64() {

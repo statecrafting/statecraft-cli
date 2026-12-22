@@ -302,6 +302,8 @@ impl Busy {
                 acked: &[],
                 update: Value::Null,
                 unapplied: Value::Null,
+                // Not read here: only questions and attempts are.
+                last_input_at: Value::Null,
             },
         ))
     }

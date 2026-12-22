@@ -10,6 +10,7 @@
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::{Enrolment, WorkerState, person_of};
+use statecraft_host::state::Reason;
 use statecraft_host::stop::{self, EndsOn, Signals, Sink, Stopper};
 use statecraft_host::worker::{self, Stop};
 use statecraft_host::{lock, pin};
@@ -21,6 +22,7 @@ use statecraft_hosted::hub::{self, HOST_CLIENT_ID, HOST_SCOPE};
 use statecraft_hosted::{Error as HostedError, Origin, SystemClock};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::exit::Exit;
 use crate::host_key;
@@ -377,6 +379,8 @@ struct Children {
     /// Which stop ends one: any, for a heartbeat's reads; a forced one alone,
     /// for an act's.
     ends_on: EndsOn,
+    /// The time since the last input at this host (spec 171).
+    idle: fn() -> Result<Duration, Reason>,
 }
 
 impl Children {
@@ -393,6 +397,10 @@ impl Children {
 }
 
 impl statecraft_host::state::Reader for Children {
+    fn idle(&self) -> Result<Duration, Reason> {
+        (self.idle)()
+    }
+
     fn report(&self, args: &[&str]) -> Result<Value, &'static str> {
         let v = self.envelope(args)?;
         match v.get("exitCode").and_then(Value::as_i64) {
@@ -484,13 +492,16 @@ impl statecraft_host::worker::Answerer for Relay<'_> {
 }
 
 /// What `host run` asks of the operating system that only a C call gives
-/// (spec 176). The binary supplies it, because this library forbids `unsafe`.
+/// (specs 171 and 176). The binary supplies it, because this library forbids `unsafe`.
 pub struct System {
     /// Handle SIGINT and SIGTERM from now on, calling what it is given with
     /// each.
     pub listen: fn(Sink) -> std::io::Result<()>,
     /// Send SIGTERM to a child not yet reaped.
     pub terminate: fn(u32),
+    /// The time since the last keyboard or pointer input at this host, or why
+    /// there is no reading.
+    pub idle: fn() -> Result<Duration, Reason>,
 }
 
 /// The worker's cycle until it stops, with everything it reads and sends
@@ -501,6 +512,7 @@ fn cycle(
     host_id: &str,
     program: &Path,
     stopper: &Arc<Stopper>,
+    idle: fn() -> Result<Duration, Reason>,
 ) -> Stop {
     let http = Http::new();
     // Section 3.8: only a binary installed from a bundle looks at the
@@ -521,6 +533,7 @@ fn cycle(
         program: program.to_path_buf(),
         stopper: Arc::clone(stopper),
         ends_on,
+        idle,
     };
     worker::Worker {
         dir,
@@ -601,6 +614,7 @@ pub fn run(rest: &[String], system: &System) -> Outcome {
     };
     eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
     let stopper = Arc::new(Stopper::default());
+    let idle = system.idle;
     let stop = {
         let (dir, origin, shared) = (dir.clone(), origin.clone(), Arc::clone(&stopper));
         stop::supervise(
@@ -608,7 +622,7 @@ pub fn run(rest: &[String], system: &System) -> Outcome {
             signals,
             system.terminate,
             stop::BOUND,
-            move || cycle(&dir, &origin, &host_id, &program, &shared),
+            move || cycle(&dir, &origin, &host_id, &program, &shared, idle),
         )
     };
     let word = stop.word();

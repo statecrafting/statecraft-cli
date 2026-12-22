@@ -508,6 +508,34 @@ fn host_run_reports_through_the_verbs_and_stops_when_the_hub_asks_for_a_login() 
 }
 
 #[test]
+fn host_run_last_input_is_read_on_macos_and_unsupported_elsewhere() {
+    let c = cell(|_, _, _| answer(401, json!({})));
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    h.report(&["host", "run", "--json"]);
+    let beat = c
+        .requests()
+        .into_iter()
+        .find(|r| r.path.ends_with("/heartbeat"))
+        .unwrap();
+    let body: Value = serde_json::from_slice(&beat.body).unwrap();
+    let said = &body["hostState"]["lastInputAt"];
+    if cfg!(target_os = "macos") {
+        // Whether anybody is at this machine is not the test's to say, and a
+        // check runner may have no such service.
+        let time = |t: &str| t.len() == 20 && t.ends_with('Z') && t.as_bytes()[10] == b'T';
+        assert!(
+            body["hostState"].get("lastInputAt") == Some(&Value::Null)
+                || said.as_str().is_some_and(time)
+                || *said == json!({ "absent": "unreadable" }),
+            "{said}"
+        );
+    } else {
+        assert_eq!(*said, json!({ "absent": "unsupported" }));
+    }
+}
+
+#[test]
 fn a_second_host_run_is_refused_worker_running() {
     let c = cell(|_, req, _| {
         if req.path.ends_with("/heartbeat") {

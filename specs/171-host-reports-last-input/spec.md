@@ -16,7 +16,14 @@ summary: >
   reading.
 amends:
   - "121-host-mode-and-hub-login"
+extends:
+  # Section 2: the member and the worker that fills it.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # The operating system's reading, which the `host run` binding hands the
+  # worker (section 5).
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "006-command-surface"
   - "121-host-mode-and-hub-login"
 obligations:
   - id: "R-1"
@@ -37,6 +44,8 @@ obligations:
     anchor: "verification"
     inputs:
       - "specs/121-host-mode-and-hub-login/spec.md"
+      - "crates/statecraft-host/tests/worker.rs"
+      - "crates/statecraft-cli/tests/host_login.rs"
 ---
 
 # 171: The host reports when a person last gave it input
@@ -141,6 +150,20 @@ the one exception to spec 121 section 3.5.
 This entry records the owner's answers. It is not the ratification, which is
 the owner's own signed act on the pull request.
 
+**2026-12-22 (implementation): the read is a C call in the binary.** The host
+crate builds the member from a reading it is handed, and forbids `unsafe`. The
+reading is `crates/statecraft-cli/src/host_idle.rs`, a module of the binary
+target that declares the IOKit and Core Foundation functions it calls, so no
+dependency is added. A child such as `ioreg` was the alternative; the worker
+runs no program but this one (spec 121 section 3.4 rule 3).
+
+**2026-12-22 (implementation): one clock, in whole seconds.** The worker's
+clock counts whole seconds, and the heartbeat, the worker's start and this
+member all use it. The member can therefore read one second earlier than the
+input, and differ by one second between two heartbeats with no input between
+them. The clock and the idle time are read together, before the verbs are. A
+clock set back below the worker's start reads `null`.
+
 ## 6. Open for the owner
 
 Each closed item was closed by the owner on 2026-12-22 (section 5) as its
@@ -171,4 +194,5 @@ the clock injected, are written by the implementing change.
 
 ```verify:cli
 cargo test -p statecraft-host --locked last_input_at
+cargo test -p statecraft-cli --locked --test host_login host_run_last_input
 ```

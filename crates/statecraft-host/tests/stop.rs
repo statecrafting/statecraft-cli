@@ -25,6 +25,9 @@ fn terminate(pid: u32) {
 struct Untouched;
 
 impl Reader for Untouched {
+    fn idle(&self) -> Result<Duration, Reason> {
+        panic!("the last input was read after the stop")
+    }
     fn report(&self, _: &[&str]) -> Result<Value, Reason> {
         panic!("a verb was read after the stop")
     }

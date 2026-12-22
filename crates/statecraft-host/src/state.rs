@@ -1,8 +1,9 @@
 //! What the host reports (spec 121 section 3.5): the heartbeat body and its
 //! `hostState`, the wire type `statecraft-cli/host-state/v1`.
 //!
-//! Every member is read through a verb's `--json` answer (spec 006 section
-//! 3.4), never from a record file. A member the worker cannot read is sent
+//! Every member but one is read through a verb's `--json` answer (spec 006
+//! section 3.4), never from a record file; `lastInputAt` is the operating
+//! system's answer (spec 171). A member the worker cannot read is sent
 //! as `{ "absent": "<reason word>" }` and is never filled from an earlier
 //! heartbeat. No path, prompt, question text or held input is sent: a
 //! project is named by its directory name, and a string that would read as
@@ -10,6 +11,7 @@
 
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The wire type this module writes.
 pub const SCHEMA: &str = "statecraft-cli/host-state/v1";
@@ -34,6 +36,11 @@ pub trait Reader {
     /// The bytes of `.statecraft/hosted.json` as committed at the project's
     /// `HEAD`, `None` when it has none.
     fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason>;
+
+    /// The time since the last keyboard or pointer input at this host (spec
+    /// 171 section 3.2): `unsupported` where the platform gives no reading,
+    /// `unreadable` where the read failed.
+    fn idle(&self) -> Result<Duration, Reason>;
 }
 
 /// A registered project as the host reports it.
@@ -104,6 +111,44 @@ pub struct Facts<'a> {
     pub update: Value,
     /// The directives of the current generation the host could not apply.
     pub unapplied: Value,
+    /// When a person last gave the host input, as [`last_input_at`] states
+    /// it.
+    pub last_input_at: Value,
+}
+
+/// `lastInputAt` (spec 171 section 3.1): the last input at the host as a
+/// time, `null` when none has come since the worker started, or why there is
+/// no reading. `now` is the heartbeat's clock and `started` the same clock
+/// when the worker started, both Unix seconds.
+pub fn last_input_at(idle: Result<Duration, Reason>, now: u64, started: u64) -> Value {
+    match idle {
+        Err(reason) => absent(reason),
+        Ok(idle) if idle > Duration::from_secs(now.saturating_sub(started)) => Value::Null,
+        Ok(idle) => json!(utc(Duration::from_secs(now).saturating_sub(idle).as_secs())),
+    }
+}
+
+/// Unix seconds in RFC 3339's UTC form with whole seconds and the suffix `Z`.
+fn utc(seconds: u64) -> String {
+    let (days, second) = (seconds / 86_400, seconds % 86_400);
+    // The proleptic Gregorian calendar in years that start on 1 March, so a
+    // leap day ends its year: 719468 days lie between 0000-03-01 and the
+    // epoch, and 146097 in an era of 400 years.
+    let z = days + 719_468;
+    let (era, day_of_era) = (z / 146_097, z % 146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let m = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * m + 2) / 5 + 1;
+    let month = if m < 10 { m + 3 } else { m - 9 };
+    let year = era * 400 + year_of_era + u64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        second / 3_600,
+        second / 60 % 60,
+        second % 60
+    )
 }
 
 /// The heartbeat body (platform draft 008 section 3.3).
@@ -217,6 +262,7 @@ fn finish(mut state: Map<String, Value>, facts: &Facts<'_>) -> Value {
     // (section 3.11).
     state.insert("providers".into(), absent("no-verb"));
     state.insert("directives".into(), facts.unapplied.clone());
+    state.insert("lastInputAt".into(), facts.last_input_at.clone());
     let mut v = Value::Object(state);
     scrub(&mut v);
     v

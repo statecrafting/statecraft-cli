@@ -6,7 +6,26 @@
     "created": "2026-12-19",
     "declaresAcceptance": true,
     "dependsOn": [
+      "006-command-surface",
       "121-host-mode-and-hub-login"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
     ],
     "id": "171-host-reports-last-input",
     "implementation": "pending",
@@ -33,7 +52,9 @@
         "anchor": "verification",
         "id": "V-1",
         "inputs": [
-          "specs/121-host-mode-and-hub-login/spec.md"
+          "specs/121-host-mode-and-hub-login/spec.md",
+          "crates/statecraft-host/tests/worker.rs",
+          "crates/statecraft-cli/tests/host_login.rs"
         ],
         "kind": "verification",
         "text": "With an injected idle reading the host-state value carries lastInputAt as the heartbeat clock minus the idle time, truncated to the second in RFC 3339 UTC; null when the idle time exceeds the worker's age; absent unsupported on a platform with no reading and absent unreadable when the read fails; and no heartbeat reuses an earlier reading."
@@ -41,16 +62,16 @@
     ],
     "sectionDigests": {
       "1-purpose": "cd42a9f8b6633ddcc7f9a8fb13c69a50284fc702d6d3510aff667dc3865911d0",
-      "171-the-host-reports-when-a-person-last-gave-it-input": "fa6274d03766368d4c45a6a9651e54cd5433a06fb59734a6145984cd3e6be824",
+      "171-the-host-reports-when-a-person-last-gave-it-input": "811a5a9e3ad183103bb4b726dbcc81206d04287190a21b2604204ea316063d1e",
       "2-territory": "38c08e309927836ccc65ce98e83ddd8faac3bb9c2702eaa3c0fa5e00bd616a11",
       "3-1-the-member": "7995556435b342e1e20b70f44066a1f927843f8bbbee46cb055f9feb65fb2b9c",
       "3-2-the-reading": "b589f9d64366b6395358e44d69488c83d7fbe7d851ed03ff7c8df66503e6bbe1",
       "3-3-what-it-does-not-carry": "5c8d35760fb91497c4bc106ccc9ccecebec12a9d16b7b705d6c91176205a4bd5",
       "3-behavior": "a890a8727a0e27f129096b4a74a7a190e6e6d79d7be5636bb7b7e42b4db1b22e",
       "4-out-of-scope": "208cde2e5e0cdbec4af5a00ea65e5118c28686160651ab975b387e71f67ad1eb",
-      "5-resolved-decisions": "fcb3b34d905983de997f4170b91c305aa89c02071b64da93eb7c5d933594e4ba",
+      "5-resolved-decisions": "9737fdac2b9d86645afbbc567e097dbca62888fd8ff25c610896ff50963d4328",
       "6-open-for-the-owner": "5a46649c2c96fff06a6ffa6090a078bf4d30709a94e7b7ccfaf6ab7d1493a42d",
-      "verification": "b7c6cb9f791e78b3bf944b64acf608d8d15f4e1f93760726f0af8e88443b9ea0"
+      "verification": "47b45b3679779ebe99a40248e71c1fe7765d89188344b4c6fd58e644ff477ebd"
     },
     "sectionHeadings": [
       "171: The host reports when a person last gave it input",
@@ -70,6 +91,6 @@
     "summary": "Amends spec 121. Platform spec 010 delays a question's buzz while a person is present at the host the question came from, and reads presence as input within the last two minutes (010 M-9). Spec 121's host report carries the host's heartbeat time, which says the host is alive, not that a person is at it. This spec adds one member, lastInputAt, to the host-state type: the time of the last keyboard or pointer input the operating system reports at the host, in whole seconds of UTC, null until any input has come since the worker started, and absent with a reason where the platform gives no reading.\n",
     "title": "A host in host mode reports when a person last gave it input, as lastInputAt in statecraft-cli/host-state/v1"
   },
-  "shardHash": "28441d8efb734b61beeac500da1f546a7dba94d06dfb84bb0f0ae349dc8e3ef8",
+  "shardHash": "7bf6e52336830cefd5034bd9712b76d6a107f0ba0ca50525a50e6e33b4df6c78",
   "specVersion": "1.11.0"
 }

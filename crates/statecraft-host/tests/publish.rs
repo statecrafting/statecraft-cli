@@ -113,6 +113,9 @@ struct Host {
 }
 
 impl Reader for Host {
+    fn idle(&self) -> Result<std::time::Duration, Reason> {
+        panic!("publishing does not read the last input")
+    }
     fn report(&self, args: &[&str]) -> Result<Value, Reason> {
         let ["record", "events", root, "--limit", limit, rest @ ..] = args else {
             assert_eq!(args, ["project", "list"], "no other verb is invoked");

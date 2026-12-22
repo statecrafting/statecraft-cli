@@ -17,8 +17,9 @@ use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::http::Http;
 use statecraft_hosted::hub::{Acked, Delivery, Outcome};
 use statecraft_hosted::{Clock, Origin};
-use std::cell::Cell as StdCell;
+use std::cell::{Cell as StdCell, RefCell};
 use std::path::Path;
+use std::time::Duration;
 
 const HOST: &str = "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab";
 const DELIVERY: &str = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -50,6 +51,10 @@ struct Scripted {
 }
 
 impl Reader for Scripted {
+    fn idle(&self) -> Result<std::time::Duration, Reason> {
+        Err("unsupported")
+    }
+
     fn report(&self, args: &[&str]) -> Result<Value, Reason> {
         if let Some(verb) = self.fail
             && args[0] == verb
@@ -235,6 +240,7 @@ fn a_member_a_verb_cannot_answer_is_absent_never_partial() {
         acked: &[],
         update: json!({ "staged": "none" }),
         unapplied: json!([]),
+        last_input_at: Value::Null,
     };
     let s = state::host_state(&reader, origin.as_str(), &facts);
     for member in ["lanes", "attempts", "questions"] {
@@ -262,6 +268,7 @@ fn a_null_halt_head_is_none_and_a_missing_one_is_absent() {
         acked: &[],
         update: json!({ "staged": "none" }),
         unapplied: json!([]),
+        last_input_at: Value::Null,
     };
     let absent = json!({ "absent": "not-reported" });
     for (head, want) in [
@@ -499,4 +506,141 @@ fn a_worker_whose_bundle_was_replaced_sends_its_answer_and_exits() {
         .collect();
     assert_eq!(sent.len(), 2);
     assert!(sent.iter().all(|p| p.contains(DELIVERY)), "{sent:?}");
+}
+
+// Spec 171: `lastInputAt`.
+
+/// 2026-12-19T08:14:18Z, the heartbeat's clock below.
+const NOW: u64 = 1_797_668_058;
+
+#[test]
+fn last_input_at_is_the_heartbeats_clock_less_the_idle_time_in_whole_seconds() {
+    let at = |now: u64, idle: Duration| state::last_input_at(Ok(idle), now, 0);
+    for (now, idle, said) in [
+        (NOW, Duration::from_secs(15), "2026-12-19T08:14:03Z"),
+        // Truncated to the second it fell in, never rounded up.
+        (NOW, Duration::from_millis(14_001), "2026-12-19T08:14:03Z"),
+        (NOW, Duration::ZERO, "2026-12-19T08:14:18Z"),
+        // Calendar edges: the epoch, a leap day, a new year, a century that
+        // is not a leap year.
+        (0, Duration::ZERO, "1970-01-01T00:00:00Z"),
+        (1_709_251_199, Duration::ZERO, "2024-02-29T23:59:59Z"),
+        (1_709_251_200, Duration::ZERO, "2024-03-01T00:00:00Z"),
+        (
+            1_798_761_600,
+            Duration::from_secs(1),
+            "2026-12-31T23:59:59Z",
+        ),
+        (1_798_761_600, Duration::ZERO, "2027-01-01T00:00:00Z"),
+        (
+            4_107_542_400,
+            Duration::from_secs(1),
+            "2100-02-28T23:59:59Z",
+        ),
+        (4_107_542_400, Duration::ZERO, "2100-03-01T00:00:00Z"),
+    ] {
+        assert_eq!(at(now, idle), json!(said), "{now} {idle:?}");
+    }
+}
+
+#[test]
+fn last_input_at_is_null_when_no_input_came_since_the_worker_started() {
+    let started = NOW - 60;
+    let at = |idle: Duration| state::last_input_at(Ok(idle), NOW, started);
+    assert_eq!(at(Duration::from_secs(60)), json!("2026-12-19T08:13:18Z"));
+    assert_eq!(at(Duration::from_millis(60_001)), Value::Null);
+    assert_eq!(at(Duration::from_secs(86_400)), Value::Null);
+    // A clock set back below the worker's start says no more than that.
+    let back = state::last_input_at(Ok(Duration::from_secs(1)), started - 5, started);
+    assert_eq!(back, Value::Null);
+}
+
+#[test]
+fn last_input_at_is_absent_with_its_reason_when_there_is_no_reading() {
+    for reason in ["unsupported", "unreadable"] {
+        assert_eq!(
+            state::last_input_at(Err(reason), NOW, 0),
+            json!({ "absent": reason })
+        );
+    }
+}
+
+/// [`Scripted`], with one idle reading for each heartbeat.
+struct Idle {
+    host: Scripted,
+    readings: RefCell<Vec<Result<Duration, Reason>>>,
+}
+
+impl Reader for Idle {
+    fn report(&self, args: &[&str]) -> Result<Value, Reason> {
+        self.host.report(args)
+    }
+    fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason> {
+        self.host.declaration(root)
+    }
+    fn idle(&self) -> Result<Duration, Reason> {
+        self.readings.borrow_mut().remove(0)
+    }
+}
+
+#[test]
+fn last_input_at_is_read_for_each_heartbeat_and_never_carried_over() {
+    let c = Cell::start(Box::new(|_, _, _| ack(1, false, json!([]))));
+    let (_t, dir) = host_dir();
+    let origin = Origin::parse(&c.origin).unwrap();
+    enrol(&dir, &origin, NOW);
+    let clock = Fake {
+        now: StdCell::new(NOW),
+    };
+    let reader = |fail| Idle {
+        host: Scripted {
+            origin: c.origin.clone(),
+            fail,
+            head: None,
+        },
+        readings: RefCell::new(vec![
+            Ok(Duration::from_secs(3_600)),
+            Ok(Duration::from_secs(5)),
+            Err("unreadable"),
+            Ok(Duration::from_secs(35)),
+        ]),
+    };
+    // The last heartbeats read no project: the member is there all the same.
+    for fail in [None, Some("project")] {
+        clock.now.set(NOW);
+        let stop = Worker {
+            dir: &dir,
+            http: &Http::new(),
+            origin: &origin,
+            host_id: HOST,
+            version: "0.1.0",
+            heartbeat_secs: 15,
+            clock: &clock,
+            reader: &reader(fail),
+            answerer: &RefuseAll,
+            updater: None,
+            cycles: Some(4),
+            stopper: &Stopper::default(),
+        }
+        .run()
+        .unwrap();
+        assert_eq!(stop, Stop::Bounded);
+        let sent: Vec<Value> = bodies(&c, "/heartbeat")
+            .iter()
+            .rev()
+            .take(4)
+            .rev()
+            .map(|b| b["hostState"]["lastInputAt"].clone())
+            .collect();
+        // At 0, 15, 30 and 45 seconds of the worker's life.
+        assert_eq!(
+            sent,
+            [
+                Value::Null,
+                json!("2026-12-19T08:14:28Z"),
+                json!({ "absent": "unreadable" }),
+                json!("2026-12-19T08:14:28Z"),
+            ]
+        );
+    }
 }
