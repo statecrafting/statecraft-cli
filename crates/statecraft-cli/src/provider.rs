@@ -351,7 +351,7 @@ pub fn account_add(home: &Path, rest: &[String]) -> Outcome {
     } else {
         let mut input = Vec::new();
         if std::io::stdin()
-            .take(64 * 1024 + 1)
+            .take(pool::MAX_CREDENTIAL_INPUT as u64 + 1)
             .read_to_end(&mut input)
             .is_err()
         {

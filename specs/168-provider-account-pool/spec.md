@@ -313,7 +313,10 @@ attempt launch only; judge sessions, captures and the Codex adapter resolve as
 before and record no `providerAccount`. The placed credential is resolved
 before admission and is the one the gateway, or the witnessed environment,
 receives; a store that cannot be read refuses `provider-account-unavailable`,
-exit 2, before the intent. After the outcome is durable its ledger line is
+exit 2, before the intent. That covers a credential lost between placement
+and its read. A home with no account at all is refused `no-account-headroom`
+naming `provider token set`. `provider account add` refuses input over 64 KiB
+`credential-too-large` rather than storing part of it. After the outcome is durable its ledger line is
 appended and a `429` parks the account; a failure of either is a warning on the
 answer and changes no outcome, record or exit. Hosted record submission (spec
 123), which sends exact bytes or nothing, withholds a record naming any label

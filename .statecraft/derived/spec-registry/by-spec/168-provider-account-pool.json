@@ -111,7 +111,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "95f4e5e5e3ee188f872173970ab912534e3b6646fa982e2bfc907ba98828b3ca",
-      "168-the-provider-account-pool": "ae939cb3e0fc8d62bfee7a6a4b2ad4b57ecbb91f142c83682a1dc4c701c54999",
+      "168-the-provider-account-pool": "c6d1e175ede244d05a0edab6e43cb5429b1257661ea7a07ebd11031e463f34e5",
       "2-territory": "bd9c4c4aa48cd24a7ff79d0fa54f0f7a751943763c8d9f94cccf91e559f0902e",
       "3-1-the-account": "9a54f0b7f42c9e8745ff76b7cdbdfb545b977aa96f61f7f8fc243570205b5856",
       "3-2-storage-and-forwarding-by-credential-type": "28ce0617f0cb667a6bc762463e56e5a37e2ac47a44605860c4e1f4a3eefd40c6",
@@ -123,7 +123,7 @@
       "3-8-the-amended-specs": "258d87c56411fa2012ffd1dafabfec29a73be709cca0db112439ec33a73bbfae",
       "3-behavior": "126f26931b17dda94453e66f294dd3e0588515f6d4c290d3b173c691b72570f2",
       "4-out-of-scope": "d8560c23d2617bf4bf4c6528830eadd9d23a10b9033fec25eb0366e4d3e7e9cc",
-      "5-resolved-decisions": "3b92c4b03647ac007d0263be97da5b6b5a742a276ceadd0f2836958084678b14",
+      "5-resolved-decisions": "8a2f12ef452520f2c344ece0f525f09245fec7250094e73602741e4584da471a",
       "6-open-for-the-owner": "c6355c41d77c33595d80edd062754dfea9f97dd0e0dab0bbc891da10430b52e0",
       "verification": "85f8c2c8ec45532aeea6b2137cf55de02236a3777d9ff8fcfa6e0d59c2f69b85"
     },
@@ -150,6 +150,6 @@
     "summary": "Amends specs 006, 042, 051, 080, 095 and 101. The home holds several provider accounts, each with an opaque label, a random reference and a credential type, subscription or api-key. Each attempt is placed on one by the work order, the operator's rule, park state and headroom, and its gateway holds that credential for its whole life; a rate-limited account is parked and the next attempt goes elsewhere. Usage is accounted per account: an API key's as priced cost, a subscription's as utilisation and headroom, never a per-token price. This is the account model spec 164 reads. A cell is told only a reference and a headroom word.\n",
     "title": "The supervisor holds several provider accounts as one pool, places each attempt on one by rule and headroom, fails over only between attempts, and accounts usage per account by its credential type"
   },
-  "shardHash": "c49de9f5571d7a6eff1f03ba906e68340a0382f4239651fc793d9c0682d869fe",
+  "shardHash": "da6dd056679b4a5c87c62a267199f574e4a6b6174bb519c18ff584c983697aea",
   "specVersion": "1.11.0"
 }

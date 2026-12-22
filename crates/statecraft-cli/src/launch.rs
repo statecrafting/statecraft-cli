@@ -2017,7 +2017,19 @@ fn place_account(
                 .ok_or(provider_account::Error::Refused("no-such-account"))
         })
         .and_then(|account| provider_account::resolve(home, &account))
-        .map_err(|error| boundary_refused(&error.to_string()))?;
+        .map_err(|error| {
+            // The store changed or became unreadable after placement: the same
+            // pre-intent refusal a store error in `place` gives.
+            Answer::new(
+                serde_json::json!({
+                    "outcome": "refused",
+                    "reason": "provider-account-unavailable",
+                    "detail": error.to_string(),
+                }),
+                Exit::Refused,
+                format!("statecraft: provider-account-unavailable: {error}"),
+            )
+        })?;
     Ok((Some(placed), Some(account)))
 }
 

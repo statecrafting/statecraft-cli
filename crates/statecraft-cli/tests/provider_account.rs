@@ -499,6 +499,48 @@ fn launch_subscription_preferred_and_api_only_refused_before_intent() {
 }
 
 #[test]
+fn launch_with_an_unreadable_credential_refuses_before_intent() {
+    let f = Fixture::new();
+    f.pool();
+    add(&f, "subscription-a", "subscription", SUB_SECRET);
+    std::fs::remove_file(
+        f.home()
+            .join("credentials/accounts/subscription-a/credential"),
+    )
+    .unwrap();
+    let before = f.entries().len();
+    let refused = f.cli(&["run", &f.root(), "replay", "--json"]);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    let answer: Value = serde_json::from_slice(&refused.stdout).unwrap();
+    assert_eq!(
+        answer["error"]["details"]["reason"], "provider-account-unavailable",
+        "{answer}"
+    );
+    assert_eq!(f.entries().len(), before);
+}
+
+#[test]
+fn an_account_credential_over_the_input_bound_is_refused_and_not_stored() {
+    let home = tempfile::tempdir().unwrap();
+    let add = [
+        "provider",
+        "account",
+        "add",
+        "oversized",
+        "--provider",
+        "anthropic",
+        "--type",
+        "subscription",
+        "--json",
+    ];
+    let refused = run(home.path(), &add, &"a".repeat(64 * 1024 + 1), 2);
+    let answer = String::from_utf8_lossy(&refused.stdout);
+    assert!(answer.contains("credential-too-large"), "{answer}");
+    let listed = run(home.path(), &["provider", "account", "list"], "", 0);
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains("oversized"));
+}
+
+#[test]
 fn launch_pin_and_provider_429_park_only_after_outcome_then_place_other() {
     let f = Fixture::new();
     f.pool();

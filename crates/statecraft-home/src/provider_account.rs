@@ -96,9 +96,20 @@ pub enum Credential {
     },
 }
 
+/// The most bytes [`Credential::file`] accepts. A reader takes one byte more,
+/// so input over the bound is refused rather than silently cut to it.
+pub const MAX_CREDENTIAL_INPUT: usize = 64 * 1024;
+
 impl Credential {
     /// Move standard-input text into the secret holder before provisioning.
+    ///
+    /// # Errors
+    ///
+    /// Refuses input over [`MAX_CREDENTIAL_INPUT`] or not UTF-8.
     pub fn file(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() > MAX_CREDENTIAL_INPUT {
+            return Err(Error::Refused("credential-too-large"));
+        }
         let text = std::str::from_utf8(bytes).map_err(|_| Error::Refused("credential-not-utf8"))?;
         Ok(Self::File(SecretString::from(text)))
     }
