@@ -1,0 +1,87 @@
+{
+  "record": {
+    "amends": [
+      "170-admission-policy-v3",
+      "153-offline-reader-via"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "151-envelope-delegation-via",
+      "153-offline-reader-via",
+      "161-admission-policy-v2",
+      "170-admission-policy-v3",
+      "179-delegation-chain-root"
+    ],
+    "id": "184-delegated-decision-names-delegate",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-condition-5",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Spec 170 section 3.3 condition 5 is replaced by section 3.1's text: the decision's principal is the delegate, of kind service or runner; the grantor is the human actor of the grant's own act, which the delegation.granted fact names by actRef and which is in the bundle and verified; the fact's sub equals that actor; anything else counts the decision as none, and the grantor is never read from the decision."
+      },
+      {
+        "anchor": "3-2-self-approval-and-distinct-approvers",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Spec 170 section 3.3's self-approval paragraph is replaced by section 3.2's text: for a delegated decision that meets every condition, approver-is-submitter, the submitter's exclusion from approval-count and approvers_distinct all read the grantor and never the delegate, whatever delegator_may_approve says; delegated decisions under one grantor, and that grantor's own counted decision, are one distinct approver."
+      },
+      {
+        "anchor": "3-3-the-bundle-reader",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Under a pinned policy of version 3 with count_delegated_decisions true, the bundle reader accepts via on a decision whose principal is not human, and supplies the evaluator the grant act's actor and assurance; via on a decision under any other pinned policy, and via under a non-human actor on any other record, stay the divergences spec 153 section 3.2 makes them."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/src/bundle.rs",
+          "crates/statecraft-envelope/tests/admission_policy_v3.rs",
+          "crates/statecraft-envelope/tests/decision_bundle.rs"
+        ],
+        "kind": "verification",
+        "text": "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "75cb04dcbb11bb63eb961e198bb451100c5f2dd261431136bd22eed098028901",
+      "184-a-delegated-decision-names-the-delegate": "fc26083d0f7cbe971e3043cffaf9b6583e8048d87a34c500f613dc35ba98af7c",
+      "2-territory": "f69da4a4fdd1954d5d4d68212eb8f6fe0297f6ebb8a6b887393162013a222e53",
+      "3-1-condition-5": "20ee1812419de12f3289a93d5f5cbdd401d45d424afb88ac30d5d81871b3b4fb",
+      "3-2-self-approval-and-distinct-approvers": "3b6054dac65cdac90a8d03134c886499114f14ee5541f80dd4aa4fbc9c710133",
+      "3-3-the-bundle-reader": "b7ca365c956e4483f87869758cd41bd10c079b18b2fc4aa04758dfe9c575f432",
+      "3-4-no-delegated-decision-before-version-3": "058d63901b79d576b449c35faf0f11e85785e79c5ea31f07087db58acb20f0ff",
+      "3-5-what-the-build-must-change": "a09f10feee6a7096037657cad3bb02e096902ccd1279643166b30fdf108180f0",
+      "3-behavior": "3d83694d8712c17c5b2d034b36f8fa34f506ec25ce0260a763f380b48fcbac19",
+      "4-out-of-scope": "3b8459aa54fd70a82100a77b8af5e3dfab9f245ffae1f04113031041394163b1",
+      "5-resolved-decisions": "71539a4af965c9137a3765b5633dda7188983076a7033bae0f9c669b69ebfbaf",
+      "6-open-for-the-owner": "68a54193e190da0b0a8ff1c2f84819d4e9ceb5ae5c18cfd7c762358a1b12f58e",
+      "verification": "9ff91eecdbf4cd01f57aca9c249f862d7e5ad9252826ff5eb6545c5231562735"
+    },
+    "sectionHeadings": [
+      "184: A delegated decision names the delegate",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Condition 5",
+      "3.2 Self-approval and distinct approvers",
+      "3.3 The bundle reader",
+      "3.4 No delegated decision before version 3",
+      "3.5 What the build must change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/184-delegated-decision-names-delegate/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 170 and 153. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
+    "title": "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
+  },
+  "shardHash": "844e47fd9794f00e467490d51cb2a633e841b75ba5d0a9b2c7022fc169ed6e32",
+  "specVersion": "1.11.0"
+}
