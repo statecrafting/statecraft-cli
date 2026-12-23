@@ -4,6 +4,7 @@
       "121-host-mode-and-hub-login"
     ],
     "created": "2026-12-22",
+    "declaresAcceptance": true,
     "dependsOn": [
       "006-command-surface",
       "007-family-envelope",
@@ -50,24 +51,34 @@
         ],
         "kind": "verification",
         "text": "Against a stub binary, each row of section 3.6's table gives the state that row names."
+      },
+      {
+        "anchor": "3-7-the-process-id-of-the-worker",
+        "id": "V-2",
+        "inputs": [
+          "crates/statecraft-host/src/lock.rs",
+          "crates/statecraft-cli/src/host_mode.rs"
+        ],
+        "kind": "verification",
+        "text": "host status --json answers workerPid as the running worker's process id while the lock is held, none when the lock is free although an ended worker's id is still recorded, and absent with a reason when the lock is held and the record is empty or not a number."
       }
     ],
     "sectionDigests": {
       "1-purpose": "6a745bf022addb746c93637b893244458d48e9163345e14efb8b652cd008c152",
-      "180-the-host-s-tray": "072b9a477d0f924dc4a4b6bbc5a87ec7858a4374b105f82fd430de2150b4fd90",
-      "2-territory": "809ca869205f239204f9558fbc05adeaa2d8764a32b37d7bf45497c95533be08",
+      "180-the-host-s-tray": "c862a6c0e413b03db85629c0e0361363b9dd28b2c6ba50e34f263ad7370464dc",
+      "2-territory": "74f265c3247bbc283778af163c7912f89d332880024ddb3a7e657235db1eb061",
       "3-1-a-client-of-the-verbs": "5799b71e963d1acf5d3006bdd1b641c1472b617ad386845b1def7b22fbdcfa7f",
       "3-2-what-it-shows": "34db718ca083b28530b4f796499ef5b1b192acf26dbd126d4f433d2f38f7f086",
       "3-3-starting-the-worker": "b4712312bf5380a4e39ec9f0c744d5684ec2a8bf2f4e205e12cdee5b3e0a898d",
       "3-4-stopping-the-worker": "08c1dbd451395b6db7f365741149b52a09a3718f93e9649108052c92e6923669",
       "3-5-what-the-tray-is-not": "3e221a72e6315b6fc6d5cc2b0d06e6b2c1aa002a0bdd23be5dadcac32b185e62",
       "3-6-scenarios": "211dad729be2d619b6b1ed142270e1e832067bc9a79b2c79df7547f1d71bd03e",
-      "3-7-the-process-id-of-the-worker": "401fb8c2dcfc214088fe51fb4f0d5830da46657eb5b8b462600ebaa0a330f020",
-      "3-behavior": "05b4fa6e4b40258d6984d8371c84dec450a98bb3e5ce56daddbbaaea078294eb",
+      "3-7-the-process-id-of-the-worker": "bfbd84b98b885472211f872af4b1ae7fb0116fb35001a5980833fec88374102b",
+      "3-behavior": "933bdb37503a25abb23394e95dd82b25eb5eeb1414c3a45445bcc60b9f9e1cec",
       "4-out-of-scope": "f1b99f67d2d9074eadeceaaa3027c60e4ee5c5a09951aa9fcca72aac112fc873",
       "5-resolved-decisions": "6da2fbaaba81b612c8a8aed8a637cdf4421b82a697e8ffe6b1975c5660995f0e",
-      "6-open-for-the-owner": "6ea469ea24a1794898f94186cf55e4dd88cfeebe01854be41e856399bfb99a05",
-      "verification": "01d688ba6d3df5eb42006820aab80d63cb10950692a10b19d187a85d67f80f52"
+      "6-open-for-the-owner": "6bb638e1a56febc14af3571c3fe8329bee8ada97c0f321f12a33b554e5695cac",
+      "verification": "c8885e0657fe7972e0c7c163b80bbdae49aec5734a6ca0b54057fcd8f2eec796"
     },
     "sectionHeadings": [
       "180: The host's tray",
@@ -91,6 +102,6 @@
     "summary": "Amends spec 121. A person who runs a host needs to see without a terminal whether the worker runs, which hub it reports to and what update waits. This spec states what a tray may read, may do and must show. It is a client of the verbs and their JSON envelopes: it reads no host file, holds no credential, confirms no act, applies no update, and sends no kill. Interactive panes and the question bridge are out of scope. host status answers the running worker's process id.\n",
     "title": "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
   },
-  "shardHash": "e4b4f3b2243352814cad913626cb36dcf16a6c430a6113dfd5053e8192af7876",
+  "shardHash": "cd478ac9bdbd4b6c1a5b0b6d5991651da21b2c90e96d51d29ae48b659437261c",
   "specVersion": "1.11.0"
 }
