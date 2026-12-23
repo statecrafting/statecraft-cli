@@ -113,7 +113,9 @@ order becomes attempt, head, acceptance, decision. The refusal carries
 The candidate reference is created once per attempt and never moved (spec 084
 sections 3.4 and 3.7). So the operand fires only when that reference is gone,
 when the signed head was never this candidate's, or on an attempt that
-recorded no candidate. A changed workspace is the verb's `candidate-moved`.
+recorded no candidate. A changed workspace is the verb's `candidate-moved`, and
+a reference that cannot be read its `candidate-unreadable`, before any
+comparison.
 
 Without the operand the verb is unchanged. `review hold` does not take it: a
 hold only withdraws.
@@ -158,7 +160,9 @@ show` already answers record digests.
 4. A check name outside `[A-Za-z0-9_.:-]{1,64}` is sent as `withheld`.
 5. Nothing in I-1's list is sent. Spec 129 section 3.4 keeps the same things
    out of an inbox item; its list binds the publisher, and I-1 states it for
-   this member.
+   this member. A finding's `id` is a digest over its path, line and summary
+   (spec 068 section 3.2): it carries no text, but someone who can guess all
+   three can confirm the guess.
 
 The inbox item stays spec 129's `candidate`. This member supplies the detail
 of its card and raises nothing on its own.
@@ -278,7 +282,10 @@ that is enforced is the entry of 2026-12-23 below.
 severity and check only.
 
 **2026-12-22 (owner's decision): authority paths leave the host as a count**,
-not as names.
+not as names. A run that changed one cannot be landed anywhere: spec 105 has
+acceptance fail it, and spec 082 section 3.6 refuses a land on what was not
+accepted, though 082 section 3.7 reads otherwise. The count tells the person
+why.
 
 **2026-12-22 (owner's decision): at most 20 reviews are read per heartbeat.**
 The cost is unmeasured (section 3.3 rule 3).
@@ -287,31 +294,11 @@ The cost is unmeasured (section 3.3 rule 3).
 repository, run and attempt, so Hold is offered when the review is unknown. It
 is its own change and not this spec's.
 
-**2026-12-22 (filing note, not a decision): what was checked when this draft
-was filed.** The text came from another session and was read against this
-repository's `main` and the platform's.
-
-- `--expect-head` reads the candidate reference, so where that cannot be read
-  the verb refuses `candidate-unreadable` before comparing, as spec 126 section
-  5 (2026-12-19) has it for its own operands.
-- A finding's `id` is the first twelve hex digits of a SHA-256 over its path,
-  line and summary (spec 068 section 3.2). It carries no text, but someone who
-  can guess all three can confirm the guess.
-- Spec 082 section 3.7 says `review land` is how a person decides an authority
-  change. Its section 3.6 and the code refuse a land on any acceptance that is
-  not `accepted`, and spec 105 has acceptance fail such a candidate. So
-  it cannot be landed from the phone or at a desk, and the count tells the
-  person why. The sentence in 082 is not changed here.
-- `review show` answers `candidate.branchHead`, `statecraft_run::review::tamper`
-  exists and is what `review decide` reads, and record digests come from
-  `digest_bytes`, which writes 64 lowercase hex with no prefix.
-- Spec 129 is `pending` and its `candidate` items are not built. Until they
-  are, no such item exists for this member to detail.
-
-**2026-12-23 (by the owner's delegation of 2026-12-23): items 2 to 7 are
-settled as recommended.** The owner delegated and the supervising session
-answered; the owner did not answer them one by one, and this is not the
-ratification. Item 1 was left out of the delegation.
+**2026-12-23 (by the owner's delegation of 2026-12-23): drafted answers to
+items 2 to 7.** As recommended. The supervising session answered under a
+delegation it reports from the owner. This file is no evidence of that
+delegation, and each answer is a draft's until the owner ratifies this spec.
+Item 1 was left out of the delegation.
 
 - *Item 2: `--expect-head` stays.* The host checks that the commit the person
   signed is the one it holds. Cost: a member that seldom refuses. Comparing
