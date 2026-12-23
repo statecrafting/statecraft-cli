@@ -72,7 +72,7 @@ obligations:
     anchor: "3-6-the-branch-prefix"
   - id: "R-7"
     kind: requirement
-    text: "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration and a delegated intake each name `spec`, the block's, at the top level of the registration body and of the `submission` JSON; a delegated registration names `branch`, the branch the revision is on, under the Execution block's `branchPrefix`; the product sends none without these members; a registration presents the chain of the attempt that made the revision, and always names `base`; an attempt's base is registered under that attempt's chain with no `base` member, which names no author, and the attempt's own records go to it only once the attempt's revision is registered, and each evidence submission holds the records of one attempt and presents that attempt's chain; the product never writes via, and records locally the chain digest via will carry."
+    text: "A delegated run's submissions present the attempt's chain, signed by the host key and with no bearer, so the cell records via; a delegated registration and a delegated intake each name `spec`, the block's, at the top level of the registration body and of the `submission` JSON; a delegated registration names `branch`, the branch the attempt's work is delivered on, under the Execution block's `branchPrefix`; the product sends none without these members; a registration presents the chain of the attempt that made the revision, and always names `base`; an attempt's base is registered under that attempt's chain with no `base` member, which names no author, and the attempt's own records go to it only once the attempt's revision is registered, and each evidence submission holds the records of one attempt and presents that attempt's chain; the product never writes via, and records locally the chain digest via will carry."
     anchor: "3-7-submissions-carry-via"
   - id: "R-8"
     kind: requirement
@@ -362,7 +362,7 @@ one. For a delegated run each request presents the attempt's chain, is
 signed under `host.request` with that chain's digest, and carries no bearer.
 
 - **The branch.** A delegated registration names `branch`, the branch the
-  revision is on, which starts with the block's `branchPrefix`. The cell
+  attempt's work is delivered on (a candidate is on none), which starts with the block's `branchPrefix`. The cell
   refuses one naming no branch, or another branch, `delegation-scope` with
   nothing written, and otherwise records it in `via.branch` as claimed
   (platform 019 B-5). The product sends no delegated registration without
