@@ -1,7 +1,7 @@
 ---
 id: "186-smaller-relayed-hold"
 title: "A relayed hold is bound to the attempt its signed act names, and to nothing the review record holds"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >

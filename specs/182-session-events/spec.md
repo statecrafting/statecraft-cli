@@ -1,7 +1,7 @@
 ---
 id: "182-session-events"
 title: "A person may have this product post plain session events, an attempt's outcome and a land or hold decision, to their own aicortex, off by default and never able to change a run"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >

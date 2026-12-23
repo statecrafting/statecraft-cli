@@ -71,10 +71,10 @@
       "Verification"
     ],
     "specPath": "specs/185-release-id-and-kill-mode/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 175 in two places. The manifest's release names the tagged commit today, but a host.update approval names a RevisionId, so a manifest carrying a commit id is staged and can never be approved. This draft makes release the RevisionId, refuses any other form in the worker, and has one principal register the commit first: a person until the platform enrols a runner, then a release-only runner. The systemd unit keeps the control-group kill mode, which on a stop signals the act that spec 176 lets finish. This draft states KillMode=mixed and a stop timeout longer than spec 176's bound.\n",
     "title": "The update manifest's release is the platform's RevisionId, and the Linux unit stops the worker with KillMode=mixed"
   },
-  "shardHash": "e8dcd08097b461c9d19a1fb970c0f0e2446ab1f065f8f02ced97cd10f90f1669",
+  "shardHash": "f846e3bac8e3693741b975dca6fc421e5b2c6dda7f43666bdfbf922fc1ea6a87",
   "specVersion": "1.11.0"
 }

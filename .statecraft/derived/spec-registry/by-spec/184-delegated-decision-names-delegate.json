@@ -120,10 +120,10 @@
       "Verification"
     ],
     "specPath": "specs/184-delegated-decision-names-delegate/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 170, 153 and 161. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. It also counts a delegated decision as none on a registration that names no base, when the deciding key is the registering host's, when the delegate registered the revision itself, when the grant's act does not name the delegate, and under policy version 1. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
     "title": "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
   },
-  "shardHash": "b907b006327a5e095928f614185814ff6ea3851c563476477c114dfd807600bb",
+  "shardHash": "427c19b02c2abd67b3bd29dd662e057c32d532822efd38ed8dc6ec966e83e49b",
   "specVersion": "1.11.0"
 }

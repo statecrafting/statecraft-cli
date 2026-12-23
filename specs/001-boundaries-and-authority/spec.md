@@ -533,6 +533,12 @@ never arming, merging or approving. The owner's review-exception stays the
 ratification of record, and every other publishing product verb stays
 deferred.
 
+**2026-12-23: `F-08` is lifted for spec `182`'s one-way session events.** As the
+founding decision record's section 5 records, the product may post an attempt's
+outcome and a land or hold decision to one aicortex the person names: off by
+default, one way, never evidence. Reading or recalling anything from aicortex
+stays deferred.
+
 ## Verification
 
 Each line below is one command. These assert the authored foundation, which

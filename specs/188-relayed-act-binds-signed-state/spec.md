@@ -1,7 +1,7 @@
 ---
 id: "188-relayed-act-binds-signed-state"
 title: "A relayed act is held to what the person signed: an allow to the call, a halt or resume to the signed head"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >

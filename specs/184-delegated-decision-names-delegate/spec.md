@@ -1,7 +1,7 @@
 ---
 id: "184-delegated-decision-names-delegate"
 title: "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >

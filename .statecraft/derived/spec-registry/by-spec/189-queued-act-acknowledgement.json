@@ -94,10 +94,10 @@
       "Verification"
     ],
     "specPath": "specs/189-queued-act-acknowledgement/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 121 and 176. run answer, halt and resume exit 0 when they only queue a change for the supervisor of a live run, and the worker answers the hub ok on exit 0. The supervisor can still refuse the change, and nobody is told. The worker now answers ok only when the act's own record exists, refused with a word when the record shows it can no longer be taken, and nothing while neither is known. Acts it still owes are kept in a file that survives a restart. A live attempt also reports that a stop was asked of it.\n",
     "title": "The host acknowledges a relayed act when its record is durable, not when a verb queued it"
   },
-  "shardHash": "85937accce349e866e6b4c9baa6bb5aa060e426d099802392e14ebb80475ffe3",
+  "shardHash": "9f04427a550581e81a3ffb883274f89fe17c84ab9a675f08706693c01ea5960b",
   "specVersion": "1.11.0"
 }

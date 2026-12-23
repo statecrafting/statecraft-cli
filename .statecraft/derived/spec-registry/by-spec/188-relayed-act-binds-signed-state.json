@@ -100,10 +100,10 @@
       "Verification"
     ],
     "specPath": "specs/188-relayed-act-binds-signed-state/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 080, 121 and 126. A relayed allow signs the attempt, the held call and its input digest, and the host uses none of them: it passes the run and the question id. run answer gains three expected-state operands and a relayed allow always passes them. The host refuses a relayed allow of a question whose tool name it would publish as withheld. Pause, stop and resume take the halt head from the signed subject alone. Deny still needs only the run and the question. Land and hold belong to specs 183 and 186.\n",
     "title": "A relayed act is held to what the person signed: an allow to the call, a halt or resume to the signed head"
   },
-  "shardHash": "7adb5fcef292d8a8076b4f13745ff89ac56ef081f956e243a6c603c51caa8a63",
+  "shardHash": "561ff247c7384c60fa3b79ea7acdbf198c7db9f23af85035307db645dd5a3cda",
   "specVersion": "1.11.0"
 }

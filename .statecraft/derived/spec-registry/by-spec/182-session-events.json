@@ -112,10 +112,10 @@
       "Verification"
     ],
     "specPath": "specs/182-session-events/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 001, 002, 006 and 121. aicortex accepts session events from any producer. Where the person configures it, for the repositories they name, the supervisor posts one event when an attempt's outcome is recorded and one when a land or hold decision is. An event holds identifiers and closed words only. Nothing is sent by default, a failed send changes no outcome or exit code, and an event is never a receipt, an attestation or evidence. The person signs in on their own device, for writing only. The owner lifted founding deferral F-08 for this one-way sending only.\n",
     "title": "A person may have this product post plain session events, an attempt's outcome and a land or hold decision, to their own aicortex, off by default and never able to change a run"
   },
-  "shardHash": "7f5f122a857bfed8a6c6e6eba279abb3b4f43f84d792a6c9f670da5787a40377",
+  "shardHash": "47c5dac994a814fd45eb98f493d940fe572b40e716b3df96687d4b072f83c9bb",
   "specVersion": "1.11.0"
 }

@@ -1,7 +1,7 @@
 ---
 id: "185-release-id-and-kill-mode"
 title: "The update manifest's release is the platform's RevisionId, and the Linux unit stops the worker with KillMode=mixed"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >
