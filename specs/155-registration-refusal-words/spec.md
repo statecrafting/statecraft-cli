@@ -37,7 +37,7 @@ obligations:
     anchor: "3-3-an-answer-without-a-known-word"
   - id: "I-1"
     kind: invariant
-    text: "No answer is retried; 401 and 403 are classified as spec 038 section 3.4 rule 2 says; the submission and decision routes are read as before; a refused or failed registration still ends hosted submit and hosted submit-records with nothing submitted and nothing recorded; no token byte reaches any output."
+    text: "On a request that presents no delegation (spec 154 R-10 reads one that does): no answer is retried; 401 and 403 are classified as spec 038 section 3.4 rule 2 says; the submission and decision routes are read as before; a refused or failed registration still ends hosted submit and hosted submit-records with nothing submitted and nothing recorded; no token byte reaches any output."
     anchor: "3-4-what-does-not-change"
   - id: "V-1"
     kind: verification
@@ -162,6 +162,9 @@ below also carry `detail`.
    answered; the exit is 4 either way.
 
 ### 3.4 What does not change
+
+This section is about a request that presents no delegation. The answers to one
+that does are read as spec 154 section 3.3 and R-10 say.
 
 No verb retries any answer; there is no `Retry-After` to read (`P-32`
 question 6). Spec 038 section 3.4 rule 2's `401` and `403` handling, section
