@@ -166,11 +166,11 @@ leaves is killed without that interruption and goes to reconciliation.
 
 ## 5. Resolved decisions
 
-Each entry is the agents' choice, not an owner decision. No owner act is
-claimed: each stays open until the owner answers it or ratifies this spec, and
-section 6 lists it.
+The four entries are former section 6 items 1 to 4, which the owner answered
+"as recommended" on 2026-12-23. None of them is the ratification, which is the
+owner's own signed act.
 
-**2026-12-23 (agents' choice, not an owner decision): `release` is the
+**2026-12-23 (owner's decision, item 127): `release` is the
 `RevisionId` the cell answered.** Not chosen: a `commit` member beside it,
 which the worker cannot check against it; the commit alone, mapped by the
 cell, which changes the platform's act, record and card, and one commit may
@@ -178,7 +178,7 @@ have two revisions; an id computed here, which copies the platform's encoding
 and may never match a registration. Accepted cost: while the cell is down no
 release can be registered, and one without an id gets no manifest.
 
-**2026-12-23 (agents' choice, not an owner decision): a person registers
+**2026-12-23 (owner's decision, item 127): a person registers
 now, the runner later.** The runner waits for the platform's roll; platform
 spec 026's P-4 and P-9 are still open. Not chosen: a runner only, which would
 publish no bundle set until then; a person's login kept as a release secret,
@@ -186,12 +186,12 @@ which gives the job every role that person holds. Accepted cost: a manual
 step in each release, an id the job cannot confirm, and a local acceptance
 receipt for the tagged commit.
 
-**2026-12-23 (agents' choice, not an owner decision):
+**2026-12-23 (owner's decision, item 127):
 `approverMayNotBeSubmitter` is to be on for this repository.** Section 3.2
 says what that costs an owner alone. Today this repository names no cell, and
 the platform's records show no registration of it.
 
-**2026-12-23 (agents' choice, not an owner decision): `KillMode=mixed` with
+**2026-12-23 (owner's decision, item 127): `KillMode=mixed` with
 `TimeoutStopSec=30`.** It agrees with spec 176 section 5, which says a unit
 for this worker wants `mixed`. Not chosen: `control-group`, which interrupts
 the act at every stop; `process`, which systemd marks "not recommended", since
@@ -200,16 +200,7 @@ behind, after a stop or a crash, is killed with no chance to clean up.
 
 ## 6. Open for the owner
 
-Section 5 gives the reasons, what was not chosen and the cost of each.
-
-1. **What does the manifest's `release` hold?** Recommendation: the
-   `RevisionId` the cell answered.
-2. **Who registers a release's revision?** Recommendation: a person now, the
-   runner once the platform has rolled it out.
-3. **Is `approverMayNotBeSubmitter` on for this repository?** Recommendation:
-   yes. Consequence: section 3.2's cost for an owner alone.
-4. **Which kill mode does the unit use?** Recommendation: `KillMode=mixed`
-   with `TimeoutStopSec=30`.
+Nothing.
 
 ## Verification
 

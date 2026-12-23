@@ -288,9 +288,7 @@ owner decided that aicortex 033's AC-2 asks for "a real producer", that
 statecraft-cli posts plain session events, not receipts, that 033 D-2 does not
 bar this, and that it needs a spec here.
 
-**2026-12-23 (agents' choices, not an owner decision): drafted answers to
-items 2 to 11.** As recommended. No owner act is claimed: each stays
-open until the owner answers it or ratifies this spec.
+**2026-12-23 (owner's decision, item 127, "as recommended"): items 2 to 11.**
 
 - *What is sent* (items 2, 3, 4): outcomes and land or hold decisions, no usage
   and no reason. Cost: a recalled decision does not say why. An operator's
@@ -314,8 +312,7 @@ answer as its 033 D-6. Section 3.7 is written on it.
 
 ## 6. Open for the owner
 
-Items 2 to 11 carry agents' answers in section 5, which are the
-recommendations; the numbers are kept.
+The owner answered items 2 to 11 (section 5); the numbers are kept.
 
 1. **Lift `F-08`.** Open, for the owner alone: it is a founding decision. The
    founding record defers aicortex integration until "an aicortex producer
