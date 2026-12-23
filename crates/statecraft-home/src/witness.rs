@@ -237,8 +237,11 @@ mod tests {
         }
         let other = "self-test: {\"homeReadDenied\": false}".to_string();
         assert_eq!(endpoint_refusal(other.clone(), endpoint), other);
-        drop(held);
-        assert_eq!(endpoint_refusal(failed.clone(), endpoint), failed);
+        // A bind that succeeds names nobody. Not on the port just held: a child
+        // another test forks keeps a copy of its socket until it execs, so that
+        // port can stay in use for a moment after the drop.
+        let free = SocketAddr::from(([127, 0, 0, 1], 0));
+        assert_eq!(endpoint_refusal(failed.clone(), free), failed);
     }
 
     #[test]
