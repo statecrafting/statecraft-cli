@@ -6,6 +6,7 @@
 //! A result's findings, failed checks and pull request, and a delivery's
 //! branch and URL, are never bound to a name here.
 
+use super::candidate::{Hold, names};
 use super::{Cite, End, Ended, Fold, assignee, text};
 use serde_json::Value;
 use statecraft_hosted::items::{self, Kind, Op, Publish, WITHHELD};
@@ -14,8 +15,9 @@ use std::collections::BTreeMap;
 /// The word a run is named under where rule 4 gives it no item.
 pub const NO_ITEM_KIND: &str = "no-item-kind";
 
-/// A `delivery-result` of `failed` or `unreviewed` for the head delivered
-/// when it was recorded.
+/// A need that `review show` answers for: a `delivery-result` of `failed` or
+/// `unreviewed` for the head delivered when it was recorded, or a candidate's
+/// acceptance in force.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Need {
     /// The entry that opens it, or the word it is refused under.
@@ -24,15 +26,23 @@ pub struct Need {
     pub position: u64,
     /// Its record.
     pub record: Cite,
-    /// The run delivered.
+    /// The run delivered or accepted.
     pub run: String,
     /// The record that ended it, once one did.
     pub ended: Option<Ended>,
     /// Whether the cycle found it placed for the settle window.
     pub ready: bool,
-    head: String,
-    /// The result's own identity, which a decision names.
-    result: String,
+    /// The head delivered, or the candidate, which key the item.
+    pub(super) head: String,
+    /// The result's or the acceptance's own identity, which a decision or
+    /// `review show` names.
+    pub(super) result: String,
+    /// Its record's attempt.
+    pub(super) attempt: u64,
+    /// The hold in force on a candidate.
+    pub(super) hold: Option<Hold>,
+    /// The entries that opened a candidate's item on an earlier acceptance.
+    pub(super) earlier: Vec<Publish>,
 }
 
 /// What the records say of deliveries, and of the loops that made them.
@@ -65,7 +75,7 @@ impl Fold {
     pub(super) fn take_delivery(
         &mut self,
         repository: &str,
-        run: &str,
+        (run, attempt): (&str, u64),
         subject: &str,
         detail: &Value,
         at: (u64, Cite),
@@ -106,6 +116,9 @@ impl Fold {
                     ready: false,
                     head: of.1,
                     result: own("/id"),
+                    attempt,
+                    hold: None,
+                    earlier: Vec::new(),
                 });
             }
             // The decision of spec 087 section 3.3 names the result it holds.
@@ -208,10 +221,14 @@ impl Fold {
         let Some(mut open) = need.open.clone().ok() else {
             return Ok(None);
         };
-        if !matches!(next, "decide" | "operator") {
+        let row = match need.is_candidate() {
+            true => names(next, reason),
+            false => matches!(next, "decide" | "operator"),
+        };
+        if !row {
             return Ok(None);
         }
-        if self.names_no_kind(&need.run, reason) {
+        if !need.is_candidate() && self.names_no_kind(&need.run, reason) {
             return Err(NO_ITEM_KIND);
         }
         open.detail.insert("next".into(), next.into());

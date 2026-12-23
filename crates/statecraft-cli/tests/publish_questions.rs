@@ -352,3 +352,83 @@ fn the_publisher_opens_and_settles_the_products_own_loop_stops() {
     assert_eq!(cited, ids);
     assert!(closed.iter().all(|p| p.check().is_ok()), "{closed:?}");
 }
+
+/// Over the product's own acceptance, decision and `review show`: an
+/// operator's candidate opens once settled and is resolved by `review land`.
+#[test]
+fn the_publisher_opens_and_resolves_the_products_own_candidate() {
+    let f = Fixture::accepted(None);
+    let accepted = f.chain().records().len() - 1;
+    let hub = cell::Cell::start(Box::new(|_, r, _| {
+        let body = match r.method.as_str() {
+            "GET" => json!({ "items": [], "next": null }),
+            _ => json!({ "outcome": "opened" }),
+        };
+        cell::json(200, body)
+    }));
+    let origin = Origin::parse(&hub.origin).unwrap();
+    let credential = serde_json::from_value(json!({
+        "origin": origin.as_str(), "accessToken": "a", "expiresIn": 3600, "issuedAt": 1,
+        "scope": "hub:host",
+    }))
+    .unwrap();
+    let host = tempfile::tempdir().unwrap();
+    let dir = HostDir::new(host.path().join("host"));
+    dir.ensure().unwrap();
+    let clock = Now(std::cell::Cell::new(1_000));
+    let cycle = || {
+        let publisher = Publisher {
+            dir: &dir,
+            http: &Http::new(),
+            origin: &origin,
+            credential: &credential,
+            host_id: "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab",
+            reader: &Binary(&f, origin.as_str()),
+            clock: &clock,
+            period: 15,
+            stopper: &Stopper::default(),
+        };
+        let done = publisher.cycle(&"0".repeat(32), false).unwrap();
+        clock.0.set(clock.0.get() + 15);
+        assert_eq!((done.stopped, &done.steps[0].refusals), (None, &Vec::new()));
+        done.steps[0].open
+    };
+    // A judge slot is owed: nobody is waited on yet.
+    assert_eq!((cycle(), cycle()), (0, 0));
+    f.verdict("spec-conformance", review_fixture::no_findings());
+    assert_eq!((cycle(), cycle()), (0, 1));
+    let by = ["ada", "a typed reason"];
+    // A hold that carries nothing leaves `next` at the operator.
+    f.verb(&["review", "hold"], &by);
+    assert_eq!(f.show().1["nextReason"], "hold-not-reworkable");
+    assert_eq!(cycle(), 1);
+    let (code, landed) = f.verb(&["review", "land"], &by);
+    assert_eq!(code, 0, "{landed}");
+    assert_eq!(cycle(), 0);
+
+    let chain = f.chain();
+    let cite = |n: usize| {
+        let record = &chain.records()[n];
+        json!({ "id": record.id, "digest": record.record_hash })
+    };
+    let sent: Vec<Value> = hub
+        .requests()
+        .iter()
+        .filter(|r| r.method == "POST")
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    let identity = &f.show().1["candidate"]["identity"];
+    assert!(identity.is_string());
+    let source = json!({ "run": RUN, "candidate": identity });
+    assert_eq!(
+        (&sent[0]["kind"], &sent[0]["source"]),
+        (&json!("candidate"), &source)
+    );
+    assert_eq!(sent[0]["subject"], cite(accepted));
+    let detail = json!({ "next": "operator", "nextReason": "mode-operator" });
+    assert_eq!(sent[0]["detail"], detail);
+    let end = (&sent[1]["op"], &sent[1]["record"]);
+    assert_eq!(end, (&json!("resolve"), &cite(chain.records().len() - 1)));
+    assert!(!format!("{sent:?}").contains("typed"));
+}

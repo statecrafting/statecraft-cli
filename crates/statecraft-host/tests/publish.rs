@@ -1,9 +1,11 @@
-//! Spec 129's question, failed-delivery and loop-stop items: derived from scripted `record events` answers
-//! and published to a fake hub on a loopback port that keeps platform spec
-//! 011's open set.
+//! Spec 129's question, failed-delivery, loop-stop and candidate items:
+//! derived from scripted `record events` answers and published to a fake hub
+//! on a loopback port that keeps platform spec 011's open set.
 
 #![cfg(unix)]
 
+#[path = "publish/candidate.rs"]
+mod candidate;
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
 

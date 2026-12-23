@@ -56,7 +56,7 @@ pub enum Op {
     Withdraw,
 }
 
-/// The item kinds this crate can send. The platform has three more.
+/// The item kinds this crate can send. The platform has two more.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -67,7 +67,18 @@ pub enum Kind {
     DeliveryFailed,
     /// A loop that stopped (spec 083 section 3.8).
     LoopStopped,
+    /// An accepted candidate that waits on a person (spec 082 section 3.11).
+    Candidate,
 }
+
+/// The `nextReason` words a `candidate` item is raised for and may carry.
+pub const CANDIDATE_REASONS: [&str; 5] = [
+    "mode-operator",
+    "hold-not-reworkable",
+    "rework-bound",
+    "authority-change",
+    "not-accepted",
+];
 
 /// How a `resolve` closes the item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,8 +171,11 @@ impl Publish {
                     (Kind::DeliveryFailed, "result") => {
                         matches!(v.as_str(), "failed" | "unreviewed")
                     }
-                    (Kind::DeliveryFailed, "next") => matches!(v.as_str(), "decide" | "operator"),
+                    (Kind::DeliveryFailed | Kind::Candidate, "next") => {
+                        matches!(v.as_str(), "decide" | "operator")
+                    }
                     (Kind::DeliveryFailed, "nextReason") => is_word(v),
+                    (Kind::Candidate, "nextReason") => CANDIDATE_REASONS.contains(&v.as_str()),
                     (Kind::LoopStopped, "stop") => matches!(
                         v.as_str(),
                         "waiting"
@@ -197,6 +211,7 @@ impl Kind {
             "question" => Some(Kind::Question),
             "delivery-failed" => Some(Kind::DeliveryFailed),
             "loop-stopped" => Some(Kind::LoopStopped),
+            "candidate" => Some(Kind::Candidate),
             _ => None,
         }
     }
@@ -212,6 +227,7 @@ impl Kind {
             Kind::Question => &["run", "attempt", "question"],
             Kind::DeliveryFailed => &["run", "head"],
             Kind::LoopStopped => &["invocation"],
+            Kind::Candidate => &["run", "candidate"],
         }
     }
 
@@ -474,7 +490,7 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::
     Option::deserialize(d)
 }
 
-const OTHER_KINDS: [&str; 3] = ["candidate", "ratify", "host-update"];
+const OTHER_KINDS: [&str; 2] = ["ratify", "host-update"];
 
 fn page(
     http: &Http,

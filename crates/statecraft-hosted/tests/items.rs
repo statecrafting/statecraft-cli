@@ -336,10 +336,11 @@ fn a_failed_delivery_has_its_own_source_and_closed_words() {
 /// platform commit 35f2ff55. The hub refuses a source with any other member.
 #[test]
 fn each_kinds_source_members_are_the_platforms() {
-    let platform: [(&str, Kind, &[&str]); 3] = [
+    let platform: [(&str, Kind, &[&str]); 4] = [
         ("question", Kind::Question, &["run", "attempt", "question"]),
         ("delivery-failed", Kind::DeliveryFailed, &["run", "head"]),
         ("loop-stopped", Kind::LoopStopped, &["invocation"]),
+        ("candidate", Kind::Candidate, &["run", "candidate"]),
     ];
     for (word, kind, members) in platform {
         assert_eq!(serde_json::to_value(kind).unwrap(), word);
@@ -404,6 +405,42 @@ fn a_loop_stop_has_its_own_closed_words() {
         ("run", "/work/alpha"),
         ("detail", "x"),
         ("next", "decide"),
+    ] {
+        assert_eq!(with(k, v), Err("detail"), "{k} {v}");
+    }
+}
+
+/// A candidate carries `next` and the five reasons the platform admits.
+#[test]
+fn a_candidate_has_its_own_closed_words() {
+    let with = |k: &str, v: &str| {
+        Publish {
+            kind: Kind::Candidate,
+            source: map(&[("run", "run-1"), ("candidate", "0123abcd")]),
+            expires: None,
+            detail: map(&[(k, v)]),
+            ..open()
+        }
+        .check()
+    };
+    for (k, v) in [
+        ("next", "decide"),
+        ("next", "operator"),
+        ("nextReason", "mode-operator"),
+        ("nextReason", "hold-not-reworkable"),
+        ("nextReason", "rework-bound"),
+        ("nextReason", "authority-change"),
+        ("nextReason", "not-accepted"),
+    ] {
+        assert_eq!(with(k, v), Ok(()), "{k} {v}");
+    }
+    for (k, v) in [
+        ("next", "land"),
+        ("nextReason", "delivery-failed"),
+        ("nextReason", "attempt-not-completed"),
+        ("nextReason", "withheld"),
+        ("result", "failed"),
+        ("word", "accepted"),
     ] {
         assert_eq!(with(k, v), Err("detail"), "{k} {v}");
     }

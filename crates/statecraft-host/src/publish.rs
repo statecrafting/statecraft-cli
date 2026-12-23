@@ -1,8 +1,8 @@
-//! The inbox publisher (spec 129): `question`, `delivery-failed` and
-//! `loop-stopped` items, derived from the records and compared with what the
-//! hub acknowledged. The worker runs one [`Publisher::cycle`] after each heartbeat the hub
-//! acknowledged and keeps its [`Report`] for `host status`. No other item
-//! kind and no moved line is built.
+//! The inbox publisher (spec 129): `question`, `delivery-failed`,
+//! `loop-stopped` and `candidate` items, derived from the records and compared
+//! with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
+//! after each heartbeat the hub acknowledged and keeps its [`Report`] for
+//! `host status`. No other item kind and no moved line is built.
 //!
 //! It is level-triggered (section 3.3): each cycle folds a repository's whole
 //! record, through `record events --json`, into the needs that stand open and
@@ -28,9 +28,11 @@ use statecraft_hosted::{Clock, Origin, sha256_hex};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+mod candidate;
 mod delivery;
 mod stopped;
 
+pub use candidate::Candidates;
 pub use delivery::{Deliveries, NO_ITEM_KIND, Need};
 pub use stopped::Stops;
 
@@ -40,8 +42,8 @@ pub const PUBLISH: &str = "publish";
 /// The longest time between two replays, seconds (section 3.5 R-5).
 pub const REPLAY_SECS: u64 = 24 * 3600;
 
-/// How long a `delivery-failed` need holds before it is opened, seconds
-/// (section 3.3 rule 1).
+/// How long a `delivery-failed` or `candidate` need holds before it is
+/// opened, seconds (section 3.3 rule 1).
 pub const SETTLE_SECS: u64 = 10;
 
 /// The most open items tracked per host (section 3.7).
@@ -224,12 +226,15 @@ pub enum End {
     Expired,
     /// The record that gave its attempt an outcome while it was open.
     AttemptEnded,
-    /// The `review-decision` on its delivery's result.
+    /// The `review-decision` on its delivery's result, or the one in force on
+    /// its candidate.
     Decided,
     /// The `delivery` record of its pull request merged or closed.
     Landed,
     /// A later `delivery` record naming another head.
     HeadReplaced,
+    /// A new attempt's intent, or an acceptance of another candidate.
+    CandidateReplaced,
     /// The record that settled a loop's stop.
     StopSettled,
 }
@@ -243,6 +248,8 @@ pub struct Fold {
     pub deliveries: Deliveries,
     /// The loop's stops.
     pub stops: Stops,
+    /// The candidates.
+    pub candidates: Candidates,
     /// The chain's last complete record.
     pub head: Option<Cursor>,
     /// Whether the record at the cursor given is the cursor's.
@@ -342,6 +349,7 @@ impl Fold {
         let of = (text(entry, "/kind")?, text(entry, "/subject")?);
         let placed = (at.position, record.clone());
         self.take_stop(repository, of, (run, attempt), detail, &placed);
+        self.take_candidate(repository, of, (run, attempt), detail, &placed);
         match of {
             ("intent", "prepare-workspace") => {
                 self.runs.entry(run.to_string()).or_insert_with(|| {
@@ -394,7 +402,8 @@ impl Fold {
                 self.end_attempt(at.position, record, run, attempt);
             }
             ("evidence", subject) => {
-                self.take_delivery(repository, run, subject, detail, (at.position, record));
+                let at = (at.position, record);
+                self.take_delivery(repository, (run, attempt), subject, detail, at);
             }
             _ => {}
         }
@@ -476,7 +485,9 @@ fn close(opened: Publish, record: &Cite, how: End) -> Publish {
     let (op, closes) = match how {
         End::Answered | End::Decided | End::Landed => (Op::Resolve, Some(As::ResolvedElsewhere)),
         End::Expired => (Op::Resolve, Some(As::Expired)),
-        End::AttemptEnded | End::HeadReplaced | End::StopSettled => (Op::Withdraw, None),
+        End::AttemptEnded | End::HeadReplaced | End::CandidateReplaced | End::StopSettled => {
+            (Op::Withdraw, None)
+        }
     };
     Publish {
         op,
@@ -508,30 +519,36 @@ impl Fold {
         digest: &str,
     ) -> Option<(Option<&Ended>, &Publish)> {
         let questions = self.questions.iter().map(|q| (&q.ended, &q.open));
-        let deliveries = self.deliveries.needs.iter().map(|n| (&n.ended, &n.open));
+        let asked = self.asked().map(|n| (&n.ended, &n.open));
         let stops = self.stops.needs.iter().map(|n| (&n.ended, &n.open));
-        questions
-            .chain(deliveries)
+        let opened = questions
+            .chain(asked)
             .chain(stops)
-            .find_map(|(ended, open)| {
-                let open = open.as_ref().ok()?;
-                (open.source == *source && open.subject.digest == digest)
-                    .then_some((ended.as_ref(), open))
-            })
+            .filter_map(|(ended, open)| Some((ended, open.as_ref().ok()?)));
+        let earlier = self.candidates.needs.iter();
+        let earlier = earlier.flat_map(|n| n.earlier.iter().map(|open| (&n.ended, open)));
+        opened
+            .chain(earlier)
+            .find(|(_, open)| open.source == *source && open.subject.digest == digest)
+            .map(|(ended, open)| (ended.as_ref(), open))
+    }
+
+    /// The needs `review show` answers for.
+    fn asked(&self) -> impl Iterator<Item = &Need> {
+        self.deliveries.needs.iter().chain(&self.candidates.needs)
     }
 
     /// The needs that stand, each as its entry or the word it is refused
-    /// under, in chain order. A delivery's is one only once it has settled.
+    /// under, in chain order. One `review show` answers for is one only once
+    /// it has settled.
     fn standing(&self) -> Vec<(&str, &Result<Publish, &'static str>)> {
         let questions = self
             .questions
             .iter()
             .filter(|q| q.ended.is_none())
             .map(|q| (q.position, &*q.record, &q.open));
-        let deliveries = self
-            .deliveries
-            .needs
-            .iter()
+        let asked = self
+            .asked()
             .filter(|n| n.ended.is_none() && (n.ready || n.open.is_err()))
             .map(|n| (n.position, &*n.record.id, &n.open));
         let stops = self
@@ -540,7 +557,7 @@ impl Fold {
             .iter()
             .filter(|n| n.ended.is_none())
             .map(|n| (n.position, &*n.record, &n.open));
-        let mut all: Vec<_> = questions.chain(deliveries).chain(stops).collect();
+        let mut all: Vec<_> = questions.chain(asked).chain(stops).collect();
         all.sort_by_key(|(position, ..)| *position);
         all.into_iter().map(|(_, id, open)| (id, open)).collect()
     }
@@ -942,7 +959,7 @@ enum Hold {
     Host(Stopped),
 }
 
-/// What asking about the deliveries left.
+/// What asking `review show` left.
 #[derive(Default)]
 struct Judged {
     /// What is said of them in `host status`; none is owed to the hub.
@@ -1050,23 +1067,28 @@ impl Pass<'_> {
         self.send_all(&fold, replay, judged)
     }
 
-    /// Ask `review show` of each delivery that stands and is not known to be
-    /// placed, and mark the ones that have held for [`SETTLE_SECS`] (section
-    /// 3.3 rule 1). A need that has not is opened by a later cycle's read:
-    /// nothing here waits. The reads take at most half of the time left, so
-    /// that they delay a question by no more than that; the latest result is
+    /// Ask `review show` of each delivery and candidate that stands and is not
+    /// known to be placed, and mark the ones that have held for
+    /// [`SETTLE_SECS`] (section 3.3 rule 1). A need that has not is opened by
+    /// a later cycle's read: nothing here waits. The reads take at most half of the time left, so
+    /// that they delay a question by no more than that; the latest record is
     /// asked about first, so that old ones left open cannot hold it back.
     fn judge(&mut self, fold: &mut Fold, root: &str, replay: bool) -> Result<Judged, Hold> {
         let mut out = Judged::default();
         let start = self.cx.clock.now();
         let half = start.saturating_add(self.until.saturating_sub(start) / 2);
-        let mut needs = std::mem::take(&mut fold.deliveries.needs);
+        let deliveries = std::mem::take(&mut fold.deliveries.needs);
+        let first = deliveries.len();
+        let mut needs = deliveries;
+        needs.append(&mut fold.candidates.needs);
         let stands = |digest: &str| {
             let of = |n: &&Need| n.record.digest == digest;
             needs.iter().find(of).is_some_and(|n| n.ended.is_none())
         };
         self.ledger.settling.retain(|digest, _| stands(digest));
-        for need in needs.iter_mut().rev().filter(|n| n.ended.is_none()) {
+        let mut order: Vec<&mut Need> = needs.iter_mut().collect();
+        order.sort_by_key(|n| std::cmp::Reverse(n.position));
+        for need in order.into_iter().filter(|n| fold.open_to_answer(n)) {
             let Ok(open) = &need.open else { continue };
             let digest = &need.record.digest;
             let held = self.ledger.open.get(&open.key());
@@ -1074,12 +1096,15 @@ impl Pass<'_> {
             if let Some(known) = held.filter(|h| h.detail.contains_key("next")) {
                 need.open = Ok(known.clone());
                 need.ready = true;
-                continue;
-            }
-            // Refused once, it is not sent again; held, only a replay does.
-            need.ready = self.ledger.refused.contains_key(&open.id());
-            if need.ready || (held.is_some() && !replay) {
-                continue;
+                if need.answered(known) {
+                    continue;
+                }
+            } else {
+                // Refused once, it is not sent again; held, only a replay does.
+                need.ready = self.ledger.refused.contains_key(&open.id());
+                if need.ready || (held.is_some() && !replay && need.hold.is_none()) {
+                    continue;
+                }
             }
             let held = held.is_some();
             self.asked()?;
@@ -1098,6 +1123,9 @@ impl Pass<'_> {
                     continue;
                 }
             };
+            if !fold.answers_for(need, &shown) {
+                continue;
+            }
             let settling = &mut self.ledger.settling;
             match fold.placed(need, &shown) {
                 Ok(Some(open)) => {
@@ -1106,11 +1134,17 @@ impl Pass<'_> {
                     need.ready = held || now - first >= SETTLE_SECS;
                     if !held {
                         settling.insert(digest.clone(), first);
+                    } else if let Some(known) = self.ledger.open.get_mut(&open.key()) {
+                        // The words it stands under now, so that they are not
+                        // asked for again. Its key and subject are the same.
+                        known.clone_from(&open);
                     }
                     need.open = Ok(open);
                 }
                 Ok(None) => {
                     settling.remove(digest);
+                    need.ready = false;
+                    need.left();
                 }
                 Err(word) => {
                     settling.remove(digest);
@@ -1118,6 +1152,7 @@ impl Pass<'_> {
                 }
             }
         }
+        fold.candidates.needs = needs.split_off(first);
         fold.deliveries.needs = needs;
         // Named in the order recorded, as every other refusal is.
         out.notes.reverse();
@@ -1271,9 +1306,13 @@ impl Pass<'_> {
         }
         // What is opened or refused has settled.
         let l = &mut self.ledger;
-        for n in &fold.deliveries.needs {
+        for n in fold.asked() {
+            // An item can still be open on a candidate's earlier acceptance.
+            let opened =
+                |held: &Publish| !n.is_candidate() || held.subject.digest == n.record.digest;
             if let Ok(open) = &n.open
-                && (l.open.contains_key(&open.key()) || l.refused.contains_key(&open.id()))
+                && (l.open.get(&open.key()).is_some_and(opened)
+                    || l.refused.contains_key(&open.id()))
             {
                 l.settling.remove(&n.record.digest);
             }
