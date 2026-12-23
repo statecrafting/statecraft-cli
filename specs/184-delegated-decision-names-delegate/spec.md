@@ -5,19 +5,21 @@ status: draft
 implementation: pending
 created: "2026-12-22"
 summary: >
-  Amends specs 170 and 153. Spec 170 section 3.3 takes a delegated
+  Amends specs 170, 153 and 161. Spec 170 section 3.3 takes a delegated
   decision's principal to be the human who granted the delegation. Platform
   spec 021 B-3 has the record name the delegate, and the owner's decision of
   2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval
   paragraph over the grantor, read from the grant's own act, and lets the
   bundle reader accept a decision's via under a delegate. It also counts a
   delegated decision as none on a registration that names no base, when the
-  deciding key is the registering host's, and when the delegate registered
-  the revision itself; all three are open. The platform refuses a delegated
+  deciding key is the registering host's, when the delegate registered the
+  revision itself, when the grant's act does not name the delegate, and
+  under policy version 1. The platform refuses a delegated
   decision until version 3 is switched on, so none exists before then.
 amends:
   - "170-admission-policy-v3"
   - "153-offline-reader-via"
+  - "161-admission-policy-v2"
 depends_on:
   - "151-envelope-delegation-via"
   - "153-offline-reader-via"
@@ -49,13 +51,22 @@ obligations:
     kind: requirement
     text: "Spec 170 section 3.3 condition 3 also requires that the delegate did not register the revision: the identifier of the decision's principal differs from the registration's `registeredBy`, compared as text and without regard to the kind either record gives; equal identifiers count the decision as none, and so does either one absent or empty."
     anchor: "3-7-condition-3-the-delegate-did-not-register-the-revision"
+  - id: "R-7"
+    kind: requirement
+    text: "Spec 170 section 3.3 condition 5 also requires that the grant's own act names the delegate: the `sub` of the `delegate` member of its subject equals the identifier of the decision's principal, compared as text; a different one, and either one absent or empty, count the decision as none; no release counts a delegated decision before this check is built."
+    anchor: "3-8-condition-5-the-grant-names-the-delegate"
+  - id: "R-8"
+    kind: requirement
+    text: "Under policy version 1, an absent policy_version included, a decision that carries a delegation is counted as no decision by every check that counts decisions and refuses nothing by itself; a decision that carries none is counted as before, and so is every version 1 result over such decisions, whatever the submission's own delegation."
+    anchor: "3-9-version-1-counts-no-delegated-decision"
   - id: "V-1"
     kind: verification
-    text: "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; the same decision counts as none when the registration's hostKey is the key id of the grant's delegate.key, and when either is absent, is upper case or has another length, the equal case being built from the key's id so that comparing the two members as text fails the test; the same decision counts as none when the registration's registeredBy is the delegate's own identifier, on a registration that meets condition 2 so that no other condition stops it, whether the submitter's kind is supplied as human or as the delegate's own, and when registeredBy is absent; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
+    text: "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; the same decision counts as none when the registration's hostKey is the key id of the grant's delegate.key, and when either is absent, is upper case or has another length, the equal case being built from the key's id so that comparing the two members as text fails the test; the same decision counts as none when the registration's registeredBy is the delegate's own identifier, on a registration that meets condition 2 so that no other condition stops it, whether the submitter's kind is supplied as human or as the delegate's own, and when registeredBy is absent; the same decision counts as none when the grant act's delegate names another sub, an empty one or none; under version 1, and with no policy_version, a decision carrying a delegation adds nothing to approval-count and the same decision without it counts as before; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
       - "crates/statecraft-envelope/src/bundle.rs"
+      - "crates/statecraft-envelope/tests/admission_policy_v2.rs"
       - "crates/statecraft-envelope/tests/admission_policy_v3.rs"
       - "crates/statecraft-envelope/tests/decision_bundle.rs"
 ---
@@ -241,12 +252,51 @@ bundle reader supplies `human` for it, so comparing whole principals would
 never match a machine. A registration under a delegation names the grantor
 there, whom section 3.2 compares, so this rule stops no honest delegate.
 
-### 3.8 What the build must change
+### 3.8 Condition 5: the grant names the delegate
+
+Condition 5 of spec 170 section 3.3, as section 3.1 has it, gains at its end:
+
+> The grant's own act names the delegate: the `sub` of its subject's
+> `delegate` member is the identifier of the decision's principal. When the
+> two differ, or either is absent or empty, the decision counts as none.
+
+Without this, a cell that attached another person's grant to a decision
+would move the self-approval rule to the wrong person. The platform's draft
+amendment of its spec 018 gives a grant for acts that member, `delegate:
+{ sub, key }`; until it is merged every delegated decision counts as none by
+this condition too.
+
+**Built before anything counts.** Spec 179 section 3.2 holds every delegated
+decision until the platform's record of the root is pinned. This check, and
+the rest of this spec, are built before that hold is lifted, so version 3
+switched on never counts a decision without them.
+
+This compares names. That the delegate's key signed the decision is the
+platform's check, which the evaluator takes from the recorded chain
+verification (spec 170 section 3.5).
+
+### 3.9 Version 1 counts no delegated decision
+
+In spec 161 section 3.4, the sentence on version 1 reads:
+
+> Under version 1 `submission` is absent (017 B-6) and decisions are counted
+> as today, except that a decision carrying a delegation is counted as no
+> decision (017 B-5), refusing nothing by itself.
+
+Section 3.3 of that spec, and its R-3, speak of the submission's own
+delegation, which still changes no version 1 check. Every decision that can
+exist today carries no delegation, so no version 1 result changes: the bundle
+reader diverges on a decision's `via` there. What this stops is a caller that
+fills `Decision` itself, or a fault in section 3.3's reader. It cannot see a
+delegate's decision whose `via` was dropped, which counts as an ordinary
+approval; the platform must pass the delegation it recorded.
+
+### 3.10 What the build must change
 
 `Decision.reviewer` stays the principal the record names. In `admission.rs`:
 
 1. `GrantRecord` carries the assurance of the grant's act and not its actor.
-   It needs both.
+   It needs both, and the `sub` of the act's `delegate` for section 3.8.
 2. `assess` requires a human `reviewer` equal to `grant.sub`. It must require
    a `service` or `runner` reviewer, a human actor and `grant.sub` equal to
    that actor.
@@ -275,20 +325,23 @@ there, whom section 3.2 compares, so this rule stops no honest delegate.
    and the member beside `via`, are refused. This comes before any delegated
    decision counts, and waits on platform text that is not merged. It is an
    honest label only: no rule here depends on it.
+8. The counting checks take every approval under version 1. They must leave
+   out one whose `delegation` is set. The case in `admission_policy_v2.rs`
+   that says a delegation changes nothing under version 1 is restated.
 
-Every delegated decision is refused `root-check-not-built` until spec 179's
-root check exists, so a test that expects a refusal proves nothing before
-then. The build lands with or after that check, and each V-1 case starts from
-a decision that counts.
+Every delegated decision is refused `root-record-not-pinned` today (spec 179
+section 3.2), so a test that expects only a refusal proves nothing. Each
+version 3 case of V-1 starts from a decision that fails no other condition and
+asserts the reason of the one it changes.
 
 ## 4. Out of scope
 
 - The platform's text and its refusal of a delegated decision before the
   switch.
-- How the bundle lays out a decision's `via` and the grant's own act. The
-  platform fixes it; the reader is built only against text on its main
-  branch, and until then the grantor cannot be read and the decision counts
-  as none.
+- How the bundle lays out a decision's `via` and the grant's own act, which
+  platform spec 005 B-4 fixes, and the grant's `delegate` member, which is not
+  on the platform's main branch yet. The reader is built only against text
+  that is; what it cannot read counts the decision as none.
 
 ## 5. Resolved decisions
 
@@ -300,77 +353,27 @@ the grant.
 **2026-12-22 (owner's decision): refused until version 3 is switched on.** A
 delegated decision is refused before then and is not recorded uncounted.
 
+**2026-12-23 (by the owner's delegation of 2026-12-23): the five open items.**
+Former section 6, settled as recommended, item 2 made stricter:
+
+1. Version 1 counts no decision that carries a delegation (section 3.9), so
+   spec 161 is amended.
+2. The grant's act must name the delegate, and the check is required before
+   version 3 can be switched on, not by a later spec (section 3.8).
+3. A registration without a `base` names no authoring attempt (section 3.5).
+4. The deciding key may not be the registering host's (section 3.6).
+5. A delegate may not approve what it registered itself (section 3.7).
+
 ## 6. Open for the owner
 
-1. **Whether version 1 should exclude a delegated decision.** The evaluator
-   counts every approval under a version 1 policy, one carrying a delegation
-   included, though platform 017 B-5 says no version may.
-   (a) Add a guard: under version 1 a decision whose `delegation` is set
-   counts as none, refusing nothing by itself. (b) Leave it.
-   No bundle, old or hostile, reaches this today: the reader diverges on a
-   decision's `via` and always supplies no delegation. What can reach it is a
-   caller that fills `Decision` itself, or a fault in section 3.3's reader.
-   Recommendation: (a). Every decision that can exist today has no
-   delegation, so no version 1 result changes.
-   Consequence: ratifying (a) adds `161-admission-policy-v2` to `amends`,
-   since its section 3.4 has version 1 count decisions "as today", and
-   restates the case in `tests/admission_policy_v2.rs` that says a delegation
-   changes nothing. Limit: the guard cannot see a delegate's decision whose
-   `via` was dropped; under version 1 it counts as an ordinary approval, so
-   the platform must pass the delegation it recorded.
-2. **What ties the delegate to the grant.** Platform 021 B-3 says the grant
-   names the delegate's public key, but neither the grant act's subject
-   (platform 018) nor the `delegation.granted` body (platform 019 B-1) has
-   such a member. A cell that attached another person's grant to a decision
-   would move the self-approval rule to the wrong person.
-   (a) Rely on the platform's signed chain verification, as spec 170 section
-   3.5 does. (b) Also require the carried grant act to name the delegate and
-   compare it.
-   Recommendation: (b), by a later spec once the platform's grant names it.
-   Consequence: until then this spec requires only (a) for who the delegate
-   is; (b) can only make fewer decisions count. Item 4 already needs the key
-   the grant names, for another comparison.
-3. **Whether a registration without `base` names an author.** Section 3.5 is
-   written as recommended and is not decided.
-   (a) It names none, and a delegated decision on it counts as none. (b)
-   Leave condition 2 as it is, and never register a base under a delegation:
-   a person's sign-in registers each one (draft 154 section 6 item 16).
-   Recommendation: (a), as draft 154 and the platform's draft 028 (its O-15)
-   recommend.
-   Consequence: an unattended loop can submit an attempt's own records, which
-   hold the author's session that spec 170 section 3.4 needs. Every delegated
-   registration of finished work must name its `base`. Under (b) section 3.5,
-   R-4, V-1's clause on a base and item 4 of section 3.8 go, and delegated
-   decisions wait for a person at each new base.
-4. **Whether the key that decides may be the registering host's.** Section
-   3.6 is written as recommended and is not decided.
-   (a) A delegated decision counts as none when the key id of the grant
-   act's `delegate.key` equals the registration's `via.execution.hostKey`, or
-   when either cannot be read. (b) Rely on the platform's check when the
-   grant is made.
-   Recommendation: (a), which the platform session proposed.
-   Consequence: a delegate's key enrolled as a host key after the grant does
-   not let that host approve what it registered. No delegated decision
-   counts until the platform's grant names the delegate's key. The residual
-   of section 3.6 stays under both. Under (b) section 3.6, R-5, V-1's clause
-   on the two keys and item 5 of section 3.8 go.
-5. **Whether a delegate may approve what it registered itself.** Section 3.7
-   is written as recommended and is not decided.
-   (a) A delegated decision counts as none when the delegate's identifier is
-   the registration's `registeredBy`, whatever the kinds, or when either is
-   absent. (b) Rely on condition 2, which counts as none every delegated
-   decision on a direct registration.
-   Recommendation: (a).
-   Consequence: self-approval by a machine stays shut even if condition 2 is
-   later relaxed for direct registrations. No new member is needed, and no
-   decision that would count today is lost. Under (b) section 3.7, R-6,
-   V-1's clause on `registeredBy` and item 6 of section 3.8 go.
+Nothing.
 
 ## Verification
 
 The tests are written by the implementing change.
 
 ```verify:cli
+cargo test -p statecraft-envelope --locked --test admission_policy_v2
 cargo test -p statecraft-envelope --locked --test admission_policy_v3
 cargo test -p statecraft-envelope --locked --test decision_bundle
 ```
