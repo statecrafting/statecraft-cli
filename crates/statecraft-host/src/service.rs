@@ -141,8 +141,10 @@ pub fn render_linux_unit(program: &str, lang: Option<&str>) -> Result<String, Un
     if lang.is_some_and(|value| value.chars().any(char::is_control)) {
         return Err(UnitError::LangControlCharacter);
     }
+    // A stop signals the worker alone, which finishes its act within spec
+    // 176's bound; what is left is killed after it (spec 185 section 3.3).
     let mut unit = format!(
-        "[Unit]\nStartLimitIntervalSec=0\n\n[Service]\nExecStart={} host run\nRestart=always\nRestartSec=10\n",
+        "[Unit]\nStartLimitIntervalSec=0\n\n[Service]\nExecStart={} host run\nRestart=always\nRestartSec=10\nKillMode=mixed\nTimeoutStopSec=30\n",
         quote_systemd(program)
     );
     if let Some(lang) = lang {
