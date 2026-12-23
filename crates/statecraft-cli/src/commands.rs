@@ -167,6 +167,12 @@ pub enum Verb {
     HostedSubmitRecords,
     /// `hosted decision <path> --revision <id> --root-set <file> ...`
     HostedDecision,
+    /// `events login` (spec 182)
+    EventsLogin,
+    /// `events logout`
+    EventsLogout,
+    /// `events show <path>`
+    EventsShow,
     /// `observe <path> [--ref <ref>]`
     Observe,
     /// `observe show <path> [--ref <ref>]`
@@ -350,6 +356,9 @@ impl Verb {
             Verb::HostedSubmit => "hosted submit",
             Verb::HostedSubmitRecords => "hosted submit-records",
             Verb::HostedDecision => "hosted decision",
+            Verb::EventsLogin => "events login",
+            Verb::EventsLogout => "events logout",
+            Verb::EventsShow => "events show",
             Verb::Observe => "observe",
             Verb::ObserveShow => "observe show",
             Verb::ProposalList => "proposal list",
@@ -499,6 +508,7 @@ impl Verb {
             }
             // Spec 123: run-record submission, amending 038.
             Verb::HostedSubmitRecords => "123-run-record-submission",
+            Verb::EventsLogin | Verb::EventsLogout | Verb::EventsShow => "182-session-events",
             // Spec 027 section 3.9: observation and proposals, in its own
             // crate, reached through 027's edge on this crate.
             Verb::Observe
@@ -633,6 +643,9 @@ impl Verb {
             Verb::HostedSubmit,
             Verb::HostedSubmitRecords,
             Verb::HostedDecision,
+            Verb::EventsLogin,
+            Verb::EventsLogout,
+            Verb::EventsShow,
             Verb::Observe,
             Verb::ObserveShow,
             Verb::ProposalList,
@@ -674,7 +687,7 @@ impl Verb {
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 30] = [
+    pub const GROUPS: [&'static str; 31] = [
         "project",
         "env",
         "work",
@@ -694,6 +707,7 @@ impl Verb {
         "host",
         "provider",
         "hosted",
+        "events",
         "observe",
         "proposal",
         "review",
@@ -800,6 +814,9 @@ impl Verb {
             ("hosted", Some("submit")) => Some((Verb::HostedSubmit, 2)),
             ("hosted", Some("submit-records")) => Some((Verb::HostedSubmitRecords, 2)),
             ("hosted", Some("decision")) => Some((Verb::HostedDecision, 2)),
+            ("events", Some("login")) => Some((Verb::EventsLogin, 2)),
+            ("events", Some("logout")) => Some((Verb::EventsLogout, 2)),
+            ("events", Some("show")) => Some((Verb::EventsShow, 2)),
             // `show` is reserved after `observe`, as `list` is after `run`.
             ("observe", Some("show")) => Some((Verb::ObserveShow, 2)),
             ("observe", _) => Some((Verb::Observe, 1)),

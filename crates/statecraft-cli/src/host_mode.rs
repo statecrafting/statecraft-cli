@@ -57,17 +57,38 @@ fn host_dir() -> Result<HostDir, Answer<Value>> {
     host_key::the_host_dir().map(HostDir::new)
 }
 
+/// Revoke and delete the sign-in for session events, with one line when there
+/// was one.
+fn forget_session_events(home: &std::path::Path) -> Result<(), String> {
+    match crate::session_events::forget(home) {
+        Ok(None) => Ok(()),
+        Ok(Some(word)) => {
+            eprintln!(
+                "the sign-in for session events is deleted, since a host keeps none; its                  revocation: {word}"
+            );
+            Ok(())
+        }
+        Err(why) => Err(format!(
+            "the sign-in for session events could not be deleted: {why}"
+        )),
+    }
+}
+
 fn now() -> u64 {
     host_key::unix_now().as_secs()
 }
 
 /// `host login --hub <origin> [--issuer-root <file>]` (section 3.2).
 ///
+/// A sign-in for session events under the product home `home` is revoked and
+/// deleted first (spec 182 section 3.7): no refresh token of the person's
+/// stays on a machine bound to them.
+///
 /// The origin and the pin file are judged before anything is sent or
 /// stored: an origin with a path, userinfo or a non-loopback `http` is a
 /// usage refusal, and a pin file that is a link, not regular, over 1 MiB or
 /// not a root set is refused `issuer-root-invalid`.
-pub fn login(rest: &[String]) -> Outcome {
+pub fn login(rest: &[String], home: &std::path::Path) -> Outcome {
     let args: Vec<String> = rest
         .iter()
         .filter(|a| a.as_str() != "--json")
@@ -115,6 +136,9 @@ pub fn login(rest: &[String]) -> Outcome {
         Ok(id) => id,
         Err(a) => return Ok(a),
     };
+    if let Err(why) = forget_session_events(home) {
+        return Ok(refused(ErrorKind::Io, why, Value::Null));
+    }
     let http = Http::new();
     let clock = SystemClock;
     let run = || -> Result<Credential, HostedError> {
@@ -169,6 +193,10 @@ pub fn login(rest: &[String]) -> Outcome {
     };
     if let Err(e) = enrolment.write(&dir) {
         return undo(format!("the enrolment cannot be recorded: {}", e.kind()));
+    }
+    // One stored while this grant waited; from here `events login` refuses.
+    if let Err(why) = forget_session_events(home) {
+        eprintln!("{why}");
     }
     Ok(Answer::new(
         json!({

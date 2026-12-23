@@ -42,6 +42,14 @@
           "kind": "directory",
           "path": "crates/statecraft-environment/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
       }
     ],
     "id": "182-session-events",
@@ -98,7 +106,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "36c30356da40b38d0d0d47230441a605716eff1fc1596f70bf740bde485f1d6f",
-      "182-session-events-to-aicortex": "5d08b33b97bfb36a07e3a92eef7b0af0dcf06671479b37f37dfe548cd6dbf6bb",
+      "182-session-events-to-aicortex": "a04ad721c756b0e4a32525c24a935e7cd97380f2eff0d85b39dddf4eadf00963",
       "2-territory": "4ab7de722cf867a3e4f493d8a6eaf831f395252a1b81970a98e02772ac8273c3",
       "3-1-off-until-the-person-configures-it": "6a39c2dbe944c00f29a236c4ac3a56990330ca18273f014ebeb2695f881f2dd9",
       "3-10-these-are-not-evidence": "6c5c9f32cbb7532205a6b084ed137bcfb7ec436e8775596bc9f9142344acafea",
@@ -113,7 +121,7 @@
       "3-9-delegated-and-hosted-runs": "11ce9eacad24f317d43921423394599a53de332bc10e98cf8b46091b4dc26d29",
       "3-behavior": "23f68cbe4fea27ae3debd070f2a5a2eb3441afca58b8531d088ec3ea5bff49ee",
       "4-out-of-scope": "e5ef4902b9d61fbecb562a4f788f1bdf715d24cce47a956b6da3bf1975508721",
-      "5-resolved-decisions": "efc45e674e56a9a7a72317453c56d9b672cfe3767b2421c96878181aa9bd0bd7",
+      "5-resolved-decisions": "390f644ba6b2845305439df21fde48f2de424742bbaaa03a64548846298cf2d5",
       "6-open-for-the-owner": "0a6c99b2307b118cca138514ff023dc7f12870d9bbecb37040eb4a2734cd99cb",
       "verification": "4188a285c6e03a4f88824865424824d37bae18ae587fec3f1e2ebffc5c54e4b2"
     },
@@ -143,6 +151,6 @@
     "summary": "Amends specs 001, 002, 006 and 121. aicortex accepts session events from any producer. Where the person configures it, for the repositories they name, the supervisor posts one event when an attempt's outcome is recorded and one when a land or hold decision is. An event holds identifiers and closed words only. Nothing is sent by default, a failed send changes no outcome or exit code, and an event is never a receipt, an attestation or evidence. The person signs in on their own device, for writing only. The owner lifted founding deferral F-08 for this one-way sending only.\n",
     "title": "A person may have this product post plain session events, an attempt's outcome and a land or hold decision, to their own aicortex, off by default and never able to change a run"
   },
-  "shardHash": "8f30f30b018871b0d3dea9ef0a9b2e0e1e1364ad176f55e4aa939ae327bccaa0",
+  "shardHash": "84ce0b4b7153dea29fe5ef6041ef33faea8ab0472a20c7254f4c17e33e07b8c0",
   "specVersion": "1.11.0"
 }

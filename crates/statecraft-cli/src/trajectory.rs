@@ -34,6 +34,9 @@ pub const ATTEMPT_TOKEN: &str = "attempt-token";
 /// The name listed as unobtainable when the hosted credentials do not read.
 pub const HOSTED_CREDENTIALS: &str = "hosted-credentials";
 
+/// The label that names the session events sign-in as unavailable (spec 182).
+pub const SESSION_EVENTS_CREDENTIAL: &str = "session-events-credential";
+
 /// What `run export --trajectory` was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Operands {
@@ -496,12 +499,21 @@ pub(crate) fn with_known_secrets<T>(
     {
         unavailable.push(PROVIDER_TOKEN);
     }
-    let hosted = statecraft_hosted::credential::Store::new(home)
+    let mut hosted = statecraft_hosted::credential::Store::new(home)
         .held()
         .unwrap_or_else(|_| {
             unavailable.push(HOSTED_CREDENTIALS);
             Vec::new()
         });
+    // Spec 182 section 3.7: the sign-in for session events is a secret too.
+    hosted.extend(
+        statecraft_hosted::session_events::store(home)
+            .held()
+            .unwrap_or_else(|_| {
+                unavailable.push(SESSION_EVENTS_CREDENTIAL);
+                Vec::new()
+            }),
+    );
     let names: Vec<_> = hosted
         .iter()
         .map(|c| {

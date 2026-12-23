@@ -24,6 +24,8 @@ extends:
   # The sessionEvents member of home.json, and the one ignored elsewhere.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
+  # Section 3.7's three verbs, the send after a verb, and host login's deletion.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -334,6 +336,15 @@ member, the credential's own file, the scope check, and the one request with
 the meaning of each answer. No verb uses them yet, so nothing can be sent. The
 scope check reads the token's own `scope` claim beside the response's, because
 the token is what aicortex reads.
+
+**2026-12-23 (implementation): the verbs and the send.** Built, on the client
+above. A log's first line also names the chain's last record when it began: a
+time names a second, and a record of the same second may be older. A withheld
+event's line has its record's hash and the reason, not the event, which would
+put the secret in the log. One lock covers the credential and the logs, so a
+send cannot restore a credential being deleted. `host login` deletes the
+credential before its grant and again once the machine is bound. Live use
+still waits for aicortex to declare the client (section 3.7).
 
 ## 6. Open for the owner
 

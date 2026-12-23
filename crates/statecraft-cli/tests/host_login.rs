@@ -1003,3 +1003,37 @@ fn host_run_stop_by_sigkill_stays_a_crash() {
     worker.signal("TERM", false);
     assert_eq!(worker.report().0, Some(0));
 }
+
+/// Spec 182 section 3.7: a host keeps no sign-in for session events. It is
+/// revoked at its own origin and deleted before the host's own grant starts.
+#[test]
+fn login_first_deletes_the_sign_in_for_session_events() {
+    let h = Host::new();
+    let c = cell(|_, _, _| answer(500, json!({})));
+    let product = h.home.path().join("product");
+    let origin = statecraft_hosted::Origin::parse(&c.origin).unwrap();
+    let held = serde_json::from_value(json!({
+        "origin": c.origin,
+        "accessToken": "access-secret-0182",
+        "refreshToken": "refresh-secret-0182",
+        "expiresIn": 600,
+        "issuedAt": 1,
+        "scope": "memory.write",
+    }))
+    .unwrap();
+    statecraft_hosted::session_events::store(&product)
+        .save(&origin, &held)
+        .unwrap();
+    let out = h.run(&["host", "login", "--hub", &c.origin, "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    let lines = said.lines().filter(|l| l.contains("session events"));
+    assert_eq!(lines.count(), 1, "{said}");
+    assert!(!said.contains("secret-0182"));
+    assert!(!product.join("session-events/credential").exists());
+    let paths: Vec<String> = c.requests().into_iter().map(|r| r.path).collect();
+    let at = |path: &str| paths.iter().position(|p| p == path).unwrap();
+    assert!(at("/session/token/revoke") < at("/auth/v1/oidc/device"));
+    let (code, v) = h.report(&["events", "login", "--json"]);
+    assert_eq!(code, Some(2), "{v}");
+}
