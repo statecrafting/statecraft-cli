@@ -1,0 +1,716 @@
+{
+  "cases": [
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "never-halted"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "project": "project-one",
+            "scopes": [
+              "run-admission",
+              "tool-effects",
+              "dispatch"
+            ]
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "halted"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "project": "project-one",
+            "scopes": [
+              "run-admission",
+              "tool-effects",
+              "dispatch"
+            ]
+          },
+          {
+            "project": "project-two",
+            "scopes": {
+              "absent": "halt-unreadable"
+            }
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          },
+          {
+            "lastStop": "none",
+            "project": "project-two",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "name": "project-two",
+            "repositoryId": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "two-projects-one-halt-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": {
+              "absent": "not-reported"
+            },
+            "project": "project-one",
+            "scopes": [
+              "run-admission",
+              "tool-effects",
+              "dispatch"
+            ]
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "halt-head-absent"
+    },
+    {
+      "hostState": {
+        "attempts": [
+          {
+            "attempt": 2,
+            "project": "project-one",
+            "run": "run-0001"
+          }
+        ],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [
+          {
+            "lane": 1,
+            "live": true,
+            "repository": "project-one",
+            "run": "run-0001"
+          }
+        ],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "live-attempt"
+    },
+    {
+      "hostState": {
+        "attempts": [
+          {
+            "attempt": 2,
+            "project": "project-one",
+            "run": "run-0001"
+          }
+        ],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [
+          {
+            "lane": 1,
+            "live": true,
+            "repository": "project-one",
+            "run": "run-0001"
+          }
+        ],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [
+          {
+            "id": "question-000001",
+            "project": "project-one",
+            "run": "run-0001",
+            "toolName": "Bash"
+          }
+        ],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "open-question"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "accepted",
+            "project": "project-one",
+            "state": "running"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "loop-with-last-stop"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "project": "project-one",
+            "state": {
+              "absent": "verb-refused"
+            }
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "loop-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [],
+        "projects": [],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "update-none"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": {
+            "release": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "sha256": "74a06ea6113b7f98d70ba2286ddaa21a9a17e25ed2bb8736a823dbc46177eb44",
+            "verifiedAt": 1790000000,
+            "version": "0.2.0"
+          }
+        }
+      },
+      "name": "update-staged"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": {
+            "refused": "bad-signature"
+          }
+        }
+      },
+      "name": "update-refused"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": {
+            "at": 1790000600,
+            "from": "0.1.0",
+            "release": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "sha256": "74a06ea6113b7f98d70ba2286ddaa21a9a17e25ed2bb8736a823dbc46177eb44",
+            "to": "0.2.0"
+          },
+          "staged": "none"
+        }
+      },
+      "name": "update-applied"
+    },
+    {
+      "hostState": {
+        "attempts": {
+          "absent": "verb-unreadable"
+        },
+        "directives": [],
+        "halt": [
+          {
+            "project": "project-one",
+            "scopes": {
+              "absent": "verb-unreadable"
+            }
+          }
+        ],
+        "lanes": {
+          "absent": "verb-unreadable"
+        },
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": {
+          "absent": "verb-unreadable"
+        },
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "runs-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": {
+          "absent": "verb-refused"
+        },
+        "directives": [],
+        "halt": {
+          "absent": "verb-refused"
+        },
+        "lanes": {
+          "absent": "verb-refused"
+        },
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": {
+          "absent": "verb-refused"
+        },
+        "projects": {
+          "absent": "verb-refused"
+        },
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": {
+          "absent": "verb-refused"
+        },
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "projects-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": null,
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "last-input-none-since-start"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": {
+          "absent": "unsupported"
+        },
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "last-input-unsupported"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": {
+          "absent": "unreadable"
+        },
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "last-input-unreadable"
+    }
+  ],
+  "schema": "statecraft-cli/host-state/v1"
+}

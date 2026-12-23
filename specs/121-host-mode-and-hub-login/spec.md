@@ -792,16 +792,15 @@ declaration so the worker parses no file. A project with no known id reports
 it absent and every act for it is refused `project-unknown`.
 
 **2026-12-19 (implementation): the human-act check lives in the envelope
-crate.** The check of section 3.6 rule 4 is in spec 005's
-`statecraft-envelope`, because it is pure verification of a platform record,
-like the decision bundle reader there, and cli draft 130's `spec ratify --act`
-needs the same check. Its `passkey` module performs platform draft 009 section
-3.10 step 3 for ES256, EdDSA, PS256 and RS256 with `ring` 0.17.14, a new
-direct dependency (spec 130 section 5, 2026-12-10, bullet 2; spec 044), and
-gives the platform's pinned vector (its main cab5b114) its words. A failed
-step is answered `signature-invalid` (rule 4, section 3.13), not the cell's
-per-step word, which `Refusal::step()` keeps. The host stores no sign count,
-so step 5's comparison is the cell's.
+crate.** Section 3.6 rule 4's check is in spec 005's `statecraft-envelope`,
+because it is pure verification, like the decision bundle reader there, and
+cli draft 130's `spec ratify --act` needs it too. Its `passkey` module does
+platform draft 009 section 3.10 step 3 for ES256, EdDSA, PS256 and RS256 with
+`ring` 0.17.14, a new direct dependency (spec 130 section 5, 2026-12-10,
+bullet 2; spec 044), and gives the platform's pinned vector (its main
+cab5b114) its words. A failed step is answered `signature-invalid` (rule 4,
+section 3.13), not the cell's per-step word, which `Refusal::step()` keeps.
+The host stores no sign count, so step 5's comparison is the cell's.
 
 **2026-12-19 (implementation): the host directory, one hub, and only what a
 verb answers.** It holds `enrolment.json` (the origin, and the person by the
@@ -818,32 +817,29 @@ start time, a question's input digest, the halt head until 2026-12-22,
 `providers`) is `absent` or omitted, never invented. Applying a generation is
 keeping it in `directives.json`; admission reading it is cli draft 120's.
 
-**2026-12-19 (implementation): the update channel.** Manifest, address and
-`.sig` follow draft spec 175; team, identifiers and `update-verify` are the
-prototype's. Until 175 signs the manifest the archive's updater signature is
-the one trust check; with no updater key yet, all are refused
-`bad-signature`. An apply whose re-verified archive no longer has the staged
-digest is refused `staged-changed`. `ureq` and `semver` join
+**2026-12-19 (implementation): the update channel, and `host status --json`.**
+Manifest, address and `.sig` follow draft spec 175; team, identifiers and
+`update-verify` are the prototype's. Until 175 signs the manifest the
+archive's updater signature is the one trust check; with no updater key yet,
+all are refused `bad-signature`. An apply whose re-verified archive no longer
+has the staged digest is refused `staged-changed`. `ureq` and `semver` join
 `statecraft-host` at locked versions (spec 044). A relayed `host.update`
 applies, its `ok` sent before exit; no delivery carries `check update` yet.
+Rule 6 names no members; the output contract is spec 007's `report`, exit 0:
+`enrolled` (boolean); `hub`, `hostId`, `person`, `issuerRoot` (origin, id,
+person, pin digest); `workerRunning` (`"yes"`, `"no"`, `"unknown"`);
+`lastContact` (Unix seconds); `appliedGeneration` (number); `update`, as the
+heartbeat sends it: `staged` (`version`, `release`, `sha256`, `verifiedAt`, or
+`refused`) and `last` (`updates/last.json`). An absent value is `"none"`,
+never omitted; with no host directory the report is exactly `enrolled` false,
+`hub` and `hostId` `"none"`. Unreadable is `config`, exit 2.
 
 **2026-12-19 (implementation): relayed acts before cli draft 126.** An act id
-is appended to `acts-answered` before anything else is judged. Until the verbs
-take `--expect-*`, an act that needs them is refused
-`expectation-unsupported`, since `halt` would read them as its reason
-(superseded 2026-12-22). Another cell's act is refused `cell-mismatch`. A
-ratify act's file is cli draft 130's form with its record, owner-only,
-`acts/<id>.json`.
-
-**2026-12-19 (implementation): `host status --json`'s members.** Rule 6 names
-none; these are its output contract, spec 007's `report`, exit 0: `enrolled`
-(boolean); `hub`, `hostId`, `person`, `issuerRoot` (origin, id, person, pin
-digest); `workerRunning` (`"yes"`, `"no"`, `"unknown"`); `lastContact` (Unix
-seconds); `appliedGeneration` (number); `update`, as the heartbeat sends it:
-`staged` (`version`, `release`, `sha256`, `verifiedAt`, or `refused`) and
-`last` (`updates/last.json`). An absent value is `"none"`, never omitted;
-with no host directory the report is exactly `enrolled` false, `hub` and
-`hostId` `"none"`. Unreadable is `config`, exit 2.
+is appended to `acts-answered` before any other check. Until the verbs take
+`--expect-*`, an act that needs them is refused `expectation-unsupported`,
+since `halt` would read them as its reason (superseded 2026-12-22). Another
+cell's act is refused `cell-mismatch`. A ratify act's file, owner-only
+`acts/<id>.json`, is cli draft 130's form with its record.
 
 **2026-12-22 (implementation): a relayed act carries its expected state.**
 Spec 126 is built: rule 3's operands are always passed as the act or the body
@@ -853,6 +849,10 @@ sent as `none`; an answer without the member leaves it `absent`.
 **2026-12-22 (owner's decision): the halt head is bare hex on both hops.** By
 the owner's decision of 2026-12-22, as section 3.5 says. Any other head is
 sent as `absent`, and in an act is refused `expectation-missing`.
+
+**2026-12-22 (implementation): the host state has a fixture.** The host
+crate's `testdata/host-state-v1.json` holds named cases the worker's own code
+writes, for the platform's reader, spec 171's `lastInputAt` included.
 
 ## 6. Open for the owner
 
