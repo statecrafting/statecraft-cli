@@ -1007,10 +1007,9 @@ mod tests {
     }
 
     fn pinned(root: &Path, pin: Option<&str>) {
-        let init = Command::new("git")
+        let init = crate::hermetic_git::command()
             .args(["init", "-q"])
             .arg(root)
-            .env_remove("GIT_DIR")
             .status()
             .unwrap();
         assert!(init.success());

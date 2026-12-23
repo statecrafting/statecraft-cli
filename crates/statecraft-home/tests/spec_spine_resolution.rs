@@ -12,6 +12,9 @@ use statecraft_home::spec_spine::{self, PREPARE, Rule, Selection, Unselected};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 struct Fixture {
     dir: tempfile::TempDir,
 }
@@ -25,10 +28,9 @@ impl Fixture {
         std::fs::create_dir_all(f.path_dir()).unwrap();
         // An engine a repository supplies never runs, so the fixture needs a Git
         // that can say its engines are untracked.
-        let init = std::process::Command::new("git")
+        let init = hermetic_git::command()
             .args(["init", "-q"])
             .arg(f.root())
-            .env_remove("GIT_DIR")
             .status()
             .unwrap();
         assert!(init.success());
