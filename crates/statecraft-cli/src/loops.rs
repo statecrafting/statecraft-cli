@@ -36,6 +36,17 @@ pub struct StepView {
     pub outcome: Option<StepOutcome>,
 }
 
+/// Whether a stop is settled, by the rule that closes its `loop-stopped` item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settled {
+    /// `open` or `settled`; `unknown` when the records could not be read as
+    /// the publisher reads them.
+    pub state: &'static str,
+    /// The identity of the record that settled it.
+    pub by: Option<String>,
+}
+
 /// One iteration: its steps and, when a `loop` record closed it, that record.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +65,9 @@ pub struct IterationView {
     pub ended: Option<Ending>,
     /// The closing record, whole.
     pub record: Option<LoopRecord>,
+    /// Whether the stop that closed it is settled. `None` when it ended in a
+    /// way that raises no `loop-stopped` item (spec 129 section 3.3).
+    pub settled: Option<Settled>,
     /// The steps the record names for this iteration, in chain order.
     pub steps: Vec<StepView>,
 }
@@ -118,6 +132,7 @@ fn iteration_of<'a>(
                 loop_record: None,
                 ended: None,
                 record: None,
+                settled: None,
                 steps: Vec::new(),
             });
             iterations.len() - 1
@@ -213,7 +228,17 @@ fn summary(view: &LoopShowView) -> String {
                     if let Some(detail) = &e.detail {
                         word.push_str(&format!(", {detail}"));
                     }
-                    format!("ended {word} ({})", it.loop_record.as_deref().unwrap_or(""))
+                    let settled = match &it.settled {
+                        Some(s) => match &s.by {
+                            Some(by) => format!(", settled by {by}"),
+                            None => format!(", settled: {}", s.state),
+                        },
+                        None => String::new(),
+                    };
+                    format!(
+                        "ended {word} ({}){settled}",
+                        it.loop_record.as_deref().unwrap_or("")
+                    )
                 }
                 None => "not closed".to_string(),
             };
@@ -258,6 +283,45 @@ fn summary(view: &LoopShowView) -> String {
     out
 }
 
+/// Say of each stop whether it is settled, from the publisher's own fold, so
+/// that no reader has to repeat spec 129's rules.
+fn settle(view: &mut LoopShowView, chain: &Chain) {
+    let events = statecraft_run::operation::record_events(chain, None, usize::MAX)
+        .ok()
+        .and_then(|read| serde_json::to_value(read.events).ok());
+    let stops = events
+        .as_ref()
+        .and_then(serde_json::Value::as_array)
+        .and_then(|events| statecraft_host::publish::settled(events));
+    // The publisher names a record by its envelope's identity; the loop's own
+    // fold names it by the `loop-NNNNNN` in its detail.
+    let envelope = |record: &str| {
+        let events = events.as_ref()?.as_array()?;
+        let of = |e: &&serde_json::Value| {
+            e["entry"]["subject"] == "loop" && e["entry"]["detail"]["id"] == record
+        };
+        events.iter().find(of)?["id"].as_str()
+    };
+    let iterations = view.invocations.iter_mut().flat_map(|i| &mut i.iterations);
+    for it in iterations {
+        let Some(record) = &it.loop_record else {
+            continue;
+        };
+        it.settled = match &stops {
+            None => Some(Settled {
+                state: "unknown",
+                by: None,
+            }),
+            Some(stops) => envelope(record)
+                .and_then(|id| stops.get(id))
+                .map(|by| Settled {
+                    state: if by.is_some() { "settled" } else { "open" },
+                    by: by.clone(),
+                }),
+        };
+    }
+}
+
 /// `loop show <path>`: the fold of section 3.9. Writes nothing.
 ///
 /// Exit 0 with the fold; 2 when the target is not registered; 4 when the
@@ -271,7 +335,8 @@ pub fn show(ctx: &Context<'_>, path: &Path) -> Response {
         Ok((chain, _)) => chain,
         Err(e) => return failed(&e.to_string()),
     };
-    let view = view(&loop_record::fold(&chain));
+    let mut view = view(&loop_record::fold(&chain));
+    settle(&mut view, &chain);
     let summary = summary(&view);
     Answer::new(view, Exit::Ok, summary).erase()
 }

@@ -56,6 +56,20 @@ pub struct Stops {
     attempts: BTreeMap<String, (u64, bool)>,
 }
 
+/// Each stop that raises an item, by its `loop` record, with the record that
+/// settled it or none while it stands: the publisher's own fold, over the
+/// events `record events` answers from the chain's start. `None` when they are
+/// not that.
+#[must_use]
+pub fn settled(events: &[Value]) -> Option<BTreeMap<String, Option<String>>> {
+    let mut fold = Fold::default();
+    for event in events {
+        fold.take("", event, None)?;
+    }
+    let settled = |n: Stopped| (n.record, n.ended.map(|(_, by, _)| by.id));
+    Some(fold.stops.needs.into_iter().map(settled).collect())
+}
+
 impl Stops {
     /// The run's latest attempt, none being 0, and whether it has a
     /// `delivery` record.

@@ -34,7 +34,7 @@ mod stopped;
 
 pub use candidate::Candidates;
 pub use delivery::{Deliveries, NO_ITEM_KIND, Need};
-pub use stopped::Stops;
+pub use stopped::{Stops, settled};
 
 /// The ledgers' directory, under the host directory (section 3.1).
 pub const PUBLISH: &str = "publish";
