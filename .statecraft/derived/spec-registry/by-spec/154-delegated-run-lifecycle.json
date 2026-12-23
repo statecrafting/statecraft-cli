@@ -134,7 +134,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "ca2e433a3bb5b79dc891f50dc461e6bd125a65a7ca6c87037c8e15c3c64133c9",
-      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "7b02856d87fcc80c306922ad6fe3c295ff03b1b5281980bccf2eeb529d8d7fda",
+      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "303173200de9f624a2573c7d6a26c83e652fbf88723c531d1987fa6e204ef74a",
       "2-territory": "95cdf9c37d3542788e6f592af2ee1a0bc6ca247e2514e8329a9035a1812ef673",
       "3-1-a-delegated-attempt": "2750ecdc9c0e64f09b79c3260b912923ac8c9de44f982e9ed5c820380191bdf3",
       "3-10-expiry-and-revocation": "544389629d967905faa6ce7b151a65740decca81314653286727ecf63e44115a",
@@ -151,7 +151,7 @@
       "3-9-not-run-dispatch": "d9e1756720f616d12751e4ba117760f5a70a90434f0a2d32a978e5f0d20fce63",
       "3-behavior": "efea9babfcdfe9ceb0f8d0574cdea2a5b11eb7b6d877d491a5f8229d0bb66a3e",
       "4-out-of-scope": "25ba755a2e5ae500ddadae4181182220e8e7e1d11a09abd9bb2df5347d1a765a",
-      "5-resolved-decisions": "cca65747fac7e22a1fa812891e41b7fa9063fbf6c0d81b2ec13367ac1a5f8a08",
+      "5-resolved-decisions": "0deaa7c61d47b6f6a2f7026d218b36d02eb924aa43e1fd91f7becf49a4a5d628",
       "6-open-for-the-owner": "39d760ca26e99713bb27357869a366d1630b3d249bb7ef568e3842a51458a166",
       "verification": "9409569e2555b8d96db0b6b9bbebc29748cf37c0ea87fb3ccf5e5b3712734f71"
     },
@@ -183,6 +183,6 @@
     "summary": "The platform's design 12 (agent delegation) runs agent work under a chain of two blocks the cell signs. This spec is this product's half of the second one, the Execution block, written to say the same as the platform's draft 028. Before each attempt of a delegated run, `run` asks the cell to mint that attempt's block; it renews the block while it needs it, and stops when the delegation is revoked or its Root ends. A delegated run has a unique run id, so the spec a run is for is recorded and no longer read from the id. A run with no delegation stays the local run it is today and needs no hub. Delivery under a delegation waits for a platform spec that is not written. One choice is open in section 6; until it is answered the stricter reading stands.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "a4324a5de765f99a0a0c019c3571f52949a63d76c50a8a8128d7e43fce4939d7",
+  "shardHash": "d03909a87bb33d1e2dca2cff4f49cc16b0601fefc418b21f57e83c72c446ec77",
   "specVersion": "1.11.0"
 }
