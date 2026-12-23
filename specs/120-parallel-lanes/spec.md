@@ -5,7 +5,7 @@ status: draft
 implementation: pending
 created: "2026-12-05"
 summary: >
-  Amends specs 002, 003, 006, 048, 050 and 083, and proposes how founding
+  Amends specs 002, 003, 006, 048, 050, 063, 082, 083 and 094, and proposes how founding
   deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live
   attempt per registered repository. This spec replaces that bound with
   lanes: a lane is one in-flight run in one repository on one host, with its
@@ -26,7 +26,10 @@ amends:
   - "006-command-surface"
   - "048-run-operations"
   - "050-local-halt"
+  - "063-land-verbs"
+  - "082-judges-and-decision"
   - "083-loop-driver"
+  - "094-run-dry-run-and-run-path-doctor"
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -35,6 +38,7 @@ depends_on:
   - "050-local-halt"
   - "063-land-verbs"
   - "080-work-order-and-questions"
+  - "082-judges-and-decision"
   - "083-loop-driver"
   - "085-delivery-completes-the-spec"
   - "094-run-dry-run-and-run-path-doctor"
@@ -59,7 +63,7 @@ obligations:
     anchor: "3-5-unknown-scope"
   - id: "B-5"
     kind: requirement
-    text: "Scope compare classifies every path a lane touched against its base as other-lane or, by draft 128 section 3.4's shared table, own, shared-output, other-spec or unclaimed, using the owners spec-spine scope evaluate gives over an export of the run's base, and gives the lane one verdict, held, strayed, collides or unknown; it writes nothing."
+    text: "Scope compare classifies every path a lane touched against its base as other-lane or, by spec 128 section 3.4's shared table, own, shared-output, other-spec or unclaimed, using the owners spec-spine scope evaluate gives over an export of the run's base, and gives the lane one verdict, held, strayed, collides or unknown; it writes nothing."
     anchor: "3-6-scope-compare"
   - id: "B-6"
     kind: requirement
@@ -67,11 +71,11 @@ obligations:
     anchor: "3-3-admission"
   - id: "B-7"
     kind: requirement
-    text: "The host limits in home.json only lower what a project allows, and the laneLimit and quotaLimits a hub directive sets, read from directives.json in the host directory (draft 121 section 3.4 rule 7), only lower them further: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
+    text: "The host limits in home.json only lower what a project allows, and the laneLimit and quotaLimits a hub directive sets, read from directives.json in the host directory (spec 121 section 3.4 rule 7), only lower them further: live lanes on the host, live lanes per adapter, and the sum of live cost limits; a cost cap admits only a work order carrying a cost limit."
     anchor: "3-7-hosts-and-quotas"
   - id: "B-8"
     kind: requirement
-    text: "The host is paused while either a local host pause record or a hub paused directive in directives.json holds (strictest-wins, draft 121 section 3.4 rule 7); a paused host refuses every lane admission, in every registered repository, host-paused, and changes no open lane; host resume clears only the local record."
+    text: "The host is paused while either a local host pause record or a hub paused directive in directives.json holds (strictest-wins, spec 121 section 3.4 rule 7); a paused host refuses every lane admission, in every registered repository, host-paused, and changes no open lane; host resume clears only the local record."
     anchor: "3-8-host-pause-and-doctor"
   - id: "B-9"
     kind: requirement
@@ -130,7 +134,7 @@ Nothing refuses a candidate that changes paths its spec does not own.
 classes onto authority-set members and refuses a report that does not cover
 the changed paths (`uncovered_path`), but it never compares a changed path
 with the work order's spec's territory; spec 105 refuses only another
-spec's `spec.md`. Section 3.6's scope compare is a report; draft 128
+spec's `spec.md`. Section 3.6's scope compare is a report; spec 128
 proposes the refusal, at acceptance, over the same class table (section
 3.11).
 
@@ -148,6 +152,9 @@ of spec 102 section 2). The implementation pull request declares them:
 - `crates/statecraft-cli/` (spec 006): the verbs of section 3.12, scope
   compare's reads of `spec-spine` and Git, and the `lanes` section of
   `doctor`.
+- `crates/statecraft-land/` (spec 063): `land record`'s `lane-close`.
+- `crates/statecraft-host/` (spec 121): the pause record and the read of
+  `directives.json` in the host directory.
 
 ## 3. Behavior
 
@@ -155,14 +162,14 @@ of spec 102 section 2). The implementation pull request declares them:
 
 A **lane** is one in-flight run in one registered repository on one host.
 "Host" is owner direction 2026-11-18/19's word for a machine that runs
-agents; here it is draft 121 section 3.1's host, one user account on one
+agents; here it is spec 121 section 3.1's host, one user account on one
 machine, with one product home and one host directory
 (`~/.statecraft-host/`). A lane carries:
 
 | Member | Value |
 |---|---|
 | `lane` | `<ordinal>`, 1 to the project's `lanes.max`; unique among the repository's open lanes. |
-| `host` | Draft 121's host id, generated once and kept in the host directory, never a host name; the first lane opened on a host with no id creates it there by draft 121's rule, as draft 127 does. |
+| `host` | Spec 121's host id, generated once and kept in the host directory, never a host name; the first lane opened on a host with no id creates it there by spec 121's rule, as spec 127 does. |
 | `repository` | The registration identity of spec 002 section 3.1. |
 | `spec`, `run` | The spec the run builds and the run's id. |
 | `adapter` | The adapter of the run's work order (spec 080 section 3.1). |
@@ -280,16 +287,16 @@ Scope compare is what a lane's canvas row shows. For one open lane it reads:
    `indexHash` are read.
 3. **Other lanes**: the open lanes' specs and their touched paths.
 
-The classes are draft 128 section 3.4's shared table, with `other-lane`
+The classes are spec 128 section 3.4's shared table, with `other-lane`
 added first, because acceptance reads no lane. Each path takes the first
 class that applies:
 
 | Class | When |
 |---|---|
 | `other-lane` | Another open lane's spec owns it, or another open lane touched it. |
-| `own` | Draft 128 section 3.4's row: its owners include the lane's spec, or it is that spec's `spec.md`. |
-| `shared-output` | Draft 128 section 3.4's row: a `generated` entry of the base's landing policy (spec 063 section 3.1) declares it. |
-| `other-spec` | Draft 128 section 3.4's row: its owners are other specs only, or it is the existing `spec.md` of another spec. |
+| `own` | Spec 128 section 3.4's row: its owners include the lane's spec, or it is that spec's `spec.md`. |
+| `shared-output` | Spec 128 section 3.4's row: a `generated` entry of the base's landing policy (spec 063 section 3.1) declares it. |
+| `other-spec` | Spec 128 section 3.4's row: its owners are other specs only, or it is the existing `spec.md` of another spec. |
 | `unclaimed` | None of the above. |
 
 The lane's verdict: `collides` if any path is `other-lane`; else `strayed`
@@ -297,7 +304,7 @@ if any is `other-spec` or `unclaimed`; else `held`. `unknown`, with the
 reason, when the workspace, Git, the base export or `scope evaluate` cannot
 be read; unknown is never reported as held. A new file the candidate's own
 `spec.md` adds to its `establishes` reads `unclaimed` at the base, and is
-reported with `claimedByCandidate: true` and keeps its class, as draft 128
+reported with `claimedByCandidate: true` and keeps its class, as spec 128
 section 3.4 marks it.
 
 Scope compare writes nothing and refuses nothing by itself. It feeds
@@ -334,7 +341,7 @@ recorded is not the measure; limits are, because a spend limit is the only
 number always present before the attempt.
 
 A hub directive (platform draft 008 B-10's `laneLimit` and `quotaLimits`)
-reaches these limits only as draft 121 section 3.4 rule 7 defines, which
+reaches these limits only as spec 121 section 3.4 rule 7 defines, which
 this spec accepts: the worker keeps the applied generation's directives in
 the host directory as `directives.json`, and admission reads it beside
 `home.json` on each decision. `laneLimit` bounds `live`, and `quotaLimits`
@@ -351,14 +358,14 @@ the only thing that binds them together.
 ### 3.8 Host pause and doctor
 
 These exist here only as far as admission needs them; host mode, its
-worker and its remote control belong to draft 121.
+worker and its remote control belong to spec 121.
 
 **Host pause.** `host pause <operator> --reason <text>` appends an entry to
 a hash-linked host record in the host directory, beside the host id;
 `host resume <operator>` lifts it. A hub pause (platform draft 008 B-10's
-`paused` directive) is not written to this record: draft 121 section 3.4
+`paused` directive) is not written to this record: spec 121 section 3.4
 rule 7 keeps it in `directives.json` in the host directory, and admission
-reads both. They combine strictest-wins, as draft 121 defines and this spec
+reads both. They combine strictest-wins, as spec 121 defines and this spec
 accepts: the host is paused while either the local record or the hub's
 `paused` holds; `host resume` clears only the local record, and the hub
 pause clears only when a later generation sets `paused` false. While the
@@ -398,11 +405,12 @@ Spec 083 changes as its section 4 anticipated:
 2. **The pick consumes the report.** A ready row refused at admission
    condition 3, 6, 8, 9 or 10 is skipped and the next row is tried. When
    every admitted row was skipped the stop is `idle`, reason
-   `territory-held`. A refusal at conditions 1, 2, 4 or 5 stops at once:
+   `territory-held`. This replaces spec 083 R-3's "skips no row" when
+   `lanes.max` exceeds 1, and only then. A refusal at conditions 1, 2, 4 or 5 stops at once:
    `halted` (`host` or the scope), or `bound`, reason `lane-quota`.
 3. **Scope before land.** Before `land open` the driver reads its lane's
    scope compare. `collides` stops `operator-required`, `scope-collides`.
-   `strayed` does not stop: whether a strayed candidate lands is draft 128's
+   `strayed` does not stop: whether a strayed candidate lands is spec 128's
    question, at acceptance (section 3.11).
 4. **Shared outputs at land.** Two lanes that each regenerate
    `.statecraft/derived/` or a lockfile are fresh alone and stale together
@@ -434,7 +442,7 @@ Read surfaces that exist today:
 |---|---|---|
 | `spec-spine registry plan --json`, `overlaps` | spec-spine 072 | Admission condition 9. |
 | `spec-spine registry show <id> --json` | spec-spine's registry | Section 3.5. |
-| `spec-spine scope evaluate --repo <base export> --scope - --json` | spec-spine 108, as draft 128 section 3.3 reads it | Section 3.6. |
+| `spec-spine scope evaluate --repo <base export> --scope - --json` | spec-spine 108, as spec 128 section 3.3 reads it | Section 3.6. |
 | `work list`, `run show`, `run events`, `loop show`, `review show` (`--json`) | specs 003, 006, 083, 082 | The open run set and each run's `next`. |
 | `land status --json` | spec 063 section 3.6 | Section 3.9 rule 4. |
 | `doctor`, `runPath` | specs 002, 094 | Section 3.8. |
@@ -445,11 +453,11 @@ Surfaces that do not exist, and who should own them:
 | Surface | Owner |
 |---|---|
 | The `lane` record subject, `lane list`, `lane show`, `lane release` | this spec |
-| The host id and the host directory | draft 121 section 3.1 |
-| `host pause`, `host resume`, the host record, `doctor`'s `lanes` section | this spec, in the `host` verb group draft 121 opens to it |
-| `directives.json`, the strictest-wins combination of a hub pause with the local host pause, and `appliedGeneration` | draft 121 section 3.4 rule 7 |
-| A refusal of a candidate whose changed paths leave its spec's territory (canvas Review, "Scope held") | draft 128, at acceptance |
-| A lane view in the hub | platform draft 008's `lanes`, carried in draft 121's host state; what the phone may do with it is open (section 6, item 6) |
+| The host id and the host directory | spec 121 section 3.1 |
+| `host pause`, `host resume`, the host record, `doctor`'s `lanes` section | this spec, in the `host` verb group spec 121 opens to it |
+| `directives.json`, the strictest-wins combination of a hub pause with the local host pause, and `appliedGeneration` | spec 121 section 3.4 rule 7 |
+| A refusal of a candidate whose changed paths leave its spec's territory (canvas Review, "Scope held") | spec 128, at acceptance |
+| A lane view in the hub | platform draft 008's `lanes`, carried in spec 121's host state; what the phone may do with it is open (section 6, item 6) |
 | Cross-repository ordering | none yet; `F-10` keeps it (section 4) |
 
 ### 3.12 Verbs
@@ -462,7 +470,7 @@ statecraft-cli host pause <operator> --reason <text>
 statecraft-cli host resume <operator>
 ```
 
-`host pause` and `host resume` join the `host` verb group draft 121 adds to
+`host pause` and `host resume` join the `host` verb group spec 121 adds to
 spec 006.
 
 `lane list` reads every registered repository on this host: per open lane,
@@ -479,7 +487,7 @@ a run attempt (spec 063 section 3.9's test).
 - **Cross-repository ordering, and any work queue.** That the platform's
   spec needs a CLI release is not known here; `F-10` keeps both.
 - **Host mode**: the worker, remote dispatch, the hub's view of hosts and
-  the phone. Draft 121. Which surface may start a run is open (section 6,
+  the phone. Spec 121. Which surface may start a run is open (section 6,
   item 6); admission applies the same conditions whatever started it.
 - **A footprint format.** Nothing here declares or infers territory; spec
   003 section 3.7 forbids it and section 3.5 refuses instead.
@@ -520,21 +528,26 @@ driver stays the sequential driver spec 083 specifies.
 personal layer supply no value a project requires; a host can carry less
 than a project allows, never more.
 
-**2026-12-05: ownership is read at the base, by draft 128's read.** The
+**2026-12-05: ownership is read at the base, by spec 128's read.** The
 workspace's shards are the candidate's claim about itself, which is the
 thing being compared. Reading `scope evaluate` over an export of the base,
-as draft 128 section 3.3 does, replaces `index owner` in the operator's
+as spec 128 section 3.3 does, replaces `index owner` in the operator's
 checkout and its `base-moved` mark: both verbs use one owner function, and
 one read with one class table means a lane's report and its acceptance
-cannot disagree (draft 128 section 6, item 1).
+cannot disagree (spec 128 section 6, item 1).
 
-**2026-12-05: the host is draft 121's.** The host id and the host directory
-are draft 121 section 3.1's; this spec mints no identifier of its own. The
+**2026-12-05: the host is spec 121's.** The host id and the host directory
+are spec 121 section 3.1's; this spec mints no identifier of its own. The
 host record lives in the host directory because it is host-scoped state;
 the run, loop and halt records stay in the product home.
 
 **2026-12-05: no `extends` edges in the draft** (section 2), by spec 102's
 precedent.
+
+**2026-12-23: brought up to date.** Specs 121, 127 and 128 are approved, and
+are named so. `amends` and section 2 gain the specs and crates whose behavior
+section 3 already changed without naming them, spec 083 R-3's "skips no row"
+among them. Section 6 item 5 is closed by the owner's decision in spec 128.
 
 ## 6. Open for the owner
 
@@ -546,7 +559,9 @@ precedent.
    cite that invocation's `loop show`. The same entry should say `F-10`
    closes for parallelism within a repository and host quotas across
    repositories, and stays open for cross-repository ordering and work
-   queues.
+   queues. On 2026-12-22 the condition was not met: `loop show` listed 13
+   iterations in this repository, every one stopped `operator-required`, and
+   none had a merge commit.
 2. **The default `lanes.max`.** Recommendation: 1 when absent, so adopting
    this spec changes nothing until a project commits a higher value.
 3. **Whether a cost cap requires a cost limit.** Recommendation: yes
@@ -558,11 +573,9 @@ precedent.
    so it needs an `F-02` narrowing. Recommendation: allow it under those two
    rules, as a separate amendment once lanes run, since without it two lanes
    in one repository land only with a person between them.
-5. **Ratify section 3.6's classes jointly with draft 128.** Draft 128
-   proposes "Scope held" at acceptance over the same table. Recommendation:
-   ratify draft 128 section 3.4 as the shared table, with this spec's
-   `other-lane` on top, so a lane's report and its acceptance cannot
-   disagree.
+5. **Closed: the path classes are shared.** The owner decided on 2026-12-09
+   that spec 128 section 3.4 is the one table (128 section 5); this spec's
+   `other-lane` stands on top of it.
 6. **Which surface may start a run, and what the phone may do with a lane.**
    The canvas makes dispatch desk-only and the phone read-only; the seat
    direction may not. The owner has deferred that choice. Options: (a)

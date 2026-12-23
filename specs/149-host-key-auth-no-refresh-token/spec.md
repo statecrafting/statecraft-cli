@@ -30,7 +30,7 @@ obligations:
     anchor: "3-2-the-host-authenticates-with-its-enrolled-key"
   - id: "I-1"
     kind: invariant
-    text: "Spec 121's relayed acts, signature rules, dispatch refusal, update path and host state are unchanged; the device grant and its checks stay spec 038's; this spec admits no delegated submission or key-signed hub call, which wait on the platform's later acceptance contract for delegation (G-09) and on platform 020 being complete (platform 017 B-3, 020 B-8)."
+    text: "Spec 121's relayed acts, signature rules, dispatch refusal, update path and host state are unchanged; the device grant and its checks stay spec 038's; this spec admits no delegated submission or key-signed hub call, which wait until platform 026, the acceptance contract for delegation (G-09), lifts DELEGATION_ADMITTED."
     anchor: "3-4-what-does-not-change"
   - id: "V-1"
     kind: verification
@@ -93,8 +93,7 @@ additive `extends` edges; a draft declares none.
    current key from spec 127, which the owner root enrolled for this host
    id in a root set of version 3 (R-2). The signing domain and its bytes
    are the `host.request` domain that design 12 has an amending spec add
-   to spec 127's closed list (cli draft 150, in prose until it is
-   ratified).
+   to spec 127's closed list (cli spec 150, approved and complete).
 2. The platform admits a key-signed request on a hub route only as one
    caller class: a request under a delegation whose Execution block names
    the host the route touches, the delegating human holding
@@ -107,9 +106,9 @@ additive `extends` edges; a draft declares none.
    bound host makes those calls is section 6 item 6.
 3. A request the cell refuses on the key is never retried with a token of
    the person's.
-4. Nothing presenting a delegation is admitted until G-09's later
-   acceptance contract is ratified, and that block stands while platform
-   020 is not complete (017 B-3, 020 B-8).
+4. Nothing presenting a delegation is admitted until platform 026, G-09's
+   acceptance contract, lifts `DELEGATION_ADMITTED`. It is ratified and has
+   not lifted it; platform 020 is complete.
 
 ### 3.3 What this changes in spec 121
 
@@ -130,14 +129,13 @@ worker's shape, the host state, the closed set of relayed acts and their
 signature rules, the dispatch refusal and the update path. The device
 grant, discovery and the token checks stay spec 038's. Spec 127's key
 custody and its run-record signing are unchanged. No delegated submission
-is admitted by this spec: design 12 keeps the non-human block until its
-acceptance contract (G-09's later contract) is ratified and platform 020
-is complete (section 3.2 rule 4).
+is admitted by this spec: the platform keeps the non-human block until its
+026 lifts it (section 3.2 rule 4).
 
 ## 4. Out of scope
 
 - The `host.request` domain, its signed bytes and its replay window (cli
-  draft 150).
+  spec 150).
 - The cell's routes that accept a key-signed host request, and its binding
   record (platform draft 008).
 - Delegation chains, the GitHub projection, and `via` (design 12; other
@@ -168,6 +166,13 @@ approved and pending merge in statecrafting/statecraft #184. What a bound
 host does outside
 a delegation is item 6.
 
+**2026-12-23: brought up to date; no requirement changed but what the block
+waits on.** Spec 150 is complete. Platform 020 is complete, and its 026 is
+ratified without lifting the block. Host login in its 2026-12-09 form shipped
+in v0.2.0, so item 5 no longer says it is never built. The platform now has
+more words than `host-request-invalid` for a refused request (017 section
+3.2), and item 4 tells them apart.
+
 ## 6. Open for the owner
 
 1. **When the refresh token goes.** Spec 121 section 3.2 rule 4 has login
@@ -193,22 +198,22 @@ a delegation is item 6.
    host logs in.
 4. **The cell refuses the key later** (rotation not yet enrolled, or a
    revocation). The cell answers `host-request-invalid` (platform 017
-   section 3.2), the one word for a bad signature, an unenrolled or
-   revoked key, and a request outside the replay window or repeating a
-   nonce. Recommendation: the worker stops, `host status` reports the
+   section 3.2) for a bad signature, an unenrolled or revoked key, and a
+   request outside the replay window or repeating a nonce. Its other words
+   are not about the key: `host-request-replay-capacity` is tried again
+   later, and `host-request-malformed` and `body-too-large` are defects of
+   the request. Recommendation, for `host-request-invalid`: the worker stops, `host status` reports the
    CLI-local word `host-key-refused` beside the cell's word, and recovery
    is an enrolment of the current key or a new `host login`;
    `host-key-refused` never goes on the wire; consequence: a host with a
    lapsed enrolment goes silent to the hub rather than falling back to
    the person.
-5. **Build order.** Spec 121 is approved and unbuilt. Recommendation: host
-   login is never built in its 2026-12-09 form; it is built with this spec,
-   after cli draft 150's domain and the platform's key-signed host routes;
-   consequence: host mode waits on the platform for its first shipment.
-   Platform 017 B-3 and B-7 with 020 B-8 settle the platform half: a
-   key-signed hub call is admitted only under a delegation, and none is
-   admitted until G-09's acceptance contract is ratified and 020 is
-   complete.
+5. **Build order.** Host login in its 2026-12-09 form is built and shipped in
+   v0.2.0, and the worker renews with the person's token
+   (`crates/statecraft-host/src/worker.rs`). Recommendation: leave it as it
+   is, replace it when this spec is built, and advise nobody to depend on
+   host mode before then; consequence: until then a logged-in host holds the
+   refresh token section 1 describes. Building this spec waits on item 6.
 6. **A bound host outside a delegation.** Platform 008 B-3 admits only a
    bearer token of a `submitter` principal on the host routes (heartbeat,
    ack), 008 B-4 admits only the registrant's or an `owner`'s session or
@@ -222,7 +227,7 @@ a delegation is item 6.
    for directives and retirement; (b) keep the device grant's access
    token, never its refresh token, for those routes, the host going
    silent when it expires until a new `host login`. Recommendation: (a),
-   with host mode built only after that amendment (item 5); consequence:
+   with this spec built only after that amendment (item 5); consequence:
    R-2 covers delegated calls until then, and the platform gains a
    per-host caller class it does not have today.
 
