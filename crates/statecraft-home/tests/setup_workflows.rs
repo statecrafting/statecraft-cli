@@ -734,6 +734,9 @@ case "$1 $2" in
   api\ repos/*/actions/runs/*/jobs*)
     if [ -f "$here/gh-jobs-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
     cat "$here/gh-jobs" 2> /dev/null || echo '{"jobs": []}' ;;
+  # GitHub's index of a run's status can be behind the run, so a listing
+  # filtered by it finds nothing here.
+  api\ repos/*/actions/runs*status=*) echo '{"workflow_runs": []}' ;;
   api\ repos/*/actions/runs*)
     if [ -f "$here/gh-runs-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
     cat "$here/gh-runs" 2> /dev/null || echo '{"workflow_runs": []}' ;;
@@ -1775,6 +1778,33 @@ fn inverting_a_blocking_branch_of_ci_gate_is_noticed() {
                 &run_queue(&ratify, &queue("queue, ratification", 1)),
                 1,
                 "the queued group ratifies a spec",
+            )
+        };
+        // Revision 49: two branches need a waiver, on a pull request and in the
+        // queue.
+        let noticed = noticed || {
+            let plain = Repo::new(&[POLICY], &[]);
+            std::fs::write(plain.root().join(CI_GATE), &mutated).unwrap();
+            let q = queue("queue, waiver", 1);
+            differs(
+                &run_gate(
+                    &plain,
+                    "pull_request",
+                    &gate_trust::waiving(&needs(&ALL_OK, Some("no-findings"), false)),
+                    "topic",
+                ),
+                1,
+                "a waiver sets the coupling check aside",
+            ) || differs(
+                &run_queue(
+                    &plain,
+                    &Queue {
+                        needs_json: gate_trust::waiving(&q.needs_json),
+                        ..q
+                    },
+                ),
+                1,
+                "the queued group's waiver covers more",
             )
         };
         // Revision 38 (spec 133): two branches need a move to complete under

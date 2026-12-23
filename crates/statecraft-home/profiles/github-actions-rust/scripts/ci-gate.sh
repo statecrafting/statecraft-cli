@@ -59,6 +59,12 @@
 # candidate whose head declares a policy neither `owner` nor the base's needs
 # the exception whatever the base's policy.
 #
+# A waiver of the coupling check needs the owner exception by the same rule
+# (revision 49) unless every path it covers is a dependency manifest or a lock
+# file. What it covers is the engine's answer, which this gate has no engine to
+# ask: it is the governance job's `waiver` output. A candidate that drops the
+# output changes a workflow, which is an authority change.
+#
 # The owner exception is the owner's signed act (revision 37, spec 119).
 # Wherever a rule above requires the exception, the gate also requires an SSH
 # signature, by a key the policy at the base pins (governance.owner_signers),
@@ -177,6 +183,9 @@ review_result="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].outputs.resul
 # Revision 26 (spec 068): true only when the review job read a review note for
 # this head naming every finding, each low and other.
 review_answered="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].outputs.answered // ""')"
+
+# Revision 49: what the coupling step said of a waiver in this run.
+waiver="$(printf '%s' "$NEEDS_JSON" | jq -r '.governance.outputs.waiver // ""')"
 
 # The authority set is the base's, and the candidate's changes are read from
 # its fork point: three dots, as coupling reads them. Two would also list
@@ -699,6 +708,9 @@ block() {
 # Revision 3: the review recorded for a merge-queue entry's pull request.
 # Sets pr, pr_head, pr_ref, recorded_result and recorded_exception, or blocks
 # with the reason and returns 1. Nothing here writes.
+# Revision 49: runs are asked for without GitHub's `status` filter, whose index
+# can leave out a run that GitHub itself lists as completed; each run's own
+# `status` is read instead.
 recorded_review() {
   pr="$(printf '%s' "${GROUP_HEAD_REF:-}" | sed -n 's|.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$|\1|p')"
   if [ -z "$pr" ]; then
@@ -712,7 +724,7 @@ recorded_review() {
   pr_head="$(jq -r '.head.sha // ""' "$work/pr.json")"
   pr_ref="$(jq -r '.head.ref // ""' "$work/pr.json")"
   local run
-  run="$(gh api "repos/${REPO}/actions/runs?event=pull_request&head_sha=${pr_head}&status=completed&per_page=100" 2> /dev/null \
+  run="$(gh api "repos/${REPO}/actions/runs?event=pull_request&head_sha=${pr_head}&per_page=100" 2> /dev/null \
     | jq -r --arg h "$pr_head" '[.workflow_runs[]? | select(.name == "statecraft-ci" and .event == "pull_request" and .head_sha == $h and .status == "completed")] | max_by(.id) | .id // empty' 2> /dev/null || true)"
   if [ -z "$run" ]; then
     block "no recorded review: pull request #${pr} has no completed statecraft-ci run at its head ${pr_head}"
@@ -742,7 +754,7 @@ recorded_review() {
 # Nothing here writes.
 queue_judged() {
   local run gate
-  if ! gh api "repos/${REPO:-}/actions/runs?event=merge_group&head_sha=${HEAD_SHA}&status=completed&per_page=100" > "$work/queue-runs.json" 2> "$work/queue-runs.err"; then
+  if ! gh api "repos/${REPO:-}/actions/runs?event=merge_group&head_sha=${HEAD_SHA}&per_page=100" > "$work/queue-runs.json" 2> "$work/queue-runs.err"; then
     block "post-merge push: cannot read the merge-queue runs of ${HEAD_SHA}: $(cat "$work/queue-runs.err")"
     return 0
   fi
@@ -824,6 +836,15 @@ while IFS=$'\t' read -r job rule; do
     if [ "$ratification" = yes ] && [ "$EVENT_NAME" = pull_request ]; then
       if [ "$result" != success ]; then
         block "this candidate ratifies a spec and the owner exception '${job}' was not approved for this run (it ended '${result}')"
+        continue
+      fi
+      rule=required
+    fi
+    # Revision 49: so is setting the coupling check aside over anything but
+    # dependency manifests and lock files.
+    if [ "$waiver" = true ] && [ "$EVENT_NAME" = pull_request ]; then
+      if [ "$result" != success ]; then
+        block "a waiver sets the coupling check aside over more than dependency manifests and lock files, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
         continue
       fi
       rule=required
@@ -1022,6 +1043,29 @@ if [ "$ratification" = yes ]; then
       ;;
     *)
       say "ratification: reported on ${EVENT_NAME}; it was approved on its pull request" ;;
+  esac
+fi
+
+# Revision 49: a waiver is named, and needs the owner's exception on a pull
+# request or a queue entry.
+if [ "$waiver" = true ]; then
+  say "waiver: a waiver in the pull request's body sets the coupling check aside over more than dependency manifests and lock files; the governance job lists the paths"
+  case "$EVENT_NAME" in
+    pull_request)
+      say "waiver: the owner exception is required for this run" ;;
+    merge_group)
+      if [ "$recorded" = no ] && recorded_review; then
+        recorded=yes
+      fi
+      if [ "$recorded" = yes ]; then
+        if [ "$recorded_exception" = success ]; then
+          say "waiver: admitted by the owner exception recorded for #${pr} at ${pr_head}"
+        else
+          block "the queued group's waiver covers more than dependency manifests and lock files, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
+        fi
+      fi
+      # An unread record has already blocked with its reason, as above.
+      ;;
   esac
 fi
 

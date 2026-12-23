@@ -61,6 +61,7 @@ jobs:
       authority_change: ${{ steps.authority.outputs.authority_change }}
       ratification: ${{ steps.authority.outputs.ratification }}
       completion: ${{ steps.authority.outputs.completion }}
+      waiver: ${{ steps.couple.outputs.waiver || steps.couple-group.outputs.waiver }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -410,6 +411,7 @@ jobs:
       # A documented step-level inapplicability, not a job skip: coupling
       # compares a pull request's two frozen endpoints, and a push has none.
       - name: Coupling gate
+        id: couple
         if: github.event_name == 'pull_request'
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -419,6 +421,7 @@ jobs:
       # The queued candidate: the group's own endpoints, and the waiver of the
       # entry's pull request only when the group changes nothing else.
       - name: Coupling gate (merge queue)
+        id: couple-group
         if: github.event_name == 'merge_group'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -941,7 +944,9 @@ jobs:
     # completion policy `owner`. Revision 39 (spec 134): and under `delivery`,
     # unless it has the shape of land open's completion commit. Revision 47
     # (spec 166): and under `review`, unless the review returned no-findings.
-    if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || needs.governance.outputs.completion == 'true' || (needs.governance.outputs.completion == 'review' && needs.ai-review.outputs.result != 'no-findings') || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
+    # Revision 49: and one whose waiver covers more than dependency manifests
+    # and lock files.
+    if: always() && github.event_name == 'pull_request' && (needs.governance.outputs.authority_change == 'true' || needs.governance.outputs.ratification == 'true' || needs.governance.outputs.waiver == 'true' || needs.governance.outputs.completion == 'true' || (needs.governance.outputs.completion == 'review' && needs.ai-review.outputs.result != 'no-findings') || (needs.ai-review.outputs.release_candidate == 'true' && startsWith(needs.ai-review.outputs.result, 'skipped:')) || (needs.ai-review.outputs.result == 'findings' && needs.ai-review.outputs.answered != 'true'))
     runs-on: {{sc:ci.runner}}
     environment: statecraft-review-exception
     steps:
@@ -951,7 +956,8 @@ jobs:
           AUTHORITY_CHANGE: ${{ needs.governance.outputs.authority_change }}
           RATIFICATION: ${{ needs.governance.outputs.ratification }}
           COMPLETION: ${{ needs.governance.outputs.completion }}
-        run: echo "owner exception approved for a pull request whose review was ${RESULT} (authority change ${AUTHORITY_CHANGE}, ratification ${RATIFICATION}, completion ${COMPLETION})"
+          WAIVER: ${{ needs.governance.outputs.waiver }}
+        run: echo "owner exception approved for a pull request whose review was ${RESULT} (authority change ${AUTHORITY_CHANGE}, ratification ${RATIFICATION}, completion ${COMPLETION}, waiver ${WAIVER})"
 {{sc:ci.extra_jobs}}
   # Revision 7: every job the project declares in ci.extra_required_jobs is a
   # call of its own reusable workflow, needed here and required by the policy

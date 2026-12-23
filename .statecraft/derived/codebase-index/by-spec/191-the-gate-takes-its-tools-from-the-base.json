@@ -1,0 +1,59 @@
+{
+  "mapping": {
+    "amends": [
+      "002-environment-lifecycle",
+      "029-one-resolved-judge",
+      "169-github-app-identities",
+      "177-unread-review-lands-first"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "029-one-resolved-judge",
+      "119-signed-owner-exception",
+      "173-unread-review-blocks",
+      "177-unread-review-lands-first"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
+    "specId": "191-the-gate-takes-its-tools-from-the-base",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "a4c531d2e53197b0cbcff454375a638faf30e7d7d1f7146a557e590b62e31fc8"
+}

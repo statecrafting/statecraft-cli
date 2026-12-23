@@ -335,7 +335,9 @@ pin_of() {
 # engine, whether a change ratifies or completes a spec; here, where the engine
 # is trusted, every spec whose two readings differ is refused, whoever approves.
 specs_read_alike() {
-  sr_at="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-readings"
+  # A folder of this run's own: two gates on one machine share the parent.
+  sr_dir=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-readings.XXXXXX") || leave 4
+  sr_at="$sr_dir/readings"
   if ! command -v jq > /dev/null 2>&1; then
     echo "gate.sh: jq is not on PATH; the specs' two readings are compared with it" >&2
     leave 2
@@ -369,7 +371,7 @@ specs_read_alike() {
 # directory they took for generated and spec-spine did not would be a place no
 # reviewer is shown.
 layout_reads_alike() {
-  lr_at="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-layout.json"
+  lr_at=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-layout.XXXXXX") || leave 4
   spec_spine config show --json > "$lr_at"
   lr_engine=$(jq -r '.layout.derived_dir // empty' "$lr_at") || leave 4
   lr_text=$(awk '
@@ -381,6 +383,31 @@ layout_reads_alike() {
     echo "gate.sh: spec-spine uses the derived directory '$lr_engine', and spec-spine.toml says '${lr_text:-.derived}' to a reader of its lines; write derived_dir = \"<directory>\" on its own line under [layout]" >&2
     leave 1
   fi
+}
+
+# Revision 49: waived <base> <head>: after coupling passed, whether a waiver in
+# the pull request's body is what let it pass, and over what. The engine says
+# so, asked again with no body: a path it then refuses is one the waiver
+# covers. A dependency manifest or a lock file needs no one; any other path
+# asks for the owner's exception, which ci-gate requires on the output
+# `waiver`. An answer that cannot be read counts as such a path.
+waived() {
+  wd=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-waived.XXXXXX") || leave 4
+  : > "$wd/statecraft-no-body"
+  "$SS" couple --base "$1" --head "$2" --pr-body "$wd/statecraft-no-body" --json > "$wd/statecraft-unwaived.json" 2> /dev/null || true
+  jq -er 'if .outcome == "ok" and .exitCode == 0 then "" elif .outcome == "finding" and (.report.violations | type == "array" and length > 0) then .report.violations[] | (.path | strings) // "(a finding that names no path)" else error("unread") end' \
+    "$wd/statecraft-unwaived.json" > "$wd/statecraft-waived" 2> /dev/null \
+    || echo "(what the waiver covers could not be read)" > "$wd/statecraft-waived"
+  waiver=false
+  while IFS= read -r path; do
+    case "${path##*/}" in
+      "" | Cargo.toml | Cargo.lock | package.json | package-lock.json | npm-shrinkwrap.json | pnpm-lock.yaml | yarn.lock | bun.lock | bun.lockb) continue ;;
+    esac
+    [ "$waiver" = true ] || echo "a waiver covers more than dependency manifests and lock files, so the owner exception is required:"
+    waiver=true
+    printf '  %s\n' "$path"
+  done < "$wd/statecraft-waived"
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "waiver=$waiver" >> "$GITHUB_OUTPUT"; fi
 }
 
 # Revision 12 (spec 024): ratification is a merge condition. Every path in
@@ -849,6 +876,7 @@ case "$MODE" in
     body="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-body.txt"
     printf '%s' "${PR_BODY:-}" > "$body"
     spec_spine couple --base "$BASE_SHA" --head "$HEAD_SHA" --pr-body "$body"
+    waived "$BASE_SHA" "$HEAD_SHA"
     git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" > "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-changed"
     ratified "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-changed"
     ;;
@@ -886,6 +914,7 @@ case "$MODE" in
       printf '%s\n' "$extra"
     fi
     spec_spine couple --base "$BASE_SHA" --head "$HEAD_SHA" --pr-body "$body"
+    waived "$BASE_SHA" "$HEAD_SHA"
     ratified "$tmp/statecraft-group-paths"
     ;;
   *)

@@ -665,3 +665,101 @@ fn governance_refuses_a_derived_directory_it_reads_otherwise() {
         assert_eq!(code, want, "{line}: {text}");
     }
 }
+
+/// The needs record where the coupling step said a waiver asks for the owner.
+pub(crate) fn waiving(needs_json: &str) -> String {
+    let mut v: serde_json::Value = serde_json::from_str(needs_json).unwrap();
+    v["governance"]["outputs"]["waiver"] = serde_json::json!("true");
+    v.to_string()
+}
+
+/// A waiver over anything but dependency manifests and lock files asks for
+/// the owner, on a pull request and in the queue; what it covers is what the
+/// engine refuses without it, and an answer nobody can read counts as such.
+#[test]
+fn a_waiver_over_more_than_manifests_asks_for_the_owner() {
+    let finding = |paths: &str| {
+        format!(
+            "{{\"outcome\": \"finding\", \"exitCode\": 1, \"report\": {{\"violations\": [{paths}]}}}}"
+        )
+    };
+    let ok = "{\"outcome\": \"ok\", \"exitCode\": 0, \"report\": {\"violations\": []}}";
+    let manifests = "{\"path\": \"Cargo.toml\"}, {\"path\": \"crates/a/Cargo.toml\"}, {\"path\": \"npm/package-lock.json\"}";
+    for (unwaived, want) in [
+        (ok.to_string(), "false"),
+        (finding(manifests), "false"),
+        (
+            finding(&format!("{manifests}, {{\"path\": \"src/lib.rs\"}}")),
+            "true",
+        ),
+        (finding("{\"path\": \"spec-spine.toml\"}"), "true"),
+        (finding("{\"path\": \"specs/900-x/spec.md\"}"), "true"),
+        (finding("{\"path\": \"Cargo.toml/x.rs\"}"), "true"),
+        (finding("{\"code\": \"C-009\"}"), "true"),
+        (finding(""), "true"),
+        ("not json".to_string(), "true"),
+        (String::new(), "true"),
+    ] {
+        let gov = Gov::new(&[]);
+        let head = gov.commit(&[("docs/a.md", Some("a\n"))], "a change");
+        let stub = gov.root().join(".bin/spec-spine");
+        let real = std::fs::read_to_string(&stub).unwrap();
+        // With the body coupling passes; with none it says what is unwaived.
+        let text = real.replacen(
+            '\n',
+            &format!(
+                "\ncase \"$*\" in couple*--json) cat <<'JSON'\n{unwaived}\nJSON\n  exit 1 ;; esac\n"
+            ),
+            1,
+        );
+        statecraft_adapter::fixture::install_script(&stub, &text, 0o755).unwrap();
+        for (step, name) in [
+            ("Coupling gate", "pull_request"),
+            ("Coupling gate (merge queue)", "merge_group"),
+        ] {
+            let ran = run_gov(&gov, step, &event(name, &head), |state: &Path| {
+                std::fs::write(state.join("gh-pr-files"), "docs/a.md\n").unwrap();
+                std::fs::write(state.join("gh-head"), "{\"body\": \"\"}\n").unwrap();
+            });
+            assert_eq!(ran.exit, 0, "{step} {unwaived}: {}", ran.text);
+            assert_eq!(
+                ran.output("waiver"),
+                want,
+                "{step} {unwaived}: {}",
+                ran.text
+            );
+        }
+    }
+
+    let repo = adopted();
+    let plain = needs(&ALL_OK, Some("no-findings"), false);
+    let excepted = needs(
+        &as_refs(&with(("review-exception", "success"))),
+        Some("no-findings"),
+        false,
+    );
+    for (needs_json, want) in [(waiving(&plain), 1), (waiving(&excepted), 0), (plain, 0)] {
+        let ran = run_gate(&repo, "pull_request", &needs_json, "topic");
+        assert_eq!(ran.exit, want, "{}", ran.text);
+    }
+    let ran = run_gate_signed(
+        &repo,
+        "pull_request",
+        &waiving(&excepted),
+        "topic",
+        Signed::Nobody,
+    );
+    assert_eq!(ran.exit, 1, "an unsigned exception: {}", ran.text);
+    for (exception, want) in [("skipped", 1), ("success", 0)] {
+        let q = queue("queue, waiver", want);
+        let ran = run_queue(
+            &repo,
+            &Queue {
+                needs_json: waiving(&q.needs_json),
+                exception,
+                ..q
+            },
+        );
+        assert_eq!(ran.exit, want, "{exception}: {}", ran.text);
+    }
+}
