@@ -112,7 +112,7 @@
         "anchor": "3-7-submissions-carry-via",
         "id": "R-13",
         "kind": "requirement",
-        "text": "Before each delegated registration the product compares the commit with the run's own local records: a revision is the commit that the outcome of the attempt whose chain is presented records as its committed candidate, sent with `base` equal to that candidate's recorded parent; a base is that attempt's recorded base commit, sent with no `base`; any other commit is refused `not-this-attempts-commit`, exit 2, with no request made."
+        "text": "Before each delegated registration the product compares the commit with the run's own local records: a revision is the commit that the outcome of the attempt whose chain is presented records as its committed candidate, sent with `base` equal to that candidate's recorded parent; a base is that attempt's recorded base commit, sent with no `base`; any other commit is refused `not-this-attempts-commit`, exit 2, with no request made; a commit `land open` makes (delivered, redelivered or completion) is never registered."
       },
       {
         "anchor": "verification",
@@ -129,12 +129,12 @@
           "crates/statecraft-cli/src/record_submission.rs"
         ],
         "kind": "verification",
-        "text": "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; with no sign-in an attempt's base is registered under its chain with no `base` member in the request, its revision with one, and a receipt that names no base is sent with the attempt's recorded base; an attempt's own records are held as `candidate-not-registered` until its revision is registered, and then sent; a revision once registered is not registered again under a renewed chain; while an earlier attempt's block is still live its own candidate is registered under it with the recorded parent as `base`, also after the workspace and its candidate references are released, and a later attempt's candidate, or a commit no outcome of the run records, is refused `not-this-attempts-commit` with no request made; once a later attempt is recorded no renewal of an earlier one is sent, and after the earlier one's lease its revision is refused `delegation-scope` with no request made; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
+        "text": "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; with no sign-in an attempt's base is registered under its chain with no `base` member in the request, its revision with one, and a receipt that names no base is sent with the attempt's recorded base; an attempt's own records are held as `candidate-not-registered` until its revision is registered, and then sent; a revision once registered is not registered again under a renewed chain; while an earlier attempt's block is still live its own candidate is registered under it with the recorded parent as `base`, also after the workspace and its candidate references are released, and a later attempt's candidate, or a commit no outcome of the run records, is refused `not-this-attempts-commit` with no request made; after a delivery with a completion commit, and after a later attempt's redelivery, each attempt's delivery records are submitted against that attempt's own candidate and no commit `land open` made is registered; once a later attempt is recorded no renewal of an earlier one is sent, and after the earlier one's lease its revision is refused `delegation-scope` with no request made; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
       }
     ],
     "sectionDigests": {
       "1-purpose": "ca2e433a3bb5b79dc891f50dc461e6bd125a65a7ca6c87037c8e15c3c64133c9",
-      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "60ba9ef65bd1c06ee2334fa25cb7255e3e7ecfb7c99892b18aa6a3a3407c47e6",
+      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "b5c033aeb891b99b987ec65c532e387b4e7cfa3e8490ab6139ea57817b4ea2a9",
       "2-territory": "95cdf9c37d3542788e6f592af2ee1a0bc6ca247e2514e8329a9035a1812ef673",
       "3-1-a-delegated-attempt": "2750ecdc9c0e64f09b79c3260b912923ac8c9de44f982e9ed5c820380191bdf3",
       "3-10-expiry-and-revocation": "544389629d967905faa6ce7b151a65740decca81314653286727ecf63e44115a",
@@ -146,13 +146,13 @@
       "3-4-the-github-token": "8ddd2e79414d94ce802744bff1721ac52d194f46be4ba0991615aa1bd18a023b",
       "3-5-commits": "7e6dbe3fe732bfb60a9f087788a63e8a8b2ad267580d430847fe41179bec12d9",
       "3-6-the-branch-prefix": "1bcd111555fcb8b2ac2b3e49f82eee2c587b6d143905e1cb913da2ce55e9181c",
-      "3-7-submissions-carry-via": "9a3bbf0eac2052cd2757cd96551a67a09d517d31e505c365b697448b8ef89d85",
+      "3-7-submissions-carry-via": "5e982ba71e011eb4bc84fe37571194de1081b6266b384f9d384f9fa04ea6c0d9",
       "3-8-the-chainless-local-run": "d653d77452cee7b2fee0fbb62b2b8d1d2df30c0d20b96597259348e805ed69af",
       "3-9-not-run-dispatch": "d9e1756720f616d12751e4ba117760f5a70a90434f0a2d32a978e5f0d20fce63",
-      "3-behavior": "22ea38fe4f24ea3365b9b324a246168568afd8f5f8f7f8bd7b2a3daa0429ea32",
+      "3-behavior": "d0d7f436340b0d82c2226453d0b6ae3bde599f8e0633a0929ed0dec5e81ee639",
       "4-out-of-scope": "25ba755a2e5ae500ddadae4181182220e8e7e1d11a09abd9bb2df5347d1a765a",
-      "5-resolved-decisions": "1ad5b2220c9aba2f7f873f59486de7b6342b64af45fa5ab2fb1992f0876f718e",
-      "6-open-for-the-owner": "c74b8b0ae0b49e72ff6396560f1b884c05968105bec638ae900f6a3a20b8470b",
+      "5-resolved-decisions": "5540161c9e2cbb36d4abb8ed1234f8810f64e4ff47c0e23d045390831fe09c49",
+      "6-open-for-the-owner": "39d760ca26e99713bb27357869a366d1630b3d249bb7ef568e3842a51458a166",
       "verification": "9409569e2555b8d96db0b6b9bbebc29748cf37c0ea87fb3ccf5e5b3712734f71"
     },
     "sectionHeadings": [
@@ -183,6 +183,6 @@
     "summary": "The platform's design 12 (agent delegation) runs agent work under a chain of two blocks the cell signs. This spec is this product's half of the second one, the Execution block, written to say the same as the platform's draft 028. Before each attempt of a delegated run, `run` asks the cell to mint that attempt's block; it renews the block while it needs it, and stops when the delegation is revoked or its Root ends. A delegated run has a unique run id, so the spec a run is for is recorded and no longer read from the id. A run with no delegation stays the local run it is today and needs no hub. Delivery under a delegation waits for a platform spec that is not written. One choice is open in section 6; until it is answered the stricter reading stands.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "b1534eb4aa3d01f56ad3d8c1d40ea9e111cb89f0e3530927f27eb0385e904cc5",
+  "shardHash": "1269bcaf18c490654e559916619a7f0ad706cdf91b5b47d81120bc92bfca2229",
   "specVersion": "1.11.0"
 }

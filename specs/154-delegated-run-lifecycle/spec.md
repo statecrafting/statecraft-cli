@@ -96,11 +96,11 @@ obligations:
     anchor: "3-12-the-loop-under-a-delegation"
   - id: "R-13"
     kind: requirement
-    text: "Before each delegated registration the product compares the commit with the run's own local records: a revision is the commit that the outcome of the attempt whose chain is presented records as its committed candidate, sent with `base` equal to that candidate's recorded parent; a base is that attempt's recorded base commit, sent with no `base`; any other commit is refused `not-this-attempts-commit`, exit 2, with no request made."
+    text: "Before each delegated registration the product compares the commit with the run's own local records: a revision is the commit that the outcome of the attempt whose chain is presented records as its committed candidate, sent with `base` equal to that candidate's recorded parent; a base is that attempt's recorded base commit, sent with no `base`; any other commit is refused `not-this-attempts-commit`, exit 2, with no request made; a commit `land open` makes (delivered, redelivered or completion) is never registered."
     anchor: "3-7-submissions-carry-via"
   - id: "V-1"
     kind: verification
-    text: "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; with no sign-in an attempt's base is registered under its chain with no `base` member in the request, its revision with one, and a receipt that names no base is sent with the attempt's recorded base; an attempt's own records are held as `candidate-not-registered` until its revision is registered, and then sent; a revision once registered is not registered again under a renewed chain; while an earlier attempt's block is still live its own candidate is registered under it with the recorded parent as `base`, also after the workspace and its candidate references are released, and a later attempt's candidate, or a commit no outcome of the run records, is refused `not-this-attempts-commit` with no request made; once a later attempt is recorded no renewal of an earlier one is sent, and after the earlier one's lease its revision is refused `delegation-scope` with no request made; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
+    text: "Against a fake cell that replays the platform's shared vector: the first mint of a delegation on this host carries the bearer and no chain_digest, and a later mint and a renewal carry no bearer; each attempt records its own block; a mint whose answer was lost is repeated with equal members, and a later launch takes the next number; an unreachable cell refuses hub-required with no attempt recorded and nothing prepared for a new run left behind; a block naming another host, a push outside the prefix and a registration naming no branch are refused; every delegated registration and intake carries the block's spec; records of two attempts on one base go in two submissions, each under its own attempt's chain; with no sign-in an attempt's base is registered under its chain with no `base` member in the request, its revision with one, and a receipt that names no base is sent with the attempt's recorded base; an attempt's own records are held as `candidate-not-registered` until its revision is registered, and then sent; a revision once registered is not registered again under a renewed chain; while an earlier attempt's block is still live its own candidate is registered under it with the recorded parent as `base`, also after the workspace and its candidate references are released, and a later attempt's candidate, or a commit no outcome of the run records, is refused `not-this-attempts-commit` with no request made; after a delivery with a completion commit, and after a later attempt's redelivery, each attempt's delivery records are submitted against that attempt's own candidate and no commit `land open` made is registered; once a later attempt is recorded no renewal of an earlier one is sent, and after the earlier one's lease its revision is refused `delegation-scope` with no request made; `delegation-expired` leads to one renewal naming delegation, repository, run and attempt, and `delegation-revoked`, in a `403` or a `404`, to a stop with no further request; `delegation-lease-held` stops the loop `waiting`; two runs of one spec have different ids and every reader of section 3.11 names the one spec; no token, bearer or account label appears in any output, request body or record sent; a chainless run keeps its id, requests no block or token and submits no chain."
     anchor: "verification"
     inputs:
       - "crates/statecraft-run/src/record.rs"
@@ -398,11 +398,28 @@ signed under `host.request` with that chain's digest, and carries no bearer.
   is made. This settles when the work was made without comparing times: the
   supervisor records the candidate when its attempt ends, before another can
   start, and the commit's message names the run and the attempt, so no two
-  attempts share one. The check refuses no honest work. Every completed
-  attempt of a delegated run records its candidate, and an attempt without a
-  committed one has no revision to register. The candidate reference is not
-  asked for, because releasing the workspace deletes it (spec 090) and work
-  registered after that is still honest.
+  attempts share one. The candidate reference is not asked for, because
+  releasing the workspace deletes it (spec 090) and work registered after
+  that is still honest.
+- **What the check was compared with.** Read at `85afb43a`, not run: two
+  verbs register a revision, and neither can name another commit for honest
+  work. `hosted submit` takes the receipt's candidate, which acceptance took
+  from the attempt's outcome (spec 084 section 3.7). `hosted submit-records`
+  takes the candidate a record names, else the attempt's base (spec 123
+  section 3.5); acceptance, verdict, decision and delivery records each stand
+  under the attempt whose candidate they name. Every completed attempt that
+  `run` launches records a candidate, and one without a committed candidate
+  gets no receipt.
+- **Commits `land open` makes are never registered,** in a delegated run or
+  any other: the delivered commit (spec 082 section 3.9), a redelivery's
+  commit (spec 087 section 3.5) and the completion commit (spec 085 section
+  3.4). Spec 038 section 3.5 rule 1 registers only a commit with a receipt,
+  and these have none. The delivery's `commit` effect records them as facts:
+  `commit`, `parent`, `head` and `completion.commit`, under the attempt that
+  was delivered. Its `candidate` member stays that attempt's candidate, and
+  that is the revision the delivery records are submitted against. After a
+  redelivery to the branch first delivered, the later attempt's records name
+  the later attempt's candidate in the same way.
 - **What nobody checks.** The check above is the product's, on the host's own
   records. A host that skips it, or writes false records, is not stopped, and
   the cell cannot tell: it holds no Git objects and does not know an
@@ -650,7 +667,8 @@ section 3.2: delivery after the lease needs a new block and a new token.
 **2026-12-23 (record, not an owner act): two points the platform's draft 028
 found unchecked.** The host now checks a commit and its `base` against its own
 records before it registers them (R-13). What a dishonest host can still do is
-stated in section 3.7, with its bound.
+stated in section 3.7, with its bound. The commits `land open` makes are never
+registered, so the check does not meet them.
 
 ## 6. Open for the owner
 
@@ -691,8 +709,9 @@ The number is kept so that references to it hold.
     - It is a new member of the mint and a new check at the cell. The
       platform's draft 028 has neither, and its text allows the renewal
       without this condition.
-    - A completion commit (spec 085) made at delivery is another commit, so
-      it cannot be registered under the old attempt this way.
+    - The commits `land open` makes, a completion commit included, are not
+      the candidate. No verb registers them (section 3.7), so the condition
+      takes nothing from them.
     - A run's latest attempt, finished and lapsed, is not covered: its
       renewal is an ordinary one, refused `delegation-lease-held` while
       another host holds the spec, and it waits.
