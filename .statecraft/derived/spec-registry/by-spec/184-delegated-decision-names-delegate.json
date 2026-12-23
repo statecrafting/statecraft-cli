@@ -76,15 +76,15 @@
           "crates/statecraft-envelope/tests/decision_bundle.rs"
         ],
         "kind": "verification",
-        "text": "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; the same decision counts as none when the registration's hostKey is the key id of the grant's delegate.key, and when either is absent, is upper case or has another length, the equal case being built from the key's id so that comparing the two members as text fails the test; the same decision counts as none when the registration's registeredBy is the delegate's own identifier, on a registration that meets condition 2 so that no other condition stops it, whether the submitter's kind is supplied as human or as the delegate's own, and when registeredBy is absent; the same decision counts as none when the grant act's delegate names another sub, an empty one or none; under version 1, and with no policy_version, a decision carrying a delegation adds nothing to approval-count and the same decision without it counts as before; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
+        "text": "From a fixture in which a decision by a runner delegate counts because a third person granted it: with the submitter as grantor and approver_may_not_be_submitter true, it is refused approver-is-submitter and adds nothing to approval-count, with delegator_may_approve false and true; two delegates under one grantor, and one delegate beside the grantor's own decision, are one approver under approvers_distinct, and two delegates under two grantors are two; a human, agent or org principal, a non-human grantor, an absent grant act, and a grant fact whose sub is not the act's actor each count as none; the counting fixture's registration names a base, and the same decision on a delegated registration whose base is null, and on one with no base member, counts as none, while an undelegated decision on either counts as before; the same decision counts as none when the registration's hostKey is the key id of the grant's delegate.key, and when either is absent, is upper case or has another length, one case being a well-formed delegate.key beside a hostKey in upper case and one beside a hostKey of 63 digits, the equal case being built from the key's id so that comparing the two members as text fails the test; the same decision counts as none when the registration's registeredBy is the delegate's own identifier, on a registration that meets condition 2 so that no other condition stops it, whether the submitter's kind is supplied as human or as the delegate's own, and when registeredBy is absent; the same decision counts as none when the grant act's delegate names another sub, an empty one or none; under version 1, and with no policy_version, a decision carrying a delegation adds nothing to approval-count and the same decision without it counts as before; and a bundle with via on a decision diverges under versions 1 and 2 and under version 3 switched off."
       }
     ],
     "sectionDigests": {
       "1-purpose": "75cb04dcbb11bb63eb961e198bb451100c5f2dd261431136bd22eed098028901",
-      "184-a-delegated-decision-names-the-delegate": "c727e459685897609305f6f41b02f882fa703695a992705a7ad99e810aad8529",
+      "184-a-delegated-decision-names-the-delegate": "ebb6fa8f2bfd5782488d678622cfc0d705d1bca4cbe0c539ef42a82e617ec106",
       "2-territory": "f69da4a4fdd1954d5d4d68212eb8f6fe0297f6ebb8a6b887393162013a222e53",
       "3-1-condition-5": "20ee1812419de12f3289a93d5f5cbdd401d45d424afb88ac30d5d81871b3b4fb",
-      "3-10-what-the-build-must-change": "efbb8c4e19e875831b9cd1795de8cc6e43d5897910f435fd80396d4ae06336c5",
+      "3-10-what-the-build-must-change": "5c22f8c3324ab6c54bcc680de49694195f617f1f825e1369554aec4626c5d5f5",
       "3-2-self-approval-and-distinct-approvers": "3b6054dac65cdac90a8d03134c886499114f14ee5541f80dd4aa4fbc9c710133",
       "3-3-the-bundle-reader": "b7ca365c956e4483f87869758cd41bd10c079b18b2fc4aa04758dfe9c575f432",
       "3-4-no-delegated-decision-before-version-3": "058d63901b79d576b449c35faf0f11e85785e79c5ea31f07087db58acb20f0ff",
@@ -93,7 +93,7 @@
       "3-7-condition-3-the-delegate-did-not-register-the-revision": "7d81c34b78c7b4ec534f61773b5ec297f3ab102776a2b3b24619f6c8de1d985d",
       "3-8-condition-5-the-grant-names-the-delegate": "f45496e615e95d39787ec4886a60e4444f3f3769e3901703a323cb706bf8cc91",
       "3-9-version-1-counts-no-delegated-decision": "068cde04a2c7e0e2e6ace915d054b61a04b0f9856ff125607064c3dd040548bf",
-      "3-behavior": "29d87eef27edcf7973f54879642b7a929cdc9e492ab2059d49d9a1bbb48fb777",
+      "3-behavior": "14cb2b80cd6fa6e2abe9fcf1d2880f4531ecb50540d644dd07cf8ef7dba3564f",
       "4-out-of-scope": "589242b74eb507497aa8e56bc7938330a4705c093766da1ce7f0a6166ed45caa",
       "5-resolved-decisions": "499cd2ff17712920a9c8b98d3440852835b10bbd95ff295aa80325dc1d42f971",
       "6-open-for-the-owner": "8060f3e95e9977efa2c421d641420aaf2118f0f5dc0de8ded4812c2b5c55e797",
@@ -124,6 +124,6 @@
     "summary": "Amends specs 170, 153 and 161. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. It also counts a delegated decision as none on a registration that names no base, when the deciding key is the registering host's, when the delegate registered the revision itself, when the grant's act does not name the delegate, and under policy version 1. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
     "title": "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
   },
-  "shardHash": "7f4acb818b92f9bc51ce3545af619f01d3be8c9d00932e8d0c37f23e1bc04c19",
+  "shardHash": "4995a23f967fc48b622aef10352a84372aaff6e1347337a2dfd965b3feb48e7c",
   "specVersion": "1.11.0"
 }
