@@ -105,7 +105,7 @@
       }
     ],
     "sectionDigests": {
-      "013-supervised-wire-witness-adoption": "e50e4fddb3eacd37654ea8e1759e35459ad14a0d8053acbc33c8285e38d859ce",
+      "013-supervised-wire-witness-adoption": "4bf4359a108a62aa33d6a96082f50c9f10137b8db487308480e655d41a4e43ca",
       "1-purpose": "e760804bcd1a589b51b603e7ea7450e0eb99d94b26444b9ba5bc032f7c47dc99",
       "2-territory": "c49da03b853bc97970e1f58889e5421423b0782ab77363f69f919b17e165e090",
       "3-1-linked-producer-adoption": "572994e602eb4e7d0063cbc5bce2ca6ee3d0ee54b0c41b51f098a5a1e0ce8736",
@@ -122,7 +122,7 @@
       "4-observable-negative-cases": "2965b5b5dd152a538905e0b65725b595b41ce62ee845d7d1fe66ba9b9c737b96",
       "5-compatibility-and-adoption": "9083427a01e4adfe7ad215c3bcffe7b3a189f1f73da359ebfc0fd32600f30c99",
       "6-out-of-scope": "3d2cc96d427dbf41f15d964e1cabc182642403cc9030b09ef91d134437316517",
-      "7-decisions-recorded-during-implementation": "f64a0b1ce575ba01fab7dfdb8795458ccec8f74e7d518c9866385d036ac73e4d",
+      "7-decisions-recorded-during-implementation": "fb881c5bb0c2e82b5b21b1dcf99abcc5d3d41ddeeb42a23be524b0168ba3051d",
       "verification": "1d27b89f2f74e2a24ff12d173848e5ef62291d52fe843fa170272cf07497ac1b"
     },
     "sectionHeadings": [
@@ -151,6 +151,6 @@
     "summary": "Amends 003 and 004 so Statecraft may adopt wire-witness as an exact linked producer, bracket one sidecar as its own durable effect, supply one per-attempt loopback proxy endpoint to the child, and report confinement and witness posture without treating testimony as authority or creating a general sidecar host.\n",
     "title": "Supervised adoption of one wire-witness sidecar per attempt"
   },
-  "shardHash": "9636199d0bf48436bc0479d96aae9f13994142cca5ab748c71d3c6bd7d65adbe",
+  "shardHash": "69a78c267514f65d776a9b72c2c50079bb112e352853b2428f800eef318c6750",
   "specVersion": "1.11.0"
 }
