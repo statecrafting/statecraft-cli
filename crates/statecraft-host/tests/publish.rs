@@ -1307,7 +1307,7 @@ fn review_show_is_asked_only_where_the_records_leave_a_need() {
     w.shows("elsewhere", "land", None);
     w.shows("unreviewed", "operator", Some("delivery-unreviewed"));
     w.step();
-    assert_eq!(w.asked(), ["elsewhere", "unreviewed"]);
+    assert_eq!(w.asked(), ["unreviewed", "elsewhere"]);
     w.later(SETTLE_SECS);
     let step = w.step();
     assert_eq!(
@@ -1539,8 +1539,10 @@ fn the_reads_leave_time_to_send_and_end_at_a_stop() {
     w.now.1.set(1);
     w.step();
     assert_eq!(w.ops(), ["open 01"]);
-    let first = w.asked().len();
-    assert!(0 < first && first < 9, "{first}");
+    let first = w.asked();
+    assert!(!first.is_empty() && first.len() < 9, "{first:?}");
+    // The latest first: old ones left open cannot hold it back.
+    assert_eq!(first[0], "r8");
     for _ in 0..12 {
         w.later(SETTLE_SECS);
         w.step();
@@ -1558,7 +1560,7 @@ fn the_reads_leave_time_to_send_and_end_at_a_stop() {
     w.asked();
     w.host.stop.set(Some(w.stopper.clone()));
     assert_eq!(w.cycle().stopped, Some(Stopped::Asked));
-    assert_eq!(w.asked(), ["r1"]);
+    assert_eq!(w.asked(), ["r2"]);
     assert!(w.sent().is_empty());
     assert_eq!(w.ledger(), before);
 }

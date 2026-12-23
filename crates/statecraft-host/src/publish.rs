@@ -1,7 +1,8 @@
 //! The inbox publisher (spec 129): `question` and `delivery-failed` items,
 //! derived from the records and compared with what the hub acknowledged. The
 //! worker runs one [`Publisher::cycle`] after each heartbeat the hub
-//! acknowledged and keeps its [`Report`] for `host status`. No other item kind and no moved line is built.
+//! acknowledged and keeps its [`Report`] for `host status`. No other item
+//! kind and no moved line is built.
 //!
 //! It is level-triggered (section 3.3): each cycle folds a repository's whole
 //! record, through `record events --json`, into the needs that stand open and
@@ -1030,7 +1031,8 @@ impl Pass<'_> {
     /// placed, and mark the ones that have held for [`SETTLE_SECS`] (section
     /// 3.3 rule 1). A need that has not is opened by a later cycle's read:
     /// nothing here waits. The reads take at most half of the time left, so
-    /// that they delay a question by no more than that.
+    /// that they delay a question by no more than that; the latest result is
+    /// asked about first, so that old ones left open cannot hold it back.
     fn judge(&mut self, fold: &mut Fold, root: &str, replay: bool) -> Result<Judged, Hold> {
         let mut out = Judged::default();
         let start = self.cx.clock.now();
@@ -1041,7 +1043,7 @@ impl Pass<'_> {
             needs.iter().find(of).is_some_and(|n| n.ended.is_none())
         };
         self.ledger.settling.retain(|digest, _| stands(digest));
-        for need in needs.iter_mut().filter(|n| n.ended.is_none()) {
+        for need in needs.iter_mut().rev().filter(|n| n.ended.is_none()) {
             let Ok(open) = &need.open else { continue };
             let digest = &need.record.digest;
             let held = self.ledger.open.get(&open.key());
@@ -1094,6 +1096,8 @@ impl Pass<'_> {
             }
         }
         fold.deliveries.needs = needs;
+        // Named in the order recorded, as every other refusal is.
+        out.notes.reverse();
         Ok(out)
     }
 

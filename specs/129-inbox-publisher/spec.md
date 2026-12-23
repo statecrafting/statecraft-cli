@@ -612,8 +612,8 @@ with rule 1's window. `implementation` stays `pending`.
   read placed. A later cycle opens it. A restart keeps the time; a lost
   ledger or a clock set back starts it again.
 - *`review show`* is asked only of a run whose failed or unreviewed result no
-  record has closed and no open item holds, for at most half of the time a
-  step has left, so that a question still goes.
+  record has closed and no open item holds, the latest first, for at most half
+  of the time a step has left, so that a question still goes.
 - *Rule 4 is the exception to the row* until platform spec 011 widens
   `candidate` (2026-12-09, "needs platform draft 011 does not name"): on a run
   no `loop-step` record names, its four reasons raise no item, and `host
