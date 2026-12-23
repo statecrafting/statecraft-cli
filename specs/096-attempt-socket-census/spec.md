@@ -370,6 +370,11 @@ and each now holds a census naming its own group. The owner decided on
 2026-12-08 to admit the group as a value compared by meaning; spec 132
 states the rule. Nothing here changes for it.
 
+**2026-12-23 (implementation): the free-endpoint case uses port 0.** The R-4
+test asked for the endpoint's own port again right after releasing it. A child
+that another test forks holds a copy of the socket until it execs, so that port
+can stay in use for a moment. The code is unchanged: its answer was true then.
+
 ## Verification
 
 V-1 is one procedure over the whole spec, run on macOS and on Linux. A session
