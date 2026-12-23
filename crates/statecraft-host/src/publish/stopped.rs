@@ -63,8 +63,8 @@ pub struct Stops {
 #[must_use]
 pub fn settled(events: &[Value]) -> Option<BTreeMap<String, Option<String>>> {
     let mut fold = Fold::default();
-    for (before, event) in (0..).zip(events) {
-        let at = cursor_of(event).filter(|at| at.position == before + 1)?;
+    for (position, event) in (0..).zip(events) {
+        let at = cursor_of(event).filter(|at| at.position == position)?;
         fold.take("", &at, event, None)?;
     }
     let settled = |n: Stopped| (n.record, n.ended.map(|(_, by, _)| by.id));
