@@ -192,20 +192,11 @@ impl Fold {
         assignee(looped.or_else(|| self.runs.get(run)?.0.clone()))
     }
 
-    /// Rule 4: the needs platform spec 011 names no kind for, on a run no
-    /// loop drove. This goes once 011's `candidate` is widened to them
-    /// (section 5, 2026-12-09). `reason` is `nextReason`, where `next` is
-    /// `operator`.
+    /// Rule 4: the need platform spec 011 names no kind for, on a run no loop
+    /// drove. This goes once 011 has that kind (section 5, 2026-12-23).
+    /// `reason` is `nextReason`, where `next` is `operator`.
     fn names_no_kind(&self, run: &str, reason: Option<&str>) -> bool {
-        matches!(
-            reason,
-            Some(
-                "attempt-not-completed"
-                    | "attempt-unresolved"
-                    | "delivery-failed"
-                    | "delivery-unreviewed"
-            )
-        ) && !self.deliveries.loops.contains_key(run)
+        reason == Some("attempt-not-completed") && !self.deliveries.loops.contains_key(run)
     }
 
     /// Read what `review show` answered for `need`: `Ok(None)` when it places

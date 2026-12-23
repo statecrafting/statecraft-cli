@@ -205,10 +205,10 @@ Rules for the table:
    A checkout on another branch, or dirty, publishes neither, and `host
    status` says so; work in progress is not a draft awaiting ratification.
 4. A need that falls outside 011's six kinds raises no item, even where a
-   person is needed: `next` `operator` with `attempt-not-completed`,
-   `attempt-unresolved`, `delivery-failed` or `delivery-unreviewed` on a run
-   no loop drove. A loop that stops on those reasons raises its
-   `loop-stopped` item. The gap is put to the owner (section 6 item 3).
+   person is needed: `next` `operator` with `attempt-not-completed` on a run
+   no loop drove. A loop that stops on that reason raises its `loop-stopped`
+   item. A `delivery-result` that meets its row raises its item whether or not
+   a loop drove the run (section 5, 2026-12-23).
 5. A loop stop that appends no `loop` record (spec 083 section 3.9: a
    refusal at admission, which includes `not-armed` and `not-configured`,
    or `idle` or `bound` before any step) raises nothing, as draft 011
@@ -500,10 +500,10 @@ taken, and its run items are unaffected. The rule is the platform draft's to
 state; nothing in this spec's behaviour changes.
 
 **2026-12-09 (owner's decision): needs platform draft 011 does not name.**
-Former section 6 item 3. The owner took the recommendation: platform draft 011
-is to widen `candidate`'s trigger to every `operator` `nextReason`, keyed as
-now. Until it does, the publisher raises no item for those needs and names the gap;
-afterwards only its table changes.
+Former section 6 item 3. The owner took the recommendation to widen `candidate`
+in 011. **2026-12-23 (owner's decision)** replaces it: "attempt-not-completed:
+seventh kind", the platform's side first, and "129 rule 4: drop the two
+reasons", `delivery-failed` and `delivery-unreviewed`.
 
 **2026-12-09 (owner's decision): the worker publishes while a halt stands.**
 Former section 6 item 4. The owner took the recommendation: as this spec has
@@ -586,10 +586,10 @@ at most, a page taken whole or not at all.
 - *`review show`* is asked only of a run whose failed or unreviewed result no
   record has closed and no open item holds, the latest first, for at most half
   of the time a step has left, so that a question still goes.
-- *Rule 4 is the exception to the row* until platform spec 011 widens
-  `candidate` (2026-12-09, "needs platform draft 011 does not name"): on a run
-  no `loop-step` record names, its four reasons raise no item, and `host
-  status` names the result's record as `no-item-kind`, owed to nobody.
+- *Rule 4 is the exception to the row* until 011 has the seventh kind: on a
+  run no `loop-step` record names, its reason raises no item, and `host status`
+  names the result's record as `no-item-kind`, owed to nobody. (2026-12-23:
+  one reason, not four; spec 109 withdrew `attempt-unresolved`.)
 - *Closers*: the decision that names the result (087 section 3.3), and the
   pull request's record that names a new head. A new attempt nobody decided
   on closes nothing: the item stands until one of the row's records.
@@ -642,8 +642,8 @@ the moved lines; `implementation` stays `pending`. Where the row is silent:
 2. **Two hosts publishing one repository.** Closed by the owner on 2026-12-09
    (section 5): the recommendation is taken and is platform draft 011's to
    state. Kept as a numbered entry so later references stay stable.
-3. **Needs 011 does not name.** Closed by the owner on 2026-12-09 (section 5):
-   the recommendation is taken and is platform draft 011's to state. Kept as a
+3. **Needs 011 does not name.** Closed by the owner on 2026-12-09 and
+   2026-12-23 (section 5): the seventh kind is platform 011's to state. Kept as a
    numbered entry so later references stay stable.
 4. **Publishing while a halt stands.** Closed by the owner on 2026-12-09
    (section 5): the worker publishes while a halt stands. Kept as a numbered
