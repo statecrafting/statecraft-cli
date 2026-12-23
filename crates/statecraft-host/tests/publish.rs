@@ -1353,10 +1353,12 @@ fn review_show_is_asked_only_where_the_records_leave_a_need() {
     assert_eq!(w.sent()[0]["detail"]["result"], "unreviewed");
 }
 
-/// Rule 4: a run no loop drove, waiting on a person for a reason platform
-/// spec 011 names no kind for, is named in `host status` and owed nothing.
+/// Rule 4: a failed or unreviewed delivery opens its item whether or not a
+/// loop drove the run. A run no loop drove, waiting on a person for the reason
+/// platform spec 011 names no kind for, is named in `host status` and owed
+/// nothing.
 #[test]
-fn a_run_no_loop_drove_is_named_and_raises_no_item() {
+fn a_run_no_loop_drove_raises_no_item_only_for_rule_4s_reason() {
     let w = World::new();
     let hand = {
         let mut c = w.host.alpha.borrow_mut();
@@ -1364,36 +1366,39 @@ fn a_run_no_loop_drove_is_named_and_raises_no_item() {
         c.step("looped", "loop-1", None);
         c.fail("bound");
         c.fail("policy");
-        ["hand", "hand-2", "hand-3", "hand-4"].map(|run| c.fail(run).0)
+        c.fail("failed");
+        c.fail("unread");
+        ["hand", "hand-2"].map(|run| c.fail(run).0)
     };
     w.shows("looped", "operator", Some("delivery-failed"));
     w.shows("bound", "operator", Some("rework-bound"));
     w.shows("policy", "decide", None);
-    w.shows("hand", "operator", Some("delivery-failed"));
-    w.shows("hand-2", "operator", Some("delivery-unreviewed"));
-    w.shows("hand-3", "operator", Some("attempt-unresolved"));
-    w.shows("hand-4", "operator", Some("attempt-not-completed"));
+    w.shows("failed", "operator", Some("delivery-failed"));
+    w.shows("unread", "operator", Some("delivery-unreviewed"));
+    w.shows("hand", "operator", Some("attempt-not-completed"));
+    w.shows("hand-2", "operator", Some("attempt-not-completed"));
     w.step();
     w.later(SETTLE_SECS);
     let origin = Origin::parse(&w.cell.origin).unwrap();
     Report::keep(&w.dir, &origin, 5, Ok(w.cycle())).unwrap();
-    assert_eq!(w.ops(), ["open looped", "open bound", "open policy"]);
+    let opened = ["looped", "bound", "policy", "failed", "unread"];
+    assert_eq!(w.ops(), opened.map(|run| format!("open {run}")));
     let status = Report::status(&w.dir, Some(&origin));
     let alpha = &status["projects"][0];
     assert_eq!(
         (&alpha["project"], &alpha["open"]),
-        (&json!("alpha"), &json!(3))
+        (&json!("alpha"), &json!(5))
     );
     assert_eq!(alpha["unacknowledged"], 0);
     let notes = hand.map(|record| json!({ "word": NO_ITEM_KIND, "record": record }));
     assert_eq!(alpha["refusals"], json!(notes));
     // It stands while nothing changes, and a loop's step makes it an item:
     // the record itself, whatever members it holds.
-    assert_eq!(w.step().refusals.len(), 4);
+    assert_eq!(w.step().refusals.len(), 2);
     w.host.alpha.borrow_mut().step("hand", "loop-2", None);
     w.step();
     w.later(SETTLE_SECS);
-    assert_eq!(w.step().refusals.len(), 3);
+    assert_eq!(w.step().refusals.len(), 1);
     assert_eq!(w.ops().last().unwrap(), "open hand");
     let bare = json!({ "phase": "intent" });
     let mut c = w.host.alpha.borrow_mut();
@@ -1401,7 +1406,7 @@ fn a_run_no_loop_drove_is_named_and_raises_no_item() {
     drop(c);
     w.step();
     w.later(SETTLE_SECS);
-    assert_eq!(w.step().refusals.len(), 2);
+    assert_eq!(w.step().refusals.len(), 0);
     assert_eq!(w.ops().last().unwrap(), "open hand-2");
 }
 
