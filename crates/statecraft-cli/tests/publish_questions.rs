@@ -1,8 +1,10 @@
-//! Spec 129's question items over real records: the publisher's fold reads
-//! what `record events --json` of this binary answers for questions the
+//! Spec 129's items over real records: the publisher reads what `record
+//! events --json` and `review show --json` of this binary answer for what the
 //! product's own entry points recorded.
 #![cfg(unix)]
 
+#[path = "../../statecraft-hosted/tests/support/cell.rs"]
+mod cell;
 #[path = "../../statecraft-run/tests/support/record_events_fixture.rs"]
 mod fixture;
 #[path = "support/hermetic_git.rs"]
@@ -14,17 +16,26 @@ mod provider_token;
 #[path = "support/review_fixture.rs"]
 mod review_fixture;
 
-use review_fixture::Fixture;
+use review_fixture::{Fixture, RUN};
 use serde_json::{Value, json};
-use statecraft_host::publish::{self, Cursor, End};
+use statecraft_host::dir::HostDir;
+use statecraft_host::publish::{self, Cursor, End, Publisher};
 use statecraft_host::state::{Reader, Reason};
+use statecraft_host::stop::Stopper;
+use statecraft_hosted::http::Http;
 use statecraft_hosted::items::Cite;
+use statecraft_hosted::{Clock, Origin};
+use statecraft_loop::record::StepIntent;
+use statecraft_run::loop_record::append_step_intent;
 use statecraft_run::question::{self, HeldCall};
 use statecraft_run::record::{Chain, Entry, Identity, Kind};
+use statecraft_run::review;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-struct Binary<'a>(&'a Fixture);
+/// This binary over a fixture, whose repository is registered at the origin
+/// given.
+struct Binary<'a>(&'a Fixture, &'a str);
 
 impl Reader for Binary<'_> {
     fn idle(&self) -> Result<std::time::Duration, Reason> {
@@ -42,7 +53,10 @@ impl Reader for Binary<'_> {
     }
 
     fn declaration(&self, _: &Path) -> Result<Option<Vec<u8>>, Reason> {
-        Ok(None)
+        let declaration = json!({ "schemaVersion": 1, "cell": self.1,
+            "repository": "ab".repeat(32), "clientId": "statecraft-cli",
+            "scopes": ["hub:host"] });
+        Ok(Some(serde_json::to_vec(&declaration).unwrap()))
     }
 }
 
@@ -100,7 +114,7 @@ fn the_publisher_reads_the_products_own_question_records() {
     .unwrap();
 
     let read = |cursor: Option<&Cursor>| {
-        publish::read(&Binary(&f), &"ab".repeat(32), &f.root(), cursor).unwrap()
+        publish::read(&Binary(&f, ""), &"ab".repeat(32), &f.root(), cursor).unwrap()
     };
     let cite = |chain: &Chain, n: usize| Cite {
         id: chain.records()[n].id.clone(),
@@ -151,4 +165,121 @@ fn the_publisher_reads_the_products_own_question_records() {
         record_hash: cursor.record_hash,
     };
     assert!(!read(Some(&foreign)).continues);
+}
+
+/// A clock the test moves.
+struct Now(std::cell::Cell<u64>);
+
+impl Clock for Now {
+    fn now(&self) -> u64 {
+        self.0.get()
+    }
+    fn sleep(&self, _: u64) {}
+}
+
+#[test]
+fn the_publisher_opens_and_closes_the_products_own_failed_delivery() {
+    let f = Fixture::accepted(None);
+    let mut chain = f.chain();
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let step = StepIntent {
+        invocation: "loop-1".into(),
+        iteration: 1,
+        spec: RUN.into(),
+        run: RUN.into(),
+        step: "deliver".into(),
+        selected_by: "review-show".into(),
+        run_version: 1,
+        argv: Vec::new(),
+        operator: Some("ada".into()),
+    };
+    append_step_intent(&mut chain, &fixture::at(0), &step).unwrap();
+    let deliver = |effect, state: &str| {
+        let detail = review::Delivery {
+            effect,
+            state: state.into(),
+            candidate: "c".into(),
+            facts: BTreeMap::from([("head".to_string(), json!(head))]),
+        };
+        let (subject, at) = (review::DELIVERY_SUBJECT, fixture::at(1));
+        review::append(&mut f.chain(), RUN, 1, subject, "delivery", &detail, &at).unwrap()
+    };
+    let delivered = deliver(review::Effect::PullRequest, "done");
+    let result = review::DeliveryResult {
+        delivery: delivered.id,
+        head: head.into(),
+        pull_request: 7,
+        review: "passed".into(),
+        check_run: None,
+        findings: Vec::new(),
+        truncated: false,
+        failed_checks: Vec::new(),
+        exception_waiting: false,
+        result: "failed".into(),
+    };
+    let (subject, prefix) = (review::DELIVERY_RESULT_SUBJECT, "delivery-result");
+    let at = fixture::at(2);
+    review::append(&mut f.chain(), RUN, 1, subject, prefix, &result, &at).unwrap();
+
+    let hub = cell::Cell::start(Box::new(|_, r, _| {
+        let body = match r.method.as_str() {
+            "GET" => json!({ "items": [], "next": null }),
+            _ => json!({ "outcome": "opened" }),
+        };
+        cell::json(200, body)
+    }));
+    let origin = Origin::parse(&hub.origin).unwrap();
+    let credential = serde_json::from_value(json!({
+        "origin": origin.as_str(), "accessToken": "a", "expiresIn": 3600, "issuedAt": 1,
+        "scope": "hub:host",
+    }))
+    .unwrap();
+    let host = tempfile::tempdir().unwrap();
+    let dir = HostDir::new(host.path().join("host"));
+    dir.ensure().unwrap();
+    let clock = Now(std::cell::Cell::new(1_000));
+    let cycle = || {
+        let publisher = Publisher {
+            dir: &dir,
+            http: &Http::new(),
+            origin: &origin,
+            credential: &credential,
+            host_id: "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab",
+            reader: &Binary(&f, origin.as_str()),
+            clock: &clock,
+            period: 15,
+            stopper: &Stopper::default(),
+        };
+        let done = publisher.cycle(&"0".repeat(32), false).unwrap();
+        clock.0.set(clock.0.get() + 15);
+        assert_eq!((done.stopped, &done.steps[0].refusals), (None, &Vec::new()));
+        done.steps[0].open
+    };
+    assert_eq!((cycle(), cycle()), (0, 1));
+    let end = deliver(review::Effect::End, "merged");
+    assert_eq!(cycle(), 0);
+
+    let chain = f.chain();
+    let cite = |n: usize| {
+        let record = &chain.records()[n];
+        json!({ "id": record.id, "digest": record.record_hash })
+    };
+    let last = chain.records().len() - 1;
+    let sent: Vec<Value> = hub
+        .requests()
+        .iter()
+        .filter(|r| r.method == "POST")
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["source"], json!({ "run": RUN, "head": head }));
+    assert_eq!(sent[0]["subject"], cite(last - 1));
+    assert_eq!(sent[0]["assignee"], "ada");
+    let detail = json!({ "result": "failed", "next": "operator", "nextReason": "delivery-failed" });
+    assert_eq!(sent[0]["detail"], detail);
+    assert_eq!(
+        (&sent[1]["op"], &sent[1]["record"]),
+        (&json!("resolve"), &cite(last))
+    );
+    assert_eq!(end.detail.state, "merged");
 }
