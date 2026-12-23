@@ -1,4 +1,4 @@
-//! Spec 129's question and failed-delivery items: derived from scripted `record events` answers
+//! Spec 129's question, failed-delivery and loop-stop items: derived from scripted `record events` answers
 //! and published to a fake hub on a loopback port that keeps platform spec
 //! 011's open set.
 
@@ -63,12 +63,23 @@ struct Chain {
 
 impl Chain {
     fn push(&mut self, kind: &str, run: &str, subject: &str, detail: Value) -> (String, String) {
+        self.push_at(1, kind, run, subject, detail)
+    }
+
+    fn push_at(
+        &mut self,
+        attempt: u64,
+        kind: &str,
+        run: &str,
+        subject: &str,
+        detail: Value,
+    ) -> (String, String) {
         let position = self.records.len();
         let id = format!("{run}/1/{subject}/{position}");
         let hash = hash(&self.name, position);
         self.records.push(json!({
             "position": position, "recordHash": hash, "id": id, "at": "2026-12-22T08:00:00Z",
-            "entry": { "kind": kind, "run_id": run, "attempt": 1, "subject": subject,
+            "entry": { "kind": kind, "run_id": run, "attempt": attempt, "subject": subject,
                 "detail": detail },
         }));
         (id, hash)
@@ -160,6 +171,21 @@ impl Chain {
     fn step(&mut self, run: &str, invocation: &str, operator: Option<&str>) {
         let detail = json!({ "phase": "intent", "invocation": invocation, "operator": operator });
         self.push("evidence", run, "loop-step", detail);
+    }
+
+    /// `invocation` stopped on `run` of `spec`, or closed it with `done`.
+    fn stop(
+        &mut self,
+        invocation: &str,
+        (spec, run): (&str, &str),
+        (word, reason): (&str, Option<&str>),
+    ) -> (String, String) {
+        let detail = json!({
+            "id": "loop-000001", "invocation": invocation, "operator": "ada", "iteration": 1,
+            "spec": spec, "run": run, "steps": [], "pullRequest": 7,
+            "ended": { "word": word, "reason": reason, "detail": "it leaks the key" },
+        });
+        self.push("evidence", run, "loop", detail)
     }
 }
 
@@ -477,7 +503,8 @@ impl World {
             .iter()
             .map(|b| {
                 let source = &b["source"];
-                let of = source["question"].as_str().or(source["run"].as_str());
+                let of = ["question", "invocation", "run"];
+                let of = of.iter().find_map(|m| source[m].as_str());
                 format!(
                     "{} {}",
                     b["op"].as_str().unwrap(),
@@ -1612,4 +1639,303 @@ fn a_ledger_from_before_this_kind_is_still_read() {
     w.shows("r2", "decide", None);
     assert_eq!(w.step().replayed_at, replayed, "no replay is owed for it");
     assert_eq!((w.sent().len(), w.ledger().settling.len()), (1, 1));
+}
+
+/// Section 3.3's `loop-stopped` row: each stop it names raises an item at
+/// once, keyed by the invocation, and no other ending does.
+#[test]
+fn a_loops_stop_opens_one_item_with_closed_words_only() {
+    let w = World::new();
+    let stopped = {
+        let mut c = w.host.alpha.borrow_mut();
+        let stopped = c.stop("i1", ("s1", "none"), ("refused", Some("run: exit 3")));
+        c.stop("i2", ("s2", "r2"), ("operator-required", Some("closed")));
+        c.stop("i3", ("s3", "r3"), ("waiting", Some("running")));
+        c.stop("i4", ("s4", "r4"), ("delivery-failed", Some("fix")));
+        c.stop("i5", ("s5", "r5"), ("halted", Some("dispatch")));
+        c.stop("i6", ("s6", "r6"), ("failed", None));
+        for (n, word) in ["done", "idle", "bound", "not-armed", "not-configured"]
+            .iter()
+            .enumerate()
+        {
+            let spec = format!("t{n}");
+            c.stop(&spec, (&spec, "none"), (word, None));
+        }
+        // One whose operator or invocation cannot be sent.
+        c.stop("i7", ("s7", "none"), ("failed", None));
+        c.records.last_mut().unwrap()["entry"]["detail"]["operator"] = json!("two words");
+        c.stop("two words", ("s8", "none"), ("failed", None));
+        // An invocation stops once.
+        c.stop("i1", ("s1", "none"), ("waiting", None));
+        stopped
+    };
+    let step = w.step();
+    assert_eq!(words(&step), ["unpublishable-field"]);
+    assert_eq!((step.open, step.unacknowledged), (7, 0));
+    let sent = w.sent();
+    assert_eq!(sent.len(), 7);
+    assert_eq!(
+        sent[0],
+        json!({
+            "host": HOST, "op": "open", "kind": "loop-stopped", "repository": "ab".repeat(32),
+            "spec": "s1", "source": { "invocation": "i1" },
+            "subject": { "id": stopped.0, "digest": stopped.1 }, "assignee": "ada",
+            "detail": { "stop": "refused", "reason": "withheld" },
+        })
+    );
+    let detail = json!({ "stop": "operator-required", "reason": "closed", "run": "r2" });
+    assert_eq!(sent[1]["detail"], detail);
+    assert_eq!(sent[5]["detail"], json!({ "stop": "failed", "run": "r6" }));
+    assert_eq!(sent[6]["assignee"], "withheld");
+    for r in w.cell.requests() {
+        let body = String::from_utf8(r.body.clone()).unwrap();
+        for text in PRIVATE {
+            assert!(!body.contains(text), "{text} in {body}");
+        }
+    }
+    // Nothing about them is asked of `review show`.
+    assert!(w.asked().is_empty());
+}
+
+/// Whether the record `closer` appends after a stop withdraws its item. The
+/// close is checked to cite that record.
+fn closes(
+    before: impl Fn(&mut Chain),
+    (word, reason): (&str, &str),
+    closer: impl Fn(&mut Chain) -> (String, String),
+) -> bool {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        before(&mut c);
+        c.stop("i1", ("s1", "r1"), (word, Some(reason)));
+    }
+    w.step();
+    assert_eq!(w.ops(), ["open i1"]);
+    let (id, digest) = closer(&mut w.host.alpha.borrow_mut());
+    assert!(w.step().refusals.is_empty());
+    let sent = w.sent();
+    let Some(close) = sent.iter().find(|b| b["op"] != "open") else {
+        assert_eq!(w.ledger().open.len(), sent.len());
+        return false;
+    };
+    assert_eq!((&close["op"], close.get("as")), (&json!("withdraw"), None));
+    assert_eq!(close["source"], json!({ "invocation": "i1" }));
+    assert_eq!(close["record"], json!({ "id": id, "digest": digest }));
+    true
+}
+
+fn step_of(c: &mut Chain, invocation: &str, spec: &str, run: &str) -> (String, String) {
+    let detail = json!({ "phase": "intent", "invocation": invocation, "spec": spec, "run": run });
+    c.push("evidence", run, "loop-step", detail)
+}
+
+/// A later invocation's step or `loop` record on the same run or spec ends a
+/// stop, whatever its word.
+#[test]
+fn a_later_invocation_on_the_same_run_or_spec_withdraws_the_stop() {
+    type Closer = fn(&mut Chain) -> (String, String);
+    let cases: [(bool, Closer); 11] = [
+        (true, |c| step_of(c, "i2", "s1", "none")),
+        (true, |c| step_of(c, "i2", "s9", "r1")),
+        (true, |c| c.stop("i2", ("s1", "none"), ("done", None))),
+        (true, |c| {
+            c.stop("i2", ("s9", "r1"), ("waiting", Some("running")))
+        }),
+        // Another run and spec, the base step's names, and no invocation.
+        (false, |c| step_of(c, "i2", "s9", "r9")),
+        (false, |c| step_of(c, "i2", "", "none")),
+        (false, |c| c.stop("i2", ("s9", "none"), ("failed", None))),
+        // The same invocation, and one already running when this one stopped.
+        (false, |c| step_of(c, "i1", "s1", "r1")),
+        (false, |c| step_of(c, "i0", "s1", "r1")),
+        (false, |c| {
+            let detail = json!({ "phase": "outcome", "invocation": "i2", "run": "r1" });
+            c.push("evidence", "r1", "loop-step", detail)
+        }),
+        (false, |c| {
+            c.push("evidence", "r1", "loop-step", json!({ "phase": "intent" }))
+        }),
+    ];
+    for word in [("waiting", "running"), ("operator-required", "land-draft")] {
+        for (n, (ends, closer)) in cases.iter().enumerate() {
+            let before = |c: &mut Chain| {
+                step_of(c, "i0", "s0", "r0");
+            };
+            assert_eq!(closes(before, word, closer), *ends, "{word:?} {n}");
+        }
+    }
+}
+
+/// A repeated `loop run` on a waiting run leaves one item open, not one more
+/// each time.
+#[test]
+fn a_repeated_stop_replaces_the_item_before_it() {
+    let w = World::new();
+    let again = |n: usize| {
+        let mut c = w.host.alpha.borrow_mut();
+        c.stop(
+            &format!("i{n}"),
+            ("s1", "r1"),
+            ("operator-required", Some("mode-operator")),
+        );
+    };
+    again(1);
+    w.step();
+    again(2);
+    // The next is recorded before a cycle saw this one.
+    again(3);
+    w.step();
+    assert_eq!(w.ops(), ["open i1", "withdraw i1", "open i3"]);
+    assert_eq!((w.hub_open(), w.ledger().open.len()), (1, 1));
+}
+
+fn attempt(c: &mut Chain, n: u64) -> (String, String) {
+    c.push_at(n, "intent", "r1", "prepare-workspace", json!({}))
+}
+
+fn delivery(c: &mut Chain, n: u64, effect: &str, state: &str) -> (String, String) {
+    let detail = json!({ "id": "delivery-x", "effect": effect, "state": state, "facts": {} });
+    c.push_at(n, "evidence", "r1", "delivery", detail)
+}
+
+/// Rule 8: `operator-required` is settled by a new attempt, the stopped
+/// attempt's first delivery or the pull request's end, and by no record that
+/// `review show` may or may not have answered to.
+#[test]
+fn an_operators_stop_is_settled_by_rule_8_alone() {
+    let ends = |delivered: bool, closer: &dyn Fn(&mut Chain) -> (String, String)| {
+        let before = |c: &mut Chain| {
+            attempt(c, 1);
+            delivery(c, 1, "commit", "done");
+            attempt(c, 2);
+            // Of the attempt before: it is not this one's delivery.
+            delivery(c, 1, "disarm", "done");
+            if delivered {
+                delivery(c, 2, "pull-request", "done");
+                // Read again, an attempt's intent makes no new attempt.
+                attempt(c, 2);
+            }
+        };
+        closes(before, ("operator-required", "mode-operator"), closer)
+    };
+    for delivered in [false, true] {
+        assert!(ends(delivered, &|c| attempt(c, 3)));
+        assert!(ends(delivered, &|c| delivery(c, 2, "end", "merged")));
+        assert!(ends(delivered, &|c| delivery(c, 1, "end", "closed")));
+        assert!(!ends(delivered, &|c| attempt(c, 2)));
+        assert!(!ends(delivered, &|c| delivery(c, 1, "push", "done")));
+        // A hand decision, acceptance or resume; another run's records.
+        assert!(!ends(delivered, &|c| c.decide("r1", None)));
+        assert!(!ends(delivered, &|c| c.push(
+            "evidence",
+            "r1",
+            "acceptance",
+            json!({})
+        )));
+        let resume = json!({ "scopes": ["dispatch", "mode-operator"] });
+        assert!(!ends(delivered, &|c| c.push(
+            "halt",
+            "halt",
+            "resume",
+            resume.clone()
+        )));
+        assert!(!ends(delivered, &|c| c.landed("r9", "merged")));
+        assert!(!ends(delivered, &|c| c.push_at(
+            3,
+            "intent",
+            "r9",
+            "prepare-workspace",
+            json!({})
+        )));
+    }
+    // Any first record of a delivery, and no later one.
+    assert!(ends(false, &|c| delivery(c, 2, "commit", "intent")));
+    assert!(!ends(true, &|c| delivery(c, 2, "disarm", "done")));
+}
+
+/// Any other stop goes when `next` reaches `done` or `closed`, which `review
+/// show` reads from the run's latest attempt; `halted` also when its scope is
+/// resumed.
+#[test]
+fn other_stops_are_settled_by_the_runs_end_and_halted_by_its_resume() {
+    let before = |c: &mut Chain| {
+        attempt(c, 1);
+        attempt(c, 2);
+    };
+    let resume = |scopes: Value| {
+        move |c: &mut Chain| {
+            c.push(
+                "halt",
+                "halt",
+                "resume",
+                json!({ "scopes": scopes.clone() }),
+            )
+        }
+    };
+    for word in ["waiting", "delivery-failed", "halted", "refused", "failed"] {
+        let stop = (word, "run-admission");
+        assert!(
+            closes(before, stop, |c| delivery(c, 2, "end", "merged")),
+            "{word}"
+        );
+        assert!(
+            closes(before, stop, |c| delivery(c, 2, "end", "closed")),
+            "{word}"
+        );
+        assert!(
+            !closes(before, stop, |c| delivery(c, 1, "end", "merged")),
+            "{word}"
+        );
+        assert!(
+            !closes(before, stop, |c| delivery(c, 2, "pull-request", "done")),
+            "{word}"
+        );
+        assert!(!closes(before, stop, |c| attempt(c, 3)), "{word}");
+        let all = json!(["tool-effects", "run-admission"]);
+        assert_eq!(
+            closes(before, stop, resume(all)),
+            word == "halted",
+            "{word}"
+        );
+        let other = json!(["tool-effects", "dispatch"]);
+        assert!(!closes(before, stop, resume(other)), "{word}");
+        let halt = |c: &mut Chain| {
+            c.push(
+                "halt",
+                "halt",
+                "halt",
+                json!({ "scopes": ["run-admission"] }),
+            )
+        };
+        assert!(!closes(before, stop, halt), "{word}");
+    }
+}
+
+/// R-5 and section 3.7 for this kind: its closes and opens share the order,
+/// and with the ledger lost a stop settled meanwhile is still withdrawn.
+#[test]
+fn a_replay_republishes_and_withdraws_stops() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        c.stop("i1", ("s1", "r1"), ("waiting", Some("running")));
+        c.ask("r2", 1, "Bash");
+        c.stop("i2", ("s2", "r2"), ("failed", None));
+    }
+    w.step();
+    assert_eq!(w.ops(), ["open i1", "open 01", "open i2"]);
+    let first: Vec<String> = w.sent().iter().map(id).collect();
+    w.cycle_as(EPOCH, true);
+    let again: Vec<String> = w.sent()[3..].iter().map(id).collect();
+    assert_eq!(again, first);
+    std::fs::remove_file(w.ledger_path()).unwrap();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        step_of(&mut c, "i3", "s1", "none");
+        c.answer("r2", 1);
+    }
+    let step = w.step();
+    assert_eq!(w.ops()[6..], ["withdraw i1", "resolve 01", "open i2"]);
+    assert_eq!((step.refusals.len(), step.open, w.hub_open()), (0, 1, 1));
 }

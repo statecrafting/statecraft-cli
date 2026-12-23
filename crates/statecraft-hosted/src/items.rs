@@ -56,7 +56,7 @@ pub enum Op {
     Withdraw,
 }
 
-/// The item kinds this crate can send. The platform has four more.
+/// The item kinds this crate can send. The platform has three more.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -65,6 +65,8 @@ pub enum Kind {
     Question,
     /// A failed or unreviewed delivery (spec 087 section 3.2).
     DeliveryFailed,
+    /// A loop that stopped (spec 083 section 3.8).
+    LoopStopped,
 }
 
 /// How a `resolve` closes the item.
@@ -160,6 +162,17 @@ impl Publish {
                     }
                     (Kind::DeliveryFailed, "next") => matches!(v.as_str(), "decide" | "operator"),
                     (Kind::DeliveryFailed, "nextReason") => is_word(v),
+                    (Kind::LoopStopped, "stop") => matches!(
+                        v.as_str(),
+                        "waiting"
+                            | "operator-required"
+                            | "delivery-failed"
+                            | "halted"
+                            | "refused"
+                            | "failed"
+                    ),
+                    (Kind::LoopStopped, "reason") => is_word(v),
+                    (Kind::LoopStopped, "run") => is_ident(v),
                     _ => false,
                 }),
             "detail",
@@ -183,6 +196,7 @@ impl Kind {
         match word {
             "question" => Some(Kind::Question),
             "delivery-failed" => Some(Kind::DeliveryFailed),
+            "loop-stopped" => Some(Kind::LoopStopped),
             _ => None,
         }
     }
@@ -191,16 +205,23 @@ impl Kind {
         *self == Kind::Question
     }
 
+    /// The members of the source that keys this kind: the platform's
+    /// `source_members`, which refuses any other.
+    pub fn source_members(self) -> &'static [&'static str] {
+        match self {
+            Kind::Question => &["run", "attempt", "question"],
+            Kind::DeliveryFailed => &["run", "head"],
+            Kind::LoopStopped => &["invocation"],
+        }
+    }
+
     /// Whether `source` has this kind's members and no other.
     fn is_source(self, source: &BTreeMap<String, String>) -> bool {
-        let members: Vec<&str> = source.keys().map(String::as_str).collect();
-        source.values().all(|v| is_ident(v))
-            && match self {
-                Kind::Question => {
-                    members == ["attempt", "question", "run"] && is_question_id(&source["question"])
-                }
-                Kind::DeliveryFailed => members == ["head", "run"],
-            }
+        let members = self.source_members();
+        source.len() == members.len()
+            && members.iter().all(|m| source.contains_key(*m))
+            && source.values().all(|v| is_ident(v))
+            && source.get("question").is_none_or(|q| is_question_id(q))
     }
 }
 
@@ -453,7 +474,7 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::
     Option::deserialize(d)
 }
 
-const OTHER_KINDS: [&str; 4] = ["candidate", "ratify", "host-update", "loop-stopped"];
+const OTHER_KINDS: [&str; 3] = ["candidate", "ratify", "host-update"];
 
 fn page(
     http: &Http,
