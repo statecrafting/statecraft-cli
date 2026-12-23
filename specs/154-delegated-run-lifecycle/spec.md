@@ -97,6 +97,7 @@ obligations:
   - id: "R-13"
     kind: requirement
     text: "Before each delegated registration the product compares the commit with the run's own local records: a revision is the commit that the outcome of the attempt whose chain is presented records as its committed candidate, sent with `base` equal to that candidate's recorded parent; a base is that attempt's recorded base commit, sent with no `base`; any other commit is refused `not-this-attempts-commit`, exit 2, with no request made; a commit `land open` makes (delivered, redelivered or completion) is never registered."
+    # Section 3.7 states two obligations, R-7 and this one.
     anchor: "3-7-submissions-carry-via"
   - id: "V-1"
     kind: verification

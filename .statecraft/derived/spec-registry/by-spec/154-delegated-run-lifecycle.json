@@ -183,6 +183,6 @@
     "summary": "The platform's design 12 (agent delegation) runs agent work under a chain of two blocks the cell signs. This spec is this product's half of the second one, the Execution block, written to say the same as the platform's draft 028. Before each attempt of a delegated run, `run` asks the cell to mint that attempt's block; it renews the block while it needs it, and stops when the delegation is revoked or its Root ends. A delegated run has a unique run id, so the spec a run is for is recorded and no longer read from the id. A run with no delegation stays the local run it is today and needs no hub. Delivery under a delegation waits for a platform spec that is not written. One choice is open in section 6; until it is answered the stricter reading stands.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "0fac4955026adf0f994942dc978be28781583e99f1a85bb93b937824bedf89e6",
+  "shardHash": "a4324a5de765f99a0a0c019c3571f52949a63d76c50a8a8128d7e43fce4939d7",
   "specVersion": "1.11.0"
 }
