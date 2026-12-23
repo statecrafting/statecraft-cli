@@ -642,10 +642,13 @@ placement before the mint; and a run that ends with its Root.
 155 R-4 asked for them, but only a delegated run of this spec sends such a
 request, so 155 could not have been completed alone. R-10 carries it.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): fourteen items of
-section 6, as recommended.** Item 14 loosens a control, so the delegation does
-not reach it and it stays open. Item 7 was settled before, by platform 017
-section 3.2: delivery after the lease needs a new block and a new token.
+**2026-12-23 (by the owner's delegation of 2026-12-23): drafted answers to
+fourteen items of section 6.** As recommended. The supervising session
+answered under a delegation it reports from the owner. This file is no
+evidence of that delegation, and each answer is a draft's until the owner
+ratifies this spec. Item 14 loosens a control, so the delegation does not
+reach it and it stays open. Item 7 was settled before, by platform 017 section
+3.2: delivery after the lease needs a new block and a new token.
 
 | Item | Settled | What it costs |
 |---|---|---|
