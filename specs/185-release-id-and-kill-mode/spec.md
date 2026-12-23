@@ -5,7 +5,7 @@ status: draft
 implementation: pending
 created: "2026-12-22"
 summary: >
-  Amends spec 175 in two places; nothing here is decided. The manifest's
+  Amends spec 175 in two places. The manifest's
   release names the tagged commit today, but a host.update approval names a
   RevisionId, so a manifest carrying a commit id is staged and can never be
   approved. This draft makes release the RevisionId, refuses any other form
@@ -74,7 +74,7 @@ is the owner's, on its own.
 
 ## 3. Behavior
 
-Written to the recommendations of section 6, none of which is decided.
+Written to the answers in section 5.
 
 ### 3.1 The manifest's release
 
@@ -120,6 +120,15 @@ admitted revision of a repository of the tenant (platform spec 009 H-11), so
 the release commit also needs its evidence and a reviewer's decision before
 the approval, though not before the release.
 
+**One owner alone.** `approverMayNotBeSubmitter` is to be on for this
+repository. Turning it on is an act on the platform, and this spec does not
+do it. With it on, whoever registers a release is its submitter, and their
+own approval of it is refused `approver-is-submitter`. So an owner who
+registers a release and is its only reviewer can never get it admitted, and
+no host can be updated to it from the phone. A second person must register it
+or approve it, or the runner must register it. Until then such a release
+reaches a host by hand (spec 175 section 3.5).
+
 **The first release.** There is no circle. The first bundle is installed by
 hand (spec 175 section 3.5), so it needs no approval, and registering needs
 the cell and no host. A host must run some bundle to stage the next one, never
@@ -139,7 +148,8 @@ the unit's control group". `SIGKILL` follows when the main process has exited
 or `TimeoutStopSec` has passed, whichever is first.
 
 So the worker alone hears the stop, finishes the act, and exits. Spec 176's
-10 second bound and the reaping of a forced child fit inside 30 seconds. The
+longest stop is 13 seconds: its 10 second bound, then 3 for a child that
+ignores `SIGTERM` (its section 5). That fits inside 30 seconds. The
 timeout is stated because its default, 90 seconds, is the user manager's
 `DefaultTimeoutStopSec`, which an administrator can set below the bound.
 
@@ -156,62 +166,48 @@ leaves is killed without that interruption and goes to reconciliation.
 
 ## 5. Resolved decisions
 
-None. Every choice here is a recommendation in section 6.
+Each entry is by the owner's delegation of 2026-12-23: the owner delegated,
+and the supervising session answered. None of them is the ratification, which
+is the owner's own signed act.
+
+**2026-12-23 (by the owner's delegation of 2026-12-23): `release` is the
+`RevisionId` the cell answered.** Not chosen: a `commit` member beside it,
+which the worker cannot check against it; the commit alone, mapped by the
+cell, which changes the platform's act, record and card, and one commit may
+have two revisions; an id computed here, which copies the platform's encoding
+and may never match a registration. Accepted cost: while the cell is down no
+release can be registered, and one without an id gets no manifest.
+
+**2026-12-23 (by the owner's delegation of 2026-12-23): a person registers
+now, the runner later.** The runner waits for the platform's roll; platform
+spec 026's P-4 and P-9 are still open. Not chosen: a runner only, which would
+publish no bundle set until then; a person's login kept as a release secret,
+which gives the job every role that person holds. Accepted cost: a manual
+step in each release, an id the job cannot confirm, and a local acceptance
+receipt for the tagged commit.
+
+**2026-12-23 (by the owner's delegation of 2026-12-23):
+`approverMayNotBeSubmitter` is to be on for this repository.** Section 3.2
+says what that costs an owner alone. Today this repository names no cell, and
+the platform's records show no registration of it.
+
+**2026-12-23 (by the owner's delegation of 2026-12-23): `KillMode=mixed` with
+`TimeoutStopSec=30`.** It agrees with spec 176 section 5, which says a unit
+for this worker wants `mixed`. Not chosen: `control-group`, which interrupts
+the act at every stop; `process`, which systemd marks "not recommended", since
+children may outlive the service. Accepted cost: what the worker leaves
+behind, after a stop or a crash, is killed with no chance to clean up.
 
 ## 6. Open for the owner
 
-1. **What `release` carries.**
-   (a) The `RevisionId`, from the cell's answer (sections 3.1 and 3.2).
-   (b) The `RevisionId` and a `commit` member beside it: a person can read
-   which commit it is, but it costs all that (a) costs, and the worker cannot
-   check that the two agree.
-   (c) The commit, which the cell maps to a revision: a release needs no cell
-   and no credential, but the platform's act, approval record and phone card
-   change, one commit may have two revisions, and the host trusts the cell's
-   mapping.
-   (d) The `RevisionId` computed by the job without the cell and registered
-   later: this repository then copies the platform's encoding, and an id
-   whose registration differs in any field can never be approved.
-   Recommendation: (a).
-   Consequence: no release can be registered while the cell is down, so none
-   without an id gets a manifest; someone must hold a credential that may
-   register (item 2); and a published release stays unapprovable until its
-   revision is admitted.
+Each item was closed by the owner's delegation of 2026-12-23 (section 5) as
+its recommendation read, and keeps its number.
 
-2. **Who registers the release.**
-   (a) A person holding `submitter`, from their own `hosted login`, until the
-   platform enrols a runner; a release-only `runner` holding `submitter` on
-   this repository alone, its secret in the `release` environment, after
-   that. The change needs no amendment.
-   (b) A runner only. None can be enrolled today: platform spec 026's P-4
-   and P-9 are open, with no date, so no bundle set would be published
-   until they are met.
-   (c) A person's login kept as a release secret: the job then holds every
-   role that person holds.
-   Recommendation: (a).
-   Consequence: while a person registers, each release has a manual step, the
-   job cannot confirm the id (section 3.2), and the tagged commit needs a
-   local acceptance receipt.
-   In a repository with one owner there is a further cost. Registering makes
-   that person the submitter. A policy with `approver_may_not_be_submitter`
-   then refuses their own approval (`approver-is-submitter`), the revision is
-   never admitted, H-11 is never met, and no host can be updated from the
-   phone. It takes a second person to register or to approve, a policy
-   without that rule, or the runner.
-   Which policy would judge this repository is not known: this repository
-   names no cell, and the platform's records show no registration of it. The
-   platform reports that none of this has been tried on the live cell.
-
-3. **How the unit stops the worker.**
-   (a) `KillMode=mixed` with `TimeoutStopSec=30`.
-   (b) Keep `control-group`: a crashed worker's children still get `SIGTERM`
-   first, but every stop interrupts the act, so spec 176 R-2 fails on Linux.
-   (c) `KillMode=process`: systemd marks it "not recommended", since children
-   may outlive the service.
-   Recommendation: (a).
-   Consequence: a process the worker leaves behind, after a stop or a crash,
-   is killed with no chance to clean up, and a stuck stop takes up to 30
-   seconds.
+1. **What `release` carries.** Closed: the `RevisionId`, from the cell.
+2. **Who registers the release.** Closed: a person now, the runner after the
+   platform's roll, with `approverMayNotBeSubmitter` to be on.
+3. **How the unit stops the worker.** Closed: `KillMode=mixed` with
+   `TimeoutStopSec=30`.
 
 ## Verification
 
