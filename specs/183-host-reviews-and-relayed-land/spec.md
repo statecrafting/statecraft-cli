@@ -43,7 +43,7 @@ obligations:
     anchor: "3-4-the-relayed-land"
   - id: "R-5"
     kind: requirement
-    text: "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, tamper is not clean, or the review cannot be read."
+    text: "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed, tamper is not clean, or the review cannot be read."
     anchor: "3-4-the-relayed-land"
   - id: "I-1"
     kind: invariant
@@ -179,7 +179,9 @@ Spec 121 section 3.6's Land row becomes:
 3. **The host looks for itself.** Just before it invokes the verb, the worker
    reads the run's `review show` and refuses `review-not-clear` when a finding
    is listed (section 3.3's `findings`, whatever their number), a check is
-   `missing`, or `tamper` is not `clean`. A review it cannot read is not clear.
+   `missing`, no check beside `acceptance` is listed (no judge has read the
+   candidate; section 6 item 8), or `tamper` is not `clean`. A review it cannot
+   read is not clear.
    A land typed at a desk is not judged by this rule. The rule comes before
    the verb's own comparisons, so where a record moved and a check is owed
    again, or acceptance failed and no judge ran, the answer is
@@ -216,6 +218,7 @@ not accept. A relayed `run.decide` with any decision but `land` is refused
 | The person sees no findings; a judge then records a `high` finding; the land arrives | Refused `review-not-clear`; nothing invoked; no finding waived. |
 | A finding is recorded after rule 3's read and before the verb's | Recorded `land`, that finding `waived` (section 3.4). |
 | A check is `missing`, or `tamper` is `unchecked` | Refused `review-not-clear`; nothing invoked. |
+| The project asks for no judge, so `acceptance` is the only check | Refused `review-not-clear`; nothing invoked. |
 | `review show` refuses that run | Refused `review-not-clear`; nothing invoked. |
 | The workspace changes after the card | The verb's `candidate-moved`, passed back: the candidate reference never moves. |
 | The signed `head` is not the candidate's | Refused `stale-head`; nothing appended. |
@@ -360,8 +363,9 @@ Items 2 to 7 are answered in section 5; the numbers are kept.
    waived by a person who never saw it.
 8. **A run with no judge's check.** Found on 2026-12-23 and not covered by the
    delegation. Where a project asks for no judge, `acceptance` is the only
-   check listed, so section 3.4 rule 3 finds the review clear. The platform's
-   draft 029 does not offer Land there (its section 3.3 condition 6).
+   check listed. The platform's draft 029 does not offer Land there (its
+   section 3.3 condition 6). Section 3.4 rule 3 is written with (a) as the
+   draft's default until the owner answers.
    (a) The host also refuses `review-not-clear` when no check beside
    `acceptance` is listed. (b) That rule stays with the cell.
    Recommendation: (a), for item 6's reason.

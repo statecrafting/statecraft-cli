@@ -44,7 +44,7 @@
         "anchor": "3-4-the-relayed-land",
         "id": "R-5",
         "kind": "requirement",
-        "text": "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, tamper is not clean, or the review cannot be read."
+        "text": "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed, tamper is not clean, or the review cannot be read."
       },
       {
         "anchor": "3-3-what-the-host-reports",
@@ -71,19 +71,19 @@
     ],
     "sectionDigests": {
       "1-purpose": "82dae073be920eb34f620d7fa8bba1e9cb94db32113bc2c41454f10cef93c521",
-      "183-the-host-reports-reviews-and-executes-a-relayed-land": "657999d28a7c56a52f2afaecfb94b03f159c8e1bfb8b00015a37cbab729933ad",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "517432fe54f752dece0460e39e774dda6370c31cd292a29a2e06dd5ae1147a5f",
       "2-territory": "d1296c3e5eabf1d90c04253e2ec46caf1242304c6d1ff1fc3add0591e4139848",
       "3-1-what-review-show-gains": "3c883a56edae34a20fb666f716b7187c372b64738968c35d458b4c84f79ceb57",
       "3-2-one-operand-on-review-land": "cf08b96952312d2e32141cbd06aae30fe6fab153cbb5f4bbde86a167c7b6cd65",
       "3-3-what-the-host-reports": "af82ab400f1aca4f7758a7abeeaaba58b84cf00eba5538253fea8c1cc6721900",
-      "3-4-the-relayed-land": "216c1fddd5979320aaac18cdf3d6fba2ef33b0a541710782c8918d617dc2af55",
+      "3-4-the-relayed-land": "1ebee7cf57a901797437999a93dbb679f20fe6e8b13166b61d82761441416c53",
       "3-5-what-a-relayed-land-never-does": "9442c9e5471ec100a53c01713ed4f0c3117ff9e4647a86d908ddaa2c845eeb95",
-      "3-6-scenarios": "fce95771d00b7baa450e2977e8e60c1c774c3e522487cc4279468a0a7341c711",
+      "3-6-scenarios": "82346f827946f9c0043864b57bd0a02081a0ecc9af5b0968397f0f307d1955ae",
       "3-7-the-amended-specs": "8736961140bd0f952f2e7cce468e01a2d9a28f7111da6eb5e8aa88a092da779e",
-      "3-behavior": "d398534dc08d6b5cd329fa96b5d7ade38eb01ca546b7be5cb7ee6b0713a9e962",
+      "3-behavior": "e2457c22540647b486d02e2b67c15e405b4779bae8ac4cee07fc827142010f50",
       "4-out-of-scope": "ea764eeef8d07679d8c3517bc656ab6b6066097917046c2e86baf8f4a734fcbe",
       "5-resolved-decisions": "49d33ca010e047c6d47c1de3c036625ebe7315e91bcb333c95368ed677a92d07",
-      "6-open-for-the-owner": "66b24f763cff7ee9ac3936cb557c4467628b7dfb3f3fb51c72e7ec96f0efabb0",
+      "6-open-for-the-owner": "c08959683b7a2234022d470811a740cac9437585a474abfc07e4897849a39cda",
       "verification": "734e5c3d904105d422f9e61f50b87bb6b84d9b152a1422756747f53ca7dae537"
     },
     "sectionHeadings": [
@@ -108,6 +108,6 @@
     "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains one expected-state operand, the candidate's head. A relayed land needs it and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives after that read is still waived: whether a land binds the verdicts is the owner's open question. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "d2de347c0d519315ef3c9f64ab5a783c2bcb9cd746e49a62a4540ed32bc49838",
+  "shardHash": "d892bb78bbb96417f85c1147ded8480329802c8e5d899a938b23dfe675c0c540",
   "specVersion": "1.11.0"
 }
