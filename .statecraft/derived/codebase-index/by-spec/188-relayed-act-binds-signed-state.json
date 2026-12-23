@@ -1,0 +1,20 @@
+{
+  "mapping": {
+    "amends": [
+      "080-work-order-and-questions",
+      "121-host-mode-and-hub-login",
+      "126-expected-state-operands"
+    ],
+    "dependsOn": [
+      "080-work-order-and-questions",
+      "121-host-mode-and-hub-login",
+      "126-expected-state-operands",
+      "129-inbox-publisher"
+    ],
+    "implementingPaths": [],
+    "specId": "188-relayed-act-binds-signed-state",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "7037fb57d178a96aff291d1b1b5cfc8346c76e17fec83ff162826590888949c3"
+}
