@@ -321,8 +321,12 @@ None. No answer in section 6 has been given.
    read-only identity of its own. The platform has none: its spec 004 defers
    unattended service principals (G-09). (b) The host attaches the bundle and
    CI verifies it offline. *Recommendation:* (a), and no gate before it exists.
-   *Reason:* a bundle proves what it holds, not that it is the latest, so under
-   (b) a host can attach one from before a withdrawal. *Consequence:* the check
+   *Reason:* a bundle proves what it holds, not that it is the latest. It is
+   not signed as a whole, and nothing in it names a newer head, so under (b) a
+   host can attach one from before a withdrawal, or cut the last entries off a
+   current one. Tried on 2026-12-22 with this repository's reader: a bundle
+   whose admission a later policy change had superseded passed once that entry
+   was removed. *Consequence:* the check
    waits for the platform, which has drafted none of what it needs. Today
    the decision route asks for `submitter`, the role that also registers
    revisions and submits evidence, so a CI identity with it would not be
