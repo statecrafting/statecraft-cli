@@ -13,8 +13,8 @@ summary: >
   digest over the verdicts. A relayed land needs both and a passkey, and the
   host refuses one while a finding is listed, a check is missing or the tamper
   answer is not clean. A verdict that arrives later refuses the land. Binding
-  the verdicts changes an owner decision of spec 126 and is the owner's open
-  question; the text is written on the recommended answer. Ratify and dispatch are unchanged
+  the verdicts replaces an earlier owner decision of spec 126, by the owner's
+  word. Ratify and dispatch are unchanged
   and stay off the phone.
 amends:
   - "082-judges-and-decision"
@@ -77,9 +77,8 @@ verdict as considered, as they stand when the verb runs. Spec 126's operands
 bind the attempt, the acceptance and the decision in force, and none of them
 moves when a judge returns a verdict. So a person who saw "no findings" can
 have a later `high` finding waived under their name. Sections 3.1, 3.2 and 3.4
-close it by binding the verdicts. That replaces the owner's "not now" of
-2026-12-09 (spec 126 section 5), so section 6 item 1 asks the owner first, and
-until they answer, the text on verdicts is this draft's default only.
+close it by binding the verdicts, which replaces the owner's "not now" of
+2026-12-09 (spec 126 section 5) by the owner's decision of 2026-12-23.
 
 ## 2. Territory
 
@@ -282,8 +281,8 @@ not accept. A relayed `run.decide` with any decision but `land` is refused
   `review-not-clear` and `verdict-required` are new reason words.
 - **Spec 126 section 3.1 and section 3.2 (R-2)**: two more operands, on
   `review land` alone, and the order of section 3.2 here. Its entry of
-  2026-12-09, that `review land` does not bind the verdicts, is replaced once
-  the owner answers section 6 item 1 with (a), and stands until then.
+  2026-12-09, that `review land` does not bind the verdicts, is replaced
+  (section 5).
 
 `run list --json`'s new member (section 3.1) only adds to an answer and amends
 no spec.
@@ -331,7 +330,7 @@ is its own change and not this spec's.
 **2026-12-23 (agents' choices, not an owner decision): drafted answers to
 items 2 to 7.** Each takes the recommendation this draft carried. No owner act
 is claimed: every answer is a draft's, and the owner decides them all by
-ratifying this spec or changing it. Item 1 is for the owner alone.
+ratifying this spec or changing it.
 
 - *Item 2: `--expect-head` stays.* The host checks that the commit the person
   signed is the one it holds. Cost: a member that seldom refuses. Comparing
@@ -351,25 +350,19 @@ ratifying this spec or changing it. Item 1 is for the owner alone.
   `unchecked`; nothing is measured for Codex.
 - *Item 7: `decision.by` names the operator*, within the bounds of section 3.3.
 
+**2026-12-23 (owner's decision, item 128, "bind the verdicts: yes"): `review
+land` binds the verdicts.** Former section 6 item 1. It replaces spec 126's
+entry of 2026-12-09, "not now", which waited for a phone that can land over
+findings; the owner has since decided that it never does, while the gap of
+section 1 exists without it. A new check, or a higher judge count, can bring a
+verdict after every earlier one returned. Cost: the act's subject gains a
+member at the cell, and any new verdict makes the person read again.
+
 ## 6. Open for the owner
 
-Items 2 to 7 are answered in section 5; the numbers are kept.
+Items 1 to 7 are answered in section 5, items 2 to 7 by agents; the numbers
+are kept.
 
-1. **Whether `review land` binds the verdicts.** Open, for the owner alone. On
-   2026-12-09 the owner decided "not now" (spec 126 section 5): such an operand
-   is added when the phone can land over findings. The owner has since decided
-   that the phone never does, so that condition never comes, while the gap of
-   section 1 exists without it. Sections 3.1 to 3.7 are written with (a) as
-   the draft's default, so that ratifying needs no further text.
-   (a) Bind them, as written; spec 126's entry is then replaced.
-   (b) Keep "not now". `verdictsDigest`, `--expect-verdicts`, the act's
-   `verdicts` and their rows are then taken out before ratification.
-   Recommendation: (a). A new check, or a higher judge count, can bring a
-   verdict after every earlier one returned.
-   Consequence: with (a), the act's subject gains a member at the cell, and
-   any new verdict makes the person read again. With (b), a finding recorded
-   between the host's read and the verb's is waived by a person who never saw
-   it.
 8. **A run with no judge's check.** Found on 2026-12-23. Where a
    project asks for no judge, `acceptance` is the only check listed. The platform's draft 029 does not offer Land there (its
    section 3.3 condition 6). Section 3.4 rule 3 is written with (a) as the

@@ -70,8 +70,8 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "c3758fca1f61efd3420128a6969acc5b3a3c2442738be7b1e807df67d7d9c562",
-      "183-the-host-reports-reviews-and-executes-a-relayed-land": "1a618990ce3976ca3dd2c9763df0ecfe575184c79306bc0c0bb4090f69789ab2",
+      "1-purpose": "3189cfb60113021ddcb092e61e691b7dfe2c42a4a6611ce736433a533251ebde",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "dc80a9a8f88f49b132d6817c233073c82bb43f5274f99242857fb645ba95ff1f",
       "2-territory": "d1296c3e5eabf1d90c04253e2ec46caf1242304c6d1ff1fc3add0591e4139848",
       "3-1-what-review-show-gains": "7fae668148a7b6190beae8f075156a5a61b0a1b579ded83767c7fabbd513ecf2",
       "3-2-two-operands-on-review-land": "c88cc569207d6482f21609cc23fd73d96d8f1f1ddb6135c480ff0d1fadfde500",
@@ -79,11 +79,11 @@
       "3-4-the-relayed-land": "6bc891526763a9f3a7b783fb688d9115fb9bedd38aed072c16bc9801e4845b31",
       "3-5-what-a-relayed-land-never-does": "9442c9e5471ec100a53c01713ed4f0c3117ff9e4647a86d908ddaa2c845eeb95",
       "3-6-scenarios": "9d80fc8d3a15c12bb1fc834f557eb551bc621dedcec27d616469cea9fa23e765",
-      "3-7-the-amended-specs": "fea6d302ab4eee142e264b0e97ad89982aae2e5600a79dca6b2bfbe4268d5906",
-      "3-behavior": "57828e9ce6def479c44e2a0b3832bf23a19330a129fc4f0012effd4ed5c07ccd",
+      "3-7-the-amended-specs": "9abc841b3d8c58805513705ddda06064e264c80e8da34d02d0d65a5da97ede1e",
+      "3-behavior": "f4be8485c1dfa1591380e68f44713e38b483c680b99bee42e0d6d221f133c4cd",
       "4-out-of-scope": "ea764eeef8d07679d8c3517bc656ab6b6066097917046c2e86baf8f4a734fcbe",
-      "5-resolved-decisions": "aad774bf9ec0d11f9803508e4107469fc3a1ce421e3049f059eefdadb652d335",
-      "6-open-for-the-owner": "2799543828a4c06cca7daec84cbcd05f025435c2a8d2f53b67fc91cc96e9d43c",
+      "5-resolved-decisions": "3057876be02199aa9b78fb1aae53a4d86d2cf9bc0c2f2710886e7d5735140ecd",
+      "6-open-for-the-owner": "8a80285a9b1d50fe4548c39ea5ae99797d309f947ce0c4d0305edae64698e7e2",
       "verification": "734e5c3d904105d422f9e61f50b87bb6b84d9b152a1422756747f53ca7dae537"
     },
     "sectionHeadings": [
@@ -105,9 +105,9 @@
     ],
     "specPath": "specs/183-host-reviews-and-relayed-land/spec.md",
     "status": "draft",
-    "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains two expected-state operands, the candidate's head and a digest over the verdicts. A relayed land needs both and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives later refuses the land. Binding the verdicts changes an owner decision of spec 126 and is the owner's open question; the text is written on the recommended answer. Ratify and dispatch are unchanged and stay off the phone.\n",
+    "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains two expected-state operands, the candidate's head and a digest over the verdicts. A relayed land needs both and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives later refuses the land. Binding the verdicts replaces an earlier owner decision of spec 126, by the owner's word. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "4789f960b56dfb2830fe14be752f3249f3ce8e7df34af84399ef5ec4efd08619",
+  "shardHash": "68103ec7650138fb78fc3231e0aa28a737048e902afd5e44b2cfa1b2ed8b1616",
   "specVersion": "1.11.0"
 }

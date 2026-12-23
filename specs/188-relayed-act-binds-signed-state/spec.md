@@ -78,7 +78,7 @@ The relayed-act table in `crates/statecraft-host/`, the answer path in
 
 ## 3. Behavior
 
-Sections 3.1 to 3.5 read as section 6 recommends; each choice is the owner's.
+Each choice in sections 3.1 to 3.5 is the owner's (section 5).
 
 ### 3.1 `run answer` takes expected state
 
@@ -132,7 +132,7 @@ identity". The built cell signs the question record's hash. The provider's own
 identity, `toolUseId`, is in the record and is never published, so no cell
 could sign it. Read at platform `origin/main`,
 `crates/statecraft-platform/src/phone/cards.rs`. This spec follows the built
-cell (section 6 item 2). The hash covers the whole record: provider identity,
+cell (section 5 item 2). The hash covers the whole record: provider identity,
 tool, input digest and input. A match on it is a match on the call.
 
 ### 3.3 A tool the phone was not shown
@@ -239,61 +239,34 @@ wording for `call`, which is the platform's to correct.
 
 ## 5. Resolved decisions
 
-None. The drafted answers settle nothing until the owner ratifies.
+**2026-12-23 (owner's decision, item 128, "all as recommended"): former
+section 6 items 1 to 5.**
+
+1. *The allow is compared in the verb*, by operands (sections 3.1 and 3.2).
+   The writer checks what it writes, the verb still decides, and every signed
+   comparison works one way. Not chosen: comparing in the worker, which relies
+   on the record only growing. Cost: a desk reason that holds one of the three
+   words by itself is now read as an operand; the release note of section 3.7
+   applies.
+2. *`call` names the question record's hash*, as every built part does. Not
+   chosen: the provider's call identity, which binds less. Cost: platform spec
+   009's table is wrong until the platform corrects it.
+3. *A deny is not held to the signed call* (section 3.4). Not chosen: refusing
+   it on a member that differs, or as an allow is, where a missing value keeps
+   a deny from working. Cost: a person shown the wrong call may deny another
+   one; that session is told no and goes on without it.
+4. *The host refuses an allow of a withheld tool.* A person cannot approve
+   what they were not told. Cost: such a call is allowed only at the desk, and
+   with nobody there it is denied or expires.
+5. *Pause, stop and resume keep no unsigned fallback* for the halt head. Every
+   cell read signs it, so a fallback protects no act that exists. Cost: if a
+   later cell stops signing it, its pause and stop are refused
+   `expectation-missing`, and the work goes on until someone halts it at the
+   desk or the cell is repaired.
 
 ## 6. Open for the owner
 
-1. **Where is the allow compared?**
-   - *(a) In the verb*, by operands, as sections 3.1 and 3.2 say. It costs
-     three operands beside a free-text reason, a request member, and
-     amendments of specs 080 and 126.
-   - *(b) In the worker*, which reads the record and then invokes today's verb.
-     It costs one or two members in `run show`, which gives neither digest
-     now, and amends spec 121 only. The gap between read and verb is
-     harmless while records only grow (section 3.6); it relies on that instead
-     of enforcing it.
-
-   Recommendation: (a). The race alone does not decide it. The writer checks
-   what it writes, spec 121's rule that the verb decides stays whole, and
-   every signed comparison then works one way.
-   Consequence: a desk reason that holds one of the three words by itself is
-   now read as an operand; and the release note of section 3.7 applies.
-2. **What does `call` name?**
-   - *(a) The question record's hash*, as every built part does.
-   - *(b) The provider's call identity*, as platform spec 009's text says. The
-     publisher, the hub's allowlist and the cell would all change to carry it,
-     and it binds less than the hash.
-
-   Recommendation: (a). Consequence: platform spec 009's cell of the table is
-   wrong until the platform corrects it.
-3. **Is a deny held to the signed call?**
-   - *(a) No*, as section 3.4 argues.
-   - *(b) Only a member that is present and differs refuses it*, so a person
-     shown the wrong call denies nothing by mistake.
-   - *(c) As allow.* A missing value then keeps a deny from working.
-
-   Recommendation: (a). Consequence: a person shown the wrong call may deny
-   another one; that session is told no and goes on without it.
-4. **What happens to an allow of a withheld tool?**
-   - *(a) The host refuses it.*
-   - *(b) It runs*, and the card's `withheld` is the person's warning.
-
-   Recommendation: (a). A person cannot approve what they were not told.
-   Consequence: such a call can be allowed only at the desk, and with nobody
-   there it is denied or expires.
-5. **Do pause, stop and resume keep the unsigned fallback for the halt head?**
-   - *(a) None keeps it*, as section 3.5 says: one rule for every act that
-     carries expected state.
-   - *(b) Pause and stop keep it, resume does not.* They only withdraw, and a
-     refused stop leaves work running. An unsigned head there lets the cell do
-     nothing it could not do alone.
-
-   Recommendation: (a), because every cell read signs the head and so (b)
-   protects no act that exists. Consequence: if a later cell stops signing it,
-   its pause and stop are refused `expectation-missing` and the work goes on
-   until someone halts it at the desk or the cell is repaired. Under (b) that
-   stop would run. Resume without the fallback is recommended either way: it
-   grants, and nobody signed that head.
+Nothing.
 
 ## Verification
 

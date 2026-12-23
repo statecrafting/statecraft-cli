@@ -10,7 +10,7 @@ summary: >
   five ways to tie them together, and drafts one as its default, pending the
   owner: a gate in the repository's own CI recomputes the candidate, the
   delivered commit's tree and the completion commit from Git. The cell records
-  nothing new. Nothing here is decided; section 6 holds every choice.
+  nothing new. Only section 6 item 1 is decided; the other choices are open.
 amends:
   - "082-judges-and-decision"
 depends_on:
@@ -132,7 +132,8 @@ amends spec 082 in one point: section 3.10's body gains the line of section
 
 ## 3. Behavior
 
-Every rule in this section is a draft default. It waits for section 6.
+Every rule in this section is a draft default. Section 6 item 1 is answered;
+the rest waits for items 2 to 5.
 
 ### 3.1 The options
 
@@ -273,11 +274,16 @@ decision comes to count (170). The merge itself. Any change to the platform.
 
 ## 5. Resolved decisions
 
-None. No answer in section 6 has been given.
+**2026-12-23 (owner's decision, item 128, "XIII: identical tree counts"):
+section 6 item 1, (a).** A decision may rest on another commit with the same
+tree, under section 3's proof, for a person's decision and a delegated one
+alike. Cost: a delivery rebased or fixed by hand loses its decision and is
+decided again. Items 2 to 5 are not answered.
 
 ## 6. Open for the owner
 
-1. **May a decision rest on another commit with the same tree?** The
+1. **May a decision rest on another commit with the same tree?** Answered:
+   (a) (section 5). The text is kept, since items 2 to 5 rest on it. The
    platform's constitution XIII, frozen there as `revision-binding`, reads in
    full:
 

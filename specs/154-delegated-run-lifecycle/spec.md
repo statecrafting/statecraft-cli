@@ -14,8 +14,8 @@ summary: >
   delegated run has a unique run id, so the spec a run is for is recorded
   and no longer read from the id. A run with no delegation stays the local
   run it is today and needs no hub. Delivery under a delegation waits for a
-  platform spec that is not written. One choice is open in section 6; until
-  it is answered the stricter reading stands.
+  platform spec that is not written. An earlier attempt is never
+  renewed once a later one exists, by the owner's decision.
 amends:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -134,8 +134,8 @@ directed on 2026-12-22 (item 32 of that day's decisions) that the two are
 drafted together. That settles the direction only: both texts still come to
 the owner to ratify, and neither is in force before ratification.
 
-**How to read section 3.** Its choices are settled in section 5, but for one:
-section 6 item 14 is open, and the text here is the stricter side of it.
+**How to read section 3.** Its choices are in section 5: item 14 is the
+owner's, the others are agents' until this spec is ratified.
 "Section 5 item N" is a row of that section's table of 2026-12-23.
 
 A delegated run exists against a fake cell only until the platform lifts its
@@ -382,7 +382,7 @@ signed under `host.request` with that chain's digest, and carries no bearer.
   that attempt's lease has ended the product renews it first. A revision
   whose attempt has lapsed and been followed can no longer be registered as
   delegated: the product refuses it `delegation-scope` and sends nothing
-  (section 6 item 14). The request always names `base`, the attempt's recorded
+  (section 5, item 14). The request always names `base`, the attempt's recorded
   base commit, even where a receipt names none; a commit equal to the
   attempt's base is registered as a base. The product registers a commit
   once and keeps the `RevisionId`: `via` is part of the id and holds the
@@ -646,8 +646,8 @@ request, so 155 could not have been completed alone. R-10 carries it.
 **2026-12-23 (agents' choices, not an owner decision): drafted answers to
 fourteen items of section 6.** Each takes the recommendation this draft
 carried. No owner act is claimed: every answer is a draft's, and the owner
-decides them all by ratifying this spec or changing it. Item 14 loosens a
-control, so no agent answers it and it stays open. Item 7 was settled before, by platform 017 section
+decides them all by ratifying this spec or changing it. Item 14 is
+the owner's own entry below. Item 7 was settled before, by platform 017 section
 3.2: delivery after the lease needs a new block and a new token.
 
 | Item | Settled | What it costs |
@@ -673,64 +673,18 @@ records before it registers them (R-13). What a dishonest host can still do is
 stated in section 3.7, with its bound. The commits `land open` makes are never
 registered, so the check does not meet them.
 
+**2026-12-23 (owner's decision, item 128, "154: keep 14 strict"): an earlier
+attempt's block is never renewed.** Former section 6 item 14 (platform O-13),
+whether an earlier attempt may be renewed to submit its finished work. It may
+not: each attempt's revision is registered before the next attempt is minted,
+or while its own lease still lasts, or never as delegated. Not chosen: a
+renewal for submission only, with the attempt's last commit fixed at the next
+mint. Cost: work finished and not registered in time goes by the person's own
+sign-in.
+
 ## 6. Open for the owner
 
-The number is kept so that references to it hold.
-
-14. **Renewing an earlier attempt to submit its finished work** (platform
-    O-13). Registering is the operator's own act, often made the next
-    morning, when the attempt's lease has lapsed and a later attempt exists.
-    **Until the owner answers, sections 3.2 and 3.7 have the stricter
-    reading:** no such renewal, so each attempt's revision is registered
-    before the next attempt is minted, or while its own lease still lasts, or
-    never as delegated.
-
-    Recommendation: allow the renewal, for submission only, with the last
-    commit fixed. Three conditions:
-    - The block allows nothing but submission: its `operations` are at most
-      `repository.revision.register` and `evidence.submit`, and the product
-      runs nothing under it.
-    - It takes no lease. It holds no other host off the spec, and another
-      host's lease does not refuse it.
-    - **The attempt's last commit is fixed at the cell when the next attempt
-      is minted.** The mint of a later attempt also names the attempt
-      recorded before it and that attempt's candidate commit (spec 084), as a
-      full object id, or `null` when it made none. The cell stores the
-      value once and never changes it. Under a submission-only block it
-      accepts a registration that names a `base` only when its `commit`
-      equals that value, and none when the value is `null` or was never
-      named, as for a number never launched. The match is
-      exact, not "up to": the cell holds no Git objects and cannot tell an
-      ancestor. A registration with no `base` names no author and is not
-      held to it.
-
-    Consequence: finished work can be registered as delegated until the Root
-    ends, and work made after the next mint cannot be registered under the
-    old attempt's number. Limits:
-    - The host states the commit. What the condition proves is that the
-      commit was named before the next attempt began, not who made it.
-    - It is a new member of the mint and a new check at the cell. The
-      platform's draft 028 has neither, and its text allows the renewal
-      without this condition.
-    - The commits `land open` makes, a completion commit included, are not
-      the candidate. No verb registers them (section 3.7), so the condition
-      takes nothing from them.
-    - A run's latest attempt, finished and lapsed, is not covered: its
-      renewal is an ordinary one, refused `delegation-lease-held` while
-      another host holds the spec, and it waits.
-
-    The alternatives: keep the stricter reading; or allow the renewal without
-    the third condition, which is not recommended, since a host could then
-    register new work under the old attempt until the Root ends and the record
-    could not show it.
-
-    **If the owner says yes, these change and no others:** R-2's last clause
-    and V-1's clause on an earlier attempt; section 3.1's member table, the
-    commit; section 3.2's "never once a later attempt is recorded", and a
-    paragraph with the three conditions; section 3.7, the sentence on a
-    revision whose attempt has lapsed and been followed, and the one on
-    records still held; and section 5 item 15's cost. The platform's draft
-    changes first.
+Nothing. The numbers of former items are kept so that references hold.
 
 ## Verification
 

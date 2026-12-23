@@ -56,7 +56,7 @@
       "1-2-the-gap": "b17269c4308b4ac128145a536e2288cc57cb4253220ffa5350f4e45fa0e89737",
       "1-3-what-was-measured": "348e5be0e670360d534d88131769696b345720d1be3ca8729546757c8592173b",
       "1-purpose": "ebb51998dffede622ec0e84204bcef29d5257051f6b0c58862e3ca4010bcd57e",
-      "187-what-ties-a-decision-to-the-commit-that-merges": "39ae3688ccb595aeb7c9fe819bd4ae43aef72f4aaa3a5c77c1f813861ca97327",
+      "187-what-ties-a-decision-to-the-commit-that-merges": "35a90d0fc0642b9b97a2ca9219f1eba927d2175ef8a807c234fbe9ab0c584915",
       "2-territory": "aba47fb3cbabba0fe15539289af626723859212787025bee920d0f852abcff30",
       "3-1-the-options": "cd268891ce48028a75c21673491505c237a615e5d1e68521fc78ad8f7f6df07c",
       "3-2-what-the-check-reads": "dafcdb48bb563679ba6bd37916f54b3704f82bbc5c190e1c9f5020e383d90828",
@@ -65,10 +65,10 @@
       "3-5-what-it-does-not-prove": "c75fce2751710fce035daa34ffa3b312f2dc5c2c9c0c2799f40ad7d1f52fc375",
       "3-6-what-does-not-change": "eaa543bd7e83b5aa0bfdfc469be5ef6ccd76d605c0a123a6b6ee6ff23455cdb2",
       "3-7-scenarios": "a32787f1f945a9d4f75dc1efdcf3365cdd170ad8566465381ffd8aba5150b764",
-      "3-behavior": "37ca5a977c48d9ccb4cda1b8148049e14aee20b36ad8fe0953d27890e96bd32b",
+      "3-behavior": "f0ebfd05b3aa5e47e827d032ee747c6021838c2db27b7b99c2f76e804d1506ee",
       "4-out-of-scope": "acdbe2ed335d3883a943f4ac2f09570937bc96bb6f7d952c647b45924b2131c2",
-      "5-resolved-decisions": "aa40f26cd6cf984d6c3e5332c659360528fb45ea40ebe70756560553d729194e",
-      "6-open-for-the-owner": "054f351c6a44c35f2027cd7ad4fe5a5d22e61d73a5e0eb567fdab70331bfcc16",
+      "5-resolved-decisions": "6b1e9893d3677a3ed4867921e0f9a6f24a234f9ef81005b7a6580657ce054198",
+      "6-open-for-the-owner": "094aebe787f7b3fb31b787ca4d91adf3a1573d11a07d26fcc34f58346cb5d62d",
       "verification": "c19db80216f20dbf83b55db0e321db39805f45dcf3216b890812ca500c4d385f"
     },
     "sectionHeadings": [
@@ -93,9 +93,9 @@
     ],
     "specPath": "specs/187-delivered-commit-binding/spec.md",
     "status": "draft",
-    "summary": "A review decision names the candidate, and the commit on the pull request is another one that no cell has registered. This draft lists the commits, then five ways to tie them together, and drafts one as its default, pending the owner: a gate in the repository's own CI recomputes the candidate, the delivered commit's tree and the completion commit from Git. The cell records nothing new. Nothing here is decided; section 6 holds every choice.\n",
+    "summary": "A review decision names the candidate, and the commit on the pull request is another one that no cell has registered. This draft lists the commits, then five ways to tie them together, and drafts one as its default, pending the owner: a gate in the repository's own CI recomputes the candidate, the delivered commit's tree and the completion commit from Git. The cell records nothing new. Only section 6 item 1 is decided; the other choices are open.\n",
     "title": "A decision on a candidate counts for a pull request only where the gate proves from Git that its head carries that candidate"
   },
-  "shardHash": "6c03e334aa6ad5ce120da7cb593b320f257988104ef69808574d65fdca343b08",
+  "shardHash": "92f60e877610af718a235ee8f5075cff0d03e172b699e2ef138efc15750cd3cd",
   "specVersion": "1.11.0"
 }
