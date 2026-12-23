@@ -61,15 +61,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "caef97111f8f03ee2e868a46982f49c3987dcbd7fb4126923e72326b845c6afa",
-      "190-the-delegated-decision-s-bundle-reader": "8866906bb7e0baae62b83130f0169f3be2744729e4ff834d556ab24980021e8e",
+      "190-the-delegated-decision-s-bundle-reader": "1b9ebedc77d9faf977d791c299daae3638fe9a35dcac587fbe4d75cd81bfb589",
       "2-territory": "5b72f423b7737de3aa2a517ae59d5465e7be9ad087e552481fdced2f0be66322",
       "3-1-the-text-and-the-vectors": "529389311dffd0564fbd1d58463e5f2ea2a463d28904d5266e85fbf8fc55bb6c",
       "3-2-what-fails-the-bundle-whole": "7f760e0ade528ec2320686872fe5b4e14fa0ba62f044532c759a65f057eaab44",
       "3-3-the-record-against-its-grant": "324ceeb05cd8d02661e25808151c3608214fc787f606c51a2b3d7e867413cad1",
-      "3-4-an-erased-decision-claim": "af8f951f63b97c9c92ebe272ff5f692cd6dbceb353900fa14e88ac94b83a61bc",
+      "3-4-an-erased-decision-claim": "7bf8e88b594295974b0797cd14403b10c570b14e117600f6f38509d2d99d9049",
       "3-5-what-counts-the-decision-as-none": "3885be5f6ca71c3b0545871455dd62b1161cb1e9270c41ab9b887cd16a4fe100",
       "3-6-what-does-not-change": "af80d6c8cc9106b628f97eb2d078238561a610f89207b81dee71b68e91975c45",
-      "3-behavior": "e9f58561f5df489a8179b884b2a1cae714a720faf205d53892e71e28eed3bac6",
+      "3-behavior": "5499d398e0a45c19254ddc6604b2ab9e1e65fc60aad4195313f3d39a13661636",
       "4-out-of-scope": "dd88ef6ec9f885ccc4b2d8913d1303b620ef6afa4cb6b030fb641b5bdd2f1086",
       "5-resolved-decisions": "feb3066d56f4f1909e642bcf89b538c693aa91666016eca8052b0f9c0047b020",
       "6-open-for-the-owner": "0ee71df72c83b43fbf2c8cc14d7631d410923a473dc0495670e97f49175ef8e5",
@@ -96,6 +96,6 @@
     "summary": "Amends specs 170, 153 and 179. Spec 170 left to the platform how a decision bundle carries a delegated decision, and waited for that format. It is now on the platform's main branch, with a check of it and two files of vectors. Its text differs from spec 170 at five points. This spec takes the platform's answer at each, because two readers that disagree on one bundle give one revision two answers, and pins the vectors by commit and digest. Every difference refuses the decision either way, so nothing here makes a decision count that did not.\n",
     "title": "The bundle reader reads a delegated decision's carriage as the platform's own check does: what fails a bundle whole, what counts the decision as none, and the vectors both are held to"
   },
-  "shardHash": "26592c1419fe5720cf77ad549833d5c07eba25718af0fbf24642f3494b05ec98",
+  "shardHash": "cef439c40fc563426d6f345d6090077c052c7b5a4be0efd08bf44e551168d446",
   "specVersion": "1.11.0"
 }

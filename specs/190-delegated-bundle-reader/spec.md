@@ -166,9 +166,11 @@ counts as none. The rest of the bundle is read. The record's `chain`, `root`
 and `depth` are then compared with nothing.
 
 An erased claim with no such record still fails whole. It may be a person's
-own decision, and nothing here changes how those are read. The platform's
-check passes such a bundle; this reader is stricter, and the decision is
-refused by both.
+own decision, and nothing here changes how those are read. This departs from
+the platform's spec 005 B-4 on purpose: there a decision with no such record
+"is no failed bundle", and the platform's check passes one that also has no
+`acts` and no `artifacts`. The decision counts under neither reading, but here
+the bundle's other decisions are refused with it. No vector covers the case.
 
 Counting it as none cannot admit anything. Only an approval adds to a count,
 and a change request refuses nothing in any policy version, so losing either
