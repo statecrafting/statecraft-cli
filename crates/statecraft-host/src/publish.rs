@@ -84,6 +84,9 @@ pub struct Refused {
     /// The member the hub named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member: Option<String>,
+    /// How many entries wait, where a bound holds them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<usize>,
 }
 
 impl Refused {
@@ -93,6 +96,7 @@ impl Refused {
             record: record.map(str::to_string),
             publish_id: None,
             member: None,
+            waiting: None,
         }
     }
 }
@@ -1240,7 +1244,7 @@ impl Pass<'_> {
         if replay {
             send.retain(|entry| !self.ledger.replay.sent.contains(&entry.id()));
         }
-        let mut bound = false;
+        let mut waiting = 0;
         self.step.unacknowledged = send.len();
         for entry in send {
             if self.ledger.refused.contains_key(&entry.id()) {
@@ -1249,7 +1253,7 @@ impl Pass<'_> {
             }
             let new = entry.op == Op::Open && !self.ledger.open.contains_key(&entry.key());
             if new && self.elsewhere + self.ledger.open.len() >= MAX_OPEN {
-                bound = true;
+                waiting += 1;
                 continue;
             }
             let id = entry.id();
@@ -1259,10 +1263,11 @@ impl Pass<'_> {
                 self.ledger.replay.sent.insert(id);
             }
         }
-        if bound {
-            self.ledger
-                .refusals
-                .push(Refused::of("bound-reached", None));
+        if waiting > 0 {
+            self.ledger.refusals.push(Refused {
+                waiting: Some(waiting),
+                ..Refused::of("bound-reached", None)
+            });
         }
         // What is opened or refused has settled.
         let l = &mut self.ledger;
@@ -1275,7 +1280,7 @@ impl Pass<'_> {
         }
         // With opens or reads waiting, no cursor: the next cycle reads the
         // whole record again.
-        self.ledger.cursor = fold.head.clone().filter(|_| !bound && !judged.unread);
+        self.ledger.cursor = fold.head.clone().filter(|_| waiting == 0 && !judged.unread);
         self.ledger.chain_mismatch = false;
         if replay {
             self.ledger.replay_due = false;

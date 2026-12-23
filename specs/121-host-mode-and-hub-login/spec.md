@@ -834,17 +834,14 @@ heartbeat sends it: `staged` (`version`, `release`, `sha256`, `verifiedAt`, or
 never omitted; with no host directory the report is exactly `enrolled` false,
 `hub` and `hostId` `"none"`. Unreadable is `config`, exit 2.
 
-**2026-12-19 (implementation): relayed acts before cli draft 126.** An act id
-is appended to `acts-answered` before any other check. Until the verbs take
-`--expect-*`, an act that needs them is refused `expectation-unsupported`,
-since `halt` would read them as its reason (superseded 2026-12-22). Another
-cell's act is refused `cell-mismatch`. A ratify act's file, owner-only
-`acts/<id>.json`, is cli draft 130's form with its record.
+**2026-12-19 (implementation): relayed acts.** An act id is appended to
+`acts-answered` before any other check. Another cell's act is refused
+`cell-mismatch`. A ratify act's file, owner-only `acts/<id>.json`, is cli
+draft 130's form with its record.
 
 **2026-12-22 (implementation): a relayed act carries its expected state.**
-Spec 126 is built: rule 3's operands are always passed as the act or the body
-carries them, and `expectation-unsupported` is gone. A `null` `halt.head` is
-sent as `none`; an answer without the member leaves it `absent`.
+Rule 3's operands are always passed as the act or the body carries them. A
+`null` `halt.head` is sent as `none`; an answer without it is `absent`.
 
 **2026-12-22 (owner's decision): the halt head is bare hex on both hops.** By
 the owner's decision of 2026-12-22, as section 3.5 says. Any other head is
@@ -853,6 +850,9 @@ sent as `absent`, and in an act is refused `expectation-missing`.
 **2026-12-22 (implementation): the host state has a fixture.** The host
 crate's `testdata/host-state-v1.json` holds named cases the worker's own code
 writes, for the platform's reader, spec 171's `lastInputAt` included.
+
+**2026-12-23 (implementation): a list a verb did not answer is `absent`,
+`not-reported`, never empty;** a halt entry with no scope is `halt-unreadable`.
 
 ## 6. Open for the owner
 

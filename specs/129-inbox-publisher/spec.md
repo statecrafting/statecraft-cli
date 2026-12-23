@@ -632,6 +632,7 @@ stays open:
 - *The resume* is the first record after the stop that lifts the scope the
   stop names; one written before the `loop` record closes nothing.
 - *A reason of two parts*, as a refused verb's, is sent as `withheld`.
+- *`bound-reached`* in `host status --json` carries `waiting`, the count.
 
 ## 6. Open for the owner
 
