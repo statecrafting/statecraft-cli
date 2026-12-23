@@ -65,20 +65,20 @@
     ],
     "sectionDigests": {
       "1-purpose": "d0d9a1d5468e358551637fcb93987baadc0fefea566d1ef20f0fbd33b42160c4",
-      "188-a-relayed-act-is-held-to-what-the-person-signed": "84ef080dac08198b6f040ea5ac823514aca1ee2d83dcc3bb3d3ada41cbdad412",
+      "188-a-relayed-act-is-held-to-what-the-person-signed": "e8eee53fcc7b5b48cf60430926cae22d26b8c92d4d6f0904f2434f5b896adecf",
       "2-territory": "bbd2ac6728af2db24f3fd4cce8aa7738c427b451d19220bdb98839b44d96aec6",
       "3-1-run-answer-takes-expected-state": "bae3d46589e29f259183480d9a712eab346092d78860646f583ee60aa345e93c",
-      "3-2-the-relayed-allow": "bc8418321ec62e085af003134bc90cf9d19e082ce1af50b29d3ac74db31a0cfb",
+      "3-2-the-relayed-allow": "3c8759ec2013742a84b9d1b51ef9e4c319444e13023bb71a2197514128cc9ce3",
       "3-3-a-tool-the-phone-was-not-shown": "bde9cb6d509c28d387cec9d61f4eac39820b5ec4637c8928c5c44579f709d654",
       "3-4-the-relayed-deny": "78080457f7199188baf560656363b156cee54dd1d068db0e604d827d3c10e256",
       "3-5-the-halt-head": "ec46ff57681e57d65feafeb03c3b78a2aab02e9f397ce54d07c1281a7c87f8e3",
       "3-6-between-the-comparison-and-the-verb": "eef4b6be22ea78529e3bcb539e1618da9b0e2b678f24234caed68bab92972b7c",
       "3-7-together-with-specs-183-and-186": "bd3a158d16e1ebc3a4063e21fa2cf6960a63b933ea6eabe8b2fd461b2715ef39",
       "3-8-scenarios": "f5ac6357303f97b70d9ec6afdd52e5fbbf59fd973d0de60ecd72041acb6a32d3",
-      "3-behavior": "3c1a9a34ea454719a5216b67219c87ca9b80608b7dd503d1f3a9b7a2d3c4c519",
+      "3-behavior": "05eff58e1682e581052570d05ba14521258df301cc3e168df8c804e030a51b0f",
       "4-out-of-scope": "87e9967ee280cbcd4e343f4e9e31a4d43dfdb1f7850c15e3be9d280d5a85ebc3",
-      "5-resolved-decisions": "c06232c71e436bbdc61753441987560d2b8801ce6b4075817f32185ea1acba1b",
-      "6-open-for-the-owner": "482ceac4355707990c7a9e0482c05cea2863d08377b49423d949d2cc1610cb64",
+      "5-resolved-decisions": "a1827d856ed07bb8680e64c92880eece5953daca612aab934a6ba316b85af9bc",
+      "6-open-for-the-owner": "7bf90a99e1e0d0a649bb8dc7280b50ac82cb62360d77fecb7c4f2eda182416a3",
       "verification": "cb46578f0dffe903a04712aa7f5aadad7a166f60d03fc8c5aadeb398dc9faedc"
     },
     "sectionHeadings": [
@@ -104,6 +104,6 @@
     "summary": "Amends specs 080, 121 and 126. A relayed allow signs the attempt, the held call and its input digest, and the host uses none of them: it passes the run and the question id. run answer gains three expected-state operands and a relayed allow always passes them. The host refuses a relayed allow of a question whose tool name it would publish as withheld. Pause, stop and resume take the halt head from the signed subject alone. Deny still needs only the run and the question. Land and hold belong to specs 183 and 186.\n",
     "title": "A relayed act is held to what the person signed: an allow to the call, a halt or resume to the signed head"
   },
-  "shardHash": "7037fb57d178a96aff291d1b1b5cfc8346c76e17fec83ff162826590888949c3",
+  "shardHash": "7adb5fcef292d8a8076b4f13745ff89ac56ef081f956e243a6c603c51caa8a63",
   "specVersion": "1.11.0"
 }

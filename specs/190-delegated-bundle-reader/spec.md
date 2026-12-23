@@ -203,7 +203,11 @@ from the governance profile and spec 184 is built.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-23 (owner's decision): an erased decision claim with no chain record
+fails whole, as today (item 128, "all as recommended").** Former section 6
+item 2: this draft keeps its stricter bundle rule as a deliberate departure
+from the platform's check, stated in section 3.4 and tested. A missing record
+means the reader cannot tell a delegated decision from a person's.
 
 ## 6. Open for the owner
 
@@ -216,14 +220,6 @@ None yet.
    Consequence of (a): one malformed chain record makes the whole bundle
    unreadable, so a person's own approvals in it cannot be verified offline
    until the cell serves a correct bundle.
-2. **Whether an erased decision claim with no chain record should count as
-   none too, as the platform has it.** (a) No: it fails whole, as today.
-   (b) Yes, under version 3 with the switch on.
-   Recommendation: (a). A missing record means the reader cannot tell a
-   delegated decision from a person's, and a person's erased decision fails
-   whole today.
-   Consequence of (a): one case where this reader is stricter than the
-   platform's check, stated in section 3.4 and tested.
 
 ## Verification
 

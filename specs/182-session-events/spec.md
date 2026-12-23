@@ -11,8 +11,8 @@ summary: >
   one when a land or hold decision is. An event holds identifiers and closed
   words only. Nothing is sent by default, a failed send changes no outcome or
   exit code, and an event is never a receipt, an attestation or evidence. The
-  person signs in on their own device, for writing only. Nothing here is built
-  while founding deferral F-08 stands, and lifting it is the owner's alone.
+  person signs in on their own device, for writing only. The owner
+  lifted founding deferral F-08 for this one-way sending only.
 amends:
   - "001-boundaries-and-authority"
   - "002-environment-lifecycle"
@@ -81,9 +81,10 @@ edges.
 
 ## 3. Behavior
 
-**`F-08` first.** The founding record defers aicortex integration, and only
-the owner lifts it (section 6 item 1). While it stands this spec does nothing:
-no change implements it, whatever its status.
+**`F-08`.** The founding record deferred aicortex integration. The owner lifted
+it for this spec's one-way sending only (section 5); the record's own entry
+lands with this spec's ratification, and nothing is built before that. Reading
+or recalling anything stays deferred.
 
 ### 3.1 Off until the person configures it
 
@@ -234,7 +235,7 @@ keeps it off such a machine now, and 149 needs no exception:
 2. `host login`, where the credential exists, revokes and deletes it as `events
    logout` does before it starts its own grant, and says so in one line.
 3. The host worker never reads the credential, and a verb on such a machine
-   sends nothing. Section 6 item 12 asks whether this should change.
+   sends nothing. Section 5 says what may change this later.
 
 ### 3.8 Scenarios
 
@@ -288,9 +289,7 @@ owner decided that aicortex 033's AC-2 asks for "a real producer", that
 statecraft-cli posts plain session events, not receipts, that 033 D-2 does not
 bar this, and that it needs a spec here.
 
-**2026-12-23 (agents' choices, not an owner decision): drafted answers to
-items 2 to 11.** As recommended. No owner act is claimed: each stays
-open until the owner answers it or ratifies this spec.
+**2026-12-23 (owner's decision, item 127, "as recommended"): items 2 to 11.**
 
 - *What is sent* (items 2, 3, 4): outcomes and land or hold decisions, no usage
   and no reason. Cost: a recalled decision does not say why. An operator's
@@ -312,24 +311,20 @@ open until the owner answers it or ratifies this spec.
 with the person's device sign-in, for writing only.** aicortex records the same
 answer as its 033 D-6. Section 3.7 is written on it.
 
+**2026-12-23 (owner's decision, item 128, "182: lift F-08"): one-way sending
+only.** Former section 6 item 1. Cost: a project's activity leaves the machine
+once a person turns it on, and there is a new sign-in to keep safe.
+
+**2026-12-23 (owner's decision, item 128, "182: 12 a now, b later"): a machine
+that is also a host.** Former section 6 item 12. The credential is never held
+there (section 3.7), so a person whose own machine runs the host sends no
+events from it, relayed decisions included. An exception for a sign-in that
+can only write to aicortex may follow as a change to draft spec 149, which
+returns to the owner.
+
 ## 6. Open for the owner
 
-Items 2 to 11 carry agents' answers in section 5, which are the
-recommendations; the numbers are kept.
-
-1. **Lift `F-08`.** Open, for the owner alone: it is a founding decision. The
-   founding record defers aicortex integration until "an aicortex producer
-   contract that exists", and one now does. Recommendation: lift it for this
-   one-way sending only, as the owner's own entry in the founding decisions;
-   recall stays deferred. Consequence: until then this spec does nothing.
-12. **A machine that is also a host.** Found on 2026-12-23.
-    (a) The credential is never held there (section 3.7). (b)
-    Draft spec 149 excepts a sign-in that is only for writing to aicortex, as
-    its section 4 already sets a project's spec 038 credential apart.
-    Recommendation: (a) now, and (b) as a change to 149 while it is a draft:
-    this token can neither act on the cell nor read a memory. Consequence: with
-    (a) alone, a person whose own machine runs the host sends no events from
-    it, relayed decisions included.
+Nothing.
 
 ## Verification
 

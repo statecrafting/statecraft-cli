@@ -46,7 +46,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "db192f0be5c1e6cf2ebe70844000f4c23095907bf06e38d5554b4c5291dccb91",
-      "186-the-smaller-relayed-hold": "804d5a7b9bc9a8cf48863586601b33f72cf067b4313a002d27bc238d2a7907bd",
+      "186-the-smaller-relayed-hold": "9c5eab08bd709b9c9e5efb33de4f9a980f3d64fb9c12ecf17327a65c022b63d4",
       "2-territory": "e21277dc278d95e2f78e92d3ec69899e9650a425bbc6ca562dc8e1901e050a38",
       "3-1-the-relayed-hold": "a048076e0e7a45dcf5d2547b5eeae47765bd8a2ed31d6d4b2b21c661bbd8dff1",
       "3-2-what-does-not-change": "000011c2800acc624440ec1c349676fb226cbe3e57239d05c0bfe54a58d487fa",
@@ -55,8 +55,8 @@
       "3-5-scenarios": "f8ac9e0ca1700c3c8e07f39a7355650ec459187a9af634fc00aad3c86d94733a",
       "3-behavior": "fc519bcfb88a83bafbb4fa472db07914810dbf66a343465c6f7cf89f304b2759",
       "4-out-of-scope": "e926e986de85fe3a0333a449c4c4d8203afd92d974eef708f60d27ac105a30db",
-      "5-resolved-decisions": "74f512d347e43f19da51b5cea096695482e6f9a002456e69b83a7e822532143b",
-      "6-open-for-the-owner": "cc0d570a25438a98b13d353257e3aad44f5e8e9f5c9277f06c10ac73df799886",
+      "5-resolved-decisions": "a7589a62023f1c841d2af3e419f063c48a7270062e2a8d7f9a67e5a6e329cc77",
+      "6-open-for-the-owner": "96c63650be05e8b0183336ecbb0d56adfdf1bb05534434515efa874ab75a222c",
       "verification": "0ef3d7700500eb70df25715b994aebdb93f9e671b727a32747f7c7c4b33800f1"
     },
     "sectionHeadings": [
@@ -79,6 +79,6 @@
     "summary": "Amends specs 121, 126 and 129. By the owner's decision of 2026-12-22 review.hold names repository, run and attempt only, so a phone can hold a run whose review is unknown. The worker, which would refuse that act today, passes the attempt from the signed act and the other two operands only when it carries them. The desk's hold and a relayed land do not change.\n",
     "title": "A relayed hold is bound to the attempt its signed act names, and to nothing the review record holds"
   },
-  "shardHash": "0a991c5fdde0db82e72b1cf4092a2608e6f15aa4f22195cda5ebbc52a92d8aea",
+  "shardHash": "11d87b0abefb5a44366ac8ba884a89125b2341efbb0ac1fa75882acd60f57426",
   "specVersion": "1.11.0"
 }

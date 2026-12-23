@@ -157,7 +157,7 @@ and the head noted. It holds no note and no operator.
    written into the entry before it is sent, so that a restart sends the same.
 3. **Its end.** The entry is removed when the hub has taken the answer, on the
    acknowledgement route or in a heartbeat it accepted, and otherwise as
-   section 6 item 1 says. An act id is never removed from `acts-answered`.
+   section 5 item 1 says. An act id is never removed from `acts-answered`.
 4. **A redelivery.** The hub repeats a delivery until it is answered. One whose
    act id and delivery id are in `acts-pending` runs nothing and is not
    `act-replayed`: it gets the entry's answer, or none yet. The same act under another delivery id is
@@ -173,7 +173,7 @@ and the head noted. It holds no note and no operator.
 
 Spec 176 counts the answers the hub did not take in `unacked` and drops them.
 Those of the five kinds are still counted, and are no longer dropped (section
-6 item 5). An act with no answer yet is not counted.
+5 item 5). An act with no answer yet is not counted.
 
 ### 3.5 A live attempt says that a stop was asked
 
@@ -184,7 +184,7 @@ the member is left out.
 The other word, `stop-confirmed`, is recorded only after the attempt's
 `cancelled` outcome (spec 050 section 3.4), and `attempts` lists live attempts
 only. So a reader of the host state sees `stop-requested` and then no attempt
-(section 6 item 4).
+(section 5 item 4).
 
 ### 3.6 Together with draft 188
 
@@ -229,61 +229,35 @@ between the verb and the answer, which stay `act-replayed`.
 
 ## 5. Resolved decisions
 
-None. An agent wrote this draft, and every answer in section 3 is that agent's
-choice, not the owner's. The drafted answers settle nothing until the owner
-ratifies.
+**2026-12-23 (owner's decision, item 128, "all as recommended", "including
+changing 176 item 3"): former section 6 items 1 to 5.**
+
+1. *A delivery that expires while its act is still owed* gets one last look;
+   what is known is sent, and the entry is then dropped without an answer. Not
+   chosen: looking on without end, which tells nobody; answering `refused` or
+   `failed`, which can be false while the request is queued. Cost: the sender
+   sees a delivery that was never answered and must show it as not confirmed.
+   That is common for a question nobody answers in time. A stop may still take
+   effect later, and shows in the host state's `halt`.
+2. *A request that no supervisor takes* stays owed. `run` takes the queue
+   before it admits anything, so nothing starts past a queued pause. Not
+   chosen: a new verb that only takes the queue. Cost: such a pause holds, and
+   reads as not confirmed until the next verb or the expiry.
+3. *The worker looks at each heartbeat, and once about a second after the act.*
+   With heartbeats alone nearly every allow would take 15 seconds to confirm.
+   Cost: one more read, and up to a second more in a cycle that queued an act.
+4. *The host state never says `stop-confirmed`*: an attempt that ended leaves
+   the list, which spec 121's `runs-live` counts. Cost: a reader learns that
+   the attempt is over, not whether it was cancelled or finished first.
+5. *An answer the hub did not take is kept across a stop*, for the five kinds,
+   in `acts-pending`. This changes the owner's decision of 2026-12-22 in spec
+   176 section 6 item 3 for these kinds, and 176's sections 3.2 and 6 read so.
+   Without it the redelivery of an applied act is refused `act-replayed`,
+   which is false.
 
 ## 6. Open for the owner
 
-1. **A delivery expires while its act is still owed.** The hub stops repeating
-   an expired delivery, and an answer that comes later may not be kept.
-   - *(a) One last look after the expiry; what is known is sent; then the entry
-     is dropped without an answer.*
-   - *(b) Keep looking until the fate is known, however long.*
-   - *(c) Answer `refused` or `failed` at the expiry.*
-
-   Recommendation: (a). (c) can be false, since the request is still queued.
-   (b) can last for good and tells nobody.
-   Consequence: the sender sees a delivery that was never answered and must
-   show that as not confirmed. It is common for a question that nobody
-   answers in time, if its delivery ends when the question does; the inbox item
-   closes as `expired` all the same (spec 129). A stop may take effect after
-   that, and shows in the host state's `halt`.
-2. **A request that no supervisor takes.** A run can end just after the act was
-   queued. The next `halt`, `resume`, `run` or `run reconcile` then takes a
-   halt, and the next `run answer` an answer.
-   - *(a) Leave it, and the act stays owed.*
-   - *(b) The worker invokes something that takes the queue once the lock is
-     free.* No verb does only that; one would be new.
-
-   Recommendation: (a). `run` takes the queue before it admits anything, so
-   nothing starts past a queued pause. An answer without its attempt is of no
-   use. Consequence: such a pause holds, and still reads as not confirmed until
-   the next verb or the expiry.
-3. **How soon does the worker look?**
-   - *(a) At each heartbeat, and once about a second after the act.*
-   - *(b) At each heartbeat only.*
-
-   Recommendation: (a). At the default period (b) would make nearly every
-   allow take 15 seconds to confirm. Consequence of (a): one more read, and up
-   to a second more in a cycle that queued an act.
-4. **Does the host state ever say `stop-confirmed`?**
-   - *(a) No; an attempt that ended leaves the list.*
-   - *(b) Yes; an attempt a halt stopped stays listed while that halt stands.*
-
-   Recommendation: (a), because `attempts` stays a list of live attempts, which
-   spec 121's update refusal `runs-live` counts. Consequence: a reader learns
-   that the attempt is over, not whether it was cancelled or finished first.
-5. **Is an answer the hub did not take kept across a stop?** Spec 176 section 6
-   item 3, closed by the owner on 2026-12-22, drops it.
-   - *(a) Keep it for the five kinds, in `acts-pending`.*
-   - *(b) Leave 176 as decided: a stop drops the answers already known and keeps
-     only the acts with no answer yet.*
-
-   Recommendation: (a). The file exists for the owed acts anyway, and under (b)
-   the redelivery of an applied act is refused `act-replayed`, which is false.
-   Consequence: it changes a decision of the owner's for these kinds, and spec
-   176's sections 3.2 and 6 read so.
+Nothing.
 
 ## Verification
 

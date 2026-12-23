@@ -61,19 +61,19 @@
     ],
     "sectionDigests": {
       "1-purpose": "7f1476fce9e6a25f002e9c3f9e30c7b1cace35d5cfda869e57f280edb784e06d",
-      "189-an-acknowledgement-waits-for-the-record": "1d81948d8ba0a73b11eab58e273774a7577802e6e3cd3ff42687cca9a324efc2",
+      "189-an-acknowledgement-waits-for-the-record": "b4693ea5add565eb7fcc2a8c7c3790b8f866b0b31f78e5eb45145f705a12cb52",
       "2-territory": "26ee98efc6661f53ae6d8b5c9a6ef7b237eeabb2b48544bf30b112250b28eb55",
       "3-1-what-ok-means": "25276545cb44623a1cccc05d8d8c7a33b03329d2d1171ced993e734f7c068c6d",
       "3-2-the-fate-of-a-queued-act": "21abaac769d794f049a7a3e73f9250bde3c58cd68be6a1528204f64f4b61dabf",
       "3-3-while-neither-is-known": "af88e7124d572940ca65d367374f71a236825ce072ed6134ae9b72227c7c4f3a",
-      "3-4-acts-pending": "9cc5c1dd4bccb66d508c07d0582766760b1a8bfbbf65a5438ca9a67a43516059",
-      "3-5-a-live-attempt-says-that-a-stop-was-asked": "ea92e3040f2dc471fe889ee29f2406c3e9510ac592238eca4adf221d6e2259b2",
+      "3-4-acts-pending": "377ee84c1088546398b9dc30d2e9d141c6da6e362bd2936f7ad394f1cab41cca",
+      "3-5-a-live-attempt-says-that-a-stop-was-asked": "34b692ff1c8726de823af23a37fafba47f010d03528e1a6147c4f36f028f3ee9",
       "3-6-together-with-draft-188": "e3eee00f1c3c8b5cb19db9cb36df8c876617a2d8fec4d03715f3d5bf7c45ecb8",
       "3-7-scenarios": "d2cbe0a8d8bbe27532682de193c4c27a4e1d1677712eaeaaf71374e70d360cbc",
-      "3-behavior": "4376659a891c14ddb971b006cba2ca46cf5b338f3aeb4f513c65495759a62291",
+      "3-behavior": "a630e99b50e6de9c14a3aba8c6930e3d126c17671e1c54e6dcffbafa1938e95c",
       "4-out-of-scope": "3e28c93bb918dd988c186d2ba86e572705f4053239b34d4ba1486277a6bc79bd",
-      "5-resolved-decisions": "249fa79bc4fb36efe485531c7e8a132e6cccc53327e6a92beacf8b31c1aef7bd",
-      "6-open-for-the-owner": "cdb21477f163a783d7d880053d71dc2a257b2ed274678610a7d8c97790925d0e",
+      "5-resolved-decisions": "e6b89ccd4cec1cce03645666edfc516fd887830f45f3dfb4f71bb0b17ff2df85",
+      "6-open-for-the-owner": "d89b0f464da51ad9258343e3ab09afff896ccbfad86c1765ea8ed1588e2e91b4",
       "verification": "224d8183a87e312cf3d06e8c4559a5cc41acca16c1e9da6549247d67ac061c4e"
     },
     "sectionHeadings": [
@@ -98,6 +98,6 @@
     "summary": "Amends specs 121 and 176. run answer, halt and resume exit 0 when they only queue a change for the supervisor of a live run, and the worker answers the hub ok on exit 0. The supervisor can still refuse the change, and nobody is told. The worker now answers ok only when the act's own record exists, refused with a word when the record shows it can no longer be taken, and nothing while neither is known. Acts it still owes are kept in a file that survives a restart. A live attempt also reports that a stop was asked of it.\n",
     "title": "The host acknowledges a relayed act when its record is durable, not when a verb queued it"
   },
-  "shardHash": "ba20454aa11acbea2d6d70956507edf4e8b272e47b8b76d08148575d94c370c4",
+  "shardHash": "85937accce349e866e6b4c9baa6bb5aa060e426d099802392e14ebb80475ffe3",
   "specVersion": "1.11.0"
 }

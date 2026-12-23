@@ -353,9 +353,8 @@ the grant.
 **2026-12-22 (owner's decision): refused until version 3 is switched on.** A
 delegated decision is refused before then and is not recorded uncounted.
 
-**2026-12-23 (agents' choices, not an owner decision): drafted answers to the
-five items of section 6.** As recommended, item 2 made stricter. No owner act
-is claimed: each stays open until the owner answers it or ratifies this spec.
+**2026-12-23 (owner's decision, item 127, "as recommended"): former section 6
+items 1 to 5.** No; yes, before version 3 can be switched on; no; no; no.
 Every one only tightens what counts.
 
 1. Version 1 counts no decision that carries a delegation (section 3.9), so
@@ -368,19 +367,7 @@ Every one only tightens what counts.
 
 ## 6. Open for the owner
 
-Sections 3.5 to 3.9 are written with the recommended answer to each.
-
-1. **May version 1 count a decision that carries a delegation?**
-   Recommendation: no.
-2. **Must the grant's act name the delegate, and when is that checked?**
-   Recommendation: yes, before version 3 can be switched on.
-3. **Does a registration without a `base` name an authoring attempt?**
-   Recommendation: no.
-4. **May the deciding key be the registering host's?** Recommendation: no.
-5. **May a delegate approve what it registered itself?** Recommendation: no.
-
-Consequence of each: the other answer lets a delegated decision count that
-this draft counts as none.
+Nothing.
 
 ## Verification
 
