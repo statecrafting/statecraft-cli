@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "082-judges-and-decision"
+    ],
+    "dependsOn": [
+      "038-hosted-client",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate",
+      "085-delivery-completes-the-spec",
+      "087-rework-after-failed-delivery",
+      "134-delivery-completion-narrowed",
+      "170-admission-policy-v3"
+    ],
+    "implementingPaths": [],
+    "specId": "187-delivered-commit-binding",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "812fd79f2fb8c79320c8ba67ecc55bf1eccf7b1e76d9d3d0935acdaa061624d5"
+}
