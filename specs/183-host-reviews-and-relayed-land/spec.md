@@ -299,8 +299,9 @@ severity and check only.
 **2026-12-22 (owner's decision): authority paths leave the host as a count**,
 not as names. A run that changed one cannot be landed anywhere: spec 105 has
 acceptance fail it, and spec 082 section 3.6 refuses a land on what was not
-accepted, though 082 section 3.7 reads otherwise. The count tells the person
-why.
+accepted. Spec 082 section 3.7 names `review land` as how a human decides an
+authority change, and that act still meets section 3.6's condition first. The
+count tells the person why.
 
 **2026-12-22 (owner's decision): at most 20 reviews are read per heartbeat.**
 The cost is unmeasured (section 3.3 rule 3).
@@ -309,11 +310,10 @@ The cost is unmeasured (section 3.3 rule 3).
 repository, run and attempt, so Hold is offered when the review is unknown. It
 is its own change and not this spec's.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): drafted answers to
-items 2 to 7.** As recommended. The supervising session answered under a
-delegation it reports from the owner. This file is no evidence of that
-delegation, and each answer is a draft's until the owner ratifies this spec.
-Item 1 was left out of the delegation.
+**2026-12-23 (agents' choices, not an owner decision): drafted answers to
+items 2 to 7.** Each takes the recommendation this draft carried. No owner act
+is claimed: every answer is a draft's, and the owner decides them all by
+ratifying this spec or changing it. Item 1 is for the owner alone.
 
 - *Item 2: `--expect-head` stays.* The host checks that the commit the person
   signed is the one it holds. Cost: a member that seldom refuses. Comparing
