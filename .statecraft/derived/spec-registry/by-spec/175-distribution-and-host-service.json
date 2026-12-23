@@ -11,6 +11,16 @@
       "057-release-delivery",
       "121-host-mode-and-hub-login"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      }
+    ],
     "id": "175-distribution-and-host-service",
     "implementation": "pending",
     "obligations": [
@@ -57,7 +67,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "bb28bd8ad2b8b85c7649794b9b77b8d64db536f31b1f01f80ffb1de007c61718",
-      "175-distribution-and-the-host-service": "9bfeb9e6a2c52299313e751fad1f567cae848f3a49ba62fe0922fbf833f0bce7",
+      "175-distribution-and-the-host-service": "c765e5e5dd45788ddb968f58796bbdbbb382dbacf8365f3c3603cd42dbc3d135",
       "2-territory": "bef062ee4207b8e39a9e89238f4bba104eba93d620e4cbb3fa7373ed77b3b371",
       "3-1-release-artifacts": "2ef0ef8a3ac1c6a5472da4990da296677f0bc940c26d3dcdc793e14090c7b9b5",
       "3-2-the-update-manifest": "02abc50af7dfef7754673fd1df1c4b219df2ac0864998b9c8d74796f072e6d53",
@@ -68,7 +78,7 @@
       "3-7-spec-039-section-3-3-s-requirements": "1dd3ec855c928127f2c899d9cee63b23040d847b227d292f16625c13ca8ecb95",
       "3-behavior": "710621a4e8cb26855b74b5b1e56b33cb9ab7b74c3cd054d8245aae88737e4ff2",
       "4-out-of-scope": "ccde37551c8f62d30599528bf61ba0f239499c2b86912412f0b676c0d080c6c7",
-      "5-resolved-decisions": "c67ef2a355add5b9548a8b115b699530baffd21edeedb1088d49107cec096905",
+      "5-resolved-decisions": "81abec936aff95aee5ed90a90866c0e124c87f26aa2ad6716fd1be7f15874cd7",
       "6-open-for-the-owner": "9d88ee22e47a9cc4461f2fb1d57cb27db8eddcdf9d97b3a1eea14ef9074d3009",
       "verification": "cb1938389ae7e0f9a89b501f5e51322cec9bb3a24a3993fc34e8be4c877016ac"
     },
@@ -94,6 +104,6 @@
     "summary": "The distribution spec spec 121 section 3.11 names as \"032\" and founding row AG names as 032-distribution-and-release. It states as a contract what spec 057's release workflow already publishes, and adds a macOS app bundle signed under a Developer ID, notarized and stapled, with the update archive and signed manifest spec 121 section 3.8 reads. It gives the install, update and uninstall path per platform, and one verb group, host service, that registers host run as the person's macOS login item or Linux systemd user unit only after that person confirms it at a terminal. An update applied under a registered service is restarted by the service manager from the same path. Signing identities, the Apple team, the notarization credential and the updater key are the owner's inputs.\n",
     "title": "statecraft-cli reaches a machine as attested archives or a signed, notarized macOS bundle, and its host worker runs after a reboot only as a service its person registered"
   },
-  "shardHash": "0c982f4e74adaa58b7a412e7770e41f81c6e149bece7ac3acf2929e4a6657438",
+  "shardHash": "af2e36c08a4691e813e8b25270aff600c102fb328f7f272d3245e21f39623392",
   "specVersion": "1.11.0"
 }

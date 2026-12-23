@@ -19,6 +19,12 @@ summary: >
 amends:
   - "006-command-surface"
   - "121-host-mode-and-hub-login"
+# "crates/statecraft-host/Cargo.toml" takes plist, for section 3.6's
+# comparison, at the version the verifier's crate already locks; "Cargo.lock"
+# gains that edge and no package. "spec-spine.toml" hashes packaging/, whose
+# files the implementing change adds and claims.
+extends:
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
   - "006-command-surface"
   - "039-local-cockpit-authority"
@@ -345,6 +351,12 @@ and until they do no bundle is signed and every host update is refused. Item
 2 decides the credential's form; the credential itself is not yet named.
 This entry records the owner's answers. It is not the ratification, which is
 the owner's own signed act on the pull request.
+
+**2026-12-22 (implementation): the dependency and the hashed directory.** The
+host crate takes `plist` for section 3.6's comparison, at the version already
+locked, so the lock gains an edge and no package. `packaging/` joins the
+index's hashed inputs before its files exist, so no later edit to them goes
+unseen. The policy guard keeps both in a change of their own.
 
 ## 6. Open for the owner
 
