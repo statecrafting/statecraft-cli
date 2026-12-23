@@ -1,0 +1,101 @@
+{
+  "record": {
+    "amends": [
+      "082-judges-and-decision"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "038-hosted-client",
+      "082-judges-and-decision",
+      "084-the-run-commits-the-candidate",
+      "085-delivery-completes-the-spec",
+      "087-rework-after-failed-delivery",
+      "134-delivery-completion-narrowed",
+      "170-admission-policy-v3"
+    ],
+    "id": "187-delivered-commit-binding",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-3-the-delivered-commit",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Under the policy member of section 3.2, a hosted decision counts for a pull request head only when every row of section 3.3's table holds, each read from Git objects, from the verified bundle, or from the policy at the base; the first row that fails or cannot be read is named and the decision counts as none."
+      },
+      {
+        "anchor": "3-4-the-completion-commit",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A completion commit is admitted only when recomputing it from the delivered commit, with the spec-spine release pinned at the fork point, gives exactly the head's tree, and `project.review.completion` is `delivery` at both the fork point and the pull request's base."
+      },
+      {
+        "anchor": "3-2-what-the-check-reads",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The check's own program, the policy, the pinned root set, the cell, the repository id and the spec-spine pin are read at the pull request's base or its fork point, never from the head; the body's `Statecraft-Revision` and `Statecraft-Run` lines are used only to find what is then proved."
+      },
+      {
+        "anchor": "3-6-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The check registers nothing, writes nothing to the cell, and approves, merges and comments nothing; a base without the policy member is judged as today."
+      },
+      {
+        "anchor": "3-7-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/tests/setup_workflows.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.7's table gives the result that row names, over a scratch repository and a fixture bundle."
+      }
+    ],
+    "sectionDigests": {
+      "1-1-the-commits": "9e37ca0768107027ceebecea13c3a1ae3ad6de9803c5f5cf12c095110d76ece3",
+      "1-2-the-gap": "b17269c4308b4ac128145a536e2288cc57cb4253220ffa5350f4e45fa0e89737",
+      "1-3-what-was-measured": "348e5be0e670360d534d88131769696b345720d1be3ca8729546757c8592173b",
+      "1-purpose": "ebb51998dffede622ec0e84204bcef29d5257051f6b0c58862e3ca4010bcd57e",
+      "187-what-ties-a-decision-to-the-commit-that-merges": "39ae3688ccb595aeb7c9fe819bd4ae43aef72f4aaa3a5c77c1f813861ca97327",
+      "2-territory": "aba47fb3cbabba0fe15539289af626723859212787025bee920d0f852abcff30",
+      "3-1-the-options": "cd268891ce48028a75c21673491505c237a615e5d1e68521fc78ad8f7f6df07c",
+      "3-2-what-the-check-reads": "dafcdb48bb563679ba6bd37916f54b3704f82bbc5c190e1c9f5020e383d90828",
+      "3-3-the-delivered-commit": "9a82b5f6138bf37f77ca0b0a35466208415044182cdc3e15b7c4de71e9ad50eb",
+      "3-4-the-completion-commit": "11d4f68d71deca6aa0429138e3d8656f9ca7efe731f4e56377597b49b6fa654e",
+      "3-5-what-it-does-not-prove": "c75fce2751710fce035daa34ffa3b312f2dc5c2c9c0c2799f40ad7d1f52fc375",
+      "3-6-what-does-not-change": "eaa543bd7e83b5aa0bfdfc469be5ef6ccd76d605c0a123a6b6ee6ff23455cdb2",
+      "3-7-scenarios": "a32787f1f945a9d4f75dc1efdcf3365cdd170ad8566465381ffd8aba5150b764",
+      "3-behavior": "37ca5a977c48d9ccb4cda1b8148049e14aee20b36ad8fe0953d27890e96bd32b",
+      "4-out-of-scope": "acdbe2ed335d3883a943f4ac2f09570937bc96bb6f7d952c647b45924b2131c2",
+      "5-resolved-decisions": "aa40f26cd6cf984d6c3e5332c659360528fb45ea40ebe70756560553d729194e",
+      "6-open-for-the-owner": "054f351c6a44c35f2027cd7ad4fe5a5d22e61d73a5e0eb567fdab70331bfcc16",
+      "verification": "c19db80216f20dbf83b55db0e321db39805f45dcf3216b890812ca500c4d385f"
+    },
+    "sectionHeadings": [
+      "187: What ties a decision to the commit that merges",
+      "1. Purpose",
+      "1.1 The commits",
+      "1.2 The gap",
+      "1.3 What was measured",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The options",
+      "3.2 What the check reads",
+      "3.3 The delivered commit",
+      "3.4 The completion commit",
+      "3.5 What it does not prove",
+      "3.6 What does not change",
+      "3.7 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/187-delivered-commit-binding/spec.md",
+    "status": "draft",
+    "summary": "A review decision names the candidate, and the commit on the pull request is another one that no cell has registered. This draft lists the commits, then five ways to tie them together, and drafts one as its default, pending the owner: a gate in the repository's own CI recomputes the candidate, the delivered commit's tree and the completion commit from Git. The cell records nothing new. Nothing here is decided; section 6 holds every choice.\n",
+    "title": "A decision on a candidate counts for a pull request only where the gate proves from Git that its head carries that candidate"
+  },
+  "shardHash": "6c03e334aa6ad5ce120da7cb593b320f257988104ef69808574d65fdca343b08",
+  "specVersion": "1.11.0"
+}
