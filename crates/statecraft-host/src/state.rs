@@ -211,11 +211,15 @@ pub fn host_state(reader: &dyn Reader, origin: &str, facts: &Facts<'_>) -> Value
                     runs_absent = runs_absent.or(Some(NOT_REPORTED));
                     Vec::new()
                 });
-                for (run, attempt) in live {
+                for (run, attempt, stop) in live {
                     lanes.push(json!({
                         "repository": p.name, "lane": 1, "run": run, "live": true,
                     }));
-                    attempts.push(json!({ "project": p.name, "run": run, "attempt": attempt }));
+                    let mut entry = json!({ "project": p.name, "run": run, "attempt": attempt });
+                    if let Some(stop) = stop {
+                        entry["stop"] = json!(stop);
+                    }
+                    attempts.push(entry);
                     match reader.report(&["run", "show", &root, &run]) {
                         Ok(show) => match list_at(&show, "openQuestions") {
                             Some(open) => questions.extend(open.iter().map(|q| {
@@ -277,15 +281,21 @@ fn list_at<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
     v.get(key).and_then(Value::as_array)
 }
 
-/// Each live attempt of a `run list` report: run id and attempt number.
-/// `None` where the report does not say, for any run or attempt.
-fn live(list: &Value) -> Option<Vec<(String, u64)>> {
+/// Each live attempt of a `run list` report: run id, attempt number and the
+/// word of a stop asked of it (spec 189 section 3.5). `None` where the report
+/// does not say which attempts live, for any run or attempt.
+fn live(list: &Value) -> Option<Vec<(String, u64, Option<String>)>> {
     let mut out = Vec::new();
     for run in list_at(list, "runs")? {
         let id = run.get("id").and_then(Value::as_str)?;
         for a in list_at(run, "attempts")? {
             if a.get("outcome")?.is_null() {
-                out.push((id.to_string(), a.get("number").and_then(Value::as_u64)?));
+                let stop = a.get("stop").and_then(Value::as_str);
+                out.push((
+                    id.to_string(),
+                    a.get("number").and_then(Value::as_u64)?,
+                    stop.map(str::to_string),
+                ));
             }
         }
     }

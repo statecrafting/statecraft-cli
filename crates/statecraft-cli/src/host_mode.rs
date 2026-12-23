@@ -411,13 +411,19 @@ struct Children {
 
 impl Children {
     /// The `--json` envelope of `statecraft-cli <args> --json`.
+    ///
+    /// `verb-not-started` is a verb that did not run at all; every other error
+    /// leaves open what it did.
     fn envelope(&self, args: &[&str]) -> Result<Value, &'static str> {
         let mut command = std::process::Command::new(&self.program);
         command.args(args).arg("--json");
         let out = self
             .stopper
             .run(&mut command, self.ends_on)
-            .map_err(|_| "verb-not-started")?;
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::Interrupted => "verb-stopped",
+                _ => "verb-not-started",
+            })?;
         serde_json::from_slice(&out.stdout).map_err(|_| "verb-unreadable")
     }
 }
@@ -470,9 +476,10 @@ impl statecraft_host::relay::Invoke for Children {
     fn invoke(&self, argv: &[String]) -> statecraft_host::relay::Answered {
         let args: Vec<&str> = argv.iter().map(String::as_str).collect();
         match self.envelope(&args) {
-            Err(_) => statecraft_host::relay::Answered {
+            Err(why) => statecraft_host::relay::Answered {
                 exit: 4,
                 reason: Some("verb-unreadable".into()),
+                undecided: why != "verb-not-started",
             },
             Ok(v) => {
                 let exit = v.get("exitCode").and_then(Value::as_i64).unwrap_or(4) as i32;
@@ -483,14 +490,23 @@ impl statecraft_host::relay::Invoke for Children {
                     .filter(|r| hub::is_word(r))
                     .or_else(|| error.and_then(|e| e.get("kind")).and_then(Value::as_str))
                     .map(str::to_string);
-                statecraft_host::relay::Answered { exit, reason }
+                // `run answer` writes `true`, `halt` and `resume` the change's
+                // name (spec 189 section 3.2).
+                let queued = v
+                    .pointer("/report/queued")
+                    .is_some_and(|queued| queued != &Value::Bool(false));
+                statecraft_host::relay::Answered {
+                    exit,
+                    reason,
+                    undecided: exit == 0 && queued,
+                }
             }
         }
     }
 }
 
 impl statecraft_host::worker::Answerer for Relay<'_> {
-    fn answer(&self, d: &hub::Delivery) -> hub::Acked {
+    fn answer(&self, d: &hub::Delivery) -> statecraft_host::relay::Reply {
         use statecraft_host::state::Reader;
         let projects = statecraft_host::state::projects(self.children as &dyn Reader, self.origin)
             .unwrap_or_default();

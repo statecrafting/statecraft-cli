@@ -5,12 +5,13 @@
 
 use serde_json::Value;
 use statecraft_host::dir::HostDir;
+use statecraft_host::relay::Reply;
 use statecraft_host::state::{Reader, Reason};
 use statecraft_host::stop::{BOUND, EndsOn, GRACE, Signal, Signals, Stopper, supervise};
 use statecraft_host::worker::{self, Answerer, Asked, Stop, Worker};
 use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::http::Http;
-use statecraft_hosted::hub::{Acked, Delivery};
+use statecraft_hosted::hub::Delivery;
 use statecraft_hosted::{Clock, Origin};
 use std::path::Path;
 use std::process::Command;
@@ -37,7 +38,7 @@ impl Reader for Untouched {
 }
 
 impl Answerer for Untouched {
-    fn answer(&self, _: &Delivery) -> Acked {
+    fn answer(&self, _: &Delivery) -> Reply {
         panic!("a delivery was answered after the stop")
     }
 }

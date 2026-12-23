@@ -1,13 +1,17 @@
 //! The worker (spec 121 section 3.4): one process per host user that dials
 //! the enrolled hub, reports the host and decides each delivery once. It
 //! opens no socket of its own, executes nothing but this binary's
-//! verbs through the [`Answerer`] the caller supplies, and holds no queue:
-//! a delivery is answered when it arrives or not at all.
+//! verbs through the [`Answerer`] the caller supplies, and holds no queue of
+//! work: a delivery is decided when it arrives or not at all. An act whose
+//! verb queued its change is answered once the record says what became of it
+//! (spec 189, [`crate::owed`]).
 
 use crate::dir::HostDir;
 use crate::enrolment::{self, WorkerState};
 use crate::lock::{self, LockError, WorkerLock};
+use crate::owed;
 use crate::publish::{self, Publisher, Report, Stopped};
+use crate::relay::Reply;
 use crate::state::{self, Facts, Reader};
 use crate::stop::{Signal, Stopper};
 use serde::{Deserialize, Serialize};
@@ -73,12 +77,16 @@ impl Stop {
     }
 }
 
-/// How a delivery is answered. The worker calls it once per delivery and
-/// sends what it returns; the answerer is where the closed table of
-/// section 3.6 lives.
+/// The wait before the one look that follows an acknowledgement in which an
+/// act was queued, seconds (spec 189 section 3.3).
+const SOON: u64 = 1;
+
+/// How a delivery is answered. The worker calls it once each time a delivery
+/// arrives and sends the answer it returns, if one is known; the answerer is
+/// where the closed table of section 3.6 lives.
 pub trait Answerer {
     /// The answer to `delivery`.
-    fn answer(&self, delivery: &Delivery) -> Acked;
+    fn answer(&self, delivery: &Delivery) -> Reply;
 
     /// Whether an answer replaced the installed bundle, after which the
     /// worker sends what it owes the hub and exits (section 3.8 rule 4).
@@ -236,6 +244,12 @@ impl Worker<'_> {
                 Ok(c) => c,
                 Err(stop) => return stop,
             };
+            // Spec 189 section 3.3: what became of an act since is in this
+            // heartbeat's `acked`.
+            pending.extend(self.look(&pending));
+            if let Some(stop) = self.stopper.requested() {
+                return stop;
+            }
             let facts = Facts {
                 label: &self.host_id[..8.min(self.host_id.len())],
                 version: self.version,
@@ -269,31 +283,31 @@ impl Worker<'_> {
                         }
                         worker.last_contact = Some(self.clock.now());
                         let _ = worker.write(self.dir);
+                        owed::taken(self.dir, self.origin.as_str(), &pending);
                     });
                     if let Err(stop) = kept {
                         return stop;
                     }
                     pending.clear();
+                    let mut queued = false;
                     for delivery in &ack.deliveries {
                         if let Err(stop) = self.stopper.begin_act() {
                             return stop;
                         }
-                        let answer = self.answerer.answer(delivery);
-                        self.stopper.answered();
+                        let reply = self.answerer.answer(delivery);
+                        queued |= reply == Reply::Queued;
                         // The ack route first; what it does not take goes in
                         // the next heartbeat's `acked`. The answer is decided
                         // once, and its delivery to the hub is at least once:
                         // a reply lost after the hub took it sends the same
                         // answer again, which the hub keeps once per delivery.
                         // A forced stop sends nothing more (spec 176 section
-                        // 3.3).
-                        if self.stopper.may_offer()
-                            && hub::ack(self.http, self.origin, &credential, self.host_id, &answer)
-                                .is_ok()
-                        {
-                            self.stopper.taken();
-                        } else {
-                            pending.push(answer);
+                        // 3.3). An act with no answer yet sends nothing.
+                        if let Reply::Known(answer) = reply {
+                            self.stopper.answered();
+                            if !self.stopper.may_offer() || !self.offer(&credential, &answer) {
+                                pending.push(answer);
+                            }
                         }
                         self.stopper.end_act();
                         if let Some(stop) = self.stopper.requested() {
@@ -309,6 +323,18 @@ impl Worker<'_> {
                     // After the deliveries, which it must not hold up. The
                     // time it takes is the period's.
                     let began = self.clock.now();
+                    if queued {
+                        self.clock.sleep(SOON);
+                        let found = self.look(&pending);
+                        if let Some(stop) = self.stopper.requested() {
+                            return stop;
+                        }
+                        for answer in found {
+                            if !self.offer(&credential, &answer) {
+                                pending.push(answer);
+                            }
+                        }
+                    }
                     let epoch = &ack.store_epoch;
                     if let Err(stop) = self.publish(&publishing, &credential, epoch, &mut replay) {
                         return stop;
@@ -362,20 +388,37 @@ impl Worker<'_> {
         Ok(())
     }
 
-    /// Send the answers still owed before exiting. They are held in memory
-    /// only, and the hub would otherwise ask again and be told
-    /// `act-replayed`; an unreachable hub is tried [`SETTLE_TRIES`] times.
-    fn settle(&self, credential: &Credential, mut owed: Vec<Acked>) {
+    /// Send one answer on the acknowledgement route; whether the hub took it.
+    fn offer(&self, credential: &Credential, answer: &Acked) -> bool {
+        let took = hub::ack(self.http, self.origin, credential, self.host_id, answer).is_ok();
+        if took {
+            owed::taken(self.dir, self.origin.as_str(), [answer]);
+            self.stopper.taken();
+        }
+        took
+    }
+
+    /// The answers now known of acts owed that `pending` does not hold. The
+    /// caller checks for a stop, which ends the reads this makes.
+    fn look(&self, pending: &[Acked]) -> Vec<Acked> {
+        let stopped = || self.stopper.requested().is_some();
+        let origin = self.origin.as_str();
+        let mut found = owed::look(self.dir, self.reader, origin, self.clock.now(), stopped);
+        found.retain(|a| pending.iter().all(|p| p.delivery_id() != a.delivery_id()));
+        for _ in &found {
+            self.stopper.answered();
+        }
+        found
+    }
+
+    /// Send the answers still unsent before exiting. Those of acts that can
+    /// queue are also in [`owed::FILE`]; the others are held in memory only,
+    /// and the hub would ask again and be told `act-replayed`. An unreachable
+    /// hub is tried [`SETTLE_TRIES`] times.
+    fn settle(&self, credential: &Credential, mut unsent: Vec<Acked>) {
         for failures in 1..=SETTLE_TRIES {
-            owed.retain(|answer| {
-                let owed =
-                    hub::ack(self.http, self.origin, credential, self.host_id, answer).is_err();
-                if !owed {
-                    self.stopper.taken();
-                }
-                owed
-            });
-            if owed.is_empty() {
+            unsent.retain(|answer| !self.offer(credential, answer));
+            if unsent.is_empty() {
                 return;
             }
             self.clock.sleep(backoff(self.heartbeat_secs, failures));

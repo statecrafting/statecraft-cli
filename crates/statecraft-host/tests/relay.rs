@@ -25,10 +25,11 @@ use statecraft_envelope::roots::RootStatus;
 use statecraft_envelope::sign::Signer;
 use statecraft_envelope::value::Value;
 use statecraft_host::dir::HostDir;
-use statecraft_host::relay::{self, Answered, Context, HostUpdate, Invoke};
+use statecraft_host::owed;
+use statecraft_host::relay::{self, Answered, Context, HostUpdate, Invoke, Reply};
 use statecraft_host::state::{Project, Reader, Reason};
 use statecraft_host::update::{self, Channel, ChannelError, Updater};
-use statecraft_hosted::hub::{Delivery, Outcome};
+use statecraft_hosted::hub::{Acked, Delivery, Outcome};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -256,6 +257,7 @@ impl Fake {
             answer: Answered {
                 exit: 0,
                 reason: None,
+                undecided: false,
             },
         }
     }
@@ -274,8 +276,13 @@ impl Reader for Fake {
     }
 
     fn report(&self, args: &[&str]) -> Result<Json, Reason> {
-        assert_eq!(args[..3], ["run", "show", "/work/alpha"]);
-        self.show.clone()
+        match args {
+            ["run", "show", "/work/alpha", _] => self.show.clone(),
+            ["record", "events", "/work/alpha", "--limit", "1"] => Ok(json!({
+                "head": { "position": 7, "recordHash": record_hash() },
+            })),
+            _ => panic!("{args:?}"),
+        }
     }
 
     fn declaration(&self, _: &Path) -> Result<Option<Vec<u8>>, Reason> {
@@ -327,8 +334,22 @@ fn answer_with(
         reader: fake,
         update,
     };
-    let a = relay::answer(&cx, d);
-    (a.outcome(), a.reason().map(str::to_string))
+    match relay::answer(&cx, d) {
+        Reply::Known(a) => (a.outcome(), a.reason().map(str::to_string)),
+        other => panic!("no answer: {other:?}"),
+    }
+}
+
+fn reply(h: &Host, fake: &Fake, d: &Delivery) -> Reply {
+    let cx = Context {
+        dir: &h.dir,
+        origin: CELL,
+        projects: &h.projects,
+        invoke: fake,
+        reader: fake,
+        update: None,
+    };
+    relay::answer(&cx, d)
 }
 
 /// An allow or deny of question 1 of run 1, whose subject holds `members`
@@ -529,7 +550,12 @@ fn an_act_answered_once_is_never_invoked_again() {
     let fake = Fake::ok();
     let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
     assert_eq!(answer(&h, &fake, &d).0, Outcome::Ok);
-    assert_eq!(answer(&h, &fake, &d), refused("act-replayed"));
+    // Again under its own delivery it gets the same answer (spec 189), and
+    // under another it is a replay.
+    assert_eq!(answer(&h, &fake, &d).0, Outcome::Ok);
+    let mut other = d.clone();
+    other.delivery_id = "2d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f".into();
+    assert_eq!(answer(&h, &fake, &other), refused("act-replayed"));
     assert_eq!(fake.calls.borrow().len(), 1);
 }
 
@@ -817,6 +843,7 @@ fn the_verbs_refusal_is_passed_back() {
         answer: Answered {
             exit: 2,
             reason: Some("question-not-open".into()),
+            undecided: false,
         },
         ..Fake::ok()
     };
@@ -826,6 +853,7 @@ fn the_verbs_refusal_is_passed_back() {
         answer: Answered {
             exit: 4,
             reason: None,
+            undecided: false,
         },
         ..Fake::ok()
     };
@@ -1138,4 +1166,125 @@ fn an_update_approval_is_refused_by_its_reason_and_nothing_is_swapped() {
             "{want}"
         );
     }
+}
+
+/// Spec 189: a verb that queued the change, its reply and what is kept.
+fn queueing() -> Fake {
+    Fake {
+        answer: Answered {
+            exit: 0,
+            reason: None,
+            undecided: true,
+        },
+        ..Fake::ok()
+    }
+}
+
+fn kept(h: &Host) -> Json {
+    let path = h.dir.file(owed::FILE);
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[test]
+fn queued_act_has_no_answer_and_its_redelivery_runs_nothing() {
+    let h = host(true);
+    let fake = queueing();
+    let bytes = allow().bytes_noted("a private note");
+    let d = delivery(body(&bytes, &issuer(), "idp", json!({})));
+    assert_eq!(reply(&h, &fake, &d), Reply::Queued);
+    // No note and no operator is kept.
+    assert_eq!(
+        kept(&h),
+        json!({ "acts": [{
+            "actId": Hash::of(&bytes).to_hex(), "deliveryId": DELIVERY, "expires": 2,
+            "kind": "call.allow", "origin": CELL, "assurance": "idp",
+            "project": "/work/alpha", "run": "run-1", "question": "question-000001",
+            "head": { "position": 7, "recordHash": record_hash() },
+        }] })
+    );
+    assert_eq!(reply(&h, &fake, &d), Reply::Owed);
+    let mut other = d.clone();
+    other.delivery_id = "2d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f".into();
+    assert_eq!(answer(&h, &fake, &other), refused("act-replayed"));
+    assert_eq!(fake.calls.borrow().len(), 1);
+}
+
+/// An answer known at once is kept until the hub has it, a refusal before any
+/// verb included, and a redelivery gets the same.
+#[test]
+fn queued_kinds_answered_at_once_keep_the_answer_until_it_is_taken() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let recorded = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &recorded), (Outcome::Ok, None));
+    assert_eq!(answer(&h, &fake, &recorded), (Outcome::Ok, None));
+    let bare = call("call.allow", "allow-once", &[]).bytes();
+    let mut unsigned = delivery(body(&bare, &issuer(), "idp", json!({})));
+    unsigned.delivery_id = "2d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f".into();
+    for _ in 0..2 {
+        assert_eq!(answer(&h, &fake, &unsigned), refused("expectation-missing"));
+    }
+    assert_eq!(fake.calls.borrow().len(), 1);
+    let ok = Acked::new(DELIVERY, Outcome::Ok, "");
+    owed::taken(&h.dir, "https://other.example", [&ok]);
+    assert_eq!(kept(&h)["acts"].as_array().unwrap().len(), 2);
+    owed::taken(&h.dir, CELL, [&ok]);
+    assert_eq!(kept(&h)["acts"].as_array().unwrap().len(), 1);
+    assert_eq!(answer(&h, &fake, &recorded), refused("act-replayed"));
+}
+
+/// Section 3.4 rules 1 and 6: with no entry, no verb.
+#[test]
+fn queued_kinds_invoke_nothing_when_the_file_does_not_read_or_write() {
+    let failed = (Outcome::Failed, Some("answered-unrecorded".to_string()));
+    let fake = queueing();
+    let h = host(true);
+    std::fs::write(h.dir.file(owed::FILE), "{").unwrap();
+    for (kind, decision, members) in [
+        (
+            "call.allow",
+            Value::text("allow-once"),
+            signed_state().to_vec(),
+        ),
+        ("call.deny", Value::text("deny"), vec![]),
+        ("repository.halt", scoped("halt", "dispatch"), vec![]),
+        ("repository.halt", scoped("halt", "all"), vec![]),
+        ("repository.resume", scoped("resume", "all"), vec![]),
+    ] {
+        let a = act(kind, decision)
+            .with("run", Value::text("run-1"))
+            .with("question", Value::text("question-000001"))
+            .with("halt_head", Value::text("none"));
+        let a = members.iter().fold(a, |a, (k, v)| a.with(k, v.clone()));
+        let assurance = match kind {
+            "call.allow" | "repository.resume" => "idp",
+            _ => "session",
+        };
+        let d = delivery(body(&a.bytes(), &issuer(), assurance, json!({})));
+        assert_eq!(answer(&h, &fake, &d), failed, "{kind}");
+    }
+    assert!(fake.calls.borrow().is_empty());
+    // A kind that never queues does not need the file.
+    let hold = act("review.hold", Value::text("hold"))
+        .with("run", Value::text("run-1"))
+        .with("attempt", Value::int(1).unwrap())
+        .with("acceptance_digest", Value::text("none"))
+        .with("decision_in_force", Value::text("none"));
+    let d = delivery(body(&hold.bytes(), &issuer(), "session", json!({})));
+    assert_eq!(answer(&h, &Fake::ok(), &d), (Outcome::Ok, None));
+
+    // Full: the file reads, and one entry more is over its bound.
+    let h = host(true);
+    let entry = json!({ "actId": "a".repeat((1 << 20) - 300), "deliveryId": "d",
+        "expires": 2, "kind": "call.deny", "origin": CELL });
+    let file = h.dir.file(owed::FILE);
+    std::fs::write(&file, json!({ "acts": [entry] }).to_string()).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+    assert_eq!(answer(&h, &fake, &d), failed);
+    assert!(fake.calls.borrow().is_empty());
 }

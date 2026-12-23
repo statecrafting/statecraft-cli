@@ -7,12 +7,31 @@
     "created": "2026-12-23",
     "declaresAcceptance": true,
     "dependsOn": [
+      "006-command-surface",
       "050-local-halt",
       "080-work-order-and-questions",
       "121-host-mode-and-hub-login",
       "125-desk-aggregate-reads",
       "126-expected-state-operands",
       "176-host-run-stops-on-request"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
     ],
     "id": "189-queued-act-acknowledgement",
     "implementation": "pending",
@@ -61,7 +80,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "7f1476fce9e6a25f002e9c3f9e30c7b1cace35d5cfda869e57f280edb784e06d",
-      "189-an-acknowledgement-waits-for-the-record": "b4693ea5add565eb7fcc2a8c7c3790b8f866b0b31f78e5eb45145f705a12cb52",
+      "189-an-acknowledgement-waits-for-the-record": "1370806b32e91f3fc955ce3b47b271f4ad3969160ea7252d7a6450afb9d0c7d7",
       "2-territory": "26ee98efc6661f53ae6d8b5c9a6ef7b237eeabb2b48544bf30b112250b28eb55",
       "3-1-what-ok-means": "25276545cb44623a1cccc05d8d8c7a33b03329d2d1171ced993e734f7c068c6d",
       "3-2-the-fate-of-a-queued-act": "21abaac769d794f049a7a3e73f9250bde3c58cd68be6a1528204f64f4b61dabf",
@@ -72,7 +91,7 @@
       "3-7-scenarios": "d2cbe0a8d8bbe27532682de193c4c27a4e1d1677712eaeaaf71374e70d360cbc",
       "3-behavior": "a630e99b50e6de9c14a3aba8c6930e3d126c17671e1c54e6dcffbafa1938e95c",
       "4-out-of-scope": "3e28c93bb918dd988c186d2ba86e572705f4053239b34d4ba1486277a6bc79bd",
-      "5-resolved-decisions": "e6b89ccd4cec1cce03645666edfc516fd887830f45f3dfb4f71bb0b17ff2df85",
+      "5-resolved-decisions": "9aa41b05af640f85e5389248553c57bafac2d6f331fe1b47f74a7e4f84b05411",
       "6-open-for-the-owner": "d89b0f464da51ad9258343e3ab09afff896ccbfad86c1765ea8ed1588e2e91b4",
       "verification": "224d8183a87e312cf3d06e8c4559a5cc41acca16c1e9da6549247d67ac061c4e"
     },
@@ -98,6 +117,6 @@
     "summary": "Amends specs 121 and 176. run answer, halt and resume exit 0 when they only queue a change for the supervisor of a live run, and the worker answers the hub ok on exit 0. The supervisor can still refuse the change, and nobody is told. The worker now answers ok only when the act's own record exists, refused with a word when the record shows it can no longer be taken, and nothing while neither is known. Acts it still owes are kept in a file that survives a restart. A live attempt also reports that a stop was asked of it.\n",
     "title": "The host acknowledges a relayed act when its record is durable, not when a verb queued it"
   },
-  "shardHash": "9f04427a550581e81a3ffb883274f89fe17c84ab9a675f08706693c01ea5960b",
+  "shardHash": "02a37fbd68e46f2b2adcc7c6eb93b3c0313b096446617f15357c46710a62cc07",
   "specVersion": "1.11.0"
 }

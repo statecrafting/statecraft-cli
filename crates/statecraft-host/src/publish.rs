@@ -291,9 +291,24 @@ pub fn read(
         continues: cursor.is_none(),
         ..Fold::default()
     };
+    fold.torn = events(reader, root, None, |at, event| {
+        fold.take(repository, at, event, cursor)
+    })?;
+    Ok(fold)
+}
+
+/// Give each record after `after` to `each`, in chain order, through `record
+/// events --json`; whether the chain ends in an incomplete record. `each`
+/// answers `None` for a record that is not one of the verb's.
+pub(crate) fn events(
+    reader: &dyn Reader,
+    root: &str,
+    after: Option<Cursor>,
+    mut each: impl FnMut(&Cursor, &Value) -> Option<()>,
+) -> Result<bool, Reason> {
+    let mut head = after;
     loop {
-        let after = fold
-            .head
+        let after = head
             .as_ref()
             .map(|c| format!("{}:{}", c.position, c.record_hash));
         let mut args = vec!["record", "events", root, "--limit", PAGE];
@@ -306,31 +321,54 @@ pub fn read(
             .and_then(Value::as_array)
             .ok_or("verb-unreadable")?;
         for event in events {
-            fold.take(repository, event, cursor)
+            let at = cursor_of(event)
+                .filter(|at| at.position == head.as_ref().map_or(0, |h| h.position + 1))
                 .ok_or("verb-unreadable")?;
+            each(&at, event).ok_or("verb-unreadable")?;
+            head = Some(at);
         }
-        fold.torn = page.get("tornTail").is_some_and(|t| !t.is_null());
         match page.get("more").and_then(Value::as_bool) {
-            Some(false) => return Ok(fold),
+            Some(false) => return Ok(page.get("tornTail").is_some_and(|t| !t.is_null())),
             Some(true) if !events.is_empty() => {}
             _ => return Err("verb-unreadable"),
         }
     }
 }
 
+/// A record's own place in the chain.
+fn cursor_of(event: &Value) -> Option<Cursor> {
+    Some(Cursor {
+        position: event.get("position")?.as_u64()?,
+        record_hash: text(event, "/recordHash")?.to_string(),
+    })
+}
+
+/// Whether a record gives its attempt an outcome: the two that do (spec 003
+/// sections 3.4 and 3.6.1 rule 4; an older reconciliation, with no `basis`,
+/// gives none).
+pub(crate) fn ends_attempt(of: (&str, &str), detail: &Value) -> bool {
+    match of {
+        ("outcome", "attempt") => text(detail, "/outcome").is_some(),
+        ("reconciliation", _) => {
+            text(detail, "/basis").is_some()
+                && matches!(text(detail, "/verdict"), Some("confirmed" | "absent"))
+        }
+        _ => false,
+    }
+}
+
 impl Fold {
     /// Fold one record. `None` when the answer is not one of `record events`:
-    /// a position out of order, or a member missing.
-    fn take(&mut self, repository: &str, event: &Value, cursor: Option<&Cursor>) -> Option<()> {
-        let at = Cursor {
-            position: event.get("position")?.as_u64()?,
-            record_hash: text(event, "/recordHash")?.to_string(),
-        };
-        if at.position != self.head.as_ref().map_or(0, |h| h.position + 1) {
-            return None;
-        }
+    /// a member is missing.
+    fn take(
+        &mut self,
+        repository: &str,
+        at: &Cursor,
+        event: &Value,
+        cursor: Option<&Cursor>,
+    ) -> Option<()> {
         let id = text(event, "/id")?;
-        if cursor == Some(&at) {
+        if cursor == Some(at) {
             self.continues = true;
         }
         let record = Cite {
@@ -390,16 +428,7 @@ impl Fold {
                 let id = text(detail, "/id");
                 self.end(at.position, record, End::Expired, |q| Some(&*q.id) == id);
             }
-            // The two records that give an attempt an outcome (spec 003
-            // sections 3.4 and 3.6.1 rule 4; an older reconciliation, with no
-            // `basis`, gives none).
-            ("outcome", "attempt") if text(detail, "/outcome").is_some() => {
-                self.end_attempt(at.position, record, run, attempt);
-            }
-            ("reconciliation", _)
-                if text(detail, "/basis").is_some()
-                    && matches!(text(detail, "/verdict"), Some("confirmed" | "absent")) =>
-            {
+            of if ends_attempt(of, detail) => {
                 self.end_attempt(at.position, record, run, attempt);
             }
             ("evidence", subject) => {

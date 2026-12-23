@@ -15,7 +15,13 @@ summary: >
 amends:
   - "121-host-mode-and-hub-login"
   - "176-host-run-stops-on-request"
+extends:
+  # The acts owed, the look, and the attempt's stop word.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # What the worker's children say of a verb that queued.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "006-command-surface"
   - "050-local-halt"
   - "080-work-order-and-questions"
   - "121-host-mode-and-hub-login"
@@ -254,6 +260,20 @@ changing 176 item 3"): former section 6 items 1 to 5.**
    176 section 6 item 3 for these kinds, and 176's sections 3.2 and 6 read so.
    Without it the redelivery of an applied act is refused `act-replayed`,
    which is false.
+
+**2026-12-23 (implementation): what `acts-pending` also holds, and three cases
+the text leaves open.**
+
+- An entry also holds the cell's origin and, for a granting act, the assurance
+  word. The text a reason ends with cannot be rebuilt without them, and an
+  answer is sent only to the cell its act came from.
+- An act of the five kinds refused before its verb runs is kept with its
+  answer, so item 5 covers it. If that write fails the refusal is still sent.
+- A verb that a forced stop ended, or whose output does not read, may have
+  queued or recorded its change. Such an act stays owed, as one of a worker
+  that died does; before, it was `failed verb-unreadable`.
+- A head that cannot be read is noted as none, and the record is then read from
+  its start. A stop is not held up for it.
 
 ## 6. Open for the owner
 

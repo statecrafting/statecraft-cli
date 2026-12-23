@@ -4,7 +4,7 @@
 //! A stop's detail, which can hold what a verb or an operator wrote, is never
 //! bound to a name here.
 
-use super::{Cite, End, Ended, Fold, assignee, held, text};
+use super::{Cite, End, Ended, Fold, assignee, cursor_of, held, text};
 use serde_json::Value;
 use statecraft_hosted::items::{self, Kind, Op, Publish};
 use std::collections::BTreeMap;
@@ -63,8 +63,9 @@ pub struct Stops {
 #[must_use]
 pub fn settled(events: &[Value]) -> Option<BTreeMap<String, Option<String>>> {
     let mut fold = Fold::default();
-    for event in events {
-        fold.take("", event, None)?;
+    for (before, event) in (0..).zip(events) {
+        let at = cursor_of(event).filter(|at| at.position == before + 1)?;
+        fold.take("", &at, event, None)?;
     }
     let settled = |n: Stopped| (n.record, n.ended.map(|(_, by, _)| by.id));
     Some(fold.stops.needs.into_iter().map(settled).collect())
