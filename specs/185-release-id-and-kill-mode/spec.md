@@ -200,14 +200,7 @@ behind, after a stop or a crash, is killed with no chance to clean up.
 
 ## 6. Open for the owner
 
-Each item was closed by the owner's delegation of 2026-12-23 (section 5) as
-its recommendation read, and keeps its number.
-
-1. **What `release` carries.** Closed: the `RevisionId`, from the cell.
-2. **Who registers the release.** Closed: a person now, the runner after the
-   platform's roll, with `approverMayNotBeSubmitter` to be on.
-3. **How the unit stops the worker.** Closed: `KillMode=mixed` with
-   `TimeoutStopSec=30`.
+Nothing.
 
 ## Verification
 

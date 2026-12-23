@@ -46,7 +46,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "a9f3383dfe0c794b7714157de8f86279e0564bf8ac6d6fdabdd505c427e7b2b0",
-      "185-the-manifest-s-release-id-and-the-unit-s-kill-mode": "8c5d954ea1467baddb5b650bfa28311324e08b588bde7ec57dbf6e71fd1b9bf7",
+      "185-the-manifest-s-release-id-and-the-unit-s-kill-mode": "b2333b4ed9fe6c40348d2641c44431cca72ec1e9b562c9ec9034d83eac42d144",
       "2-territory": "783750fddbf40c372ab227ebb0b74d1ffa9c4bdb7bd20e80e2c6bcd7d4abe221",
       "3-1-the-manifest-s-release": "d19fcef64ff577f8402af3a37d2e4dae70541a1ff8cfcdc2390d29a85e8c6268",
       "3-2-one-principal-registers-first": "ebc575f3491eb472815ef3fc84b9966ea013a94af72dac1fadb0d3f2ca8e2ba3",
@@ -54,7 +54,7 @@
       "3-behavior": "47db2362a27e6d3083cd2e586afca4c5c94be7147a4a77c1a031f344f9de23d8",
       "4-out-of-scope": "d70ee49d0661dea88575e6e8bf2dd13d2e6d58ca11dd6e1337988a73c9100dcc",
       "5-resolved-decisions": "abe3c37f674445dc73180d78d28efc7664a4729c430d86aca8c787a0bc524532",
-      "6-open-for-the-owner": "3add8ba68ccb469fca16a4393255c06947dca8267ef9995e7509c9597f2487e4",
+      "6-open-for-the-owner": "009c6c406eeb4ed31fd1a67689364a6f049172938dfb22756195d17c256f89df",
       "verification": "c1a5ec9d8c533901906c82208bd46f73a5b7bbd6122c0e5e22b92f1d3b6a99e2"
     },
     "sectionHeadings": [
@@ -75,6 +75,6 @@
     "summary": "Amends spec 175 in two places. The manifest's release names the tagged commit today, but a host.update approval names a RevisionId, so a manifest carrying a commit id is staged and can never be approved. This draft makes release the RevisionId, refuses any other form in the worker, and has one principal register the commit first: a person until the platform enrols a runner, then a release-only runner. The systemd unit keeps the control-group kill mode, which on a stop signals the act that spec 176 lets finish. This draft states KillMode=mixed and a stop timeout longer than spec 176's bound.\n",
     "title": "The update manifest's release is the platform's RevisionId, and the Linux unit stops the worker with KillMode=mixed"
   },
-  "shardHash": "4b410a9a5b0e08f0719d79b36ab0363914ebfca9c4965a664cc4f2579b18c1b2",
+  "shardHash": "5f7a18615835869db6c202734d581f28f26c4d81fa16c0759f011e7941348c79",
   "specVersion": "1.11.0"
 }
