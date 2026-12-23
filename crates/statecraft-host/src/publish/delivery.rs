@@ -42,8 +42,10 @@ pub struct Deliveries {
     pub needs: Vec<Need>,
     /// Each run's latest delivery: its identity and its head.
     latest: BTreeMap<String, (String, String)>,
-    /// Each run a loop stepped on, with the latest such invocation.
-    loops: BTreeMap<String, String>,
+    /// Each run a `loop-step` record names, with the latest invocation those
+    /// records hold. Such a record alone says that a loop drove the run (spec
+    /// 129 section 5), so one that held no invocation would count too.
+    loops: BTreeMap<String, Option<String>>,
     /// Each invocation's operator.
     operators: BTreeMap<String, String>,
 }
@@ -114,7 +116,7 @@ impl Fold {
             "loop-step" => {
                 let latest = d.loops.entry(run.to_string()).or_default();
                 if let Some(invocation) = text(detail, "/invocation") {
-                    *latest = invocation.to_string();
+                    *latest = Some(invocation.to_string());
                     if let Some(operator) = text(detail, "/operator") {
                         d.operators
                             .insert(invocation.to_string(), operator.to_string());
@@ -168,7 +170,11 @@ impl Fold {
     /// on the run, else the run's.
     fn driver(&self, run: &str) -> Option<String> {
         let d = &self.deliveries;
-        let looped = d.loops.get(run).and_then(|i| d.operators.get(i)).cloned();
+        let looped = d
+            .loops
+            .get(run)
+            .and_then(|invocation| d.operators.get(invocation.as_ref()?))
+            .cloned();
         assignee(looped.or_else(|| self.runs.get(run)?.0.clone()))
     }
 

@@ -1351,13 +1351,22 @@ fn a_run_no_loop_drove_is_named_and_raises_no_item() {
     assert_eq!(alpha["unacknowledged"], 0);
     let notes = hand.map(|record| json!({ "word": NO_ITEM_KIND, "record": record }));
     assert_eq!(alpha["refusals"], json!(notes));
-    // It stands while nothing changes, and a loop's step makes it an item.
+    // It stands while nothing changes, and a loop's step makes it an item:
+    // the record itself, whatever members it holds.
     assert_eq!(w.step().refusals.len(), 4);
     w.host.alpha.borrow_mut().step("hand", "loop-2", None);
     w.step();
     w.later(SETTLE_SECS);
     assert_eq!(w.step().refusals.len(), 3);
     assert_eq!(w.ops().last().unwrap(), "open hand");
+    let bare = json!({ "phase": "intent" });
+    let mut c = w.host.alpha.borrow_mut();
+    c.push("evidence", "hand-2", "loop-step", bare);
+    drop(c);
+    w.step();
+    w.later(SETTLE_SECS);
+    assert_eq!(w.step().refusals.len(), 2);
+    assert_eq!(w.ops().last().unwrap(), "open hand-2");
 }
 
 /// Section 3.6: the operator of the latest invocation that stepped on the
