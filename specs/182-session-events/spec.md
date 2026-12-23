@@ -200,8 +200,8 @@ the content back. The log is what prevents it, so a log is never rebuilt:
 
 The person signs in on their own device, for writing only. aicortex's spec 033
 B-2 named a producer's own client credentials; its amendment D-6 allows a
-person's device sign-in too. On 2026-12-23 D-6 is on a branch there and not yet
-on its main branch. aicortex also has to declare and deploy a native client,
+person's device sign-in too (on its main branch since 2026-12-23, `eb548c4c`).
+aicortex also has to declare and deploy a native client,
 proposed as `statecraft-cli`, with the grants `device_code` and
 `refresh_token` and the scope `memory.write` only. Until it does, `events
 login` has nothing to sign in through: it exits 2 naming the client the issuer
