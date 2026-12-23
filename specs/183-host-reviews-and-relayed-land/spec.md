@@ -43,7 +43,7 @@ obligations:
     anchor: "3-4-the-relayed-land"
   - id: "R-5"
     kind: requirement
-    text: "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed, tamper is not clean, or the review cannot be read."
+    text: "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed (the default of section 6 item 8, open for the owner), tamper is not clean, or the review cannot be read."
     anchor: "3-4-the-relayed-land"
   - id: "I-1"
     kind: invariant
@@ -195,7 +195,8 @@ Spec 121 section 3.6's Land row becomes:
    reads the run's `review show` and refuses `review-not-clear` when a finding
    is listed (section 3.3's `findings`, whatever their number), a check is
    `missing`, no check beside `acceptance` is listed (no judge has read the
-   candidate; section 6 item 8), or `tamper` is not `clean`. A review it cannot
+   candidate; this draft's default, which section 6 item 8 asks the owner to
+   settle), or `tamper` is not `clean`. A review it cannot
    read is not clear.
    A land typed at a desk is not judged by this rule. The rule comes before
    the verb's own comparisons, so where a record moved and a check is owed
