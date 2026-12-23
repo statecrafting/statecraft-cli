@@ -17,6 +17,9 @@ summary: >
 amends:
   - "121-host-mode-and-hub-login"
   - "175-distribution-and-host-service"
+extends:
+  # Section 2: the manifest's release form and the unit's text.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
   - "121-host-mode-and-hub-login"
   - "175-distribution-and-host-service"
@@ -197,6 +200,12 @@ for this worker wants `mixed`. Not chosen: `control-group`, which interrupts
 the act at every stop; `process`, which systemd marks "not recommended", since
 children may outlive the service. Accepted cost: what the worker leaves
 behind, after a stop or a crash, is killed with no chance to clean up.
+
+**2026-12-23 (implementation): the host's part.** Section 3.1's check and
+section 3.3's unit text are built. The release job of section 3.2 is in an
+authority file and is not; nor has the unit been stopped under a systemd user
+manager, since no verb installs it yet (spec 175 section 3.4). V-1's clauses on
+those two stay open.
 
 ## 6. Open for the owner
 

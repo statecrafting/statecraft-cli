@@ -201,10 +201,12 @@ struct Manifest {
     sha256: String,
 }
 
-/// A release revision: 1 to 128 bytes of printable ASCII, so it is compared
-/// byte for byte and never reaches a path.
+/// Whether `s` has the form of the platform's `RevisionId`, the one an
+/// approval names (spec 185 section 3.1): 64 lowercase hex digits. A commit id
+/// is refused, since a manifest carrying one could be staged and never
+/// approved.
 pub fn release_valid(s: &str) -> bool {
-    (1..=128).contains(&s.len()) && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
+    crate::state::is_hex64(s)
 }
 
 /// A verified, staged update.

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use update_verify::{Reason, Refusal, Verified};
 
 const HOST: &str = "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab";
-const RELEASE: &str = "0f0e0d0c0b0a09080706050403020100";
+const RELEASE: &str = "0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100";
 
 fn host_dir() -> (tempfile::TempDir, HostDir) {
     let t = tempfile::tempdir().unwrap();
@@ -244,7 +244,7 @@ fn what_the_channel_offers_and_the_host_will_not_take_is_refused_by_its_reason()
         );
     }
     // A download that is not the archive the manifest names, another
-    // archive name, no release revision, a bundle of another version than
+    // archive name, a bundle of another version than
     // the manifest names.
     let mut swapped = Scripted::offering("0.3.0");
     swapped.archive = b"other bytes".to_vec();
@@ -258,12 +258,6 @@ fn what_the_channel_offers_and_the_host_will_not_take_is_refused_by_its_reason()
         staged(&elsewhere, &verifier("0.3.0", None)),
         json!({ "refused": "channel" })
     );
-    let mut unnamed = Scripted::offering("0.3.0");
-    unnamed.manifest.as_mut().unwrap()["release"] = json!("");
-    assert_eq!(
-        staged(&unnamed, &verifier("0.3.0", None)),
-        json!({ "refused": "channel" })
-    );
     assert_eq!(
         staged(&Scripted::offering("0.3.0"), &verifier("0.4.0", None)),
         json!({ "refused": "channel" })
@@ -275,6 +269,42 @@ fn what_the_channel_offers_and_the_host_will_not_take_is_refused_by_its_reason()
         staged(&down, &verifier("0.3.0", None)),
         json!({ "refused": "channel" })
     );
+}
+
+/// Spec 185 section 3.1: a release is the platform's `RevisionId`. Any other
+/// form, a commit id first, is refused before its archive is asked for.
+#[test]
+fn a_release_that_is_no_revision_id_is_refused_and_no_archive_is_fetched() {
+    let offer = |release: &str| {
+        let (t, dir) = host_dir();
+        let mut channel = Scripted::offering("0.3.0");
+        channel.manifest.as_mut().unwrap()["release"] = json!(release);
+        Updater {
+            dir: &dir,
+            running_version: "0.2.0",
+            channel: &channel,
+            verify: &verifier("0.3.0", None),
+            installed: Some(installed(&t)),
+        }
+        .check(5);
+        (update::report(&dir)["staged"].clone(), channel.asked.take())
+    };
+    for release in [
+        "",
+        &RELEASE[..40],
+        &RELEASE[..63],
+        &format!("{RELEASE}0"),
+        &RELEASE.to_uppercase(),
+        &format!("sha256:{}", &RELEASE[7..]),
+        &format!("g{}", &RELEASE[1..]),
+    ] {
+        let (report, asked) = offer(release);
+        assert_eq!(report, json!({ "refused": "channel" }), "{release:?}");
+        assert_eq!(asked, [update::MANIFEST_URL], "{release:?}");
+    }
+    let (report, asked) = offer(RELEASE);
+    assert_eq!(report["release"], RELEASE);
+    assert_eq!(asked.len(), 3);
 }
 
 #[test]

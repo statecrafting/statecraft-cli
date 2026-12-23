@@ -108,14 +108,14 @@ fn linux_unit_text_is_exact() {
         render_linux_unit("/usr/local/bin/statecraft-cli", Some("en_US.UTF-8")).unwrap(),
         "[Unit]\nStartLimitIntervalSec=0\n\n[Service]\n\
          ExecStart=\"/usr/local/bin/statecraft-cli\" host run\n\
-         Restart=always\nRestartSec=10\nEnvironment=\"LANG=en_US.UTF-8\"\n\
+         Restart=always\nRestartSec=10\nKillMode=mixed\nTimeoutStopSec=30\nEnvironment=\"LANG=en_US.UTF-8\"\n\
          \n[Install]\nWantedBy=default.target\n"
     );
     assert_eq!(
         render_linux_unit("/opt/statecraft-cli", None).unwrap(),
         "[Unit]\nStartLimitIntervalSec=0\n\n[Service]\n\
          ExecStart=\"/opt/statecraft-cli\" host run\n\
-         Restart=always\nRestartSec=10\n\n[Install]\nWantedBy=default.target\n"
+         Restart=always\nRestartSec=10\nKillMode=mixed\nTimeoutStopSec=30\n\n[Install]\nWantedBy=default.target\n"
     );
 }
 
