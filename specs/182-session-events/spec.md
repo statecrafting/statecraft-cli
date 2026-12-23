@@ -315,23 +315,13 @@ answer as its 033 D-6. Section 3.7 is written on it.
 
 ## 6. Open for the owner
 
-Items 2 to 11 are closed (section 5) and keep their numbers.
+Items 2 to 11 are answered in section 5; the numbers are kept.
 
 1. **Lift `F-08`.** Open, for the owner alone: it is a founding decision. The
    founding record defers aicortex integration until "an aicortex producer
    contract that exists", and one now does. Recommendation: lift it for this
    one-way sending only, as the owner's own entry in the founding decisions;
    recall stays deferred. Consequence: until then this spec does nothing.
-2. **Which events.** Closed: outcomes, and land or hold decisions.
-3. **Usage.** Closed: not sent.
-4. **The reason for a decision.** Closed: never sent.
-5. **Whose credential.** Closed: the person's own sign-in, for writing only.
-6. **Which client.** Closed: a native client for this product.
-7. **At the end or live.** Closed: after the record is written.
-8. **Catching up.** Closed: a later verb sends what failed.
-9. **A lost log.** Closed: begin again at now.
-10. **Delegated runs.** Closed: nothing is sent.
-11. **The names.** Closed: as written.
 12. **A machine that is also a host.** Found on 2026-12-23 and not covered by
     the delegation. (a) The credential is never held there (section 3.7). (b)
     Draft spec 149 excepts a sign-in that is only for writing to aicortex, as

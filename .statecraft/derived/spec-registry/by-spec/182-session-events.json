@@ -71,7 +71,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "36c30356da40b38d0d0d47230441a605716eff1fc1596f70bf740bde485f1d6f",
-      "182-session-events-to-aicortex": "1a64ecfca78aaca1653e44f2fcae1473b35c9016f7112144d84b3e9868c69281",
+      "182-session-events-to-aicortex": "445da425f557ddaf28900637d54dc0de41643af53cf5e20ba18b75073f4a866c",
       "2-territory": "4ab7de722cf867a3e4f493d8a6eaf831f395252a1b81970a98e02772ac8273c3",
       "3-1-off-until-the-person-configures-it": "6a39c2dbe944c00f29a236c4ac3a56990330ca18273f014ebeb2695f881f2dd9",
       "3-10-these-are-not-evidence": "6c5c9f32cbb7532205a6b084ed137bcfb7ec436e8775596bc9f9142344acafea",
@@ -87,7 +87,7 @@
       "3-behavior": "cb193a1d1b7b045dd5a640eaf6bd63a3cc35fa6fcbf7d9d97e247340106f6a0c",
       "4-out-of-scope": "e5ef4902b9d61fbecb562a4f788f1bdf715d24cce47a956b6da3bf1975508721",
       "5-resolved-decisions": "8df4a82b079dff4ed5ff57c5f75784eecc6b3a2089c26bb6b22f547441706115",
-      "6-open-for-the-owner": "c1326159a307623bb2c15963bd2a3de4e59b75a28604e87bf909e5c3d2df521f",
+      "6-open-for-the-owner": "0b6683f8ad49a9e1ce0eff55f92e9478c2a38a39f9d7210d3a7bb2facda7c29f",
       "verification": "4188a285c6e03a4f88824865424824d37bae18ae587fec3f1e2ebffc5c54e4b2"
     },
     "sectionHeadings": [
@@ -116,6 +116,6 @@
     "summary": "Amends specs 001, 002, 006 and 121. aicortex accepts session events from any producer. Where the person configures it, for the repositories they name, the supervisor posts one event when an attempt's outcome is recorded and one when a land or hold decision is. An event holds identifiers and closed words only. Nothing is sent by default, a failed send changes no outcome or exit code, and an event is never a receipt, an attestation or evidence. The person signs in on their own device, for writing only. Nothing here is built while founding deferral F-08 stands, and lifting it is the owner's alone.\n",
     "title": "A person may have this product post plain session events, an attempt's outcome and a land or hold decision, to their own aicortex, off by default and never able to change a run"
   },
-  "shardHash": "3e5830861334f0695b97c11a469308a1ef83020fd6c53c59bf1b108445996286",
+  "shardHash": "e3d24cf4087b0427147531f990dfc829a8b3fbba4e2c422fd62c87d07041ce5d",
   "specVersion": "1.11.0"
 }
