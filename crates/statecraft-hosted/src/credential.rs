@@ -67,6 +67,9 @@ impl Credential {
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
+    /// The one file every origin's credential is held in, for a store that
+    /// keeps one only.
+    file: Option<&'static str>,
 }
 
 impl Store {
@@ -74,6 +77,7 @@ impl Store {
     pub fn new(home: &Path) -> Store {
         Store {
             dir: home.join("hosted").join("credentials"),
+            file: None,
         }
     }
 
@@ -82,12 +86,25 @@ impl Store {
     pub fn at(dir: &Path) -> Store {
         Store {
             dir: dir.to_path_buf(),
+            file: None,
+        }
+    }
+
+    /// The store that keeps one credential, whatever its origin, in the file
+    /// `name` of `dir` (spec 182 section 3.7).
+    pub fn only(dir: &Path, name: &'static str) -> Store {
+        Store {
+            dir: dir.to_path_buf(),
+            file: Some(name),
         }
     }
 
     /// The file `origin`'s credential is held in.
     pub fn path(&self, origin: &Origin) -> PathBuf {
-        self.dir.join(format!("{}.json", origin.digest()))
+        match self.file {
+            Some(name) => self.dir.join(name),
+            None => self.dir.join(format!("{}.json", origin.digest())),
+        }
     }
 
     /// Write `credential` for `origin`, owner-only, by a rename.
@@ -183,7 +200,11 @@ impl Store {
             let name = entry.file_name();
             let name = name.to_string_lossy();
             // A save's temporary file starts with a dot.
-            if name.starts_with('.') || !name.ends_with(".json") {
+            let one = match self.file {
+                Some(file) => name == file,
+                None => !name.starts_with('.') && name.ends_with(".json"),
+            };
+            if !one {
                 continue;
             }
             // Checked as `load` checks before anything is read, and read for

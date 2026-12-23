@@ -328,6 +328,16 @@ pub struct Project {
         deserialize_with = "present_landing"
     )]
     pub telemetry: Option<serde_json::Value>,
+    /// A `sessionEvents` member, which spec 182 section 3.1 ignores in this
+    /// layer for the same reason, and which turns the sending off. Kept only
+    /// so that can be seen.
+    #[serde(
+        default,
+        rename = "sessionEvents",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_landing"
+    )]
+    pub session_events: Option<serde_json::Value>,
 }
 
 // Preserve explicit null as a supplied value for the policy validator.
@@ -1922,6 +1932,26 @@ mod tests {
         });
         assert!(r.unwrap());
         assert!(Manifest::read(dir.path()).unwrap().unwrap().records("a"));
+    }
+
+    /// Spec 182 section 3.1: the member is seen under its own name in this
+    /// layer, `null` included, and an absent one stays absent.
+    #[test]
+    fn a_session_events_member_in_the_declaration_is_seen() {
+        for text in [
+            r#"{"sessionEvents":null}"#,
+            r#"{"sessionEvents":{"origin":"x"}}"#,
+        ] {
+            let project: Project = serde_json::from_str(text).unwrap();
+            assert!(project.session_events.is_some(), "{text}");
+            assert!(
+                serde_json::to_string(&project)
+                    .unwrap()
+                    .contains("sessionEvents")
+            );
+        }
+        let none = serde_json::to_string(&Project::default()).unwrap();
+        assert!(!none.contains("sessionEvents"));
     }
 
     #[test]

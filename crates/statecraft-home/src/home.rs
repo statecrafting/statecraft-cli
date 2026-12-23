@@ -264,6 +264,11 @@ pub struct Personal {
     /// byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telemetry: Option<serde_json::Value>,
+    /// Spec 182 section 3.1: where plain session events are sent, and for
+    /// which repositories. Kept as written; the hosted crate's
+    /// `session_events` validates it. Absent stays absent on write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_events: Option<serde_json::Value>,
 }
 
 impl Default for Personal {
@@ -273,6 +278,7 @@ impl Default for Personal {
             operator: None,
             defaults: BTreeMap::new(),
             telemetry: None,
+            session_events: None,
         }
     }
 }
@@ -652,6 +658,13 @@ mod tests {
         };
         p.defaults.insert("harness".into(), "h-abc".into());
         p.write(&layout).unwrap();
+        assert_eq!(Personal::read(&layout).unwrap(), p);
+        let read = || std::fs::read_to_string(layout.personal_file()).unwrap();
+        assert!(!read().contains("sessionEvents"));
+        // Spec 182: kept as written, whatever it holds.
+        p.session_events = Some(serde_json::json!({ "origin": 1 }));
+        p.write(&layout).unwrap();
+        assert!(read().contains("sessionEvents"));
         assert_eq!(Personal::read(&layout).unwrap(), p);
     }
 

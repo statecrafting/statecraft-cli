@@ -18,7 +18,14 @@ amends:
   - "002-environment-lifecycle"
   - "006-command-surface"
   - "121-host-mode-and-hub-login"
+extends:
+  # Section 2: the one request, its configuration and its credential file.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # The sessionEvents member of home.json, and the one ignored elsewhere.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-environment/" }, nature: additive }
 depends_on:
+  - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
   - "038-hosted-client"
   - "082-judges-and-decision"
@@ -321,6 +328,12 @@ there (section 3.7), so a person whose own machine runs the host sends no
 events from it, relayed decisions included. An exception for a sign-in that
 can only write to aicortex may follow as a change to draft spec 149, which
 returns to the owner.
+
+**2026-12-23 (implementation): the client first.** Built: the `sessionEvents`
+member, the credential's own file, the scope check, and the one request with
+the meaning of each answer. No verb uses them yet, so nothing can be sent. The
+scope check reads the token's own `scope` claim beside the response's, because
+the token is what aicortex reads.
 
 ## 6. Open for the owner
 
