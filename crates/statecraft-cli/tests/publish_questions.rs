@@ -25,8 +25,9 @@ use statecraft_host::stop::Stopper;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::Cite;
 use statecraft_hosted::{Clock, Origin};
-use statecraft_loop::record::StepIntent;
-use statecraft_run::loop_record::append_step_intent;
+use statecraft_loop::record::{Ending, LoopRecord, StepIntent};
+use statecraft_run::halt::{self, Scope};
+use statecraft_run::loop_record::{append_loop, append_step_intent};
 use statecraft_run::question::{self, HeldCall};
 use statecraft_run::record::{Chain, Entry, Identity, Kind};
 use statecraft_run::review;
@@ -282,4 +283,72 @@ fn the_publisher_opens_and_closes_the_products_own_failed_delivery() {
         (&json!("resolve"), &cite(last))
     );
     assert_eq!(end.detail.state, "merged");
+}
+
+#[test]
+fn the_publisher_opens_and_settles_the_products_own_loop_stops() {
+    let f = Fixture::accepted(None);
+    let stop = |invocation: &str, spec: &str, run: &str, word: &str, reason: &str| {
+        let record = LoopRecord {
+            invocation: invocation.into(),
+            operator: "ada".into(),
+            iteration: 1,
+            spec: spec.into(),
+            picked_from: "committed-tree".into(),
+            run: run.into(),
+            origin: "started".into(),
+            loop_digest: "d".into(),
+            loop_layer: "project-requirement".into(),
+            work_order_digest: None,
+            steps: Vec::new(),
+            ended: Ending {
+                word: word.into(),
+                reason: Some(reason.into()),
+                detail: Some("halted by ada: a typed reason".into()),
+            },
+            pull_request: None,
+            merge_commit: None,
+            human_acts: Vec::new(),
+        };
+        append_loop(&mut f.chain(), &fixture::at(1), &record).unwrap();
+    };
+    let at = fixture::at(1);
+    let scopes = [Scope::RunAdmission];
+    let request = halt::Request {
+        scopes: &scopes,
+        operator: "ada",
+        reason: "a typed reason",
+        at: &at,
+    };
+    halt::halt(&mut f.chain(), &request).unwrap();
+    stop("loop-1", "900-other", "none", "halted", "run-admission");
+    stop("loop-2", RUN, RUN, "operator-required", "mode-operator");
+    let fold = || publish::read(&Binary(&f, ""), &"ab".repeat(32), &f.root(), None).unwrap();
+    let opened = publish::compare(&fold(), &BTreeMap::new(), false, 1).send;
+    let sources: Vec<&str> = opened.iter().map(|p| &*p.source["invocation"]).collect();
+    assert_eq!(sources, ["loop-1", "loop-2"]);
+    assert_eq!(opened[0].detail["reason"], "run-admission");
+    assert_eq!(opened[1].detail["run"], RUN);
+    assert!(!format!("{opened:?}").contains("typed"));
+
+    halt::resume(&mut f.chain(), &request).unwrap();
+    let detail = review::Delivery {
+        effect: review::Effect::Commit,
+        state: "intent".into(),
+        candidate: "c".into(),
+        facts: BTreeMap::new(),
+    };
+    let subject = review::DELIVERY_SUBJECT;
+    review::append(&mut f.chain(), RUN, 1, subject, "delivery", &detail, &at).unwrap();
+    let open = opened.into_iter().map(|p| (p.key(), p)).collect();
+    let closed = publish::compare(&fold(), &open, false, 1).send;
+    let chain = f.chain();
+    let last = chain.records().len() - 1;
+    let cited: Vec<_> = closed
+        .iter()
+        .map(|p| p.record.clone().unwrap().id)
+        .collect();
+    let ids = [last - 1, last].map(|n| chain.records()[n].id.clone());
+    assert_eq!(cited, ids);
+    assert!(closed.iter().all(|p| p.check().is_ok()), "{closed:?}");
 }

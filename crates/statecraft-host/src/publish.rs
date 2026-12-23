@@ -1,6 +1,6 @@
-//! The inbox publisher (spec 129): `question` and `delivery-failed` items,
-//! derived from the records and compared with what the hub acknowledged. The
-//! worker runs one [`Publisher::cycle`] after each heartbeat the hub
+//! The inbox publisher (spec 129): `question`, `delivery-failed` and
+//! `loop-stopped` items, derived from the records and compared with what the
+//! hub acknowledged. The worker runs one [`Publisher::cycle`] after each heartbeat the hub
 //! acknowledged and keeps its [`Report`] for `host status`. No other item
 //! kind and no moved line is built.
 //!
@@ -29,8 +29,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 mod delivery;
+mod stopped;
 
 pub use delivery::{Deliveries, NO_ITEM_KIND, Need};
+pub use stopped::Stops;
 
 /// The ledgers' directory, under the host directory (section 3.1).
 pub const PUBLISH: &str = "publish";
@@ -224,6 +226,8 @@ pub enum End {
     Landed,
     /// A later `delivery` record naming another head.
     HeadReplaced,
+    /// The record that settled a loop's stop.
+    StopSettled,
 }
 
 /// One repository's record, folded for the rows of section 3.3 built here.
@@ -233,6 +237,8 @@ pub struct Fold {
     pub questions: Vec<Question>,
     /// The deliveries.
     pub deliveries: Deliveries,
+    /// The loop's stops.
+    pub stops: Stops,
     /// The chain's last complete record.
     pub head: Option<Cursor>,
     /// Whether the record at the cursor given is the cursor's.
@@ -329,7 +335,10 @@ impl Fold {
         let run = text(entry, "/run_id")?;
         let attempt = entry.get("attempt")?.as_u64()?;
         let detail = entry.get("detail").unwrap_or(&Value::Null);
-        match (text(entry, "/kind")?, text(entry, "/subject")?) {
+        let of = (text(entry, "/kind")?, text(entry, "/subject")?);
+        let placed = (at.position, record.clone());
+        self.take_stop(repository, of, (run, attempt), detail, &placed);
+        match of {
             ("intent", "prepare-workspace") => {
                 self.runs.entry(run.to_string()).or_insert_with(|| {
                     let specs = detail.pointer("/contract/request/specs");
@@ -463,7 +472,7 @@ fn close(opened: Publish, record: &Cite, how: End) -> Publish {
     let (op, closes) = match how {
         End::Answered | End::Decided | End::Landed => (Op::Resolve, Some(As::ResolvedElsewhere)),
         End::Expired => (Op::Resolve, Some(As::Expired)),
-        End::AttemptEnded | End::HeadReplaced => (Op::Withdraw, None),
+        End::AttemptEnded | End::HeadReplaced | End::StopSettled => (Op::Withdraw, None),
     };
     Publish {
         op,
@@ -496,11 +505,15 @@ impl Fold {
     ) -> Option<(Option<&Ended>, &Publish)> {
         let questions = self.questions.iter().map(|q| (&q.ended, &q.open));
         let deliveries = self.deliveries.needs.iter().map(|n| (&n.ended, &n.open));
-        questions.chain(deliveries).find_map(|(ended, open)| {
-            let open = open.as_ref().ok()?;
-            (open.source == *source && open.subject.digest == digest)
-                .then_some((ended.as_ref(), open))
-        })
+        let stops = self.stops.needs.iter().map(|n| (&n.ended, &n.open));
+        questions
+            .chain(deliveries)
+            .chain(stops)
+            .find_map(|(ended, open)| {
+                let open = open.as_ref().ok()?;
+                (open.source == *source && open.subject.digest == digest)
+                    .then_some((ended.as_ref(), open))
+            })
     }
 
     /// The needs that stand, each as its entry or the word it is refused
@@ -517,7 +530,13 @@ impl Fold {
             .iter()
             .filter(|n| n.ended.is_none() && (n.ready || n.open.is_err()))
             .map(|n| (n.position, &*n.record.id, &n.open));
-        let mut all: Vec<_> = questions.chain(deliveries).collect();
+        let stops = self
+            .stops
+            .needs
+            .iter()
+            .filter(|n| n.ended.is_none())
+            .map(|n| (n.position, &*n.record, &n.open));
+        let mut all: Vec<_> = questions.chain(deliveries).chain(stops).collect();
         all.sort_by_key(|(position, ..)| *position);
         all.into_iter().map(|(_, id, open)| (id, open)).collect()
     }

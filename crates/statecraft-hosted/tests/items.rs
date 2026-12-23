@@ -331,6 +331,84 @@ fn a_failed_delivery_has_its_own_source_and_closed_words() {
     }
 }
 
+/// The source members of each kind sent, against the platform's own table:
+/// `Kind::source_members` in `crates/statecraft-hub/src/inbox/wire.rs` at
+/// platform commit 35f2ff55. The hub refuses a source with any other member.
+#[test]
+fn each_kinds_source_members_are_the_platforms() {
+    let platform: [(&str, Kind, &[&str]); 3] = [
+        ("question", Kind::Question, &["run", "attempt", "question"]),
+        ("delivery-failed", Kind::DeliveryFailed, &["run", "head"]),
+        ("loop-stopped", Kind::LoopStopped, &["invocation"]),
+    ];
+    for (word, kind, members) in platform {
+        assert_eq!(serde_json::to_value(kind).unwrap(), word);
+        assert_eq!(kind.source_members(), members, "{word}");
+        let source = |members: &[&str]| -> BTreeMap<String, String> {
+            let value = |m: &str| {
+                if m == "question" {
+                    "question-000001"
+                } else {
+                    "x"
+                }
+            };
+            members
+                .iter()
+                .map(|m| (m.to_string(), value(m).into()))
+                .collect()
+        };
+        let entry = |source| Publish {
+            kind,
+            source,
+            expires: None,
+            detail: BTreeMap::new(),
+            ..open()
+        };
+        assert_eq!(entry(source(members)).check(), Ok(()), "{word}");
+        let more = [members, &["spec"]].concat();
+        for wrong in [&more[..], &members[1..]] {
+            assert_eq!(entry(source(wrong)).check(), Err("source"), "{word}");
+        }
+    }
+}
+
+/// A loop's stop carries the platform's closed stop words, and nothing else.
+#[test]
+fn a_loop_stop_has_its_own_closed_words() {
+    let with = |k: &str, v: &str| {
+        Publish {
+            kind: Kind::LoopStopped,
+            source: map(&[("invocation", "loop-1-2")]),
+            expires: None,
+            detail: map(&[(k, v)]),
+            ..open()
+        }
+        .check()
+    };
+    for word in [
+        "waiting",
+        "operator-required",
+        "delivery-failed",
+        "halted",
+        "refused",
+        "failed",
+    ] {
+        assert_eq!(with("stop", word), Ok(()));
+    }
+    assert_eq!(with("reason", "mode-operator"), Ok(()));
+    assert_eq!(with("run", "run-1"), Ok(()));
+    for (k, v) in [
+        ("stop", "idle"),
+        ("stop", "bound"),
+        ("reason", "two words"),
+        ("run", "/work/alpha"),
+        ("detail", "x"),
+        ("next", "decide"),
+    ] {
+        assert_eq!(with(k, v), Err("detail"), "{k} {v}");
+    }
+}
+
 fn uuid(n: usize) -> String {
     format!("{n:08x}-0000-4000-8000-000000000000")
 }

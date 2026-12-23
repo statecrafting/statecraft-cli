@@ -620,6 +620,19 @@ record its answer rests on is left to a later spec. Three entries that
 recorded this spec's undeclared edges and its `deferred` state are removed as
 superseded; Git keeps them.
 
+**2026-12-23 (implementation): `loop-stopped` items.** Built: that row and
+rule 8. `implementation` stays `pending`. Where the row is silent, the item
+stays open:
+
+- *A later invocation* has no record before the stop. Two that overlap close
+  neither's item by this rule.
+- *`done` or `closed`* is the `delivery` record of the pull request's end, on
+  the run's latest attempt, the one `review show` answers for. Rule 8 takes
+  that record from any attempt.
+- *The resume* is the first record after the stop that lifts the scope the
+  stop names; one written before the `loop` record closes nothing.
+- *A reason of two parts*, as a refused verb's, is sent as `withheld`.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform
