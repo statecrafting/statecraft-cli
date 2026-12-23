@@ -14,7 +14,13 @@ amends:
   - "121-host-mode-and-hub-login"
   - "126-expected-state-operands"
   - "129-inbox-publisher"
+extends:
+  # Section 2: the hold row of the relayed-act table.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Its test through the built binary.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "006-command-surface"
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
   - "126-expected-state-operands"
@@ -159,6 +165,11 @@ aim it at another attempt. An honest cell signs it in both shapes.
 **2026-12-23 (agreed with the platform's half): `detail.attempt` is an
 obligation.** R-2 states section 3.4's rule, with the member's form and which
 cells may be sent it. Section 3.3 says what a card without an attempt shows.
+
+**2026-12-23 (implementation): the relay's half.** A digest has one of two
+forms, `none` or 64 lowercase hexadecimal digits, and an attempt is an integer
+that is not negative; every other form is `body-invalid`. This change sends no
+`candidate` item, so R-2 has nothing to test here yet (section 3.4).
 
 ## 6. Open for the owner
 

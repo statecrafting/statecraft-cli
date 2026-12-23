@@ -6,14 +6,52 @@
       "129-inbox-publisher"
     ],
     "dependsOn": [
+      "006-command-surface",
       "082-judges-and-decision",
       "121-host-mode-and-hub-login",
       "126-expected-state-operands"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      }
+    ],
     "specId": "186-smaller-relayed-hold",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "84311113a248bff761afc30eb83052a0182f6a897209e134a0d1ee2d35eaf78e"
+  "shardHash": "dfebe79b112512e0d0a4c6d2ab2a5634aecb78501213d022da63aa494ce0c80d"
 }

@@ -318,19 +318,74 @@ fn a_relayed_hold_and_land_join_at_the_digests_review_show_answers() {
     assert_eq!(f.show().1["decision"]["value"], "land");
 }
 
+/// A hold bound to the attempt alone, as spec 186's smaller act signs it.
+fn holds(host: &Host<'_>, attempt: i64, note: &str) -> (Outcome, Option<String>) {
+    let subject = [
+        ("run", Cbor::text(RUN)),
+        ("attempt", Cbor::int(attempt).unwrap()),
+    ];
+    host.relay("review.hold", &subject, Cbor::text("hold"), note)
+}
+
+/// Spec 186 section 3.5: the smaller act holds a run with no acceptance.
+#[test]
+fn relayed_hold_needs_no_acceptance() {
+    let f = Fixture::new(None);
+    f.run();
+    assert_eq!(f.show().1["acceptance"], "not-recorded");
+    assert_eq!(holds(&Host(&f), 1, "one"), OK);
+    assert_eq!(f.show().1["decision"]["value"], "hold");
+}
+
+/// Spec 186 sections 3.3 and 3.5: the smaller act replaces a land recorded at
+/// the desk since, which the larger one that names the decision does not; and
+/// neither holds a later attempt.
+#[test]
+fn relayed_hold_is_bound_to_its_attempt_and_to_the_decision_only_where_signed() {
+    let f = Fixture::accepted(None);
+    let host = Host(&f);
+    let acceptance = f.show().1["acceptance"]["digest"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let larger = |decision: &str| host.decides("review.hold", "hold", &acceptance, decision);
+    let (code, answer) = f.verb(&["review", "land"], &["rae", "read it"]);
+    assert_eq!(code, 0, "{answer}");
+    let before = f.records();
+    assert_eq!(larger("none"), refused("stale-decision"));
+    assert_eq!(f.records(), before, "a stale expectation appends nothing");
+    assert_eq!(f.show().1["decision"]["value"], "land");
+    assert_eq!(holds(&host, 1, "one"), OK);
+    let decision = f.show().1["decision"].clone();
+    assert_eq!(decision["value"], "hold");
+
+    intent(&f, RUN, 2);
+    let before = f.records();
+    let digest = decision["digest"].as_str().unwrap();
+    assert_eq!(larger(digest), refused("stale-attempt"));
+    assert_eq!(holds(&host, 1, "two"), refused("stale-attempt"));
+    assert_eq!(f.records(), before, "a stale expectation appends nothing");
+}
+
 /// A live attempt in the fixture's record, holding the calls given as open
 /// or answered questions in turn.
 fn live_run(f: &Fixture) {
+    intent(f, ASKS, 1);
+}
+
+/// The intent of an attempt.
+fn intent(f: &Fixture, run: &str, attempt: u32) {
     let entry = statecraft_run::record::Entry {
         kind: statecraft_run::record::Kind::Intent,
-        run_id: ASKS.into(),
-        attempt: 1,
+        run_id: run.into(),
+        attempt,
         subject: statecraft_run::session::INTENT_SUBJECT.into(),
         idempotency_key: None,
         effect_id: statecraft_run::record::Identity::Absent,
         detail: json!({ "baseCommit": "base" }),
     };
-    f.chain().append("asks/1/intent", AT, &entry).unwrap();
+    let id = format!("{run}/{attempt}/intent");
+    f.chain().append(&id, AT, &entry).unwrap();
 }
 
 const ASKS: &str = "188-asks";
