@@ -1,7 +1,7 @@
 //! The inbox publisher (spec 129): question items, derived from the records
-//! and compared with what the hub acknowledged. **The worker's cycle does not
-//! call this yet**, and no other item kind, moved line or `host status`
-//! member is built.
+//! and compared with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
+//! after each heartbeat the hub acknowledged and keeps its [`Report`] for
+//! `host status`. No other item kind and no moved line is built.
 //!
 //! It is level-triggered (section 3.3): each cycle folds a repository's whole
 //! record, through `record events --json`, into the questions that stand open
@@ -14,9 +14,10 @@
 
 use crate::dir::{HostDir, owner_only_dir};
 use crate::state::{self, Project, Reader, Reason};
+use crate::stop::Stopper;
 use crate::worker::{MAX_BACKOFF, backoff};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::{
@@ -38,7 +39,14 @@ pub const MAX_OPEN: usize = 1000;
 /// The records asked for in one `record events` call: the verb's most.
 const PAGE: &str = "10000";
 
+/// The longest one request of the publisher may take, so that a hub that
+/// answers heartbeats and not this holds the next heartbeat no longer.
+pub const REQUEST: std::time::Duration = std::time::Duration::from_secs(10);
+
 const MAX_LEDGER: u64 = 16 << 20;
+
+/// The [`Report`], beside the ledgers of its origin.
+const REPORT: &str = "report.json";
 
 /// A place in a repository's chain, as `record events` answers one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,12 +115,42 @@ pub struct Ledger {
     pub chain_mismatch: bool,
     /// A replay is owed.
     pub replay_due: bool,
+    /// What the replay owed has done so far, since one can outlast a cycle.
+    pub replay: Progress,
     /// When the last replay succeeded, Unix seconds.
     pub replayed_at: Option<u64>,
     /// Consecutive calls the hub did not acknowledge.
     pub failures: u32,
     /// When the next call may be made, Unix seconds.
     pub retry_at: u64,
+}
+
+/// How far a replay has come.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Progress {
+    /// The hub's open items were read.
+    pub listed: bool,
+    /// The entries answered, by publish id.
+    pub sent: BTreeSet<String>,
+}
+
+/// Write `value` in the publisher's directory of one origin, owner-only and
+/// as one replacement: the worker can be ended at any point of it.
+fn keep<T: Serialize>(dir: &HostDir, path: &std::path::Path, value: &T) -> Result<(), String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let origin = path.parent().ok_or("the file has no directory")?;
+    for d in [dir.file(PUBLISH), origin.to_path_buf()] {
+        match std::fs::DirBuilder::new().mode(0o700).create(&d) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                return Err(format!("{}: {}", d.display(), e.kind()));
+            }
+            _ => owner_only_dir(&d)?,
+        }
+    }
+    let mut bytes = serde_json::to_vec_pretty(value).expect("serializable");
+    bytes.push(b'\n');
+    crate::write_owner_only(path, &bytes).map_err(|e| format!("{}", e.kind()))
 }
 
 impl Ledger {
@@ -131,20 +169,10 @@ impl Ledger {
         serde_json::from_slice(&bytes).ok()
     }
 
-    fn write(&self, dir: &HostDir, path: &std::path::Path) -> Result<(), String> {
-        use std::os::unix::fs::DirBuilderExt;
-        let origin = path.parent().ok_or("the ledger has no directory")?;
-        for d in [dir.file(PUBLISH), origin.to_path_buf()] {
-            match std::fs::DirBuilder::new().mode(0o700).create(&d) {
-                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
-                    return Err(format!("{}: {}", d.display(), e.kind()));
-                }
-                _ => owner_only_dir(&d)?,
-            }
-        }
-        let mut bytes = serde_json::to_vec_pretty(self).expect("serializable");
-        bytes.push(b'\n');
-        crate::write_owner_only(path, &bytes).map_err(|e| format!("{}", e.kind()))
+    /// Owe a replay, from its start.
+    fn owe_replay(&mut self) {
+        self.replay_due = true;
+        self.replay = Progress::default();
     }
 }
 
@@ -511,6 +539,24 @@ pub enum Stopped {
     CallerRefused(u16),
     /// No connection could be made.
     Unreachable,
+    /// The step used the heartbeat period; the next cycle goes on from here.
+    PeriodUsed,
+    /// The worker was asked to stop (spec 176): nothing more is sent or kept.
+    Asked,
+}
+
+impl Stopped {
+    /// Its word in `host status`.
+    pub fn word(self) -> String {
+        match self {
+            Stopped::LoggedOut => "logged-out".into(),
+            Stopped::HostNotRegistered => "host-not-registered".into(),
+            Stopped::CallerRefused(status) => format!("refused-{status}"),
+            Stopped::Unreachable => "unreachable".into(),
+            Stopped::PeriodUsed => "period-used".into(),
+            Stopped::Asked => "asked".into(),
+        }
+    }
 }
 
 /// What one repository's step did.
@@ -539,7 +585,8 @@ pub struct Step {
 /// What a cycle did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cycle {
-    /// Per registered project, those not reached after a stop left out.
+    /// Per registered project; one not reached after a stop as its ledger
+    /// stands.
     pub steps: Vec<Step>,
     /// Why it stopped early, if it did.
     pub stopped: Option<Stopped>,
@@ -547,6 +594,121 @@ pub struct Cycle {
     /// last read of the hub's list in this cycle held them: left open and
     /// unexplained. `None` when this cycle did not read the list.
     pub unregistered: Option<Vec<OpenQuestion>>,
+}
+
+/// The publisher as `host status` reports it (section 3.8): what the last
+/// cycle left, kept by the worker for a verb that sends no request.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Report {
+    /// When the last cycle ran, Unix seconds.
+    pub at: u64,
+    /// Why it stopped early, or why it could not read the projects.
+    pub stopped: Option<String>,
+    /// Per registered project, as last known.
+    pub projects: Vec<Reported>,
+    /// [`Cycle::unregistered`], as last read.
+    pub unregistered: Vec<OpenQuestion>,
+}
+
+/// One project of a [`Report`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Reported {
+    /// The project's name.
+    pub project: String,
+    /// The ledger's cursor.
+    pub cursor: Option<Cursor>,
+    /// The open items the hub acknowledged.
+    pub open: usize,
+    /// The entries known to be owed.
+    pub unacknowledged: usize,
+    /// When the last replay succeeded.
+    pub last_replay: Option<u64>,
+    /// Section 3.8's refusals.
+    pub refusals: Vec<Refused>,
+}
+
+impl Report {
+    fn path(dir: &HostDir, origin: &Origin) -> PathBuf {
+        dir.file(PUBLISH).join(origin.digest()).join(REPORT)
+    }
+
+    fn read(dir: &HostDir, origin: &Origin) -> Result<Option<Report>, String> {
+        crate::read_owner_only(&Report::path(dir, origin), MAX_LEDGER)?
+            .map(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
+            .transpose()
+    }
+
+    /// Keep what a cycle at `at` did. What it did not learn stays as the
+    /// report before it had it.
+    pub fn keep(
+        dir: &HostDir,
+        origin: &Origin,
+        at: u64,
+        done: Result<Cycle, Reason>,
+    ) -> Result<(), String> {
+        let mut report = Report::read(dir, origin).ok().flatten().unwrap_or_default();
+        report.at = at;
+        match done {
+            Err(reason) => report.stopped = Some(reason.to_string()),
+            Ok(cycle) => {
+                report.stopped = cycle.stopped.map(Stopped::word);
+                report.projects = cycle.steps.into_iter().map(Reported::from).collect();
+                if let Some(unregistered) = cycle.unregistered {
+                    report.unregistered = unregistered;
+                }
+            }
+        }
+        keep(dir, &Report::path(dir, origin), &report)
+    }
+
+    /// `host status`'s `publisher` member for the enrolled origin: `none`
+    /// before a cycle has run.
+    pub fn status(dir: &HostDir, origin: Option<&Origin>) -> Value {
+        let none = |v: Value| if v.is_null() { json!("none") } else { v };
+        let report = match origin.map(|o| Report::read(dir, o)) {
+            None | Some(Ok(None)) => return json!("none"),
+            Some(Err(_)) => return state::absent("report-unreadable"),
+            Some(Ok(Some(report))) => report,
+        };
+        let projects: Vec<Value> = report
+            .projects
+            .iter()
+            .map(|p| {
+                json!({
+                    "project": p.project, "cursor": none(json!(p.cursor)), "open": p.open,
+                    "unacknowledged": p.unacknowledged,
+                    "lastReplay": none(json!(p.last_replay)), "refusals": p.refusals,
+                })
+            })
+            .collect();
+        let unregistered: Vec<Value> = report
+            .unregistered
+            .iter()
+            .map(|q| {
+                json!({ "word": "unexplained", "repository": q.repository, "source": q.source,
+                    "record": q.subject_digest })
+            })
+            .collect();
+        json!({
+            "at": report.at, "stopped": none(json!(report.stopped)),
+            "projects": projects, "unregistered": unregistered,
+        })
+    }
+}
+
+impl From<Step> for Reported {
+    fn from(step: Step) -> Reported {
+        Reported {
+            project: step.project,
+            cursor: step.cursor,
+            open: step.open,
+            unacknowledged: step.unacknowledged,
+            last_replay: step.replayed_at,
+            refusals: step.refusals,
+        }
+    }
 }
 
 /// What the publisher needs, all of it the worker's.
@@ -567,18 +729,33 @@ pub struct Publisher<'a> {
     pub clock: &'a dyn Clock,
     /// The heartbeat period, which a backoff doubles.
     pub period: u64,
+    /// What a signal asks to stop (spec 176).
+    pub stopper: &'a Stopper,
 }
 
 impl Publisher<'_> {
     /// One publish cycle, under the `storeEpoch` of the last heartbeat's
-    /// acknowledgement. `started` is the worker's first, which replays.
+    /// acknowledgement. `started` is the worker's first, which replays; it is
+    /// taken up once this answers `Ok`. The cycle starts no request once it
+    /// has run for the period, and none after a requested stop.
     pub fn cycle(&self, store_epoch: &str, started: bool) -> Result<Cycle, Reason> {
         let projects = state::projects(self.reader, self.origin.as_str())?;
+        let until = self.clock.now().saturating_add(self.period);
         let mut held: Vec<(PathBuf, Option<Ledger>)> = projects
             .iter()
             .map(|p| Ledger::path(self.dir, self.origin, p))
             .map(|path| (path.clone(), Ledger::read(&path)))
             .collect();
+        if started && self.stopper.requested().is_none() {
+            // Each now, since this cycle may not reach them all.
+            for (path, ledger) in &mut held {
+                if let Some(ledger) = ledger {
+                    ledger.owe_replay();
+                    // One that cannot be written says so at its own step.
+                    let _ = keep(self.dir, path, ledger);
+                }
+            }
+        }
         let mut total: usize = held
             .iter()
             .filter_map(|(_, l)| Some(l.as_ref()?.open.len()))
@@ -603,6 +780,7 @@ impl Publisher<'_> {
             let before = ledger.open.len();
             let mut pass = Pass {
                 cx: self,
+                until,
                 path,
                 step: Step {
                     project: project.name.clone(),
@@ -624,18 +802,20 @@ impl Publisher<'_> {
                 listing: None,
                 ledger,
             };
-            let done = pass.run(project, store_epoch, started);
+            let done = match out.stopped {
+                None => pass.run(project, store_epoch),
+                Some(_) => Ok(()),
+            };
             total = pass.elsewhere + pass.ledger.open.len();
             listing = pass.listing.take().or(listing);
             out.steps.push(pass.report(done.err()));
             if let Err(Hold::Host(stopped)) = done {
                 out.stopped = Some(stopped);
-                break;
             }
         }
         // With no project left to replay, a start still reads the list.
-        if started && named.is_empty() {
-            match self.listing() {
+        if started && named.is_empty() && self.stopper.requested().is_none() {
+            match self.listing(until) {
                 Ok(read) => listing = Some(read),
                 Err(NotRead::Not(NotTaken::NotFound)) => {
                     out.stopped = Some(Stopped::HostNotRegistered);
@@ -653,8 +833,10 @@ impl Publisher<'_> {
         Ok(out)
     }
 
-    fn listing(&self) -> Result<Listing, NotRead> {
-        items::published(self.http, self.origin, self.credential, self.host_id)
+    /// The hub's open items, no page asked for after `until` or a stop.
+    fn listing(&self, until: u64) -> Result<Listing, NotRead> {
+        let more = || self.stopper.requested().is_none() && self.clock.now() < until;
+        items::published(self.http, self.origin, self.credential, self.host_id, &more)
     }
 }
 
@@ -679,6 +861,8 @@ enum Hold {
 
 struct Pass<'a> {
     cx: &'a Publisher<'a>,
+    /// When this cycle has used its period.
+    until: u64,
     path: &'a std::path::Path,
     ledger: Ledger,
     /// The open items of the host's other repositories.
@@ -692,12 +876,31 @@ struct Pass<'a> {
 
 impl Pass<'_> {
     fn save(&self) -> Result<(), Hold> {
-        self.ledger
-            .write(self.cx.dir, self.path)
+        keep(self.cx.dir, self.path, &self.ledger)
             .map_err(|_| Hold::Repository(Some("ledger-unwritable")))
     }
 
-    fn run(&mut self, project: &Project, epoch: &str, started: bool) -> Result<(), Hold> {
+    /// Whether the worker was asked to stop. An answer read after that is an
+    /// abandoned request's: the entry stays `pending` as it was kept before
+    /// it was sent, and is sent again by the next worker.
+    fn asked(&self) -> Result<(), Hold> {
+        match self.cx.stopper.requested() {
+            Some(_) => Err(Hold::Host(Stopped::Asked)),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether another request may be made in this cycle.
+    fn may_send(&self) -> Result<(), Hold> {
+        self.asked()?;
+        if self.cx.clock.now() < self.until {
+            return Ok(());
+        }
+        self.save()?;
+        Err(Hold::Host(Stopped::PeriodUsed))
+    }
+
+    fn run(&mut self, project: &Project, epoch: &str) -> Result<(), Hold> {
         let now = self.cx.clock.now();
         // No `--json` answer names a project's `origin` remote, so only a
         // repository id names it here.
@@ -705,19 +908,22 @@ impl Pass<'_> {
             return Err(Hold::Repository(Some("no-repository")));
         };
         let l = &mut self.ledger;
-        l.replay_due |= started
-            || l.store_epoch != epoch
-            || l.repository != *repository
-            || l.replayed_at
-                .is_none_or(|at| at > now || now - at >= REPLAY_SECS);
+        if l.store_epoch != epoch || l.repository != *repository {
+            l.owe_replay();
+        }
+        l.replay_due |= l
+            .replayed_at
+            .is_none_or(|at| at > now || now - at >= REPLAY_SECS);
         l.repository_not_held &= l.repository == *repository;
         l.store_epoch = epoch.to_string();
         l.repository.clone_from(repository);
         if l.chain_mismatch && !l.replay_due {
             return Err(Hold::Repository(Some("chain-mismatch")));
         }
+        self.may_send()?;
         // A `retry_at` further off than any backoff is a clock set back.
-        if l.retry_at > now && l.retry_at - now <= MAX_BACKOFF {
+        let retry_at = self.ledger.retry_at;
+        if retry_at > now && retry_at - now <= MAX_BACKOFF {
             // The replay owed is kept for the cycle that may send.
             self.save()?;
             return Err(Hold::Repository(self.waiting()));
@@ -737,13 +943,15 @@ impl Pass<'_> {
             self.save()?;
             return Err(Hold::Repository(Some("chain-mismatch")));
         }
-        match self.ledger.pending.take() {
+        self.asked()?;
+        match self.ledger.pending.clone() {
             // Taken or not, the hub holds no open item of it any more.
-            Some(pending) if stale_open(&pending, now) => {}
+            Some(pending) if stale_open(&pending, now) => self.ledger.pending = None,
             Some(pending) => self.send(pending, false)?,
             None => {}
         }
-        if replay {
+        if replay && !self.ledger.replay.listed {
+            self.may_send()?;
             self.adopt(&fold)?;
         }
         self.send_all(&fold, replay)
@@ -782,11 +990,14 @@ impl Pass<'_> {
     /// opens are sent, since closes go first (section 3.7).
     fn adopt(&mut self, fold: &Fold) -> Result<(), Hold> {
         self.ledger.notes.clear();
-        let listing = match self.cx.listing() {
+        let read = self.cx.listing(self.until);
+        self.asked()?;
+        let listing = match read {
             Ok(listing) => listing,
             Err(NotRead::Unreadable) => {
                 let note = Refused::of("published-unreadable", None);
                 self.ledger.notes.push(note);
+                self.ledger.replay.listed = true;
                 return Ok(());
             }
             Err(NotRead::Not(NotTaken::NotFound)) => {
@@ -843,17 +1054,27 @@ impl Pass<'_> {
         } else {
             l.notes.push(Refused::of("published-incomplete", None));
         }
+        l.replay.listed = true;
         self.listing = Some(listing);
         Ok(())
     }
 
     fn send_all(&mut self, fold: &Fold, replay: bool) -> Result<(), Hold> {
-        let Difference { send, refusals } =
+        let Difference { mut send, refusals } =
             compare(fold, &self.ledger.open, replay, self.cx.clock.now());
         self.ledger.refusals = refusals;
+        self.ledger.refusals.extend(
+            fold.undecodable
+                .iter()
+                .map(|id| Refused::of("undecodable", Some(id))),
+        );
         // A refusal stands while the records still ask for the same entry.
         let wanted: BTreeSet<String> = send.iter().map(Publish::id).collect();
         self.ledger.refused.retain(|id, _| wanted.contains(id));
+        // A replay that outlasts a cycle goes on where it was.
+        if replay {
+            send.retain(|entry| !self.ledger.replay.sent.contains(&entry.id()));
+        }
         let mut bound = false;
         self.step.unacknowledged = send.len();
         for entry in send {
@@ -866,8 +1087,12 @@ impl Pass<'_> {
                 bound = true;
                 continue;
             }
+            let id = entry.id();
             self.send(entry, true)?;
             self.step.unacknowledged -= 1;
+            if replay {
+                self.ledger.replay.sent.insert(id);
+            }
         }
         if bound {
             self.ledger
@@ -880,6 +1105,7 @@ impl Pass<'_> {
         self.ledger.chain_mismatch = false;
         if replay {
             self.ledger.replay_due = false;
+            self.ledger.replay = Progress::default();
             self.ledger.replayed_at = Some(self.cx.clock.now());
         }
         self.save()
@@ -890,10 +1116,12 @@ impl Pass<'_> {
     /// entry that is not `fresh` was already sent once: only an answer about
     /// the entry itself clears it.
     fn send(&mut self, entry: Publish, fresh: bool) -> Result<(), Hold> {
+        self.may_send()?;
         self.ledger.pending = Some(entry.clone());
         self.save()?;
         let cx = self.cx;
         let answer = items::publish(cx.http, cx.origin, cx.credential, cx.host_id, &entry);
+        self.asked()?;
         let why = match answer {
             Ok(_) => {
                 match entry.op {
@@ -926,7 +1154,10 @@ impl Pass<'_> {
             return Err(self.hold(&why)?);
         }
         // The hub answers a host and a repository it does not hold alike.
-        match items::holds_host(cx.http, cx.origin, cx.credential, cx.host_id) {
+        self.may_send()?;
+        let holds = items::holds_host(cx.http, cx.origin, cx.credential, cx.host_id);
+        self.asked()?;
+        match holds {
             Ok(false) => {
                 self.save()?;
                 Err(Hold::Host(Stopped::HostNotRegistered))

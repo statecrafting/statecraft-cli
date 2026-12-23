@@ -10,8 +10,11 @@ mod cell;
 use cell::{Answer, Cell, json as answer};
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
-use statecraft_host::publish::{Cycle, Ledger, MAX_OPEN, Publisher, REPLAY_SECS, Step, Stopped};
+use statecraft_host::publish::{
+    Cycle, Ledger, MAX_OPEN, Publisher, REPLAY_SECS, Report, Step, Stopped,
+};
 use statecraft_host::state::{Project, Reader, Reason};
+use statecraft_host::stop::Stopper;
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::Publish;
@@ -165,10 +168,12 @@ impl Reader for Host {
     }
 }
 
-struct Now(StdCell<u64>);
+/// The time, and how far each reading of it moves it on.
+struct Now(StdCell<u64>, StdCell<u64>);
 
 impl Clock for Now {
     fn now(&self) -> u64 {
+        self.0.set(self.0.get() + self.1.get());
         self.0.get()
     }
     fn sleep(&self, _: u64) {}
@@ -294,7 +299,7 @@ impl World {
             },
             cell,
             hub,
-            now: Now(StdCell::new(RAISED)),
+            now: Now(StdCell::new(RAISED), StdCell::new(0)),
             origin: StdCell::new(None),
         }
     }
@@ -316,6 +321,7 @@ impl World {
             reader: &self.host,
             clock: &self.now,
             period: 15,
+            stopper: &Stopper::default(),
         }
         .cycle(epoch, started)
         .unwrap()
@@ -664,7 +670,7 @@ fn an_unreachable_hub_queues_nothing_and_stops_the_cycle() {
     w.origin.set(Some(away.clone()));
     let done = w.cycle();
     assert_eq!(done.stopped, Some(Stopped::Unreachable));
-    assert_eq!(done.steps.len(), 1, "no other repository is tried");
+    assert!(done.steps[1].refusals.is_empty(), "no other is tried");
     let project = Project {
         root: "/work/alpha".into(),
         name: "alpha".into(),
@@ -798,7 +804,8 @@ fn a_stuck_repository_holds_no_other_and_a_refused_host_stops_all() {
     w.hub.lock().unwrap().host_unknown = false;
     assert_eq!(cycle.stopped, Some(Stopped::HostNotRegistered));
     assert_eq!(words(&cycle.steps[0]), ["host-not-registered"]);
-    assert_eq!(cycle.steps.len(), 1);
+    assert_eq!(cycle.steps.len(), 2);
+    assert!(words(&cycle.steps[1]).is_empty());
     w.script(false, 403, json!({}));
     assert_eq!(w.cycle().stopped, Some(Stopped::CallerRefused(403)));
     w.script(false, 503, json!({}));
@@ -929,6 +936,87 @@ fn a_repository_two_projects_name_is_not_unexplained() {
         assert_eq!((cycle.steps[0].open, cycle.steps[1].open), (1, 1));
     }
     assert_eq!(w.hub_open(), 2);
+}
+
+/// A cycle sends for no longer than the period; a replay that needs more
+/// goes on in the next cycles, sends nothing twice and then ends.
+#[test]
+fn a_replay_longer_than_the_period_goes_on_in_the_next_cycle() {
+    let w = World::new();
+    for n in 1..=9 {
+        w.host.alpha.borrow_mut().ask("r1", n, "Bash");
+    }
+    w.script(false, 422, json!({ "member": "spec" }));
+    w.now.1.set(2);
+    let first = w.cycle_as(EPOCH, true);
+    assert_eq!(first.stopped, Some(Stopped::PeriodUsed));
+    let sent = w.sent().len();
+    assert!(0 < sent && sent < 9, "{sent}");
+    assert_eq!(first.steps[0].replayed_at, None);
+    for _ in 0..8 {
+        w.cycle();
+    }
+    let step = w.step();
+    assert!(step.replayed_at.is_some());
+    // The entry refused in the first cycle is still reported by the last.
+    assert_eq!(words(&step), ["refused-422"]);
+    assert_eq!((step.open, step.unacknowledged), (8, 0));
+    let ids: std::collections::BTreeSet<String> = w.sent().iter().map(id).collect();
+    assert_eq!((ids.len(), w.sent().len()), (9, 9));
+    let reads = w
+        .cell
+        .requests()
+        .iter()
+        .filter(|r| r.method == "GET")
+        .count();
+    assert_eq!(reads, 1);
+}
+
+/// What `host status` answers: nothing before a cycle, then what each cycle
+/// left, and what a failed one could not learn as it was last known.
+#[test]
+fn the_report_is_none_then_follows_each_cycle() {
+    let w = World::new();
+    let origin = Origin::parse(&w.cell.origin).unwrap();
+    let status = || Report::status(&w.dir, Some(&origin));
+    assert_eq!(status(), json!("none"));
+    let keep = |at, done| Report::keep(&w.dir, &origin, at, done).unwrap();
+    let (_, asked) = w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    let ghost = w.plant(&"ef".repeat(32), "gone");
+    keep(5, Ok(w.cycle_as(EPOCH, true)));
+    let alpha = json!({
+        "project": "alpha", "cursor": { "position": 0, "recordHash": asked }, "open": 1,
+        "unacknowledged": 0, "lastReplay": RAISED, "refusals": [],
+    });
+    let beta = json!({
+        "project": "beta", "cursor": "none", "open": 0, "unacknowledged": 0,
+        "lastReplay": "none", "refusals": [{ "word": "no-repository" }],
+    });
+    let unregistered = json!([{
+        "word": "unexplained", "repository": "ef".repeat(32), "record": ghost,
+        "source": { "run": "gone", "attempt": "1", "question": "question-000001" },
+    }]);
+    let want = json!({ "at": 5, "stopped": "none", "projects": [alpha, beta],
+        "unregistered": unregistered });
+    assert_eq!(status(), want);
+    // The projects could not be read: they stand as last known.
+    keep(6, Err("verb-refused"));
+    let mut failed = want.clone();
+    failed["at"] = json!(6);
+    failed["stopped"] = json!("verb-refused");
+    assert_eq!(status(), failed);
+    // The hub took nothing.
+    w.host.alpha.borrow_mut().ask("r1", 2, "Bash");
+    w.script(false, 403, json!({}));
+    keep(7, Ok(w.cycle()));
+    let now = status();
+    assert_eq!(now["stopped"], "refused-403");
+    assert_eq!(now["projects"][0]["unacknowledged"], 1);
+    assert_eq!(now["unregistered"], unregistered);
+    assert_eq!(Report::status(&w.dir, None), json!("none"));
+    let path = w.ledger_path().with_file_name("report.json");
+    std::fs::write(path, "not a report").unwrap();
+    assert_eq!(status(), json!({ "absent": "report-unreadable" }));
 }
 
 /// At the bound new opens wait and closes still go.

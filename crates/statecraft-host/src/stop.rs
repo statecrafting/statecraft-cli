@@ -47,7 +47,7 @@ impl Signal {
 /// Which stop ends a child early.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EndsOn {
-    /// Any stop: the child only reads the host for a heartbeat.
+    /// Any stop: the child only reads the host, for a heartbeat or a publish.
     Requested,
     /// A forced stop alone: the child belongs to an act in flight.
     Forced,

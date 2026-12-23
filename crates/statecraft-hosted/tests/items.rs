@@ -283,7 +283,8 @@ fn listed(n: usize) -> Value {
 
 fn read(cell: &Cell) -> Result<Listing, NotRead> {
     let origin = Origin::parse(&cell.origin).unwrap();
-    published(&Http::new(), &origin, &credential(&cell.origin), HOST)
+    let credential = credential(&cell.origin);
+    published(&Http::new(), &origin, &credential, HOST, &|| true)
 }
 
 fn holds(cell: &Cell) -> Result<bool, NotTaken> {

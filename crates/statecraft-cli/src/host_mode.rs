@@ -305,6 +305,9 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
             .unwrap_or_else(|| "none".into());
         let pin = pin::load(dir)?.map_or_else(|| "none".to_string(), |p| p.digest());
         let worker = WorkerState::read(dir)?.unwrap_or_default();
+        let origin = enrolment
+            .as_ref()
+            .and_then(|e| Origin::parse(&e.origin).ok());
         let running = match lock::held(dir) {
             Some(true) => "yes",
             Some(false) => "no",
@@ -321,12 +324,13 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
             "lastContact": worker.last_contact.map_or(json!("none"), |t| json!(t)),
             "appliedGeneration": worker.applied_generation.map_or(json!("none"), |g| json!(g)),
             "update": statecraft_host::update::report(dir),
+            "publisher": statecraft_host::publish::Report::status(dir, origin.as_ref()),
         }))
     };
     match read() {
         Ok(v) => {
             let text = format!(
-                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast stop {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\n",
+                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast stop {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\npublisher {}\n",
                 v["hub"].as_str().unwrap_or("none"),
                 v["person"].as_str().unwrap_or("none"),
                 v["hostId"].as_str().unwrap_or("none"),
@@ -337,6 +341,7 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
                 v["appliedGeneration"],
                 staged_text(&v["update"]["staged"]),
                 last_text(&v["update"]["last"]),
+                publisher_text(&v["publisher"]),
             )
             .replace('"', "");
             Answer::new(v, Exit::Ok, text)
@@ -364,6 +369,27 @@ fn last_text(v: &Value) -> String {
         (Some(from), Some(to)) => format!("{from} to {to} at {}", v["at"]),
         _ => "none".into(),
     }
+}
+
+/// The publisher in one line: its last cycle, and what its projects hold.
+fn publisher_text(v: &Value) -> String {
+    let Some(projects) = v["projects"].as_array() else {
+        return v["absent"].as_str().unwrap_or("none").to_string();
+    };
+    let sum = |member: &str| -> u64 { projects.iter().filter_map(|p| p[member].as_u64()).sum() };
+    let refusals: usize = projects
+        .iter()
+        .filter_map(|p| p["refusals"].as_array())
+        .chain(v["unregistered"].as_array())
+        .map(Vec::len)
+        .sum();
+    format!(
+        "at {}, stopped {}, open {}, unacknowledged {}, refusals {refusals}",
+        v["at"],
+        v["stopped"].as_str().unwrap_or("none"),
+        sum("open"),
+        sum("unacknowledged"),
+    )
 }
 
 /// `host run`'s usage line.

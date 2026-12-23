@@ -347,7 +347,8 @@ fn member_of(body: &[u8]) -> Option<String> {
 }
 
 /// An open `question` item the hub holds as published by this host.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenQuestion {
     /// Its repository.
     pub repository: String,
@@ -370,7 +371,8 @@ pub struct Listing {
     /// The questions. An item of another kind is read and left out: nothing
     /// here derives one, so nothing here can judge it.
     pub questions: Vec<OpenQuestion>,
-    /// Whether the last page was reached within [`MAX_PAGES`].
+    /// Whether the last page was reached, within [`MAX_PAGES`] and before
+    /// the caller asked for no further one.
     pub complete: bool,
 }
 
@@ -448,7 +450,8 @@ fn page(
 }
 
 /// The open items the hub holds as published by `host_id` (platform B-13),
-/// every page by its cursor, at most [`MAX_PAGES`]. A page is taken whole or
+/// every page by its cursor, at most [`MAX_PAGES`], and none once `more`
+/// says so. A page is taken whole or
 /// not at all: an unknown member or kind, a key or digest outside its
 /// pattern, or items out of the hub's order are [`NotRead::Unreadable`].
 pub fn published(
@@ -456,11 +459,15 @@ pub fn published(
     origin: &Origin,
     credential: &Credential,
     host_id: &str,
+    more: &dyn Fn() -> bool,
 ) -> Result<Listing, NotRead> {
     let mut out = Listing::default();
     let mut cursor: Option<String> = None;
     let mut last = String::new();
     for _ in 0..MAX_PAGES {
+        if !more() {
+            break;
+        }
         let read = page(http, origin, credential, host_id, cursor.as_deref())?;
         if read.items.len() > PAGE || (read.items.is_empty() && read.next.is_some()) {
             return Err(NotRead::Unreadable);

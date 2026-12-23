@@ -71,11 +71,16 @@ impl Default for Http {
 impl Http {
     /// A client with a 60-second overall timeout per request.
     pub fn new() -> Http {
+        Http::within(Duration::from_secs(60))
+    }
+
+    /// A client whose every request, its answer included, ends within `limit`.
+    pub fn within(limit: Duration) -> Http {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .max_redirects(0)
             .save_redirect_history(false)
-            .timeout_global(Some(Duration::from_secs(60)))
+            .timeout_global(Some(limit))
             .user_agent(concat!("statecraft-cli/", env!("CARGO_PKG_VERSION")))
             .build()
             .into();
