@@ -363,8 +363,7 @@ Items 2 to 7 are answered in section 5; the numbers are kept.
    verdict after every earlier one returned.
    Consequence: with (b), a finding that lands in section 3.4's window is
    waived by a person who never saw it.
-8. **A run with no judge's check.** Found on 2026-12-23 and not covered by the
-   delegation. Where a project asks for no judge, `acceptance` is the only
+8. **A run with no judge's check.** Found on 2026-12-23. Where a project asks for no judge, `acceptance` is the only
    check listed. The platform's draft 029 does not offer Land there (its
    section 3.3 condition 6). Section 3.4 rule 3 is written with (a) as the
    draft's default until the owner answers.

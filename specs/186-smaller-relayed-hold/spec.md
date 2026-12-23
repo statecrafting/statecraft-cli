@@ -150,10 +150,10 @@ item's `detail.attempt` itself (spec 129's later part, under section 3.4's rule)
 **2026-12-22 (owner's decision, item 49): a smaller `review.hold` subject**, as
 section 1 says, so Hold is offered when the review is unknown; its own change.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): a hold's attempt comes
-only from the signed subject.** Former section 6 item 1, as section 3.1 was
-written. The attempt is all that binds a hold, and a value nobody signed could
-otherwise aim it at another attempt. An honest cell signs it in both shapes.
+**2026-12-23 (agents' choice, not an owner decision): a hold's attempt comes
+only from the signed subject.** Section 6 item 1, as section 3.1 is written.
+The attempt is all that binds a hold, and a value nobody signed could otherwise
+aim it at another attempt. An honest cell signs it in both shapes.
 
 **2026-12-23 (agreed with the platform's half): `detail.attempt` is an
 obligation.** R-2 states section 3.4's rule, with the member's form and which
@@ -161,7 +161,10 @@ cells may be sent it. Section 3.3 says what a card without an attempt shows.
 
 ## 6. Open for the owner
 
-Nothing.
+1. **May a hold's attempt come from a value the person did not sign?** No
+   numbered owner decision names this question. Recommendation: no, only from
+   the signed subject. Consequence: a cell that signs no attempt has its hold
+   refused.
 
 ## Verification
 

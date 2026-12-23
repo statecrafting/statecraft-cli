@@ -288,11 +288,9 @@ owner decided that aicortex 033's AC-2 asks for "a real producer", that
 statecraft-cli posts plain session events, not receipts, that 033 D-2 does not
 bar this, and that it needs a spec here.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): drafted answers to
-items 2 to 11.** As recommended. The supervising session answered under a
-delegation it reports from the owner. This file is no evidence of that
-delegation, and each answer is a draft's until the owner ratifies this spec.
-`F-08` was left out of the delegation.
+**2026-12-23 (agents' choices, not an owner decision): drafted answers to
+items 2 to 11.** As recommended. No owner act is claimed: each stays
+open until the owner answers it or ratifies this spec.
 
 - *What is sent* (items 2, 3, 4): outcomes and land or hold decisions, no usage
   and no reason. Cost: a recalled decision does not say why. An operator's
@@ -310,21 +308,22 @@ delegation, and each answer is a draft's until the owner ratifies this spec.
 - *Delegated runs and the names* (items 10, 11): a delegated run sends nothing;
   the names stand as written.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): a producer may post
+**2026-12-23 (agents' choice, not an owner decision): a producer may post
 with the person's device sign-in, for writing only.** aicortex records the same
 answer as its 033 D-6. Section 3.7 is written on it.
 
 ## 6. Open for the owner
 
-Items 2 to 11 are answered in section 5; the numbers are kept.
+Items 2 to 11 carry agents' answers in section 5, which are the
+recommendations; the numbers are kept.
 
 1. **Lift `F-08`.** Open, for the owner alone: it is a founding decision. The
    founding record defers aicortex integration until "an aicortex producer
    contract that exists", and one now does. Recommendation: lift it for this
    one-way sending only, as the owner's own entry in the founding decisions;
    recall stays deferred. Consequence: until then this spec does nothing.
-12. **A machine that is also a host.** Found on 2026-12-23 and not covered by
-    the delegation. (a) The credential is never held there (section 3.7). (b)
+12. **A machine that is also a host.** Found on 2026-12-23.
+    (a) The credential is never held there (section 3.7). (b)
     Draft spec 149 excepts a sign-in that is only for writing to aicortex, as
     its section 4 already sets a project's spec 038 credential apart.
     Recommendation: (a) now, and (b) as a change to 149 while it is a draft:
