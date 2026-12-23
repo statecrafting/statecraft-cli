@@ -1,0 +1,19 @@
+{
+  "mapping": {
+    "amends": [
+      "121-host-mode-and-hub-login",
+      "126-expected-state-operands",
+      "129-inbox-publisher"
+    ],
+    "dependsOn": [
+      "082-judges-and-decision",
+      "121-host-mode-and-hub-login",
+      "126-expected-state-operands"
+    ],
+    "implementingPaths": [],
+    "specId": "186-smaller-relayed-hold",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "958dfd82ee74032b75a9292aca67205888d4ce75c4694b4bf7187cc1d2304ca3"
+}
