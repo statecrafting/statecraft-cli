@@ -1,0 +1,103 @@
+{
+  "record": {
+    "amends": [
+      "121-host-mode-and-hub-login",
+      "176-host-run-stops-on-request"
+    ],
+    "created": "2026-12-23",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "050-local-halt",
+      "080-work-order-and-questions",
+      "121-host-mode-and-hub-login",
+      "125-desk-aggregate-reads",
+      "126-expected-state-operands",
+      "176-host-run-stops-on-request"
+    ],
+    "id": "189-queued-act-acknowledgement",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-ok-means",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A relayed act is answered ok only when what it asked for is in the run record, or for a host.update applied; an exit 0 whose report says the change was queued is not an answer."
+      },
+      {
+        "anchor": "3-2-the-fate-of-a-queued-act",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A queued act is answered ok once a record whose reason ends with the text the worker wrote for that act exists, else refused question-not-open, attempt-ended or stale-halt once the record shows that the act can no longer be taken, each read through record events --json."
+      },
+      {
+        "anchor": "3-3-while-neither-is-known",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "While neither is known the worker sends no answer for the delivery and looks again at every later heartbeat; no elapsed time makes it answer ok, refused or failed."
+      },
+      {
+        "anchor": "3-4-acts-pending",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "An act that may be queued is written to acts-pending, owner-only and durable, before its verb is invoked, and stays there until the hub has taken its answer or the delivery has expired; a delivery named there invokes no verb and is not answered act-replayed, also after a worker restart."
+      },
+      {
+        "anchor": "3-5-a-live-attempt-says-that-a-stop-was-asked",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Each entry of the host state's attempts carries stop where run list --json gives that attempt a stop word, and no stop member otherwise."
+      },
+      {
+        "anchor": "3-7-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/tests/relay_expect.rs",
+          "crates/statecraft-host/tests/relay.rs",
+          "crates/statecraft-host/tests/worker.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.7's table gives the result that row names, with the queue taken by the supervisor's own functions."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "7f1476fce9e6a25f002e9c3f9e30c7b1cace35d5cfda869e57f280edb784e06d",
+      "189-an-acknowledgement-waits-for-the-record": "1d81948d8ba0a73b11eab58e273774a7577802e6e3cd3ff42687cca9a324efc2",
+      "2-territory": "26ee98efc6661f53ae6d8b5c9a6ef7b237eeabb2b48544bf30b112250b28eb55",
+      "3-1-what-ok-means": "25276545cb44623a1cccc05d8d8c7a33b03329d2d1171ced993e734f7c068c6d",
+      "3-2-the-fate-of-a-queued-act": "21abaac769d794f049a7a3e73f9250bde3c58cd68be6a1528204f64f4b61dabf",
+      "3-3-while-neither-is-known": "af88e7124d572940ca65d367374f71a236825ce072ed6134ae9b72227c7c4f3a",
+      "3-4-acts-pending": "9cc5c1dd4bccb66d508c07d0582766760b1a8bfbbf65a5438ca9a67a43516059",
+      "3-5-a-live-attempt-says-that-a-stop-was-asked": "ea92e3040f2dc471fe889ee29f2406c3e9510ac592238eca4adf221d6e2259b2",
+      "3-6-together-with-draft-188": "e3eee00f1c3c8b5cb19db9cb36df8c876617a2d8fec4d03715f3d5bf7c45ecb8",
+      "3-7-scenarios": "d2cbe0a8d8bbe27532682de193c4c27a4e1d1677712eaeaaf71374e70d360cbc",
+      "3-behavior": "4376659a891c14ddb971b006cba2ca46cf5b338f3aeb4f513c65495759a62291",
+      "4-out-of-scope": "3e28c93bb918dd988c186d2ba86e572705f4053239b34d4ba1486277a6bc79bd",
+      "5-resolved-decisions": "249fa79bc4fb36efe485531c7e8a132e6cccc53327e6a92beacf8b31c1aef7bd",
+      "6-open-for-the-owner": "cdb21477f163a783d7d880053d71dc2a257b2ed274678610a7d8c97790925d0e",
+      "verification": "224d8183a87e312cf3d06e8c4559a5cc41acca16c1e9da6549247d67ac061c4e"
+    },
+    "sectionHeadings": [
+      "189: An acknowledgement waits for the record",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What `ok` means",
+      "3.2 The fate of a queued act",
+      "3.3 While neither is known",
+      "3.4 `acts-pending`",
+      "3.5 A live attempt says that a stop was asked",
+      "3.6 Together with draft 188",
+      "3.7 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/189-queued-act-acknowledgement/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 121 and 176. run answer, halt and resume exit 0 when they only queue a change for the supervisor of a live run, and the worker answers the hub ok on exit 0. The supervisor can still refuse the change, and nobody is told. The worker now answers ok only when the act's own record exists, refused with a word when the record shows it can no longer be taken, and nothing while neither is known. Acts it still owes are kept in a file that survives a restart. A live attempt also reports that a stop was asked of it.\n",
+    "title": "The host acknowledges a relayed act when its record is durable, not when a verb queued it"
+  },
+  "shardHash": "ba20454aa11acbea2d6d70956507edf4e8b272e47b8b76d08148575d94c370c4",
+  "specVersion": "1.11.0"
+}
