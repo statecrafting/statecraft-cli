@@ -2,7 +2,7 @@
 id: "176-host-run-stops-on-request"
 title: "host run answers SIGINT and SIGTERM as a requested stop, with an envelope and an exit code a supervisor can read"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-19"
 summary: >
   Amends spec 121. The host worker installs no signal handler, so a stop
