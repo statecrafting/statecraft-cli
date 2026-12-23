@@ -13,8 +13,8 @@ summary: >
   never reads the body. This spec has the client recognise the closed list
   per status on the registration answer it reads, pass the word through with
   its class in the family envelope, and keep every other answer a plain
-  refusal or failure with its status, never a guessed word. The live cell
-  predates 2996c92, so both the old and the new answers are read.
+  refusal or failure with its status, never a guessed word. A cell
+  before 2996c92 answers otherwise, so both answers are read.
 amends:
   - "038-hosted-client"
 depends_on:
@@ -41,7 +41,7 @@ obligations:
     anchor: "3-4-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-1 and B-6 each yield the status-only refusal or failure with no reason and without the body's text; a detail over 512 bytes or with a control character is dropped and the reason kept."
+    text: "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the free-text 503 answers of a cell before 2996c92, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-1 and B-6 each yield the status-only refusal or failure with no reason and without the body's text; a detail over 512 bytes or with a control character is dropped and the reason kept."
     anchor: "verification"
     inputs:
       - "crates/statecraft-hosted/src/api.rs"
@@ -144,15 +144,14 @@ below also carry `detail`.
 2. The body's text is never rendered for such an answer. The cell before
    2996c92 put internal text in it, and an unrecognised word is not known to
    be free of it.
-3. **The cell before 2996c92.** `https://cell.statecraft.ing` runs bcc15a6
-   (platform #159), which lacks both #157 and #158. Its registration answers
-   every failure `503` with free text such as `no cell`, `object store not
+3. **A cell before 2996c92.** The image the platform deployed on 2026-12-14
+   (built from `ccc1a48`) contains it; a cell on an older image answers every failure `503` with free text such as `no cell`, `object store not
    ready`, `no issuer key; the cell cannot sign a registration`, a
    validation message or a storage error. None is a listed word, so each is
    a plain failure, exit 4, as today: on that cell a caller's bad input
    still exits 4. Its `404` from the door already answers `{"error": "not
-   found"}` and is recognised. After the next image roll the same inputs
-   answer `422` and exit 2; no client change is needed for the roll.
+   found"}` and is recognised. On a newer cell the same inputs answer
+   `422` and exit 2, with no client change.
 4. A `422` the platform's JSON extractor answers before the handler runs
    (a body that does not deserialize) carries plain text and so no reason:
    a plain refusal, exit 2. `P-32` leaves that answer unchanged.
@@ -180,7 +179,7 @@ The registration route answers more words than `P-32` lists:
 
 | Platform spec | Words | Status |
 |---|---|---|
-| 017 B-2 (section 3.2's closed list; not every word arises on this route) | `delegation-scope`, `delegation-invalid`, `delegation-expired`, `delegation-revoked`, `host-request-invalid`, `principal-kind-refused`, `kind-role-mismatch`, `delegation-not-admitted` | `403` in the caller's tenant, `404` across tenants |
+| 017 B-2 (section 3.2's closed list; not every word arises on this route) | `delegation-scope`, `delegation-invalid`, `delegation-expired`, `delegation-revoked`, `host-request-invalid`, `host-request-malformed`, `host-request-replay-capacity`, `body-too-large`, `principal-kind-refused`, `kind-role-mismatch`, `delegation-not-admitted` | `403` in the caller's tenant, `404` across tenants |
 | 019 B-5 | `delegation-scope`, for a delegated registration naming no `branch` or one outside the Execution block's `branchPrefix` | as 017 B-2 |
 | 020 B-1 and B-6 | `principal-suspended`, `principal-revoked`, `session-predates-generation` | `403` in the owning tenant, `404` across tenants |
 
@@ -189,8 +188,8 @@ The registration route answers more words than `P-32` lists:
    hold, so behaviour for every caller today is unchanged (R-3, I-1).
 2. A request that presents a delegation is sent only by spec 154's
    delegated run, and spec 154 R-10 says how its words are read.
-3. No such request is admitted until G-09's acceptance contract is
-   ratified and platform 020 is complete (017 B-3, 020 B-8); until then
+3. No such request is admitted until 017 B-3's block is lifted under
+   platform 026; until then
    the cell answers `delegation-not-admitted`, read under rule 1.
 4. Whether these words should join section 3.1's table is section 6
    item 6.
@@ -259,7 +258,7 @@ class, not the exit, says the same request may succeed later.
 6. **The words other platform specs add (section 3.5).** Options: (a) list
    them in section 3.1's table under `403` and `404`, with a class each,
    so `error.details` carries them for every caller; (b) keep them plain
-   answers. Recommendation: (b) until the platform admits a delegation (017 B-3, 020 B-8), then reopen with the delegated path's
+   answers. Recommendation: (b) until the platform admits a delegation (platform 026), then reopen with the delegated path's
    output. Consequence: a suspended or revoked person's registration reads
    as spec 038's `403` handling with no word, and nothing changes for
    today's callers.

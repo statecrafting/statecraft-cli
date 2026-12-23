@@ -44,6 +44,13 @@ obligations:
     anchor: "3-6-scenarios"
     inputs:
       - "specs/121-host-mode-and-hub-login/spec.md"
+  - id: "V-2"
+    kind: verification
+    text: "host status --json answers workerPid as the running worker's process id while the lock is held, none when the lock is free although an ended worker's id is still recorded, and absent with a reason when the lock is held and the record is empty or not a number."
+    anchor: "3-7-the-process-id-of-the-worker"
+    inputs:
+      - "crates/statecraft-host/src/lock.rs"
+      - "crates/statecraft-cli/src/host_mode.rs"
 ---
 
 # 180: The host's tray
@@ -59,8 +66,10 @@ must show. Spec 176 already names a tray app among the supervisors of
 
 ## 2. Territory
 
-The `host status` contract of spec 121 (section 3.7) and nothing else in this
-repository's code. This spec claims no file. Section 6 item 1 asks where the tray's code lives;
+The `host status` contract of spec 121 (section 3.7). The implementing change
+edits `crates/statecraft-host/`, where the worker records its process id, and
+`crates/statecraft-cli/`, where `host status` answers it, under additive
+`extends` edges. This spec claims no file. Section 6 item 1 asks where the tray's code lives;
 until it is answered the implementation is statecraft-host's tray.
 
 ## 3. Behavior
@@ -142,6 +151,11 @@ when it took its lock, a number while that lock is held, `"none"` when it is
 free, and `{ "absent": "unreadable" }` when it cannot be read. A tray that
 starts while a worker is running then has the process to name.
 
+The worker clears any id it finds and records its own right after it takes the
+lock, before anything else. The lock decides: an id an ended worker left is
+never answered while the lock is free, and an empty record under a held lock
+reads `{ "absent": "unreadable" }`.
+
 ## 4. Out of scope
 
 - Interactive panes, and the hook question bridge that answers their
@@ -167,10 +181,9 @@ leaves the question bridge to the panes spec.
    Recommendation: (a). Spec 121 section 3.8 says that after graduation the
    bundle "carries the app, the worker and this binary", and a spec whose code
    is in another repository has no coupling gate.
-   Consequence: spec 175 section 4 puts a tray application out of its scope,
-   and its item 7 calls a windowed app "a later spec that adds to this
-   bundle". With (a), this spec is that later spec, and it claims a directory
-   when the code moves.
+   Consequence: spec 175 section 4 puts a tray application out of its scope.
+   With (a), this spec adds it to that bundle, and claims a directory when the
+   code moves.
 
 2. **A worker registered as a service.** Under spec 175 the service manager
    restarts `host run` when it exits, so a tray that interrupts it does not
@@ -186,10 +199,10 @@ leaves the question bridge to the panes spec.
 3. **The wait after the interrupt.**
    (a) Longer than spec 176's bound, for example 15 seconds. (b) 10 seconds,
    as merged.
-   Recommendation: (a), once 176 is ratified with its 10-second bound. With
+   Recommendation: (a), now that 176 is built with its 10-second bound. With
    equal bounds, a worker that turns forced at 10 seconds can be reported as
    still running just before it exits.
-   Consequence: until 176 is built the merged 10 seconds stands.
+   Consequence: with (a), statecraft-host's tray lengthens its wait.
 
 4. **The process id across a tray restart.** When the tray quits and the
    worker outlives it, the next tray sees `workerRunning` `yes` and no process
@@ -203,6 +216,11 @@ leaves the question bridge to the panes spec.
 
 ## Verification
 
-The tests exist today in statecraft-host against a stub binary, and no command
-in this repository runs them. The change that settles section 6 item 1 names
-the command here.
+The tray's tests (V-1) exist today in statecraft-host against a stub binary,
+and no command in this repository runs them. The change that settles section 6
+item 1 names that command here. V-2's test is written by the implementing
+change.
+
+```verify:cli
+cargo test -p statecraft-cli --locked --test host_worker_pid worker_pid_
+```

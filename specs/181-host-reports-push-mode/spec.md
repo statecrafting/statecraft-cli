@@ -52,17 +52,20 @@ presence delay, and a person's quiet setting per item kind.
 
 The `statecraft-cli/host-state/v1` type of spec 121 section 3.5 and the worker
 that fills it, in `crates/statecraft-host/`. This spec claims no unit of its
-own. Section 6 item 2 may add a verb.
+own; the implementing change declares an `extends` edge on that crate. With
+section 6 item 2 (a) it also adds a verb and a member of `host status --json`
+in `crates/statecraft-cli/`, and this spec then amends 006 too.
 
 ## 3. Behavior
 
 ### 3.1 The member
 
-`hostState` gains `pushMode`:
+`hostState` gains `pushMode`. The rows are written to the recommendation of
+section 6 item 3, every kind of item:
 
 | Value | Meaning |
 |---|---|
-| `"auto"` | A question from this host buzzes by platform 010 section 3.4's rule, the presence delay included. |
+| `"auto"` | An item from this host buzzes by platform 010 section 3.4's rule for its kind, the presence delay of a question included. |
 | `"always"` | It buzzes when it opens, whether or not a person is at the host. |
 | `"never"` | It does not buzz. It is still listed. |
 | `{ "absent": "unreadable" }` | The choice is stored but cannot be read, or is none of the three words. |
@@ -142,8 +145,8 @@ amendment, then the tray's setting.
    (a) Questions only. (b) Every item kind that comes from the host.
    Recommendation: (b). The prototype's `never` silences every kind it has, and
    a person who silences a host does not expect its updates to buzz.
-   Consequence: with (b), section 3.1's rows and section 3.2's rule read "an item from this host"
-   in place of "a question from this host". `always` differs from `auto` only
+   Consequence: with (a), section 3.1's rows and section 3.2's rule read "a
+   question from this host". `always` differs from `auto` only
    for questions either way, since only questions have the presence delay.
 
 4. **Whether an absent value may buzz.**

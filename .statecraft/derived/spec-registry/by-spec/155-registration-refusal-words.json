@@ -47,22 +47,22 @@
           "crates/statecraft-cli/src/hosted.rs"
         ],
         "kind": "verification",
-        "text": "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the 2026-12-12 cell's free-text 503 answers, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-1 and B-6 each yield the status-only refusal or failure with no reason and without the body's text; a detail over 512 bytes or with a control character is dropped and the reason kept."
+        "text": "For each word of section 3.1 under its status, a fixture cell's answer yields that reason, class, exit and error.kind in the --json envelope; the free-text 503 answers of a cell before 2996c92, a listed word under another status, an unlisted word, an extractor's plain-text 422, an empty body, and a 403 or 404 carrying a word of platform 017 B-2, 019 B-5 or 020 B-1 and B-6 each yield the status-only refusal or failure with no reason and without the body's text; a detail over 512 bytes or with a control character is dropped and the reason kept."
       }
     ],
     "sectionDigests": {
       "1-purpose": "1a020558b04fa2fdc2eb74f59df7df510944af1a68d28e476b366314a549bc35",
-      "155-the-hosted-client-reads-the-registration-refusal-words": "3669a3484a7cb0bdbdda82577e32f1caa9260ea12bdbdf104f69ea577471e8cc",
+      "155-the-hosted-client-reads-the-registration-refusal-words": "dfe1288c31f948518f208ea700cdf2b5420a5529857d89a16b11400efd9a1bbb",
       "2-territory": "8dabc78555539cafa4accedba9dbf38f289866928ed62ad8088f1869b578b5d5",
       "3-1-the-closed-list": "5eca3bbeb523fbc51e59ffe4ef3eecf18d4c0cd4b0880472fa1c3422d287a4d2",
       "3-2-the-class-and-the-exit": "7f7facafbdc63948adc07282498044fdd805d7f3e43d768ba5b95855aaa10c01",
-      "3-3-an-answer-without-a-known-word": "adbedb574dfe2875f376c12bb35e7a0b8346f1c24a7ea25015c9c476f200fd1d",
+      "3-3-an-answer-without-a-known-word": "5fd22b7b4052bbf2e0e299906f9faa57a4182d12775f79e54a582c9cfe0c9aae",
       "3-4-what-does-not-change": "d3279f69cde63b07868fe5b5dbe83d80b77d0ea81d16ca036afe1f2dd4199b4c",
-      "3-5-words-other-platform-specs-add": "2a8c85d6b2a146f9335af81645a19c73042f5cc5c9ed660a75852087a20f39e8",
-      "3-behavior": "67203506f184b6c524d92d32da357eeaa04faf81be103f23543faa206d0ac9ed",
+      "3-5-words-other-platform-specs-add": "c501ce3b7ec76cd21e0dca9b560d8b2b7305b6e0cd615ef6921c492e0cf8d005",
+      "3-behavior": "e360a453f520fa5826c0ea87296b8fe6c131b37db69499c9ae008cc4ca47c811",
       "4-out-of-scope": "dbcc66d5a80eb0ae28b9d5bbd7eaf65206807b0f9c28c0164f2c53d966987df3",
       "5-resolved-decisions": "adb8304a68ac104e4d201c141176f127392bb052e9137b7fd57065fb58be0ad6",
-      "6-open-for-the-owner": "9fe606d191113cf120e68a637c6828ff2572fd0d48d1a5dd12d718d5ba1a3b43",
+      "6-open-for-the-owner": "fa4a34f6be39b42ae8db292c5be103ffb3451d8d7543418f40035d4c83260a5d",
       "verification": "f5cda2742cb41fde2ab0cdfba604e61c2eec17bdd4fee237a4aa87a2a6d8a60b"
     },
     "sectionHeadings": [
@@ -82,9 +82,9 @@
     ],
     "specPath": "specs/155-registration-refusal-words/spec.md",
     "status": "draft",
-    "summary": "Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157, squash c2e9da4), which amends its spec 005 B-1, and #158 (squash 2996c92) made its two registration routes answer a refusal as a status and one closed word: 422 for the caller's input, 404 not found, 503 for a state of the cell, 500 internal. Spec 038 section 3.4 classifies by status alone and never reads the body. This spec has the client recognise the closed list per status on the registration answer it reads, pass the word through with its class in the family envelope, and keep every other answer a plain refusal or failure with its status, never a guessed word. The live cell predates 2996c92, so both the old and the new answers are read.\n",
+    "summary": "Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157, squash c2e9da4), which amends its spec 005 B-1, and #158 (squash 2996c92) made its two registration routes answer a refusal as a status and one closed word: 422 for the caller's input, 404 not found, 503 for a state of the cell, 500 internal. Spec 038 section 3.4 classifies by status alone and never reads the body. This spec has the client recognise the closed list per status on the registration answer it reads, pass the word through with its class in the family envelope, and keep every other answer a plain refusal or failure with its status, never a guessed word. A cell before 2996c92 answers otherwise, so both answers are read.\n",
     "title": "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
   },
-  "shardHash": "ae884a6d1329eaee8c1cf727fc15c1878610f99abd153c6210e0693a7e202fce",
+  "shardHash": "e6893dff62f7b18b4731360ab856ef0116a24ab9f6f0c63e423d684806d1099b",
   "specVersion": "1.11.0"
 }

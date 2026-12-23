@@ -41,15 +41,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "278d7681bb03237ebe2b030a8a8b51c95bb9060c97e6839288c1cca3fdb0857b",
-      "181-the-host-reports-its-push-mode": "882ec3c973df096b8d123654a7fd6eed9de1aaa04f3bca2f4dc516c3c9d67cb7",
-      "2-territory": "5c0bf72dce11302e6846f2f09f074587e86c5f3e6e2c9b35c983a67f79da7010",
-      "3-1-the-member": "4b35dc37ca697020faf0c3ee2546d4449248e8b34ed1173a0b693eb78bc7cd5a",
+      "181-the-host-reports-its-push-mode": "e8a135281c648cefe9d1ab953cc461c52068f1b50168c85592fd22f91390b05f",
+      "2-territory": "ee0ad9995f094f6fa5d2d471f9bb6731aed412abe033e015899d1be364ea99eb",
+      "3-1-the-member": "2fe3becc61c8e9506c62111b51b093725b073926f537bba1fb97d488603dc1ef",
       "3-2-what-the-reader-does": "a55687a8341e61bfe74a80981669ad96068a6899a8fd982471161863661fcd4f",
       "3-3-scenarios": "06a892c068a81497142536742df553cf4edad7a5856ac46387bc4a2dc8182e8b",
-      "3-behavior": "103dcc7b4c17736b47bc64ceb4250c20cde398441f3912c162071b46c2023a34",
+      "3-behavior": "6103e17740ff9826793fa7b8391ae485286a0546728e3309b0f15fec463fd667",
       "4-out-of-scope": "af2f4e95399d2d05ef431b1680d781fa41c7e4b84aed3b7a21dcd9a725fb0f25",
       "5-resolved-decisions": "b60b85181dae40d4123d177d991f6f4ec43a3a9df0a5e4e91a5b3151757e9592",
-      "6-open-for-the-owner": "77f1d3109cd6b01477f74e22188d37f094eef9c47361d4e7fa6f81db51a0d7a3",
+      "6-open-for-the-owner": "5e530f0773a021091b18f29e95f68e22323b9c787cf2200a6280a25222054e7c",
       "verification": "3a9c3f9d0f623921a464ef371e9669a76e402511804376de00d79eabd67d4740"
     },
     "sectionHeadings": [
@@ -70,6 +70,6 @@
     "summary": "Amends spec 121. A person can want one host's questions never to buzz the phone, or always to, whether or not someone is at that host. This spec adds one member, pushMode, to the host-state type: auto, always or never, auto when nothing was chosen, and absent with a reason when the stored choice cannot be read. It concerns notifications only, and has no effect until platform spec 010 reads it.\n",
     "title": "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
   },
-  "shardHash": "8b364bf290beabfa5958006be457ae0cc60c26771ae454cd9f5304362498a4ce",
+  "shardHash": "8a2d2f93e26568520de8404384547f5acf848199c8e428b90973b86242977fc4",
   "specVersion": "1.11.0"
 }
