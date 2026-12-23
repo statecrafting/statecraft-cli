@@ -64,7 +64,8 @@ fn forget_session_events(home: &std::path::Path) -> Result<(), String> {
         Ok(None) => Ok(()),
         Ok(Some(word)) => {
             eprintln!(
-                "the sign-in for session events is deleted, since a host keeps none; its                  revocation: {word}"
+                "the sign-in for session events is deleted, since a host keeps none; its \
+                 revocation: {word}"
             );
             Ok(())
         }

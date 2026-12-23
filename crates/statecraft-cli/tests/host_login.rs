@@ -1029,6 +1029,10 @@ fn login_first_deletes_the_sign_in_for_session_events() {
     let said = String::from_utf8_lossy(&out.stderr);
     let lines = said.lines().filter(|l| l.contains("session events"));
     assert_eq!(lines.count(), 1, "{said}");
+    assert!(
+        said.contains("keeps none; its revocation: confirmed\n"),
+        "{said}"
+    );
     assert!(!said.contains("secret-0182"));
     assert!(!product.join("session-events/credential").exists());
     let paths: Vec<String> = c.requests().into_iter().map(|r| r.path).collect();
