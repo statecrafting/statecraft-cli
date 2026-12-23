@@ -23,6 +23,10 @@ amends:
 # comparison, at the version the verifier's crate already locks; "Cargo.lock"
 # gains that edge and no package. "spec-spine.toml" hashes packaging/, whose
 # files the implementing change adds and claims.
+establishes:
+  - "packaging/macos/Info.plist"
+  - "packaging/macos/entitlements.plist"
+  - "packaging/macos/ing.statecraft.app.worker.plist"
 extends:
   - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
@@ -357,6 +361,19 @@ host crate takes `plist` for section 3.6's comparison, at the version already
 locked, so the lock gains an edge and no package. `packaging/` joins the
 index's hashed inputs before its files exist, so no later edit to them goes
 unseen. The policy guard keeps both in a change of their own.
+
+**2026-12-22 (implementation): the service's rules and the bundle's lists.**
+`statecraft-host::service` holds, as pure functions, section 3.4's
+preconditions in their order, the `enable` confirmation, the systemd unit
+and section 3.6's `service-changed` comparison; `packaging/macos/` holds the
+`Info.plist`, with a version placeholder the packaging step fills, the agent
+list and the empty entitlements. Where the text was silent: a list that does
+not parse, or is not a dictionary, is `service-changed`, never equal; a
+program path holding a control character or a dollar sign is refused, since
+systemd expands variables in arguments but not in the path it executes; a
+`LANG` holding a control character is refused. No verb calls this yet, and
+nothing is registered, built, signed or published. The verbs, the check's
+place in the updater, and the bundle's build and signing remain.
 
 ## 6. Open for the owner
 

@@ -75,6 +75,15 @@
     "docs/proposals/007-offline-enrolment-contract.md": {
       "contentHash": "3bb59e5cf7c30fca34432eb72b1d8a2d2f2b20fa8099687f4b88b1a7ec6a8190"
     },
+    "packaging/macos/Info.plist": {
+      "contentHash": "86923f8c895c32065ff2f09c678d2fac27d912df3c490021cd92ada6a9e36151"
+    },
+    "packaging/macos/entitlements.plist": {
+      "contentHash": "a1d42baf7bce95ce942e364bc2d4a10351ea5664076e6d79cb449cc3a5c790c3"
+    },
+    "packaging/macos/ing.statecraft.app.worker.plist": {
+      "contentHash": "661c21d45a25760e78a39ca0d0ba1780a7f57fdb79f8f857332223e2173bd610"
+    },
     "scripts/acceptance/managed-session.sh": {
       "contentHash": "810a52268ad44646e6c385fdb42746f0cfbe02d83d638417e3bba3d2d8d1c389"
     },
