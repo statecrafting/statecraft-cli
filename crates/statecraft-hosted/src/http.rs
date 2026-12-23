@@ -5,7 +5,7 @@
 //! bearer token is never carried to a location the cell's response chose.
 
 use crate::Error;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The largest response body read, in bytes.
 pub const MAX_BODY: u64 = 64 << 20;
@@ -60,6 +60,9 @@ pub enum Body<'a> {
 /// The client.
 pub struct Http {
     agent: ureq::Agent,
+    /// When every request must have ended, for a client made by
+    /// [`Http::until`].
+    deadline: Option<Instant>,
 }
 
 impl Default for Http {
@@ -84,7 +87,19 @@ impl Http {
             .user_agent(concat!("statecraft-cli/", env!("CARGO_PKG_VERSION")))
             .build()
             .into();
-        Http { agent }
+        Http {
+            agent,
+            deadline: None,
+        }
+    }
+
+    /// A client whose requests, all of them together, end within `limit` of
+    /// now. One made after that is not sent and fails as `timed out`.
+    pub fn until(limit: Duration) -> Http {
+        Http {
+            deadline: Some(Instant::now() + limit),
+            ..Http::within(limit)
+        }
     }
 
     /// Send one request. `bearer` adds `Authorization: Bearer`; `headers`
@@ -114,10 +129,20 @@ impl Http {
                 _ => "request failed".to_string(),
             }
         };
+        let left = match self.deadline {
+            None => None,
+            Some(at) => match at.checked_duration_since(Instant::now()) {
+                Some(left) if !left.is_zero() => Some(left),
+                _ => return Err(failed("timed out".to_string())),
+            },
+        };
         let auth = bearer.map(|t| format!("Bearer {t}"));
         let result = match route.method {
             "GET" => {
                 let mut req = self.agent.get(url);
+                if let Some(left) = left {
+                    req = req.config().timeout_global(Some(left)).build();
+                }
                 if let Some(a) = &auth {
                     req = req.header("Authorization", a.as_str());
                 }
@@ -128,6 +153,9 @@ impl Http {
             }
             "POST" => {
                 let mut req = self.agent.post(url);
+                if let Some(left) = left {
+                    req = req.config().timeout_global(Some(left)).build();
+                }
                 if let Some(a) = &auth {
                     req = req.header("Authorization", a.as_str());
                 }

@@ -14,6 +14,9 @@
 //! code appears in an error, a `Debug` rendering, a log line or anything this
 //! crate returns for display. Errors name a request by its method and route
 //! template, never by a URL.
+//!
+//! [`session_events`] (spec 182) posts to one more place, the person's own
+//! aicortex, with a credential of its own that no cell is ever given.
 
 // Section 3.3's custody is owner-only file modes, which this crate states with
 // the Unix permission bits; the workspace runs on macOS and Linux only.
@@ -31,6 +34,7 @@ pub mod http;
 pub mod hub;
 pub mod items;
 pub mod origin;
+pub mod session_events;
 
 pub use origin::Origin;
 
