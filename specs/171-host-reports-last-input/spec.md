@@ -2,7 +2,7 @@
 id: "171-host-reports-last-input"
 title: "A host in host mode reports when a person last gave it input, as lastInputAt in statecraft-cli/host-state/v1"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-19"
 summary: >
   Amends spec 121. Platform spec 010 delays a question's buzz while a person
