@@ -10,12 +10,13 @@ use cell::{Answer, Cell, Request, json as answer};
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::publish::{Ledger, Report};
+use statecraft_host::relay::Reply;
 use statecraft_host::state::{Project, Reader, Reason};
 use statecraft_host::stop::{BOUND, Signal, Signals, Sink, Stopper, supervise};
 use statecraft_host::worker::{self, Answerer, Asked, Stop, Worker};
 use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::http::Http;
-use statecraft_hosted::hub::{Acked, Delivery};
+use statecraft_hosted::hub::Delivery;
 use statecraft_hosted::{Clock, Origin};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -83,8 +84,8 @@ impl Reader for Alpha {
 struct RefuseAll;
 
 impl Answerer for RefuseAll {
-    fn answer(&self, d: &Delivery) -> Acked {
-        worker::refuse(d, "unknown-act")
+    fn answer(&self, d: &Delivery) -> Reply {
+        worker::refuse(d, "unknown-act").into()
     }
 }
 

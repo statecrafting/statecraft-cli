@@ -10,6 +10,8 @@ use cell::{Answer, Cell, json as answer};
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::WorkerState;
+use statecraft_host::owed::{self, Entry, Owed};
+use statecraft_host::relay::Reply;
 use statecraft_host::state::{self, Facts, Reader, Reason};
 use statecraft_host::stop::Stopper;
 use statecraft_host::worker::{self, Answerer, Kept, Refusal, Stop, Worker};
@@ -107,8 +109,8 @@ impl Reader for Scripted {
 struct RefuseAll;
 
 impl Answerer for RefuseAll {
-    fn answer(&self, d: &Delivery) -> Acked {
-        worker::refuse(d, "unknown-act")
+    fn answer(&self, d: &Delivery) -> Reply {
+        worker::refuse(d, "unknown-act").into()
     }
 }
 
@@ -453,8 +455,8 @@ fn a_second_worker_is_refused_and_an_open_directory_stops_the_first() {
 struct Replacing;
 
 impl Answerer for Replacing {
-    fn answer(&self, d: &Delivery) -> Acked {
-        Acked::new(&d.delivery_id, Outcome::Ok, "")
+    fn answer(&self, d: &Delivery) -> Reply {
+        Acked::new(&d.delivery_id, Outcome::Ok, "").into()
     }
     fn replaced(&self) -> bool {
         true
@@ -648,4 +650,167 @@ fn last_input_at_is_read_for_each_heartbeat_and_never_carried_over() {
             ]
         );
     }
+}
+
+// Spec 189: an act whose verb queued its change.
+
+const ACT: &str = "acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac";
+
+/// Queues the act of every delivery it is given, as the relay does.
+struct Queues<'a>(&'a HostDir, String);
+
+impl Answerer for Queues<'_> {
+    fn answer(&self, d: &Delivery) -> Reply {
+        let mut entry = Entry::new(ACT, "call.deny", &self.1, d);
+        entry.project = Some("/work/alpha".into());
+        entry.run = Some("run-2".into());
+        entry.question = Some("question-000001".into());
+        let mut owed = Owed::read(self.0).unwrap();
+        owed.keep(self.0, entry).unwrap();
+        Reply::Queued
+    }
+}
+
+/// The record gains the act's answer at second `at`.
+struct Recorded<'a> {
+    host: Scripted,
+    clock: &'a Fake,
+    at: u64,
+}
+
+impl Reader for Recorded<'_> {
+    fn idle(&self) -> Result<Duration, Reason> {
+        self.host.idle()
+    }
+
+    fn report(&self, args: &[&str]) -> Result<Value, Reason> {
+        if args[..2] != ["record", "events"] {
+            return self.host.report(args);
+        }
+        let reason = owed::mark(ACT, &self.host.origin, None);
+        let event = json!({
+            "position": 0, "recordHash": HEAD, "id": "r", "at": "t",
+            "entry": {
+                "kind": "evidence", "subject": "question-answer", "run_id": "run-2", "attempt": 3,
+                "detail": { "questionId": "question-000001", "decision": "deny", "reason": reason },
+            },
+        });
+        let events = if self.clock.now() >= self.at {
+            vec![event]
+        } else {
+            vec![]
+        };
+        Ok(json!({ "events": events, "more": false, "tornTail": null }))
+    }
+
+    fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason> {
+        self.host.declaration(root)
+    }
+}
+
+/// One worker from second `from`, over a record that gains the answer at
+/// second `at`.
+fn works(dir: &HostDir, c: &Cell, from: u64, at: u64, cycles: u64) {
+    let origin = Origin::parse(&c.origin).unwrap();
+    let clock = Fake {
+        now: StdCell::new(from),
+    };
+    let stop = Worker {
+        dir,
+        http: &Http::new(),
+        origin: &origin,
+        host_id: HOST,
+        version: "0.1.0",
+        heartbeat_secs: 15,
+        clock: &clock,
+        reader: &Recorded {
+            host: Scripted {
+                origin: c.origin.clone(),
+                head: None,
+                fail: None,
+            },
+            clock: &clock,
+            at,
+        },
+        answerer: &Queues(dir, origin.as_str().to_string()),
+        updater: None,
+        cycles: Some(cycles),
+        stopper: &Stopper::default(),
+    }
+    .run()
+    .unwrap();
+    assert_eq!(stop, Stop::Bounded);
+}
+
+/// A hub that hands out one delivery, expiring at second 100, and answers its
+/// acknowledgement route with `status`.
+fn one_delivery(status: u16) -> (Cell, tempfile::TempDir, HostDir) {
+    let c = Cell::start(Box::new(move |_, req, n| {
+        if req.path.ends_with("/ack") {
+            return answer(status, json!({}));
+        }
+        let deliveries = if n == 0 {
+            json!([{ "deliveryId": DELIVERY, "kind": "k", "body": {}, "created": 1, "expires": 100_000 }])
+        } else {
+            json!([])
+        };
+        ack(1, false, deliveries)
+    }));
+    let (t, dir) = host_dir();
+    enrol(&dir, &Origin::parse(&c.origin).unwrap(), 5);
+    (c, t, dir)
+}
+
+fn acked(c: &Cell) -> Vec<Value> {
+    let beats = bodies(c, "/heartbeat");
+    beats.iter().map(|b| b["acked"].clone()).collect()
+}
+
+fn is_ok() -> Value {
+    json!([{ "deliveryId": DELIVERY, "outcome": "ok" }])
+}
+
+/// The look about a second later finds it, and the hub takes it at once.
+#[test]
+fn queued_act_is_answered_about_a_second_later() {
+    let (c, _t, dir) = one_delivery(200);
+    works(&dir, &c, 10, 11, 2);
+    assert_eq!(bodies(&c, "/ack"), [json!({ "outcome": "ok" })]);
+    assert_eq!(acked(&c), [json!([]), json!([])]);
+}
+
+/// Found later, it goes out in the heartbeat that looked, and once.
+#[test]
+fn queued_act_is_answered_in_the_heartbeat_that_finds_it() {
+    let (c, _t, dir) = one_delivery(200);
+    works(&dir, &c, 10, 40, 4);
+    assert_eq!(bodies(&c, "/ack"), [] as [Value; 0]);
+    assert_eq!(acked(&c), [json!([]), json!([]), is_ok(), json!([])]);
+}
+
+/// Nothing is said while nothing is known, and nothing once the delivery has
+/// expired.
+#[test]
+fn queued_act_of_unknown_fate_is_never_answered() {
+    let (c, _t, dir) = one_delivery(200);
+    works(&dir, &c, 10, 150, 14);
+    assert_eq!(bodies(&c, "/ack"), [] as [Value; 0]);
+    assert!(acked(&c).iter().all(|a| *a == json!([])), "{:?}", acked(&c));
+}
+
+/// A worker started after another was killed goes on from the file: over an
+/// act of unknown fate, and over an answer the hub had not taken.
+#[test]
+fn queued_act_is_answered_by_the_next_worker() {
+    let (c, _t, dir) = one_delivery(503);
+    works(&dir, &c, 10, 30, 1);
+    works(&dir, &c, 30, 30, 2);
+    assert_eq!(acked(&c), [json!([]), is_ok(), json!([])]);
+
+    let (c, _t, dir) = one_delivery(503);
+    works(&dir, &c, 10, 10, 1);
+    assert_eq!(bodies(&c, "/ack").len(), 1);
+    // Its answer is the one kept: this worker's record never shows it.
+    works(&dir, &c, 30, 1_000, 2);
+    assert_eq!(acked(&c), [json!([]), is_ok(), json!([])]);
 }

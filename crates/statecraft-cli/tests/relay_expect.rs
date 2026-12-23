@@ -27,7 +27,8 @@ use serde_json::{Value, json};
 use statecraft_envelope::cbor::encode;
 use statecraft_envelope::value::Value as Cbor;
 use statecraft_host::dir::HostDir;
-use statecraft_host::relay::{self, Answered, Context, Invoke};
+use statecraft_host::owed;
+use statecraft_host::relay::{self, Answered, Context, Invoke, Reply};
 use statecraft_host::state::{self, Facts, Reader, Reason};
 use statecraft_hosted::hub::{Delivery, Outcome};
 use statecraft_run::question::{self, HeldCall, Raise, State};
@@ -68,6 +69,19 @@ impl Host<'_> {
         decision: Cbor,
         note: &str,
     ) -> (Outcome, Option<String>) {
+        match self.reply(kind, subject, decision, note) {
+            Reply::Known(answer) => (answer.outcome(), answer.reason().map(str::to_string)),
+            other => panic!("no answer: {other:?}"),
+        }
+    }
+
+    fn dir(&self) -> HostDir {
+        HostDir::new(self.0.operator_home.path().join(".statecraft-host"))
+    }
+
+    /// The same, or that no answer is known yet. The delivery's id is the
+    /// note, and it expires at second 10.
+    fn reply(&self, kind: &str, subject: &[(&str, Cbor)], decision: Cbor, note: &str) -> Reply {
         let home = self.0.operator_home.path();
         pin(home);
         let bytes = act(kind, subject, decision, note);
@@ -75,9 +89,9 @@ impl Host<'_> {
         let mut body = act_file(&bytes, &issuer(), if grants { "idp" } else { "session" });
         body["expect"] = json!({});
         let projects = state::projects(self, CELL).unwrap();
-        let answer = relay::answer(
+        relay::answer(
             &Context {
-                dir: &HostDir::new(home.join(".statecraft-host")),
+                dir: &self.dir(),
                 origin: CELL,
                 projects: &projects,
                 invoke: self,
@@ -85,14 +99,24 @@ impl Host<'_> {
                 update: None,
             },
             &Delivery {
-                delivery_id: "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f".into(),
+                delivery_id: note.into(),
                 kind: relay::KIND.into(),
                 body,
                 created: 1,
-                expires: 2,
+                expires: 10_000,
             },
-        );
-        (answer.outcome(), answer.reason().map(str::to_string))
+        )
+    }
+
+    /// What a heartbeat at `now` would say of the acts owed, by note.
+    fn look(&self, now: u64) -> Vec<(String, Outcome, Option<String>)> {
+        owed::look(&self.dir(), self, CELL, now, || false)
+            .iter()
+            .map(|a| {
+                let reason = a.reason().map(str::to_string);
+                (a.delivery_id().to_string(), a.outcome(), reason)
+            })
+            .collect()
     }
 
     fn halts(&self, verb: &str, scope: &str, head: &str, note: &str) -> (Outcome, Option<String>) {
@@ -158,6 +182,9 @@ impl Invoke for Host<'_> {
                 .as_str()
                 .or(error["kind"].as_str())
                 .map(str::to_string),
+            undecided: v["report"]
+                .get("queued")
+                .is_some_and(|q| q != &json!(false)),
         }
     }
 }
@@ -342,6 +369,16 @@ fn answers(
     state: Option<(i64, &str, &str)>,
     note: &str,
 ) -> (Outcome, Option<String>) {
+    let (subject, word) = call_act(kind, id, state);
+    host.relay(kind, &subject, Cbor::text(word), note)
+}
+
+/// The subject and the decision's word of an allow or a deny.
+fn call_act(
+    kind: &str,
+    id: &str,
+    state: Option<(i64, &str, &str)>,
+) -> (Vec<(&'static str, Cbor)>, &'static str) {
     let mut subject = vec![("run", Cbor::text(ASKS)), ("question", Cbor::text(id))];
     if let Some((attempt, call, input)) = state {
         subject.extend([
@@ -355,7 +392,7 @@ fn answers(
     } else {
         "deny"
     };
-    host.relay(kind, &subject, Cbor::text(word), note)
+    (subject, word)
 }
 
 /// Spec 188 section 3.8 against the product's own record: only the state the
@@ -473,4 +510,236 @@ fn relayed_state_the_verb_takes_each_operand_once_anywhere_before_the_note() {
     assert_eq!(pending[0].2.question, None);
     assert_eq!(pending[0].2.input.as_deref(), Some(input.as_str()));
     drop(held);
+}
+
+/// Spec 189, against a held repository lock, as a live run holds it, and the
+/// supervisor's own functions taking the queue.
+struct Live<'a> {
+    host: Host<'a>,
+    held: Option<statecraft_run::lock::Held>,
+}
+
+impl<'a> Live<'a> {
+    fn new(f: &'a Fixture) -> Self {
+        live_run(f);
+        let held = statecraft_run::lock::try_acquire(f.home.path(), f.target.path()).unwrap();
+        Live {
+            host: Host(f),
+            held: Some(held),
+        }
+    }
+
+    fn allow(&self, q: &(String, String, String), note: &str) {
+        let (subject, word) = call_act("call.allow", &q.0, Some((1, &q.1, &q.2)));
+        let reply = self
+            .host
+            .reply("call.allow", &subject, Cbor::text(word), note);
+        assert_eq!(reply, Reply::Queued);
+        // An earlier act's answer is still kept: the hub has taken none here.
+        let known = self.host.look(1);
+        assert!(known.iter().all(|a| a.0 != note), "queued is no answer");
+    }
+
+    fn halt(&self, head: &str, note: &str) {
+        let decision = Cbor::map()
+            .with("value", Cbor::text("halt"))
+            .unwrap()
+            .with("scope", Cbor::text("all"))
+            .unwrap();
+        let subject = [("halt_head", Cbor::text(head))];
+        let reply = self.host.reply("repository.halt", &subject, decision, note);
+        assert_eq!(reply, Reply::Queued);
+    }
+
+    fn take_answers(&self) {
+        let f = self.host.0;
+        question::apply_pending(
+            &mut f.chain(),
+            f.home.path(),
+            f.target.path(),
+            1_793_000_001,
+            AT,
+        )
+        .unwrap();
+    }
+
+    fn take_halts(&self) -> statecraft_run::halt::Drained {
+        let f = self.host.0;
+        statecraft_run::halt::drain(&mut f.chain(), f.home.path(), f.target.path()).unwrap()
+    }
+
+    fn end_attempt(&self) {
+        let entry = statecraft_run::record::Entry {
+            kind: statecraft_run::record::Kind::Outcome,
+            run_id: ASKS.into(),
+            attempt: 1,
+            subject: statecraft_run::session::OUTCOME_SUBJECT.into(),
+            idempotency_key: None,
+            effect_id: statecraft_run::record::Identity::Absent,
+            detail: json!({ "outcome": "interrupted" }),
+        };
+        let mut chain = self.host.0.chain();
+        chain.append("asks/1/outcome", AT, &entry).unwrap();
+    }
+}
+
+fn ok(note: &str) -> (String, Outcome, Option<String>) {
+    (note.into(), Outcome::Ok, None)
+}
+
+fn not(note: &str, reason: &str) -> (String, Outcome, Option<String>) {
+    (note.into(), Outcome::Refused, Some(reason.into()))
+}
+
+#[test]
+fn queued_allow_is_ok_once_the_supervisor_records_it() {
+    let f = Fixture::new(None);
+    let live = Live::new(&f);
+    let q = ask(&f, "Write", "1a");
+    live.allow(&q, "one");
+    // Nobody takes the queue: no time makes it an answer.
+    assert_eq!(live.host.look(9), []);
+    live.take_answers();
+    assert_eq!(live.host.look(9), [ok("one")]);
+    // Kept until the hub has it, then gone.
+    assert_eq!(live.host.look(9), [ok("one")]);
+    owed::taken(
+        &live.host.dir(),
+        CELL,
+        [&statecraft_hosted::hub::Acked::new("one", Outcome::Ok, "")],
+    );
+    assert_eq!(live.host.look(9), []);
+}
+
+#[test]
+fn queued_allow_the_record_can_no_longer_take_is_refused() {
+    // Another answer, recorded first.
+    let f = Fixture::new(None);
+    let live = Live::new(&f);
+    let q = ask(&f, "Write", "1a");
+    live.allow(&q, "one");
+    let desk = question::Answer {
+        run_id: ASKS.into(),
+        question_id: q.0.clone(),
+        decision: question::Decision::Deny,
+        operator: "ada".into(),
+        reason: "not this".into(),
+        note: None,
+        origin: Some(statecraft_run::input::Origin::Cli),
+        answerer: None,
+        at: AT.into(),
+    };
+    question::record_answer(&mut f.chain(), &desk, 1_793_000_001, AT).unwrap();
+    assert_eq!(live.host.look(1), [not("one", "question-not-open")]);
+    live.take_answers();
+    assert_eq!(live.host.look(1), [not("one", "question-not-open")]);
+
+    // Its question expired, and then its attempt ended.
+    let q = ask(&f, "Write", "2b");
+    live.allow(&q, "two");
+    question::expire(&mut f.chain(), &q.0, question::EXPIRY_PASSED, AT).unwrap();
+    live.end_attempt();
+    assert!(live.host.look(1).contains(&not("two", "question-not-open")));
+
+    // Its attempt ended and nothing ended the question.
+    let f = Fixture::new(None);
+    let live = Live::new(&f);
+    let q = ask(&f, "Write", "3c");
+    live.allow(&q, "three");
+    live.end_attempt();
+    assert_eq!(live.host.look(1), [not("three", "attempt-ended")]);
+}
+
+/// Two stops expecting the same head: the first is recorded, and the second,
+/// whose note quotes the first act's ending, is stale. Neither is taken for
+/// the other.
+#[test]
+fn queued_stops_are_told_apart_by_the_end_of_their_reason() {
+    let f = Fixture::new(None);
+    let live = Live::new(&f);
+    live.halt("none", "one");
+    let requests = std::fs::read_to_string(live.host.dir().file(owed::FILE)).unwrap();
+    let kept: Value = serde_json::from_str(&requests).unwrap();
+    let id = kept["acts"][0]["actId"].as_str().unwrap();
+    let quoting = format!("as relayed {id} from {CELL}");
+    live.halt("none", &quoting);
+    assert_eq!(live.host.look(1), []);
+    let drained = live.take_halts();
+    assert_eq!((drained.applied.len(), drained.stale.len()), (1, 1));
+    assert_eq!(live.host.look(1), [ok("one"), not(&quoting, "stale-halt")]);
+
+    // The attempt says that a stop was asked of it while it lives.
+    let facts = Facts {
+        label: "h",
+        version: "0",
+        heartbeat_secs: 15,
+        applied_generation: None,
+        acked: &[],
+        update: json!("none"),
+        unapplied: json!([]),
+        last_input_at: Value::Null,
+    };
+    let attempts = || state::host_state(&live.host, CELL, &facts)["attempts"].clone();
+    assert_eq!(attempts()[0]["stop"], "stop-requested");
+    live.end_attempt();
+    assert_eq!(attempts(), json!([]));
+}
+
+/// Section 5 item 1: one last look at the expiry, whose answer is given once,
+/// and an act still of unknown fate is dropped with none.
+#[test]
+fn queued_act_is_dropped_when_its_delivery_expires() {
+    let f = Fixture::new(None);
+    let live = Live::new(&f);
+    let q = ask(&f, "Write", "1a");
+    live.allow(&q, "one");
+    live.take_answers();
+    assert_eq!(live.host.look(10), [ok("one")]);
+    assert_eq!(live.host.look(10), []);
+    let q = ask(&f, "Write", "2b");
+    live.allow(&q, "two");
+    assert_eq!(live.host.look(10), []);
+    live.take_answers();
+    assert_eq!(live.host.look(1), [], "nothing is owed any more");
+}
+
+/// A read that a stop ended, or that fails, decides and drops nothing.
+#[test]
+fn queued_act_is_kept_when_its_record_cannot_be_read() {
+    struct Unread<'a>(&'a Host<'a>);
+    impl Reader for Unread<'_> {
+        fn idle(&self) -> Result<std::time::Duration, Reason> {
+            Err("unsupported")
+        }
+        fn report(&self, _: &[&str]) -> Result<Value, Reason> {
+            Err("verb-refused")
+        }
+        fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason> {
+            self.0.declaration(root)
+        }
+    }
+    let f = Fixture::new(None);
+    let live = Live::new(&f);
+    let q = ask(&f, "Write", "1a");
+    live.allow(&q, "one");
+    live.take_answers();
+    let dir = live.host.dir();
+    assert_eq!(owed::look(&dir, &Unread(&live.host), CELL, 1, || false), []);
+    assert_eq!(owed::look(&dir, &live.host, CELL, 99, || true), []);
+    assert_eq!(
+        owed::look(&dir, &live.host, "https://other.example", 1, || false),
+        []
+    );
+    assert_eq!(live.host.look(1), [ok("one")]);
+}
+
+#[test]
+fn queued_kinds_with_no_live_run_are_answered_at_once() {
+    let f = Fixture::new(None);
+    let mut live = Live::new(&f);
+    live.held = None;
+    let q = ask(&f, "Write", "1a");
+    let state = Some((1, q.1.as_str(), q.2.as_str()));
+    assert_eq!(answers(&live.host, "call.allow", &q.0, state, "one"), OK);
+    assert_eq!(live.host.halts("halt", "all", "none", "two"), OK);
 }

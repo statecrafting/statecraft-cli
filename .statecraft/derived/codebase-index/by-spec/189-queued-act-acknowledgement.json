@@ -5,6 +5,7 @@
       "176-host-run-stops-on-request"
     ],
     "dependsOn": [
+      "006-command-surface",
       "050-local-halt",
       "080-work-order-and-questions",
       "121-host-mode-and-hub-login",
@@ -12,10 +13,47 @@
       "126-expected-state-operands",
       "176-host-run-stops-on-request"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      }
+    ],
     "specId": "189-queued-act-acknowledgement",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "9f04427a550581e81a3ffb883274f89fe17c84ab9a675f08706693c01ea5960b"
+  "shardHash": "02a37fbd68e46f2b2adcc7c6eb93b3c0313b096446617f15357c46710a62cc07"
 }

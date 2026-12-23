@@ -25,6 +25,7 @@
 pub mod dir;
 pub mod enrolment;
 pub mod lock;
+pub mod owed;
 pub mod pin;
 pub mod publish;
 pub mod relay;

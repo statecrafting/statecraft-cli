@@ -7,6 +7,7 @@
 //! and record a ratification needs are written to a file of the host's own.
 
 use crate::dir::HostDir;
+use crate::owed::{self, Entry, Owed};
 use crate::state::{self, Project, Reader};
 use crate::update::{Applying, Approval, Busy, Hosts, Updater};
 use base64::Engine;
@@ -37,6 +38,26 @@ pub struct Answered {
     pub exit: i32,
     /// The refusal's reason word, if it gave one.
     pub reason: Option<String>,
+    /// Whether the record has yet to say what became of the change: the verb
+    /// exited 0 having queued it, or ended without an answer that reads.
+    pub undecided: bool,
+}
+
+/// What a delivery is answered with now (spec 189).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reply {
+    /// Its answer.
+    Known(Acked),
+    /// None yet: its verb has just queued the change.
+    Queued,
+    /// None yet, for an act delivered again.
+    Owed,
+}
+
+impl From<Acked> for Reply {
+    fn from(answer: Acked) -> Reply {
+        Reply::Known(answer)
+    }
 }
 
 /// How a verb is invoked: this binary, as a child, with this argument
@@ -56,8 +77,8 @@ pub struct Context<'a> {
     pub projects: &'a [Project],
     /// How a verb is invoked.
     pub invoke: &'a dyn Invoke,
-    /// How the host's own record is read, before an allow (spec 188 section
-    /// 3.3).
+    /// How the host's own record is read: before an allow (spec 188 section
+    /// 3.3), and for the head an act is looked for from (spec 189).
     pub reader: &'a dyn Reader,
     /// What an update approval is applied with; `None` for a development
     /// build, which never updates itself (section 3.8 rule 6).
@@ -263,55 +284,72 @@ impl OwnerOnly for std::fs::OpenOptions {
     }
 }
 
-/// The answer to one delivery.
-pub fn answer(cx: &Context<'_>, d: &Delivery) -> Acked {
+/// The answer to one delivery, or that none is known yet.
+pub fn answer(cx: &Context<'_>, d: &Delivery) -> Reply {
     if d.kind != KIND {
-        return refused(d, "unknown-act");
+        return refused(d, "unknown-act").into();
     }
     let Some(b) = body(&d.body) else {
-        return refused(d, "body-invalid");
+        return refused(d, "body-invalid").into();
     };
+    let unrecorded = || Acked::new(&d.delivery_id, Outcome::Failed, "answered-unrecorded");
     let act_id = b.act.id.to_hex();
-    match replayed(cx.dir, &act_id) {
-        Ok(true) => return refused(d, "act-replayed"),
-        Ok(false) => {}
-        Err(_) => return Acked::new(&d.delivery_id, Outcome::Failed, "answered-unrecorded"),
-    }
-    let same_cell =
-        statecraft_hosted::Origin::parse(&b.act.cell).is_ok_and(|c| c.as_str() == cx.origin);
-    if !same_cell {
-        return refused(d, "cell-mismatch");
-    }
-    if !operator_valid(&b.act.operator) {
-        return refused(d, "operator-invalid");
-    }
-    let class = match b.act.kind.as_str() {
-        "run.dispatch" => return refused(d, "dispatch-not-admitted"),
-        "call.allow" | "run.decide" | "repository.resume" | "spec.ratify" | "host.update" => {
-            Class::Grants
+    if !owed::can_queue(&b.act.kind) {
+        return match replayed(cx.dir, &act_id) {
+            Ok(true) => refused(d, "act-replayed"),
+            Ok(false) => match decide(cx, d, &b) {
+                Ok(invocation) => said(d, &cx.invoke.invoke(&invocation.argv)),
+                Err(answer) => answer,
+            },
+            Err(_) => unrecorded(),
         }
-        "call.deny" | "review.hold" | "repository.halt" => Class::Withdraws,
-        _ => return refused(d, "unknown-act"),
-    };
-    let assurance = match class {
-        Class::Withdraws => None,
-        Class::Grants => match grant(cx, &b) {
-            Ok(a) => Some(a),
-            Err(reason) => return refused(d, reason),
-        },
-    };
-    if b.act.kind == "host.update" {
-        return host_update(cx, d, &b.act);
+        .into();
     }
-    let path = match project(cx, &b.act) {
-        Ok(p) => p,
-        Err(reason) => return refused(d, reason),
+    // Spec 189 section 3.4. A file that does not read could name this act.
+    let Ok(mut acts) = Owed::read(cx.dir) else {
+        return unrecorded().into();
     };
-    let argv = match argv(cx, &b, &path, assurance) {
-        Ok(v) => v,
-        Err(reason) => return refused(d, reason),
+    if let Some(entry) = acts.find(&act_id, &d.delivery_id) {
+        return entry.answer().map_or(Reply::Owed, Reply::Known);
+    }
+    match replayed(cx.dir, &act_id) {
+        Ok(true) => return refused(d, "act-replayed").into(),
+        Ok(false) => {}
+        Err(_) => return unrecorded().into(),
+    }
+    let mut entry = Entry::new(&act_id, &b.act.kind, cx.origin, d);
+    let invocation = match decide(cx, d, &b) {
+        Ok(invocation) => invocation,
+        Err(answer) => {
+            // No verb runs, so an entry that cannot be kept loses only the
+            // answer's second sending after a restart.
+            entry.answered(&answer);
+            let _ = acts.keep(cx.dir, entry);
+            return answer.into();
+        }
     };
-    let a = cx.invoke.invoke(&argv);
+    entry.assurance = invocation.assurance.map(|a| a.as_str().to_string());
+    entry.head = owed::head(cx.reader, &invocation.path);
+    entry.project = Some(invocation.path);
+    if b.act.kind.starts_with("call.") {
+        entry.run = b.act.subject_text("run").map(str::to_string);
+        entry.question = b.act.subject_text("question").map(str::to_string);
+    }
+    if acts.keep(cx.dir, entry.clone()).is_err() {
+        return unrecorded().into();
+    }
+    let a = cx.invoke.invoke(&invocation.argv);
+    if a.undecided {
+        return Reply::Queued;
+    }
+    let answer = said(d, &a);
+    entry.answered(&answer);
+    let _ = acts.keep(cx.dir, entry);
+    answer.into()
+}
+
+/// What a verb that ran to its end answered.
+fn said(d: &Delivery, a: &Answered) -> Acked {
     match a.exit {
         0 => Acked::new(&d.delivery_id, Outcome::Ok, ""),
         4 => Acked::new(
@@ -322,6 +360,51 @@ pub fn answer(cx: &Context<'_>, d: &Delivery) -> Acked {
         1 => refused(d, a.reason.as_deref().unwrap_or("finding")),
         _ => refused(d, a.reason.as_deref().unwrap_or("verb-refused")),
     }
+}
+
+/// A verb to run for an act.
+struct Invocation {
+    argv: Vec<String>,
+    /// The project's root.
+    path: String,
+    /// The assurance of a granting act, as its reason ends with it.
+    assurance: Option<Assurance>,
+}
+
+/// Everything that comes before the verb: what to run, or the answer of an
+/// act that runs none.
+fn decide(cx: &Context<'_>, d: &Delivery, b: &Body) -> Result<Invocation, Acked> {
+    let refused = |reason: &str| refused(d, reason);
+    let same_cell =
+        statecraft_hosted::Origin::parse(&b.act.cell).is_ok_and(|c| c.as_str() == cx.origin);
+    if !same_cell {
+        return Err(refused("cell-mismatch"));
+    }
+    if !operator_valid(&b.act.operator) {
+        return Err(refused("operator-invalid"));
+    }
+    let class = match b.act.kind.as_str() {
+        "run.dispatch" => return Err(refused("dispatch-not-admitted")),
+        "call.allow" | "run.decide" | "repository.resume" | "spec.ratify" | "host.update" => {
+            Class::Grants
+        }
+        "call.deny" | "review.hold" | "repository.halt" => Class::Withdraws,
+        _ => return Err(refused("unknown-act")),
+    };
+    let assurance = match class {
+        Class::Withdraws => None,
+        Class::Grants => Some(grant(cx, b).map_err(refused)?),
+    };
+    if b.act.kind == "host.update" {
+        return Err(host_update(cx, d, &b.act));
+    }
+    let path = project(cx, &b.act).map_err(refused)?;
+    let argv = argv(cx, b, &path, assurance).map_err(refused)?;
+    Ok(Invocation {
+        argv,
+        path,
+        assurance,
+    })
 }
 
 /// Section 3.8 rules 3 to 6 for a verified `host.update` act. The act names
@@ -489,13 +572,11 @@ fn argv(
             .map(str::to_string)
             .ok_or("body-invalid")
     };
+    let mark = owed::mark(&act.id.to_hex(), cx.origin, assurance.map(|a| a.as_str()));
     let mut reason = match &act.note {
-        Some(n) => format!("{n} relayed {} from {}", act.id.to_hex(), cx.origin),
-        None => format!("relayed {} from {}", act.id.to_hex(), cx.origin),
+        Some(n) => format!("{n} {mark}"),
+        None => mark,
     };
-    if let Some(a) = assurance {
-        reason.push_str(&format!(" assurance {}", a.as_str()));
-    }
     // The verbs read `--scope=...` and the like as an option wherever it
     // stands and take no `--` terminator, so a note that begins as one is
     // passed behind a space.
