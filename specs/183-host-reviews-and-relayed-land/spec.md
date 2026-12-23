@@ -17,9 +17,9 @@ summary: >
   word. Ratify and dispatch are unchanged
   and stay off the phone.
 amends:
+  - "126-expected-state-operands"
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
-  - "126-expected-state-operands"
 depends_on:
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"

@@ -1,9 +1,9 @@
 {
   "record": {
     "amends": [
+      "126-expected-state-operands",
       "082-judges-and-decision",
-      "121-host-mode-and-hub-login",
-      "126-expected-state-operands"
+      "121-host-mode-and-hub-login"
     ],
     "created": "2026-12-22",
     "declaresAcceptance": true,
@@ -108,6 +108,6 @@
     "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains two expected-state operands, the candidate's head and a digest over the verdicts. A relayed land needs both and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives later refuses the land. Binding the verdicts replaces an earlier owner decision of spec 126, by the owner's word. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "535252066726d2ee46a54546b8c8d6edd675ee33d99a5748b9ac4b287a232b1f",
+  "shardHash": "27becb408a624e0fd885ef2f287158ccc80e7413e51fdffbf63a709e596208f8",
   "specVersion": "1.11.0"
 }
