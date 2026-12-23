@@ -678,11 +678,12 @@ fn land_hold_pause_stop_and_resume_need_their_expected_state() {
     );
     let d = delivery(body(&halt.bytes(), &issuer(), "session", json!({})));
     assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
-    // One of three missing is missing.
-    let hold = hold
+    // One of a land's three missing is missing.
+    let land = act("run.decide", Value::text("land"))
+        .with("run", Value::text("run-1"))
         .with("attempt", Value::int(2).unwrap())
         .with("acceptance_digest", Value::text("ab".repeat(32)));
-    let d = delivery(body(&hold.bytes(), &issuer(), "session", json!({})));
+    let d = delivery(body(&land.bytes(), &issuer(), "idp", json!({})));
     assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
     assert!(fake.calls.borrow().is_empty());
 }
@@ -818,6 +819,89 @@ fn land_and_hold_carry_the_expected_attempt_acceptance_and_decision() {
             );
         }
     }
+}
+
+/// A hold of run 1 whose subject holds `members` beside the run.
+fn hold_of(members: &[(&'static str, Value)]) -> Act {
+    let hold = act("review.hold", Value::text("hold")).with("run", Value::text("run-1"));
+    members
+        .iter()
+        .fold(hold, |a, (key, value)| a.with(key, value.clone()))
+}
+
+/// Spec 186 section 3.1: the operands are the signed subject's, each only
+/// where it is there, whatever the body's unsigned `expect` holds.
+#[test]
+fn relayed_hold_passes_only_what_its_signed_subject_carries() {
+    let digest = "ab".repeat(32);
+    let attempt = ("attempt", Value::int(2).unwrap());
+    let acceptance = ("acceptance_digest", Value::text(digest.as_str()));
+    let decision = ("decision_in_force", Value::text("none"));
+    let expect = json!({ "attempt": "7", "acceptance": "none", "decision": "cd".repeat(32) });
+    let base = ["--expect-attempt", "2"];
+    let a = ["--expect-acceptance", digest.as_str()];
+    let d = ["--expect-decision", "none"];
+    for (members, operands) in [
+        (vec![attempt.clone()], base.to_vec()),
+        (
+            vec![attempt.clone(), acceptance.clone()],
+            [base, a].concat(),
+        ),
+        (vec![attempt.clone(), decision.clone()], [base, d].concat()),
+        (vec![attempt, acceptance, decision], [base, a, d].concat()),
+    ] {
+        for expect in [json!({}), expect.clone()] {
+            let (argv, id) = invoked(&hold_of(&members), "too far", "session", expect);
+            assert_eq!(
+                argv[..5],
+                ["review", "hold", "/work/alpha", "run-1", "rae@example.test"]
+            );
+            assert_eq!(argv[5], format!("too far relayed {id} from {CELL}"));
+            assert_eq!(argv[6..], operands);
+        }
+    }
+}
+
+/// Spec 186 section 3.1: an attempt only the body names is no expectation,
+/// and a member in another form is never read as absent.
+#[test]
+fn relayed_hold_without_a_signed_attempt_or_in_another_form_invokes_nothing() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let refuses = |members: &[(&'static str, Value)], reason: &'static str| {
+        let expect = json!({ "attempt": "2", "acceptance": "none", "decision": "none" });
+        let d = delivery(body(
+            &hold_of(members).bytes(),
+            &issuer(),
+            "session",
+            expect,
+        ));
+        assert_eq!(answer(&h, &fake, &d), refused(reason), "{members:?}");
+    };
+    let none = || Value::text("none");
+    refuses(&[], "expectation-missing");
+    refuses(
+        &[("acceptance_digest", none()), ("decision_in_force", none())],
+        "expectation-missing",
+    );
+    for attempt in [Value::text("2"), Value::int(-1).unwrap(), Value::map()] {
+        refuses(&[("attempt", attempt)], "body-invalid");
+    }
+    for key in ["acceptance_digest", "decision_in_force"] {
+        for value in [
+            Value::int(1).unwrap(),
+            Value::map(),
+            Value::text(""),
+            Value::text("AB".repeat(32)),
+            Value::text(format!("blake3:{}", "ab".repeat(32))),
+        ] {
+            refuses(
+                &[("attempt", Value::int(2).unwrap()), (key, value)],
+                "body-invalid",
+            );
+        }
+    }
+    assert!(fake.calls.borrow().is_empty());
 }
 
 /// The verbs read an argument that begins with `--` as an option wherever it

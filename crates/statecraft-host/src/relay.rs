@@ -516,6 +516,36 @@ fn call_operands(act: &Act) -> Result<Vec<String>, &'static str> {
     ])
 }
 
+/// The operands of a relayed hold (spec 186 section 3.1), from the signed
+/// subject and from nowhere else: the attempt always, and the acceptance and
+/// the decision only where the subject carries them. A member in another form
+/// is `body-invalid`: read as absent, it would drop a comparison the person
+/// signed.
+fn hold_operands(act: &Act) -> Result<Vec<String>, &'static str> {
+    let subject = act.subject.as_map().ok_or("body-invalid")?;
+    if subject.get("attempt").is_none() {
+        return Err("expectation-missing");
+    }
+    let attempt = act
+        .subject_int("attempt")
+        .filter(|n| *n >= 0)
+        .ok_or("body-invalid")?;
+    let mut out = vec!["--expect-attempt".to_string(), attempt.to_string()];
+    for (operand, key) in [
+        ("--expect-acceptance", "acceptance_digest"),
+        ("--expect-decision", "decision_in_force"),
+    ] {
+        if subject.get(key).is_some() {
+            let digest = act
+                .subject_text(key)
+                .filter(|d| *d == "none" || state::is_hex64(d))
+                .ok_or("body-invalid")?;
+            out.extend([operand.to_string(), digest.to_string()]);
+        }
+    }
+    Ok(out)
+}
+
 /// Whether the open question's tool name is one the publisher sends (spec
 /// 188 section 3.3), read from this host's own record. One it withheld was
 /// not shown, so its call is not allowed from away.
@@ -539,7 +569,7 @@ fn tool_shown(cx: &Context<'_>, path: &str, run: &str, id: &str) -> Result<(), &
     }
 }
 
-/// An expected-state operand of a land or a hold: from the act's subject
+/// An expected-state operand of a land: from the act's subject
 /// where its kind carries it, else from the body.
 fn expected(b: &Body, subject_key: &str, body_key: &str) -> Option<String> {
     match subject_key {
@@ -618,12 +648,11 @@ fn argv(
             if act.kind == "run.decide" && act.decision_word() != Some("land") {
                 return Err("unknown-act");
             }
-            let verb = if act.kind == "run.decide" {
-                "land"
+            let (verb, operands) = if act.kind == "run.decide" {
+                ("land", expect(&review)?)
             } else {
-                "hold"
+                ("hold", hold_operands(act)?)
             };
-            let operands = expect(&review)?;
             let mut v = w(&["review", verb, path]);
             v.extend([s("run")?, op, reason]);
             v.extend(operands);
