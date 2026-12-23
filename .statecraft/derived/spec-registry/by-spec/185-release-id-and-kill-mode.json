@@ -56,14 +56,14 @@
     ],
     "sectionDigests": {
       "1-purpose": "a9f3383dfe0c794b7714157de8f86279e0564bf8ac6d6fdabdd505c427e7b2b0",
-      "185-the-manifest-s-release-id-and-the-unit-s-kill-mode": "0ce61adf073503c0adc7aaef327c34adc4756c028ffef503dc161d85948fc905",
+      "185-the-manifest-s-release-id-and-the-unit-s-kill-mode": "e93df88d50c7113323d77d6317dbb9f398a984bdc37a5069709ce5548d1d3f3a",
       "2-territory": "783750fddbf40c372ab227ebb0b74d1ffa9c4bdb7bd20e80e2c6bcd7d4abe221",
       "3-1-the-manifest-s-release": "d19fcef64ff577f8402af3a37d2e4dae70541a1ff8cfcdc2390d29a85e8c6268",
       "3-2-one-principal-registers-first": "ebc575f3491eb472815ef3fc84b9966ea013a94af72dac1fadb0d3f2ca8e2ba3",
       "3-3-the-unit-s-stop": "3a5f4c1d5b00ab1c16d99a2b794ae16cd6057fae2ccaf3b2e68e214cc957adb7",
       "3-behavior": "47db2362a27e6d3083cd2e586afca4c5c94be7147a4a77c1a031f344f9de23d8",
       "4-out-of-scope": "d70ee49d0661dea88575e6e8bf2dd13d2e6d58ca11dd6e1337988a73c9100dcc",
-      "5-resolved-decisions": "8b89fe43b5c5f2d6e9272a2e62a3bcb736438809bb871e8b722463ea74caa15d",
+      "5-resolved-decisions": "dcf6e8c0bf70d8f9ecb2b6a3d0c61d85dd557789d10976e70a5c8209a8999981",
       "6-open-for-the-owner": "009c6c406eeb4ed31fd1a67689364a6f049172938dfb22756195d17c256f89df",
       "verification": "c1a5ec9d8c533901906c82208bd46f73a5b7bbd6122c0e5e22b92f1d3b6a99e2"
     },
@@ -85,6 +85,6 @@
     "summary": "Amends spec 175 in two places. The manifest's release names the tagged commit today, but a host.update approval names a RevisionId, so a manifest carrying a commit id is staged and can never be approved. This draft makes release the RevisionId, refuses any other form in the worker, and has one principal register the commit first: a person until the platform enrols a runner, then a release-only runner. The systemd unit keeps the control-group kill mode, which on a stop signals the act that spec 176 lets finish. This draft states KillMode=mixed and a stop timeout longer than spec 176's bound.\n",
     "title": "The update manifest's release is the platform's RevisionId, and the Linux unit stops the worker with KillMode=mixed"
   },
-  "shardHash": "a5125ae90c17c371b4efe5afe0a1e444a328cbba36934522c33537478ea3c875",
+  "shardHash": "81fb14305b97bfbaf11856f8d6a70d8831d2b6c4c514392a31235b236a6f08a3",
   "specVersion": "1.11.0"
 }

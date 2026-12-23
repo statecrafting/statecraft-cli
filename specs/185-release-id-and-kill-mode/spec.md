@@ -202,10 +202,10 @@ children may outlive the service. Accepted cost: what the worker leaves
 behind, after a stop or a crash, is killed with no chance to clean up.
 
 **2026-12-23 (implementation): the host's part.** Section 3.1's check and
-section 3.3's unit text are built. The release job of section 3.2 is in an
-authority file and is not; nor has the unit been stopped under a systemd user
-manager, since no verb installs it yet (spec 175 section 3.4). V-1's clauses on
-those two stay open.
+section 3.3's unit text are built. The release job of section 3.2 is not built:
+it is in an authority file, which only the owner changes. The unit has not been
+stopped under a systemd user manager, since no verb installs it yet (spec 175
+section 3.4). V-1's clauses on those two stay open.
 
 ## 6. Open for the owner
 
