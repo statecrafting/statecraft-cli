@@ -35,7 +35,7 @@ obligations:
     anchor: "3-2-one-operand-on-review-land"
   - id: "R-3"
     kind: requirement
-    text: "statecraft-cli/host-state/v1 gains reviews: one entry per run read whose review show answers next decide or operator, at most 20 reviews read per heartbeat, latest attempt first, and at most 64 KiB in all, each read for that heartbeat and never filled from an earlier one."
+    text: "statecraft-cli/host-state/v1 gains reviews: one entry per run read whose review show answers next decide or operator, at most 20 reviews read per heartbeat, latest attempt first, each read for that heartbeat and never filled from an earlier one. It is at most 64 KiB in all, kept so by sending findings, then checks, as absent too-many, and then by leaving out whole entries, never by a shorter list."
     anchor: "3-3-what-the-host-reports"
   - id: "R-4"
     kind: requirement
@@ -151,8 +151,19 @@ show` already answers record digests.
 3. At most 20 reviews are read per heartbeat: the runs whose latest attempt
    started last. A run that is not listed is unknown to the reader, never
    settled. An entry with more than 200 findings sends `findings` as
-   `{ "absent": "too-many" }`, and so does the largest entry, then the next,
-   until `reviews` is within 64 KiB as sent. The hub refuses a whole heartbeat
+   `{ "absent": "too-many" }`. While `reviews` is over 64 KiB as sent, the
+   worker takes these steps in order, and stops as soon as it fits:
+   - `findings` becomes `{ "absent": "too-many" }`, in the largest entry
+     first, then the next, until no entry carries a list of them;
+   - `checks` becomes the same, in the same order;
+   - whole entries are left out, the last in the order above first. No entry
+     at all is within 64 KiB, so this ends.
+
+   Neither list is ever sent shortened. An entry whose `checks` or `findings`
+   are absent, for any reason, offers no Land: the reader cannot tell a clear
+   review from one it was not shown. Nor does a run with no entry. The desk
+   can land it, and section 3.4 rule 3 judges a relayed land by its own read,
+   never by what was sent. The hub refuses a whole heartbeat
    whose `hostState` passes 128 KiB (platform spec 008 section 3.3). The cost
    of up to 20 `review show` reads in each heartbeat, every 15 seconds by
    default, is unmeasured. The implementing change must measure it and report
@@ -234,6 +245,9 @@ not accept. A relayed `run.decide` with any decision but `land` is refused
 | Acceptance is `failed` | Refused: `review-not-clear` while a judge's check is `missing`, else the verb's `not-accepted`, passed back. |
 | `review land` at a desk with no operand, over a finding | Unchanged. |
 | `reviews` would pass 64 KiB | The largest entries send `findings` as `too-many` until it fits. |
+| It is still over with no entry carrying findings | The largest entries send `checks` as `too-many` until it fits; those entries offer no Land. |
+| It is still over with no entry carrying checks | Whole entries are left out, the latest attempts kept; a run left out is unknown to the reader, and offers no Land. |
+| A run with too many checks to send, with nothing else wrong | Its entry says `checks` `too-many`; no entry shows part of the list. |
 | `review show` refuses one run of three | Three entries, that one with `next` absent. |
 | A finding's summary holds a path and prose | Neither appears in the heartbeat. |
 
