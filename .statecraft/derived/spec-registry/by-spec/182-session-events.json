@@ -71,7 +71,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "36c30356da40b38d0d0d47230441a605716eff1fc1596f70bf740bde485f1d6f",
-      "182-session-events-to-aicortex": "70cd6f2ddc162ec4ba1d0ddfe351b5c329c9467ab3a20739c84ba592220dd1e6",
+      "182-session-events-to-aicortex": "8faf42acc24d511c6150d1474a7679436abf78e1b028327573bfd93ad80c6254",
       "2-territory": "4ab7de722cf867a3e4f493d8a6eaf831f395252a1b81970a98e02772ac8273c3",
       "3-1-off-until-the-person-configures-it": "6a39c2dbe944c00f29a236c4ac3a56990330ca18273f014ebeb2695f881f2dd9",
       "3-10-these-are-not-evidence": "6c5c9f32cbb7532205a6b084ed137bcfb7ec436e8775596bc9f9142344acafea",
@@ -86,8 +86,8 @@
       "3-9-delegated-and-hosted-runs": "11ce9eacad24f317d43921423394599a53de332bc10e98cf8b46091b4dc26d29",
       "3-behavior": "e2ac460c3242e6c036a1843f39508e0aea6c4685a7f7bd1a4012c62a69f44cf7",
       "4-out-of-scope": "e5ef4902b9d61fbecb562a4f788f1bdf715d24cce47a956b6da3bf1975508721",
-      "5-resolved-decisions": "738ebb91d6479f8ea267e021ac5270b39463e8467b94c04cf11eb7a9c20f0839",
-      "6-open-for-the-owner": "0b6683f8ad49a9e1ce0eff55f92e9478c2a38a39f9d7210d3a7bb2facda7c29f",
+      "5-resolved-decisions": "685e6f9cc365694fc14cba81e9e26c3bc4c7e6cd72b99baf58124f6c4b2e4371",
+      "6-open-for-the-owner": "fc132287360a0d65cb8dbeda4e57d14edd966f17adb78b1c2627936c3103bf34",
       "verification": "4188a285c6e03a4f88824865424824d37bae18ae587fec3f1e2ebffc5c54e4b2"
     },
     "sectionHeadings": [
@@ -116,6 +116,6 @@
     "summary": "Amends specs 001, 002, 006 and 121. aicortex accepts session events from any producer. Where the person configures it, for the repositories they name, the supervisor posts one event when an attempt's outcome is recorded and one when a land or hold decision is. An event holds identifiers and closed words only. Nothing is sent by default, a failed send changes no outcome or exit code, and an event is never a receipt, an attestation or evidence. The person signs in on their own device, for writing only. Nothing here is built while founding deferral F-08 stands, and lifting it is the owner's alone.\n",
     "title": "A person may have this product post plain session events, an attempt's outcome and a land or hold decision, to their own aicortex, off by default and never able to change a run"
   },
-  "shardHash": "8f86e2d664941fbff0f3bf100bc1675c3f4d53ec682dd43a17e76e52c568ebe1",
+  "shardHash": "9f0cafe520f5d61fdc1d05c1ec2a8c6e174b007bb92edaa8ab4019aacc9037ac",
   "specVersion": "1.11.0"
 }

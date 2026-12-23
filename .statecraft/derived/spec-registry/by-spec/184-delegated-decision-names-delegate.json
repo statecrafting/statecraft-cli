@@ -81,7 +81,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "75cb04dcbb11bb63eb961e198bb451100c5f2dd261431136bd22eed098028901",
-      "184-a-delegated-decision-names-the-delegate": "667f0c87ab4d8c46e47c9426fb250ef7c1459bf7bd4a0b4bb8002547432f7b0b",
+      "184-a-delegated-decision-names-the-delegate": "7bcb06c79dbee12bce2783c9336b528381831382888c45537143f706ef481463",
       "2-territory": "f69da4a4fdd1954d5d4d68212eb8f6fe0297f6ebb8a6b887393162013a222e53",
       "3-1-condition-5": "20ee1812419de12f3289a93d5f5cbdd401d45d424afb88ac30d5d81871b3b4fb",
       "3-10-what-the-build-must-change": "5c22f8c3324ab6c54bcc680de49694195f617f1f825e1369554aec4626c5d5f5",
@@ -95,8 +95,8 @@
       "3-9-version-1-counts-no-delegated-decision": "068cde04a2c7e0e2e6ace915d054b61a04b0f9856ff125607064c3dd040548bf",
       "3-behavior": "14cb2b80cd6fa6e2abe9fcf1d2880f4531ecb50540d644dd07cf8ef7dba3564f",
       "4-out-of-scope": "589242b74eb507497aa8e56bc7938330a4705c093766da1ce7f0a6166ed45caa",
-      "5-resolved-decisions": "c33c4dd2e798a9318ad7dcf79b398756dca2b381b045811a256e13c012f2ec4f",
-      "6-open-for-the-owner": "8060f3e95e9977efa2c421d641420aaf2118f0f5dc0de8ded4812c2b5c55e797",
+      "5-resolved-decisions": "b68c9fda63f718c721d668642d9e7cae75bf2c143c3ce8b1a51860d1918e392a",
+      "6-open-for-the-owner": "ef98a56d4fd0541cdf2b5ccf5fecdcfcda4dcd2b5622f6d21ab789c57264ba89",
       "verification": "9a2eef80497df5b5ceb0cfe9ee554a787fc2f7778e8c07220ba67430f002eab6"
     },
     "sectionHeadings": [
@@ -124,6 +124,6 @@
     "summary": "Amends specs 170, 153 and 161. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. It also counts a delegated decision as none on a registration that names no base, when the deciding key is the registering host's, when the delegate registered the revision itself, when the grant's act does not name the delegate, and under policy version 1. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
     "title": "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
   },
-  "shardHash": "e752c0ce411ed40df98ace21ccc49c399bdc877a102763d1f83efb4a4947d626",
+  "shardHash": "84649c518866c6f72cf0afce557892385342867c931eabb9b51bbe8cf642452d",
   "specVersion": "1.11.0"
 }
