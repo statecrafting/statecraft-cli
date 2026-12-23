@@ -1689,6 +1689,7 @@ fn a_loops_stop_opens_one_item_with_closed_words_only() {
             "host": HOST, "op": "open", "kind": "loop-stopped", "repository": "ab".repeat(32),
             "spec": "s1", "source": { "invocation": "i1" },
             "subject": { "id": stopped.0, "digest": stopped.1 }, "assignee": "ada",
+            "recordedAt": 1_797_926_400_000_u64,
             "detail": { "stop": "refused", "reason": "withheld" },
         })
     );
@@ -1704,6 +1705,115 @@ fn a_loops_stop_opens_one_item_with_closed_words_only() {
     }
     // Nothing about them is asked of `review show`.
     assert!(w.asked().is_empty());
+}
+
+/// `body`'s source member and the time it gives, if any.
+fn dated(body: &Value) -> (&str, Option<u64>) {
+    let time = body.get("recordedAt").map(|t| t.as_u64().unwrap());
+    (body["source"]["invocation"].as_str().unwrap(), time)
+}
+
+/// Platform spec 011 section 5, 2026-12-23: a stop carries its record's time;
+/// one that does not read is left out, and a close carries none.
+#[test]
+fn a_stop_carries_its_records_time_where_that_reads() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        for (n, at) in [
+            json!("2026-12-22T08:00:00.250Z"),
+            json!("yesterday"),
+            json!("1969-12-31T23:59:59Z"),
+            Value::Null,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            c.stop(
+                &format!("i{n}"),
+                (&format!("s{n}"), "none"),
+                ("failed", None),
+            );
+            c.records.last_mut().unwrap()["at"] = at;
+        }
+        c.ask("r1", 1, "Bash");
+    }
+    assert!(w.step().refusals.is_empty());
+    let sent = w.sent();
+    let times: Vec<_> = sent[..4].iter().map(dated).collect();
+    let first = Some(1_797_926_400_250);
+    assert_eq!(
+        times,
+        [("i0", first), ("i1", None), ("i2", None), ("i3", None)]
+    );
+    // No other kind has one.
+    assert!(sent[4].get("recordedAt").is_none());
+    let mut c = w.host.alpha.borrow_mut();
+    c.stop("later", ("s0", "none"), ("done", None));
+    drop(c);
+    w.step();
+    assert_eq!(w.sent()[5]["op"], "withdraw");
+    assert_eq!(dated(&w.sent()[5]), ("i0", None));
+}
+
+/// A cell from before the member refuses it by name, and takes the same item
+/// without it, once. Any other refusal is kept as it always was.
+#[test]
+fn a_stop_is_opened_undated_where_the_cell_does_not_know_the_time() {
+    let w = World::new();
+    let stop = |n: usize| {
+        let mut c = w.host.alpha.borrow_mut();
+        c.stop(
+            &format!("i{n}"),
+            (&format!("s{n}"), "none"),
+            ("failed", None),
+        );
+    };
+    let at = Some(1_797_926_400_000);
+    let unknown = json!({ "member": "recordedAt" });
+    stop(1);
+    w.script(false, 422, unknown.clone());
+    let step = w.step();
+    assert_eq!((step.open, step.unacknowledged), (1, 0));
+    assert!(step.refusals.is_empty());
+    let sent = w.sent();
+    assert_eq!(
+        [dated(&sent[0]), dated(&sent[1])],
+        [("i1", at), ("i1", None)]
+    );
+    let mut undated = sent[0].clone();
+    undated.as_object_mut().unwrap().remove("recordedAt");
+    assert_eq!((undated, id(&sent[0])), (sent[1].clone(), id(&sent[1])));
+    // It is held, so nothing more is sent for it.
+    w.step();
+    assert_eq!(w.sent().len(), 2);
+
+    // Refused by that name again, with no such member in it: not sent again.
+    stop(2);
+    w.script(false, 422, unknown.clone());
+    w.script(false, 422, unknown);
+    assert_eq!(words(&w.step()), ["refused-422"]);
+    assert_eq!(w.sent().len(), 4);
+
+    // Another status naming it, or another member, is no such answer.
+    for (n, status, member) in [(3, 413, "recordedAt"), (4, 422, "spec")] {
+        stop(n);
+        w.script(false, status, json!({ "member": member }));
+        w.step();
+        assert_eq!(w.sent().len(), n + 2, "{status} {member}");
+    }
+
+    // The undated entry's answer was lost: that entry is owed, as sent.
+    stop(5);
+    w.script(false, 422, json!({ "member": "recordedAt" }));
+    w.script(true, 503, json!({}));
+    w.step();
+    assert!(w.ledger().pending.is_some_and(|p| p.recorded_at.is_none()));
+    w.later(30);
+    w.step();
+    let sent = w.sent();
+    assert_eq!(sent.len(), 9);
+    assert_eq!((&sent[7], dated(&sent[8])), (&sent[8], ("i5", None)));
 }
 
 /// Whether the record `closer` appends after a stop withdraws its item. The

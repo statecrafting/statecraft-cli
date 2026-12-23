@@ -8,6 +8,7 @@ use super::{Cite, End, Ended, Fold, assignee, held, text};
 use serde_json::Value;
 use statecraft_hosted::items::{self, Kind, Op, Publish};
 use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The stops of spec 083 section 3.8 that raise an item.
 const RAISED: [&str; 6] = [
@@ -94,6 +95,7 @@ impl Fold {
         (run, attempt): (&str, u64),
         detail: &Value,
         at: &(u64, Cite),
+        time: Option<&str>,
     ) {
         let own = |pointer: &str| text(detail, pointer).unwrap_or_default();
         let s = &mut self.stops;
@@ -150,7 +152,7 @@ impl Fold {
                 }
                 let run = own("/run");
                 let (attempt, delivered) = s.attempts.get(run).copied().unwrap_or_default();
-                let open = stopped(repository, detail, &at.1);
+                let open = stopped(repository, detail, &at.1, time);
                 s.needs.push(Stopped {
                     open,
                     position: at.0,
@@ -170,8 +172,23 @@ impl Fold {
     }
 }
 
+/// Unix milliseconds of an RFC 3339 timestamp from 1970 on. The property-list
+/// date is one, and its reader is the one this crate already has.
+fn unix_ms(timestamp: &str) -> Option<u64> {
+    let time: SystemTime = plist::Date::from_xml_format(timestamp).ok()?.into();
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
+}
+
 /// The entry that opens the item of the `loop` record `detail` is of.
-fn stopped(repository: &str, detail: &Value, record: &Cite) -> Result<Publish, &'static str> {
+///
+/// `time` is the record's timestamp; one that does not read is not sent.
+fn stopped(
+    repository: &str,
+    detail: &Value,
+    record: &Cite,
+    time: Option<&str>,
+) -> Result<Publish, &'static str> {
     if !items::is_ident(&record.id) || !items::is_digest(&record.digest) {
         return Err("no-subject");
     }
@@ -195,6 +212,7 @@ fn stopped(repository: &str, detail: &Value, record: &Cite) -> Result<Publish, &
         subject: record.clone(),
         assignee: assignee(text(detail, "/operator").map(str::to_string)),
         expires: None,
+        recorded_at: time.and_then(unix_ms),
         detail: words,
         record: None,
         closes: None,

@@ -110,7 +110,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a27cc2e6928ce4e84a1b9c57d9bfe2633857acfa742b33eef5c82ec89f5e93b",
-      "129-the-inbox-publisher": "c57511e6020459a16303a37545c646a5c20630085b7303224dc24c4042573d4b",
+      "129-the-inbox-publisher": "c4a74a037f2b383b004b07b794cad46a114d103ca8e400d33698c6b4f6b3024b",
       "2-territory": "0569b5d71098d0d4c28dcb46c3894f86f9a6f0bec206d36b0dd0536dc8968694",
       "3-1-words": "39c049d048de14eb9c4050551f48eb7a25f1919f153c8d490af02fcaa1d6991f",
       "3-10-surfaces-that-do-not-exist": "efde70020951d4cad7305acdcad2ca7f80e5abf4d1b6bd4437ed9152adcec64c",
@@ -124,7 +124,7 @@
       "3-9-surfaces-that-exist": "147d49815b74bdc90e80317021271749fd1707f41537365ebb8028b2840886d4",
       "3-behavior": "3c535f84670cc5317cc792efddd952e090111c33e24a6eeada79bdebcb261323",
       "4-out-of-scope": "0cbbb962db8d568d019e4f4d71bbe0e4408534c1a8672490d0efe04e5cb1dece",
-      "5-resolved-decisions": "6c15cfffbedd6dd881fca29979cfcb9729fbdc6bd173608c07ac17e8a1bb00bf",
+      "5-resolved-decisions": "85a55c00f78f64a328e94828a391d2b6644809736f8e93582faafc496d966145",
       "6-open-for-the-owner": "17ab68e0f458194b26750b60b2961dd62f271d06bdfb839fa259024d629a8a85",
       "verification": "b9ed6418643fc55e192bf719f9f2075c8411524b1868735e7364d75e202334af"
     },
@@ -153,6 +153,6 @@
     "summary": "Platform draft 011 (attention inbox) names its publisher as missing: the part of the host worker that turns this product's records into hub items of six kinds and into \"moved\" lines. This spec is that publisher. It runs inside the host-mode worker of cli draft 121, under the hub credential and delivery model of platform draft 008, and calls POST /api/hub/items (open, resolve, withdraw) and POST /api/hub/moves. It fixes which record raises, resolves or withdraws which item, with 011's kinds, keys and subjects; derives the open set from the records on every cycle rather than from remembered events, so an outage loses nothing and the hub can be rebuilt by republishing; sends only identifiers, digests, closed words, times and operator names; and states its ordering, bounds and refusals. It amends no ratified spec: it adds a duty to draft 121's worker, which is not yet in this corpus.\n",
     "title": "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
   },
-  "shardHash": "b3532293b05ec14afe4e9174e3ab5a829b418bacce2ee928160aa005cadd88f1",
+  "shardHash": "61ff80984b37b2bfe444f46ce3bec0d9e5571649d2edd42115baa34413a81e09",
   "specVersion": "1.11.0"
 }

@@ -512,8 +512,8 @@ it. A halted host that goes quiet is the case open ends exists for.
 **2026-12-22 (implementation): the items call.** The wire is platform spec
 011's, to which section 3.10 yields: one entry a call, 64 KiB, `source`,
 `detail`, `assignee`, `expires` in milliseconds. It refuses an unnamed member,
-so `publishId` and `recordedAt` are not sent; the id is computed for the
-ledger. An entry that breaks the hub's patterns is refused before it is sent.
+so `publishId` is not sent but kept in the ledger. An entry that breaks the
+hub's patterns is refused before it is sent.
 
 **2026-12-22 (implementation): the question items.** Built: that row.
 
@@ -567,12 +567,10 @@ at most, a page taken whole or not at all.
   request starts once it has run for a period, and each ends within 10
   seconds, so no more than that and the step's own reads delay a heartbeat. A
   replay that needs longer keeps its progress in the ledger and goes on in the
-  next cycle, `period-used`. The start's replay is owed by every ledger at
-  once, so a cycle that ends early loses none.
+  next cycle, `period-used`.
 - *A requested stop* (spec 176) abandons the call on the wire and starts no
   other. An answer that still arrives is not kept: the entry stands in the
-  ledger as `pending`, written before it was sent, and the next worker sends
-  it again first. Every write is one replacement of the file.
+  ledger as `pending`, and the next worker sends it again first.
 - *`host status`* reads `publish/<origin digest>/report.json`, which the worker
   replaces after each step: `at`, `stopped` (a word for a step that ended
   early, or for a project list it could not read), `projects` and
@@ -617,6 +615,8 @@ rule 8. Where the row is silent, the item stays open:
   stop names; one written before the `loop` record closes nothing.
 - *A reason of two parts*, as a refused verb's, is sent as `withheld`.
 - *`bound-reached`* in `host status --json` carries `waiting`, the count.
+- *`recordedAt`* is the `loop` record's time, or left out. A hub that does not
+  know it answers `422` naming it; the item is sent once more, undated.
 
 **2026-12-23 (implementation): `candidate` items.** Built: that row, with rule
 1's window and the reads of `review show` that `delivery-failed` makes, the two
