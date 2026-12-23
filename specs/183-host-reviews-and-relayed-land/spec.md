@@ -330,7 +330,7 @@ ratification. Item 1 was left out of the delegation.
 
 ## 6. Open for the owner
 
-Items 2 to 7 are closed (section 5) and keep their numbers.
+Items 2 to 7 are answered in section 5; the numbers are kept.
 
 1. **Whether `review land` binds the verdicts.** Open, for the owner alone. On
    2026-12-09 the owner decided "not now" (spec 126 section 5): such an operand
@@ -358,12 +358,6 @@ Items 2 to 7 are closed (section 5) and keep their numbers.
    verdict after every earlier one returned.
    Consequence: with (b), a finding that lands in section 3.4's window is
    waived by a person who never saw it.
-2. **What `--expect-head` catches.** Closed: the operand stays.
-3. **The size of `reviews`.** Closed: 64 KiB.
-4. **Which 20 reviews are read.** Closed: latest attempt started last.
-5. **One review that cannot be read.** Closed: an entry with `next` absent.
-6. **Whether the host itself refuses a land over findings.** Closed: yes.
-7. **What `decision.by` sends.** Closed: the kind, and an operator's name.
 8. **A run with no judge's check.** Found on 2026-12-23 and not covered by the
    delegation. Where a project asks for no judge, `acceptance` is the only
    check listed, so section 3.4 rule 3 finds the review clear. The platform's

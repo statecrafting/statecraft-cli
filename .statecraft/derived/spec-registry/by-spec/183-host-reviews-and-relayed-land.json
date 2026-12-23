@@ -71,7 +71,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "82dae073be920eb34f620d7fa8bba1e9cb94db32113bc2c41454f10cef93c521",
-      "183-the-host-reports-reviews-and-executes-a-relayed-land": "37886c99978faba775ac08f81a6ae912b489ca0f5836332e0c6d340cb6f014b9",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "657999d28a7c56a52f2afaecfb94b03f159c8e1bfb8b00015a37cbab729933ad",
       "2-territory": "d1296c3e5eabf1d90c04253e2ec46caf1242304c6d1ff1fc3add0591e4139848",
       "3-1-what-review-show-gains": "3c883a56edae34a20fb666f716b7187c372b64738968c35d458b4c84f79ceb57",
       "3-2-one-operand-on-review-land": "cf08b96952312d2e32141cbd06aae30fe6fab153cbb5f4bbde86a167c7b6cd65",
@@ -83,7 +83,7 @@
       "3-behavior": "d398534dc08d6b5cd329fa96b5d7ade38eb01ca546b7be5cb7ee6b0713a9e962",
       "4-out-of-scope": "ea764eeef8d07679d8c3517bc656ab6b6066097917046c2e86baf8f4a734fcbe",
       "5-resolved-decisions": "49d33ca010e047c6d47c1de3c036625ebe7315e91bcb333c95368ed677a92d07",
-      "6-open-for-the-owner": "cf787b407491b20ab8e4faf6eee9364c906db1f188ece9c278d51be04f291091",
+      "6-open-for-the-owner": "66b24f763cff7ee9ac3936cb557c4467628b7dfb3f3fb51c72e7ec96f0efabb0",
       "verification": "734e5c3d904105d422f9e61f50b87bb6b84d9b152a1422756747f53ca7dae537"
     },
     "sectionHeadings": [
@@ -108,6 +108,6 @@
     "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains one expected-state operand, the candidate's head. A relayed land needs it and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives after that read is still waived: whether a land binds the verdicts is the owner's open question. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "4ef045762380b025a227b528acab56cd4eb34384b367eec16a44b784c1d62785",
+  "shardHash": "d2de347c0d519315ef3c9f64ab5a783c2bcb9cd746e49a62a4540ed32bc49838",
   "specVersion": "1.11.0"
 }
