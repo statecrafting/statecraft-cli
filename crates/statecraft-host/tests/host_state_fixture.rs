@@ -24,6 +24,9 @@ const HOST: &str = "00000000-0000-4000-8000-000000000001";
 /// When the scripted updates are verified and applied, Unix seconds.
 const VERIFIED_AT: u64 = 1_790_000_000;
 const APPLIED_AT: u64 = 1_790_000_600;
+/// A release's `RevisionId`: 64 lowercase hexadecimal digits.
+const RELEASE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const _: () = assert!(RELEASE.len() == 64);
 
 fn file() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/host-state-v1.json")
@@ -176,7 +179,7 @@ fn update_of(update: &Update) -> Value {
     std::fs::create_dir(&installed).unwrap();
     let release = match update {
         Update::Staged(release) => release.clone(),
-        _ => "ab".repeat(32),
+        _ => RELEASE.to_string(),
     };
     let channel = Offer(release.clone());
     let refuse = matches!(update, Update::Refused);
@@ -275,7 +278,7 @@ fn cases() -> Vec<Value> {
         case(
             "update-staged",
             Ok(vec![one()]),
-            Update::Staged("ab".repeat(32)),
+            Update::Staged(RELEASE.to_string()),
         ),
         case("update-refused", Ok(vec![one()]), Update::Refused),
         case("update-applied", Ok(vec![one()]), Update::Applied),

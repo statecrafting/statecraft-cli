@@ -422,7 +422,7 @@
         "update": {
           "last": "none",
           "staged": {
-            "release": "abababababababababababababababababababababababababababababababab",
+            "release": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "sha256": "74a06ea6113b7f98d70ba2286ddaa21a9a17e25ed2bb8736a823dbc46177eb44",
             "verifiedAt": 1790000000,
             "version": "0.2.0"
@@ -506,7 +506,7 @@
           "last": {
             "at": 1790000600,
             "from": "0.1.0",
-            "release": "abababababababababababababababababababababababababababababababab",
+            "release": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "sha256": "74a06ea6113b7f98d70ba2286ddaa21a9a17e25ed2bb8736a823dbc46177eb44",
             "to": "0.2.0"
           },
