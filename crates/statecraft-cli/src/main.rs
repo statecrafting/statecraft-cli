@@ -1607,8 +1607,10 @@ fn input_verb(
 }
 
 /// `run answer <path> <run-id> <question-id> <allow|deny> <operator>
-/// <reason...> [--note <text>]` (spec 080 section 3.5). `--note` takes one
-/// argument and comes last; the reason is every word before it.
+/// <reason...> [--expect-attempt <n>] [--expect-question <record-hash>]
+/// [--expect-input <digest>] [--note <text>]` (spec 080 section 3.5, spec 188
+/// section 3.1). `--note` takes one argument and comes last; each expectation
+/// stands anywhere before it, at most once; the reason is every other word.
 fn answer_verb(
     rest: &[String],
     registry: &Registry,
@@ -1621,7 +1623,29 @@ fn answer_verb(
         Some(at) if at + 2 == rest.len() => (&rest[..at], Some(rest[at + 1].as_str())),
         Some(_) => return usage(format, ANSWER_USAGE.to_string()),
     };
-    let [path, run_id, question_id, decision, operator, reason @ ..] = words else {
+    let mut expected = statecraft_run::question::Expected::default();
+    let mut plain: Vec<&str> = Vec::new();
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        let (name, inline) = match word.split_once('=') {
+            Some((name, value)) => (name, Some(value.to_string())),
+            None => (word.as_str(), None),
+        };
+        let slot = match name {
+            "--expect-attempt" => &mut expected.attempt,
+            "--expect-question" => &mut expected.question,
+            "--expect-input" => &mut expected.input,
+            _ => {
+                plain.push(word);
+                continue;
+            }
+        };
+        match inline.or_else(|| words.next().cloned()) {
+            Some(v) if slot.is_none() && !v.is_empty() && !v.starts_with("--") => *slot = Some(v),
+            _ => return usage(format, ANSWER_USAGE.to_string()),
+        }
+    }
+    let [path, run_id, question_id, decision, operator, reason @ ..] = plain.as_slice() else {
         return usage(format, ANSWER_USAGE.to_string());
     };
     if reason.is_empty() {
@@ -1646,6 +1670,7 @@ fn answer_verb(
             reason: &reason,
             note,
             origin: statecraft_run::input::Origin::Cli,
+            expected,
         },
     );
     match answer {

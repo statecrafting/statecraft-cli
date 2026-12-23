@@ -8,10 +8,38 @@
     "created": "2026-12-22",
     "declaresAcceptance": true,
     "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
       "080-work-order-and-questions",
       "121-host-mode-and-hub-login",
       "126-expected-state-operands",
       "129-inbox-publisher"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
     ],
     "id": "188-relayed-act-binds-signed-state",
     "implementation": "pending",
@@ -65,7 +93,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "d0d9a1d5468e358551637fcb93987baadc0fefea566d1ef20f0fbd33b42160c4",
-      "188-a-relayed-act-is-held-to-what-the-person-signed": "e8eee53fcc7b5b48cf60430926cae22d26b8c92d4d6f0904f2434f5b896adecf",
+      "188-a-relayed-act-is-held-to-what-the-person-signed": "e29e2b96f9bff683dda64c288a76d2e3f2e80d125e09673d2727e973439dc463",
       "2-territory": "bbd2ac6728af2db24f3fd4cce8aa7738c427b451d19220bdb98839b44d96aec6",
       "3-1-run-answer-takes-expected-state": "bae3d46589e29f259183480d9a712eab346092d78860646f583ee60aa345e93c",
       "3-2-the-relayed-allow": "3c8759ec2013742a84b9d1b51ef9e4c319444e13023bb71a2197514128cc9ce3",
@@ -77,7 +105,7 @@
       "3-8-scenarios": "f5ac6357303f97b70d9ec6afdd52e5fbbf59fd973d0de60ecd72041acb6a32d3",
       "3-behavior": "05eff58e1682e581052570d05ba14521258df301cc3e168df8c804e030a51b0f",
       "4-out-of-scope": "87e9967ee280cbcd4e343f4e9e31a4d43dfdb1f7850c15e3be9d280d5a85ebc3",
-      "5-resolved-decisions": "a1827d856ed07bb8680e64c92880eece5953daca612aab934a6ba316b85af9bc",
+      "5-resolved-decisions": "0a0c84de6d25ad4094825ec1a1cc491c6bc85ab4f5945d96e7cc83828498c6bf",
       "6-open-for-the-owner": "7bf90a99e1e0d0a649bb8dc7280b50ac82cb62360d77fecb7c4f2eda182416a3",
       "verification": "cb46578f0dffe903a04712aa7f5aadad7a166f60d03fc8c5aadeb398dc9faedc"
     },
@@ -104,6 +132,6 @@
     "summary": "Amends specs 080, 121 and 126. A relayed allow signs the attempt, the held call and its input digest, and the host uses none of them: it passes the run and the question id. run answer gains three expected-state operands and a relayed allow always passes them. The host refuses a relayed allow of a question whose tool name it would publish as withheld. Pause, stop and resume take the halt head from the signed subject alone. Deny still needs only the run and the question. Land and hold belong to specs 183 and 186.\n",
     "title": "A relayed act is held to what the person signed: an allow to the call, a halt or resume to the signed head"
   },
-  "shardHash": "561ff247c7384c60fa3b79ea7acdbf198c7db9f23af85035307db645dd5a3cda",
+  "shardHash": "7cd812c43fb3a78770e7230350bab57e2c98d41143bd689ad22a1c483e859a7b",
   "specVersion": "1.11.0"
 }

@@ -499,6 +499,7 @@ impl statecraft_host::worker::Answerer for Relay<'_> {
             origin: self.origin,
             projects: &projects,
             invoke: self.children,
+            reader: self.children,
             update: self
                 .updater
                 .map(|updater| statecraft_host::relay::HostUpdate {

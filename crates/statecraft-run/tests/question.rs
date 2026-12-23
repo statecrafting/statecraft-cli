@@ -9,7 +9,7 @@ use serde_json::json;
 use statecraft_run::input::{self, Grant, Origin};
 use statecraft_run::question::{
     self, ATTEMPT_ENDED, Answer, AnswerError, BudgetClock, CHILD_ATTESTED, Decision, EXPIRY_PASSED,
-    HeldCall, Raise, State,
+    Expected, HeldCall, Raise, State,
 };
 use statecraft_run::record::{Chain, Entry, Identity, Kind};
 use statecraft_run::refusal::{Accounting, RefusalEvent, decide};
@@ -384,6 +384,80 @@ fn a_queued_answer_is_recorded_by_the_holder_of_the_lock_and_its_file_removed() 
     let other = question::take(&mut f.open(), &answer(&id, Decision::Deny), NOW, "t3").unwrap();
     assert_eq!(other.refused.unwrap()["reason"], "question-not-open");
     assert_eq!(f.bytes(), before);
+}
+
+/// Spec 188 section 3.1: each expectation is compared, in order, before any
+/// other refusal, by the check, by the direct take and by the take of a
+/// queued request; a mismatch records nothing and the question stays open.
+#[test]
+fn relayed_state_an_answer_for_another_state_is_refused_and_nothing_is_recorded() {
+    let f = Fixture::live();
+    let id = f.raise(&call("c1", "toolu_1"));
+    let hash = f.open().records().last().unwrap().record_hash.clone();
+    assert!(hash.starts_with("sha256:") && hash.len() == 71, "{hash}");
+    let expected = |attempt: &str, question: &str, input: &str| Expected {
+        attempt: Some(attempt.into()),
+        question: Some(question.into()),
+        input: Some(input.into()),
+    };
+    let input = "d".repeat(64);
+    let other = format!("sha256:{}", "e".repeat(64));
+    let before = f.bytes();
+    // Refused for its expectation although its reason is empty too.
+    let mut a = answer(&id, Decision::Allow);
+    a.reason = String::new();
+    for (given, reason, was) in [
+        (expected("2", &other, "x"), "stale-attempt", "1"),
+        (expected("01", &hash, &input), "stale-attempt", "1"),
+        (expected("1", &other, "x"), "stale-question", hash.as_str()),
+        (expected("1", &hash, "x"), "stale-input", input.as_str()),
+    ] {
+        let e = question::check_answer(&f.open(), &a, &given, NOW).unwrap_err();
+        assert_eq!(e.reason(), Some(reason));
+        let taken = question::take_expecting(&mut f.open(), &a, &given, NOW, "t2").unwrap();
+        let refused = taken.refused.unwrap();
+        assert_eq!(refused["reason"], reason);
+        assert_eq!(refused["current"], was);
+        let file = question::queue_expecting(f.home.path(), f.target.path(), &a, &given).unwrap();
+        let drained =
+            question::apply_pending(&mut f.open(), f.home.path(), f.target.path(), NOW, "t2")
+                .unwrap();
+        assert_eq!(drained.applied[0].taken.refused, Some(refused));
+        assert!(!file.exists(), "a refused request is taken away");
+    }
+    assert_eq!(f.bytes(), before);
+
+    // The right state is recorded, without the operands in the record.
+    let a = answer(&id, Decision::Allow);
+    let right = expected("1", &hash, &input);
+    question::queue_expecting(f.home.path(), f.target.path(), &a, &right).unwrap();
+    let drained =
+        question::apply_pending(&mut f.open(), f.home.path(), f.target.path(), NOW, "t2").unwrap();
+    assert!(drained.applied[0].taken.recorded);
+    let entries = f.open().entries();
+    assert_eq!(
+        entries.last().unwrap().detail,
+        serde_json::to_value(&a).unwrap()
+    );
+}
+
+/// Spec 188 I-1: a request with no expectation is the answer's own bytes, and
+/// one with an expectation is not an answer to a binary without the operands.
+#[test]
+fn relayed_state_a_request_without_expectations_keeps_its_bytes() {
+    let f = Fixture::live();
+    let id = f.raise(&call("c1", "toolu_1"));
+    let a = answer(&id, Decision::Deny);
+    let file = question::queue(f.home.path(), f.target.path(), &a).unwrap();
+    let mut bytes = serde_json::to_vec(&a).unwrap();
+    bytes.push(b'\n');
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    let given = Expected {
+        attempt: Some("1".into()),
+        ..Expected::default()
+    };
+    let file = question::queue_expecting(f.home.path(), f.target.path(), &a, &given).unwrap();
+    assert!(serde_json::from_slice::<Answer>(&std::fs::read(&file).unwrap()).is_err());
 }
 
 #[test]

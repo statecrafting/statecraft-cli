@@ -231,11 +231,27 @@ fn delivery(body: Json) -> Delivery {
 struct Fake {
     calls: RefCell<Vec<Vec<String>>>,
     answer: Answered,
+    /// What `run show` answers.
+    show: Result<Json, Reason>,
 }
 
 impl Fake {
+    /// The open question holds `tool`.
+    fn asking(tool: &str) -> Fake {
+        Fake {
+            show: Ok(json!({ "openQuestions": [
+                { "id": "question-000009", "toolName": "Read" },
+                { "id": "question-000001", "toolName": tool },
+            ] })),
+            ..Fake::ok()
+        }
+    }
+
     fn ok() -> Fake {
         Fake {
+            show: Ok(
+                json!({ "openQuestions": [{ "id": "question-000001", "toolName": "Write" }] }),
+            ),
             calls: RefCell::new(vec![]),
             answer: Answered {
                 exit: 0,
@@ -249,6 +265,21 @@ impl Invoke for Fake {
     fn invoke(&self, argv: &[String]) -> Answered {
         self.calls.borrow_mut().push(argv.to_vec());
         self.answer.clone()
+    }
+}
+
+impl Reader for Fake {
+    fn idle(&self) -> Result<std::time::Duration, Reason> {
+        panic!("the relay does not read the last input")
+    }
+
+    fn report(&self, args: &[&str]) -> Result<Json, Reason> {
+        assert_eq!(args[..3], ["run", "show", "/work/alpha"]);
+        self.show.clone()
+    }
+
+    fn declaration(&self, _: &Path) -> Result<Option<Vec<u8>>, Reason> {
+        panic!("the relay reads no declaration")
     }
 }
 
@@ -293,16 +324,40 @@ fn answer_with(
         origin: CELL,
         projects: &h.projects,
         invoke: fake,
+        reader: fake,
         update,
     };
     let a = relay::answer(&cx, d);
     (a.outcome(), a.reason().map(str::to_string))
 }
 
-fn allow() -> Act {
-    act("call.allow", Value::text("allow-once"))
+/// An allow or deny of question 1 of run 1, whose subject holds `members`
+/// too.
+fn call(kind: &'static str, word: &str, members: &[(&'static str, Value)]) -> Act {
+    let a = act(kind, Value::text(word))
         .with("run", Value::text("run-1"))
-        .with("question", Value::text("question-000001"))
+        .with("question", Value::text("question-000001"));
+    members.iter().fold(a, |a, (k, v)| a.with(k, v.clone()))
+}
+
+fn record_hash() -> String {
+    format!("sha256:{}", "ab".repeat(32))
+}
+
+fn input() -> String {
+    "cd".repeat(32)
+}
+
+fn signed_state() -> [(&'static str, Value); 3] {
+    [
+        ("attempt", Value::int(1).unwrap()),
+        ("call", Value::text(record_hash())),
+        ("input", Value::text(input())),
+    ]
+}
+
+fn allow() -> Act {
+    call("call.allow", "allow-once", &signed_state())
 }
 
 fn refused(reason: &str) -> (Outcome, Option<String>) {
@@ -332,8 +387,140 @@ fn a_granting_act_at_idp_invokes_its_verb_with_the_relay_in_the_reason() {
             "allow",
             "rae@example.test",
             &format!("too far relayed {id} from {CELL} assurance idp"),
+            "--expect-attempt",
+            "1",
+            "--expect-question",
+            &record_hash(),
+            "--expect-input",
+            &input(),
         ]
     );
+}
+
+/// Spec 188 section 3.2: the three operands come from the signed subject and
+/// from nowhere else, each in one form.
+#[test]
+fn relayed_state_an_allow_without_its_signed_state_is_refused_and_nothing_is_invoked() {
+    let h = host(true);
+    let fake = Fake::ok();
+    let refuses = |members: &[(&'static str, Value)], reason: &str| {
+        let bytes = call("call.allow", "allow-once", members).bytes();
+        let expect = json!({ "attempt": "1", "call": record_hash(), "input": input() });
+        let d = delivery(body(&bytes, &issuer(), "idp", expect));
+        assert_eq!(answer(&h, &fake, &d), refused(reason), "{members:?}");
+    };
+    for gone in 0..3 {
+        let mut members = signed_state().to_vec();
+        members.remove(gone);
+        refuses(&members, "expectation-missing");
+    }
+    for (at, wrong) in [
+        (0, Value::text("1")),
+        (0, Value::int(-1).unwrap()),
+        (1, Value::text("ab".repeat(32))),
+        (1, Value::text(record_hash().to_uppercase())),
+        (2, Value::text(format!("sha256:{}", input()))),
+        (2, Value::text("cd".repeat(31))),
+        (2, Value::int(1).unwrap()),
+    ] {
+        let mut members = signed_state().to_vec();
+        members[at].1 = wrong;
+        refuses(&members, "body-invalid");
+    }
+    assert!(fake.calls.borrow().is_empty());
+}
+
+/// Spec 188 section 3.3: a tool the publisher would have sent as withheld is
+/// not allowed from away, whatever the cell showed, and can be denied.
+#[test]
+fn relayed_state_a_withheld_tool_is_denied_from_away_and_never_allowed() {
+    let long = "x".repeat(65);
+    let edge = "x".repeat(64);
+    for (tool, shown) in [
+        ("Write", true),
+        ("mcp__a__b", true),
+        (edge.as_str(), true),
+        (long.as_str(), false),
+        ("a tool", false),
+        ("", false),
+    ] {
+        let fake = Fake::asking(tool);
+        let h = host(true);
+        let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+        let want = if shown {
+            (Outcome::Ok, None)
+        } else {
+            refused("tool-withheld")
+        };
+        assert_eq!(answer(&h, &fake, &d), want, "{tool:?}");
+        assert_eq!(fake.calls.borrow().len(), usize::from(shown));
+        let deny = call("call.deny", "deny", &[]).bytes();
+        let d = delivery(body(&deny, &issuer(), "session", json!({})));
+        assert_eq!(answer(&h, &fake, &d), (Outcome::Ok, None), "{tool:?}");
+    }
+}
+
+#[test]
+fn relayed_state_an_allow_needs_the_open_question_to_be_read() {
+    for (show, reason) in [
+        (Err("verb-refused"), "question-unreadable"),
+        (Ok(json!({})), "question-unreadable"),
+        (
+            Ok(json!({ "openQuestions": [{ "id": "question-000001" }] })),
+            "question-unreadable",
+        ),
+        (Ok(json!({ "openQuestions": [] })), "question-not-open"),
+    ] {
+        let fake = Fake { show, ..Fake::ok() };
+        let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
+        assert_eq!(answer(&host(true), &fake, &d), refused(reason));
+        assert!(fake.calls.borrow().is_empty());
+    }
+}
+
+/// Spec 188 section 3.4: nothing but the run and the question can stop a
+/// deny, and it passes no operand.
+#[test]
+fn relayed_state_a_deny_needs_only_the_run_and_the_question() {
+    for members in [
+        vec![],
+        vec![("call", Value::int(7).unwrap())],
+        vec![
+            ("input", Value::text("other")),
+            ("attempt", Value::text("x")),
+        ],
+        signed_state().to_vec(),
+    ] {
+        let a = call("call.deny", "deny", &members);
+        let (argv, _) = invoked(&a, "no", "session", json!({}));
+        assert_eq!(argv[..2], ["run", "answer"]);
+        assert_eq!(argv[5], "deny");
+        assert_eq!(argv.len(), 8, "{argv:?}");
+    }
+}
+
+/// Spec 188 section 3.5: the halt head is the signed subject's; one in the
+/// relayed body, which nobody signed, supplies nothing.
+#[test]
+fn relayed_state_a_halt_head_in_the_body_alone_is_missing() {
+    let h = host(true);
+    let fake = Fake::ok();
+    for (kind, word, assurance) in [
+        ("repository.halt", "halt", "session"),
+        ("repository.resume", "resume", "idp"),
+    ] {
+        for scope in ["dispatch", "all"] {
+            let bytes = act(kind, scoped(word, scope)).bytes();
+            let d = delivery(body(
+                &bytes,
+                &issuer(),
+                assurance,
+                json!({ "halt": "none" }),
+            ));
+            assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
+        }
+    }
+    assert!(fake.calls.borrow().is_empty());
 }
 
 #[test]
@@ -496,8 +683,8 @@ fn invoked(act: &Act, note: &str, assurance: &str, expect: Json) -> (Vec<String>
 }
 
 /// Section 3.6's table and rule 3: the exact vector of pause, stop and
-/// resume, the halt head being the act's own, or the body's where the act
-/// carries none. The cell's bare hex takes the verb's prefix back.
+/// resume, the halt head being the act's own. The cell's bare hex takes the
+/// verb's prefix back.
 #[test]
 fn pause_stop_and_resume_carry_the_expected_halt_head() {
     let bare = "ab".repeat(32);
@@ -529,18 +716,15 @@ fn pause_stop_and_resume_carry_the_expected_halt_head() {
                 &["resume", "/work/alpha"][..],
             ),
         ] {
-            let without = act(kind, decision.clone());
-            let subject = act(kind, decision).with("halt_head", Value::text(head));
-            for (a, expect) in [(subject, json!({})), (without, json!({ "halt": head }))] {
-                let (argv, id) = invoked(&a, "too far", assurance, expect);
-                let mut reason = format!("too far relayed {id} from {CELL}");
-                if assurance == "idp" {
-                    reason.push_str(" assurance idp");
-                }
-                let mut want = words.to_vec();
-                want.extend(["rae@example.test", &reason, "--expect-halt", operand]);
-                assert_eq!(argv, want);
+            let a = act(kind, decision).with("halt_head", Value::text(head));
+            let (argv, id) = invoked(&a, "too far", assurance, json!({}));
+            let mut reason = format!("too far relayed {id} from {CELL}");
+            if assurance == "idp" {
+                reason.push_str(" assurance idp");
             }
+            let mut want = words.to_vec();
+            want.extend(["rae@example.test", &reason, "--expect-halt", operand]);
+            assert_eq!(argv, want);
         }
     }
 }
@@ -630,25 +814,23 @@ fn a_note_that_begins_as_an_option_is_never_passed_as_one() {
 fn the_verbs_refusal_is_passed_back() {
     let h = host(true);
     let fake = Fake {
-        calls: RefCell::new(vec![]),
         answer: Answered {
             exit: 2,
             reason: Some("question-not-open".into()),
         },
+        ..Fake::ok()
     };
     let d = delivery(body(&allow().bytes(), &issuer(), "idp", json!({})));
     assert_eq!(answer(&h, &fake, &d), refused("question-not-open"));
     let fake = Fake {
-        calls: RefCell::new(vec![]),
         answer: Answered {
             exit: 4,
             reason: None,
         },
+        ..Fake::ok()
     };
-    let a = act("call.allow", Value::text("allow-once"))
-        .with("run", Value::text("run-2"))
-        .with("question", Value::text("question-000001"));
-    let d = delivery(body(&a.bytes(), &issuer(), "idp", json!({})));
+    let bytes = allow().bytes_noted("again");
+    let d = delivery(body(&bytes, &issuer(), "idp", json!({})));
     assert_eq!(answer(&h, &fake, &d), (Outcome::Failed, Some("io".into())));
 }
 
