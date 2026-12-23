@@ -20,13 +20,13 @@
         "anchor": "3-1-what-review-show-gains",
         "id": "R-1",
         "kind": "requirement",
-        "text": "review show --json answers tamper, one of clean, found or unchecked."
+        "text": "review show --json answers tamper, one of clean, found or unchecked, and verdictsDigest, the digest of section 3.1 over the latest attempt's verdict records and their standing, or none when it has no verdict record."
       },
       {
-        "anchor": "3-2-one-operand-on-review-land",
+        "anchor": "3-2-two-operands-on-review-land",
         "id": "R-2",
         "kind": "requirement",
-        "text": "review land takes --expect-head, compared under the lock before any other refusal; a mismatch refuses stale-head and appends nothing."
+        "text": "review land takes --expect-head and --expect-verdicts, each compared under the lock before any other refusal, in the order attempt, head, acceptance, verdicts, decision; a mismatch refuses stale-head or stale-verdicts and appends nothing."
       },
       {
         "anchor": "3-3-what-the-host-reports",
@@ -38,7 +38,7 @@
         "anchor": "3-4-the-relayed-land",
         "id": "R-4",
         "kind": "requirement",
-        "text": "A relayed land is executed only when its act carries attempt, head, acceptance digest and decision in force, all four passed as operands, and its record verifies at assurance passkey."
+        "text": "A relayed land is executed only when its act carries attempt, head, acceptance digest, verdicts digest and decision in force, all five passed as operands and the verdicts digest not none, and its record verifies at assurance passkey."
       },
       {
         "anchor": "3-4-the-relayed-land",
@@ -70,20 +70,20 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "82dae073be920eb34f620d7fa8bba1e9cb94db32113bc2c41454f10cef93c521",
-      "183-the-host-reports-reviews-and-executes-a-relayed-land": "ad1233df6396b678452bc1ba3d527d7120441c7e095beb2b60f1a57e32c31ba2",
+      "1-purpose": "c3758fca1f61efd3420128a6969acc5b3a3c2442738be7b1e807df67d7d9c562",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "1a618990ce3976ca3dd2c9763df0ecfe575184c79306bc0c0bb4090f69789ab2",
       "2-territory": "d1296c3e5eabf1d90c04253e2ec46caf1242304c6d1ff1fc3add0591e4139848",
-      "3-1-what-review-show-gains": "3c883a56edae34a20fb666f716b7187c372b64738968c35d458b4c84f79ceb57",
-      "3-2-one-operand-on-review-land": "0af034705b34e83254d515031f1e47b35d02aa246cfee8ac458adc2e0ce0ef96",
-      "3-3-what-the-host-reports": "ee4a9797f26990bf4e0064b61e657d8a76d1380853398ae983c9aa7ab129c58c",
-      "3-4-the-relayed-land": "aef350973ff018666be2e0ee734930eda90447af5c525b5925bb057ae56b2f6c",
+      "3-1-what-review-show-gains": "7fae668148a7b6190beae8f075156a5a61b0a1b579ded83767c7fabbd513ecf2",
+      "3-2-two-operands-on-review-land": "c88cc569207d6482f21609cc23fd73d96d8f1f1ddb6135c480ff0d1fadfde500",
+      "3-3-what-the-host-reports": "feeab5d882c8b95c8af3a9861b010286a17aabdd1e3545c1d993318f25342ba3",
+      "3-4-the-relayed-land": "6bc891526763a9f3a7b783fb688d9115fb9bedd38aed072c16bc9801e4845b31",
       "3-5-what-a-relayed-land-never-does": "9442c9e5471ec100a53c01713ed4f0c3117ff9e4647a86d908ddaa2c845eeb95",
-      "3-6-scenarios": "e76d0d7ee8b36298e6221911b6801c27f533d436b8d6b84ed660a720ecea8a45",
-      "3-7-the-amended-specs": "8736961140bd0f952f2e7cce468e01a2d9a28f7111da6eb5e8aa88a092da779e",
-      "3-behavior": "aac5390037ea4812d168151dd438338f256f5fa65de5dc1b2d0822843db23f0a",
+      "3-6-scenarios": "9d80fc8d3a15c12bb1fc834f557eb551bc621dedcec27d616469cea9fa23e765",
+      "3-7-the-amended-specs": "fea6d302ab4eee142e264b0e97ad89982aae2e5600a79dca6b2bfbe4268d5906",
+      "3-behavior": "57828e9ce6def479c44e2a0b3832bf23a19330a129fc4f0012effd4ed5c07ccd",
       "4-out-of-scope": "ea764eeef8d07679d8c3517bc656ab6b6066097917046c2e86baf8f4a734fcbe",
       "5-resolved-decisions": "aad774bf9ec0d11f9803508e4107469fc3a1ce421e3049f059eefdadb652d335",
-      "6-open-for-the-owner": "0f4fd8e8c7bde6ea89a1aaec1969172aa708cdc20eedcdc32dddf86b1540d648",
+      "6-open-for-the-owner": "2799543828a4c06cca7daec84cbcd05f025435c2a8d2f53b67fc91cc96e9d43c",
       "verification": "734e5c3d904105d422f9e61f50b87bb6b84d9b152a1422756747f53ca7dae537"
     },
     "sectionHeadings": [
@@ -92,7 +92,7 @@
       "2. Territory",
       "3. Behavior",
       "3.1 What `review show` gains",
-      "3.2 One operand on `review land`",
+      "3.2 Two operands on `review land`",
       "3.3 What the host reports",
       "3.4 The relayed land",
       "3.5 What a relayed land never does",
@@ -105,9 +105,9 @@
     ],
     "specPath": "specs/183-host-reviews-and-relayed-land/spec.md",
     "status": "draft",
-    "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains one expected-state operand, the candidate's head. A relayed land needs it and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives after that read is still waived: whether a land binds the verdicts is the owner's open question. Ratify and dispatch are unchanged and stay off the phone.\n",
+    "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains two expected-state operands, the candidate's head and a digest over the verdicts. A relayed land needs both and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives later refuses the land. Binding the verdicts changes an owner decision of spec 126 and is the owner's open question; the text is written on the recommended answer. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "e3249c6d5146d03ca781bac909f352ffdbb0be6444442ee2bdb4a16508994201",
+  "shardHash": "4789f960b56dfb2830fe14be752f3249f3ce8e7df34af84399ef5ec4efd08619",
   "specVersion": "1.11.0"
 }

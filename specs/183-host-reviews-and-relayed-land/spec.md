@@ -9,11 +9,12 @@ summary: >
   show answers, and no surface carries it to the cell. The host-state type
   gains a reviews member, in closed words, counts, ids and digests. review
   show gains the tamper answer, and run list each attempt's start time.
-  review land gains one expected-state operand, the candidate's head. A
-  relayed land needs it and a passkey, and the host refuses one while a
-  finding is listed, a check is missing or the tamper answer is not clean. A
-  verdict that arrives after that read is still waived: whether a land binds
-  the verdicts is the owner's open question. Ratify and dispatch are unchanged
+  review land gains two expected-state operands, the candidate's head and a
+  digest over the verdicts. A relayed land needs both and a passkey, and the
+  host refuses one while a finding is listed, a check is missing or the tamper
+  answer is not clean. A verdict that arrives later refuses the land. Binding
+  the verdicts changes an owner decision of spec 126 and is the owner's open
+  question; the text is written on the recommended answer. Ratify and dispatch are unchanged
   and stay off the phone.
 amends:
   - "082-judges-and-decision"
@@ -27,19 +28,19 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "review show --json answers tamper, one of clean, found or unchecked."
+    text: "review show --json answers tamper, one of clean, found or unchecked, and verdictsDigest, the digest of section 3.1 over the latest attempt's verdict records and their standing, or none when it has no verdict record."
     anchor: "3-1-what-review-show-gains"
   - id: "R-2"
     kind: requirement
-    text: "review land takes --expect-head, compared under the lock before any other refusal; a mismatch refuses stale-head and appends nothing."
-    anchor: "3-2-one-operand-on-review-land"
+    text: "review land takes --expect-head and --expect-verdicts, each compared under the lock before any other refusal, in the order attempt, head, acceptance, verdicts, decision; a mismatch refuses stale-head or stale-verdicts and appends nothing."
+    anchor: "3-2-two-operands-on-review-land"
   - id: "R-3"
     kind: requirement
     text: "statecraft-cli/host-state/v1 gains reviews: one entry per run read whose review show answers next decide or operator, at most 20 reviews read per heartbeat, latest attempt first, each read for that heartbeat and never filled from an earlier one. It is at most 64 KiB in all, kept so by sending findings, then checks, as absent too-many, and then by leaving out whole entries, never by a shorter list."
     anchor: "3-3-what-the-host-reports"
   - id: "R-4"
     kind: requirement
-    text: "A relayed land is executed only when its act carries attempt, head, acceptance digest and decision in force, all four passed as operands, and its record verifies at assurance passkey."
+    text: "A relayed land is executed only when its act carries attempt, head, acceptance digest, verdicts digest and decision in force, all five passed as operands and the verdicts digest not none, and its record verifies at assurance passkey."
     anchor: "3-4-the-relayed-land"
   - id: "R-5"
     kind: requirement
@@ -71,12 +72,14 @@ members of `review show --json`, and nothing carries them to the cell (010 M-4
 and its section 5, 2026-12-07), so the cell offers neither act. Platform spec 009 M-5 already names
 `hostState` as the place.
 
-One gap stays open. `review land` lists every finding as `waived` and every
+A gap has to be closed first. `review land` lists every finding as `waived` and every
 verdict as considered, as they stand when the verb runs. Spec 126's operands
 bind the attempt, the acceptance and the decision in force, and none of them
 moves when a judge returns a verdict. So a person who saw "no findings" can
-have a later `high` finding waived under their name. Section 3.4 says what
-narrows that. Section 6 item 1 asks the owner whether to close it.
+have a later `high` finding waived under their name. Sections 3.1, 3.2 and 3.4
+close it by binding the verdicts. That replaces the owner's "not now" of
+2026-12-09 (spec 126 section 5), so section 6 item 1 asks the owner first, and
+until they answer, the text on verdicts is this draft's default only.
 
 ## 2. Territory
 
@@ -94,30 +97,38 @@ draft do.
 | Member | Value |
 |---|---|
 | `tamper` | `clean`, `found` or `unchecked`: the answer `review decide` already gives its policy (`statecraft_run::review::tamper`). Today `review show` does not say it. |
+| `verdictsDigest` | SHA-256 as bare lowercase hex over one line per verdict record of the latest attempt, in record order: the record's digest as `review show` answers it, one space, its standing (`counted`, `holds` or `superseded`), a newline. `"none"` when the attempt has no verdict record. |
+
+The standing is in the digest because a new acceptance changes which verdicts
+count without adding one.
 
 `run list --json` gains the start time of each attempt, which section 3.3 rule
 3 orders by. Adding members is compatible (spec 006 section 3.4).
 
-### 3.2 One operand on `review land`
+### 3.2 Two operands on `review land`
 
 | Operand | Compared with | Mismatch |
 |---|---|---|
 | `--expect-head <commit>` | `review show --json` `candidate.branchHead` | `stale-head` |
+| `--expect-verdicts <digest\|none>` | `review show --json` `verdictsDigest` | `stale-verdicts` |
 
-It follows spec 126 sections 3.1 and 3.2: an exact string, at most once,
+Each follows spec 126 sections 3.1 and 3.2: an exact string, at most once,
 compared under the lock, exit 2 with error kind `stale`, nothing appended. The
-order becomes attempt, head, acceptance, decision. The refusal carries
+order becomes attempt, head, acceptance, verdicts, decision. The refusal carries
 `expected` and `current`. `none` is not a value of `--expect-head`: where
 `branchHead` is `null`, or `candidate` is, the comparison fails.
 
 The candidate reference is created once per attempt and never moved (spec 084
-sections 3.4 and 3.7). So the operand fires only when that reference is gone,
+sections 3.4 and 3.7). So `--expect-head` fires only when that reference is gone,
 when the signed head was never this candidate's, or on an attempt that
 recorded no candidate. A changed workspace is the verb's `candidate-moved`, and
 a reference that cannot be read its `candidate-unreadable`, before any
 comparison.
 
-Without the operand the verb is unchanged. `review hold` does not take it: a
+Verdicts are recorded under the same repository lock, so none can arrive
+between the comparison and the decision.
+
+Without the operands the verb is unchanged. `review hold` takes neither: a
 hold only withdraws.
 
 ### 3.3 What the host reports
@@ -133,7 +144,7 @@ whose `review show` answers `next` `decide` or `operator`:
 | `candidate` | `{ identity, tree, head }`, `head` being `branchHead`, or `"none"` where it is `null` |
 | `checks` | per `reviewList` entry: `name` and `state` |
 | `findings` | per finding of a verdict whose standing is `counted` or `holds`: the finding's `id` and `severity`, and its verdict's `check` |
-| `tamper` | section 3.1 |
+| `tamper`, `verdictsDigest` | section 3.1 |
 | `authorityPaths` | how many paths the acceptance's `authorityPaths` names, a number (section 5) |
 | `decision` | `{ digest, value, by }`, or `"none"` where it is `null`. `by` is `{ "kind": "operator", "name" }`, the name sent only when it is 1 to 254 bytes of printable ASCII and else as `withheld`, or `{ "kind": "policy" }` |
 | `delivery` | the `delivery.state` word |
@@ -183,12 +194,15 @@ of its card and raises nothing on its own.
 Spec 121 section 3.6's Land row becomes:
 
 `review land <path> <run-id> <operator> <reason> --expect-attempt <n>
---expect-head <commit> --expect-acceptance <d> --expect-decision <d>`
+--expect-head <commit> --expect-acceptance <d> --expect-verdicts <digest>
+--expect-decision <d>`
 
-1. All four are read from the act's own subject: `attempt`, `head`,
-   `acceptance_digest`, `decision_in_force`. The unsigned `expect` member of
-   the relayed body never supplies or replaces one of them for a land. One
-   missing is refused `expectation-missing`; nothing is invoked.
+1. All five are read from the act's own subject: `attempt`, `head`,
+   `acceptance_digest`, `verdicts`, `decision_in_force`. The unsigned `expect`
+   member of the relayed body never supplies or replaces one of them for a
+   land. One missing is refused `expectation-missing`; nothing is invoked. `verdicts` of
+   `"none"` is refused `verdict-required`, nothing invoked: the person was
+   shown no verdict.
 2. The record must verify at assurance `passkey`. At `idp` it is refused
    `assurance-insufficient` (spec 121 section 3.6 rule 4 provides the word).
 3. **The host looks for itself.** Just before it invokes the verb, the worker
@@ -200,24 +214,23 @@ Spec 121 section 3.6's Land row becomes:
    read is not clear.
    A land typed at a desk is not judged by this rule. The rule comes before
    the verb's own comparisons, so where a record moved and a check is owed
-   again, or acceptance failed and no judge ran, the answer is
-   `review-not-clear` and not the verb's word.
+   again, the answer is `review-not-clear` and not the verb's word.
 4. Everything else is spec 121 section 3.6's: the pinned root, the act id
    judged once, the operator, the project, the verb's refusal passed back.
-5. `reviews`, `--expect-head` and rules 1 to 3 ship in one release. The cell
-   offers Land only to a host that reports `reviews`, so that member is the
-   host's promise that it compares the head. It promises nothing about
-   verdicts.
+5. `reviews`, `verdictsDigest`, both operands and rules 1 to 3 ship in one
+   release. The cell offers Land only on an entry that carries
+   `verdictsDigest` as a digest, which is the host's promise that it compares
+   the head and the verdicts.
 
 The worker already passes spec 126's three operands (spec 121 section 5,
 2026-12-22). For a land it still takes one the act lacks from the relayed
 body, which rule 1 ends.
 
-**What stays unprotected.** A finding recorded between rule 3's read and the
-verb's own is waived by the land, under the name of a person who never saw it.
-Nothing the act signs catches it. Rule 3 narrows the window from the time since
-the card's last heartbeat, or up to 24 hours for a host that was offline, to
-the moment between two reads. Only section 6 item 1 would close it.
+**Why both rule 3 and the operand.** A finding recorded between rule 3's read
+and the verb's own moves the verdicts digest, so the verb refuses
+`stale-verdicts` and waives nothing. Rule 3 alone would leave that window open.
+The operand alone would land over a finding the card failed to show, since the
+digest signs the verdicts and does not say they are clear.
 
 ### 3.5 What a relayed land never does
 
@@ -232,18 +245,22 @@ not accept. A relayed `run.decide` with any decision but `land` is refused
 | Given | Then |
 |---|---|
 | The person sees no findings; a judge then records a `high` finding; the land arrives | Refused `review-not-clear`; nothing invoked; no finding waived. |
-| A finding is recorded after rule 3's read and before the verb's | Recorded `land`, that finding `waived` (section 3.4). |
+| A finding is recorded after rule 3's read and before the verb's | The verb's `stale-verdicts`, passed back; nothing appended, no finding waived. |
+| A second judge returns a clear verdict after the card | Refused `stale-verdicts`; the person reads again. |
+| A new acceptance changes a verdict's standing, no verdict added | `verdictsDigest` moves; a land with the old one is refused `stale-acceptance`, which is compared first. |
+| The act's `verdicts` is `none` | Refused `verdict-required`; nothing invoked. |
+| `review land --expect-verdicts none` at a desk, one verdict recorded | Refused `stale-verdicts`; nothing appended. |
 | A check is `missing`, or `tamper` is `unchecked` | Refused `review-not-clear`; nothing invoked. |
-| The project asks for no judge, so `acceptance` is the only check | Refused `review-not-clear`; nothing invoked. |
+| The project asks for no judge, so `acceptance` is the only check and `verdicts` is `none` | Refused `verdict-required`; nothing invoked. Rule 3 refuses it too, should a cell sign a digest there. |
 | `review show` refuses that run | Refused `review-not-clear`; nothing invoked. |
 | The workspace changes after the card | The verb's `candidate-moved`, passed back: the candidate reference never moves. |
 | The signed `head` is not the candidate's | Refused `stale-head`; nothing appended. |
 | A desk hold is recorded first | Refused `stale-decision`, naming the hold (spec 126). |
-| All four match, the review is clear, record at `passkey`, acceptance `accepted` | Recorded `land`; the reason names the act id and `assurance passkey`. |
+| All five match, the review is clear, record at `passkey`, acceptance `accepted` | Recorded `land`; the reason names the act id and `assurance passkey`. |
 | The same act delivered again | Refused `act-replayed`. |
 | A record at `idp` | Refused `assurance-insufficient`; nothing invoked. |
-| The act lacks `head`, and the body's `expect` carries one | Refused `expectation-missing`. |
-| Acceptance is `failed` | Refused: `review-not-clear` while a judge's check is `missing`, else the verb's `not-accepted`, passed back. |
+| The act lacks `head` or `verdicts`, and the body's `expect` carries it | Refused `expectation-missing`. |
+| Acceptance is `failed` | Refused: `verdict-required` when no judge ran, `review-not-clear` while a judge's check is `missing`, else the verb's `not-accepted`, passed back. |
 | `review land` at a desk with no operand, over a finding | Unchanged. |
 | `reviews` would pass 64 KiB | The largest entries send `findings` as `too-many` until it fits. |
 | It is still over with no entry carrying findings | The largest entries send `checks` as `too-many` until it fits; those entries offer no Land. |
@@ -254,18 +271,19 @@ not accept. A relayed `run.decide` with any decision but `land` is refused
 
 ### 3.7 The amended specs
 
-- **Spec 082 section 3.11**: `review show --json` gains `tamper`; `stale-head`
-  joins the 2 column of `review land`. **Section 3.1**: `review land` gains the
-  operand.
+- **Spec 082 section 3.11**: `review show --json` gains `tamper` and
+  `verdictsDigest`; `stale-head` and `stale-verdicts` join the 2 column of
+  `review land`. **Section 3.1**: `review land` gains the operands.
 - **Spec 121 section 3.5**: `hostState` gains `reviews`. **Section 3.6**: the
   Land row; rule 2 ("the worker re-validates nothing the verb validates") gains
   one exception, section 3.4 rule 3 here; rule 3, for a land, no longer falls
   back to the relayed body; rule 4 and R-5, a land is executed at `passkey`
   only, so section 3.13's row for a record at `idp` no longer covers a land;
-  `review-not-clear` is a new reason word.
-- **Spec 126 section 3.1 and section 3.2 (R-2)**: one more operand, on `review
-  land` alone, and the order of section 3.2 here. Its entry of 2026-12-09, that
-  `review land` does not bind the verdicts, stands.
+  `review-not-clear` and `verdict-required` are new reason words.
+- **Spec 126 section 3.1 and section 3.2 (R-2)**: two more operands, on
+  `review land` alone, and the order of section 3.2 here. Its entry of
+  2026-12-09, that `review land` does not bind the verdicts, is replaced once
+  the owner answers section 6 item 1 with (a), and stands until then.
 
 `run list --json`'s new member (section 3.1) only adds to an answer and amends
 no spec.
@@ -340,31 +358,20 @@ Items 2 to 7 are answered in section 5; the numbers are kept.
 1. **Whether `review land` binds the verdicts.** Open, for the owner alone. On
    2026-12-09 the owner decided "not now" (spec 126 section 5): such an operand
    is added when the phone can land over findings. The owner has since decided
-   that the phone never does, so that condition never comes, while section
-   3.4's gap exists without it.
-   (a) Bind them, by an amendment that replaces that entry and adds:
-   - `verdictsDigest` in `review show --json` and in each `reviews` entry:
-     SHA-256, lowercase hex, over one line per verdict record of the latest
-     attempt, in record order: the record's `digest`, one space, its `standing`
-     (`counted`, `holds` or `superseded`), a newline; `"none"` with no verdict
-     record. The standing is covered because a new acceptance changes which
-     verdicts count without adding one.
-   - `--expect-verdicts <digest|none>` on `review land`, compared after the
-     acceptance and before the decision; a mismatch refuses `stale-verdicts`.
-   - `verdicts` in the act's subject, a fifth operand of a relayed land;
-     `"none"` there is refused `verdict-required`, nothing invoked.
-   - Tests: a late finding refused `stale-verdicts` with nothing waived, and
-     `none` refused.
-   `verdictsDigest` and `--expect-verdicts` then ship in one release, and
-   `verdictsDigest` in an entry is the sign that the host compares it:
-   `reviews` cannot be, since it already promises the head alone.
-   (b) Keep "not now".
+   that the phone never does, so that condition never comes, while the gap of
+   section 1 exists without it. Sections 3.1 to 3.7 are written with (a) as
+   the draft's default, so that ratifying needs no further text.
+   (a) Bind them, as written; spec 126's entry is then replaced.
+   (b) Keep "not now". `verdictsDigest`, `--expect-verdicts`, the act's
+   `verdicts` and their rows are then taken out before ratification.
    Recommendation: (a). A new check, or a higher judge count, can bring a
    verdict after every earlier one returned.
-   Consequence: with (b), a finding that lands in section 3.4's window is
-   waived by a person who never saw it.
-8. **A run with no judge's check.** Found on 2026-12-23. Where a project asks for no judge, `acceptance` is the only
-   check listed. The platform's draft 029 does not offer Land there (its
+   Consequence: with (a), the act's subject gains a member at the cell, and
+   any new verdict makes the person read again. With (b), a finding recorded
+   between the host's read and the verb's is waived by a person who never saw
+   it.
+8. **A run with no judge's check.** Found on 2026-12-23. Where a
+   project asks for no judge, `acceptance` is the only check listed. The platform's draft 029 does not offer Land there (its
    section 3.3 condition 6). Section 3.4 rule 3 is written with (a) as the
    draft's default until the owner answers.
    (a) The host also refuses `review-not-clear` when no check beside
