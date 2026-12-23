@@ -23,6 +23,15 @@ impl Fixture {
         };
         std::fs::create_dir_all(f.root()).unwrap();
         std::fs::create_dir_all(f.path_dir()).unwrap();
+        // An engine a repository supplies never runs, so the fixture needs a Git
+        // that can say its engines are untracked.
+        let init = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(f.root())
+            .env_remove("GIT_DIR")
+            .status()
+            .unwrap();
+        assert!(init.success());
         let toml = match pin {
             Some(p) => format!("[meta]\nrequired_version = \"{p}\"\n"),
             None => "# [meta]\n# required_version = \"=0.23.0\"\n".to_string(),

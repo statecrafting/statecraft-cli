@@ -670,12 +670,25 @@ case "$mode" in
     fi
     awk 'BEGIN { for (i = 0; i < 4000; i++) print "provider trace line " i ": volume and nothing else" }' >&2
     exit 1 ;;
+  account-limit)
+    # The provider's own output at a spent account limit, its ids blanked.
+    # On stdout, past this function's capture, as the real stream is.
+    cat >&3 <<'EOF'
+{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1798018800,"rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"org_level_disabled","isUsingOverage":false},"uuid":"00000000-0000-4000-8000-000000000000","session_id":"00000000-0000-4000-8000-000000000000"}
+{"type":"assistant","message":{"id":"00000000-0000-4000-8000-000000000000","container":null,"model":"<synthetic>","role":"assistant","stop_reason":"stop_sequence","stop_sequence":"","type":"message","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":null,"cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"inference_geo":null,"iterations":null,"speed":null},"content":[{"type":"text","text":"You've hit your limit · resets 9:40am (UTC)"}],"context_management":null},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000000","uuid":"00000000-0000-4000-8000-000000000000","error":"rate_limit"}
+{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"duration_ms":623,"duration_api_ms":0,"num_turns":1,"result":"You've hit your limit · resets 9:40am (UTC)","stop_reason":"stop_sequence","session_id":"00000000-0000-4000-8000-000000000000","total_cost_usd":0,"usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0,"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"inference_geo":"","iterations":[],"speed":"standard"},"modelUsage":{},"permission_denials":[],"terminal_reason":"completed","fast_mode_state":"off","uuid":"00000000-0000-4000-8000-000000000000"}
+EOF
+    exit 1 ;;
+  account-limit-text)
+    echo 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"Limited"}}' >&2
+    exit 1 ;;
   unclassified)
     echo 'something went wrong' >&2
     exit 1 ;;
   *) echo "unknown stub mode $mode" >&2; exit 99 ;;
 esac
 }
+exec 3>&1
 text="$(review_text)" || exit $?
 # Spec 054: an assistant message names the model, as the real stream does;
 # the nomodel mode withholds it.
@@ -756,7 +769,17 @@ case "$1 $2" in
 esac
 "#;
 
-const NPM: &str = "#!/bin/sh\nhere=\"$STUB_STATE\"\necho \"$*\" >> \"$here/npm-calls\"\nexit \"$(cat \"$here/npm-exit\" 2>/dev/null || echo 0)\"\n";
+const NPM: &str = r#"#!/bin/sh
+here="$STUB_STATE"
+echo "$*" >> "$here/npm-calls"
+rc=$(cat "$here/npm-exit" 2>/dev/null || echo 0)
+if [ "$rc" = nothing ]; then exit 0; fi
+if [ "$rc" != 0 ]; then echo "npm error ENOTEMPTY"; exit "$rc"; fi
+if [ "$1 $2 $3" = "install -g --prefix" ]; then
+  mkdir -p "$4/bin"
+  cp "$(dirname "$0")/claude" "$4/bin/claude"
+fi
+"#;
 
 /// The stub programs, written once per test process: a freshly written
 /// executable can stall on its first exec on some hosts, so each case
@@ -2192,6 +2215,8 @@ fn review_cases() -> Vec<Case> {
             2,
             "",
         ),
+        c("a spent account limit", "account-limit", 2, ""),
+        c("a 429 in the error text", "account-limit-text", 2, ""),
         c("an unclassified failure", "unclassified", 4, ""),
         // Spec 054: a review whose calls named no model cannot write the
         // pre-screen record and is not a review.
@@ -2224,6 +2249,9 @@ fn review_cases() -> Vec<Case> {
     let mut uninstalled = c("the reviewer cannot be installed", "no-findings", 4, "");
     uninstalled.npm_exit = "1";
     cases.push(uninstalled);
+    let mut nothing = c("npm installed nothing", "no-findings", 4, "");
+    nothing.npm_exit = "nothing";
+    cases.push(nothing);
     let mut unposted = c("a failed publication", "findings", 4, "");
     unposted.comment_exit = "1";
     cases.push(unposted);
@@ -2250,6 +2278,12 @@ fn review_reason(label: &str) -> &'static str {
         "a no-findings verdict listing some" => "a no-findings verdict that lists findings",
         "a verdict that is neither" => "is neither findings nor no-findings",
         "an explicit refusal" | "a refusal outranks a transient signal" => "the provider refused",
+        "a spent account limit" => {
+            "the reviewer's account limit is reached, resets 2026-12-23T09:40:00Z; not a review"
+        }
+        "a 429 in the error text" => {
+            "the reviewer's account limit is reached, resets at a time it did not state; not a review"
+        }
         "an unclassified failure" => "no recognized transient signal",
         "a reviewer that names no model" => "named no model",
         "a missing credential" => {
@@ -2258,6 +2292,7 @@ fn review_reason(label: &str) -> &'static str {
         "a stale subject" => "stale subject",
         "the current head cannot be read" => "the current head could not be read",
         "the reviewer cannot be installed" => "could not be installed",
+        "npm installed nothing" => "npm installed no reviewer CLI",
         "a failed publication" => "the review could not be posted",
         "a skip notice that could not be posted" => "the skip notice could not be posted",
         other => panic!("no stated reason for `{other}`"),
@@ -2442,6 +2477,7 @@ fn ai_review_classifies_every_case() {
             "a missing credential"
                 | "a skip notice that could not be posted"
                 | "the reviewer cannot be installed"
+                | "npm installed nothing"
         );
         assert_eq!(
             called, !skipped_early,
@@ -2672,6 +2708,10 @@ case "$*" in
   # owner line's optional third and fourth fields are the record's `claim`
   # and typed `edge`, an empty field leaving the member out, and its
   # optional fifth is its `kind`, `unit` when absent.
+  # Revision 49: the derived directory, or the one $STUB_STATE/ss-derived says.
+  "config show"*)
+    dir=$(cat "$STUB_STATE/ss-derived" 2>/dev/null || sed -n 's/^derived_dir *= *"\([^"]*\)".*/\1/p' spec-spine.toml)
+    printf '{"layout": {"derived_dir": "%s"}}\n' "${dir:-.derived}" ;;
   "registry list"*)
     printf '{"items": ['
     sep=""
@@ -2740,7 +2780,8 @@ if [ "$1" = metadata ]; then
   fi
   exit 0
 fi
-if [ "$1" = fmt ] && [ -f src/unformatted.rs ]; then
+at=$(printf '%s\n' "$@" | sed -n '/^--manifest-path$/{n;s|/[^/]*$||;p;}')
+if [ "$1" = fmt ] && [ -f "${at:-.}/src/unformatted.rs" ]; then
   echo "Diff in src/unformatted.rs"
   exit 1
 fi
@@ -3276,10 +3317,10 @@ fn the_commit_walk_refuses_an_unsigned_commit_and_a_red_intermediate_tree() {
     assert_eq!(cargo.matches("fmt --all --check").count(), 3, "{cargo}");
     for c in [&fixed, &unformatted, &head] {
         assert!(
-            cargo.contains(&format!(
-                "statecraft-commit-{} | fmt --all --check",
-                gov.short(c)
-            )),
+            cargo.lines().any(|l| {
+                l.contains("| fmt --all --check --manifest-path ")
+                    && l.ends_with(&format!("statecraft-commit-{}/Cargo.toml", gov.short(c)))
+            }),
             "{cargo}"
         );
     }
@@ -3646,27 +3687,13 @@ fn revision_four_adds_steps_not_jobs_and_keeps_the_gate_read_only() {
         Some("github.event_name == 'pull_request'")
     );
     assert!(named("Governance")["if"].is_null());
-    // The caches: the binary keyed on the pin, cargo on the lockfile and the
-    // toolchain. The install step always runs, so a restored binary is still
-    // checked against the pin.
+    // The cargo cache is keyed on the lockfile and the toolchain. Revision 49:
+    // the engine is never restored from a cache a candidate's job can write,
+    // and the install step always runs.
     for job in ["governance", "preflight", "code"] {
         let steps = wf["jobs"][job]["steps"].as_sequence().unwrap();
         let find = |name: &str| steps.iter().find(|s| s["name"].as_str() == Some(name));
-        let cache = find("Cache spec-spine").unwrap_or_else(|| panic!("{job}: no cache"));
-        assert!(
-            cache["uses"]
-                .as_str()
-                .unwrap()
-                .starts_with("actions/cache@")
-        );
-        assert_eq!(cache["with"]["path"].as_str(), Some(".bin/spec-spine"));
-        assert!(
-            cache["with"]["key"]
-                .as_str()
-                .unwrap()
-                .contains("steps.pin.outputs.version"),
-            "{job}"
-        );
+        assert!(find("Cache spec-spine").is_none(), "{job}");
         assert!(find("Install the pinned spec-spine").unwrap()["if"].is_null());
     }
     let code = wf["jobs"]["code"]["steps"].as_sequence().unwrap();
@@ -4256,7 +4283,7 @@ fn exit_bin() -> &'static Path {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
         let dir = tempfile::tempdir().unwrap().keep();
-        let spec_spine = "#!/bin/sh\nverb=\"$1\"\n[ \"$verb\" = index ] && verb=\"index-$2\"\nf=\"$STUB_STATE/ss-$verb\"\nif [ -f \"$f\" ]; then exit \"$(cat \"$f\")\"; fi\nexit 0\n";
+        let spec_spine = "#!/bin/sh\nverb=\"$1\"\n[ \"$verb\" = index ] && verb=\"index-$2\"\nf=\"$STUB_STATE/ss-$verb\"\nif [ -f \"$f\" ]; then exit \"$(cat \"$f\")\"; fi\n[ \"$verb\" != config ] || echo '{\"layout\":{\"derived_dir\":\".derived\"}}'\nexit 0\n";
         let cargo = "#!/bin/sh\nf=\"$STUB_STATE/cargo-$1\"\nif [ -f \"$f\" ]; then exit \"$(cat \"$f\")\"; fi\nif [ \"$1\" = metadata ]; then echo '{\"workspace_members\":[\"fixture\"]}'; fi\nexit 0\n";
         for (name, body) in [("spec-spine", spec_spine), ("cargo", cargo)] {
             statecraft_adapter::fixture::install_script(&dir.join(name), body, 0o755).unwrap();
@@ -9487,7 +9514,7 @@ fn revision_twenty_two_renders_the_supply_chain_jobs_with_pinned_tools() {
 
     // 3.4: zizmor offline, then the pin check read at the base.
     let lint = runs("workflow-lint");
-    assert!(lint.contains("zizmor --offline --format plain .github/workflows"));
+    assert!(lint.contains("zizmor --offline --no-config --format plain .github/workflows"));
     assert!(lint.contains("git show \"${BASE_SHA}:scripts/statecraft/verify-action-pins.sh\""));
 
     // 3.5: not-configured without sgconfig.yml.
@@ -9495,7 +9522,7 @@ fn revision_twenty_two_renders_the_supply_chain_jobs_with_pinned_tools() {
 
     // 3.6: the change's commits, the value never printed.
     let leaks = runs("secret-scan");
-    assert!(leaks.contains("gitleaks git --no-banner --no-color --redact --verbose"));
+    assert!(leaks.contains("gitleaks git --config \"$own/config.toml\" --gitleaks-ignore-path \"$own/.gitleaksignore\" --no-banner --no-color --redact --verbose"));
     assert!(leaks.contains("range=\"${merge_base}..${HEAD_SHA}\""));
     assert_eq!(jobs["secret-scan"]["steps"][0]["with"]["fetch-depth"], 0);
 
@@ -9865,7 +9892,6 @@ fn revision_twenty_four_renders_a_post_merge_push_only_where_the_queue_is_requir
     for name in [
         READ_GATE,
         "Read the spec-spine pin",
-        "Cache spec-spine",
         "Install the pinned spec-spine",
         "Restore cargo registry, git and target",
     ] {
@@ -15271,11 +15297,13 @@ fn a_tree_with_no_cargo_workspace_runs_the_other_revision_twenty_two_jobs() {
     let calls = |job: &str, name: &str| scan_check(&bare, job, name).2;
     assert_eq!(
         calls("workflow-lint", "zizmor"),
-        ["zizmor --offline --format plain .github/workflows"]
+        ["zizmor --offline --no-config --format plain .github/workflows"]
     );
     assert_eq!(
         calls("secret-scan", "gitleaks"),
-        ["gitleaks git --no-banner --no-color --redact --verbose --log-opts=<base>..<head> ."]
+        [
+            "gitleaks git --config <runner>/temp/statecraft-gitleaks/config.toml --gitleaks-ignore-path <runner>/temp/statecraft-gitleaks/.gitleaksignore --no-banner --no-color --redact --verbose --log-opts=<base>..<head> ."
+        ]
     );
     let scanned = calls("sg-scan", "ast-grep scan (sgconfig.yml)");
     assert_eq!(scanned.last().map(String::as_str), Some("ast-grep scan"));

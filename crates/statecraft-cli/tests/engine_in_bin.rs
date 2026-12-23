@@ -31,7 +31,8 @@ fn revision_thirteen_uses_bin_for_every_managed_engine_path() {
     let gate = template("scripts/statecraft/gate.sh");
     assert!(gate.contains(".bin/spec-spine"), "{gate}");
     let workflow = template(".github/workflows/statecraft-ci.yml");
-    assert!(workflow.contains(".bin/spec-spine"), "{workflow}");
+    // The engine is installed in each job and never restored from a cache.
+    assert!(!workflow.contains(".bin/spec-spine"), "{workflow}");
 
     let rendered = profile
         .templates

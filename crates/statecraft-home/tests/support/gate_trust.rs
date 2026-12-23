@@ -182,8 +182,7 @@ fn a_pin_below_the_bases_is_refused() {
 }
 
 /// The governance job judges first and runs what the candidate can choose
-/// last, and the engine is cached by that job alone, straight after its
-/// install.
+/// last, and no job caches the engine.
 #[test]
 fn governance_judges_before_it_runs_anything_of_the_candidates() {
     let dir = tempfile::tempdir().unwrap();
@@ -210,30 +209,10 @@ fn governance_judges_before_it_runs_anything_of_the_candidates() {
     assert!(
         at("The candidate's toolchain is a released one") < at("Install the pinned spec-spine")
     );
-    assert_eq!(
-        at("Save spec-spine"),
-        at("Install the pinned spec-spine") + 1,
-        "{names:?}"
-    );
     for job in ["governance", "preflight", "code"] {
         for s in steps(job) {
-            let uses = s["uses"].as_str().unwrap_or("");
-            if s["with"]["path"].as_str() == Some(".bin/spec-spine") {
-                assert!(
-                    !uses.starts_with("actions/cache@"),
-                    "{job}: saved at the job's end"
-                );
-                assert!(
-                    s["with"]["key"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with("spec-spine-v2-"),
-                    "{job}"
-                );
-                if job != "governance" {
-                    assert!(uses.starts_with("actions/cache/restore@"), "{job}: {uses}");
-                }
-            }
+            let path = s["with"]["path"].as_str().unwrap_or("");
+            assert!(!path.contains(".bin"), "{job}: the engine is cached");
         }
     }
     let supply = steps("supply-chain");
@@ -294,4 +273,395 @@ fn the_scanners_are_configured_at_the_base() {
     let wf = workflow(repo.root(), CI);
     let (run, _) = step(&wf, "secret-scan", "gitleaks");
     assert!(run.contains("GIT_ATTR_SOURCE"), "{run}");
+}
+
+/// On a runner the engine is the released binary, and only with provenance
+/// from spec-spine's release workflow at the pinned version's own tag.
+#[test]
+fn a_runner_takes_the_released_engine_only_with_its_provenance() {
+    let bin = tempfile::tempdir().unwrap();
+    for (name, body) in [
+        (
+            "uname",
+            "#!/bin/sh\n[ \"$1\" = -s ] && echo Linux || echo x86_64\n",
+        ),
+        (
+            "gh",
+            "#!/bin/sh\necho \"$*\" >> \"$STUB_STATE/cargo-calls\"\nif [ \"$1\" = attestation ]; then echo \"$BUILT\"; exit \"$VERIFIES\"; fi\nif [ \"$1\" = api ]; then echo \"$ON_MAIN\"; exit 0; fi\n[ \"$HAS_ASSET\" = 1 ] || exit 1\nprintf '#!/bin/sh\\necho spec-spine 0.26.0\\n' > spec-spine\nchmod 755 spec-spine\ntar -czf spec-spine-v0.26.0-x86_64-unknown-linux-gnu.tar.gz ./spec-spine\nrm spec-spine\n",
+        ),
+    ] {
+        statecraft_adapter::fixture::install_script(&bin.path().join(name), body, 0o755).unwrap();
+    }
+    let path = format!(
+        "{}:{}:{}",
+        bin.path().display(),
+        gov_bin().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let sha = "7d649eb2c6876d3fad01512dccf5f11fa12db5cf";
+    for (has, verifies, built, on_main, want, builds) in [
+        ("1", "0", sha, "behind", 0, false),
+        ("1", "0", sha, "identical", 0, false),
+        ("1", "0", sha, "diverged", 4, false),
+        ("1", "0", sha, "ahead", 4, false),
+        ("1", "0", sha, "", 4, false),
+        ("1", "0", "", "behind", 4, false),
+        ("1", "1", sha, "behind", 4, false),
+        ("0", "0", sha, "behind", 0, true),
+    ] {
+        let gov = Gov::new(&[]);
+        std::fs::remove_file(gov.root().join(".bin/spec-spine")).unwrap();
+        let (code, text, calls) = sh(
+            gov.root(),
+            &[INSTALLER],
+            &[
+                ("PATH", &path),
+                ("GITHUB_ACTIONS", "true"),
+                ("GH_TOKEN", "t"),
+                ("HAS_ASSET", has),
+                ("VERIFIES", verifies),
+                ("BUILT", built),
+                ("ON_MAIN", on_main),
+            ],
+        );
+        assert_eq!(code, want, "{has} {verifies} {built} {on_main}: {text}");
+        assert_eq!(calls.contains("install spec-spine-cli"), builds, "{calls}");
+        assert_eq!(gov.root().join(".bin/spec-spine").exists(), want == 0);
+        if has == "1" {
+            assert!(calls.contains("--source-ref refs/tags/v0.26.0"), "{calls}");
+            assert!(
+                calls.contains(
+                    "--signer-workflow statecrafting/spec-spine/.github/workflows/release.yml"
+                ),
+                "{calls}"
+            );
+        }
+    }
+}
+
+/// Git before 2.41 ignores the attribute source silently, so the reviewer
+/// and the secret scan refuse it.
+#[test]
+fn a_git_that_cannot_read_attributes_at_the_base_is_refused() {
+    let bin = tempfile::tempdir().unwrap();
+    let real = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let repo = Repo::new(&["scripts/statecraft/ai-review.sh"], &[]);
+    for (version, want) in [("2.40.9", 2), ("1.99.0", 2), ("2.41.0", 0), ("3.0.0", 0)] {
+        statecraft_adapter::fixture::install_script(
+            &bin.path().join("git"),
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = version ]; then echo git version {version}; exit 0; fi\nexec {} \"$@\"\n",
+                real.trim()
+            ),
+            0o755,
+        )
+        .unwrap();
+        let mut path = format!("{}:{}", bin.path().display(), scan_stub_bin().display());
+        path.push_str(&format!(":{}", std::env::var("PATH").unwrap_or_default()));
+        let wf = workflow(repo.root(), CI);
+        let (run, env) = step(&wf, "secret-scan", "gitleaks");
+        let ran = run_step(
+            repo.root(),
+            &run,
+            &env,
+            &gate_ctx(&repo, "pull_request", "{}", "topic"),
+            &[("PATH", &path)],
+            |_| {},
+        );
+        assert_eq!(ran.exit, want, "scan, git {version}: {}", ran.text);
+        let mut case = review_cases()
+            .into_iter()
+            .find(|c| c.label == "a review with none")
+            .unwrap();
+        let path = format!(
+            "{}:{}:{}",
+            bin.path().display(),
+            stub_bin().display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        case.extra.push(("PATH", path));
+        let ran = run_review(&repo, &case);
+        assert_eq!(ran.exit, want, "review, git {version}: {}", ran.text);
+        assert_eq!(ran.stub_file("claude-called").is_some(), want == 0);
+    }
+}
+
+/// A project whose base carries everything the profile rendered.
+fn adopted() -> Repo {
+    let mut repo = authority_repo(None);
+    let root = repo.root().to_path_buf();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "--quiet", "-m", "the whole profile"]);
+    repo.base = git(&root, &["rev-parse", "HEAD"]);
+    repo.commit("README.md", "# edited again\n");
+    assert_eq!(authority_output(&repo).output("authority_change"), "false");
+    repo
+}
+
+/// Every way a pull request can touch the gate's own files asks for the
+/// owner exception: moving one away, and a name git prints quoted.
+#[test]
+fn a_moved_or_oddly_named_gate_file_is_an_authority_change() {
+    let gate = "scripts/statecraft/ci-gate.sh";
+    let odd = [
+        ".github/workflows/\u{e9}.yml",
+        ".github/workflows/a\nb.yml",
+        ".github/workflows/a\"b.yml",
+        "scripts/statecraft/\u{e9}.sh",
+    ];
+    for change in std::iter::once(None).chain(odd.map(Some)) {
+        let mut repo = adopted();
+        let root = repo.root().to_path_buf();
+        match change {
+            None => {
+                std::fs::create_dir_all(root.join("docs")).unwrap();
+                git(&root, &["mv", gate, "docs/ci-gate.sh"]);
+            }
+            Some(path) => write(&root, path, "on: push\n"),
+        }
+        git(&root, &["add", "--all"]);
+        git(&root, &["commit", "--quiet", "-m", "touch the gate"]);
+        repo.head = git(&root, &["rev-parse", "HEAD"]);
+        let results = needs(
+            &as_refs(&with(("review-exception", "skipped"))),
+            Some("no-findings"),
+            false,
+        );
+        let ran = run_gate(&repo, "pull_request", &results, "topic");
+        assert_eq!(ran.exit, 1, "ci-gate, {change:?}: {}", ran.text);
+        assert!(
+            ran.text.contains("authority change"),
+            "{change:?}: {}",
+            ran.text
+        );
+        let ran = authority_output(&repo);
+        assert_eq!(
+            ran.output("authority_change"),
+            "true",
+            "{change:?}: {}",
+            ran.text
+        );
+    }
+}
+
+/// A spec under a name git prints quoted is ratified only with the owner
+/// exception, like any other.
+#[test]
+fn a_ratification_under_an_oddly_named_directory_is_seen() {
+    let mut repo = adopted();
+    let root = repo.root().to_path_buf();
+    write(
+        &root,
+        "specs/900-\u{e9}/spec.md",
+        "---\nid: \"900\"\nstatus: approved\n---\n# x\n",
+    );
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "--quiet", "-m", "a spec"]);
+    repo.head = git(&root, &["rev-parse", "HEAD"]);
+    let ran = authority_output(&repo);
+    assert_eq!(ran.output("ratification"), "true", "{}", ran.text);
+    let results = needs(
+        &as_refs(&with(("review-exception", "skipped"))),
+        Some("no-findings"),
+        false,
+    );
+    let ran = run_gate(&repo, "pull_request", &results, "topic");
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+}
+
+/// `text` with its `status` line said some other way.
+fn restated(text: &str, line: &str) -> String {
+    text.replace("status: draft\n", line)
+}
+
+const DRAFT: &str =
+    "---\nid: \"900-x\"\ntitle: \"X\"\nstatus: draft\nimplementation: pending\n---\n# x\n";
+
+/// Every way the real engine compiled as `approved` while the text reader saw
+/// something else (spec-spine 0.32.0), and those it refuses today.
+const OTHER_FORMS: [&str; 19] = [
+    "status : approved\n",
+    "\"status\": approved\n",
+    "'status': approved\n",
+    "status: approved # yes\n",
+    "status: &s approved\n",
+    "status: !!str approved\n",
+    "status: 'approved'\n",
+    "status:\n  approved\n",
+    "status: >-\n  approved\n",
+    "status:\tapproved\n",
+    "? status\n: approved\n",
+    "\"\\x73tatus\": approved\n",
+    "<<: {status: approved}\n",
+    "status: draft\nstatus: approved\n",
+    "status: draft\r\n",
+    "created_by: 1\rstatus: approved\n",
+    "status:\u{a0}approved\n",
+    "status: \u{a0}approved\n",
+    "implementation : complete\nstatus: draft\n",
+];
+
+/// The owner is asked for a changed spec the gate cannot read as spec-spine
+/// does, by the workflow and by the gate at the base.
+#[test]
+fn a_spec_not_in_the_plain_form_asks_for_the_owner() {
+    let at = "specs/900-x/spec.md";
+    let results = needs(
+        &as_refs(&with(("review-exception", "skipped"))),
+        Some("no-findings"),
+        false,
+    );
+    let judge = |repo: &Repo, asks: bool, case: &str| {
+        let ran = authority_output(repo);
+        assert_eq!(
+            ran.output("ratification"),
+            asks.to_string(),
+            "{case}: {}",
+            ran.text
+        );
+        let ran = run_gate(repo, "pull_request", &results, "topic");
+        assert_eq!(ran.exit, i32::from(asks), "{case}: {}", ran.text);
+    };
+    let mut repo = adopted();
+    repo.commit(at, DRAFT);
+    judge(&repo, false, "a plain draft");
+    let mut texts: Vec<String> = OTHER_FORMS.iter().map(|l| restated(DRAFT, l)).collect();
+    texts.push(restated(DRAFT, "status: approved\n").replace('\n', "\r\n"));
+    texts.push(restated(DRAFT, "status: approved\n").replacen("---\n", "--- \n", 1));
+    texts.push(format!("\n{}", restated(DRAFT, "status: approved\n")));
+    texts.push(format!("\u{feff}{}", restated(DRAFT, "status: approved\n")));
+    for text in &texts {
+        repo.commit(at, text);
+        judge(&repo, true, text);
+    }
+    let root = repo.root().to_path_buf();
+    write(
+        &root,
+        "docs/hidden.md",
+        &restated(DRAFT, "status: approved\n"),
+    );
+    std::fs::remove_file(root.join(at)).unwrap();
+    std::os::unix::fs::symlink("../../docs/hidden.md", root.join(at)).unwrap();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "--quiet", "-m", "a link"]);
+    repo.head = git(&root, &["rev-parse", "HEAD"]);
+    judge(&repo, true, "a link");
+}
+
+/// Where the engine is trusted, a spec whose text and compiled values differ
+/// is refused whoever approves it.
+#[test]
+fn governance_refuses_a_spec_that_reads_otherwise_to_the_engine() {
+    let gov = Gov::new(&[]);
+    let root = gov.root();
+    let stub = root.join(".bin/spec-spine");
+    let real = std::fs::read_to_string(&stub).unwrap();
+    let says = |status: &str| {
+        let list = format!(
+            "  \"registry list\"*) echo '{{\"items\": [{{\"id\": \"900-x\", \"status\": \"{status}\", \"implementation\": \"pending\", \"specPath\": \"specs/900-x/spec.md\"}}]}}' ;;\n"
+        );
+        let text = real.replacen(
+            "  \"registry list\"*)\n",
+            &format!("{list}  \"unused\")\n"),
+            1,
+        );
+        assert_ne!(text, real);
+        statecraft_adapter::fixture::install_script(&stub, &text, 0o755).unwrap();
+    };
+    for (line, status, want) in [
+        ("status: draft\n", "draft", 0),
+        ("status: \"draft\"\n", "draft", 0),
+        ("status: draft\n", "approved", 1),
+        ("status : approved\n", "approved", 1),
+        ("status: approved # yes\n", "approved", 1),
+    ] {
+        gov.commit(
+            &[("specs/900-x/spec.md", Some(&restated(DRAFT, line)))],
+            "a spec",
+        );
+        says(status);
+        let (code, text, _) = sh(root, &["scripts/statecraft/gate.sh", "governance"], &[]);
+        assert_eq!(code, want, "{line} {status}: {text}");
+        assert_eq!(text.contains("read alike"), want == 0, "{line}: {text}");
+    }
+}
+
+/// The reviewer that runs is the one this run installed, in a folder of its
+/// own, and a failed install says why.
+#[test]
+fn the_reviewer_is_installed_for_this_run_alone() {
+    let repo = Repo::new(&["scripts/statecraft/ai-review.sh"], &[]);
+    let case = |label: &str| {
+        review_cases()
+            .into_iter()
+            .find(|c| c.label == label)
+            .unwrap()
+    };
+    // Another job's reviewer, first on PATH.
+    let left = tempfile::tempdir().unwrap();
+    statecraft_adapter::fixture::install_script(
+        &left.path().join("claude"),
+        "#!/bin/sh\ntouch \"$STUB_STATE/left-behind-ran\"\nexit 1\n",
+        0o755,
+    )
+    .unwrap();
+    let path = format!(
+        "{}:{}:{}",
+        left.path().display(),
+        stub_bin().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let mut none = case("a review with none");
+    none.extra.push(("PATH", path));
+    let ran = run_review(&repo, &none);
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(ran.stub_file("left-behind-ran").is_none(), "{}", ran.text);
+    assert!(ran.stub_file("claude-called").is_some());
+
+    let mut failed = case("a review with none");
+    failed.npm_exit = "1";
+    let ran = run_review(&repo, &failed);
+    assert_ne!(ran.exit, 0);
+    assert!(
+        ran.text.contains("npm: npm error ENOTEMPTY"),
+        "{}",
+        ran.text
+    );
+}
+
+/// The directory the gate takes for generated is the engine's, however
+/// spec-spine.toml spells it: TOML has more ways than one line.
+#[test]
+fn governance_refuses_a_derived_directory_it_reads_otherwise() {
+    for (line, engine, want) in [
+        ("derived_dir = \".zz\"\n", ".zz", 0),
+        ("", ".derived", 0),
+        ("derived_dir = '.zz'\n", ".zz", 1),
+        ("\"derived_dir\" = \".zz\"\n", ".zz", 1),
+    ] {
+        let gov = Gov::new(&[]);
+        let toml = format!("{TOML}\n[layout]\n{line}");
+        gov.commit(&[("spec-spine.toml", Some(&toml))], "a layout");
+        let stub = gov.root().join(".bin/spec-spine");
+        let real = std::fs::read_to_string(&stub).unwrap();
+        let text = real.replace(
+            "dir=$(cat \"$STUB_STATE/ss-derived\"",
+            &format!("dir=$(echo {engine}; true || cat x"),
+        );
+        assert_ne!(text, real);
+        statecraft_adapter::fixture::install_script(&stub, &text, 0o755).unwrap();
+        let (code, text, _) = sh(
+            gov.root(),
+            &["scripts/statecraft/gate.sh", "governance"],
+            &[],
+        );
+        assert_eq!(code, want, "{line}: {text}");
+    }
 }

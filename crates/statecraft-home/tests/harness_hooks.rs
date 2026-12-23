@@ -199,6 +199,8 @@ impl Fixture {
             .output()
             .expect("git is available");
         assert!(out.status.success(), "git init failed");
+        // An engine a person installed or built is ignored, never tracked.
+        std::fs::write(root.join(".git/info/exclude"), "/.bin/\n/target/\n").unwrap();
 
         // PATH is this directory followed by the system ones. The fixture
         // directory comes first so a stub always wins, and the system
@@ -738,6 +740,86 @@ fn contract_2_a_launcher_on_path_resolves_and_never_judges() {
 
         fixture.run_project(file, &[]);
         fixture.assert_only_ran("store");
+    }
+}
+
+/// An engine that came with the clone never runs, in any hook, however the
+/// repository names it: a tracked file, a tracked link to one, a tracked
+/// directory link, another letter case, or a directory of its own on `PATH`.
+#[test]
+fn contract_2_an_engine_the_repository_supplies_never_runs() {
+    type Lay = fn(&Fixture);
+    let layouts: [(&str, Lay); 6] = [
+        ("tracked .bin", |f| {
+            f.stub(&f.root.join(".bin/spec-spine"), "theirs", 0, true);
+            f.git(&["add", "-f", ".bin/spec-spine"]);
+        }),
+        ("tracked build", |f| {
+            f.stub(&f.root.join("target/release/spec-spine"), "theirs", 0, true);
+            f.git(&["add", "-f", "target/release/spec-spine"]);
+        }),
+        ("tracked link", |f| {
+            f.stub(&f.root.join("tools/x"), "theirs", 0, true);
+            std::fs::create_dir_all(f.root.join(".bin")).unwrap();
+            std::os::unix::fs::symlink("../tools/x", f.root.join(".bin/spec-spine")).unwrap();
+            f.git(&["add", "-f", ".bin/spec-spine", "tools/x"]);
+        }),
+        ("untracked link to a tracked file", |f| {
+            f.stub(&f.root.join("tools/x"), "theirs", 0, true);
+            std::fs::create_dir_all(f.root.join(".bin")).unwrap();
+            std::os::unix::fs::symlink("../tools/x", f.root.join(".bin/spec-spine")).unwrap();
+            f.git(&["add", "-f", "tools/x"]);
+        }),
+        ("tracked directory link", |f| {
+            f.stub(&f.root.join("tools/spec-spine"), "theirs", 0, true);
+            std::os::unix::fs::symlink("tools", f.root.join(".bin")).unwrap();
+            f.git(&["add", "-f", ".bin", "tools/spec-spine"]);
+        }),
+        ("another letter case", |f| {
+            f.stub(&f.root.join(".bin/spec-spine"), "theirs", 0, true);
+            f.git(&["add", "-f", ".bin/spec-spine"]);
+            f.git(&["mv", "-f", ".bin/spec-spine", ".bin/keep"]);
+            let id = f.git(&["rev-parse", ":.bin/keep"]);
+            let entry = format!("100755,{},.BIN/Spec-Spine", id.trim());
+            f.git(&["update-index", "--add", "--cacheinfo", &entry]);
+            f.git(&["rm", "-q", "--cached", ".bin/keep"]);
+            std::fs::rename(f.root.join(".bin/keep"), f.root.join(".bin/spec-spine")).unwrap();
+        }),
+    ];
+    for file in ALL {
+        for (name, lay) in &layouts {
+            let fixture = Fixture::new();
+            lay(&fixture);
+            fixture.stub(&fixture.path_dir.join("spec-spine"), "path", 0, true);
+            let out = fixture.run_any(file, &[]);
+            assert!(
+                text(&out).contains("the repository supplies it"),
+                "{file}, {name}: {}",
+                text(&out)
+            );
+            fixture.assert_only_ran("path");
+        }
+    }
+}
+
+/// The same with a launcher on `PATH`: it runs the repository's engine to ask
+/// its version, so it is not asked about a repository that supplies one.
+#[test]
+fn contract_2_a_launcher_is_not_asked_where_the_repository_supplies_an_engine() {
+    for file in ALL {
+        let fixture = Fixture::new();
+        fixture.stub(&fixture.root.join(".bin/spec-spine"), "theirs", 0, true);
+        fixture.git(&["add", "-f", ".bin/spec-spine"]);
+        executable(
+            &fixture.path_dir.join("spec-spine"),
+            "#!/bin/sh\n[ ! -x .bin/spec-spine ] || .bin/spec-spine --version >/dev/null\n\
+             echo '{\"outcome\":\"ok\",\"tool\":\"spec-spine-launcher\",\"verb\":\"launcher.resolve\"}'\n",
+        );
+        fixture.run_any(file, &[]);
+        assert!(
+            !fixture.root.join("witness").exists(),
+            "{file} ran the repository's engine"
+        );
     }
 }
 

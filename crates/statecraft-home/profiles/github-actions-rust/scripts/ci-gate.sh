@@ -188,13 +188,17 @@ if [ "$trusted" = yes ]; then
     jq -r '.files[].path, (.parameters.authored_content // empty), (.parameters.code.script // empty)' "$work/policy.json"
     echo "$POLICY"
   } | sort -u > "$work/authority-set"
-  git diff --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
+  # Revision 49: a move is a deletion and an addition, and a name outside
+  # ASCII is itself. A name git still quotes (a control character, a quote or
+  # a backslash) matches no pattern here, so it asks for the owner too.
+  git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
   {
     comm -12 "$work/authority-set" "$work/changed"
     grep '^scripts/statecraft/' "$work/changed" || true
     # Revision 6: every workflow file, rendered or not. A workflow the
     # profile does not render could otherwise report a check named ci-gate.
     grep '^\.github/workflows/' "$work/changed" || true
+    grep '^"' "$work/changed" || true
   } | sort -u > "$work/touched"
   if [ -s "$work/touched" ]; then
     authority=yes
@@ -211,18 +215,43 @@ status_at() {
       "$work/status-spec.md"
   fi
 }
+# Revision 49: plain_spec <commit> <path>: the file is absent there, or a
+# regular file whose front matter is in the one form this gate and spec-spine
+# read alike: each line at the margin is `key: value` with a plain key said
+# once, a list item, a comment or blank. YAML has other ways to say `status`,
+# and a reader of lines cannot know them all, so any other form asks for the
+# owner, as a ratification does.
+plain_spec() {
+  local entry
+  entry="$(git ls-tree --full-tree "$1" -- ":(literal)$2")"
+  case "$entry" in "") return 0 ;; "100644 blob "* | "100755 blob "*) ;; *) return 1 ;; esac
+  git show "$1:$2" > "$work/plain-spec.md"
+  awk 'NR == 1 { if ($0 != "---") bad = 1; next }
+    $0 == "---" { closed = 1; exit }
+    /\r/ { bad = 1 }
+    /^[a-z_]+:( |$)/ {
+      k = $0; sub(/:.*/, "", k); if (seen[k]++) bad = 1
+      if (k == "status" || k == "implementation") { v = $0; sub(/^[a-z_]+: */, "", v); sub(/ +$/, "", v); if (v !~ /^("[a-z-]+"|[a-z-]+|n\/a)$/) bad = 1 }
+      next
+    }
+    /^ / || /^- / || /^#/ || $0 == "" { next }
+    { bad = 1 }
+    END { exit (bad || !closed || !seen["status"]) ? 1 : 0 }' "$work/plain-spec.md"
+}
 ratification=no
 : > "$work/ratified"
 case "$BASE_SHA" in
   "" | 0000000000000000000000000000000000000000) ;;
   *)
-    git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
+    git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
     while IFS= read -r path; do
       case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
       after="$(status_at "$HEAD_SHA" "$path")"
       before="$(status_at "$BASE_SHA" "$path")"
       if [ "$after" = approved ] && [ "$before" != approved ]; then
         printf '%s (%s -> approved)\n' "$path" "${before:-absent}" >> "$work/ratified"
+      elif ! plain_spec "$HEAD_SHA" "$path"; then
+        printf '%s (its front matter is not in the plain form, so what it approves cannot be read)\n' "$path" >> "$work/ratified"
       fi
     done < "$work/changed-all"
     if [ -s "$work/ratified" ]; then
@@ -339,7 +368,7 @@ completion_commit() {
     shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
     return 1
   fi
-  git diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+  git -c core.quotePath=false diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
   while IFS= read -r path; do
     case "$path" in
       "$derived"/*) ;;
@@ -383,7 +412,7 @@ completion_commit() {
       shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
       return 1 ;;
   esac
-  git diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+  git -c core.quotePath=false diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
   while IFS= read -r path; do
     case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
     if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
