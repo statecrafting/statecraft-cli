@@ -1,0 +1,113 @@
+{
+  "record": {
+    "amends": [
+      "082-judges-and-decision",
+      "121-host-mode-and-hub-login",
+      "126-expected-state-operands"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "082-judges-and-decision",
+      "121-host-mode-and-hub-login",
+      "126-expected-state-operands",
+      "129-inbox-publisher"
+    ],
+    "id": "183-host-reviews-and-relayed-land",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-review-show-gains",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "review show --json answers tamper, one of clean, found or unchecked."
+      },
+      {
+        "anchor": "3-2-one-operand-on-review-land",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "review land takes --expect-head, compared under the lock before any other refusal; a mismatch refuses stale-head and appends nothing."
+      },
+      {
+        "anchor": "3-3-what-the-host-reports",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "statecraft-cli/host-state/v1 gains reviews: one entry per run read whose review show answers next decide or operator, at most 20 reviews read per heartbeat, latest attempt first, each read for that heartbeat and never filled from an earlier one. It is at most 64 KiB in all, kept so by sending findings, then checks, as absent too-many, and then by leaving out whole entries, never by a shorter list."
+      },
+      {
+        "anchor": "3-4-the-relayed-land",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A relayed land is executed only when its act carries attempt, head, acceptance digest and decision in force, all four passed as operands, and its record verifies at assurance passkey."
+      },
+      {
+        "anchor": "3-4-the-relayed-land",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed (the default of section 6 item 8, open for the owner), tamper is not clean, or the review cannot be read."
+      },
+      {
+        "anchor": "3-3-what-the-host-reports",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "reviews carries no finding summary, path or line, no judge's text, no operator's reason, no branch name and no pull request title or address."
+      },
+      {
+        "anchor": "3-5-what-a-relayed-land-never-does",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "A relayed land records a decision and nothing else: it starts no run, opens, updates or merges no pull request, and ratifies nothing."
+      },
+      {
+        "anchor": "3-6-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "specs/082-judges-and-decision/spec.md",
+          "specs/126-expected-state-operands/spec.md"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.6's table gives the result that row names, against the built binary."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "82dae073be920eb34f620d7fa8bba1e9cb94db32113bc2c41454f10cef93c521",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "5fdfce5eefd0414ac82d5c972306cab3d25a51468a96e26a5bdfcae6897e9415",
+      "2-territory": "d1296c3e5eabf1d90c04253e2ec46caf1242304c6d1ff1fc3add0591e4139848",
+      "3-1-what-review-show-gains": "3c883a56edae34a20fb666f716b7187c372b64738968c35d458b4c84f79ceb57",
+      "3-2-one-operand-on-review-land": "0af034705b34e83254d515031f1e47b35d02aa246cfee8ac458adc2e0ce0ef96",
+      "3-3-what-the-host-reports": "ee4a9797f26990bf4e0064b61e657d8a76d1380853398ae983c9aa7ab129c58c",
+      "3-4-the-relayed-land": "aef350973ff018666be2e0ee734930eda90447af5c525b5925bb057ae56b2f6c",
+      "3-5-what-a-relayed-land-never-does": "9442c9e5471ec100a53c01713ed4f0c3117ff9e4647a86d908ddaa2c845eeb95",
+      "3-6-scenarios": "e76d0d7ee8b36298e6221911b6801c27f533d436b8d6b84ed660a720ecea8a45",
+      "3-7-the-amended-specs": "8736961140bd0f952f2e7cce468e01a2d9a28f7111da6eb5e8aa88a092da779e",
+      "3-behavior": "aac5390037ea4812d168151dd438338f256f5fa65de5dc1b2d0822843db23f0a",
+      "4-out-of-scope": "ea764eeef8d07679d8c3517bc656ab6b6066097917046c2e86baf8f4a734fcbe",
+      "5-resolved-decisions": "aad774bf9ec0d11f9803508e4107469fc3a1ce421e3049f059eefdadb652d335",
+      "6-open-for-the-owner": "c08959683b7a2234022d470811a740cac9437585a474abfc07e4897849a39cda",
+      "verification": "734e5c3d904105d422f9e61f50b87bb6b84d9b152a1422756747f53ca7dae537"
+    },
+    "sectionHeadings": [
+      "183: The host reports reviews and executes a relayed land",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What `review show` gains",
+      "3.2 One operand on `review land`",
+      "3.3 What the host reports",
+      "3.4 The relayed land",
+      "3.5 What a relayed land never does",
+      "3.6 Scenarios",
+      "3.7 The amended specs",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/183-host-reviews-and-relayed-land/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains one expected-state operand, the candidate's head. A relayed land needs it and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives after that read is still waived: whether a land binds the verdicts is the owner's open question. Ratify and dispatch are unchanged and stay off the phone.\n",
+    "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
+  },
+  "shardHash": "13ab4c5c1b251856b287b5df26f9fb62705c167a684847c24dc367d9d6a5af74",
+  "specVersion": "1.11.0"
+}
