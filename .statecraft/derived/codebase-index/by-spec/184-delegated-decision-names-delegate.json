@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "170-admission-policy-v3",
+      "153-offline-reader-via",
+      "161-admission-policy-v2"
+    ],
+    "dependsOn": [
+      "151-envelope-delegation-via",
+      "153-offline-reader-via",
+      "161-admission-policy-v2",
+      "170-admission-policy-v3",
+      "179-delegation-chain-root"
+    ],
+    "implementingPaths": [],
+    "specId": "184-delegated-decision-names-delegate",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "e752c0ce411ed40df98ace21ccc49c399bdc877a102763d1f83efb4a4947d626"
+}
