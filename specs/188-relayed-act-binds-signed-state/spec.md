@@ -16,7 +16,15 @@ amends:
   - "080-work-order-and-questions"
   - "121-host-mode-and-hub-login"
   - "126-expected-state-operands"
+extends:
+  # Section 2: the answer path and its request file, the relayed-act table,
+  # and the verb.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "003-work-and-run-semantics"
+  - "006-command-surface"
   - "080-work-order-and-questions"
   - "121-host-mode-and-hub-login"
   - "126-expected-state-operands"
@@ -263,6 +271,14 @@ section 6 items 1 to 5.**
    later cell stops signing it, its pause and stop are refused
    `expectation-missing`, and the work goes on until someone halts it at the
    desk or the cell is repaired.
+
+**2026-12-23 (implementation): the request with expected state.** A request
+file with operands is an object of two members, `answer` and `expected`; one
+without is the answer alone, byte for byte as before. An older binary does not
+read the first form, so it leaves the file unapplied (section 3.7) and never
+takes the answer without its operands. An answer the record already holds,
+whose file a stopped writer left behind, is taken away as already recorded
+before any comparison: nothing is appended either way.
 
 ## 6. Open for the owner
 

@@ -56,6 +56,9 @@ pub struct Context<'a> {
     pub projects: &'a [Project],
     /// How a verb is invoked.
     pub invoke: &'a dyn Invoke,
+    /// How the host's own record is read, before an allow (spec 188 section
+    /// 3.3).
+    pub reader: &'a dyn Reader,
     /// What an update approval is applied with; `None` for a development
     /// build, which never updates itself (section 3.8 rule 6).
     pub update: Option<HostUpdate<'a>>,
@@ -395,8 +398,66 @@ fn project(cx: &Context<'_>, act: &Act) -> Result<String, &'static str> {
     }
 }
 
-/// An expected-state operand: from the act's subject where its kind
-/// carries it, else from the body.
+/// The operands of a relayed allow (spec 188 section 3.2), from the signed
+/// subject and from nowhere else. Each has one form: another is
+/// `body-invalid`, and none is `expectation-missing`.
+fn call_operands(act: &Act) -> Result<Vec<String>, &'static str> {
+    let subject = act.subject.as_map().ok_or("body-invalid")?;
+    for key in ["attempt", "call", "input"] {
+        if subject.get(key).is_none() {
+            return Err("expectation-missing");
+        }
+    }
+    let attempt = act
+        .subject_int("attempt")
+        .filter(|n| *n >= 0)
+        .ok_or("body-invalid")?;
+    let call = act
+        .subject_text("call")
+        .filter(|c| {
+            c.strip_prefix(state::HEAD_PREFIX)
+                .is_some_and(state::is_hex64)
+        })
+        .ok_or("body-invalid")?;
+    let input = act
+        .subject_text("input")
+        .filter(|i| state::is_hex64(i))
+        .ok_or("body-invalid")?;
+    Ok(vec![
+        "--expect-attempt".into(),
+        attempt.to_string(),
+        "--expect-question".into(),
+        call.into(),
+        "--expect-input".into(),
+        input.into(),
+    ])
+}
+
+/// Whether the open question's tool name is one the publisher sends (spec
+/// 188 section 3.3), read from this host's own record. One it withheld was
+/// not shown, so its call is not allowed from away.
+fn tool_shown(cx: &Context<'_>, path: &str, run: &str, id: &str) -> Result<(), &'static str> {
+    let show = cx
+        .reader
+        .report(&["run", "show", path, run])
+        .map_err(|_| "question-unreadable")?;
+    let open = show
+        .get("openQuestions")
+        .and_then(Value::as_array)
+        .ok_or("question-unreadable")?;
+    let question = open
+        .iter()
+        .find(|q| q.get("id").and_then(Value::as_str) == Some(id))
+        .ok_or("question-not-open")?;
+    match question.get("toolName").and_then(Value::as_str) {
+        Some(name) if statecraft_hosted::items::is_word(name) => Ok(()),
+        Some(_) => Err("tool-withheld"),
+        None => Err("question-unreadable"),
+    }
+}
+
+/// An expected-state operand of a land or a hold: from the act's subject
+/// where its kind carries it, else from the body.
 fn expected(b: &Body, subject_key: &str, body_key: &str) -> Option<String> {
     match subject_key {
         "attempt" => b.act.subject_int("attempt").map(|n| n.to_string()),
@@ -446,12 +507,7 @@ fn argv(
     let expect = |keys: &[(&str, &str, &str)]| -> Result<Vec<String>, &'static str> {
         let mut out = Vec::new();
         for (operand, subject, body) in keys {
-            let v = expected(b, subject, body)
-                .and_then(|v| match *operand {
-                    "--expect-halt" => halt_operand(&v),
-                    _ => Some(v),
-                })
-                .ok_or("expectation-missing")?;
+            let v = expected(b, subject, body).ok_or("expectation-missing")?;
             out.extend([(*operand).to_string(), v]);
         }
         Ok(out)
@@ -461,16 +517,20 @@ fn argv(
         ("--expect-acceptance", "acceptance_digest", "acceptance"),
         ("--expect-decision", "decision_in_force", "decision"),
     ];
-    let halt = [("--expect-halt", "halt_head", "halt")];
     let v = match act.kind.as_str() {
-        "call.allow" | "call.deny" => {
-            let word = if act.kind == "call.allow" {
-                "allow"
-            } else {
-                "deny"
-            };
+        "call.allow" => {
+            let (run, question) = (s("run")?, s("question")?);
+            let operands = call_operands(act)?;
+            tool_shown(cx, path, &run, &question)?;
             let mut v = w(&["run", "answer", path]);
-            v.extend([s("run")?, s("question")?, word.to_string(), op, reason]);
+            v.extend([run, question, "allow".into(), op, reason]);
+            v.extend(operands);
+            v
+        }
+        // Nothing else in its subject stops a deny (spec 188 section 3.4).
+        "call.deny" => {
+            let mut v = w(&["run", "answer", path]);
+            v.extend([s("run")?, s("question")?, "deny".into(), op, reason]);
             v
         }
         "run.decide" | "review.hold" => {
@@ -489,7 +549,11 @@ fn argv(
             v
         }
         "repository.halt" | "repository.resume" => {
-            let operands = expect(&halt)?;
+            // From the signed subject alone (spec 188 section 3.5).
+            let head = act
+                .subject_text("halt_head")
+                .and_then(halt_operand)
+                .ok_or("expectation-missing")?;
             let verb = if act.kind == "repository.halt" {
                 "halt"
             } else {
@@ -502,7 +566,7 @@ fn argv(
                 Some(_) => return Err("unknown-act"),
             }
             v.extend([op, reason]);
-            v.extend(operands);
+            v.extend(["--expect-halt".into(), head]);
             v
         }
         "spec.ratify" => {

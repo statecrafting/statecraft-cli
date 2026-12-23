@@ -1666,11 +1666,15 @@ pub struct AnswerOperands<'a> {
     pub note: Option<&'a str>,
     /// The CLI, or a loopback cockpit session, which needs a live grant.
     pub origin: statecraft_run::input::Origin,
+    /// The state the answer is given for (spec 188 section 3.1).
+    pub expected: statecraft_run::question::Expected,
 }
 
 /// The usage line of `run answer`.
 pub const ANSWER_USAGE: &str = "usage: run answer <path> <run-id> <question-id> <allow|deny> \
-                                <operator> <reason...> [--note <text>]";
+                                <operator> <reason...> [--expect-attempt <n>] \
+                                [--expect-question <record-hash>] \
+                                [--expect-input <digest>] [--note <text>]";
 
 /// `run answer <path> <run-id> <question-id> <allow|deny> <operator>
 /// <reason...> [--note <text>]` (spec 080 section 3.5).
@@ -1682,7 +1686,9 @@ pub const ANSWER_USAGE: &str = "usage: run answer <path> <run-id> <question-id> 
 /// supervisor, so the answer is decided and recorded here, under the lock, and
 /// no gate learns of it. A question that is not open, a cockpit session with
 /// no live control grant, an attempt that has ended and an empty operator or
-/// reason are each refused with exit 2, and nothing is appended or queued.
+/// reason are each refused with exit 2, and nothing is appended or queued. An
+/// answer given for another state is refused before any of those, `stale` with
+/// what was expected and what the record holds (spec 188 section 3.1).
 pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response, Usage> {
     use statecraft_run::question::{self, Answer as Answered, Decision};
     let Some(decision) = Decision::parse(op.decision) else {
@@ -1701,7 +1707,7 @@ pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response
         answerer: None,
     };
     let refused = |e: &question::AnswerError| match e.reason() {
-        Some(reason) => input_refused(reason, &e.to_string()),
+        Some(_) => answer_refused(e.refusal()),
         None => failed(&e.to_string()),
     };
     let (root, _held, mut chain) = match locked_or_busy(ctx, op.path) {
@@ -1712,10 +1718,10 @@ pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response
                 Ok((chain, _)) => chain,
                 Err(e) => return Ok(failed(&e.to_string())),
             };
-            if let Err(e) = question::check_answer(&chain, &answer, now_unix) {
+            if let Err(e) = question::check_answer(&chain, &answer, &op.expected, now_unix) {
                 return Ok(refused(&e));
             }
-            let file = match question::queue(ctx.home, &root, &answer) {
+            let file = match question::queue_expecting(ctx.home, &root, &answer, &op.expected) {
                 Ok(file) => file,
                 Err(e) => return Ok(failed(&e.to_string())),
             };
@@ -1744,14 +1750,13 @@ pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response
         }
         Err(e) => return Ok(failed(&e.to_string())),
     }
-    let taken = match question::take(&mut chain, &answer, now_unix, &answer.at) {
-        Ok(taken) => taken,
-        Err(e) => return Ok(failed(&e.to_string())),
-    };
-    if let Some(refusal) = &taken.refused {
-        let reason = refusal["reason"].as_str().unwrap_or("invalid-answer");
-        let detail = refusal["detail"].as_str().unwrap_or_default();
-        return Ok(input_refused(reason, detail));
+    let taken =
+        match question::take_expecting(&mut chain, &answer, &op.expected, now_unix, &answer.at) {
+            Ok(taken) => taken,
+            Err(e) => return Ok(failed(&e.to_string())),
+        };
+    if let Some(refusal) = taken.refused {
+        return Ok(answer_refused(refusal));
     }
     let summary = format!(
         "{} of {} recorded; no live supervisor holds the lock, so no gate learns of it\n",
@@ -1760,6 +1765,22 @@ pub fn run_answer(ctx: &Context<'_>, op: &AnswerOperands<'_>) -> Result<Response
     );
     let value = serde_json::json!({ "queued": false, "answer": answer, "taken": taken });
     Ok(Answer::new(value, Exit::Ok, summary).erase())
+}
+
+/// An answer refused, from [`question::AnswerError::refusal`]: exit 2, and the
+/// error kind `stale` when it was given for another state (spec 188 section
+/// 3.1, as spec 126 section 3.2 has it).
+///
+/// [`question::AnswerError::refusal`]: statecraft_run::question::AnswerError::refusal
+fn answer_refused(mut refusal: serde_json::Value) -> Response {
+    let reason = refusal["reason"].as_str().unwrap_or("invalid-answer");
+    let detail = refusal["detail"].as_str().unwrap_or_default();
+    if refusal.get("expected").is_none() {
+        return input_refused(reason, detail);
+    }
+    let summary = format!("refused: {detail}\n");
+    refusal["outcome"] = serde_json::Value::from("refused");
+    Answer::new(refusal, Exit::Refused, summary).with_kind(crate::render::ErrorKind::Stale)
 }
 
 // ---------------------------------------------------------- operator input

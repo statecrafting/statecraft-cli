@@ -30,6 +30,7 @@ use statecraft_host::dir::HostDir;
 use statecraft_host::relay::{self, Answered, Context, Invoke};
 use statecraft_host::state::{self, Facts, Reader, Reason};
 use statecraft_hosted::hub::{Delivery, Outcome};
+use statecraft_run::question::{self, HeldCall, Raise, State};
 use std::path::Path;
 
 /// The worker's two seams, both the built binary in the fixture's home.
@@ -70,7 +71,7 @@ impl Host<'_> {
         let home = self.0.operator_home.path();
         pin(home);
         let bytes = act(kind, subject, decision, note);
-        let grants = matches!(kind, "run.decide" | "repository.resume");
+        let grants = matches!(kind, "run.decide" | "repository.resume" | "call.allow");
         let mut body = act_file(&bytes, &issuer(), if grants { "idp" } else { "session" });
         body["expect"] = json!({});
         let projects = state::projects(self, CELL).unwrap();
@@ -80,6 +81,7 @@ impl Host<'_> {
                 origin: CELL,
                 projects: &projects,
                 invoke: self,
+                reader: self,
                 update: None,
             },
             &Delivery {
@@ -287,4 +289,188 @@ fn a_relayed_hold_and_land_join_at_the_digests_review_show_answers() {
     assert_eq!(f.records(), before, "a stale expectation appends nothing");
     assert_eq!(host.decides("run.decide", "land", &acceptance, &digest), OK);
     assert_eq!(f.show().1["decision"]["value"], "land");
+}
+
+/// A live attempt in the fixture's record, holding the calls given as open
+/// or answered questions in turn.
+fn live_run(f: &Fixture) {
+    let entry = statecraft_run::record::Entry {
+        kind: statecraft_run::record::Kind::Intent,
+        run_id: ASKS.into(),
+        attempt: 1,
+        subject: statecraft_run::session::INTENT_SUBJECT.into(),
+        idempotency_key: None,
+        effect_id: statecraft_run::record::Identity::Absent,
+        detail: json!({ "baseCommit": "base" }),
+    };
+    f.chain().append("asks/1/intent", AT, &entry).unwrap();
+}
+
+const ASKS: &str = "188-asks";
+const AT: &str = "2026-12-23T00:00:00Z";
+
+/// Raise a question for a call of `tool`; its id, its record's hash and its
+/// input's digest.
+fn ask(f: &Fixture, tool: &str, input: &str) -> (String, String, String) {
+    let call = HeldCall {
+        call: format!("c-{input}"),
+        call_digest: "a".repeat(64),
+        tool_name: tool.into(),
+        tool_use_id: format!("toolu_{input}"),
+        input_digest: input.repeat(32),
+        input: "{}".into(),
+        input_truncated: false,
+    };
+    let mut chain = f.chain();
+    let Raise::Question(id) =
+        question::raise(&mut chain, ASKS, 1, &call, 1_793_000_000, 1800, AT).unwrap()
+    else {
+        panic!("a defect")
+    };
+    let hash = chain.records().last().unwrap().record_hash.clone();
+    (id, hash, input.repeat(32))
+}
+
+fn state_of(f: &Fixture, id: &str) -> State {
+    question::fold(&f.chain()).get(id).unwrap().state
+}
+
+fn answers(
+    host: &Host<'_>,
+    kind: &str,
+    id: &str,
+    state: Option<(i64, &str, &str)>,
+    note: &str,
+) -> (Outcome, Option<String>) {
+    let mut subject = vec![("run", Cbor::text(ASKS)), ("question", Cbor::text(id))];
+    if let Some((attempt, call, input)) = state {
+        subject.extend([
+            ("attempt", Cbor::int(attempt).unwrap()),
+            ("call", Cbor::text(call)),
+            ("input", Cbor::text(input)),
+        ]);
+    }
+    let word = if kind == "call.allow" {
+        "allow-once"
+    } else {
+        "deny"
+    };
+    host.relay(kind, &subject, Cbor::text(word), note)
+}
+
+/// Spec 188 section 3.8 against the product's own record: only the state the
+/// question holds is allowed, and any other records nothing.
+#[test]
+fn relayed_state_an_allow_joins_at_the_question_the_record_holds() {
+    let f = Fixture::new(None);
+    live_run(&f);
+    let host = Host(&f);
+    let (first, first_hash, first_input) = ask(&f, "Write", "1a");
+    let deny = |id: &str, note: &str| answers(&host, "call.deny", id, None, note);
+    assert_eq!(deny(&first, "no"), OK);
+    assert_eq!(state_of(&f, &first), State::Denied);
+
+    let (id, hash, input) = ask(&f, "Write", "2b");
+    let allow = |attempt, call: &str, input: &str, note: &str| {
+        answers(&host, "call.allow", &id, Some((attempt, call, input)), note)
+    };
+    let before = f.records();
+    assert_eq!(
+        allow(1, &first_hash, &input, "one"),
+        refused("stale-question")
+    );
+    assert_eq!(allow(1, &hash, &first_input, "two"), refused("stale-input"));
+    assert_eq!(allow(2, &hash, &input, "three"), refused("stale-attempt"));
+    assert_eq!(f.records(), before, "a stale expectation appends nothing");
+    assert_eq!(state_of(&f, &id), State::Open);
+    assert_eq!(allow(1, &hash, &input, "four"), OK);
+    assert_eq!(state_of(&f, &id), State::Allowed);
+    assert_eq!(f.records(), before + 1);
+    // Answered since: the first answer stands.
+    assert_eq!(
+        allow(1, &hash, &input, "five"),
+        refused("question-not-open")
+    );
+}
+
+/// A tool whose name was withheld from the phone is allowed at the desk only.
+#[test]
+fn relayed_state_a_withheld_tool_is_allowed_at_the_desk() {
+    let f = Fixture::new(None);
+    live_run(&f);
+    let host = Host(&f);
+    let (id, hash, input) = ask(&f, "a tool", "3c");
+    let state = Some((1, hash.as_str(), input.as_str()));
+    assert_eq!(
+        answers(&host, "call.allow", &id, state, "yes"),
+        refused("tool-withheld")
+    );
+    assert_eq!(state_of(&f, &id), State::Open);
+    let root = f.root();
+    let desk = ["run", "answer", &root, ASKS, &id, "allow", "rae", "read it"];
+    assert_eq!(host.envelope(&desk)["exitCode"], 0);
+    assert_eq!(state_of(&f, &id), State::Allowed);
+}
+
+/// Spec 188 section 3.1 rule 1 at the desk, and while a run holds the lock.
+#[test]
+fn relayed_state_the_verb_takes_each_operand_once_anywhere_before_the_note() {
+    let f = Fixture::new(None);
+    live_run(&f);
+    let host = Host(&f);
+    let (id, hash, input) = ask(&f, "Write", "4d");
+    let root = f.root();
+    let run = |rest: &[&str]| {
+        let mut args = vec!["run", "answer", &root, ASKS, &id, "deny", "rae"];
+        args.extend(rest);
+        host.envelope(&args)
+    };
+    for usage in [
+        &["why", "--expect-attempt"][..],
+        &["why", "--expect-attempt", "--note", "n"],
+        &["why", "--expect-input="],
+        &["why", "--expect-attempt", "1", "--expect-attempt=1"],
+        &["--expect-attempt", "1"],
+    ] {
+        let v = run(usage);
+        assert_eq!(v["exitCode"], 3, "{usage:?}: {v}");
+    }
+    let v = run(&["why", "--expect-question", "none"]);
+    assert_eq!(v["exitCode"], 2);
+    assert_eq!(v["error"]["kind"], "stale");
+    assert_eq!(v["error"]["details"]["reason"], "stale-question");
+    assert_eq!(v["error"]["details"]["expected"], "none");
+    assert_eq!(v["error"]["details"]["current"], hash.as_str());
+
+    // A live run holds the lock: a mismatch queues nothing, and the request
+    // of a match carries what the supervisor compares again.
+    let target = Path::new(&root);
+    let home = f.home.path().to_path_buf();
+    let held = statecraft_run::lock::try_acquire(&home, target).unwrap();
+    let v = run(&["why", "--expect-input", "none"]);
+    assert_eq!(v["error"]["details"]["reason"], "stale-input");
+    assert!(
+        question::pending(&home, target)
+            .unwrap()
+            .requests
+            .is_empty()
+    );
+    let v = run(&[
+        &format!("--expect-input={input}"),
+        "not",
+        "--expect-attempt",
+        "1",
+        "this",
+        "--note",
+        "ask first",
+    ]);
+    assert_eq!(v["report"]["queued"], true, "{v}");
+    let pending = question::pending(&home, target).unwrap().requests;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].1.reason, "not this");
+    assert_eq!(pending[0].1.note.as_deref(), Some("ask first"));
+    assert_eq!(pending[0].2.attempt.as_deref(), Some("1"));
+    assert_eq!(pending[0].2.question, None);
+    assert_eq!(pending[0].2.input.as_deref(), Some(input.as_str()));
+    drop(held);
 }

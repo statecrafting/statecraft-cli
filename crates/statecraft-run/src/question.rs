@@ -76,6 +76,13 @@ pub const EXPIRY_PASSED: &str = "expiry-passed";
 /// Why the supervisor expired a question: its attempt ended first.
 pub const ATTEMPT_ENDED: &str = "attempt-ended";
 
+/// An answer's expected attempt is not the question's (spec 188).
+pub const STALE_ATTEMPT: &str = "stale-attempt";
+/// An answer's expected question record is not the question's.
+pub const STALE_QUESTION: &str = "stale-question";
+/// An answer's expected input digest is not the held call's.
+pub const STALE_INPUT: &str = "stale-input";
+
 /// The call the gate holds, as its question file states it. Child-attested.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -206,6 +213,77 @@ impl Answer {
             Some(Answerer::Judge { .. }) => "judge",
         }
     }
+}
+
+/// The state an answer was given for (spec 188 section 3.1), each compared as
+/// an exact string with the question's record. They travel in the request and
+/// never in the answer's own record.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Expected {
+    /// The attempt the question holds, in decimal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<String>,
+    /// The hash of the question's record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
+    /// The digest of the held call's input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+}
+
+impl Expected {
+    /// Compare with the recorded question `answer` names, in section 3.1's
+    /// order. A question that is not recorded for the run is left to the
+    /// answer's own refusal.
+    fn compare(&self, chain: &Chain, answer: &Answer) -> Result<(), AnswerError> {
+        if *self == Self::default() {
+            return Ok(());
+        }
+        let folded = fold(chain);
+        let Some(question) = folded
+            .get(&answer.question_id)
+            .filter(|q| q.run_id == answer.run_id)
+        else {
+            return Ok(());
+        };
+        let current = [
+            (STALE_ATTEMPT, &self.attempt, question.attempt.to_string()),
+            (
+                STALE_QUESTION,
+                &self.question,
+                raised_hash(chain, &question.id).unwrap_or_default(),
+            ),
+            (STALE_INPUT, &self.input, question.call.input_digest.clone()),
+        ];
+        for (reason, expected, current) in current {
+            if let Some(expected) = expected
+                && *expected != current
+            {
+                return Err(AnswerError::Stale {
+                    reason,
+                    expected: expected.clone(),
+                    current,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The hash of the record that raised question `id`: the first that does, as
+/// [`fold`] reads it.
+fn raised_hash(chain: &Chain, id: &str) -> Option<String> {
+    chain
+        .positioned_entries()
+        .into_iter()
+        .find(|(_, entry)| {
+            entry.kind == Kind::Evidence
+                && entry.subject == QUESTION_SUBJECT
+                && serde_json::from_value::<Raised>(entry.detail.clone()).is_ok_and(|r| r.id == id)
+        })
+        .and_then(|(position, _)| chain.records().get(position))
+        .map(|r| r.record_hash.clone())
 }
 
 /// What gave an answer that is not an operator's (spec 100 section 3.4).
@@ -612,6 +690,16 @@ pub enum AnswerError {
         /// The attempt.
         attempt: u32,
     },
+    /// The answer was given for another state (spec 188 section 3.1).
+    #[error("{reason}: expected {expected}; the record holds {current}")]
+    Stale {
+        /// [`STALE_ATTEMPT`], [`STALE_QUESTION`] or [`STALE_INPUT`].
+        reason: &'static str,
+        /// What the answer expected.
+        expected: String,
+        /// What the record holds.
+        current: String,
+    },
     /// The operator or the reason is empty.
     #[error("{0}")]
     Invalid(String),
@@ -630,9 +718,30 @@ impl AnswerError {
             AnswerError::NotOpen { .. } => Some("question-not-open"),
             AnswerError::ControlNotGranted { .. } => Some("control-not-granted"),
             AnswerError::AttemptEnded { .. } => Some("attempt-ended"),
+            AnswerError::Stale { reason, .. } => Some(reason),
             AnswerError::Invalid(_) => Some("invalid-answer"),
             AnswerError::Record(_) => None,
         }
+    }
+}
+
+impl AnswerError {
+    /// The refusal as it is reported: the reason and its detail, and for a
+    /// stale expectation what was expected and what the record holds.
+    #[must_use]
+    pub fn refusal(&self) -> Value {
+        let mut value = serde_json::json!({
+            "reason": self.reason(),
+            "detail": self.to_string(),
+        });
+        if let AnswerError::Stale {
+            expected, current, ..
+        } = self
+        {
+            value["expected"] = Value::from(expected.as_str());
+            value["current"] = Value::from(current.as_str());
+        }
+        value
     }
 }
 
@@ -643,7 +752,13 @@ impl AnswerError {
 /// # Errors
 ///
 /// [`AnswerError`], never [`AnswerError::Record`].
-pub fn check_answer(chain: &Chain, answer: &Answer, now: i64) -> Result<(), AnswerError> {
+pub fn check_answer(
+    chain: &Chain,
+    answer: &Answer,
+    expected: &Expected,
+    now: i64,
+) -> Result<(), AnswerError> {
+    expected.compare(chain, answer)?;
     answerable(chain, answer, now).map(|_| ())
 }
 
@@ -1122,6 +1237,31 @@ fn io_error(
     move |source| QueueError::Io { path, what, source }
 }
 
+/// A request that carries expected state (spec 188 section 3.1 rule 3). One
+/// without is the answer alone, as it always was. A binary older than the
+/// operands does not read this form, and leaves the file unapplied.
+#[derive(Serialize)]
+struct Expecting<'a> {
+    answer: &'a Answer,
+    expected: &'a Expected,
+}
+
+/// [`Expecting`], read.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectingRead {
+    answer: Answer,
+    expected: Expected,
+}
+
+/// One request file's bytes: the answer, and what it was given for.
+fn read_request(bytes: &[u8]) -> Result<(Answer, Expected), serde_json::Error> {
+    match serde_json::from_slice::<ExpectingRead>(bytes) {
+        Ok(r) => Ok((r.answer, r.expected)),
+        Err(_) => Ok((serde_json::from_slice(bytes)?, Expected::default())),
+    }
+}
+
 /// Queue an answer for the supervisor holding the lock. Returns the request's
 /// path once it and its directory entry are durable.
 ///
@@ -1133,7 +1273,27 @@ pub fn queue(
     target: &std::path::Path,
     answer: &Answer,
 ) -> Result<std::path::PathBuf, QueueError> {
-    let mut bytes = serde_json::to_vec(answer).unwrap_or_default();
+    queue_expecting(home, target, answer, &Expected::default())
+}
+
+/// [`queue`], with the state the answer was given for, which the supervisor
+/// compares again before it appends (spec 188 section 3.1 rule 3).
+///
+/// # Errors
+///
+/// [`QueueError::Io`]; nothing is queued.
+pub fn queue_expecting(
+    home: &std::path::Path,
+    target: &std::path::Path,
+    answer: &Answer,
+    expected: &Expected,
+) -> Result<std::path::PathBuf, QueueError> {
+    let mut bytes = if *expected == Expected::default() {
+        serde_json::to_vec(answer)
+    } else {
+        serde_json::to_vec(&Expecting { answer, expected })
+    }
+    .unwrap_or_default();
     bytes.push(b'\n');
     crate::halt::publish_request(&requests_dir(home, target), &bytes)
         .map_err(|(path, e)| io_error(&path, "queued")(e))
@@ -1143,7 +1303,7 @@ pub fn queue(
 #[derive(Debug, Default)]
 pub struct Pending {
     /// Every request that reads, oldest first.
-    pub requests: Vec<(std::path::PathBuf, Answer)>,
+    pub requests: Vec<(std::path::PathBuf, Answer, Expected)>,
     /// Why each file that does not read was skipped. It is left in place and
     /// answers nothing.
     pub unreadable: Vec<String>,
@@ -1161,9 +1321,9 @@ pub fn pending(home: &std::path::Path, target: &std::path::Path) -> Result<Pendi
     for path in paths {
         let read = std::fs::read(&path)
             .map_err(|e| e.to_string())
-            .and_then(|bytes| serde_json::from_slice::<Answer>(&bytes).map_err(|e| e.to_string()));
+            .and_then(|bytes| read_request(&bytes).map_err(|e| e.to_string()));
         match read {
-            Ok(answer) => out.requests.push((path, answer)),
+            Ok((answer, expected)) => out.requests.push((path, answer, expected)),
             Err(why) => out.unreadable.push(format!(
                 "the answer request {} does not read: {why}",
                 path.display()
@@ -1182,8 +1342,8 @@ pub struct Taken {
     /// Whether the record already held this exact answer, applied by a writer
     /// that could not then remove its file; nothing was appended.
     pub already_recorded: bool,
-    /// Why the answer was not recorded: [`AnswerError::reason`] and its
-    /// detail. Nothing was appended.
+    /// Why the answer was not recorded: [`AnswerError::refusal`]. Nothing was
+    /// appended.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refused: Option<Value>,
 }
@@ -1219,6 +1379,22 @@ pub fn take(
     now: i64,
     timestamp: &str,
 ) -> Result<Taken, RecordError> {
+    take_expecting(chain, answer, &Expected::default(), now, timestamp)
+}
+
+/// [`take`], for an answer given for `expected`. The caller holds the
+/// repository lock, so what is compared is what the append follows.
+///
+/// # Errors
+///
+/// [`RecordError`] when the append fails.
+pub fn take_expecting(
+    chain: &mut Chain,
+    answer: &Answer,
+    expected: &Expected,
+    now: i64,
+    timestamp: &str,
+) -> Result<Taken, RecordError> {
     let mut taken = Taken {
         recorded: false,
         already_recorded: false,
@@ -1231,14 +1407,14 @@ pub fn take(
         taken.already_recorded = true;
         return Ok(taken);
     }
-    match record_answer(chain, answer, now, timestamp) {
+    let recorded = expected
+        .compare(chain, answer)
+        .and_then(|()| record_answer(chain, answer, now, timestamp));
+    match recorded {
         Ok(()) => taken.recorded = true,
         Err(AnswerError::Record(e)) => return Err(e),
         Err(e) => {
-            taken.refused = Some(serde_json::json!({
-                "reason": e.reason(),
-                "detail": e.to_string(),
-            }));
+            taken.refused = Some(e.refusal());
         }
     }
     Ok(taken)
@@ -1268,8 +1444,8 @@ pub fn apply_pending(
         unreadable: pending.unreadable,
         ..Drained::default()
     };
-    for (path, answer) in pending.requests {
-        let taken = take(chain, &answer, now, timestamp)?;
+    for (path, answer, expected) in pending.requests {
+        let taken = take_expecting(chain, &answer, &expected, now, timestamp)?;
         drained.applied.push(Applied { answer, taken });
         crate::halt::remove_request(&path)
             .map_err(io_error(&path, "removed after it was applied"))?;
