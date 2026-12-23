@@ -56,6 +56,12 @@ pub struct Stops {
 }
 
 impl Stops {
+    /// The run's latest attempt, none being 0, and whether it has a
+    /// `delivery` record.
+    pub(super) fn attempt(&self, run: &str) -> (u64, bool) {
+        self.attempts.get(run).copied().unwrap_or_default()
+    }
+
     fn end(&mut self, at: &(u64, Cite), which: impl Fn(&Stopped) -> bool) {
         for n in &mut self.needs {
             if n.ended.is_none() && which(n) {

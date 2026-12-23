@@ -509,23 +509,13 @@ afterwards only its table changes.
 Former section 6 item 4. The owner took the recommendation: as this spec has
 it. A halted host that goes quiet is the case open ends exists for.
 
-**2026-12-22 (implementation): the items call.** Built:
-`crates/statecraft-hosted/src/items.rs`, which sends one `question` entry to
-`POST /api/hub/items` and reads the hub's answer. Nothing calls it yet, and
-`implementation` stays `pending`. The wire is platform spec 011's, to which
-section 3.10 yields: one entry a call, 64 KiB, `source`, `detail.tool`,
-`detail.inputDigest`, `assignee`, `expires` in milliseconds. It refuses an
-unnamed member, so `publishId` and `recordedAt` are not sent; the id is
-computed for the ledger. An entry that breaks the hub's patterns is refused
-before it is sent.
+**2026-12-22 (implementation): the items call.** The wire is platform spec
+011's, to which section 3.10 yields: one entry a call, 64 KiB, `source`,
+`detail`, `assignee`, `expires` in milliseconds. It refuses an unnamed member,
+so `publishId` and `recordedAt` are not sent; the id is computed for the
+ledger. An entry that breaks the hub's patterns is refused before it is sent.
 
-**2026-12-22 (implementation): the question items; the worker's cycle does
-not call this yet.** Built in `crates/statecraft-host/src/publish.rs`: the
-`question` row of section 3.3, its comparison with the ledger, and a cycle
-that sends the difference through the items call. Unbuilt: the call from the
-worker, the five other kinds, the moved lines, the `host status` members, and
-replay step 3's read of the hub's open items (built next, below).
-`implementation` stays `pending`.
+**2026-12-22 (implementation): the question items.** Built: that row.
 
 - *An open at or past its expiry*, by the host's clock, is not sent and not
   owed: the hub would close it at once and keep another row for every replay.
@@ -549,9 +539,8 @@ replay step 3's read of the hub's open items (built next, below).
 - *At the open-item bound* the ledger keeps no cursor, so waiting opens are
   derived again each cycle.
 
-**2026-12-22 (implementation): the read of the hub's open items.** Built:
-the B-13 read in `items.rs`, 50 pages at most, a page taken whole or not at
-all; and its two uses in `publish.rs`. `implementation` stays `pending`.
+**2026-12-22 (implementation): the read of the hub's open items.** 50 pages
+at most, a page taken whole or not at all.
 
 - *Replay step 3* reads the list before the replay's entries are sent, since
   closes go first. An open question of this repository that the ledger lacks
@@ -569,10 +558,7 @@ all; and its two uses in `publish.rs`. `implementation` stays `pending`.
 - *A repository two projects name* gives `repository-shared` for the items
   one project's records do not explain, since the other's may.
 
-**2026-12-22 (implementation): the worker publishes, and `host status` says
-so.** Built: the publish step in the worker's cycle and the `publisher` member
-of section 3.8, for the `question` kind. Unbuilt still: the five other kinds
-and the moved lines. `implementation` stays `pending`.
+**2026-12-22 (implementation): the worker's step and `host status`.**
 
 - *The step runs* after a heartbeat the hub acknowledged and that heartbeat's
   deliveries, which it must not hold up. A failed heartbeat gives no
@@ -594,8 +580,7 @@ and the moved lines. `implementation` stays `pending`.
   enrolled. What a step did not learn stands as last known. A record that does
   not decode is a refusal, `undecodable`.
 
-**2026-12-22 (implementation): `delivery-failed` items.** Built: that row,
-with rule 1's window. `implementation` stays `pending`.
+**2026-12-22 (implementation): `delivery-failed` items.**
 
 - *The window* is kept in the ledger, `settling`: the time a need was first
   read placed. A later cycle opens it. A restart keeps the time; a lost
@@ -621,8 +606,7 @@ recorded this spec's undeclared edges and its `deferred` state are removed as
 superseded; Git keeps them.
 
 **2026-12-23 (implementation): `loop-stopped` items.** Built: that row and
-rule 8. `implementation` stays `pending`. Where the row is silent, the item
-stays open:
+rule 8. Where the row is silent, the item stays open:
 
 - *A later invocation* has no record before the stop. Two that overlap close
   neither's item by this rule.
@@ -633,6 +617,22 @@ stays open:
   stop names; one written before the `loop` record closes nothing.
 - *A reason of two parts*, as a refused verb's, is sent as `withheld`.
 - *`bound-reached`* in `host status --json` carries `waiting`, the count.
+
+**2026-12-23 (implementation): `candidate` items.** Built: that row, with rule
+1's window and the reads of `review show` that `delivery-failed` makes, the two
+sharing one half of the step's time. Unbuilt still: `ratify`, `host-update` and
+the moved lines; `implementation` stays `pending`. Where the row is silent:
+
+- *A failed delivery nobody decided on* can answer `decide` too. It is one
+  need, and the `delivery-failed` item's alone. The hold that closes that item
+  can leave `rework-bound` or `hold-not-reworkable`: the candidate's.
+- *`next` leaving the row with no decision in force*, as when the candidate's
+  reference moved, names no record, so the item stays open.
+- *A pull request's end* leaves the hold in force, which closes the item.
+- *The same candidate accepted again* moves the item's subject once the new
+  acceptance has settled; until then the item stands on the earlier one.
+- *An answer naming another acceptance or decision* opens and closes nothing;
+  *an acceptance naming no candidate* has no key, `unpublishable-field`.
 
 ## 6. Open for the owner
 
