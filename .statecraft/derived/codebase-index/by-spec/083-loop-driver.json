@@ -31,6 +31,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-loop/",
         "source": "spec-edge"
       },
@@ -86,6 +90,19 @@
       {
         "locations": [
           {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/statecraft-review/"
           }
         ],
@@ -114,5 +131,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "ecf03d671e414891e2e0351c62044759d8f5ed598ff053a104d5962003cfcdcd"
+  "shardHash": "44902a6913e77832689ae0037850f9eda1ee125b9399bcde259d47880a50310b"
 }

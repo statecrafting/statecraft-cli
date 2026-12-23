@@ -309,6 +309,75 @@ fn an_invocation_with_no_closing_record_shows_its_iteration_and_step_open() {
     assert_eq!(v["report"]["openSteps"], json!([]));
 }
 
+/// A `loop` record of `invocation` on [`RUN`] that ended `word`.
+fn close(chain: &mut Chain, invocation: &str, word: &str, reason: Option<&str>) -> String {
+    let record = LoopRecord {
+        invocation: invocation.into(),
+        operator: "ana".into(),
+        iteration: 1,
+        spec: "010-a".into(),
+        picked_from: "ready".into(),
+        run: RUN.into(),
+        origin: "started".into(),
+        loop_digest: "sha256:aa".into(),
+        loop_layer: "project".into(),
+        work_order_digest: None,
+        steps: Vec::new(),
+        ended: Ending {
+            word: word.into(),
+            reason: reason.map(str::to_string),
+            detail: None,
+        },
+        pull_request: None,
+        merge_commit: None,
+        human_acts: Vec::new(),
+    };
+    loop_record::append_loop(chain, TS, &record).unwrap()
+}
+
+/// Each stop says whether it is settled and by which record, as the inbox
+/// publisher reads it (spec 129 section 3.3); an ending that raises no item
+/// says nothing.
+#[test]
+fn stop_settled_names_the_record_that_settled_it() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    close(&mut chain, "inv-1", "waiting", Some("running"));
+    drop(chain);
+    let settled = |v: &Value, n: usize| {
+        let all = v["report"]["invocations"].as_array().unwrap();
+        let name = format!("inv-{}", n + 1);
+        let one = all.iter().find(|i| i["invocation"] == name.as_str());
+        one.unwrap()["iterations"][0]["settled"].clone()
+    };
+    let text = || String::from_utf8_lossy(&f.cli(&["loop", "show", f.root()]).stdout).to_string();
+    let (code, v) = f.show();
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(settled(&v, 0), json!({"state": "open", "by": null}));
+    assert!(text().contains("settled: open"), "{}", text());
+
+    // A later invocation on the same run settles it.
+    let mut chain = f.chain();
+    let by = step(
+        &mut chain,
+        &intent("inv-2", RUN, "accept", "accept"),
+        None,
+        0,
+    );
+    close(&mut chain, "inv-2", "done", None);
+    drop(chain);
+    let (_, v) = f.show();
+    assert_eq!(settled(&v, 0)["state"], "settled");
+    let named = settled(&v, 0)["by"].as_str().unwrap().to_string();
+    assert!(named.contains(&by), "{named} is not of {by}");
+    assert_eq!(settled(&v, 1), Value::Null);
+    assert!(
+        text().contains(&format!("settled by {named}")),
+        "{}",
+        text()
+    );
+}
+
 /// Spec 106 section 3.2: an invocation killed before it closed an
 /// iteration is named by its step intents; older intents beside them name
 /// nobody and are not given a name.

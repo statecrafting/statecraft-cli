@@ -42,6 +42,8 @@ extends:
   # `loop run`, `loop show`, and the entry points the driver reaches each
   # verb through.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # `loop show` reads whether a stop is settled from the publisher's own fold.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -925,6 +927,14 @@ identity) says nothing about the candidate, and answering it `accept` would
 send a driver to accept again. The verb refuses instead, exit 2,
 `candidate-unreadable`, its detail naming the reference and the error, and
 writes nothing.
+
+**2026-12-23 (implementation): `loop show` says whether a stop is settled.**
+An iteration's `settled` holds `state` (`open`, `settled`, or `unknown` when
+the chain does not read as the publisher reads it) and `by`, the record that
+settled it. The answer is the inbox publisher's own fold (spec 129 section
+3.3, `loop-stopped`), so the phone and the desk cannot differ, and no reader
+repeats those rules. It is null for an ending that raises no item, and for a
+second stop of one invocation. Nothing else in the answer changes.
 
 ## Verification
 
