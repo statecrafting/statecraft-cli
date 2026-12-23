@@ -433,6 +433,15 @@ fn a_page_that_is_not_the_platforms_is_unreadable_whole() {
         ("a digest", with("/subjectDigest", json!("a"))),
         ("a repository", with("/key/repository", Value::Null)),
         ("a source", with("/key/source/question", json!("one"))),
+        // A kind built here is held to its own source, as a question is: it
+        // is not passed over like a kind this crate cannot send.
+        (
+            "a failed delivery's source",
+            json!({ "items": [{ "item": uuid(1), "kind": "delivery-failed",
+                "subjectDigest": digest('b'),
+                "key": { "repository": "ab".repeat(32),
+                    "source": { "run": "run-1", "pullRequest": "7" } } }], "next": null }),
+        ),
         ("a cursor", json!({ "items": [listed(1)], "next": "a&b" })),
         ("an endless page", json!({ "items": [], "next": uuid(1) })),
         (

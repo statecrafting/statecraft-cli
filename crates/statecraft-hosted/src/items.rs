@@ -522,6 +522,11 @@ pub fn published(
                         subject_digest: i.subject_digest,
                     });
                 }
+                // Only a kind this crate cannot send is passed over. An item
+                // of a kind it can send came from this host, so one it cannot
+                // read makes the page unreadable. Passed over, it would stay
+                // open unseen once the host has lost its own ledger, when
+                // this list is all that says what is still to close.
                 (None, _) if OTHER_KINDS.contains(&i.kind.as_str()) => {}
                 _ => return Err(NotRead::Unreadable),
             }
