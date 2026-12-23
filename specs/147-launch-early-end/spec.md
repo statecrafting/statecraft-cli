@@ -1,6 +1,6 @@
 ---
 id: "147-launch-early-end"
-title: "A supervised child that ends before its first event leaves its exit and a bounded error tail, doctor executes the provider inside the boundary, and a loop stop for an attempt that did not complete names why and the next verb"
+title: "A supervised child that ends before its first event leaves its exit and a bounded error tail, the version fact reports a provider that cannot start, and a loop stop for an attempt that did not complete names why and the next verb"
 status: draft
 implementation: pending
 created: "2026-12-11"
@@ -14,10 +14,9 @@ summary: >
   because it runs a fixed probe and never the provider; and a later loop run
   stopped attempt-not-completed without saying why or what to do. This spec
   keeps the exit and a bounded tail of the error stream of a child that ends
-  before its first event, adds a run-path fact that executes the provider's
-  version query inside the boundary, has run refuse before an attempt is
-  spent when that fact is refused, and gives the loop stop a detail and a
-  next verb.
+  before its first event, makes the run-path version fact report a provider
+  that could not start inside the boundary, has run refuse before an attempt
+  is spent in that case, and gives the loop stop a detail and a next verb.
 amends:
   - "002-environment-lifecycle"
   - "094-run-dry-run-and-run-path-doctor"
@@ -36,11 +35,11 @@ obligations:
     anchor: "3-1-the-early-end"
   - id: "R-2"
     kind: requirement
-    text: "The run-path report of spec 094 carries providerExecutable: present when the selected adapter's version query, run through the same boundary command the launch uses and under the policy the boundary self-test used, exits 0 and answers the version adapterVersion reported; refused with the exit and the first line of the error tail otherwise; unknown when adapterExecutable or boundarySelfTest is not present."
-    anchor: "3-2-the-provider-is-executed-inside-the-boundary"
+    text: "In the run-path report of spec 094, adapterVersion reads refused, with the exit and the first line of the error output, when the version query run inside the boundary does not exit 0; it reads absent only when the query exits 0 and names no version."
+    anchor: "3-2-the-version-fact-says-the-provider-did-not-start"
   - id: "R-3"
     kind: requirement
-    text: "run refuses provider-not-executable, exit 2, when providerExecutable is refused, before the attempt's intent is appended, so no attempt of the run is spent; run --dry-run reports the same refusal as a run-path fact."
+    text: "run refuses provider-not-executable, exit 2, when that query does not exit 0, before the attempt's intent is appended, so no attempt is spent; the workspace preparation and its boundary-preparation records remain. run --dry-run lists the check as deferred to doctor."
     anchor: "3-3-run-refuses-before-an-attempt-is-spent"
   - id: "R-4"
     kind: requirement
@@ -52,10 +51,11 @@ obligations:
     anchor: "3-5-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "A supervised fixture that writes to its error stream and exits 71 with no event leaves earlyEnd with that exit and a tail whose digest matches the file; a fixture that emits one event leaves none. A provider path that the boundary cannot execute reads providerExecutable refused in doctor and run --dry-run, and run refuses provider-not-executable with the chain unchanged. A loop over a refused attempt stops with the refusal word as its detail and prints the run verb."
+    text: "A supervised fixture that writes to its error stream and exits 71 with no event leaves earlyEnd with that exit and a tail whose digest matches the file; a fixture that emits one event leaves none. A provider path that the boundary cannot execute reads adapterVersion refused in doctor, run --dry-run lists the check as deferred to doctor, and run refuses provider-not-executable with no attempt intent appended. A loop over a refused attempt stops with the refusal word as its detail and prints the run verb."
     anchor: "verification"
     inputs:
       - "crates/statecraft-adapter/src/supervisor.rs"
+      - "crates/statecraft-cli/src/adapters.rs"
       - "crates/statecraft-cli/src/run_path.rs"
       - "crates/statecraft-cli/src/loop_run.rs"
 ---
@@ -81,7 +81,11 @@ Three things then hid the cause:
    SessionStart response in this attempt's stream".
 2. `doctor` had reported `boundarySelfTest` present with the same `PATH`.
    The self-test (`Boundary::self_test`) runs a fixed probe under the
-   policy; it never executes the provider.
+   policy; it never executes the provider. The version query does run inside
+   the boundary, in `doctor` and in every launch, but `probe_confined`
+   (`crates/statecraft-cli/src/adapters.rs`) turns an exit other than 0 into
+   "no version". `doctor` then says the query "answered and reported no
+   version", and the launch goes on.
 3. A second `loop run` stopped `operator-required, attempt-not-completed`
    with no detail. Spec 083 section 3.15 rightly has the loop retry nothing,
    and spec 109 gives this stop a detail only for an expired question.
@@ -127,27 +131,31 @@ with no event read.
    is dropped. The provider's error stream during a working session is not
    kept, because it is unbounded in kind and may quote what the session read.
 
-### 3.2 The provider is executed inside the boundary
+### 3.2 The version fact says the provider did not start
 
-Spec 094 section 3.5's table gains one fact:
+`doctor`'s `adapterVersion` (spec 094 section 3.5) is the version query, run
+inside the boundary under the policy the launch uses. Its states become:
 
-| Fact | Present when |
+| State | When |
 |---|---|
-| `providerExecutable` | The selected adapter's version query, run through the boundary command the launch uses (`Boundary::command`) under the policy `boundarySelfTest` used, exits 0 and answers the version `adapterVersion` reported. |
+| `present` | The query exits 0 and names a version. |
+| `absent` | The query exits 0 and names no version. |
+| `refused` | The query does not exit 0, times out or leaves a process running. The reason holds the exit, or the signal, and the first line of the error output. |
+| `unknown` | The executable does not resolve, or the boundary could not be prepared, as today. |
 
-It reads `refused` with the exit and the first line of the error tail
-otherwise, and `unknown` when `adapterExecutable` or `boundarySelfTest` is
-not `present`. The query is the one `adapterVersion` already runs outside
-the boundary; it sends nothing to the provider and reads no credential.
+The query sends nothing to the provider and reads no credential.
 
 ### 3.3 `run` refuses before an attempt is spent
 
-`run` evaluates `providerExecutable` where it evaluates the boundary
-self-test. When it reads `refused`, `run` answers `refused`,
-`provider-not-executable`, exit 2, with the fact's reason, before the
-attempt's intent is appended: the run gains no attempt, and the workspace is
-not prepared. `run --dry-run` (spec 094) reports the fact and the same
-refusal word. `unknown` does not refuse; it is reported.
+A launch already runs that query before the attempt's intent is appended.
+When it reads `refused`, `run` answers `refused`, `provider-not-executable`,
+exit 2, with the same reason. No attempt is spent. The workspace is prepared
+by then, and its `boundary-preparation` records remain on the chain. A query
+that names no version does not refuse here; what a run may do with an
+unnamed version stays as it is.
+
+`run --dry-run` starts nothing inside the boundary (spec 094 section 5). It
+lists the check as deferred, "`doctor` runs it", as it does the self-test.
 
 ### 3.4 The loop stop
 
@@ -166,9 +174,10 @@ refusal word. `unknown` does not refuse; it is reported.
 - No verb retries an attempt. A new attempt is a person's `run`.
 - The protected set and every rule of the boundary. A provider that cannot
   be executed is still not executed; it is now said so before the attempt.
+- A dry run still starts nothing inside the boundary (spec 094 section 5).
 - The run record: `earlyEnd` is in the launch record, and no error byte
   enters the chain, a receipt or anything submitted.
-- `boundarySelfTest`, and every other run-path fact.
+- `boundarySelfTest`, and every other run-path fact but `adapterVersion`.
 
 ## 4. Out of scope
 
@@ -186,21 +195,32 @@ link inside it fails with `execvp() ... Operation not permitted`, exit 71;
 the same binary reached through a link outside it answers its version.
 Run `145-review-derived-exclusions`, attempt 1, is the record.
 
+**2026-12-23: sections 3.2 and 3.3 corrected against the code.** The first
+draft said the version query runs outside the boundary and added a second
+fact, `providerExecutable`, to run it inside. It already runs inside. That
+name is also a dry-run step with another meaning, that the path resolves. So
+the existing fact is repaired and none is added. The first draft also said
+`run` refuses with nothing prepared; the workspace and its records come
+before the query, and only the attempt is not spent.
+
 **2026-12-11: the tail is a file on the host.** As spec 138 decided for
 suite output: bounded, digested in the record, never in the chain.
 
 ## 6. Open for the owner
 
 1. **Refuse in `run` (section 3.3), or report only.** Recommendation:
-   refuse. The check costs one process start, and without it the fault is
-   found only after the workspace is prepared and an attempt is spent.
+   refuse. The query already runs at every launch, so it costs nothing more,
+   and without it the fault is found only after an attempt is spent.
+   Consequence: a provider whose version query fails for another reason is
+   refused too.
 2. **The tail's bound.** Recommendation: 4096 bytes. The message that names
    a failed exec is one line; spec 138's 16384 is sized for test output.
-3. **Whether the version query runs under the full boundary on every
-   platform.** It is measured under a profile that denies only the product
-   home. If the full profile refuses something the query needs, the fact
-   must read `unknown` with that reason and never `present`; the
-   implementation reports what it measures before the spec is built further.
+3. **A repaired fact or a new one (section 3.2).** Recommendation: repair
+   `adapterVersion`. A second fact would run the same query and report the
+   same thing under a name already in use.
+4. **What the dry run says (section 3.3).** Recommendation: deferred to
+   `doctor`. The alternative ends spec 094's promise that a dry run starts no
+   probe under the boundary.
 
 ## Verification
 
@@ -208,6 +228,6 @@ Each line is one command; the tests are written by the implementation.
 
 ```verify:cli
 cargo test -p statecraft-adapter --locked --test early_end an_early_end_keeps_
-cargo test -p statecraft-cli --locked --test run_path_provider provider_executable_
+cargo test -p statecraft-cli --locked --test run_path_provider adapter_version_
 cargo test -p statecraft-cli --locked --test loop_stop_detail a_refused_attempt_stop_
 ```

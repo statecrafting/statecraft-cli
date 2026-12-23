@@ -6,7 +6,10 @@
       "006-command-surface",
       "048-run-operations",
       "050-local-halt",
-      "083-loop-driver"
+      "063-land-verbs",
+      "082-judges-and-decision",
+      "083-loop-driver",
+      "094-run-dry-run-and-run-path-doctor"
     ],
     "dependsOn": [
       "002-environment-lifecycle",
@@ -16,6 +19,7 @@
       "050-local-halt",
       "063-land-verbs",
       "080-work-order-and-questions",
+      "082-judges-and-decision",
       "083-loop-driver",
       "085-delivery-completes-the-spec",
       "094-run-dry-run-and-run-path-doctor",
@@ -27,5 +31,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "beaa91ea330f2b76da6a59bd9bf3076cbc15b5f6a9a711a38c6c13fb68bf84ff"
+  "shardHash": "980cdf2755d725f2399efb23d759511635cf137c71e15d79b6137a47a757c4ed"
 }
