@@ -288,10 +288,11 @@ owner decided that aicortex 033's AC-2 asks for "a real producer", that
 statecraft-cli posts plain session events, not receipts, that 033 D-2 does not
 bar this, and that it needs a spec here.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): items 2 to 11 are
-settled as recommended.** The owner delegated and the supervising session
-answered; the owner did not answer them one by one, and this is not the
-ratification. `F-08` was left out of the delegation.
+**2026-12-23 (by the owner's delegation of 2026-12-23): drafted answers to
+items 2 to 11.** As recommended. The supervising session answered under a
+delegation it reports from the owner. This file is no evidence of that
+delegation, and each answer is a draft's until the owner ratifies this spec.
+`F-08` was left out of the delegation.
 
 - *What is sent* (items 2, 3, 4): outcomes and land or hold decisions, no usage
   and no reason. Cost: a recalled decision does not say why. An operator's
