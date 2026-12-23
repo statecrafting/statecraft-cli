@@ -235,3 +235,57 @@ fn an_unpinned_repository_takes_the_first_candidate_and_says_so() {
     assert_eq!(s.record().unwrap().rule, "repository-local");
     assert!(s.notices.iter().any(|n| n.contains("is unpinned")), "{s:?}");
 }
+
+/// An engine that came with the clone never runs, not even for its version:
+/// the selection names it, and `PATH` answers.
+#[test]
+fn an_engine_the_repository_supplies_is_passed_over_and_never_runs() {
+    let track = |f: &Fixture, paths: &[&str]| {
+        let added = hermetic_git::command()
+            .arg("-C")
+            .arg(f.root())
+            .args(["add", "-f"])
+            .args(paths)
+            .status()
+            .unwrap();
+        assert!(added.success());
+    };
+    for (rel, link) in [
+        (statecraft_home::setup::ENGINE, false),
+        ("target/release/spec-spine", false),
+        (statecraft_home::setup::ENGINE, true),
+    ] {
+        let f = Fixture::new(Some("=0.23.0"));
+        let marker = f.dir.path().join("ran");
+        let at = f.root().join(rel);
+        let body = if link {
+            f.root().join("tools/x")
+        } else {
+            at.clone()
+        };
+        std::fs::create_dir_all(body.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        let script = format!(
+            "#!/bin/sh\necho ran >> '{}'\necho 'spec-spine 0.23.0'\n",
+            marker.display()
+        );
+        statecraft_adapter::fixture::install_script(&body, &script, 0o755).unwrap();
+        if link {
+            std::os::unix::fs::symlink("../tools/x", &at).unwrap();
+            track(&f, &["tools/x"]);
+        } else {
+            track(&f, &[rel]);
+        }
+        f.engine(&f.on_path(), "0.23.0");
+        let s = f.select(&[]);
+        assert!(!marker.exists(), "{rel}, link {link}: it ran");
+        assert_eq!(s.outcome.as_ref().unwrap().program, f.on_path());
+        assert!(
+            s.passed_over
+                .iter()
+                .any(|p| p.contains("the repository supplies it")),
+            "{:?}",
+            s.passed_over
+        );
+    }
+}
