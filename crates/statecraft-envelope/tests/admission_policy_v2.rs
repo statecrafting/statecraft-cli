@@ -203,14 +203,13 @@ fn a_version_1_policy_is_evaluated_with_delegator_may_approve_false() {
         ]);
         assert_eq!(run(&policy, &direct("sam"), &own), refused);
         assert_eq!(run(&policy, &delegated("sam"), &own), refused);
-        // Under version 1 an act's absence, a session act, another digest
-        // and a delegation each change nothing: the decision counts.
+        // Under version 1 an act's absence, a session act and another digest
+        // each change nothing: the decision counts.
         let other = [
             Decision::new(AttestationId(Hash::of(b"1")), true, human("rae")),
             Decision {
                 assurance: Some(Assurance::Session),
                 submission: Some(Hash::of(b"another record")),
-                delegation: Some(via()),
                 ..Decision::new(AttestationId(Hash::of(b"2")), true, human("lee"))
             },
         ];
@@ -233,6 +232,40 @@ fn a_version_1_policy_is_evaluated_with_delegator_may_approve_false() {
                 serde_json::to_value(&traced.checks).unwrap(),
                 serde_json::to_value(&evaluate_traced(&policy, &plain).checks).unwrap()
             );
+        }
+    }
+}
+
+/// Spec 184 R-8: under version 1 a decision made under a delegation is no
+/// decision and refuses nothing by itself, whatever the submission's own
+/// delegation; without the delegation the same decision counts.
+#[test]
+fn a_version_1_policy_counts_no_decision_made_under_a_delegation() {
+    for version in [None, Some(1)] {
+        for submitter in [direct("sam"), delegated("sam")] {
+            for reviewer in ["lee", "sam"] {
+                let mut policy = AdmissionPolicy {
+                    policy_version: version,
+                    min_approvals: 1,
+                    ..AdmissionPolicy::default()
+                };
+                let mut decision =
+                    Decision::new(AttestationId(Hash::of(b"d")), true, human(reviewer));
+                let counted = [decision.clone()];
+                assert_eq!(run(&policy, &submitter, &counted), Admission::Admit);
+                decision.delegation = Some(via());
+                let decision = [decision];
+                assert_eq!(
+                    run(&policy, &submitter, &decision),
+                    Admission::refuse(vec![RefusalCode::ApprovalsInsufficient {
+                        have: 0,
+                        need: 1
+                    }])
+                );
+                policy.min_approvals = 0;
+                policy.approver_may_not_be_submitter = true;
+                assert_eq!(run(&policy, &submitter, &decision), Admission::Admit);
+            }
         }
     }
 }

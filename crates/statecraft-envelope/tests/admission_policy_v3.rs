@@ -1,13 +1,15 @@
 //! Spec 170, R-1 through R-4: policy compatibility and delegated evidence.
 //! Spec 179, R-1, R-2 and I-1: the chain's root against the owner key set. A
 //! root that is a member reaches the hold on the platform's record of the
-//! root, never admission.
+//! root, never admission. Spec 184, R-1 and R-4 to R-7: the record names the
+//! delegate and the grant's own act its grantor. Each refusal starts from
+//! [`Fixture::full`], which fails nothing but that hold.
 
 use statecraft_envelope::admission::{
     AcceptanceRecord, AdmissionInput, Assurance, CandidateTree, ChainRecord, ChainRoot, Decision,
-    DelegatedCount, DelegatedDecision, DelegatedEvidence, GrantRecord, JudgeRecord, JudgeVerdict,
-    OwnerKeySet, Prescreen, RecordOrigin, RecordSession, RecordSigner, Uncounted, assess,
-    check_chain_root, evaluate_traced, evaluate_traced_with, evaluate_with,
+    DelegatedCount, DelegatedDecision, DelegatedEvidence, GrantAct, GrantRecord, JudgeRecord,
+    JudgeVerdict, OwnerKeySet, Prescreen, RecordOrigin, RecordSession, RecordSigner, Uncounted,
+    assess, check_chain_root, evaluate_traced, evaluate_traced_with, evaluate_with,
 };
 use statecraft_envelope::attestation::{AttestationId, Principal, PrincipalKind};
 use statecraft_envelope::bundle::policy_digest;
@@ -53,6 +55,10 @@ fn via() -> Via {
             model: None,
         },
     }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn direct() -> Submitter {
@@ -119,7 +125,8 @@ impl Fixture {
         review_via.execution.attempt = "review-attempt".into();
         let decision = Decision {
             delegation: Some(review_via.clone()),
-            ..bound(b"delegated-decision", "rae", Assurance::Session)
+            reviewer: Principal::new(PrincipalKind::Runner, "review-bot"),
+            ..bound(b"delegated-decision", "", Assurance::Session)
         };
         let tree = Some(CandidateTree {
             format: "sha256".into(),
@@ -155,12 +162,18 @@ impl Fixture {
                 id: review_via.delegation,
                 sub: "rae".into(),
                 not_after: 200,
-                act: Some(Assurance::Passkey),
+                act: Some(GrantAct {
+                    actor: human("rae"),
+                    assurance: Assurance::Passkey,
+                    delegate: Some("review-bot".into()),
+                    delegate_key: Some(Hash::of(b"delegate-key").to_hex()),
+                }),
             }),
             revoked: false,
         };
         let evidence = DelegatedEvidence {
             tree,
+            names_base: true,
             authoring: Some(origin(
                 "authoring-host",
                 "authoring-run",
@@ -197,6 +210,10 @@ impl Fixture {
 
     fn own(&mut self) -> &mut DelegatedDecision {
         self.evidence.decisions.get_mut(&self.decision.id).unwrap()
+    }
+
+    fn act(&mut self) -> &mut GrantAct {
+        self.own().grant.as_mut().unwrap().act.as_mut().unwrap()
     }
 
     fn root(&mut self, root: ChainRoot) {
@@ -492,19 +509,122 @@ fn grant_and_human_act_failures_are_reported() {
     changed("human-root", "grant-mismatch", |f| {
         f.own().grant.as_mut().unwrap().id = "other".into()
     });
-    changed("human-root", "principal-not-human", |f| {
-        f.decision.reviewer = Principal::new(PrincipalKind::Runner, "rae");
+    // A historical kind, or a person: the record does not name a delegate.
+    for kind in [
+        PrincipalKind::Human,
+        PrincipalKind::Agent,
+        PrincipalKind::Org,
+    ] {
+        changed("human-root", "principal-not-a-delegate", |f| {
+            f.decision.reviewer.kind = kind
+        });
+    }
+    changed("chain", "root-record-not-pinned", |f| {
+        f.decision.reviewer.kind = PrincipalKind::Service
     });
+    for kind in [
+        PrincipalKind::Agent,
+        PrincipalKind::Service,
+        PrincipalKind::Org,
+        PrincipalKind::Runner,
+    ] {
+        changed("human-root", "grantor-not-human", |f| {
+            f.act().actor.kind = kind
+        });
+    }
     changed("human-root", "grant-subject-mismatch", |f| {
         f.own().grant.as_mut().unwrap().sub = "other".into()
     });
     for act in [Assurance::Idp, Assurance::Session] {
         changed("human-root", "grant-act-not-passkey", |f| {
-            f.own().grant.as_mut().unwrap().act = Some(act)
+            f.act().assurance = act
         });
     }
     changed("human-root", "grant-act-absent", |f| {
         f.own().grant.as_mut().unwrap().act = None
+    });
+}
+
+/// Spec 184 R-7: the grant's own act names the delegate that decided.
+#[test]
+fn the_grant_must_name_the_delegate() {
+    for named in [None, Some(""), Some("other-bot"), Some("Review-bot")] {
+        changed("human-root", "grant-names-another-delegate", |f| {
+            f.act().delegate = named.map(str::to_string)
+        });
+    }
+}
+
+/// Spec 184 R-4: a registration without a base names no authoring attempt; a person's own
+/// decision on it counts as before.
+#[test]
+fn a_registration_without_a_base_names_no_authoring_attempt() {
+    changed("authoring-attempt", "base-not-named", |f| {
+        f.evidence.names_base = false
+    });
+    let mut fixture = Fixture::full();
+    fixture.evidence.names_base = false;
+    let own = [bound(b"own", "lee", Assurance::Passkey)];
+    assert_eq!(
+        evaluate_with(&fixture.policy, &fixture.input(&own), &fixture.evidence),
+        Admission::Admit
+    );
+}
+
+/// Spec 184 R-5: the key that decided is not the registering host's. The grant carries the
+/// key and the registration its id, so equal text is not what is compared.
+#[test]
+fn the_deciding_key_is_not_the_registering_host_key() {
+    let public = Signer::from_seed(&[9; 32]).public();
+    let key = hex(&public.0);
+    let id = public.id().0.to_hex();
+    assert_ne!(key, id);
+    let case = |reason: &'static str, key: Option<&str>, host_key: &str| {
+        let mut own = via();
+        own.execution.host_key = host_key.into();
+        let change = |f: &mut Fixture| {
+            f.act().delegate_key = key.map(str::to_string);
+            f.submitter = Submitter::new(human("sam"), Some(own)).unwrap();
+        };
+        let condition = if reason == "root-record-not-pinned" {
+            "chain"
+        } else {
+            "not-self-made"
+        };
+        changed(condition, reason, change);
+    };
+    case("registering-host-key", Some(&key), &id);
+    // The same text on both sides is a key and the id of another key.
+    case("root-record-not-pinned", Some(&key), &key);
+    for (key, host_key) in [
+        (None, id.as_str()),
+        (Some(""), &id),
+        (Some(&*key.to_uppercase()), &id),
+        (Some(&key[..63]), &id),
+        (Some(&key), ""),
+        (Some(&key), &id.to_uppercase()),
+        (Some(&key), &id[..63]),
+    ] {
+        case("deciding-or-host-key-unread", key, host_key);
+    }
+}
+
+/// Spec 184 R-6: identifiers are compared without the kinds either record gives.
+#[test]
+fn the_delegate_did_not_register_the_revision() {
+    for kind in [PrincipalKind::Human, PrincipalKind::Runner] {
+        for (registrant, reason) in [
+            ("review-bot", "delegate-registered-revision"),
+            ("", "registrant-or-delegate-unread"),
+        ] {
+            changed("not-self-made", reason, |f| {
+                let by = Principal::new(kind, registrant);
+                f.submitter = Submitter::new(by, Some(via())).unwrap();
+            });
+        }
+    }
+    changed("not-self-made", "registrant-or-delegate-unread", |f| {
+        f.decision.reviewer.id.clear()
     });
 }
 
@@ -686,8 +806,8 @@ fn delegated_change_requests_do_not_change_admission() {
     let mut fixture = Fixture::full();
     fixture.decision.approves = false;
     // The submitter's request must not introduce an approver-is-submitter refusal.
-    fixture.decision.reviewer = human("sam");
     fixture.own().grant.as_mut().unwrap().sub = "sam".into();
+    fixture.act().actor = human("sam");
     for minimum in [0, 1, 2] {
         for forbid_self in [false, true] {
             fixture.policy.min_approvals = minimum;
@@ -789,7 +909,7 @@ fn chain_root_is_checked_after_every_unchanged_condition() {
         f.own().chain.as_mut().unwrap().depth = 2
     });
     unrooted("human-root", "grant-act-not-passkey", |f| {
-        f.own().grant.as_mut().unwrap().act = Some(Assurance::Idp)
+        f.act().assurance = Assurance::Idp
     });
     unrooted("unexpired-unrevoked", "revoked", |f| f.own().revoked = true);
     unrooted("evidence", "no-judge", |f| f.evidence.judges.clear());

@@ -20,7 +20,11 @@ amends:
   - "170-admission-policy-v3"
   - "153-offline-reader-via"
   - "161-admission-policy-v2"
+extends:
+  # Section 2: the evaluator's typed inputs and its conditions.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
+  - "005-acceptance-and-evidence"
   - "151-envelope-delegation-via"
   - "153-offline-reader-via"
   - "161-admission-policy-v2"
@@ -364,6 +368,17 @@ Every one only tightens what counts.
 3. A registration without a `base` names no authoring attempt (section 3.5).
 4. The deciding key may not be the registering host's (section 3.6).
 5. A delegate may not approve what it registered itself (section 3.7).
+
+**2026-12-23 (implementation): the evaluator first.** Items 1 to 6 and 8 of
+section 3.10 are built in `admission.rs`: each condition, with a word for each
+way it fails, and the counting by grantor. The bundle reader is not. Spec 170
+section 3.6's reader does not exist yet, so section 3.3 has nothing to amend,
+and item 7 waits on platform text. Until then the reader diverges on every
+decision's `via`, under every policy.
+
+No public call counts a delegated decision while spec 179's hold stands. The
+cases of V-1 that need one that counts are therefore unit tests in
+`admission.rs`, over the same checks with that hold alone left out.
 
 ## 6. Open for the owner
 
