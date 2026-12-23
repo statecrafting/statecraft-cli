@@ -353,8 +353,11 @@ the grant.
 **2026-12-22 (owner's decision): refused until version 3 is switched on.** A
 delegated decision is refused before then and is not recorded uncounted.
 
-**2026-12-23 (by the owner's delegation of 2026-12-23): the five open items.**
-Former section 6, settled as recommended, item 2 made stricter:
+**2026-12-23 (by the owner's delegation of 2026-12-23): drafted answers to the
+five open items.** Former section 6, as recommended, item 2 made stricter. The
+supervising session answered under a delegation it reports from the owner.
+This file is no evidence of that delegation, and each answer is a draft's
+until the owner ratifies this spec. Every one only tightens what counts.
 
 1. Version 1 counts no decision that carries a delegation (section 3.9), so
    spec 161 is amended.
