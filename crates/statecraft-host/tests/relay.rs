@@ -825,6 +825,7 @@ impl Reader for Runs {
             ["run", "show"] if *self == Runs::Asking => {
                 Ok(json!({ "openQuestions": [{ "id": "question-000001" }] }))
             }
+            ["run", "show"] => Ok(json!({ "openQuestions": [] })),
             _ => Ok(json!({})),
         }
     }

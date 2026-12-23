@@ -1170,12 +1170,19 @@ fn at_the_bound_opens_wait_and_closes_go() {
     }
     std::fs::write(w.ledger_path(), serde_json::to_vec(&ledger).unwrap()).unwrap();
     w.host.alpha.borrow_mut().ask("r1", 2, "Bash");
+    w.host.alpha.borrow_mut().ask("r1", 3, "Bash");
     let step = w.step();
-    assert!(words(&step).contains(&"bound-reached"));
-    assert_eq!((step.open, step.unacknowledged), (MAX_OPEN, 1));
+    let bound: Vec<_> = step
+        .refusals
+        .iter()
+        .filter(|r| r.word == "bound-reached")
+        .map(|r| r.waiting)
+        .collect();
+    assert_eq!(bound, [Some(2)], "how many are not shown");
+    assert_eq!((step.open, step.unacknowledged), (MAX_OPEN, 2));
     assert_eq!(step.cursor, None);
     w.host.alpha.borrow_mut().answer("r1", 1);
-    assert_eq!(w.step().unacknowledged, 0);
+    assert_eq!(w.step().unacknowledged, 1);
     assert_eq!(w.ops(), ["open 01", "resolve 01", "open 02"]);
 }
 

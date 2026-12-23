@@ -332,3 +332,57 @@ fn rewrite_the_host_state_cases() {
     std::fs::create_dir_all(file().parent().unwrap()).unwrap();
     std::fs::write(file(), generated()).unwrap();
 }
+
+/// A list a verb's answer lacks is absent with a reason and never empty: an
+/// empty one says that nothing is halted, live, asked or running.
+#[test]
+fn a_list_the_verb_did_not_answer_is_absent_and_not_empty() {
+    let sent = |project: Project| case("any", Ok(vec![project]), Update::None)["hostState"].clone();
+    let new = || Project::new("alpha", "ab");
+    let not_reported = json!({ "absent": "not-reported" });
+    let unreadable = json!({ "absent": "halt-unreadable" });
+    let halts = [
+        (Value::Null, &not_reported),
+        (json!({}), &not_reported),
+        (json!({ "unreadable": null, "head": null }), &not_reported),
+        (json!({ "halted": null }), &not_reported),
+        (json!({ "halted": [{ "operator": "a" }] }), &unreadable),
+        (
+            json!({ "halted": [{ "scope": "dispatch" }, { "scope": null }] }),
+            &unreadable,
+        ),
+    ];
+    for (halt, want) in halts {
+        assert_eq!(
+            &sent(new().halt(halt.clone()))["halt"][0]["scopes"],
+            want,
+            "{halt}"
+        );
+    }
+
+    let runs = [
+        json!({}),
+        json!({ "runs": [{ "attempts": [] }] }),
+        json!({ "runs": [{ "id": "run-0001" }] }),
+        json!({ "runs": [{ "id": "run-0001", "attempts": [{ "number": 1 }] }] }),
+        json!({ "runs": [{ "id": "run-0001", "attempts": [{ "outcome": null }] }] }),
+    ];
+    for answer in runs {
+        let mut project = new();
+        project.runs = Ok(answer.clone());
+        let state = sent(project);
+        for member in ["lanes", "attempts", "questions"] {
+            assert_eq!(state[member], not_reported, "{member}: {answer}");
+        }
+    }
+
+    let mut asking = new().live();
+    asking.show = json!({});
+    assert_eq!(sent(asking)["questions"], not_reported);
+
+    for answer in [json!({ "invocations": [] }), json!({ "openSteps": [] })] {
+        let mut project = new();
+        project.loops = Ok(answer.clone());
+        assert_eq!(sent(project)["loop"][0]["state"], not_reported, "{answer}");
+    }
+}

@@ -207,27 +207,27 @@ pub fn host_state(reader: &dyn Reader, origin: &str, facts: &Facts<'_>) -> Value
         match reader.report(&["run", "list", &root]) {
             Ok(list) => {
                 halt.push(halt_of(&p.name, &list));
-                for (run, attempt) in live(&list) {
+                let live = live(&list).unwrap_or_else(|| {
+                    runs_absent = runs_absent.or(Some(NOT_REPORTED));
+                    Vec::new()
+                });
+                for (run, attempt) in live {
                     lanes.push(json!({
                         "repository": p.name, "lane": 1, "run": run, "live": true,
                     }));
                     attempts.push(json!({ "project": p.name, "run": run, "attempt": attempt }));
                     match reader.report(&["run", "show", &root, &run]) {
-                        Ok(show) => {
-                            for q in show
-                                .get("openQuestions")
-                                .and_then(Value::as_array)
-                                .into_iter()
-                                .flatten()
-                            {
-                                questions.push(json!({
+                        Ok(show) => match list_at(&show, "openQuestions") {
+                            Some(open) => questions.extend(open.iter().map(|q| {
+                                json!({
                                     "id": q.get("id").cloned().unwrap_or(Value::Null),
                                     "project": p.name,
                                     "run": run,
                                     "toolName": q.get("toolName").cloned().unwrap_or(Value::Null),
-                                }));
-                            }
-                        }
+                                })
+                            })),
+                            None => runs_absent = runs_absent.or(Some(NOT_REPORTED)),
+                        },
                         Err(reason) => runs_absent = runs_absent.or(Some(reason)),
                     }
                 }
@@ -268,32 +268,28 @@ fn finish(mut state: Map<String, Value>, facts: &Facts<'_>) -> Value {
     v
 }
 
+/// The reason a member is absent when the verb answered without it: a missing
+/// list is not an empty one.
+const NOT_REPORTED: Reason = "not-reported";
+
+/// The list `v` holds at `key`, if it holds one.
+fn list_at<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    v.get(key).and_then(Value::as_array)
+}
+
 /// Each live attempt of a `run list` report: run id and attempt number.
-fn live(list: &Value) -> Vec<(String, u64)> {
+/// `None` where the report does not say, for any run or attempt.
+fn live(list: &Value) -> Option<Vec<(String, u64)>> {
     let mut out = Vec::new();
-    for run in list
-        .get("runs")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let Some(id) = run.get("id").and_then(Value::as_str) else {
-            continue;
-        };
-        for a in run
-            .get("attempts")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            if a.get("outcome").is_some_and(Value::is_null)
-                && let Some(n) = a.get("number").and_then(Value::as_u64)
-            {
-                out.push((id.to_string(), n));
+    for run in list_at(list, "runs")? {
+        let id = run.get("id").and_then(Value::as_str)?;
+        for a in list_at(run, "attempts")? {
+            if a.get("outcome")?.is_null() {
+                out.push((id.to_string(), a.get("number").and_then(Value::as_u64)?));
             }
         }
     }
-    out
+    Some(out)
 }
 
 /// A project's halted scopes and halt head (spec 126 section 3.3). `null` is
@@ -307,20 +303,23 @@ fn halt_of(project: &str, list: &Value) -> Value {
     {
         return json!({ "project": project, "scopes": absent("halt-unreadable") });
     }
-    let scopes: Vec<Value> = halt
-        .and_then(|h| h.get("halted"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|h| h.get("scope").cloned())
-        .collect();
+    // An entry with no scope makes the list unreadable: leaving it out would
+    // report the scope as not halted.
+    let scopes = match halt.and_then(|h| list_at(h, "halted")) {
+        Some(halted) => halted
+            .iter()
+            .map(|h| h.get("scope").filter(|s| s.is_string()).cloned())
+            .collect::<Option<Vec<Value>>>()
+            .map_or_else(|| absent("halt-unreadable"), Value::Array),
+        None => absent(NOT_REPORTED),
+    };
     let head = match halt.and_then(|h| h.get("head")) {
         Some(Value::Null) => json!("none"),
         Some(Value::String(h)) => match h.strip_prefix(HEAD_PREFIX).filter(|x| is_hex64(x)) {
             Some(bare) => json!(bare),
             None => absent("halt-unreadable"),
         },
-        _ => absent("not-reported"),
+        _ => absent(NOT_REPORTED),
     };
     json!({ "project": project, "scopes": scopes, "head": head })
 }
@@ -337,31 +336,20 @@ pub(crate) fn is_hex64(s: &str) -> bool {
 /// A project's loop: `running` while a step is open, else `idle`, and the
 /// word its last iteration ended with, or `none`.
 fn loop_of(project: &str, show: &Value) -> Value {
-    let open = show
-        .get("openSteps")
-        .and_then(Value::as_array)
-        .is_some_and(|s| !s.is_empty());
-    let last = show
-        .get("invocations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .flat_map(|i| {
-            i.get("iterations")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
-        .filter_map(|it| {
-            it.get("ended")
-                .and_then(|e| e.get("word"))
-                .and_then(Value::as_str)
-        })
+    let (Some(open), Some(invocations)) =
+        (list_at(show, "openSteps"), list_at(show, "invocations"))
+    else {
+        return json!({ "project": project, "state": absent(NOT_REPORTED) });
+    };
+    let last = invocations
+        .iter()
+        .flat_map(|i| list_at(i, "iterations").into_iter().flatten())
+        .filter_map(|it| it.pointer("/ended/word").and_then(Value::as_str))
         .next_back()
         .unwrap_or("none");
     json!({
         "project": project,
-        "state": if open { "running" } else { "idle" },
+        "state": if open.is_empty() { "idle" } else { "running" },
         "lastStop": last,
     })
 }
