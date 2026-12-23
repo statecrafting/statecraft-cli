@@ -3,7 +3,8 @@
     "amends": [
       "001-boundaries-and-authority",
       "002-environment-lifecycle",
-      "006-command-surface"
+      "006-command-surface",
+      "121-host-mode-and-hub-login"
     ],
     "created": "2026-12-22",
     "dependsOn": [
@@ -11,6 +12,7 @@
       "038-hosted-client",
       "082-judges-and-decision",
       "097-records-as-opentelemetry-spans",
+      "121-host-mode-and-hub-login",
       "123-run-record-submission",
       "168-provider-account-pool",
       "178-account-label-stays-local"
@@ -35,6 +37,12 @@
         "id": "R-3",
         "kind": "requirement",
         "text": "An event's event_id is its source record's record_hash; an event the local log shows as answered or rejected is never sent again, any other recorded since the log began is sent again with the same bytes, and a missing or unreadable log begins again at now, so nothing recorded before it is ever sent."
+      },
+      {
+        "anchor": "3-7-the-credential-and-the-verbs",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The credential is the person's own device sign-in, asked for memory.write alone and refused when the token carries any other aicortex scope; it is kept in one owner-only file, and none is held on a machine that host login has bound."
       },
       {
         "anchor": "3-5-a-failed-send-changes-nothing",
@@ -63,23 +71,23 @@
     ],
     "sectionDigests": {
       "1-purpose": "36c30356da40b38d0d0d47230441a605716eff1fc1596f70bf740bde485f1d6f",
-      "182-session-events-to-aicortex": "abf27d7e46f75bf4afe6592d0e82f1f13b8f33bbac0a63c0c2eabbb5296844dc",
-      "2-territory": "8a53bccb7d9f8b668548a8745c79b23453f1bfd78f96bf4cc6835739af11e641",
-      "3-1-off-until-the-person-configures-it": "42a886aa36436556ebebaefeb6d2d75248d039ead909cd1ea56a907edde265aa",
+      "182-session-events-to-aicortex": "1a64ecfca78aaca1653e44f2fcae1473b35c9016f7112144d84b3e9868c69281",
+      "2-territory": "4ab7de722cf867a3e4f493d8a6eaf831f395252a1b81970a98e02772ac8273c3",
+      "3-1-off-until-the-person-configures-it": "6a39c2dbe944c00f29a236c4ac3a56990330ca18273f014ebeb2695f881f2dd9",
       "3-10-these-are-not-evidence": "6c5c9f32cbb7532205a6b084ed137bcfb7ec436e8775596bc9f9142344acafea",
-      "3-11-the-amended-specs": "66039397558ba52cf7c75ee2fa0d739b5dff27af7473c54b38e3c821b25477ae",
+      "3-11-the-amended-specs": "f88b6924503d517c452969bbf4350918e99a862c2b373b2dc7331c6ab30f7ef9",
       "3-2-which-events-and-when": "7ba739e8117a4c71ca062c4396ee0d5ae824d8f093e2fe867a6b546bc949af77",
       "3-3-what-an-event-holds": "7eb5f448eba7dab7bc8890668c57a54b8c805ac23f502de9927f0ab609ee2066",
       "3-4-what-is-never-sent": "329e62a1a7ea3a0fb8d889e19982e1ca533448ee45d195525afd9f382323cfe1",
       "3-5-a-failed-send-changes-nothing": "cd2d10c5b52b9005f869e085183cc0b53d5afcfd8918647e47df4be95ec4814d",
       "3-6-retry-and-the-local-log": "7f44e3b7e23bd0ba65a8e1fb12961db4b8bce6b7042babc2068deee1e09f3818",
-      "3-7-the-credential-and-the-verbs": "6d1b5b5805c9e87623e11073e39ed179c243b39fd85fa772eb98377b6c9700fb",
-      "3-8-scenarios": "bd22f58ff1a18d954129b8f71c304a08332ce128e286802a0fb9faa650588688",
-      "3-9-delegated-and-hosted-runs": "d3427875616dea02d5c9ee4ff022fc60172a19383341098b9325abff04be4dd0",
-      "3-behavior": "518c6c9f352c9c345cc6e70af64ff75847fb746937b4420579f156052e1d3a01",
+      "3-7-the-credential-and-the-verbs": "38626324f7a6f9043b01472b14609fa6a85e04d6ad47f42e30a38b1a40bbaaa4",
+      "3-8-scenarios": "4020f018bd4ec58e4c396460c7bddb7098b7b8ef45c12c37624dbc02b9137b6d",
+      "3-9-delegated-and-hosted-runs": "11ce9eacad24f317d43921423394599a53de332bc10e98cf8b46091b4dc26d29",
+      "3-behavior": "cb193a1d1b7b045dd5a640eaf6bd63a3cc35fa6fcbf7d9d97e247340106f6a0c",
       "4-out-of-scope": "e5ef4902b9d61fbecb562a4f788f1bdf715d24cce47a956b6da3bf1975508721",
-      "5-resolved-decisions": "0dd66609d7d93d14a0a185e5156a773a81d6e636b76f525639189c2b1726ded0",
-      "6-open-for-the-owner": "2bf1ae9a220d8964dd97504c8d6051500a798d72c98bc186d85abf6cc0e54a1c",
+      "5-resolved-decisions": "8df4a82b079dff4ed5ff57c5f75784eecc6b3a2089c26bb6b22f547441706115",
+      "6-open-for-the-owner": "c1326159a307623bb2c15963bd2a3de4e59b75a28604e87bf909e5c3d2df521f",
       "verification": "4188a285c6e03a4f88824865424824d37bae18ae587fec3f1e2ebffc5c54e4b2"
     },
     "sectionHeadings": [
@@ -105,9 +113,9 @@
     ],
     "specPath": "specs/182-session-events/spec.md",
     "status": "draft",
-    "summary": "Amends specs 001, 002 and 006. aicortex accepts session events from any producer. Where the person configures it, for the repositories they name, the supervisor posts one event when an attempt's outcome is recorded and one when a land or hold decision is. An event holds identifiers and closed words only. Nothing is sent by default, a failed send changes no outcome or exit code, and an event is never a receipt, an attestation or evidence.\n",
+    "summary": "Amends specs 001, 002, 006 and 121. aicortex accepts session events from any producer. Where the person configures it, for the repositories they name, the supervisor posts one event when an attempt's outcome is recorded and one when a land or hold decision is. An event holds identifiers and closed words only. Nothing is sent by default, a failed send changes no outcome or exit code, and an event is never a receipt, an attestation or evidence. The person signs in on their own device, for writing only. Nothing here is built while founding deferral F-08 stands, and lifting it is the owner's alone.\n",
     "title": "A person may have this product post plain session events, an attempt's outcome and a land or hold decision, to their own aicortex, off by default and never able to change a run"
   },
-  "shardHash": "b077e1a2cda8d7b9ee6effd5bc6989d7386cc6a561228420e91d93e24dbd79f1",
+  "shardHash": "3e5830861334f0695b97c11a469308a1ef83020fd6c53c59bf1b108445996286",
   "specVersion": "1.11.0"
 }

@@ -5,21 +5,25 @@ status: draft
 implementation: pending
 created: "2026-12-22"
 summary: >
-  Amends specs 001, 002 and 006. aicortex accepts session events from any
+  Amends specs 001, 002, 006 and 121. aicortex accepts session events from any
   producer. Where the person configures it, for the repositories they name,
   the supervisor posts one event when an attempt's outcome is recorded and
   one when a land or hold decision is. An event holds identifiers and closed
   words only. Nothing is sent by default, a failed send changes no outcome or
-  exit code, and an event is never a receipt, an attestation or evidence.
+  exit code, and an event is never a receipt, an attestation or evidence. The
+  person signs in on their own device, for writing only. Nothing here is built
+  while founding deferral F-08 stands, and lifting it is the owner's alone.
 amends:
   - "001-boundaries-and-authority"
   - "002-environment-lifecycle"
   - "006-command-surface"
+  - "121-host-mode-and-hub-login"
 depends_on:
   - "003-work-and-run-semantics"
   - "038-hosted-client"
   - "082-judges-and-decision"
   - "097-records-as-opentelemetry-spans"
+  - "121-host-mode-and-hub-login"
   - "123-run-record-submission"
   - "168-provider-account-pool"
   - "178-account-label-stays-local"
@@ -36,6 +40,10 @@ obligations:
     kind: requirement
     text: "An event's event_id is its source record's record_hash; an event the local log shows as answered or rejected is never sent again, any other recorded since the log began is sent again with the same bytes, and a missing or unreadable log begins again at now, so nothing recorded before it is ever sent."
     anchor: "3-6-retry-and-the-local-log"
+  - id: "R-4"
+    kind: requirement
+    text: "The credential is the person's own device sign-in, asked for memory.write alone and refused when the token carries any other aicortex scope; it is kept in one owner-only file, and none is held on a machine that host login has bound."
+    anchor: "3-7-the-credential-and-the-verbs"
   - id: "I-1"
     kind: invariant
     text: "No send, failure, timeout or answer changes an exit code, an outcome, a chain record, a stop word or a --json answer, and nothing in this product reads aicortex's answer to decide anything about a run."
@@ -67,11 +75,15 @@ one-way, derived from the journal, with no credential, grant or live claim.
 ## 2. Territory
 
 None claimed. The implementing change extends `crates/statecraft-home/`,
-`crates/statecraft-environment/`, `crates/statecraft-hosted/` and
-`crates/statecraft-cli/` and declares those edges. Section 3 is written to
-section 6's recommendations.
+`crates/statecraft-environment/`, `crates/statecraft-hosted/`,
+`crates/statecraft-cli/` and `crates/statecraft-host/`, and declares those
+edges.
 
 ## 3. Behavior
+
+**`F-08` first.** The founding record defers aicortex integration, and only
+the owner lifts it (section 6 item 1). While it stands this spec does nothing:
+no change implements it, whatever its status.
 
 ### 3.1 Off until the person configures it
 
@@ -80,7 +92,7 @@ section 6's recommendations.
 | `sessionEvents` member | Value |
 |---|---|
 | `origin` | aicortex's origin: `https`, no path, no userinfo. `http` for a literal loopback address only (spec 038). |
-| `clientId` | The public native client id that aicortex declares. |
+| `clientId` | The public native client id that aicortex declares; the proposed one is `statecraft-cli`. |
 | `repositories` | A map from a registered repository's root to `{ "project" }`. |
 | `project` | The name aicortex files the events under: 1 to 128 bytes of `[A-Za-z0-9._-]`. The person chooses it; it is never taken from a Git remote or a directory name. |
 
@@ -186,21 +198,43 @@ the content back. The log is what prevents it, so a log is never rebuilt:
 
 ### 3.7 The credential, and the verbs
 
-**This section depends on section 6 items 5 and 6.** Both also need an answer
-from aicortex's owner, and it is not built before they have it.
+The person signs in on their own device, for writing only. aicortex's spec 033
+B-2 named a producer's own client credentials; its amendment D-6 allows a
+person's device sign-in too. On 2026-12-23 D-6 is on a branch there and not yet
+on its main branch. aicortex also has to declare and deploy a native client,
+proposed as `statecraft-cli`, with the grants `device_code` and
+`refresh_token` and the scope `memory.write` only. Until it does, `events
+login` has nothing to sign in through: it exits 2 naming the client the issuer
+refused, and events wait as `not-sent`. Tests use a loopback stand-in.
 
 | Verb | Does |
 |---|---|
-| `events login` | The device grant of spec 038 sections 3.1 to 3.3 against `origin`, as `clientId`, for `memory.write` only. |
+| `events login` | The device grant of spec 038 sections 3.1 to 3.3 against `origin`, as `clientId`, asking for `memory.write` only. A token whose scope holds any other aicortex scope is not stored; the verb refuses, exit 2. |
 | `events logout` | Revokes, then deletes the credential, as spec 038 section 3.3 rule 4. |
 | `events show <path>` | With no network request: the configuration, the log's results, and the exact events a send would carry now. |
 
-The credential is one `0600` file under `<product home>/session-events/`, held,
-renewed late and never disclosed as spec 038 section 3.3 states. Its expiry is
-read from the token response's `expires_in`, never assumed. A person who runs
-nothing for about a day should expect to log in again (aicortex's chassis
-defaults are 600 seconds for an access token and 86,400 for a refresh token);
-until then events wait as `not-sent`.
+**Where it is kept.** One `0600` file, `<product home>/session-events/credential`,
+held and never disclosed as spec 038 section 3.3 rules 1 and 2 state. It is
+never a project's hosted credential, never in the host directory, and never
+used for anything but section 3.2's request.
+
+**How long it lasts.** The client is to give an access token 600 seconds and a
+refresh token one day. The product reads the lifetime from each token
+response's `expires_in` and never assumes these figures. It renews late, by
+spec 038 section 3.3 rule 3. A person who runs nothing for about a day logs in
+again.
+
+**Not on a bound host.** Draft spec 149 R-1 says that once `host login` has
+bound a machine to a person, no refresh token of the person's is held there, in
+any file of the product home included. This credential holds one. So this spec
+keeps it off such a machine now, and 149 needs no exception:
+
+1. `events login` refuses `host-bound`, exit 2, before any request, on a
+   machine that `host login` has enrolled (spec 121 section 3.2).
+2. `host login`, where the credential exists, revokes and deletes it as `events
+   logout` does before it starts its own grant, and says so in one line.
+3. The host worker never reads the credential, and a verb on such a machine
+   sends nothing. Section 6 item 12 asks whether this should change.
 
 ### 3.8 Scenarios
 
@@ -213,12 +247,16 @@ until then events wait as `not-sent`.
 | The answer is lost after aicortex stored the event | The resend answers `duplicate`; no third send. |
 | The log is deleted, then a verb runs | One line says events start now; no earlier record is sent, an erased one included. |
 | The sign-in has lapsed | `not-sent`, the line says to log in; the events go after `events login`. |
+| The issuer does not know `clientId` | `events login` exits 2 naming the client; nothing is stored. |
+| The token also carries `memory.read` | `events login` refuses, exit 2; nothing is stored. |
+| `events login` on a machine `host login` has bound | Refused `host-bound`; no request is made. |
+| `host login` where the credential exists | It is revoked and deleted first; no file under the product home holds its refresh token. |
 | `sessionEvents` in the project declaration | Nothing sent; one line names the layer; the run goes on. |
 
 ### 3.9 Delegated and hosted runs
 
-A decision relayed to a host runs the same local verb, so it sends by that
-host's own `home.json`; that a hub relayed it is not sent. No hub starts a run
+A decision relayed to a host runs the same local verb, but on a machine that
+`host login` has bound, so it sends nothing (section 3.7). No hub starts a run
 (spec 121). A delegated run (draft spec 154) sends nothing until its own spec
 says otherwise: it runs under another person's authority.
 
@@ -234,7 +272,8 @@ Spec 001 section 3.12's aicortex item gains the land or hold decision beside
 the outcome summary, both per attempt, since a run has no closing record; its
 sections 3.2, 3.8 and 4, and spec 005 section 4, are historical where they say
 this side builds nothing. Spec 002's `home.json` gains `sessionEvents`. Spec
-006 gains the three verbs.
+006 gains the three verbs. Spec 121 section 3.2's `host login` gains the
+deletion of section 3.7.
 
 ## 4. Out of scope
 
@@ -247,45 +286,60 @@ this side builds nothing. Spec 002's `home.json` gains `sessionEvents`. Spec
 **2026-12-22 (owner's decision): plain session events, in a spec here.** The
 owner decided that aicortex 033's AC-2 asks for "a real producer", that
 statecraft-cli posts plain session events, not receipts, that 033 D-2 does not
-bar this, and that it needs a spec here. Section 6 holds everything else.
+bar this, and that it needs a spec here.
+
+**2026-12-23 (by the owner's delegation of 2026-12-23): items 2 to 11 are
+settled as recommended.** The owner delegated and the supervising session
+answered; the owner did not answer them one by one, and this is not the
+ratification. `F-08` was left out of the delegation.
+
+- *What is sent* (items 2, 3, 4): outcomes and land or hold decisions, no usage
+  and no reason. Cost: a recalled decision does not say why. An operator's
+  reason is free text that can hold anything, so a switch for it would be its
+  own spec.
+- *The sign-in* (items 5, 6): the person's own, through a native client
+  aicortex declares for this product. A machine client is its own subject
+  there, so the person could not recall what it sent. `aicortex-cli` was
+  refused as it also carries read and delete.
+- *When* (items 7, 8, 9): after the record is written, never during a run; a
+  later verb sends what failed; a lost log begins again at now. Cost: a verb
+  can take up to 5 seconds longer while aicortex is unreachable, and events
+  waiting in a lost log are lost, which is better than restoring one the person
+  erased.
+- *Delegated runs and the names* (items 10, 11): a delegated run sends nothing;
+  the names stand as written.
+
+**2026-12-23 (by the owner's delegation of 2026-12-23): a producer may post
+with the person's device sign-in, for writing only.** aicortex records the same
+answer as its 033 D-6. Section 3.7 is written on it.
 
 ## 6. Open for the owner
 
-1. **Lift `F-08`.** The founding record defers aicortex integration until "an
-   aicortex producer contract that exists", and one now does. Recommendation:
-   lift it for this one-way sending only, as the owner's own entry in the
-   founding decisions; recall stays deferred.
-2. **Which events.** (a) Outcomes and land or hold decisions. (b) Outcomes
-   only, all that spec 001 names today. Recommendation: (a). aicortex 033's
-   AC-2 asks for the decisions of one real session, which (b) cannot give.
-3. **Usage.** Recommendation: not sent. It could only be prose nobody can
-   total, and `run report` (spec 164) has the figures.
-4. **The reason for a decision.** (a) Never sent. (b) A per-repository switch,
-   off by default, that adds an operator's reason. Recommendation: (a) first.
-   AC-2's text is met without it. Consequence: a recalled decision does not say
-   why, which is most of its value; (b) sends free text that can hold anything.
-5. **Whose credential.** (a) The person's own sign-in. (b) A machine client's
-   id and secret, as aicortex 033 B-2 is written. Recommendation: (a). A machine
-   client is its own subject there and scopes have no grants, so under (b) the
-   person could not recall what was sent. Consequence: the route takes a
-   person's token today, but (a) needs B-2 amended by aicortex's owner; its
-   session recommends that.
-6. **Which client.** (a) A native client aicortex declares for this product:
-   `device_code` and `refresh_token`, `memory.write` only. (b) aicortex's
-   `aicortex-cli`, which also carries read and delete. Recommendation: (a), as
-   aicortex's session does; it needs its owner too. Asking (b)'s client for
-   fewer scopes is untested and nothing here relies on it.
-7. **At the end or live.** Recommendation: after the record is written, never
-   during a run. Spec 001 allows no live claim.
-8. **Catching up.** Recommendation: a later verb sends what failed, rather than
-   one try as spec 097's spans. Consequence: a verb can take up to 5 seconds
-   longer while aicortex is unreachable.
-9. **A lost log.** (a) Begin again at now (section 3.6). (b) Send again from an
-   earlier time. Recommendation: (a): losing a waiting event is better than
-   restoring one the person erased.
-10. **Delegated runs.** Recommendation: send nothing, until spec 154 decides.
-11. **The names** `sessionEvents` and `events login|logout|show`.
-    Recommendation: as written.
+Items 2 to 11 are closed (section 5) and keep their numbers.
+
+1. **Lift `F-08`.** Open, for the owner alone: it is a founding decision. The
+   founding record defers aicortex integration until "an aicortex producer
+   contract that exists", and one now does. Recommendation: lift it for this
+   one-way sending only, as the owner's own entry in the founding decisions;
+   recall stays deferred. Consequence: until then this spec does nothing.
+2. **Which events.** Closed: outcomes, and land or hold decisions.
+3. **Usage.** Closed: not sent.
+4. **The reason for a decision.** Closed: never sent.
+5. **Whose credential.** Closed: the person's own sign-in, for writing only.
+6. **Which client.** Closed: a native client for this product.
+7. **At the end or live.** Closed: after the record is written.
+8. **Catching up.** Closed: a later verb sends what failed.
+9. **A lost log.** Closed: begin again at now.
+10. **Delegated runs.** Closed: nothing is sent.
+11. **The names.** Closed: as written.
+12. **A machine that is also a host.** Found on 2026-12-23 and not covered by
+    the delegation. (a) The credential is never held there (section 3.7). (b)
+    Draft spec 149 excepts a sign-in that is only for writing to aicortex, as
+    its section 4 already sets a project's spec 038 credential apart.
+    Recommendation: (a) now, and (b) as a change to 149 while it is a draft:
+    this token can neither act on the cell nor read a memory. Consequence: with
+    (a) alone, a person whose own machine runs the host sends no events from
+    it, relayed decisions included.
 
 ## Verification
 
