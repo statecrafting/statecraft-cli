@@ -316,10 +316,22 @@ fn halt_of(project: &str, list: &Value) -> Value {
         .collect();
     let head = match halt.and_then(|h| h.get("head")) {
         Some(Value::Null) => json!("none"),
-        Some(Value::String(h)) => json!(h),
+        Some(Value::String(h)) => match h.strip_prefix(HEAD_PREFIX).filter(|x| is_hex64(x)) {
+            Some(bare) => json!(bare),
+            None => absent("halt-unreadable"),
+        },
         _ => absent("not-reported"),
     };
     json!({ "project": project, "scopes": scopes, "head": head })
+}
+
+/// What the verbs write before a halt head's hex, and the cell does not
+/// carry (section 3.5): removed here, restored for `--expect-halt`.
+pub(crate) const HEAD_PREFIX: &str = "sha256:";
+
+/// Exactly 64 lowercase hex digits.
+pub(crate) fn is_hex64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A project's loop: `running` while a step is open, else `idle`, and the

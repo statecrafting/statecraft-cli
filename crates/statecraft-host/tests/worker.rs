@@ -24,6 +24,7 @@ use std::time::Duration;
 const HOST: &str = "0b5c3f1e-8a7d-4c2e-9f10-1234567890ab";
 const DELIVERY: &str = "1d2e3f40-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
 const HEAD: &str = "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+const BARE: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 const EPOCH: &str = "0123456789abcdef0123456789abcdef";
 
 struct Fake {
@@ -206,7 +207,7 @@ fn the_heartbeat_reports_the_host_without_a_path_or_a_prompt() {
         json!([{ "id": "question-000001", "project": "alpha", "run": "run-2", "toolName": "Bash" }])
     );
     assert_eq!(s["halt"][0]["scopes"], json!(["dispatch"]));
-    assert_eq!(s["halt"][0]["head"], HEAD);
+    assert_eq!(s["halt"][0]["head"], BARE);
     assert_eq!(
         s["loop"],
         json!([{ "project": "alpha", "state": "idle", "lastStop": "accepted" }])
@@ -255,7 +256,7 @@ fn a_member_a_verb_cannot_answer_is_absent_never_partial() {
     assert_eq!(s["projects"], json!({ "absent": "verb-failed" }));
 }
 
-/// Section 3.5: the halt head, or `none` where the record holds no halt,
+/// Section 3.5: the halt head as bare hex, or `none` where the record holds no halt,
 /// which `run list` answers `null`. An answer without the member says
 /// nothing about it.
 #[test]
@@ -271,8 +272,12 @@ fn a_null_halt_head_is_none_and_a_missing_one_is_absent() {
         last_input_at: Value::Null,
     };
     let absent = json!({ "absent": "not-reported" });
+    let unreadable = json!({ "absent": "halt-unreadable" });
     for (head, want) in [
-        (Some(json!(HEAD)), json!(HEAD)),
+        (Some(json!(HEAD)), json!(BARE)),
+        (Some(json!(BARE)), unreadable.clone()),
+        (Some(json!("sha256:cd")), unreadable.clone()),
+        (Some(json!(HEAD.to_uppercase())), unreadable),
         (Some(Value::Null), json!("none")),
         (Some(json!(7)), absent.clone()),
         (None, absent),
