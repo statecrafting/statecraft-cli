@@ -243,11 +243,13 @@ fn status_reads_the_host_directory_and_sends_nothing() {
             "lastContact",
             "lastStop",
             "person",
+            "publisher",
             "update",
             "workerRunning"
         ]
     );
     assert_eq!(r["update"], json!({ "staged": "none", "last": "none" }));
+    assert_eq!(r["publisher"], "none");
 
     // Section 3.8: a staged update and the last apply, as the host
     // directory holds them.
@@ -845,6 +847,40 @@ fn host_run_stop_by_either_signal_is_requested_and_exits_0() {
     }
     let text = String::from_utf8_lossy(&h.run(&["host", "status"]).stdout).to_string();
     assert!(text.contains("\nlast stop requested\n"), "{text}");
+}
+
+/// Spec 129 section 3.8: `host status` answers what the worker's last publish
+/// cycle left, here with no project registered: the hub's list read, then
+/// refused.
+#[test]
+fn host_status_reports_the_workers_publish_cycle() {
+    for (status, stopped) in [(200, "none"), (403, "refused-403")] {
+        let c = cell(move |_, req, _| {
+            if req.path.ends_with("/heartbeat") {
+                beat(json!([]))
+            } else if req.path.starts_with("/api/hub/items/published?") {
+                answer(status, json!({ "items": [], "next": null }))
+            } else {
+                answer(404, json!({}))
+            }
+        });
+        let h = Host::new();
+        h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+        let worker = Running::start(&h, Path::new(env!("CARGO_BIN_EXE_statecraft-cli")));
+        let published = || h.report(&["host", "status", "--json"]).1["report"]["publisher"].clone();
+        until("a publish cycle", || published() != "none");
+        worker.signal("TERM", false);
+        assert_eq!(worker.report().0, Some(0));
+        let mut v = published();
+        assert!(v["at"].take().as_u64().is_some());
+        assert_eq!(
+            v,
+            json!({ "at": null, "stopped": stopped, "projects": [], "unregistered": [] })
+        );
+        let text = String::from_utf8_lossy(&h.run(&["host", "status"]).stdout).to_string();
+        let line = format!(", stopped {stopped}, open 0, unacknowledged 0, refusals 0\n");
+        assert!(text.contains(&line), "{text}");
+    }
 }
 
 #[test]

@@ -7,6 +7,7 @@
 use crate::dir::HostDir;
 use crate::enrolment::{self, WorkerState};
 use crate::lock::{self, LockError, WorkerLock};
+use crate::publish::{self, Publisher, Report, Stopped};
 use crate::state::{self, Facts, Reader};
 use crate::stop::{Signal, Stopper};
 use serde::{Deserialize, Serialize};
@@ -214,6 +215,8 @@ impl Worker<'_> {
         let mut done = 0u64;
         let mut next_check = 0u64;
         let started = self.clock.now();
+        let publishing = Http::within(publish::REQUEST);
+        let mut replay = true;
         loop {
             if let Some(stop) = self.stopper.requested() {
                 return stop;
@@ -247,6 +250,7 @@ impl Worker<'_> {
             if let Some(stop) = self.stopper.requested() {
                 return stop;
             }
+            let mut wait = self.heartbeat_secs;
             match hub::heartbeat(self.http, self.origin, &credential, self.host_id, &body) {
                 Ok(ack) => {
                     failures = 0;
@@ -302,6 +306,14 @@ impl Worker<'_> {
                             return Stop::Updated;
                         }
                     }
+                    // After the deliveries, which it must not hold up. The
+                    // time it takes is the period's.
+                    let began = self.clock.now();
+                    let epoch = &ack.store_epoch;
+                    if let Err(stop) = self.publish(&publishing, &credential, epoch, &mut replay) {
+                        return stop;
+                    }
+                    wait = wait.saturating_sub(self.clock.now().saturating_sub(began));
                 }
                 Err(Error::LoginRequired(_)) => return Stop::LoggedOut,
                 Err(Error::Failed { .. }) => {
@@ -311,8 +323,43 @@ impl Worker<'_> {
                 }
                 Err(e) => return Stop::Refused(e.to_string()),
             }
-            self.clock.sleep(self.heartbeat_secs);
+            self.clock.sleep(wait);
         }
+    }
+
+    /// The publish step (spec 129 section 3.2) and its report for `host
+    /// status`. `replay` is this worker's first step's, until one has read
+    /// the projects. Of all its failures a `401` alone stops the worker.
+    fn publish(
+        &self,
+        http: &Http,
+        credential: &Credential,
+        epoch: &str,
+        replay: &mut bool,
+    ) -> Result<(), Stop> {
+        let at = self.clock.now();
+        let done = Publisher {
+            dir: self.dir,
+            http,
+            origin: self.origin,
+            credential,
+            host_id: self.host_id,
+            reader: self.reader,
+            clock: self.clock,
+            period: self.heartbeat_secs,
+            stopper: self.stopper,
+        }
+        .cycle(epoch, *replay);
+        if let Some(stop) = self.stopper.requested() {
+            return Err(stop);
+        }
+        *replay &= done.is_err();
+        let logged_out = matches!(&done, Ok(cycle) if cycle.stopped == Some(Stopped::LoggedOut));
+        let _ = Report::keep(self.dir, self.origin, at, done);
+        if logged_out {
+            return Err(Stop::LoggedOut);
+        }
+        Ok(())
     }
 
     /// Send the answers still owed before exiting. They are held in memory

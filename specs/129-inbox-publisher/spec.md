@@ -580,6 +580,31 @@ all; and its two uses in `publish.rs`. `implementation` stays `pending`.
 - *A repository two projects name* gives `repository-shared` for the items
   one project's records do not explain, since the other's may.
 
+**2026-12-22 (implementation): the worker publishes, and `host status` says
+so.** Built: the publish step in the worker's cycle and the `publisher` member
+of section 3.8, for the `question` kind. Unbuilt still: the five other kinds
+and the moved lines. `implementation` stays `pending`.
+
+- *The step runs* after a heartbeat the hub acknowledged and that heartbeat's
+  deliveries, which it must not hold up. A failed heartbeat gives no
+  `storeEpoch` and no step. A failed step stops nothing but for a `401`.
+- *Its time* is the period's: the wait after it is shorter by what it took. No
+  request starts once it has run for a period, and each ends within 10
+  seconds, so no more than that and the step's own reads delay a heartbeat. A
+  replay that needs longer keeps its progress in the ledger and goes on in the
+  next cycle, `period-used`. The start's replay is owed by every ledger at
+  once, so a cycle that ends early loses none.
+- *A requested stop* (spec 176) abandons the call on the wire and starts no
+  other. An answer that still arrives is not kept: the entry stands in the
+  ledger as `pending`, written before it was sent, and the next worker sends
+  it again first. Every write is one replacement of the file.
+- *`host status`* reads `publish/<origin digest>/report.json`, which the worker
+  replaces after each step: `at`, `stopped` (a word for a step that ended
+  early, or for a project list it could not read), `projects` and
+  `unregistered`. It is `none` before a step has run and for a host not
+  enrolled. What a step did not learn stands as last known. A record that does
+  not decode is a refusal, `undecodable`.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform
@@ -608,5 +633,7 @@ acceptance.
 ```verify:cli
 cargo test -p statecraft-hosted --locked --test items
 cargo test -p statecraft-host --locked --test publish
+cargo test -p statecraft-host --locked --test publish_cycle
 cargo test -p statecraft-cli --locked --test publish_questions
+cargo test -p statecraft-cli --locked --test host_login host_status
 ```
