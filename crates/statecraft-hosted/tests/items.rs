@@ -63,6 +63,21 @@ fn open() -> Publish {
     }
 }
 
+fn failed() -> Publish {
+    Publish {
+        kind: Kind::DeliveryFailed,
+        source: map(&[("run", "run-1"), ("head", "0123abcd")]),
+        subject: cite("run-1/1/delivery-result/9", 'a'),
+        expires: None,
+        detail: map(&[
+            ("result", "failed"),
+            ("next", "operator"),
+            ("nextReason", "delivery-failed"),
+        ]),
+        ..open()
+    }
+}
+
 fn resolve() -> Publish {
     Publish {
         op: Op::Resolve,
@@ -268,6 +283,54 @@ fn an_entry_that_breaks_the_platforms_rules_is_never_sent() {
     assert!(cell.requests().is_empty());
 }
 
+/// The same for a failed delivery, whose members are its own.
+#[test]
+fn a_failed_delivery_has_its_own_source_and_closed_words() {
+    let cell = answering(200, json!({ "outcome": "opened" }));
+    send(&cell, &failed()).unwrap();
+    let sent: Value = serde_json::from_slice(&cell.requests()[0].body).unwrap();
+    assert_eq!(sent["kind"], "delivery-failed");
+    assert_eq!(
+        sent["source"],
+        json!({ "run": "run-1", "head": "0123abcd" })
+    );
+    let detail = |k: &str, v: &str| {
+        let mut p = failed();
+        p.detail.insert(k.into(), v.into());
+        ("detail", p)
+    };
+    let cases = [
+        detail("result", "passed"),
+        detail("next", "land"),
+        detail("nextReason", "two words"),
+        detail("tool", "Bash"),
+        (
+            "source",
+            Publish {
+                source: open().source,
+                ..failed()
+            },
+        ),
+        (
+            "source",
+            Publish {
+                source: failed().source,
+                ..open()
+            },
+        ),
+        (
+            "expires",
+            Publish {
+                expires: Some(1),
+                ..failed()
+            },
+        ),
+    ];
+    for (member, p) in cases {
+        assert_eq!(p.check(), Err(member));
+    }
+}
+
 fn uuid(n: usize) -> String {
     format!("{n:08x}-0000-4000-8000-000000000000")
 }
@@ -307,14 +370,18 @@ fn the_open_items_are_read_by_every_page_and_other_kinds_left_out() {
         let update = json!({ "item": uuid(PAGE), "kind": "host-update",
             "subjectDigest": digest('b'),
             "key": { "repository": null, "source": { "product": "statecraft" } } });
+        let delivery = json!({ "item": uuid(PAGE + 1), "kind": "delivery-failed",
+            "subjectDigest": digest('b'),
+            "key": { "repository": "ab".repeat(32), "source": failed().source } });
         answer(
             200,
-            json!({ "items": [update, listed(PAGE + 1)], "next": null }),
+            json!({ "items": [update, delivery, listed(PAGE + 2)], "next": null }),
         )
     }));
     let listing = read(&cell).unwrap();
     assert!(listing.complete);
-    assert_eq!(listing.questions.len(), PAGE + 1);
+    assert_eq!(listing.items.len(), PAGE + 2);
+    assert_eq!(listing.items[PAGE].key(), failed().key());
     let one = Publish {
         source: map(&[
             ("run", "run-1"),
@@ -323,8 +390,8 @@ fn the_open_items_are_read_by_every_page_and_other_kinds_left_out() {
         ]),
         ..open()
     };
-    assert_eq!(listing.questions[1].key(), one.key());
-    assert_eq!(listing.questions[1].subject_digest, digest('a'));
+    assert_eq!(listing.items[1].key(), one.key());
+    assert_eq!(listing.items[1].subject_digest, digest('a'));
     let paths: Vec<String> = cell.requests().iter().map(|r| r.path.clone()).collect();
     assert_eq!(paths, [base, after]);
 }
@@ -340,7 +407,7 @@ fn the_pages_are_bounded_and_the_read_says_it_stopped() {
     }));
     let listing = read(&cell).unwrap();
     assert!(!listing.complete);
-    assert_eq!(listing.questions.len(), MAX_PAGES);
+    assert_eq!(listing.items.len(), MAX_PAGES);
     assert_eq!(cell.requests().len(), MAX_PAGES);
 }
 

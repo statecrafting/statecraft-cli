@@ -56,12 +56,15 @@ pub enum Op {
     Withdraw,
 }
 
-/// The item kinds this crate can send. The platform has five more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The item kinds this crate can send. The platform has four more.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     /// A held question (spec 080 section 3.4).
+    #[default]
     Question,
+    /// A failed or unreviewed delivery (spec 087 section 3.2).
+    DeliveryFailed,
 }
 
 /// How a `resolve` closes the item.
@@ -138,15 +141,27 @@ impl Publish {
         let rule = |ok: bool, member: &'static str| if ok { Ok(()) } else { Err(member) };
         rule(is_ident(&self.repository), "repository")?;
         rule(self.spec.as_deref().is_none_or(is_ident), "spec")?;
-        rule(is_question_source(&self.source), "source")?;
+        rule(self.kind.is_source(&self.source), "source")?;
         rule(is_cite(&self.subject), "subject")?;
         rule(self.assignee.as_deref().is_none_or(is_operator), "assignee")?;
+        // Spec 129 section 3.3 rule 2: only a question expires.
         rule(
-            self.detail.iter().all(|(k, v)| match k.as_str() {
-                "tool" => is_word(v),
-                "inputDigest" => is_digest(v),
-                _ => false,
-            }),
+            self.expires.is_none() || self.kind == Kind::Question,
+            "expires",
+        )?;
+        rule(
+            self.detail
+                .iter()
+                .all(|(k, v)| match (self.kind, k.as_str()) {
+                    (Kind::Question, "tool") => is_word(v),
+                    (Kind::Question, "inputDigest") => is_digest(v),
+                    (Kind::DeliveryFailed, "result") => {
+                        matches!(v.as_str(), "failed" | "unreviewed")
+                    }
+                    (Kind::DeliveryFailed, "next") => matches!(v.as_str(), "decide" | "operator"),
+                    (Kind::DeliveryFailed, "nextReason") => is_word(v),
+                    _ => false,
+                }),
             "detail",
         )?;
         rule(
@@ -162,12 +177,31 @@ fn key(repository: &str, kind: Kind, source: &BTreeMap<String, String>) -> Strin
     json!([repository, kind, source]).to_string()
 }
 
-/// A question's source: its run, attempt and question, and nothing else.
-fn is_question_source(source: &BTreeMap<String, String>) -> bool {
-    let members: Vec<&str> = source.keys().map(String::as_str).collect();
-    members == ["attempt", "question", "run"]
-        && source.values().all(|v| is_ident(v))
-        && is_question_id(&source["question"])
+impl Kind {
+    /// The kind of the platform's word, where it is one built here.
+    fn of(word: &str) -> Option<Kind> {
+        match word {
+            "question" => Some(Kind::Question),
+            "delivery-failed" => Some(Kind::DeliveryFailed),
+            _ => None,
+        }
+    }
+
+    fn is_question(&self) -> bool {
+        *self == Kind::Question
+    }
+
+    /// Whether `source` has this kind's members and no other.
+    fn is_source(self, source: &BTreeMap<String, String>) -> bool {
+        let members: Vec<&str> = source.keys().map(String::as_str).collect();
+        source.values().all(|v| is_ident(v))
+            && match self {
+                Kind::Question => {
+                    members == ["attempt", "question", "run"] && is_question_id(&source["question"])
+                }
+                Kind::DeliveryFailed => members == ["head", "run"],
+            }
+    }
 }
 
 fn is_absolute_path(s: &str) -> bool {
@@ -346,31 +380,34 @@ fn member_of(body: &[u8]) -> Option<String> {
         .map(str::to_string)
 }
 
-/// An open `question` item the hub holds as published by this host.
+/// An open item of a [`Kind`] the hub holds as published by this host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct OpenQuestion {
+pub struct OpenItem {
+    /// Its kind. One kept before there was a second kind is a question.
+    #[serde(default, skip_serializing_if = "Kind::is_question")]
+    pub kind: Kind,
     /// Its repository.
     pub repository: String,
-    /// Its run, attempt and question.
+    /// Its kind's source.
     pub source: BTreeMap<String, String>,
     /// The digest of the record it is about.
     pub subject_digest: String,
 }
 
-impl OpenQuestion {
+impl OpenItem {
     /// Its key, as [`Publish::key`] gives it.
     pub fn key(&self) -> String {
-        key(&self.repository, Kind::Question, &self.source)
+        key(&self.repository, self.kind, &self.source)
     }
 }
 
 /// What the hub holds open for this host.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Listing {
-    /// The questions. An item of another kind is read and left out: nothing
-    /// here derives one, so nothing here can judge it.
-    pub questions: Vec<OpenQuestion>,
+    /// The items. One of a kind that is no [`Kind`] is read and left out:
+    /// nothing here derives one, so nothing here can judge it.
+    pub items: Vec<OpenItem>,
     /// Whether the last page was reached, within [`MAX_PAGES`] and before
     /// the caller asked for no further one.
     pub complete: bool,
@@ -416,13 +453,7 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::
     Option::deserialize(d)
 }
 
-const OTHER_KINDS: [&str; 5] = [
-    "candidate",
-    "ratify",
-    "host-update",
-    "delivery-failed",
-    "loop-stopped",
-];
+const OTHER_KINDS: [&str; 4] = ["candidate", "ratify", "host-update", "loop-stopped"];
 
 fn page(
     http: &Http,
@@ -478,19 +509,20 @@ pub fn published(
                 return Err(NotRead::Unreadable);
             }
             last = i.item;
-            match (i.kind.as_str(), i.key.repository) {
-                ("question", Some(repository))
+            match (Kind::of(&i.kind), i.key.repository) {
+                (Some(kind), Some(repository))
                     if is_ident(&repository)
-                        && is_question_source(&i.key.source)
+                        && kind.is_source(&i.key.source)
                         && is_digest(&i.subject_digest) =>
                 {
-                    out.questions.push(OpenQuestion {
+                    out.items.push(OpenItem {
+                        kind,
                         repository,
                         source: i.key.source,
                         subject_digest: i.subject_digest,
                     });
                 }
-                (kind, _) if OTHER_KINDS.contains(&kind) => {}
+                (None, _) if OTHER_KINDS.contains(&i.kind.as_str()) => {}
                 _ => return Err(NotRead::Unreadable),
             }
         }

@@ -1,4 +1,4 @@
-//! Spec 129's question items: derived from scripted `record events` answers
+//! Spec 129's question and failed-delivery items: derived from scripted `record events` answers
 //! and published to a fake hub on a loopback port that keeps platform spec
 //! 011's open set.
 
@@ -11,10 +11,12 @@ use cell::{Answer, Cell, json as answer};
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::publish::{
-    Cycle, Ledger, MAX_OPEN, Publisher, REPLAY_SECS, Report, Step, Stopped,
+    Cycle, Ledger, MAX_OPEN, NO_ITEM_KIND, Publisher, REPLAY_SECS, Report, SETTLE_SECS, Step,
+    Stopped,
 };
 use statecraft_host::state::{Project, Reader, Reason};
-use statecraft_host::stop::Stopper;
+use statecraft_host::stop::{BOUND, Signal, Signals, Stopper, supervise};
+use statecraft_host::worker::Stop;
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::Publish;
@@ -31,7 +33,11 @@ const RAISED: u64 = 1_793_000_000;
 const EXPIRES: u64 = RAISED + 2 * REPLAY_SECS;
 
 /// Text that stands in the records and must reach no request.
-const PRIVATE: [&str; 8] = [
+const PRIVATE: [&str; 12] = [
+    "it leaks the key",
+    "src/secret.rs",
+    "unit / private",
+    "statecraft/r",
     "cargo add serde",
     "the prompt",
     "because it is safe",
@@ -103,6 +109,75 @@ impl Chain {
             "why": "expiry-passed" });
         self.push("evidence", run, "question-state", detail)
     }
+
+    /// The pull request of `run` opened or updated at `head`.
+    fn deliver(&mut self, run: &str, head: &str) -> (String, String) {
+        let n = self.records.len();
+        let detail = json!({
+            "id": format!("delivery-{n:06}"), "effect": "pull-request", "state": "done",
+            "candidate": "c", "facts": { "head": head, "commit": "d".repeat(40), "number": 7,
+                "url": "https://code.example/pull/7", "branch": format!("statecraft/{run}") },
+        });
+        self.push("evidence", run, "delivery", detail)
+    }
+
+    /// The outer result of the latest delivery recorded.
+    fn result(&mut self, run: &str, result: &str) -> (String, String) {
+        let last = self.records.iter().rfind(|r| {
+            let e = &r["entry"];
+            e["subject"] == "delivery" && e["detail"]["effect"] == "pull-request"
+        });
+        let delivery = last.unwrap()["entry"]["detail"].clone();
+        let n = self.records.len();
+        let detail = json!({
+            "id": format!("delivery-result-{n:06}"), "delivery": delivery["id"],
+            "head": delivery["facts"]["head"], "pullRequest": 7, "review": "findings",
+            "findings": [{ "path": "src/secret.rs", "summary": "it leaks the key" }],
+            "failedChecks": [{ "name": "unit / private", "conclusion": "failure" }],
+            "exceptionWaiting": false, "result": result,
+        });
+        self.push("evidence", run, "delivery-result", detail)
+    }
+
+    /// A delivery at [`HEAD`] whose outer gate failed.
+    fn fail(&mut self, run: &str) -> (String, String) {
+        self.deliver(run, HEAD);
+        self.result(run, "failed")
+    }
+
+    fn landed(&mut self, run: &str, state: &str) -> (String, String) {
+        let detail = json!({ "id": "delivery-x", "effect": "end", "state": state,
+            "candidate": "c", "facts": { "number": 7 } });
+        self.push("evidence", run, "delivery", detail)
+    }
+
+    fn decide(&mut self, run: &str, result: Option<&str>) -> (String, String) {
+        let detail = json!({ "id": "decision-000002", "value": "hold", "reason": "the prompt",
+            "delivery": result.map(|r| json!({ "result": r })) });
+        self.push("evidence", run, "review-decision", detail)
+    }
+
+    fn step(&mut self, run: &str, invocation: &str, operator: Option<&str>) {
+        let detail = json!({ "phase": "intent", "invocation": invocation, "operator": operator });
+        self.push("evidence", run, "loop-step", detail);
+    }
+}
+
+/// A delivered head.
+const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// Ask `stopper` to stop, as a signal does.
+fn request_stop(stopper: &Arc<Stopper>) {
+    let signals = Signals::default();
+    signals.sink()(Signal::Terminate);
+    let waits = Arc::clone(stopper);
+    let work = move || {
+        while waits.requested().is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        Stop::Bounded
+    };
+    supervise(stopper, signals, |_| (), BOUND, work);
 }
 
 /// Two registered projects; the second has a hosted declaration only while
@@ -113,6 +188,12 @@ struct Host {
     beta: RefCell<Chain>,
     second: Option<String>,
     reads: StdCell<usize>,
+    /// What `review show` answers of a run, or `verb-refused`.
+    shown: RefCell<BTreeMap<String, Value>>,
+    /// The runs it was asked of.
+    asked: RefCell<Vec<String>>,
+    /// Asked to stop while the next `review show` runs.
+    stop: StdCell<Option<Arc<Stopper>>>,
 }
 
 impl Reader for Host {
@@ -120,6 +201,13 @@ impl Reader for Host {
         panic!("publishing does not read the last input")
     }
     fn report(&self, args: &[&str]) -> Result<Value, Reason> {
+        if let ["review", "show", "/work/alpha", run] = args {
+            self.asked.borrow_mut().push(run.to_string());
+            if let Some(stopper) = self.stop.take() {
+                request_stop(&stopper);
+            }
+            return self.shown.borrow().get(*run).cloned().ok_or("verb-refused");
+        }
         let ["record", "events", root, "--limit", limit, rest @ ..] = args else {
             assert_eq!(args, ["project", "list"], "no other verb is invoked");
             return Ok(json!([{ "path": "/work/alpha" }, { "path": "/work/beta" }]));
@@ -247,6 +335,7 @@ struct World {
     host: Host,
     now: Now,
     origin: StdCell<Option<Origin>>,
+    stopper: Arc<Stopper>,
 }
 
 impl World {
@@ -296,11 +385,15 @@ impl World {
                 beta: chain("beta"),
                 second: None,
                 reads: StdCell::new(0),
+                shown: RefCell::default(),
+                asked: RefCell::default(),
+                stop: StdCell::default(),
             },
             cell,
             hub,
             now: Now(StdCell::new(RAISED), StdCell::new(0)),
             origin: StdCell::new(None),
+            stopper: Arc::default(),
         }
     }
 
@@ -321,7 +414,7 @@ impl World {
             reader: &self.host,
             clock: &self.now,
             period: 15,
-            stopper: &Stopper::default(),
+            stopper: &self.stopper,
         }
         .cycle(epoch, started)
         .unwrap()
@@ -364,16 +457,31 @@ impl World {
             .collect()
     }
 
-    /// The operations sent, each with its question's last digit.
+    /// What `review show` answers of `run` from now on.
+    fn shows(&self, run: &str, next: &str, reason: Option<&str>) {
+        let mut v = json!({ "run": run, "next": next, "policy": "the prompt" });
+        if let Some(reason) = reason {
+            v["nextReason"] = json!(reason);
+        }
+        self.host.shown.borrow_mut().insert(run.into(), v);
+    }
+
+    /// The runs `review show` was asked of since the last call of this.
+    fn asked(&self) -> Vec<String> {
+        self.host.asked.take()
+    }
+
+    /// The operations sent, each with its question's last digit or its run.
     fn ops(&self) -> Vec<String> {
         self.sent()
             .iter()
             .map(|b| {
-                let question = b["source"]["question"].as_str().unwrap();
+                let source = &b["source"];
+                let of = source["question"].as_str().or(source["run"].as_str());
                 format!(
                     "{} {}",
                     b["op"].as_str().unwrap(),
-                    question.trim_start_matches("question-0000")
+                    of.unwrap().trim_start_matches("question-0000")
                 )
             })
             .collect()
@@ -1042,4 +1150,455 @@ fn at_the_bound_opens_wait_and_closes_go() {
     w.host.alpha.borrow_mut().answer("r1", 1);
     assert_eq!(w.step().unacknowledged, 0);
     assert_eq!(w.ops(), ["open 01", "resolve 01", "open 02"]);
+}
+
+/// Section 3.3's `delivery-failed` row and rule 1: opened by a second read
+/// that finds it placed ten seconds after the first, and closed by the record
+/// the row names.
+#[test]
+fn a_failed_delivery_opens_once_settled_and_is_closed_by_its_record() {
+    let w = World::new();
+    let runs = ["r1", "r2", "r3", "r4", "r5"];
+    let mut failed = Vec::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        for run in runs {
+            c.intent(run, "ada");
+            failed.push(c.fail(run));
+            w.shows(run, "decide", None);
+        }
+    }
+    w.shows("r2", "operator", Some("rework-bound"));
+    let step = w.step();
+    assert_eq!((step.open, step.unacknowledged), (0, 0));
+    w.later(SETTLE_SECS - 1);
+    w.step();
+    assert_eq!((w.sent().len(), w.ledger().settling.len()), (0, 5));
+    w.later(1);
+    assert_eq!(w.step().open, 5);
+    assert_eq!(
+        w.sent()[1],
+        json!({
+            "host": HOST, "op": "open", "kind": "delivery-failed", "repository": "ab".repeat(32),
+            "spec": "r2", "source": { "run": "r2", "head": HEAD },
+            "subject": { "id": failed[1].0, "digest": failed[1].1 }, "assignee": "ada",
+            "detail": { "result": "failed", "next": "operator", "nextReason": "rework-bound" },
+        })
+    );
+    assert_eq!(
+        w.sent()[0]["detail"],
+        json!({ "result": "failed", "next": "decide" })
+    );
+    // Open, it is asked about no more, and an idle cycle only probes.
+    assert_eq!(w.asked().len(), 15);
+    let reads = w.host.reads.get();
+    w.step();
+    assert_eq!(w.host.reads.get(), reads + 1);
+
+    let ended = {
+        let mut c = w.host.alpha.borrow_mut();
+        let id = c.records[2]["entry"]["detail"]["id"].clone();
+        let decided = c.decide("r1", id.as_str());
+        let closed = c.landed("r2", "closed");
+        let merged = c.landed("r3", "merged");
+        let moved = c.deliver("r4", &"e".repeat(40));
+        // A new attempt, its own decision and its commit end nothing: the row
+        // names no such closer, and the delivered head is the same.
+        c.push("intent", "r5", "prepare-workspace", json!({}));
+        c.decide("r5", None);
+        c.deliver("r5", HEAD);
+        c.push(
+            "evidence",
+            "r5",
+            "delivery",
+            json!({ "id": "delivery-y", "effect": "commit", "state": "done",
+                "facts": { "head": "f".repeat(40), "commit": "f".repeat(40) } }),
+        );
+        let elsewhere = Some("resolved-elsewhere");
+        [
+            ("resolve", elsewhere, decided),
+            ("resolve", elsewhere, closed),
+            ("resolve", elsewhere, merged),
+            ("withdraw", None, moved),
+        ]
+    };
+    w.shows("r5", "accept", None);
+    assert_eq!(w.step().open, 1);
+    assert_eq!(
+        w.ops()[5..],
+        ["resolve r1", "resolve r2", "resolve r3", "withdraw r4"]
+    );
+    for (body, (op, closes, (record, digest))) in w.sent()[5..].iter().zip(&ended) {
+        assert_eq!(body["op"], *op);
+        assert_eq!(body.get("as").and_then(Value::as_str), *closes);
+        assert_eq!(body["record"], json!({ "id": record, "digest": digest }));
+        assert!(body.get("detail").is_none() && body.get("assignee").is_none());
+    }
+    assert!(w.asked().is_empty());
+}
+
+/// Rule 1: a need that goes within the window raises nothing, a restart keeps
+/// the time first seen, and a clock set back or a lost ledger starts it again.
+#[test]
+fn the_settle_window_is_two_reads_on_the_clock_across_cycles() {
+    let w = World::new();
+    let record = w.host.alpha.borrow_mut().fail("r1").1;
+    w.shows("r1", "decide", None);
+    w.step();
+    // The loop's own decision, before the second read.
+    w.later(SETTLE_SECS);
+    w.shows("r1", "rework", None);
+    w.step();
+    assert!(w.sent().is_empty() && w.ledger().settling.is_empty());
+    // One that ended while it settled is no longer waited for.
+    w.shows("r2", "decide", None);
+    w.host.alpha.borrow_mut().fail("r2");
+    w.step();
+    assert_eq!(w.ledger().settling.len(), 1);
+    w.host.alpha.borrow_mut().landed("r2", "merged");
+    w.step();
+    assert!(w.sent().is_empty() && w.ledger().settling.is_empty());
+    // Placed again by a later record, its window starts then.
+    w.shows("r1", "decide", None);
+    w.host.alpha.borrow_mut().intent("r9", "ada");
+    w.step();
+    let seen = BTreeMap::from([(record, RAISED + SETTLE_SECS)]);
+    assert_eq!(w.ledger().settling, seen);
+    w.later(5);
+    w.cycle_as(EPOCH, true);
+    assert_eq!(w.ledger().settling, seen, "a restart keeps it");
+    w.now.0.set(RAISED);
+    w.step();
+    assert_eq!(w.ledger().settling.values().next(), Some(&RAISED));
+    w.later(5);
+    std::fs::remove_file(w.ledger_path()).unwrap();
+    w.step();
+    w.later(5);
+    w.step();
+    assert!(w.sent().is_empty());
+    w.later(5);
+    w.step();
+    assert_eq!(w.ops(), ["open r1"]);
+}
+
+/// Only a result of the head delivered, not passed and with no closer, is
+/// asked about, and `next` decides.
+#[test]
+fn review_show_is_asked_only_where_the_records_leave_a_need() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        c.deliver("passed", HEAD);
+        c.result("passed", "passed");
+        c.deliver("waiting", HEAD);
+        c.fail("landed");
+        c.landed("landed", "merged");
+        let (id, _) = c.fail("moved");
+        assert!(!id.is_empty());
+        // The first head's result read again after the second was delivered.
+        let stale = c.records.last().unwrap()["entry"]["detail"].clone();
+        c.deliver("moved", &"e".repeat(40));
+        c.push("evidence", "moved", "delivery-result", stale);
+        c.fail("elsewhere");
+        c.deliver("unreviewed", HEAD);
+        c.result("unreviewed", "unreviewed");
+        c.step("unreviewed", "loop-1", Some("ada"));
+    }
+    w.shows("elsewhere", "land", None);
+    w.shows("unreviewed", "operator", Some("delivery-unreviewed"));
+    w.step();
+    assert_eq!(w.asked(), ["elsewhere", "unreviewed"]);
+    w.later(SETTLE_SECS);
+    let step = w.step();
+    assert_eq!(
+        (w.ops(), words(&step).len()),
+        (vec!["open unreviewed".into()], 0)
+    );
+    assert_eq!(w.sent()[0]["detail"]["result"], "unreviewed");
+}
+
+/// Rule 4: a run no loop drove, waiting on a person for a reason platform
+/// spec 011 names no kind for, is named in `host status` and owed nothing.
+#[test]
+fn a_run_no_loop_drove_is_named_and_raises_no_item() {
+    let w = World::new();
+    let hand = {
+        let mut c = w.host.alpha.borrow_mut();
+        c.fail("looped");
+        c.step("looped", "loop-1", None);
+        c.fail("bound");
+        c.fail("policy");
+        ["hand", "hand-2", "hand-3", "hand-4"].map(|run| c.fail(run).0)
+    };
+    w.shows("looped", "operator", Some("delivery-failed"));
+    w.shows("bound", "operator", Some("rework-bound"));
+    w.shows("policy", "decide", None);
+    w.shows("hand", "operator", Some("delivery-failed"));
+    w.shows("hand-2", "operator", Some("delivery-unreviewed"));
+    w.shows("hand-3", "operator", Some("attempt-unresolved"));
+    w.shows("hand-4", "operator", Some("attempt-not-completed"));
+    w.step();
+    w.later(SETTLE_SECS);
+    let origin = Origin::parse(&w.cell.origin).unwrap();
+    Report::keep(&w.dir, &origin, 5, Ok(w.cycle())).unwrap();
+    assert_eq!(w.ops(), ["open looped", "open bound", "open policy"]);
+    let status = Report::status(&w.dir, Some(&origin));
+    let alpha = &status["projects"][0];
+    assert_eq!(
+        (&alpha["project"], &alpha["open"]),
+        (&json!("alpha"), &json!(3))
+    );
+    assert_eq!(alpha["unacknowledged"], 0);
+    let notes = hand.map(|record| json!({ "word": NO_ITEM_KIND, "record": record }));
+    assert_eq!(alpha["refusals"], json!(notes));
+    // It stands while nothing changes, and a loop's step makes it an item.
+    assert_eq!(w.step().refusals.len(), 4);
+    w.host.alpha.borrow_mut().step("hand", "loop-2", None);
+    w.step();
+    w.later(SETTLE_SECS);
+    assert_eq!(w.step().refusals.len(), 3);
+    assert_eq!(w.ops().last().unwrap(), "open hand");
+}
+
+/// Section 3.6: the operator of the latest invocation that stepped on the
+/// run, by its step or else its `loop` record, else the run's.
+#[test]
+fn a_failed_delivery_is_assigned_to_the_loops_operator() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        for run in ["r1", "r2", "r3", "r4", "r5"] {
+            c.intent(run, if run == "r5" { "not-recorded" } else { "ada" });
+            c.fail(run);
+            w.shows(run, "decide", None);
+        }
+        c.step("r1", "loop-1", Some("eve"));
+        c.step("r1", "loop-2", Some("bob"));
+        c.step("r2", "loop-3", None);
+        let ended = json!({ "invocation": "loop-3", "operator": "cy", "run": "r2" });
+        c.push("evidence", "r2", "loop", ended);
+        c.step("r3", "loop-4", Some("two words"));
+        c.step("r4", "loop-5", None);
+        // An invocation that stepped on another run only.
+        c.step("other", "loop-6", Some("eve"));
+    }
+    w.step();
+    w.later(SETTLE_SECS);
+    w.step();
+    let sent = w.sent();
+    let assigned: Vec<Option<&str>> = sent.iter().map(|b| b["assignee"].as_str()).collect();
+    let want = [Some("bob"), Some("cy"), Some("withheld"), Some("ada"), None];
+    assert_eq!(assigned, want);
+}
+
+/// Closes before opens across kinds, each in the order of the record cited;
+/// and no text of a delivery, a finding or a check leaves the host.
+#[test]
+fn both_kinds_share_one_order_and_no_delivery_text_leaves_the_host() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        c.ask("r1", 1, "Bash");
+        c.fail("r2");
+    }
+    w.shows("r2", "decide", None);
+    w.shows("r3", "operator", Some("a reason in words"));
+    w.step();
+    // A question is never delayed by a delivery that settles.
+    assert_eq!(w.ops(), ["open 01"]);
+    w.host.alpha.borrow_mut().fail("r3");
+    w.later(SETTLE_SECS);
+    w.step();
+    w.later(SETTLE_SECS - 1);
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        c.landed("r2", "merged");
+        c.answer("r1", 1);
+        c.ask("r1", 2, "Bash");
+    }
+    w.host.alpha.borrow_mut().step("r3", "loop-1", None);
+    w.later(1);
+    w.step();
+    let want = [
+        "open 01",
+        "open r2",
+        "resolve r2",
+        "resolve 01",
+        "open r3",
+        "open 02",
+    ];
+    assert_eq!(w.ops(), want);
+    assert_eq!(w.sent()[4]["detail"]["nextReason"], "withheld");
+    let ledger = std::fs::read_to_string(w.ledger_path()).unwrap();
+    for text in PRIVATE.iter().chain(&["code.example"]) {
+        for r in w.cell.requests() {
+            let body = String::from_utf8(r.body.clone()).unwrap();
+            assert!(!body.contains(text), "{text} in {body}");
+        }
+        assert!(!ledger.contains(text), "{text}");
+    }
+}
+
+/// R-5 for this kind: a replay sends the same ids, with the ledger or without
+/// it, waits for no new window, and closes what a record ended meanwhile.
+#[test]
+fn a_replay_republishes_and_closes_failed_deliveries() {
+    let w = World::new();
+    for run in ["r1", "r2", "r3"] {
+        w.host.alpha.borrow_mut().fail(run);
+        w.shows(run, "decide", None);
+    }
+    w.step();
+    w.later(SETTLE_SECS);
+    w.step();
+    let first: Vec<String> = w.sent().iter().map(id).collect();
+    w.asked();
+    w.cycle_as(EPOCH, true);
+    assert!(w.asked().is_empty(), "the ledger holds what it opened");
+    std::fs::remove_file(w.ledger_path()).unwrap();
+    w.step();
+    let again: Vec<String> = w.sent()[3..].iter().map(id).collect();
+    assert_eq!(again, [first.clone(), first].concat());
+    assert_eq!(w.sent()[6]["detail"]["next"], "decide");
+
+    std::fs::remove_file(w.ledger_path()).unwrap();
+    let ghost = {
+        let source = json!({ "run": "gone", "head": HEAD });
+        let key = json!(["ab".repeat(32), "delivery-failed", source]).to_string();
+        let digest = hash("gone", 0);
+        w.hub.lock().unwrap().open.insert(key, digest.clone());
+        digest
+    };
+    w.host.alpha.borrow_mut().landed("r1", "closed");
+    // The hub holds the second; its run now waits on nobody.
+    w.shows("r2", "land", None);
+    let step = w.step();
+    assert_eq!(w.ops()[9..], ["resolve r1", "open r3"]);
+    assert_eq!(words(&step), ["unexplained"]);
+    assert_eq!(step.refusals[0].record.as_deref(), Some(&*ghost));
+    assert_eq!((step.open, w.hub_open()), (3, 3));
+    assert!(w.ledger().open.iter().all(|(key, item)| *key == item.key()));
+    // Nothing is asked of what the hub already holds, outside a replay.
+    w.asked();
+    w.host.alpha.borrow_mut().intent("r9", "ada");
+    w.step();
+    assert!(w.asked().is_empty());
+    // Of an unregistered repository, it is named with its own source.
+    let source = json!({ "run": "gone", "head": HEAD });
+    let key = json!(["ef".repeat(32), "delivery-failed", source]).to_string();
+    w.hub.lock().unwrap().open.insert(key, hash("gone", 1));
+    let origin = Origin::parse(&w.cell.origin).unwrap();
+    Report::keep(&w.dir, &origin, 5, Ok(w.cycle_as(EPOCH, true))).unwrap();
+    let status = Report::status(&w.dir, Some(&origin));
+    assert_eq!(status["unregistered"][0]["source"], source);
+    let kept = std::fs::read_to_string(w.ledger_path().with_file_name("report.json")).unwrap();
+    assert!(kept.contains(r#""kind": "delivery-failed""#), "{kept}");
+}
+
+/// A `review show` that is refused holds no other run, keeps the time first
+/// seen, and is asked again though no record follows.
+#[test]
+fn a_run_that_cannot_be_read_is_named_and_asked_again() {
+    let w = World::new();
+    let record = w.host.alpha.borrow_mut().fail("r1").0;
+    w.host.alpha.borrow_mut().fail("r2");
+    w.shows("r2", "decide", None);
+    let step = w.step();
+    assert_eq!(words(&step), ["verb-refused"]);
+    assert_eq!(step.refusals[0].record.as_ref(), Some(&record));
+    w.later(SETTLE_SECS);
+    w.shows("r1", "decide", None);
+    assert!(w.step().refusals.is_empty());
+    assert_eq!(w.ops(), ["open r2"]);
+    w.host.shown.borrow_mut().remove("r1");
+    w.later(SETTLE_SECS);
+    w.step();
+    w.shows("r1", "decide", None);
+    w.step();
+    assert_eq!(w.ops(), ["open r2", "open r1"]);
+
+    // Nothing else is waited for: the refusal alone has it asked again.
+    let w = World::new();
+    w.host.alpha.borrow_mut().fail("r1");
+    w.step();
+    w.step();
+    assert_eq!(w.asked(), ["r1", "r1"]);
+}
+
+/// The reads end at half of the time left, so what is known is still sent,
+/// and none starts, nor is an answer used, after a requested stop.
+#[test]
+fn the_reads_leave_time_to_send_and_end_at_a_stop() {
+    let w = World::new();
+    for n in 0..9 {
+        let run = format!("r{n}");
+        w.host.alpha.borrow_mut().fail(&run);
+        w.shows(&run, "decide", None);
+    }
+    w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    w.now.1.set(1);
+    w.step();
+    assert_eq!(w.ops(), ["open 01"]);
+    let first = w.asked().len();
+    assert!(0 < first && first < 9, "{first}");
+    for _ in 0..12 {
+        w.later(SETTLE_SECS);
+        w.step();
+    }
+    assert_eq!((w.ops().len(), w.hub_open()), (10, 10));
+
+    let w = World::new();
+    for run in ["r1", "r2"] {
+        w.host.alpha.borrow_mut().fail(run);
+        w.shows(run, "decide", None);
+    }
+    w.step();
+    w.later(SETTLE_SECS);
+    let before = w.ledger();
+    w.asked();
+    w.host.stop.set(Some(w.stopper.clone()));
+    assert_eq!(w.cycle().stopped, Some(Stopped::Asked));
+    assert_eq!(w.asked(), ["r1"]);
+    assert!(w.sent().is_empty());
+    assert_eq!(w.ledger(), before);
+}
+
+/// An open the hub did not take keeps its place without a new window; one it
+/// refused is not asked about or sent again.
+#[test]
+fn a_settled_need_not_taken_is_sent_again_and_one_refused_is_not() {
+    let w = World::new();
+    for run in ["r1", "r2"] {
+        w.host.alpha.borrow_mut().fail(run);
+        w.shows(run, "decide", None);
+    }
+    w.step();
+    w.later(SETTLE_SECS);
+    w.script(false, 429, json!({}));
+    assert_eq!(w.step().unacknowledged, 2);
+    w.later(30);
+    w.script(false, 422, json!({ "member": "source.head" }));
+    assert_eq!(words(&w.step()), ["refused-422"]);
+    assert_eq!(w.ops(), ["open r1", "open r1", "open r2"]);
+    w.asked();
+    w.host.alpha.borrow_mut().intent("r9", "ada");
+    assert_eq!(words(&w.step()), ["refused-422"]);
+    assert_eq!((w.asked().len(), w.sent().len()), (0, 3));
+}
+
+/// A ledger the build before this kind wrote is read, and one with nothing
+/// settling is written as that build reads it.
+#[test]
+fn a_ledger_from_before_this_kind_is_still_read() {
+    let w = World::new();
+    w.host.alpha.borrow_mut().ask("r1", 1, "Bash");
+    w.step();
+    let text = std::fs::read_to_string(w.ledger_path()).unwrap();
+    assert!(!text.contains("settling"), "{text}");
+    let replayed = w.ledger().replayed_at;
+    w.later(5);
+    w.host.alpha.borrow_mut().fail("r2");
+    w.shows("r2", "decide", None);
+    assert_eq!(w.step().replayed_at, replayed, "no replay is owed for it");
+    assert_eq!((w.sent().len(), w.ledger().settling.len()), (1, 1));
 }

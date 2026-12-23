@@ -605,6 +605,23 @@ and the moved lines. `implementation` stays `pending`.
   enrolled. What a step did not learn stands as last known. A record that does
   not decode is a refusal, `undecodable`.
 
+**2026-12-22 (implementation): `delivery-failed` items.** Built: that row,
+with rule 1's window. `implementation` stays `pending`.
+
+- *The window* is kept in the ledger, `settling`: the time a need was first
+  read placed. A later cycle opens it. A restart keeps the time; a lost
+  ledger or a clock set back starts it again.
+- *`review show`* is asked only of a run whose failed or unreviewed result no
+  record has closed and no open item holds, for at most half of the time a
+  step has left, so that a question still goes.
+- *Rule 4 is the exception to the row* until platform spec 011 widens
+  `candidate` (2026-12-09, "needs platform draft 011 does not name"): on a run
+  no `loop-step` record names, its four reasons raise no item, and `host
+  status` names the result's record as `no-item-kind`, owed to nobody.
+- *Closers*: the decision that names the result (087 section 3.3), and the
+  pull request's record that names a new head. A new attempt nobody decided
+  on closes nothing: the item stands until one of the row's records.
+
 ## 6. Open for the owner
 
 1. **Binding operator names to principals.** Settled by citation: platform

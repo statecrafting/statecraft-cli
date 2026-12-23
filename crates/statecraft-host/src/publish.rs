@@ -1,12 +1,12 @@
-//! The inbox publisher (spec 129): question items, derived from the records
-//! and compared with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
-//! after each heartbeat the hub acknowledged and keeps its [`Report`] for
-//! `host status`. No other item kind and no moved line is built.
+//! The inbox publisher (spec 129): `question` and `delivery-failed` items,
+//! derived from the records and compared with what the hub acknowledged. The
+//! worker runs one [`Publisher::cycle`] after each heartbeat the hub
+//! acknowledged and keeps its [`Report`] for `host status`. No other item kind and no moved line is built.
 //!
 //! It is level-triggered (section 3.3): each cycle folds a repository's whole
-//! record, through `record events --json`, into the questions that stand open
-//! and the record that ended each other one, and sends the difference against
-//! the ledger. Nothing is remembered as an event, so an outage loses nothing.
+//! record, through `record events --json`, into the needs that stand open and
+//! the record that ended each other one, and sends the difference against the
+//! ledger. Nothing is remembered as an event, so an outage loses nothing.
 //!
 //! What it reads of a question is its identity, tool name, input digest and
 //! expiry; the held input is never bound to a name here, so it cannot be
@@ -21,17 +21,25 @@ use serde_json::{Value, json};
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::{
-    self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenQuestion, Publish, WITHHELD,
+    self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenItem, Publish, WITHHELD,
 };
 use statecraft_hosted::{Clock, Origin, sha256_hex};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+
+mod delivery;
+
+pub use delivery::{Deliveries, NO_ITEM_KIND, Need};
 
 /// The ledgers' directory, under the host directory (section 3.1).
 pub const PUBLISH: &str = "publish";
 
 /// The longest time between two replays, seconds (section 3.5 R-5).
 pub const REPLAY_SECS: u64 = 24 * 3600;
+
+/// How long a `delivery-failed` need holds before it is opened, seconds
+/// (section 3.3 rule 1).
+pub const SETTLE_SECS: u64 = 10;
 
 /// The most open items tracked per host (section 3.7).
 pub const MAX_OPEN: usize = 1000;
@@ -123,6 +131,11 @@ pub struct Ledger {
     pub failures: u32,
     /// When the next call may be made, Unix seconds.
     pub retry_at: u64,
+    /// The needs seen placed and not yet opened, by their record's hash, with
+    /// the time each was first read so. A ledger written before this member
+    /// existed has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settling: BTreeMap<String, u64>,
 }
 
 /// How far a replay has come.
@@ -181,17 +194,21 @@ impl Ledger {
 pub struct Question {
     /// The entry that opens it, or the word it is refused under.
     pub open: Result<Publish, &'static str>,
+    /// Its record's position.
+    pub position: u64,
     /// Its record's identity.
     pub record: String,
-    /// The entry's closing members, once a record ended it: the position of
-    /// that record, the record and how it closes the item.
-    pub ended: Option<(u64, Cite, End)>,
+    /// The entry's closing members, once a record ended it.
+    pub ended: Option<Ended>,
     run: String,
     attempt: u64,
     id: String,
 }
 
-/// How a question left `open`.
+/// What ended a need: the position of the record, the record, and how.
+pub type Ended = (u64, Cite, End);
+
+/// How a need ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
     /// Its `question-answer` record.
@@ -200,13 +217,21 @@ pub enum End {
     Expired,
     /// The record that gave its attempt an outcome while it was open.
     AttemptEnded,
+    /// The `review-decision` on its delivery's result.
+    Decided,
+    /// The `delivery` record of its pull request merged or closed.
+    Landed,
+    /// A later `delivery` record naming another head.
+    HeadReplaced,
 }
 
-/// One repository's record, folded for section 3.3's `question` row.
+/// One repository's record, folded for the rows of section 3.3 built here.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Fold {
     /// Every question, in the order raised.
     pub questions: Vec<Question>,
+    /// The deliveries.
+    pub deliveries: Deliveries,
     /// The chain's last complete record.
     pub head: Option<Cursor>,
     /// Whether the record at the cursor given is the cursor's.
@@ -221,6 +246,19 @@ pub struct Fold {
 
 fn text<'a>(v: &'a Value, pointer: &str) -> Option<&'a str> {
     v.pointer(pointer).and_then(Value::as_str)
+}
+
+/// `s`, or [`WITHHELD`] where it fails its pattern.
+fn held(s: &str, ok: fn(&str) -> bool) -> String {
+    if ok(s) { s } else { WITHHELD }.to_string()
+}
+
+/// An operator as it is sent. `not-recorded` is the work order's word for
+/// nobody.
+fn assignee(operator: Option<String>) -> Option<String> {
+    operator
+        .filter(|o| o != "not-recorded")
+        .map(|o| held(&o, items::is_operator))
 }
 
 /// Read a repository's whole record through `record events --json`.
@@ -310,6 +348,7 @@ impl Fold {
                 if question.is_empty() || !self.questions.iter().any(|q| q.id == question) {
                     self.questions.push(Question {
                         open: self.entry(repository, run, attempt, detail, &record),
+                        position: at.position,
                         record: record.id,
                         ended: None,
                         run: run.to_string(),
@@ -339,6 +378,9 @@ impl Fold {
                     && matches!(text(detail, "/verdict"), Some("confirmed" | "absent")) =>
             {
                 self.end_attempt(at.position, record, run, attempt);
+            }
+            ("evidence", subject) => {
+                self.take_delivery(repository, run, subject, detail, (at.position, record));
             }
             _ => {}
         }
@@ -373,7 +415,6 @@ impl Fold {
             return Err("no-subject");
         }
         let (operator, spec) = self.runs.get(run).cloned().unwrap_or_default();
-        let held = |s: &str, ok: fn(&str) -> bool| if ok(s) { s } else { WITHHELD }.to_string();
         let expires = detail
             .get("expiresAt")
             .and_then(Value::as_u64)
@@ -393,10 +434,7 @@ impl Fold {
                 ),
             ]),
             subject: record.clone(),
-            // `not-recorded` is the work order's word for nobody.
-            assignee: operator
-                .filter(|o| o != "not-recorded")
-                .map(|o| held(&o, items::is_operator)),
+            assignee: assignee(operator),
             expires: Some(expires),
             detail: BTreeMap::from([
                 (
@@ -422,9 +460,9 @@ impl Fold {
 /// The entry that closes the item `opened` opened, citing what ended it.
 fn close(opened: Publish, record: &Cite, how: End) -> Publish {
     let (op, closes) = match how {
-        End::Answered => (Op::Resolve, Some(As::ResolvedElsewhere)),
+        End::Answered | End::Decided | End::Landed => (Op::Resolve, Some(As::ResolvedElsewhere)),
         End::Expired => (Op::Resolve, Some(As::Expired)),
-        End::AttemptEnded => (Op::Withdraw, None),
+        End::AttemptEnded | End::HeadReplaced => (Op::Withdraw, None),
     };
     Publish {
         op,
@@ -448,17 +486,39 @@ pub struct Difference {
 }
 
 impl Fold {
-    /// The question an item is about, by its key and its record's hash, with
-    /// the entry that opened it.
+    /// The need an item is about, by its key and its record's hash: what ended
+    /// it, and the entry that opened it.
     fn about(
         &self,
         source: &BTreeMap<String, String>,
         digest: &str,
-    ) -> Option<(&Question, &Publish)> {
-        self.questions.iter().find_map(|q| {
-            let open = q.open.as_ref().ok()?;
-            (open.source == *source && open.subject.digest == digest).then_some((q, open))
+    ) -> Option<(Option<&Ended>, &Publish)> {
+        let questions = self.questions.iter().map(|q| (&q.ended, &q.open));
+        let deliveries = self.deliveries.needs.iter().map(|n| (&n.ended, &n.open));
+        questions.chain(deliveries).find_map(|(ended, open)| {
+            let open = open.as_ref().ok()?;
+            (open.source == *source && open.subject.digest == digest)
+                .then_some((ended.as_ref(), open))
         })
+    }
+
+    /// The needs that stand, each as its entry or the word it is refused
+    /// under, in chain order. A delivery's is one only once it has settled.
+    fn standing(&self) -> Vec<(&str, &Result<Publish, &'static str>)> {
+        let questions = self
+            .questions
+            .iter()
+            .filter(|q| q.ended.is_none())
+            .map(|q| (q.position, &*q.record, &q.open));
+        let deliveries = self
+            .deliveries
+            .needs
+            .iter()
+            .filter(|n| n.ended.is_none() && (n.ready || n.open.is_err()))
+            .map(|n| (n.position, &*n.record.id, &n.open));
+        let mut all: Vec<_> = questions.chain(deliveries).collect();
+        all.sort_by_key(|(position, ..)| *position);
+        all.into_iter().map(|(_, id, open)| (id, open)).collect()
     }
 }
 
@@ -469,9 +529,9 @@ fn stale_open(entry: &Publish, now: u64) -> bool {
     entry.op == Op::Open && entry.expires.is_some_and(|e| e <= now.saturating_mul(1000))
 }
 
-/// Compare the questions with the ledger at `now`, Unix seconds. A replay
-/// sends the open of every question that stands open, whether or not the
-/// ledger holds it; one past its expiry is never opened.
+/// Compare the needs with the ledger at `now`, Unix seconds. A replay sends
+/// the open of every one that stands, whether or not the ledger
+/// holds it; one past its expiry is never opened.
 pub fn compare(
     fold: &Fold,
     open: &BTreeMap<String, Publish>,
@@ -480,18 +540,17 @@ pub fn compare(
 ) -> Difference {
     let mut out = Difference::default();
     let mut closes = Vec::new();
-    let opens: BTreeSet<String> = fold
-        .questions
+    let standing = fold.standing();
+    let opens: BTreeSet<String> = standing
         .iter()
-        .filter(|q| q.ended.is_none())
-        .filter_map(|q| q.open.as_ref().ok())
+        .filter_map(|(_, open)| open.as_ref().ok())
         .filter(|p| !stale_open(p, now))
         .map(Publish::key)
         .collect();
     for (key, item) in open {
         match fold.about(&item.source, &item.subject.digest) {
-            Some((q, asked)) => {
-                if let Some((position, record, how)) = &q.ended {
+            Some((ended, asked)) => {
+                if let Some((position, record, how)) = ended {
                     // Under the repository it was opened under.
                     let opened = Publish {
                         repository: item.repository.clone(),
@@ -511,9 +570,9 @@ pub fn compare(
     }
     closes.sort_by_key(|(position, _)| *position);
     out.send.extend(closes.into_iter().map(|(_, p)| p));
-    for q in fold.questions.iter().filter(|q| q.ended.is_none()) {
-        match &q.open {
-            Err(word) => out.refusals.push(Refused::of(word, Some(&q.record))),
+    for (record, open_or) in standing {
+        match open_or {
+            Err(word) => out.refusals.push(Refused::of(word, Some(record))),
             Ok(p) if stale_open(p, now) => {}
             Ok(p) => {
                 let held = open
@@ -593,7 +652,7 @@ pub struct Cycle {
     /// The open items of repositories no registered project names, as the
     /// last read of the hub's list in this cycle held them: left open and
     /// unexplained. `None` when this cycle did not read the list.
-    pub unregistered: Option<Vec<OpenQuestion>>,
+    pub unregistered: Option<Vec<OpenItem>>,
 }
 
 /// The publisher as `host status` reports it (section 3.8): what the last
@@ -608,7 +667,7 @@ pub struct Report {
     /// Per registered project, as last known.
     pub projects: Vec<Reported>,
     /// [`Cycle::unregistered`], as last read.
-    pub unregistered: Vec<OpenQuestion>,
+    pub unregistered: Vec<OpenItem>,
 }
 
 /// One project of a [`Report`].
@@ -825,7 +884,7 @@ impl Publisher<'_> {
             }
         }
         out.unregistered = listing.map(|l| {
-            l.questions
+            l.items
                 .into_iter()
                 .filter(|q| !named.contains(&&q.repository) && !accounted.contains(&q.key()))
                 .collect()
@@ -857,6 +916,15 @@ enum Hold {
     Repository(Option<&'static str>),
     /// Every repository.
     Host(Stopped),
+}
+
+/// What asking about the deliveries left.
+#[derive(Default)]
+struct Judged {
+    /// What is said of them in `host status`; none is owed to the hub.
+    notes: Vec<Refused>,
+    /// Whether one could not be asked about.
+    unread: bool,
 }
 
 struct Pass<'a> {
@@ -933,7 +1001,7 @@ impl Pass<'_> {
             return Ok(());
         }
         let cursor = self.ledger.cursor.clone();
-        let fold = read(self.cx.reader, repository, &root, cursor.as_ref())
+        let mut fold = read(self.cx.reader, repository, &root, cursor.as_ref())
             .map_err(|reason| Hold::Repository(Some(reason)))?;
         self.step.undecodable.clone_from(&fold.undecodable);
         self.step.torn = fold.torn;
@@ -954,7 +1022,79 @@ impl Pass<'_> {
             self.may_send()?;
             self.adopt(&fold)?;
         }
-        self.send_all(&fold, replay)
+        let judged = self.judge(&mut fold, &root, replay)?;
+        self.send_all(&fold, replay, judged)
+    }
+
+    /// Ask `review show` of each delivery that stands and is not known to be
+    /// placed, and mark the ones that have held for [`SETTLE_SECS`] (section
+    /// 3.3 rule 1). A need that has not is opened by a later cycle's read:
+    /// nothing here waits. The reads take at most half of the time left, so
+    /// that they delay a question by no more than that.
+    fn judge(&mut self, fold: &mut Fold, root: &str, replay: bool) -> Result<Judged, Hold> {
+        let mut out = Judged::default();
+        let start = self.cx.clock.now();
+        let half = start.saturating_add(self.until.saturating_sub(start) / 2);
+        let mut needs = std::mem::take(&mut fold.deliveries.needs);
+        let stands = |digest: &str| {
+            let of = |n: &&Need| n.record.digest == digest;
+            needs.iter().find(of).is_some_and(|n| n.ended.is_none())
+        };
+        self.ledger.settling.retain(|digest, _| stands(digest));
+        for need in needs.iter_mut().filter(|n| n.ended.is_none()) {
+            let Ok(open) = &need.open else { continue };
+            let digest = &need.record.digest;
+            let held = self.ledger.open.get(&open.key());
+            let held = held.filter(|h| h.subject.digest == *digest);
+            if let Some(known) = held.filter(|h| h.detail.contains_key("next")) {
+                need.open = Ok(known.clone());
+                need.ready = true;
+                continue;
+            }
+            // Refused once, it is not sent again; held, only a replay does.
+            need.ready = self.ledger.refused.contains_key(&open.id());
+            if need.ready || (held.is_some() && !replay) {
+                continue;
+            }
+            let held = held.is_some();
+            self.asked()?;
+            let now = self.cx.clock.now();
+            if now >= half {
+                out.unread = true;
+                break;
+            }
+            let shown = self.cx.reader.report(&["review", "show", root, &need.run]);
+            self.asked()?;
+            let shown = match shown {
+                Ok(shown) => shown,
+                Err(reason) => {
+                    out.unread = true;
+                    out.notes.push(Refused::of(reason, Some(&need.record.id)));
+                    continue;
+                }
+            };
+            let settling = &mut self.ledger.settling;
+            match fold.placed(need, &shown) {
+                Ok(Some(open)) => {
+                    let first = settling.get(digest).filter(|first| **first <= now);
+                    let first = first.copied().unwrap_or(now);
+                    need.ready = held || now - first >= SETTLE_SECS;
+                    if !held {
+                        settling.insert(digest.clone(), first);
+                    }
+                    need.open = Ok(open);
+                }
+                Ok(None) => {
+                    settling.remove(digest);
+                }
+                Err(word) => {
+                    settling.remove(digest);
+                    out.notes.push(Refused::of(word, Some(&need.record.id)));
+                }
+            }
+        }
+        fold.deliveries.needs = needs;
+        Ok(out)
     }
 
     /// Whether nothing is owed and no record follows the cursor. An error is
@@ -966,6 +1106,7 @@ impl Pass<'_> {
         };
         let after = format!("{}:{}", c.position, c.record_hash);
         l.pending.is_none()
+            && l.settling.is_empty()
             && self
                 .cx
                 .reader
@@ -1008,7 +1149,7 @@ impl Pass<'_> {
         };
         let l = &mut self.ledger;
         let mut held = BTreeSet::new();
-        for q in &listing.questions {
+        for q in &listing.items {
             held.insert(q.key());
             let known = l.open.get(&q.key());
             if q.repository != l.repository
@@ -1031,7 +1172,7 @@ impl Pass<'_> {
                 // The hub names a record by its hash alone.
                 None => Publish {
                     op: Op::Open,
-                    kind: Kind::Question,
+                    kind: q.kind,
                     repository: q.repository.clone(),
                     spec: None,
                     source: q.source.clone(),
@@ -1059,7 +1200,7 @@ impl Pass<'_> {
         Ok(())
     }
 
-    fn send_all(&mut self, fold: &Fold, replay: bool) -> Result<(), Hold> {
+    fn send_all(&mut self, fold: &Fold, replay: bool, judged: Judged) -> Result<(), Hold> {
         let Difference { mut send, refusals } =
             compare(fold, &self.ledger.open, replay, self.cx.clock.now());
         self.ledger.refusals = refusals;
@@ -1068,6 +1209,7 @@ impl Pass<'_> {
                 .iter()
                 .map(|id| Refused::of("undecodable", Some(id))),
         );
+        self.ledger.refusals.extend(judged.notes);
         // A refusal stands while the records still ask for the same entry.
         let wanted: BTreeSet<String> = send.iter().map(Publish::id).collect();
         self.ledger.refused.retain(|id, _| wanted.contains(id));
@@ -1099,9 +1241,18 @@ impl Pass<'_> {
                 .refusals
                 .push(Refused::of("bound-reached", None));
         }
-        // With opens waiting, no cursor: the next cycle reads the whole
-        // record again.
-        self.ledger.cursor = fold.head.clone().filter(|_| !bound);
+        // What is opened or refused has settled.
+        let l = &mut self.ledger;
+        for n in &fold.deliveries.needs {
+            if let Ok(open) = &n.open
+                && (l.open.contains_key(&open.key()) || l.refused.contains_key(&open.id()))
+            {
+                l.settling.remove(&n.record.digest);
+            }
+        }
+        // With opens or reads waiting, no cursor: the next cycle reads the
+        // whole record again.
+        self.ledger.cursor = fold.head.clone().filter(|_| !bound && !judged.unread);
         self.ledger.chain_mismatch = false;
         if replay {
             self.ledger.replay_due = false;
