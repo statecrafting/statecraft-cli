@@ -5010,7 +5010,7 @@ fn a_revision_forty_seven_project_upgrades_to_revision_forty_eight() {
     }
 }
 
-/// One ordinary upgrade changes only the five templates, keeps the remote
+/// One ordinary upgrade changes only the six templates, keeps the remote
 /// expectations, carries the revision line and is idempotent.
 #[test]
 fn a_revision_forty_eight_project_upgrades_to_revision_forty_nine() {
@@ -5031,7 +5031,7 @@ fn a_revision_forty_eight_project_upgrades_to_revision_forty_nine() {
         .map(|t| (t.path.clone(), read(&t.path)))
         .collect();
     let changed: Vec<&str> = profile_r48::CHANGED.iter().map(|(p, _)| *p).collect();
-    assert_eq!(changed.len(), 5);
+    assert_eq!(changed.len(), 6);
     let remote = |root: &Path| {
         let mut doc: serde_json::Value =
             serde_json::from_str(&read_at(root, REMOTE_STATE)).unwrap();

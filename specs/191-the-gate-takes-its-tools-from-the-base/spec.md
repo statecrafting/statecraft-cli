@@ -130,6 +130,11 @@ refused. The reviewer is installed in a folder of its own for each run.
 A provider's account limit, or any other 429, blocks the review and names the
 reset time where the provider gives one. It is never a skip.
 
+Spec 173 lets the owner's exception admit a review skipped as oversized or
+transient. The job that records the exception now runs for those two on every
+pull request; revision 48 asked for it and never started it. To re-run a
+transient review while that job waits, cancel the run first.
+
 ### 3.5 One reading
 
 A value the gate reads as text and the engine parses must read the same.
@@ -188,7 +193,8 @@ example by an archive: Git's answer is then the supplier's too.
 
 Revision 49 follows 48. In spec 177, R-2 and section 3.1 read revision 50 for
 spec 169's additions, following 49; so do spec 169's R-5 and section 3.5 rule
-3. No other requirement of 169 changes. A repository at an earlier revision
+3. No other requirement of 169 changes. The rendered workflows
+name `actions/checkout` 7.0.1 and `actions/upload-artifact` 7.0.2, by digest. A repository at an earlier revision
 keeps its behaviour until its explicit upgrade, whose pull request is judged by
 the gate it replaces.
 

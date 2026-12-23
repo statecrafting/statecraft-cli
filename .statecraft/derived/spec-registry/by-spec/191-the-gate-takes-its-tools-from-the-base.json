@@ -98,17 +98,17 @@
     ],
     "sectionDigests": {
       "1-purpose": "c9ce218866b4f17b0b09987e340d5334768eaab3755b623d0dc5f3c5f3763825",
-      "191-the-gate-takes-its-tools-from-the-base": "9ff2b616e3c567ad3b4c794e23917c8d9669564ed16df420a8f5a5db375b61fe",
+      "191-the-gate-takes-its-tools-from-the-base": "662fe9f451e61a3f560ecabb9184f9b66d6d7da143c2bb8c46200ae2ba6e17ca",
       "2-territory": "2a3a43bd1703b7b9d98a41fc6f02c2cf211c13158074f4aef7418323108d90c3",
       "3-1-the-rule": "15ce940e243e039fc22fa384c3b4962c9c1bc7781c76562566cd8628251c8929",
       "3-2-the-engine": "21366304dfdb4d35092fd672058d67b8f3c2d227b43a24d2c2be35e7f4935e79",
       "3-3-the-toolchain": "8145bb43064a121ca249e30ea773ff1ddd312717109d55d2c7e0e7305d5a7ec0",
-      "3-4-the-scanners-and-the-reviewer": "a61ae0ac4d84d7c289a483a4a120411737ff895083c198e6e3f43e1e93389909",
+      "3-4-the-scanners-and-the-reviewer": "3d54ff6037cf94ba04adb60cd692ed25d83d364f8548a31b325a925e62e6efd1",
       "3-5-one-reading": "4f97ced0d397e22ce0e454f554c3208ba084bf48ddb8a8d87e313fb2dd75fa67",
       "3-6-a-waiver": "4d72891313ae9fbcc4a74a17a338e16f98cb3c9ee28f54b6b5d5b41eca5e6bc2",
       "3-7-on-a-workstation": "8c859fa15ee9d71b25246db616d675dcc1359f8342e7489c3c96129a98fe0e1f",
-      "3-8-the-revision": "08a0807bafac0fe06f6439c86269e9293ec4aa84fef1f0694e1275d2059edfbc",
-      "3-behavior": "50195a16e84ea31a122ce5475794c6f8ce5e9ec2f3121a1b51db2d9e3477fff2",
+      "3-8-the-revision": "3e38e3d2f5be47a2578bb1013e638f0bb12607d287b3d525424e95a020c2f96d",
+      "3-behavior": "f7b4c881e9ce7c6fcb7ab084f6504ca3790fb5c3c5bc11070dc5ff7164e99545",
       "4-out-of-scope": "84264cf28e0bbfbf254eed40aef919ebec4a06ae983c30bf63c400ff7b0f84f6",
       "5-resolved-decisions": "4761c222ea822596313fe6f8d28417137286b874a8f6ea26a056c8a9414e2abc",
       "6-open-for-the-owner": "6113844c10d58bbffd9ef55cdee4a4fc3ed3c605be5eae16575e983ddffb5446",
@@ -137,6 +137,6 @@
     "summary": "Amends specs 002, 029, 169 and 177. Revision 49 of the setup profile fixes where each judging tool and its configuration comes from: the base commit or a verified release, never the candidate. It judges before it runs anything of the candidate's, reads changed paths and spec front matter in one strict form, and asks for the owner's exception where a waiver covers more than manifests and lock files. On a person's machine the resolver and the hooks no longer run an engine that Git tracks in the repository. Spec 169's revision becomes 50. Every rule tightens a control.\n",
     "title": "Setup profile revision 49: a job that gives a verdict takes its tools and their configuration from the base or from a verified release, and a repository never supplies the engine that judges it"
   },
-  "shardHash": "a4c531d2e53197b0cbcff454375a638faf30e7d7d1f7146a557e590b62e31fc8",
+  "shardHash": "290592287ac63c5eb29d481c554a2c6c378a0409743e124aab1f71f71dea1eb3",
   "specVersion": "1.11.0"
 }

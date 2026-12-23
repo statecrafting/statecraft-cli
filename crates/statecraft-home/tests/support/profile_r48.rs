@@ -4,7 +4,7 @@
 use statecraft_environment::digest::digest_bytes;
 
 /// The changed templates and the digests of their revision 48 bodies.
-pub const CHANGED: [(&str, &str); 5] = [
+pub const CHANGED: [(&str, &str); 6] = [
     (
         "scripts/statecraft/ai-review.sh",
         "205056574486a70c6130b93a7b950dd0ff84aaf84335575c067e7e65ff292f61",
@@ -20,6 +20,10 @@ pub const CHANGED: [(&str, &str); 5] = [
     (
         "scripts/statecraft/install-spec-spine.sh",
         "ff5f2a1055d1e5eefc10a2bf39a3ea6d2b87589c860f90c634b5d387cbad2f88",
+    ),
+    (
+        ".github/workflows/statecraft-ai-review.yml",
+        "fcd95ec57828f188566737aed0f8a2c95239a0629fb60e90d535aaeac1e04919",
     ),
     (
         ".github/workflows/statecraft-ci.yml",
@@ -42,6 +46,9 @@ pub fn before(path: &str) -> String {
             include_str!("profile-r48/install-spec-spine.sh")
         }
         ".github/workflows/statecraft-ci.yml" => include_str!("profile-r48/statecraft-ci.yml"),
+        ".github/workflows/statecraft-ai-review.yml" => {
+            include_str!("profile-r48/statecraft-ai-review.yml")
+        }
         _ => unreachable!(),
     };
     assert_eq!(digest_bytes(text.as_bytes()), digest, "{path}: revision 48");

@@ -1630,6 +1630,16 @@ fn ci_gate_needs_every_job_the_policy_requires() {
         exception_if.contains("needs.ai-review.outputs.release_candidate == 'true'"),
         "{exception_if}"
     );
+    // Revision 49: ci-gate asks for the exception on these two (spec 173), so
+    // the job that records it runs for them on every pull request.
+    for class in ["oversized", "transient"] {
+        assert!(
+            exception_if.contains(&format!(
+                "|| needs.ai-review.outputs.result == 'skipped:{class}' ||"
+            )),
+            "{exception_if}"
+        );
+    }
     assert_eq!(
         wf["jobs"]["review-exception"]["environment"].as_str(),
         Some("statecraft-review-exception")
