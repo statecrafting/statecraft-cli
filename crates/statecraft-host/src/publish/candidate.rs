@@ -192,6 +192,7 @@ impl Fold {
             subject: record.clone(),
             assignee: None,
             expires: None,
+            recorded_at: None,
             detail: BTreeMap::new(),
             record: None,
             closes: None,

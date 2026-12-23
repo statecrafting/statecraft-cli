@@ -57,6 +57,7 @@ fn open() -> Publish {
         subject: cite("run-1/1/question/4", 'a'),
         assignee: Some("ada".into()),
         expires: Some(1_793_001_800_000),
+        recorded_at: None,
         detail: map(&[("tool", "Bash"), ("inputDigest", &digest('b'))]),
         record: None,
         closes: None,
@@ -322,6 +323,14 @@ fn a_failed_delivery_has_its_own_source_and_closed_words() {
             "expires",
             Publish {
                 expires: Some(1),
+                ..failed()
+            },
+        ),
+        // The platform admits it on a stop alone.
+        (
+            "recordedAt",
+            Publish {
+                recorded_at: Some(1),
                 ..failed()
             },
         ),

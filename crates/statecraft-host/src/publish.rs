@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::{
-    self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenItem, Publish, WITHHELD,
+    self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenItem, Publish, RECORDED_AT, WITHHELD,
 };
 use statecraft_hosted::{Clock, Origin, sha256_hex};
 use std::collections::{BTreeMap, BTreeSet};
@@ -348,7 +348,8 @@ impl Fold {
         let detail = entry.get("detail").unwrap_or(&Value::Null);
         let of = (text(entry, "/kind")?, text(entry, "/subject")?);
         let placed = (at.position, record.clone());
-        self.take_stop(repository, of, (run, attempt), detail, &placed);
+        let time = text(event, "/at");
+        self.take_stop(repository, of, (run, attempt), detail, &placed, time);
         self.take_candidate(repository, of, (run, attempt), detail, &placed);
         match of {
             ("intent", "prepare-workspace") => {
@@ -459,6 +460,7 @@ impl Fold {
             subject: record.clone(),
             assignee: assignee(operator),
             expires: Some(expires),
+            recorded_at: None,
             detail: BTreeMap::from([
                 (
                     "tool".to_string(),
@@ -495,6 +497,7 @@ fn close(opened: Publish, record: &Cite, how: End) -> Publish {
         record: Some(record.clone()),
         assignee: None,
         expires: None,
+        recorded_at: None,
         detail: BTreeMap::new(),
         ..opened
     }
@@ -1241,6 +1244,7 @@ impl Pass<'_> {
                     subject,
                     assignee: None,
                     expires: None,
+                    recorded_at: None,
                     detail: BTreeMap::new(),
                     record: None,
                     closes: None,
@@ -1352,6 +1356,19 @@ impl Pass<'_> {
                 self.ledger.retry_at = 0;
                 self.ledger.repository_not_held = false;
                 return Ok(());
+            }
+            // A cell from before the member. It took nothing, so the item is
+            // opened without its time; one that has none is not refused so.
+            Err(NotTaken::Entry {
+                status: 422,
+                member,
+            }) if entry.recorded_at.is_some() && member.as_deref() == Some(RECORDED_AT) => {
+                self.ledger.pending = None;
+                let undated = Publish {
+                    recorded_at: None,
+                    ..entry
+                };
+                return self.send(undated, true);
             }
             Err(NotTaken::Entry { status, member }) => {
                 let refused = Refused {

@@ -44,6 +44,10 @@ pub const MAX_OPERATOR: usize = 254;
 /// What a value that fails its pattern is sent as (spec 129 section 3.4).
 pub const WITHHELD: &str = "withheld";
 
+/// The member a cell from before 2026-12-23 does not know, and refuses by
+/// this name (platform spec 011 section 5).
+pub const RECORDED_AT: &str = "recordedAt";
+
 /// The three publish operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -122,6 +126,13 @@ pub struct Publish {
     /// The expiry, Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires: Option<u64>,
+    /// The time in the record a stop's subject names, Unix milliseconds.
+    #[serde(
+        default,
+        rename = "recordedAt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub recorded_at: Option<u64>,
     /// The source's closed words.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub detail: BTreeMap<String, String>,
@@ -161,6 +172,10 @@ impl Publish {
         rule(
             self.expires.is_none() || self.kind == Kind::Question,
             "expires",
+        )?;
+        rule(
+            self.recorded_at.is_none() || self.kind == Kind::LoopStopped,
+            RECORDED_AT,
         )?;
         rule(
             self.detail
