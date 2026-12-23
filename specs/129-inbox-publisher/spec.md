@@ -183,7 +183,7 @@ worker (draft 121 section 3.2 rule 5) publishes nothing.
 | `ratify` | a row of `work list --json` (spec 003 section 3.1.2) with `status` `draft`, read at a commit under section 3.3 rule 3 | spec id | the `spec.md` file at that commit, by the SHA-256 of its bytes (`file-bytes-sha256`, the digest platform draft 012's `statecraft/ratification/v1` and draft 009's `spec.ratify` bind) | the commit at which the spec's `status` is no longer `draft` | the commit at which the spec is absent |
 | `host-update` | draft 121 section 3.8 stages and verifies a newer version; tenant-level, no repository (rule 6) | version | the release `RevisionId` the verified manifest names for that version (draft 121 section 3.8 rule 2), the subject of platform draft 012's `statecraft/host-update-approval/v1` | this host's applied version in draft 121's `updates/last.json`; the hub resolves the item once every host on its list has so reported (011 B-4) | a newer version staged (citing its release revision), or the staged archive refused on re-verification (citing the refusal word) |
 | `delivery-failed` | a `delivery-result` record (spec 087 section 3.2) of `failed` or `unreviewed` for the delivered head, with `next` `decide` or `operator` | run, delivered head | the `delivery-result` record | the `review-decision` recorded after the result (087 section 3.3), or the `land record` answer `merged` or `closed` (082 section 3.10) | a later `delivery` record naming another head |
-| `loop-stopped` | a `loop` record (spec 083 section 3.9) whose stop is one of these spec 083 section 3.8 stops: `waiting`, `operator-required`, `delivery-failed`, `halted`, `refused` or `failed` (`idle`, `bound`, `not-armed` and `not-configured` are never raised; the last two append no `loop` record, rule 5) | loop invocation | the `loop` record | none | a later invocation's `loop-step` intent naming the same run or spec; the run's `next` reaching `done` or `closed`; for `operator-required`, the record after which `review show` no longer answers the stop's reason; for `halted`, the resume record that lifted the scope (spec 050) |
+| `loop-stopped` | a `loop` record (spec 083 section 3.9) whose stop is one of these spec 083 section 3.8 stops: `waiting`, `operator-required`, `delivery-failed`, `halted`, `refused` or `failed` (`idle`, `bound`, `not-armed` and `not-configured` are never raised; the last two append no `loop` record, rule 5) | loop invocation | the `loop` record | none | a later invocation's `loop-step` intent or `loop` record naming the same run or spec; the run's `next` reaching `done` or `closed`; for `operator-required`, a record that settles it alone (rule 8); for `halted`, the resume record that lifted the scope (spec 050) |
 
 Rules for the table:
 
@@ -229,6 +229,13 @@ Rules for the table:
    draft 011 names the same source as `spec-spine registry list --json` and
    `registry plan --json`. The publisher does not run spec-spine itself
    (R-1); the item's key and subject are the same either way.
+8. An `operator-required` stop's item is withdrawn only on a record that
+   settles the stop alone: a new attempt's intent for the run, the stopped
+   attempt's first `delivery` record, or the run's `delivery` record of its
+   pull request merged or closed. No `--json` answer names the record that
+   changed what `review show` answers, and that answer can change with no
+   record, so after a manual `review land`, `review hold` or `accept` the
+   item stays open until the run next moves.
 
 Moved lines are published to `POST /api/hub/moves`, from the sources draft
 011 section 3.6 assigns to a host:
@@ -457,17 +464,6 @@ not a closed word. A person reads the reason at the desk.
 exactly and names the gap (section 6 item 3) instead of inventing a seventh
 kind.
 
-**2026-12-05: edges in prose.** Drafts 121 and 125 and platform drafts 008
-and 011 are not in this corpus; a `depends_on` on them would not resolve.
-They become edges when they land. Nothing ratified is amended: the duty is
-added to draft 121's worker and the `publisher` member to its `host status`.
-
-**2026-12-05: `implementation: deferred`.** Nothing here can be built
-before draft 121's worker crate and draft 011's publish routes exist, so the
-draft is not offered as work. spec-spine exempts a deferred spec from
-declaring territory (its spec 116), as cli draft 122 records; ratifying
-draft 121 moves this spec to `pending`.
-
 **2026-12-05: reconciled with the other screen drafts.** A `ratify`
 subject is the `file-bytes-sha256` digest of `spec.md` (platform drafts 009,
 011, 012), not a Git blob. A `host-update` is one tenant-level item per
@@ -512,13 +508,6 @@ afterwards only its table changes.
 **2026-12-09 (owner's decision): the worker publishes while a halt stands.**
 Former section 6 item 4. The owner took the recommendation: as this spec has
 it. A halted host that goes quiet is the case open ends exists for.
-
-**2026-12-22 (lifecycle): `pending`, with section 2's edges declared.** Spec
-121 is approved, which the entry of 2026-12-05 names as what moves this spec.
-Both things that entry waited for exist: the worker crate here, and the
-publish routes of platform spec 011 on its main branch. A pending spec
-declares its territory: the three `extends` edges are the crates section 2
-lists. Nothing is built by this change, and no requirement changes.
 
 **2026-12-22 (implementation): the items call.** Built:
 `crates/statecraft-hosted/src/items.rs`, which sends one `question` entry to
@@ -621,6 +610,15 @@ with rule 1's window. `implementation` stays `pending`.
 - *Closers*: the decision that names the result (087 section 3.3), and the
   pull request's record that names a new head. A new attempt nobody decided
   on closes nothing: the item stands until one of the row's records.
+
+**2026-12-23 (owner's decision): when a `loop-stopped` item closes.** "129:
+both approved". A later stop on the same run or spec withdraws the earlier
+item: a repeated `loop run` on a waiting run writes a new `loop` record and no
+`loop-step` naming the run, so without this each repeat left one more item
+open. `operator-required` closes by rule 8 alone. `review show` naming the
+record its answer rests on is left to a later spec. Three entries that
+recorded this spec's undeclared edges and its `deferred` state are removed as
+superseded; Git keeps them.
 
 ## 6. Open for the owner
 
