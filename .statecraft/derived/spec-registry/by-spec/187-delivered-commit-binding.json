@@ -56,7 +56,7 @@
       "1-2-the-gap": "b17269c4308b4ac128145a536e2288cc57cb4253220ffa5350f4e45fa0e89737",
       "1-3-what-was-measured": "348e5be0e670360d534d88131769696b345720d1be3ca8729546757c8592173b",
       "1-purpose": "ebb51998dffede622ec0e84204bcef29d5257051f6b0c58862e3ca4010bcd57e",
-      "187-what-ties-a-decision-to-the-commit-that-merges": "92d507a4b72474cf93e3cef50b33bc1a3f8a9a1f82eadfbfa6ce48b830ddb3fe",
+      "187-what-ties-a-decision-to-the-commit-that-merges": "2e4ce967f0c0d47008688cfc6f30c038360562abfe8ff0b7aca713a5db20f512",
       "2-territory": "aba47fb3cbabba0fe15539289af626723859212787025bee920d0f852abcff30",
       "3-1-the-options": "cd268891ce48028a75c21673491505c237a615e5d1e68521fc78ad8f7f6df07c",
       "3-2-what-the-check-reads": "dafcdb48bb563679ba6bd37916f54b3704f82bbc5c190e1c9f5020e383d90828",
@@ -68,7 +68,7 @@
       "3-behavior": "37ca5a977c48d9ccb4cda1b8148049e14aee20b36ad8fe0953d27890e96bd32b",
       "4-out-of-scope": "acdbe2ed335d3883a943f4ac2f09570937bc96bb6f7d952c647b45924b2131c2",
       "5-resolved-decisions": "aa40f26cd6cf984d6c3e5332c659360528fb45ea40ebe70756560553d729194e",
-      "6-open-for-the-owner": "20169db1f30899128b7a53a3f9f2c862d79f833b9867f8c3bbee1c2493ad4378",
+      "6-open-for-the-owner": "3ffb459f2bb1165dc91be271b975ea5d6e122c6e9077ea15cb14d99ca5d78e75",
       "verification": "c19db80216f20dbf83b55db0e321db39805f45dcf3216b890812ca500c4d385f"
     },
     "sectionHeadings": [
@@ -96,6 +96,6 @@
     "summary": "A review decision names the candidate, and the commit on the pull request is another one that no cell has registered. This draft lists the commits, then five ways to tie them together, and drafts one as its default, pending the owner: a gate in the repository's own CI recomputes the candidate, the delivered commit's tree and the completion commit from Git. The cell records nothing new. Nothing here is decided; section 6 holds every choice.\n",
     "title": "A decision on a candidate counts for a pull request only where the gate proves from Git that its head carries that candidate"
   },
-  "shardHash": "812fd79f2fb8c79320c8ba67ecc55bf1eccf7b1e76d9d3d0935acdaa061624d5",
+  "shardHash": "034fad824e2ec3ee74cb44fff4e4138f99334ece4afb8131b0ba522e35732d1b",
   "specVersion": "1.11.0"
 }

@@ -288,7 +288,9 @@ None. No answer in section 6 has been given.
    - **(a) Yes, under section 3's proof.** The decision still names one
      revision, whose commit the gate recomputes. The gate says that the head
      carries that revision's content, not that the head was decided on.
-     Consequence: (c) can be built, and XIII gains a recorded reading.
+     Consequence: (c) can be built. XIII gains a recorded reading, and so does
+     platform 005 B-6, whose "inherits nothing" speaks of revisions and is
+     silent on a commit never registered.
    - **(b) No, for anyone.** Consequence: only (d) is left. Every person's and
      every delegated decision must be made on the pull request's head, a
      completed spec needs a second look or a change to 170, and until (d) is
@@ -321,8 +323,16 @@ None. No answer in section 6 has been given.
    CI verifies it offline. *Recommendation:* (a), and no gate before it exists.
    *Reason:* a bundle proves what it holds, not that it is the latest, so under
    (b) a host can attach one from before a withdrawal. *Consequence:* the check
-   waits for the platform. A credential in CI can also be read by whoever can
-   change the workflow on a branch, so it must open this one route only.
+   waits for the platform, which has drafted none of what it needs. Today
+   the decision route asks for `submitter`, the role that also registers
+   revisions and submits evidence, so a CI identity with it would not be
+   read-only. The platform needs a role or a requirement that only reads this
+   route, the route opened to a machine caller, and machine enrolment allowed
+   (its spec 026). A credential in CI can be read by whoever can change the
+   workflow on a branch, so it must open this one route only. The bundle
+   holds more than the decision: every entry of the repository's scope from
+   the registration to the head, with who registered and who decided. Whoever
+   can read CI's copy sees that too.
 
 5. **Is a redelivery accepted?** (a) Only under a declared squash, its earlier
    commits named; (b) never, so a reworked run needs a new pull request; (c)
