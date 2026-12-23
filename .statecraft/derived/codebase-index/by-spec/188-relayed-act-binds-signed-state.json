@@ -13,8 +13,8 @@
     ],
     "implementingPaths": [],
     "specId": "188-relayed-act-binds-signed-state",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "7adb5fcef292d8a8076b4f13745ff89ac56ef081f956e243a6c603c51caa8a63"
+  "shardHash": "561ff247c7384c60fa3b79ea7acdbf198c7db9f23af85035307db645dd5a3cda"
 }

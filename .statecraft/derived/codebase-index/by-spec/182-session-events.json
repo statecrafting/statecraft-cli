@@ -18,8 +18,8 @@
     ],
     "implementingPaths": [],
     "specId": "182-session-events",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "7f5f122a857bfed8a6c6e6eba279abb3b4f43f84d792a6c9f670da5787a40377"
+  "shardHash": "47c5dac994a814fd45eb98f493d940fe572b40e716b3df96687d4b072f83c9bb"
 }

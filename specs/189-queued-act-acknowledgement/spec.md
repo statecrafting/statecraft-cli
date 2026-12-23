@@ -1,7 +1,7 @@
 ---
 id: "189-queued-act-acknowledgement"
 title: "The host acknowledges a relayed act when its record is durable, not when a verb queued it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-23"
 summary: >

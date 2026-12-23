@@ -439,7 +439,7 @@ oversight, and reopened by a concrete consumer need rather than by availability.
 | F-05 | Adaptive autonomy and outcome scoring (`trust-window`). | A measured need, never the library's availability. A score must never override authorization. |
 | F-06 | Cost ceilings, quota parking and model selection policy. | A run that spends against a metered resource without a floor. |
 | F-07 | Breadth across providers. One adapter boundary and one adapter first. Lifted conditionally on 2026-10-20 for Codex as the named second provider; see section 5. | A second provider, admitted by passing spec 004's suite. |
-| F-08 | aicortex integration. Spec 005 describes a narrow optional one-way interface and implements none of it. | An aicortex producer contract that exists. |
+| F-08 | aicortex integration. Spec 005 describes a narrow optional one-way interface and implements none of it. Lifted on 2026-12-23 for spec `182`'s one-way sending only, off by default; see section 5. | An aicortex producer contract that exists. |
 | F-09 | Operating-system enforcement of spec 004's named residuals. | Its own spec, naming the mechanism and its own residuals. |
 | F-10 | Scheduling across repositories, parallelism, and any work queue. | Two conditions. The second, **a spec-spine release carrying spec 072's collision report**, was met by `v0.20.0` on 2026-09-17 (`C-16`). The first, **a single-repository loop that works**, is **not recorded as met**. Its original supporting sentence, "specs `008` and `009` are drafts", was true when written and is stale: both are `approved` and implemented (see the 2026-09-19 entry in section 5). Whether the loop *works* is the owner's judgment and not a status field, so the deferral stands until section 5 records it met. Parallelism is reopened by consuming that report, never by inventing a local footprint format. |
 | F-11 | Adoption of `tenant-emit` and `tenant-tail`, and of the predecessor's export bundle and attestation formats. | A mapping from a real outcome of this product to their inputs (C-14). |
@@ -913,3 +913,20 @@ spec `130`. Its `land ratify` is lifted from `F-02` on four conditions:
 The verb cannot make a spec approved: the owner's review-exception on that
 pull request remains the ratification of record. `F-02` still defers every
 other publishing product verb, and release and deploy in particular.
+
+### 2026-12-23: F-08 lifted for one-way session events
+
+The repository owner decided this on 2026-12-23 ("182: lift F-08"), with the
+ratification of spec `182`. The condition is met: aicortex's spec 033 is a
+producer contract that exists. `F-08` is lifted for exactly this:
+
+1. **One way.** The product may post spec `182`'s two plain session events, an
+   attempt's outcome and a land or hold decision, to one aicortex the person
+   names. It reads and recalls nothing.
+2. **Off by default.** Nothing is sent until the person configures it, and only
+   for the repositories they name.
+3. **Never evidence, never control.** An event carries identifiers and closed
+   words only. A failed send changes no outcome, and no event is a receipt.
+
+Reading from aicortex, giving a session a memory, sending from a delegated run
+or from a machine bound as a host, and any other integration stay deferred.

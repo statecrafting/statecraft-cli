@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "189-queued-act-acknowledgement",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "85937accce349e866e6b4c9baa6bb5aa060e426d099802392e14ebb80475ffe3"
+  "shardHash": "9f04427a550581e81a3ffb883274f89fe17c84ab9a675f08706693c01ea5960b"
 }
