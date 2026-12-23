@@ -17687,3 +17687,6 @@ fn an_unread_review_in_the_merge_queue_needs_the_recorded_exception() {
     assert_eq!(ran.exit, 0, "{}", ran.text);
     assert!(!ran.text.contains("owner signature"), "{}", ran.text);
 }
+
+#[path = "support/gate_trust.rs"]
+mod gate_trust;
