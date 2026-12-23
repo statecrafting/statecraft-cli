@@ -247,6 +247,11 @@ reads `none` before any worker has run. A worker that cannot record `running`
 does not start. An earlier release's `host status` refuses a `worker.json`
 that carries the member.
 
+**2026-12-23 (implementation): a test's scan for tokens makes its pass again.**
+The tests list the host directory while a worker runs, and the worker replaces
+its files, so a listed one could be gone when read. The scan repeats until one
+pass has read every file it listed. No requirement or product code changes.
+
 ## 6. Open for the owner
 
 Each closed item was closed by the owner on 2026-12-22 (section 5) as its

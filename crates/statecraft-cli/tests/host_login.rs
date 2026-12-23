@@ -71,6 +71,17 @@ impl Host {
         for secret in [REFRESH, DEVICE, "c2lnbmF0dXJl"] {
             assert!(!text.contains(secret), "{secret} in the output");
         }
+        // A running worker replaces its files, so one listed can be gone when
+        // it is read. Its content may stand under another name by then: the
+        // pass is made again, never the file passed over.
+        assert!(
+            (0..100).any(|_| self.files_hold_no_secret()),
+            "no pass read every file it listed"
+        );
+    }
+
+    /// Whether one pass read every file it listed.
+    fn files_hold_no_secret(&self) -> bool {
         let mut stack = vec![self.dir()];
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -84,13 +95,19 @@ impl Host {
                     }
                     stack.push(path);
                 } else {
-                    let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).to_string();
+                    let bytes = match std::fs::read(&path) {
+                        Ok(bytes) => bytes,
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
+                        Err(e) => panic!("{}: {e}", path.display()),
+                    };
+                    let text = String::from_utf8_lossy(&bytes);
                     for secret in [REFRESH, DEVICE, "c2lnbmF0dXJl"] {
                         assert!(!text.contains(secret), "{} carries a token", path.display());
                     }
                 }
             }
         }
+        true
     }
 }
 

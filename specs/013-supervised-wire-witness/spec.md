@@ -555,6 +555,13 @@ starts the timeout when the process starts rather than at spawn and measures
 the Linux route too. Until it lands, a `ready-timeout` under assessment load is
 this residual, not a defect of spec 014 or of the producer.
 
+**2026-12-23 (implementation): the endpoint tests take turns.** The tests in
+`crates/statecraft-cli/tests/witness_admission.rs` choose an endpoint by
+binding port 0 and letting it go. On Linux in CI another test of the same
+process was given that port before the sidecar's admission bound it, and the
+self-test refused the endpoint as held. They now run one at a time. No
+requirement and no product code changes.
+
 ## Verification
 
 Implementation acceptance is the offline matrix of sections 3 and 4 in the

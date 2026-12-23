@@ -11,9 +11,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+/// An endpoint is chosen by binding port 0 and letting it go, so between that
+/// and its use a test beside it in this process could be given the same port.
+static ENDPOINTS: Mutex<()> = Mutex::new(());
+
 struct Places {
+    _alone: MutexGuard<'static, ()>,
     _dir: tempfile::TempDir,
     home: PathBuf,
     records: PathBuf,
@@ -23,6 +29,7 @@ struct Places {
 }
 
 fn places() -> Places {
+    let alone = ENDPOINTS.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(dir.path()).unwrap();
     let home = root.join("home");
@@ -32,6 +39,7 @@ fn places() -> Places {
         target: root.join("target"),
         workspace: root.join("workspace"),
         home,
+        _alone: alone,
         _dir: dir,
     };
     for directory in [
