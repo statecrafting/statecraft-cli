@@ -23,6 +23,10 @@ obligations:
     kind: requirement
     text: "A relayed review.hold passes --expect-attempt from its signed subject, passes --expect-acceptance and --expect-decision only where that subject carries acceptance_digest and decision_in_force, and takes no operand from the relayed body's unsigned expect member; one whose signed subject names no attempt is refused expectation-missing, and one whose attempt, acceptance_digest or decision_in_force is present in another form is refused body-invalid; nothing is invoked."
     anchor: "3-1-the-relayed-hold"
+  - id: "R-2"
+    kind: requirement
+    text: "A candidate item's detail.attempt is sent only from a release that contains this relay change and only to a cell whose hub admits the member, as text of 1 to 10 decimal digits with no leading zero."
+    anchor: "3-4-the-order-of-release"
   - id: "I-1"
     kind: invariant
     text: "review hold at a desk, review land at a desk and relayed, and every other relayed act are unchanged."
@@ -91,7 +95,7 @@ own. A hold still needs no passkey and waives no finding.
   hold replaces a land recorded at a desk just before it, until delivery begins
   (spec 082 section 3.6 lets an operator replace any decision). This is the
   withdrawing direction. The platform's card shows the decision in force when
-  it knows it. After delivery a hold is refused `delivered`, except on a failed
+  it knows it; a card without an attempt shows no Hold and says why. After delivery a hold is refused `delivered`, except on a failed
   delivery (spec 087 section 3.3).
 - **It binds to what the host holds, not to what the person saw.** The record
   names the candidate and acceptance in force when the hold arrives. A later
@@ -107,9 +111,17 @@ released, taking both shapes; the hosts are updated; then the cell builds the
 new shape.
 
 `detail.attempt` is the sign that a host takes the new shape. No release may
-send it on a `candidate` item (spec 129, not built yet) unless it contains this
-relay change, and the cell builds the new shape only from the item's own
-`detail.attempt`. What remains is a host downgraded after it published.
+send it on a `candidate` item (spec 129's later part, not built yet) unless it
+contains this relay change, and the cell builds the new shape only from the
+item's own `detail.attempt`. What remains is a host downgraded after it
+published.
+
+It is text: the attempt's number in 1 to 10 decimal digits with no leading
+zero. It is sent only to a cell whose hub admits it, because an older hub
+refuses the whole entry and the item with it. A hub announces nothing of the
+kind today, so the order above is what keeps this rule until spec 129's later
+part says how the publisher knows. This change sends no `candidate` item; the
+test of R-2 comes with the publisher that does.
 
 An older host refuses a new-shape act before it invokes any verb, so the act is
 never half applied, but the landing is not stopped. That host has also recorded
@@ -138,14 +150,18 @@ item's `detail.attempt` itself (spec 129's later part, under section 3.4's rule)
 **2026-12-22 (owner's decision, item 49): a smaller `review.hold` subject**, as
 section 1 says, so Hold is offered when the review is unknown; its own change.
 
+**2026-12-23 (by the owner's delegation of 2026-12-23): a hold's attempt comes
+only from the signed subject.** Former section 6 item 1, as section 3.1 was
+written. The attempt is all that binds a hold, and a value nobody signed could
+otherwise aim it at another attempt. An honest cell signs it in both shapes.
+
+**2026-12-23 (agreed with the platform's half): `detail.attempt` is an
+obligation.** R-2 states section 3.4's rule, with the member's form and which
+cells may be sent it. Section 3.3 says what a card without an attempt shows.
+
 ## 6. Open for the owner
 
-1. **Where a hold's attempt may come from.** (a) The signed subject only, as
-   section 3.1 is written. (b) The subject, else the unsigned body, as for the
-   other acts today.
-   Recommendation: (a). The attempt is now all that binds a hold, and under (b)
-   a value nobody signed could aim it at another attempt.
-   Consequence: none for an honest cell, since both shapes sign the attempt.
+Nothing.
 
 ## Verification
 
