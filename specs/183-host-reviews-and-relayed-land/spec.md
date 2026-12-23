@@ -208,8 +208,8 @@ Spec 121 section 3.6's Land row becomes:
    reads the run's `review show` and refuses `review-not-clear` when a finding
    is listed (section 3.3's `findings`, whatever their number), a check is
    `missing`, no check beside `acceptance` is listed (no judge has read the
-   candidate; this draft's default, which section 6 item 8 asks the owner to
-   settle), or `tamper` is not `clean`. A review it cannot
+   candidate; this draft's default, option (a) of section 6 item 8, which the
+   owner has still to settle), or `tamper` is not `clean`. A review it cannot
    read is not clear.
    A land typed at a desk is not judged by this rule. The rule comes before
    the verb's own comparisons, so where a record moved and a check is owed
@@ -365,8 +365,9 @@ are kept.
 
 8. **A run with no judge's check.** Found on 2026-12-23. Where a
    project asks for no judge, `acceptance` is the only check listed. The platform's draft 029 does not offer Land there (its
-   section 3.3 condition 6). Section 3.4 rule 3 is written with (a) as the
-   draft's default until the owner answers.
+   section 3.3 condition 6). Until the owner answers, section 3.4 rule 3 holds
+   (a) as the draft's default, in its clause "no check beside `acceptance` is
+   listed"; rule 1 already refuses such a run whose `verdicts` is `none`.
    (a) The host also refuses `review-not-clear` when no check beside
    `acceptance` is listed. (b) That rule stays with the cell.
    Recommendation: (a), for item 6's reason.
