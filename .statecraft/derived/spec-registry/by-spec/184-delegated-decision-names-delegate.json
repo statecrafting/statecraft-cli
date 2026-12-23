@@ -8,11 +8,22 @@
     "created": "2026-12-22",
     "declaresAcceptance": true,
     "dependsOn": [
+      "005-acceptance-and-evidence",
       "151-envelope-delegation-via",
       "153-offline-reader-via",
       "161-admission-policy-v2",
       "170-admission-policy-v3",
       "179-delegation-chain-root"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
     ],
     "id": "184-delegated-decision-names-delegate",
     "implementation": "pending",
@@ -81,7 +92,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "75cb04dcbb11bb63eb961e198bb451100c5f2dd261431136bd22eed098028901",
-      "184-a-delegated-decision-names-the-delegate": "47583972b5b9b1a0d083e6d916e20c19afaee4a1d71488364060ea4ddbe92bd1",
+      "184-a-delegated-decision-names-the-delegate": "f08a0ea01411870a4d7dda3f1b5b9c1602110ee10675ce5915cd953cef907f8d",
       "2-territory": "f69da4a4fdd1954d5d4d68212eb8f6fe0297f6ebb8a6b887393162013a222e53",
       "3-1-condition-5": "20ee1812419de12f3289a93d5f5cbdd401d45d424afb88ac30d5d81871b3b4fb",
       "3-10-what-the-build-must-change": "5c22f8c3324ab6c54bcc680de49694195f617f1f825e1369554aec4626c5d5f5",
@@ -95,7 +106,7 @@
       "3-9-version-1-counts-no-delegated-decision": "068cde04a2c7e0e2e6ace915d054b61a04b0f9856ff125607064c3dd040548bf",
       "3-behavior": "14cb2b80cd6fa6e2abe9fcf1d2880f4531ecb50540d644dd07cf8ef7dba3564f",
       "4-out-of-scope": "589242b74eb507497aa8e56bc7938330a4705c093766da1ce7f0a6166ed45caa",
-      "5-resolved-decisions": "549398fca42958ed4822e4ef83761764eb45821a3156f1b22d3a0c369df97eb3",
+      "5-resolved-decisions": "bcb5eb4b0bb1665877484ba0b454638735050af82a4f021b4445279640b062cd",
       "6-open-for-the-owner": "8060f3e95e9977efa2c421d641420aaf2118f0f5dc0de8ded4812c2b5c55e797",
       "verification": "9a2eef80497df5b5ceb0cfe9ee554a787fc2f7778e8c07220ba67430f002eab6"
     },
@@ -124,6 +135,6 @@
     "summary": "Amends specs 170, 153 and 161. Spec 170 section 3.3 takes a delegated decision's principal to be the human who granted the delegation. Platform spec 021 B-3 has the record name the delegate, and the owner's decision of 2026-12-22 keeps it. This spec rewrites condition 5 and the self-approval paragraph over the grantor, read from the grant's own act, and lets the bundle reader accept a decision's via under a delegate. It also counts a delegated decision as none on a registration that names no base, when the deciding key is the registering host's, when the delegate registered the revision itself, when the grant's act does not name the delegate, and under policy version 1. The platform refuses a delegated decision until version 3 is switched on, so none exists before then.\n",
     "title": "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
   },
-  "shardHash": "427c19b02c2abd67b3bd29dd662e057c32d532822efd38ed8dc6ec966e83e49b",
+  "shardHash": "770d6c2b1ba3d41224e5dac35b7ae22264766f6ac386b8965f834ba7e592807e",
   "specVersion": "1.11.0"
 }
