@@ -503,6 +503,11 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // run record and writes nothing at all; and five more with spec 168's
     // four `provider account` verbs and `provider pool rule`, which change
     // only the product home; and one more with spec 125's `record events`,
-    // which reads the run record and writes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 112);
+    // which reads the run record and writes nothing; and three more with
+    // spec 182's `events login`, `logout` and `show`: login runs the device
+    // grant against the one aicortex origin the person's own `home.json`
+    // names, for writing only, logout revokes and deletes that credential,
+    // and show sends nothing and writes nothing. They publish nothing. The
+    // one-way sending they serve is inside F-08's lift of 2026-12-23.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 115);
 }
