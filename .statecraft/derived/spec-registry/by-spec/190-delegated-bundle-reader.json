@@ -1,0 +1,101 @@
+{
+  "record": {
+    "amends": [
+      "170-admission-policy-v3",
+      "153-offline-reader-via",
+      "179-delegation-chain-root"
+    ],
+    "created": "2026-12-23",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "038-hosted-client",
+      "151-envelope-delegation-via",
+      "153-offline-reader-via",
+      "170-admission-policy-v3",
+      "179-delegation-chain-root",
+      "184-delegated-decision-names-delegate"
+    ],
+    "id": "190-delegated-bundle-reader",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-what-fails-the-bundle-whole",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Under every pinned policy, a bundle fails whole when a statecraft/delegation-verified/v1 record among its entries is malformed, does not verify, is one of two for a decision, or names a decision the bundle does not; when it carries delegations.acts or artifacts without a delegated decision; and, with a delegated decision, when it lacks artifacts, even empty, or an object section 3.2's table says it carries."
+      },
+      {
+        "anchor": "3-3-the-record-against-its-grant",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Under a pinned policy of version 3 with count_delegated_decisions true, a chain record whose decision's claim is carried fails the bundle whole unless its chain equals the decision's via.chain, its root.act is the act the decision's own grant names, its root.credential equals byte for byte the credential_id of the assertion in that act's claim, and its depth is 1."
+      },
+      {
+        "anchor": "3-4-an-erased-decision-claim",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Under a pinned policy of version 3 with count_delegated_decisions true, a named decision whose claim is erased by a tombstone an entry of the bundle records, and which a verified chain record has as its subject, counts as no decision and does not fail the bundle; a named decision whose claim is erased with no such record, or under any other pinned policy, fails the bundle whole as before."
+      },
+      {
+        "anchor": "3-5-what-counts-the-decision-as-none",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "An absent chain record, a chain record or evidence record whose claim or bytes a recorded tombstone erases, and evidence outside the bundle's entries each count the decision as none and fail nothing."
+      },
+      {
+        "anchor": "3-6-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A bundle with no delegated decision, no chain record, no delegations.acts and no artifacts reads as before, byte for byte in its report; no decision counts that did not count before this spec, and spec 179 section 3.2's hold on the count stays."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/bundle.rs",
+          "crates/statecraft-envelope/tests/decision_bundle.rs"
+        ],
+        "kind": "verification",
+        "text": "The platform's two vector files, copied unchanged and checked against section 3.1's digests, are read by the bundle reader under a version 3 policy with the switch on: every case the first file names agrees, every case of the second diverges for the reason it names, and in the agreeing case with an erased decision claim the decision counts as none; the same erased claim with no chain record, and under version 3 with the switch off, fails whole; and the decision-bundle suite passes unchanged."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "caef97111f8f03ee2e868a46982f49c3987dcbd7fb4126923e72326b845c6afa",
+      "190-the-delegated-decision-s-bundle-reader": "1b9ebedc77d9faf977d791c299daae3638fe9a35dcac587fbe4d75cd81bfb589",
+      "2-territory": "5b72f423b7737de3aa2a517ae59d5465e7be9ad087e552481fdced2f0be66322",
+      "3-1-the-text-and-the-vectors": "529389311dffd0564fbd1d58463e5f2ea2a463d28904d5266e85fbf8fc55bb6c",
+      "3-2-what-fails-the-bundle-whole": "7f760e0ade528ec2320686872fe5b4e14fa0ba62f044532c759a65f057eaab44",
+      "3-3-the-record-against-its-grant": "324ceeb05cd8d02661e25808151c3608214fc787f606c51a2b3d7e867413cad1",
+      "3-4-an-erased-decision-claim": "7bf8e88b594295974b0797cd14403b10c570b14e117600f6f38509d2d99d9049",
+      "3-5-what-counts-the-decision-as-none": "3885be5f6ca71c3b0545871455dd62b1161cb1e9270c41ab9b887cd16a4fe100",
+      "3-6-what-does-not-change": "af80d6c8cc9106b628f97eb2d078238561a610f89207b81dee71b68e91975c45",
+      "3-behavior": "5499d398e0a45c19254ddc6604b2ab9e1e65fc60aad4195313f3d39a13661636",
+      "4-out-of-scope": "dd88ef6ec9f885ccc4b2d8913d1303b620ef6afa4cb6b030fb641b5bdd2f1086",
+      "5-resolved-decisions": "feb3066d56f4f1909e642bcf89b538c693aa91666016eca8052b0f9c0047b020",
+      "6-open-for-the-owner": "0ee71df72c83b43fbf2c8cc14d7631d410923a473dc0495670e97f49175ef8e5",
+      "verification": "62eab1d9be0a0896b19d3c48c04bc75a5cff9d07277e6063ba19b06270bb5073"
+    },
+    "sectionHeadings": [
+      "190: The delegated decision's bundle reader",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The text and the vectors",
+      "3.2 What fails the bundle whole",
+      "3.3 The record against its grant",
+      "3.4 An erased decision claim",
+      "3.5 What counts the decision as none",
+      "3.6 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/190-delegated-bundle-reader/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 170, 153 and 179. Spec 170 left to the platform how a decision bundle carries a delegated decision, and waited for that format. It is now on the platform's main branch, with a check of it and two files of vectors. Its text differs from spec 170 at five points. This spec takes the platform's answer at each, because two readers that disagree on one bundle give one revision two answers, and pins the vectors by commit and digest. Every difference refuses the decision either way, so nothing here makes a decision count that did not.\n",
+    "title": "The bundle reader reads a delegated decision's carriage as the platform's own check does: what fails a bundle whole, what counts the decision as none, and the vectors both are held to"
+  },
+  "shardHash": "cef439c40fc563426d6f345d6090077c052c7b5a4be0efd08bf44e551168d446",
+  "specVersion": "1.11.0"
+}
