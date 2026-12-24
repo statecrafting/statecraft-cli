@@ -69,8 +69,9 @@ must show. Spec 176 already names a tray app among the supervisors of
 The `host status` contract of spec 121 (section 3.7). The implementing change
 edits `crates/statecraft-host/`, where the worker records its process id, and
 `crates/statecraft-cli/`, where `host status` answers it, under additive
-`extends` edges. This spec claims no file. Section 6 item 1 asks where the tray's code lives;
-until it is answered the implementation is statecraft-host's tray.
+`extends` edges. This spec claims no file. The tray's code moves here
+later (section 5, 2026-12-24); until then the implementation is
+statecraft-host's tray.
 
 ## 3. Behavior
 
@@ -106,12 +107,13 @@ fresh `host status` says `enrolled` true and `workerRunning` `no`. `yes`,
 `unknown` and an unreadable answer each refuse, with the reason shown. The
 worker's own lock (spec 121 section 3.4 rule 1) stays the authority; this check
 only avoids a start known to fail. The tray starts at most one worker, in its
-own process group.
+own process group. While `host service status` (spec 175) says registered, it
+offers no Start and no Stop, and shows the service's state and process id.
 
 ### 3.4 Stopping the worker
 
 1. The tray stops only a worker it started, when the person asks or when the
-   tray quits: SIGINT to the worker's process group, then a bounded wait.
+   tray quits: SIGINT to the worker's process group, then a wait of 15 seconds.
 2. It never sends SIGKILL. A kill in the middle of a write can lose the
    worker's evidence or leave a worktree half written.
 3. A worker still running when the wait ends is reported and left running. The
@@ -145,7 +147,7 @@ statecraft-host already has stub-binary tests for each row:
 
 ### 3.7 The process id of the worker
 
-This section is written to the recommendation of section 6 item 4. `host
+`host
 status --json` (spec 121) gains `workerPid`: the process id the worker recorded
 when it took its lock, a number while that lock is held, `"none"` when it is
 free, and `{ "absent": "unreadable" }` when it cannot be read. A tray that
@@ -171,9 +173,23 @@ reads `{ "absent": "unreadable" }`.
 repository.** The decision places the spec. It does not place the code, and it
 leaves the question bridge to the panes spec.
 
+**2026-12-24 (owner's decision, given on spec 193 item 6): the tray's code moves
+to this repository.** Section 6 item 1, (a): only what this spec covers, once
+spec 175's bundle can carry it. Spec 193 section 5 says what else has to be
+decided first.
+
+**2026-12-24 (owner's decision, "2 to 4 as recommended").** Item 2: while `host
+service status` says registered, the tray offers no Start or Stop and shows the
+service's state and process id. Item 3: the wait after the interrupt is longer
+than spec 176's bound, 15 seconds. Item 4 is (a): `host status` answers the
+process id, so a restarted tray can still name the worker it left running.
+Cost: `host status` gains a member, which the worker has to record.
+
 ## 6. Open for the owner
 
-1. **Where the tray's code lives.** The owner decided where the spec lives,
+Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
+
+1. **Where the tray's code lives.** Answered: (a) (section 5). The owner decided where the spec lives,
    not the code.
    (a) It moves to statecraft-cli when spec 175's bundle can carry it; until
    then statecraft-host's tray is the implementation. (b) It stays in

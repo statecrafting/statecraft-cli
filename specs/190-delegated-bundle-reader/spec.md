@@ -209,7 +209,14 @@ item 2: this draft keeps its stricter bundle rule as a deliberate departure
 from the platform's check, stated in section 3.4 and tested. A missing record
 means the reader cannot tell a delegated decision from a person's.
 
+**2026-12-24 (owner's decision, "1 as recommended"): this reader takes the
+platform's answer at the five points of section 1.** Former section 6 item 1.
+Cost: one malformed chain record makes the whole bundle unreadable, a person's
+own approvals in it included, until the cell serves a correct one.
+
 ## 6. Open for the owner
+
+Nothing is open. Item 1 is answered in section 5 and kept as written.
 
 1. **Whether this reader takes the platform's answer at the five points of
    section 1.** (a) Yes, as drafted. (b) Keep spec 170's text and ask the
