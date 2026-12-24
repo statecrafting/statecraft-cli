@@ -65,19 +65,19 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a745bf022addb746c93637b893244458d48e9163345e14efb8b652cd008c152",
-      "180-the-host-s-tray": "a2ea5dca5867c0dcd944a11dc5cff74fd87291ee5d317a8ae384f8362be5c985",
+      "180-the-host-s-tray": "ece4a707ae3a5eb38a8c6a5aec7a9a2e85a0dbd7b1c386bd963e352f148ad163",
       "2-territory": "2e1e1a803ba02d072c2ab1e96f97c70f62299eb7fbc3a43ef36b906d7832630d",
       "3-1-a-client-of-the-verbs": "5799b71e963d1acf5d3006bdd1b641c1472b617ad386845b1def7b22fbdcfa7f",
       "3-2-what-it-shows": "34db718ca083b28530b4f796499ef5b1b192acf26dbd126d4f433d2f38f7f086",
-      "3-3-starting-the-worker": "b4712312bf5380a4e39ec9f0c744d5684ec2a8bf2f4e205e12cdee5b3e0a898d",
-      "3-4-stopping-the-worker": "08c1dbd451395b6db7f365741149b52a09a3718f93e9649108052c92e6923669",
+      "3-3-starting-the-worker": "2aec0ba6b449902b23304c792a8843aeccf81faa66d7b5c5f740bfdcaa25c066",
+      "3-4-stopping-the-worker": "f4197c1750fbefcc99e446c82049db64a57d28a16abccd70ebb1588cc2b3f539",
       "3-5-what-the-tray-is-not": "3e221a72e6315b6fc6d5cc2b0d06e6b2c1aa002a0bdd23be5dadcac32b185e62",
       "3-6-scenarios": "211dad729be2d619b6b1ed142270e1e832067bc9a79b2c79df7547f1d71bd03e",
-      "3-7-the-process-id-of-the-worker": "bfbd84b98b885472211f872af4b1ae7fb0116fb35001a5980833fec88374102b",
-      "3-behavior": "933bdb37503a25abb23394e95dd82b25eb5eeb1414c3a45445bcc60b9f9e1cec",
+      "3-7-the-process-id-of-the-worker": "01e4733d63fb1c6481bffb74d2cbd1d3f55d131f7b775ed17ab78688972c69ef",
+      "3-behavior": "cde0b1c929b69bf731384b0d16add5be2bd7116eae5254a2746ffc8eca873c30",
       "4-out-of-scope": "f1b99f67d2d9074eadeceaaa3027c60e4ee5c5a09951aa9fcca72aac112fc873",
-      "5-resolved-decisions": "359502f7c29c98de77d98d4876fa06d4ee491cfeae9240be420efca8390a0cf2",
-      "6-open-for-the-owner": "37543c0c6424a6c2676c9cfc3b6303394ed934b7209088ec34fa84e71bbcb7cd",
+      "5-resolved-decisions": "05f01ad24f15491a49fa05178ea5a9b982a03115d4cd8b74bcbd050afbeb6663",
+      "6-open-for-the-owner": "6fa9b49031c4712c99d18e0de889178eb9d0db463c9151c393455252e0c6b9b0",
       "verification": "c8885e0657fe7972e0c7c163b80bbdae49aec5734a6ca0b54057fcd8f2eec796"
     },
     "sectionHeadings": [
@@ -102,6 +102,6 @@
     "summary": "Amends spec 121. A person who runs a host needs to see without a terminal whether the worker runs, which hub it reports to and what update waits. This spec states what a tray may read, may do and must show. It is a client of the verbs and their JSON envelopes: it reads no host file, holds no credential, confirms no act, applies no update, and sends no kill. Interactive panes and the question bridge are out of scope. host status answers the running worker's process id.\n",
     "title": "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
   },
-  "shardHash": "0011785f9815ba13c01b0bf3124b2c6877719ee32bd3f6efebeb0d1bba854c2a",
+  "shardHash": "b4b5a686f54c575e8112d950dea90f2e110166b880743d41ff22d5da1903e378",
   "specVersion": "1.11.0"
 }
