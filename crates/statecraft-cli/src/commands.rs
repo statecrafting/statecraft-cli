@@ -219,6 +219,8 @@ pub enum Verb {
     InputCommand,
     /// `review show <path> <run-id>`
     ReviewShow,
+    /// `review list <path>` (spec 125 section 3.3)
+    ReviewList,
     /// `review decide <path> <run-id>`
     ReviewDecide,
     /// `review land <path> <run-id> <operator> <reason...>`
@@ -370,6 +372,7 @@ impl Verb {
             Verb::InputNote => "input note",
             Verb::InputCommand => "input command",
             Verb::ReviewShow => "review show",
+            Verb::ReviewList => "review list",
             Verb::ReviewDecide => "review decide",
             Verb::ReviewLand => "review land",
             Verb::ReviewHold => "review hold",
@@ -557,7 +560,7 @@ impl Verb {
             Verb::SpecRatify | Verb::LandRatify => "130-ratify-verb",
             // Spec 125: the reads the Desk lacks. The fold is the run crate's
             // and the verb writes nothing.
-            Verb::RecordEvents => "125-desk-aggregate-reads",
+            Verb::RecordEvents | Verb::ReviewList => "125-desk-aggregate-reads",
             Verb::Help => "006-command-surface",
         }
     }
@@ -669,6 +672,7 @@ impl Verb {
             Verb::InputNote,
             Verb::InputCommand,
             Verb::ReviewShow,
+            Verb::ReviewList,
             Verb::ReviewDecide,
             Verb::ReviewLand,
             Verb::ReviewHold,
@@ -737,6 +741,7 @@ impl Verb {
             ("land", Some("ratify")) => Some((Verb::LandRatify, 2)),
             ("review", Some("status")) => Some((Verb::ReviewStatus, 2)),
             ("review", Some("show")) => Some((Verb::ReviewShow, 2)),
+            ("review", Some("list")) => Some((Verb::ReviewList, 2)),
             ("review", Some("decide")) => Some((Verb::ReviewDecide, 2)),
             ("review", Some("land")) => Some((Verb::ReviewLand, 2)),
             ("review", Some("hold")) => Some((Verb::ReviewHold, 2)),

@@ -206,25 +206,32 @@ pub fn load(ctx: &Context<'_>, path: &Path, run_id: &str, write: bool) -> Result
     let (chain, _) = Chain::open(ctx.home, &root).map_err(|e| failed(&e.to_string()))?;
     let run = statecraft_run::session::runs(&chain)
         .into_iter()
-        .find(|r| r.id == run_id);
-    let Some((counted, attempt)) =
-        run.and_then(|r| Some((r.counted_attempts(), r.attempts.last()?.clone())))
-    else {
+        .find(|r| r.id == run_id)
+        .filter(|r| !r.attempts.is_empty());
+    let Some(run) = run else {
         return Err(slice::no_such_run_answer(run_id).erase());
     };
     Ok(Loaded {
-        fold: review::fold(&chain, run_id),
-        asked: review::asked(&chain, run_id),
-        root,
-        chain,
-        run_id: run_id.to_string(),
-        attempt,
-        counted,
         _lock: lock,
+        ..Loaded::of(root, chain, &run)
     })
 }
 
 impl Loaded {
+    /// What the record says of `run`, which has an attempt.
+    fn of(root: PathBuf, chain: Chain, run: &statecraft_run::Run) -> Loaded {
+        Loaded {
+            fold: review::fold(&chain, &run.id),
+            asked: review::asked(&chain, &run.id),
+            root,
+            chain,
+            run_id: run.id.clone(),
+            attempt: run.attempts.last().expect("a run with an attempt").clone(),
+            counted: run.counted_attempts(),
+            _lock: None,
+        }
+    }
+
     /// The acceptance in force for the latest attempt.
     pub fn acceptance(&self) -> Option<&Recorded<Acceptance>> {
         self.fold.acceptance(self.attempt.number)
@@ -691,34 +698,40 @@ pub fn show_output(
     Ok(Answer::new(json!({ "output": operand }), Exit::Ok, text))
 }
 
-/// `review show <path> <run-id>`: the account of section 3.11. Writes
-/// nothing.
+/// Where a run's latest attempt stands: what `review show` answers for one
+/// run and `review list` for each.
+struct Position<'a> {
+    checks: Vec<String>,
+    defaulted: bool,
+    owed: Vec<review::Owed>,
+    acceptance: Option<&'a Recorded<Acceptance>>,
+    stale: bool,
+    head: Option<String>,
+    decision: Option<&'a Recorded<Decision>>,
+    delivery: account::Delivery,
+    bound: u8,
+    next: account::Next,
+    reason: Option<account::Reason>,
+}
+
+/// Work out [`Position`] under the declaration committed at the attempt's
+/// base.
 ///
 /// # Errors
 ///
-/// [`Usage`] when no run id was given.
-pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Response, Usage> {
-    let Some(run_id) = run_id else {
-        return Err(Usage("usage: review show <path> <run-id>".to_string()));
-    };
-    let l = match load(ctx, path, run_id, false) {
-        Ok(l) => l,
-        Err(answer) => return Ok(answer),
-    };
+/// `candidate-unreadable`.
+fn position<'a>(
+    l: &'a Loaded,
+    committed: Result<&Committed, &String>,
+) -> Result<Position<'a>, Response> {
     let n = l.attempt.number;
-    let committed = committed(&l.root, &l.attempt.base_commit);
-    let (checks, defaulted) = judge_checks(&l.asked, committed.as_ref().ok());
+    let (checks, defaulted) = judge_checks(&l.asked, committed.ok());
     let owed = l.fold.owed(n, &checks, l.asked.judges);
     let acceptance = l.acceptance();
-    let (stale, head) = match l.candidate_head() {
-        Ok(read) => read,
-        Err(answer) => return Ok(answer),
-    };
+    let (stale, head) = l.candidate_head()?;
     let decision = l.decision_in_force(stale);
     let delivery = l.fold.delivery(n);
-    let bound = committed
-        .as_ref()
-        .map_or(policy::ATTEMPT_BOUND, |c| c.policy.max_attempts.value);
+    let bound = committed.map_or(policy::ATTEMPT_BOUND, |c| c.policy.max_attempts.value);
     let (next, reason) = account::answer(&account::Situation {
         acceptance: match acceptance {
             Some(_) if stale => account::Acceptance::Absent,
@@ -727,9 +740,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
             None => account::Acceptance::Absent,
         },
         slot_owed: owed.iter().any(|o| !o.exhausted()),
-        policy_decides: committed
-            .as_ref()
-            .is_ok_and(|c| c.policy.mode.value == Mode::Policy),
+        policy_decides: committed.is_ok_and(|c| c.policy.mode.value == Mode::Policy),
         decided: match decision.map(|d| &d.detail) {
             None => account::Decided::Undecided,
             Some(d) if d.value == verdicts::Value::Land => account::Decided::Land,
@@ -746,9 +757,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         ended_unrecorded: false,
         authority_change: acceptance.is_some_and(|a| a.detail.authority_change()),
         outer: l.fold.outer(n),
-        redelivery_decides: committed
-            .as_ref()
-            .is_ok_and(|c| c.policy.redelivery.value == Mode::Policy),
+        redelivery_decides: committed.is_ok_and(|c| c.policy.redelivery.value == Mode::Policy),
         // Spec 106 section 3.1: an attempt that ended any other way than
         // `completed` is a person's, before anything is accepted for it.
         attempt_completed: l
@@ -756,6 +765,164 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
             .outcome
             .is_none_or(|o| o == statecraft_run::attempt::Outcome::Completed),
     });
+    Ok(Position {
+        checks,
+        defaulted,
+        owed,
+        acceptance,
+        stale,
+        head,
+        decision,
+        delivery,
+        bound,
+        next,
+        reason,
+    })
+}
+
+/// A delivery's state, in the word every answer uses.
+fn delivery_word(delivery: account::Delivery) -> &'static str {
+    match delivery {
+        account::Delivery::None => "none",
+        account::Delivery::Begun => "begun",
+        account::Delivery::Opened => "opened",
+        account::Delivery::Merged => "merged",
+        account::Delivery::Closed => "closed",
+    }
+}
+
+/// The latest record of one effect of the attempt that is not an intent.
+fn delivered_by(l: &Loaded, effect: review::Effect) -> Option<&Recorded<review::Delivery>> {
+    l.fold.deliveries.iter().rfind(|d| {
+        d.attempt == l.attempt.number && d.detail.effect == effect && d.detail.state != "intent"
+    })
+}
+
+/// `review list <path>` (spec 125 section 3.3): for every run, in `run
+/// list`'s order, where `review show` would say it stands. Writes nothing.
+pub fn list(ctx: &Context<'_>, path: &Path) -> Response {
+    let root = match registered(ctx.registry, path) {
+        Ok(root) => root,
+        Err(answer) => return answer,
+    };
+    let mut chain = match Chain::read(ctx.home, &root) {
+        Ok((chain, _)) => chain,
+        Err(e) => return failed(&e.to_string()),
+    };
+    // Many runs start at one base, and each read of it asks Git twice.
+    let mut bases: std::collections::BTreeMap<String, Result<Committed, String>> =
+        std::collections::BTreeMap::new();
+    let mut rows = Vec::new();
+    let mut summary = String::new();
+    for run in statecraft_run::session::runs(&chain) {
+        let Some(latest) = run.attempts.last() else {
+            summary.push_str(&format!("{:<20} no attempt\n", run.id));
+            rows.push(json!({ "run": run.id, "attempt": null, "unanswered": "no-attempt" }));
+            continue;
+        };
+        let committed = bases
+            .entry(latest.base_commit.clone())
+            .or_insert_with(|| committed(&root, &latest.base_commit));
+        let l = Loaded::of(root.clone(), chain, &run);
+        let row = match position(&l, committed.as_ref()) {
+            Ok(position) => row(&l, &position),
+            Err(answer) => json!({
+                "run": run.id,
+                "attempt": latest.number,
+                "outcome": latest.outcome.map(|o| o.word()),
+                "unanswered": answer.value["reason"],
+            }),
+        };
+        let word = |key: &str| row[key].as_str().unwrap_or_default().to_string();
+        summary.push_str(&format!(
+            "{:<20} attempt {:<3} {:<12} {}{}\n",
+            run.id,
+            latest.number,
+            latest.outcome.map_or("live", |o| o.word()),
+            word("next") + &word("unanswered"),
+            row["nextReason"]
+                .as_str()
+                .map(|r| format!(" ({r})"))
+                .unwrap_or_default(),
+        ));
+        rows.push(row);
+        chain = l.chain;
+    }
+    if rows.is_empty() {
+        summary.push_str("no runs recorded\n");
+    }
+    Answer::new(json!({ "runs": rows }), Exit::Ok, summary)
+}
+
+/// One run's row of `review list`.
+fn row(l: &Loaded, p: &Position<'_>) -> Value {
+    let opened = delivered_by(l, review::Effect::PullRequest);
+    let ended = delivered_by(l, review::Effect::End);
+    let fact = |d: Option<&Recorded<review::Delivery>>, key: &str| {
+        d.and_then(|d| d.detail.facts.get(key).cloned())
+    };
+    let mut row = json!({
+        "run": l.run_id,
+        "attempt": l.attempt.number,
+        "outcome": l.attempt.outcome.map(|o| o.word()),
+        "next": p.next,
+        "acceptance": match p.acceptance {
+            None => Value::from("not-recorded"),
+            Some(a) => json!({
+                "word": a.detail.word, "id": a.id, "stale": p.stale, "at": a.at,
+            }),
+        },
+        "decision": p.decision.map(|d| json!({
+            "value": d.detail.value, "by": d.detail.by, "id": d.id, "at": d.at,
+        })),
+        "delivery": {
+            "state": delivery_word(p.delivery),
+            "pullRequest": fact(opened, "number"),
+            "url": fact(opened, "url"),
+            "mergeCommit": fact(ended, "mergeCommit"),
+            "openedAt": opened.map(|d| &d.at),
+            "endedAt": ended.map(|d| &d.at),
+        },
+        "attempts": { "count": l.counted, "bound": p.bound },
+    });
+    if let Some(reason) = p.reason {
+        row["nextReason"] = serde_json::to_value(reason).unwrap_or_default();
+    }
+    row
+}
+
+/// `review show <path> <run-id>`: the account of section 3.11. Writes
+/// nothing.
+///
+/// # Errors
+///
+/// [`Usage`] when no run id was given.
+pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Response, Usage> {
+    let Some(run_id) = run_id else {
+        return Err(Usage("usage: review show <path> <run-id>".to_string()));
+    };
+    let l = match load(ctx, path, run_id, false) {
+        Ok(l) => l,
+        Err(answer) => return Ok(answer),
+    };
+    let n = l.attempt.number;
+    let committed = committed(&l.root, &l.attempt.base_commit);
+    let Position {
+        checks,
+        defaulted,
+        owed,
+        acceptance,
+        stale,
+        head,
+        decision,
+        delivery,
+        bound,
+        next,
+        reason,
+    } = match position(&l, committed.as_ref()) {
+        Ok(position) => position,
+        Err(answer) => return Ok(answer),
+    };
 
     let standings = l.fold.standings(n);
     let verdicts: Vec<Value> = l
@@ -790,11 +957,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
     }
     let next_word = serde_json::to_value(next).unwrap_or_default();
     let fact = |effect: review::Effect, key: &str| {
-        l.fold
-            .deliveries
-            .iter()
-            .rfind(|d| d.attempt == n && d.detail.effect == effect && d.detail.state != "intent")
-            .and_then(|d| d.detail.facts.get(key).cloned())
+        delivered_by(&l, effect).and_then(|d| d.detail.facts.get(key).cloned())
     };
     let mut value = json!({
         "run": run_id,
@@ -819,13 +982,7 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         },
         "attempts": { "count": l.counted, "bound": bound },
         "delivery": {
-            "state": match delivery {
-                account::Delivery::None => "none",
-                account::Delivery::Begun => "begun",
-                account::Delivery::Opened => "opened",
-                account::Delivery::Merged => "merged",
-                account::Delivery::Closed => "closed",
-            },
+            "state": delivery_word(delivery),
             "pullRequest": fact(review::Effect::PullRequest, "number"),
             "url": fact(review::Effect::PullRequest, "url"),
             "mergeCommit": fact(review::Effect::End, "mergeCommit"),

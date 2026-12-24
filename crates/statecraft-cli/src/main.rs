@@ -405,6 +405,22 @@ fn dispatch(invocation: &Invocation) -> i32 {
         | Verb::LandRecord => {
             review_verb(invocation.verb, &home, &registry, &invocation.rest, format)
         }
+        // Spec 125 section 3.3: every run's review summary. Writes nothing.
+        Verb::ReviewList => {
+            let [path] = invocation.rest.as_slice() else {
+                return usage(format, "usage: review list <path>".to_string());
+            };
+            let clock = statecraft_cli::application::process_clock();
+            let ctx = statecraft_cli::application::Context {
+                home: &home,
+                registry: &registry,
+                clock: clock.as_ref(),
+            };
+            emit(
+                &statecraft_cli::decision::list(&ctx, &absolute(path)),
+                format,
+            )
+        }
         // Spec 083 section 3.1: the fold of the loop records. Writes nothing.
         Verb::LoopShow => {
             let [path] = invocation.rest.as_slice() else {
@@ -1149,7 +1165,8 @@ fn slice_verb(
                 format,
             )
         }
-        Verb::RunList => match Chain::open(home, root) {
+        // Spec 125 section 3.2 rule 1: this read creates nothing.
+        Verb::RunList => match Chain::read(home, root) {
             // Spec 050: the halt state is folded from the same record and
             // rendered beside the runs; a fold that fails closed is shown as
             // such rather than as "nothing halted".

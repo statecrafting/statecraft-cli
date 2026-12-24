@@ -1689,3 +1689,31 @@ fn resume_after_a_failed_push_delivers_once() {
     let runs = f.steps().iter().filter(|s| *s == "run").count();
     assert_eq!(runs, 1, "no second run");
 }
+
+/// Spec 125 section 3.7: `land status <path>` from anywhere is `land status`
+/// in that directory, and a path that is no directory is usage.
+#[test]
+fn land_status_of_a_named_repository_is_its_own() {
+    let f = Fixture::landing();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let status = |at: &Path, args: &[&str]| {
+        let mut words = vec!["land", "status"];
+        words.extend(args);
+        words.push("--json");
+        let out = f.command(&words).current_dir(at).output().unwrap();
+        (out.status.code(), out.stdout)
+    };
+    let own = status(f.target.path(), &[]);
+    let text = String::from_utf8_lossy(&own.1);
+    assert_eq!(own.0, Some(0), "{text}");
+    assert!(text.contains("\"defaultBranch\""), "{text}");
+    let root = f.root();
+    assert_eq!(status(elsewhere.path(), &[&root]), own);
+    assert_ne!(status(elsewhere.path(), &[]).0, own.0);
+    let file = f.target.path().join("source.txt");
+    assert_eq!(
+        status(elsewhere.path(), &[file.to_str().unwrap()]).0,
+        Some(3)
+    );
+    assert_eq!(status(elsewhere.path(), &[&root, &root]).0, Some(3));
+}
