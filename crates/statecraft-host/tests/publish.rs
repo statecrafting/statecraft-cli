@@ -8,6 +8,8 @@
 mod candidate;
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
+#[path = "publish/landed.rs"]
+mod landed;
 
 use cell::{Answer, Cell, json as answer};
 use serde_json::{Value, json};
@@ -24,7 +26,7 @@ use statecraft_hosted::http::Http;
 use statecraft_hosted::items::Publish;
 use statecraft_hosted::{Clock, Origin};
 use std::cell::{Cell as StdCell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -301,6 +303,8 @@ impl Clock for Now {
 struct Hub {
     open: BTreeMap<String, String>,
     taken: Vec<Value>,
+    /// The moved lines it keeps, by repository, run and loop record.
+    moves: BTreeSet<String>,
     /// `(take it first, the answer)`.
     script: Vec<(bool, u16, Value)>,
     /// Whether it does not hold this host.
@@ -338,6 +342,11 @@ impl Hub {
 
     fn take(&mut self, body: &Value) -> Value {
         self.taken.push(body.clone());
+        if body["move"] == "landed" {
+            let line = json!([body["repository"], body["run"], body["loop"]["id"]]);
+            let added = self.moves.insert(line.to_string());
+            return json!({ "added": usize::from(added) });
+        }
         let key = json!([body["repository"], body["kind"], body["source"]]).to_string();
         let digest = body["subject"]["digest"].as_str().unwrap().to_string();
         let outcome = match body["op"].as_str().unwrap() {
@@ -377,11 +386,12 @@ impl World {
                 assert_eq!((&r.path, r.body.len()), (&path, 0));
                 return hub.list();
             }
-            assert_eq!(
-                (r.method.as_str(), r.path.as_str()),
-                ("POST", "/api/hub/items")
-            );
             let body: Value = serde_json::from_slice(&r.body).unwrap();
+            let route = match body.get("move") {
+                Some(_) => "/api/hub/moves",
+                None => "/api/hub/items",
+            };
+            assert_eq!((r.method.as_str(), r.path.as_str()), ("POST", route));
             if hub.host_unknown || body["repository"].as_str() == hub.not_held.as_deref() {
                 return answer(404, json!({ "error": "not found" }));
             }

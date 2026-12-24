@@ -2,7 +2,8 @@
 //! `loop-stopped` and `candidate` items, derived from the records and compared
 //! with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
 //! after each heartbeat the hub acknowledged and keeps its [`Report`] for
-//! `host status`. No other item kind and no moved line is built.
+//! `host status`. No other item kind is built, and of the moved lines only a
+//! run that landed.
 //!
 //! It is level-triggered (section 3.3): each cycle folds a repository's whole
 //! record, through `record events --json`, into the needs that stand open and
@@ -24,16 +25,19 @@ use statecraft_hosted::http::Http;
 use statecraft_hosted::items::{
     self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenItem, Publish, RECORDED_AT, WITHHELD,
 };
+use statecraft_hosted::moves::{self, Landed};
 use statecraft_hosted::{Clock, Origin, sha256_hex};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 mod candidate;
 mod delivery;
+mod landed;
 mod stopped;
 
 pub use candidate::Candidates;
 pub use delivery::{Deliveries, NO_ITEM_KIND, Need};
+pub use landed::{Lines, MAX_LINES, RETENTION_SECS};
 pub use stopped::{Stops, settled};
 
 /// The ledgers' directory, under the host directory (section 3.1).
@@ -145,6 +149,10 @@ pub struct Ledger {
     /// existed has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub settling: BTreeMap<String, u64>,
+    /// The position of the `loop` record whose moved line was last answered,
+    /// none until one is after a replay came due.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<u64>,
 }
 
 /// How far a replay has come.
@@ -195,6 +203,7 @@ impl Ledger {
     fn owe_replay(&mut self) {
         self.replay_due = true;
         self.replay = Progress::default();
+        self.moved = None;
     }
 }
 
@@ -250,6 +259,8 @@ pub struct Fold {
     pub stops: Stops,
     /// The candidates.
     pub candidates: Candidates,
+    /// The runs that landed.
+    pub landed: Lines,
     /// The chain's last complete record.
     pub head: Option<Cursor>,
     /// Whether the record at the cursor given is the cursor's.
@@ -389,6 +400,7 @@ impl Fold {
         let time = text(event, "/at");
         self.take_stop(repository, of, (run, attempt), detail, &placed, time);
         self.take_candidate(repository, of, (run, attempt), detail, &placed);
+        self.take_landed(repository, of, run, detail, &placed, time);
         match of {
             ("intent", "prepare-workspace") => {
                 self.runs.entry(run.to_string()).or_insert_with(|| {
@@ -1052,9 +1064,10 @@ impl Pass<'_> {
         if l.store_epoch != epoch || l.repository != *repository {
             l.owe_replay();
         }
-        l.replay_due |= l
-            .replayed_at
-            .is_none_or(|at| at > now || now - at >= REPLAY_SECS);
+        let replayed = l.replayed_at.filter(|at| *at <= now);
+        if !l.replay_due && replayed.is_none_or(|at| now - at >= REPLAY_SECS) {
+            l.owe_replay();
+        }
         l.repository_not_held &= l.repository == *repository;
         l.store_epoch = epoch.to_string();
         l.repository.clone_from(repository);
@@ -1296,8 +1309,8 @@ impl Pass<'_> {
     }
 
     fn send_all(&mut self, fold: &Fold, replay: bool, judged: Judged) -> Result<(), Hold> {
-        let Difference { mut send, refusals } =
-            compare(fold, &self.ledger.open, replay, self.cx.clock.now());
+        let now = self.cx.clock.now();
+        let Difference { mut send, refusals } = compare(fold, &self.ledger.open, replay, now);
         self.ledger.refusals = refusals;
         self.ledger.refusals.extend(
             fold.undecodable
@@ -1305,15 +1318,35 @@ impl Pass<'_> {
                 .map(|id| Refused::of("undecodable", Some(id))),
         );
         self.ledger.refusals.extend(judged.notes);
+        for l in &fold.landed.all {
+            if let Err(word) = l.line {
+                let refused = Refused::of(word, Some(&l.record));
+                self.ledger.refusals.push(refused);
+            }
+        }
+        let (lines, over) = fold.landed.owed(self.ledger.moved, now);
+        if over > 0 {
+            const WORD: &str = "moves-not-republished";
+            self.ledger.notes.retain(|n| n.word != WORD);
+            self.ledger.notes.push(Refused {
+                waiting: Some(over),
+                ..Refused::of(WORD, None)
+            });
+        }
         // A refusal stands while the records still ask for the same entry.
-        let wanted: BTreeSet<String> = send.iter().map(Publish::id).collect();
+        let moved = fold.landed.all.iter().filter_map(|l| l.line.as_ref().ok());
+        let wanted: BTreeSet<String> = send
+            .iter()
+            .map(Publish::id)
+            .chain(moved.map(Landed::id))
+            .collect();
         self.ledger.refused.retain(|id, _| wanted.contains(id));
         // A replay that outlasts a cycle goes on where it was.
         if replay {
             send.retain(|entry| !self.ledger.replay.sent.contains(&entry.id()));
         }
         let mut waiting = 0;
-        self.step.unacknowledged = send.len();
+        self.step.unacknowledged = send.len() + lines.len();
         for entry in send {
             if self.ledger.refused.contains_key(&entry.id()) {
                 self.step.unacknowledged -= 1;
@@ -1330,6 +1363,14 @@ impl Pass<'_> {
             if replay {
                 self.ledger.replay.sent.insert(id);
             }
+        }
+        // After the items: a line asks nothing of anyone.
+        for (position, line) in lines {
+            if !self.ledger.refused.contains_key(&line.id()) {
+                self.send_line(&line)?;
+            }
+            self.step.unacknowledged -= 1;
+            self.ledger.moved = Some(position);
         }
         if waiting > 0 {
             self.ledger.refusals.push(Refused {
@@ -1414,23 +1455,57 @@ impl Pass<'_> {
         if fresh && why != NotTaken::Unanswered {
             self.ledger.pending = None;
         }
-        if why != NotTaken::NotFound {
-            return Err(self.hold(&why)?);
+        Err(self.unanswered(&why)?)
+    }
+
+    /// Send one moved line. Nothing is kept of it before its answer: one sent
+    /// again is the hub's same line.
+    fn send_line(&mut self, line: &Landed) -> Result<(), Hold> {
+        self.may_send()?;
+        let cx = self.cx;
+        let answer = moves::landed(cx.http, cx.origin, cx.credential, cx.host_id, line);
+        self.asked()?;
+        match answer {
+            Ok(()) => {
+                self.step.acknowledged += 1;
+                self.ledger.failures = 0;
+                self.ledger.retry_at = 0;
+                self.ledger.repository_not_held = false;
+                Ok(())
+            }
+            Err(NotTaken::Entry { status, member }) => {
+                let refused = Refused {
+                    publish_id: Some(line.id()),
+                    member,
+                    ..Refused::of(&format!("refused-{status}"), Some(&line.loop_record.id))
+                };
+                self.ledger.refused.insert(line.id(), refused);
+                Ok(())
+            }
+            Err(why) => Err(self.unanswered(&why)?),
+        }
+    }
+
+    /// What an answer that says nothing of the entry holds.
+    fn unanswered(&mut self, why: &NotTaken) -> Result<Hold, Hold> {
+        if *why != NotTaken::NotFound {
+            return self.hold(why);
         }
         // The hub answers a host and a repository it does not hold alike.
         self.may_send()?;
+        let cx = self.cx;
         let holds = items::holds_host(cx.http, cx.origin, cx.credential, cx.host_id);
         self.asked()?;
         match holds {
             Ok(false) => {
                 self.save()?;
-                Err(Hold::Host(Stopped::HostNotRegistered))
+                Ok(Hold::Host(Stopped::HostNotRegistered))
             }
             Ok(true) => {
                 self.ledger.repository_not_held = true;
-                Err(self.hold(&NotTaken::NotFound)?)
+                self.hold(&NotTaken::NotFound)
             }
-            Err(why) => Err(self.hold(&why)?),
+            Err(why) => self.hold(&why),
         }
     }
 

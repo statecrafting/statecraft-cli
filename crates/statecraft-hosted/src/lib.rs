@@ -33,6 +33,7 @@ pub mod grant;
 pub mod http;
 pub mod hub;
 pub mod items;
+pub mod moves;
 pub mod origin;
 pub mod session_events;
 

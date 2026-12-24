@@ -110,23 +110,23 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a27cc2e6928ce4e84a1b9c57d9bfe2633857acfa742b33eef5c82ec89f5e93b",
-      "129-the-inbox-publisher": "430822d4a9e31deb65680877e1fbccd8005430d5f38e54f54abaa7734c49e7e9",
+      "129-the-inbox-publisher": "b38a9718c1bf76662474fcc2842878b8969ca2415cf0be68b56a9496e7873750",
       "2-territory": "0569b5d71098d0d4c28dcb46c3894f86f9a6f0bec206d36b0dd0536dc8968694",
       "3-1-words": "39c049d048de14eb9c4050551f48eb7a25f1919f153c8d490af02fcaa1d6991f",
       "3-10-surfaces-that-do-not-exist": "efde70020951d4cad7305acdcad2ca7f80e5abf4d1b6bd4437ed9152adcec64c",
       "3-2-where-it-runs": "ae16cebba81bf8e46f674d8b28a7693e9e2464dc9de7b86b6737a3bc1f0242f4",
       "3-3-what-raises-resolves-and-withdraws-an-item": "6a1d340761df887795150b2781d0d3bbe6747acd9b7ef955582759f07d77150c",
       "3-4-what-leaves-the-host": "743a5874cb3eb586525aef809f5ff9f73aeda2308ffb5bbadc02b2b58576c858",
-      "3-5-idempotence-outage-and-replay": "b8c18b90d3a165835ac40ec98d8df10083cc56bea5da5e0908408bdd3090956d",
+      "3-5-idempotence-outage-and-replay": "33d1949fdc41be1090540f3c889e499ad6777f646e172416b6cbde1124f60cba",
       "3-6-the-operator-name-and-the-principal": "098ba052a95dc1c217d2211405e5b3210dc91abfbd8fa5ee9e6f43c0c3b5e34c",
       "3-7-ordering-and-bounds": "d3e2e84715f73a018ce20b20616cc76006faf3134daa8f3253d11ac6ff43b7b0",
       "3-8-refusals": "05d1cbb3a59ef07efca276995e8aa0c6bad68587c8ef5bb7caea5d28ce82915f",
       "3-9-surfaces-that-exist": "147d49815b74bdc90e80317021271749fd1707f41537365ebb8028b2840886d4",
-      "3-behavior": "0a249eaa9d4819e87006d6c3355ea20449fffb3842de2523854af0ba1ad0617b",
+      "3-behavior": "8265df8b10105a9f56e742fd1dfd996f76aedb3c78307dc47a44b86716105e11",
       "4-out-of-scope": "0cbbb962db8d568d019e4f4d71bbe0e4408534c1a8672490d0efe04e5cb1dece",
-      "5-resolved-decisions": "c3fae6897e84cceeaee56d8807964c4d56b4cacde60970b18f447e13fccf0182",
+      "5-resolved-decisions": "f3c3f89f4c8b5647af256125a1cf3510bf8e47c0d8846756e633dd6609b6857f",
       "6-open-for-the-owner": "5a9f852043094e569ea8d0ba256b9427e57acbe33de77bb8cd7b9119a9fe20cb",
-      "verification": "b9ed6418643fc55e192bf719f9f2075c8411524b1868735e7364d75e202334af"
+      "verification": "d6c5d0b4dc1024a45f39857b6964b9a01c96a03382809c35047ea8428e7e030b"
     },
     "sectionHeadings": [
       "129: The inbox publisher",
@@ -153,6 +153,6 @@
     "summary": "Platform draft 011 (attention inbox) names its publisher as missing: the part of the host worker that turns this product's records into hub items of six kinds and into \"moved\" lines. This spec is that publisher. It runs inside the host-mode worker of cli draft 121, under the hub credential and delivery model of platform draft 008, and calls POST /api/hub/items (open, resolve, withdraw) and POST /api/hub/moves. It fixes which record raises, resolves or withdraws which item, with 011's kinds, keys and subjects; derives the open set from the records on every cycle rather than from remembered events, so an outage loses nothing and the hub can be rebuilt by republishing; sends only identifiers, digests, closed words, times and operator names; and states its ordering, bounds and refusals. It amends no ratified spec: it adds a duty to draft 121's worker, which is not yet in this corpus.\n",
     "title": "The host worker publishes this repository's records to the hub as \"Needs you\" items and moved lines, idempotently, replayably, and with no session text"
   },
-  "shardHash": "d64cd3d779f9ae91937f5d03506338ff9f10d38b9588888e7ae108e5339f3850",
+  "shardHash": "8477452f5c09ce49dd14816e8ddebe46aabe45b68588c8b45f59c0787744bab6",
   "specVersion": "1.11.0"
 }
