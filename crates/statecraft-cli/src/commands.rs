@@ -43,6 +43,8 @@ pub enum Verb {
     Run,
     /// `run list <path>`
     RunList,
+    /// `run supervision <path>` (spec 125 section 3.6)
+    RunSupervision,
     /// `run show <path> <run>`
     RunShow,
     /// `run report <path> | --all-projects [--since <date>] [--until <date>] [--loop]`
@@ -296,6 +298,7 @@ impl Verb {
             Verb::WorkShow => "work show",
             Verb::Run => "run",
             Verb::RunList => "run list",
+            Verb::RunSupervision => "run supervision",
             Verb::RunShow => "run show",
             Verb::RunReport => "run report",
             Verb::Accept => "accept",
@@ -560,7 +563,7 @@ impl Verb {
             Verb::SpecRatify | Verb::LandRatify => "130-ratify-verb",
             // Spec 125: the reads the Desk lacks. The fold is the run crate's
             // and the verb writes nothing.
-            Verb::RecordEvents | Verb::ReviewList => "125-desk-aggregate-reads",
+            Verb::RecordEvents | Verb::ReviewList | Verb::RunSupervision => "125-desk-aggregate-reads",
             Verb::Help => "006-command-surface",
         }
     }
@@ -584,6 +587,7 @@ impl Verb {
             Verb::WorkShow,
             Verb::Run,
             Verb::RunList,
+            Verb::RunSupervision,
             Verb::RunShow,
             Verb::RunReport,
             Verb::Accept,
@@ -773,6 +777,7 @@ impl Verb {
             // Spec 048 reserves `lease`, `op` and `events` the same way, and
             // spec 080 reserves `answer`.
             ("run", Some("list")) => Some((Verb::RunList, 2)),
+            ("run", Some("supervision")) => Some((Verb::RunSupervision, 2)),
             ("run", Some("lease")) => Some((Verb::RunLease, 2)),
             ("run", Some("op")) => Some((Verb::RunOp, 2)),
             ("run", Some("events")) => Some((Verb::RunEvents, 2)),

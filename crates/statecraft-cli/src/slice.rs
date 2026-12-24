@@ -465,7 +465,7 @@ pub fn session_error_answer(e: &SessionError) -> Answer<String> {
         // An unresolvable base or an occupied path is also a precondition.
         SessionError::Workspace(_) | SessionError::Boundary(_) => Exit::Refused,
         // A record that could not be written is nobody's request.
-        SessionError::Record(_) => Exit::Failed,
+        SessionError::Record(_) | SessionError::Supervision(_) => Exit::Failed,
         // Spec 050 section 3.3: halted, or a halt record that does not read.
         SessionError::Halted(_) => Exit::Refused,
         // Spec 093 section 3.5: refused before any session, naming both bases.
@@ -808,6 +808,69 @@ pub struct AttemptRowView {
     pub ended_at: Option<String>,
     /// Which record that was, `outcome` or `reconciliation`.
     pub ended_by: Option<statecraft_run::attempt::EndedBy>,
+}
+
+/// `run supervision <path>` (spec 125 section 3.6): for each live attempt,
+/// whether a process holds the lock its supervisor takes. Writes nothing and
+/// changes no word of the record.
+pub fn run_supervision_answer(
+    home: &std::path::Path,
+    root: &std::path::Path,
+    chain: &statecraft_run::record::Chain,
+) -> Answer<serde_json::Value> {
+    use statecraft_run::lock::Supervisor;
+    let places = statecraft_home::launch::Places::of(home, root);
+    let mut rows = Vec::new();
+    let mut summary = String::new();
+    let mut exit = Exit::Ok;
+    for run in statecraft_run::session::runs(chain) {
+        for a in run.attempts.iter().filter(|a| a.live()) {
+            let supervisor = statecraft_run::lock::supervisor(chain.path(), &run.id, a.number);
+            if supervisor != Supervisor::Running {
+                exit = Exit::Finding;
+            }
+            let detail = match &supervisor {
+                Supervisor::Unreadable(why) => Some(why.clone()),
+                _ => None,
+            };
+            let fact = statecraft_home::launch::AttemptFact {
+                number: a.number,
+                outcome: None,
+            };
+            let launched =
+                statecraft_home::launch::inspect(&places, &run.id, Some(a.number), &[fact])
+                    .ok()
+                    .and_then(|shown| shown.launched);
+            let provider = launched.map(|l| {
+                serde_json::json!({
+                    "pid": l.pid,
+                    "exists": statecraft_run::reconcile::process_exists(l.pid),
+                })
+            });
+            summary.push_str(&format!(
+                "{:<20} attempt {:<3} supervisor {}{}\n",
+                run.id,
+                a.number,
+                supervisor.word(),
+                detail
+                    .as_ref()
+                    .map(|d| format!(": {d}"))
+                    .unwrap_or_default()
+            ));
+            rows.push(serde_json::json!({
+                "run": run.id,
+                "attempt": a.number,
+                "supervisor": supervisor.word(),
+                "detail": detail,
+                "reconciliation": a.reconciliation.as_ref().map(|r| r.verdict),
+                "provider": provider,
+            }));
+        }
+    }
+    if rows.is_empty() {
+        summary.push_str("no live attempt\n");
+    }
+    Answer::new(serde_json::json!({ "attempts": rows }), exit, summary)
 }
 
 /// An attempt's witness posture word, `not-recorded` where none is recorded

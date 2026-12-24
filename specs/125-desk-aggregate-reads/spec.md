@@ -490,8 +490,7 @@ other crates; `implementation` stays `pending`.
   themselves are in the `--json` answer.
 
 **2026-12-23 (implementation): `review list`, the times and `land status
-<path>`.** Unbuilt still: the supervision lock and `run supervision` (3.6);
-`implementation` stays `pending`. Where the text was silent:
+<path>`.** Where the text was silent:
 
 - *A run `review show` refuses*, its candidate reference being unreadable, is
   a row with `attempt`, `outcome` and `unanswered` naming the refusal's
@@ -503,6 +502,20 @@ other crates; `implementation` stays `pending`.
 - *`run list`* opens the chain as this spec's other reads do, creating no
   records directory.
 
+**2026-12-23 (implementation): the supervision lock and `run supervision`.**
+Every read of section 3 is built; `implementation` stays `pending` until the
+owner's flip. Where the text was silent:
+
+- *Where the lock is taken:* in the one function every attempt begins
+  through, once the attempt's number is known and before its first record, so
+  no verb can begin an attempt without it. The session that function returns
+  holds it, past the conclusion that borrows the session.
+- *A run id that cannot name one directory* cannot be locked, so it fails
+  there; a read of a recorded one answers `unreadable`.
+- *An attempt that begins and is refused* before its intent leaves its lock
+  file, which the next attempt of that number takes.
+- *Launch records that do not read* give `provider: null`, as absent ones do.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence of the recommendation |
@@ -512,13 +525,13 @@ other crates; `implementation` stays `pending`.
 
 ## Verification
 
-Each line is one command. They cover sections 3.3 to 3.5 and 3.7 (R-2, R-3,
-R-4 and R-6, and R-1 for those reads); each later part adds its own when it is built,
-so passing them is not this spec's whole acceptance.
+Each line is one command. Together they cover every item of section 3.9.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test record_events
 cargo test -p statecraft-cli --locked --test record_events
 cargo test -p statecraft-cli --locked --test review_list
 cargo test -p statecraft-cli --locked --test loop_run land_status_of_
+cargo test -p statecraft-run --locked --lib a_supervision_lock
+cargo test -p statecraft-cli --locked --test run_supervision
 ```

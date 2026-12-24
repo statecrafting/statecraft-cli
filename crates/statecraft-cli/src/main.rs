@@ -487,6 +487,7 @@ fn dispatch(invocation: &Invocation) -> i32 {
         | Verb::WorkShow
         | Verb::Run
         | Verb::RunList
+        | Verb::RunSupervision
         | Verb::RunShow
         | Verb::Accept => {
             let Some(path) = invocation.rest.first() else {
@@ -1165,6 +1166,14 @@ fn slice_verb(
                 format,
             )
         }
+        // Spec 125 section 3.6. Writes nothing.
+        Verb::RunSupervision if !rest.is_empty() => {
+            usage(format, "usage: run supervision <path>".to_string())
+        }
+        Verb::RunSupervision => match Chain::read(home, root) {
+            Ok((chain, _)) => emit(&slice::run_supervision_answer(home, root, &chain), format),
+            Err(e) => fail(&e.to_string(), format),
+        },
         // Spec 125 section 3.2 rule 1: this read creates nothing.
         Verb::RunList => match Chain::read(home, root) {
             // Spec 050: the halt state is folded from the same record and

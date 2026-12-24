@@ -102,7 +102,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6d991c19e30965eeb37dcb667008063c856c0da362164b13c8fc8f7d34e2f9cb",
-      "125-the-reads-the-desk-lacks": "084e2003b40dcfc4d4872f7bbba346e1c2d775d6505b88f55198813cd77edc58",
+      "125-the-reads-the-desk-lacks": "cbb6a2f7d81393970d375c44df04106b5f5d1483705204bad35710bad13cf84a",
       "2-territory": "e340bae254b0bbcc193291750ae52045541638e7b8de7c6a8f7832012a8fad0f",
       "3-1-what-already-answers-and-m-1": "a2553bd6c0a9a62184f3cf86821c09b51f20e12ce80c848da852b291df69b32a",
       "3-2-rules-every-read-here-keeps": "4481a3b9d73568981bd010bafd5bb6398721b476937ec7796c3607ae4929c858",
@@ -115,9 +115,9 @@
       "3-9-acceptance": "ca8b736e1413109b4e71b9ba882c5c6ae891156bcd5704da94660d40eeeb10e0",
       "3-behavior": "5ae65a6332f8a76487cfee7ab68d0fdf35d9ed24458e0ba8676702b7bf51700f",
       "4-out-of-scope": "8876556ed20d407679a26df6011cfa62f372427f98cac844b78259b57f2aa07b",
-      "5-resolved-decisions": "08c96e18f0fa9193371b0e68f76dc4db5e8a764b5e5238b381055f0f708d1c63",
+      "5-resolved-decisions": "f29e22fe4b555f74f44157c1820cfce8a00cca2c7fb091824f43c3ed7136277f",
       "open-for-the-owner": "fba2efc4702af72f5b303fa2bdea444eca5de0e2a3d4d813ebf5953bba1675a5",
-      "verification": "1bfbd10223372e967f91fe41b82b3f27aaeaf0b877719d0023fa825f8107f832"
+      "verification": "cb11d9beb67e3e08d6d80d4350c801ba06426a965aed3799abd58cd878d007e5"
     },
     "sectionHeadings": [
       "125: The reads the Desk lacks",
@@ -143,6 +143,6 @@
     "summary": "Amends specs 003, 006, 048, 063 and 082. Draft 122 (shared shell and desk) names five reads no verb answers (its section 3.11, M-1 to M-5) and a possible sixth. M-1, a lifecycle census, is already answered by spec-spine's own registry report and is dropped. The rest become verbs or members a script, a host's reporter and the cockpit can call without a server: `review list`, one row per run with what `review show` answers; `startedAt` and `endedAt` on every `run list` attempt; `record events`, the repository's whole chain after a cursor of position and record hash; `run supervision`, whether a live attempt's supervising process still holds a per-attempt lock, distinct from its having no outcome; and `land status <path>`. Each is a query: it appends no record and creates or changes no file.\n",
     "title": "The reads the Desk lacks, each a --json answer of a verb that writes nothing: every run's review summary, attempt times, a repository-wide record cursor, live-attempt supervision, and land status for a named repository"
   },
-  "shardHash": "a9aa8818c0e5075df3f1d36413dd1fc0d0760b1dd7161d5d5a121ad97aa45f37",
+  "shardHash": "ba659563313fadfc3039d27b6cbc82699576d1edf0ca1fc59253b659bb60728b",
   "specVersion": "1.11.0"
 }

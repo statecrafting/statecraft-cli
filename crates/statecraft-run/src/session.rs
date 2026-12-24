@@ -184,6 +184,10 @@ pub enum SessionError {
     /// for it.
     #[error(transparent)]
     Record(#[from] crate::record::RecordError),
+    /// Spec 125 section 3.6: the attempt's supervision lock could not be
+    /// created or taken, so nothing was appended.
+    #[error(transparent)]
+    Supervision(#[from] crate::lock::LockError),
     /// Spec 050 section 3.3: the run-admission scope is halted, or the halt
     /// record cannot be read or verified. A refusal with its closed reason,
     /// decided before any intent is appended.
@@ -440,6 +444,10 @@ pub struct Session {
     /// workspace's own `base_commit`, which for a reused workspace is that
     /// worktree's `HEAD` and may carry commits a previous session made there.
     pub base_commit: String,
+    /// The attempt's supervision lock (spec 125 section 3.6), taken before
+    /// the intent and released with the last copy of this session, which
+    /// outlives the conclusion that borrows it.
+    _supervision: std::sync::Arc<crate::lock::Held>,
 }
 
 /// Begin a run: refuse a second live attempt, prepare, and record the intent.
@@ -672,6 +680,8 @@ pub fn begin_checked(
             .map_err(|e| refuse(e.to_string()))?;
     }
 
+    // Spec 125 section 3.6: held from before anything is appended.
+    let supervision = crate::lock::acquire_supervision(chain.path(), run_id, number)?;
     let follows = crate::reconcile::since_last_intent(chain);
     // Spec 093: the workspace follows the base while the run has no
     // candidate in force, and a run that has one is refused here, before
@@ -826,6 +836,7 @@ pub fn begin_checked(
         workspace,
         base_revision: base_revision.to_string(),
         base_commit,
+        _supervision: std::sync::Arc::new(supervision),
     })
 }
 

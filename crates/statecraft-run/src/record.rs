@@ -288,6 +288,11 @@ pub fn chain_path(home: &Path, target: &Path) -> PathBuf {
 }
 
 impl Chain {
+    /// The chain's file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Open, or create, the chain for a target.
     ///
     /// Reads every complete record to rebuild the in-memory head. A trailing
