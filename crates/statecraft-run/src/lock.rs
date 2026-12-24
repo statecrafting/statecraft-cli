@@ -92,26 +92,131 @@ pub fn try_acquire_file(path: &Path) -> Result<Held, LockError> {
     acquire_at(path.to_path_buf())
 }
 
-fn acquire_at(path: PathBuf) -> Result<Held, LockError> {
-    let failed = |detail: String| LockError::Failed {
+/// An attempt's supervision lock (spec 125 section 3.6), beside the chain
+/// its intent is appended to.
+///
+/// # Errors
+///
+/// A run id that cannot name one directory.
+fn supervision_path(chain: &Path, run_id: &str, attempt: u32) -> Result<PathBuf, LockError> {
+    let runs = chain.with_extension("supervision");
+    let mut parts = Path::new(run_id).components();
+    match (parts.next(), parts.next()) {
+        (Some(std::path::Component::Normal(name)), None) if name == run_id => {
+            Ok(runs.join(name).join(format!("{attempt}.lock")))
+        }
+        _ => Err(LockError::Failed {
+            path: runs.display().to_string(),
+            detail: format!("the run id {run_id:?} cannot name a lock directory"),
+        }),
+    }
+}
+
+/// Take an attempt's supervision lock, waiting out a reader's brief shared
+/// hold. The supervisor takes it before the attempt's intent and keeps it
+/// until the outcome is durable; nothing else takes it exclusively, so a
+/// wait is never on another supervisor.
+pub(crate) fn acquire_supervision(
+    chain: &Path,
+    run_id: &str,
+    attempt: u32,
+) -> Result<Held, LockError> {
+    let path = supervision_path(chain, run_id, attempt)?;
+    let file = open_at(&path)?;
+    loop {
+        match rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive) {
+            Ok(()) => return Ok(Held { file }),
+            Err(rustix::io::Errno::INTR) => {}
+            Err(e) => {
+                return Err(LockError::Failed {
+                    path: path.display().to_string(),
+                    detail: e.to_string(),
+                });
+            }
+        }
+    }
+}
+
+/// What a reader observed of a live attempt's supervision lock (spec 125
+/// section 3.6). That some process holds it, never that the holder is well.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Supervisor {
+    /// A process holds the lock.
+    Running,
+    /// No process does, and the attempt has no outcome.
+    Ended,
+    /// There is no lock file: the attempt began under a build without one.
+    NotRecorded,
+    /// The file could not be opened or locked, and why.
+    Unreadable(String),
+}
+
+impl Supervisor {
+    /// The word.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Supervisor::Running => "running",
+            Supervisor::Ended => "ended",
+            Supervisor::NotRecorded => "not-recorded",
+            Supervisor::Unreadable(_) => "unreadable",
+        }
+    }
+}
+
+/// Observe an attempt's supervision lock, creating nothing. The shared hold
+/// a free lock gives is released at once.
+pub fn supervisor(chain: &Path, run_id: &str, attempt: u32) -> Supervisor {
+    let path = match supervision_path(chain, run_id, attempt) {
+        Ok(path) => path,
+        Err(e) => return Supervisor::Unreadable(e.to_string()),
+    };
+    let unreadable = |e: &dyn std::fmt::Display| {
+        Supervisor::Unreadable(format!("the lock {} did not read: {e}", path.display()))
+    };
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Supervisor::NotRecorded,
+        Err(e) => return unreadable(&e),
+    };
+    match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockShared) {
+        Ok(()) => {
+            drop(Held { file });
+            Supervisor::Ended
+        }
+        Err(rustix::io::Errno::WOULDBLOCK) => Supervisor::Running,
+        Err(e) => unreadable(&e),
+    }
+}
+
+/// Open the lock file at `path`, creating it and its directory when absent.
+fn open_at(path: &Path) -> Result<File, LockError> {
+    let failed = |e: std::io::Error| LockError::Failed {
         path: path.display().to_string(),
-        detail,
+        detail: e.to_string(),
     };
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
+        std::fs::create_dir_all(dir).map_err(failed)?;
     }
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
-        .map_err(|e| failed(e.to_string()))?;
+        .open(path)
+        .map_err(failed)?;
+    Ok(file)
+}
+
+fn acquire_at(path: PathBuf) -> Result<Held, LockError> {
+    let file = open_at(&path)?;
     match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => Ok(Held { file }),
         Err(rustix::io::Errno::WOULDBLOCK) => Err(LockError::Busy {
             path: path.display().to_string(),
         }),
-        Err(e) => Err(failed(e.to_string())),
+        Err(e) => Err(LockError::Failed {
+            path: path.display().to_string(),
+            detail: e.to_string(),
+        }),
     }
 }
 
@@ -164,6 +269,43 @@ mod tests {
         assert!(try_acquire(home.path(), target).is_ok());
         drop(held);
         assert!(try_acquire_loop(home.path(), target).is_ok());
+    }
+
+    /// Spec 125 section 3.6: each word, a reader that creates nothing, and a
+    /// supervisor that waits for a reader rather than failing.
+    #[test]
+    fn a_supervision_lock_reads_as_what_holds_it() {
+        let home = tempfile::tempdir().unwrap();
+        let chain = home.path().join("records/k.jsonl");
+        let read = |run: &str| supervisor(&chain, run, 1);
+        assert_eq!(read("r"), Supervisor::NotRecorded);
+        assert!(!home.path().join("records").exists());
+        let held = acquire_supervision(&chain, "r", 1).unwrap();
+        assert!(home.path().join("records/k.supervision/r/1.lock").is_file());
+        assert_eq!(read("r"), Supervisor::Running);
+        assert_eq!(supervisor(&chain, "r", 2), Supervisor::NotRecorded);
+        drop(held);
+        assert_eq!(read("r"), Supervisor::Ended);
+
+        let file = File::open(home.path().join("records/k.supervision/r/1.lock")).unwrap();
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::LockShared).unwrap();
+        let reader = Held { file };
+        let taker = {
+            let chain = chain.clone();
+            std::thread::spawn(move || acquire_supervision(&chain, "r", 1).map(drop))
+        };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(
+            !taker.is_finished(),
+            "the shared hold delays the supervisor"
+        );
+        drop(reader);
+        taker.join().unwrap().unwrap();
+
+        for run in ["", "..", "a/b", "/a", "a/"] {
+            assert!(acquire_supervision(&chain, run, 1).is_err(), "{run:?}");
+            assert!(matches!(read(run), Supervisor::Unreadable(_)), "{run:?}");
+        }
     }
 
     /// The copy a spawned child holds between its creation and its `exec` is

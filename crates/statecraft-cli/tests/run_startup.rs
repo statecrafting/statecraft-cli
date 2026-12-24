@@ -1651,6 +1651,14 @@ fn absent_against_launch_unknown_is_declared_only_and_releases_the_attempt() {
 fn confirmed_releases_the_attempt_and_the_next_intent_follows_it() {
     let f = Fixture::new();
     let (pid, _unblock) = crash_mid_session(&f, "block");
+    // Spec 125 section 3.6: no process supervises it, and the provider its
+    // launch record confirms is observed, not identified.
+    let supervision = f.cli(&["run", "supervision", &f.root(), "--json"]);
+    assert_eq!(code(&supervision), 1, "{}", text(&supervision));
+    let row = json_naming::payload(&json(&supervision))["attempts"][0].clone();
+    assert_eq!(row["supervisor"], "ended", "{row}");
+    assert_eq!(row["provider"]["pid"].to_string(), pid, "{row}");
+    assert_eq!(row["provider"]["exists"], true, "{row}");
     release(&f, &pid);
     let out = reconcile(&f, "confirmed", "outcome-unknown", &["--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out));
