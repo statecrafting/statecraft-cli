@@ -48,18 +48,18 @@
     ],
     "sectionDigests": {
       "1-purpose": "6140e70cce285039fd457038acfcd5c05f01743b9a5f3fbe7cd83099d5ec0450",
-      "193-replacing-the-prototype-s-host-worker": "de9c78d0a3a0e0798639bd36bc9a6da8d831a3376d75909ebbaecf7dd540d8db",
+      "193-replacing-the-prototype-s-host-worker": "d32d57f04dec5fe43cbf0258332386ad991403bcc565cf6792d29a5c01535fb6",
       "2-territory": "e24dcdb4dc00c2ca81450ce430cb7d72bc6ec3a950105a33b885a0012e4ec256",
-      "3-1-what-host-run-does-already-or-is-specified-to-do": "f37a8444dc6451dcbcae8d31dd4e21b1be50250da658ec3b96d3a374fd94b144",
+      "3-1-what-host-run-does-already-or-is-specified-to-do": "1555e93c46d120a4e9859c10ba561412ba8663425b0f27442fbd499b548d4a5c",
       "3-2-what-host-run-does-not-do": "7f4df954380ecad53083478c841b9355cb5bc7cc27a34a73ad61a1dfb04dee61",
-      "3-3-the-two-workers-on-one-host": "c6a1e59bbe18bd7e5f8675ec3137ce833c5ea0c9437ca0c4095695edee61fb1f",
-      "3-4-before-the-old-worker-is-removed": "f95c6d3ffca5d53ef08b1745c592c2f2c6f178e6b3ebfd7194fb230507eb6e33",
+      "3-3-the-two-workers-on-one-host": "8d37b6be446ce5cfb5df0e405e0548315e6b26070784b310df4c3731f2903eb9",
+      "3-4-before-the-old-worker-is-removed": "357fc8e4bcaf28930c26ef4ae81caac81ef926718e969d4d6e50d250b382c233",
       "3-5-what-a-panes-spec-would-need-first": "609edd2a4ec1201e73e769d320d9dd3bf87873b86862e2dba72bb7e5a4446354",
       "3-6-the-refusal": "db9cb1f8ce8e9836136de5a786e4675b63786db336ef17e6c11495ba176052da",
-      "3-behavior": "acc4e6c0ea201c97b5b749cf16dabd6b23f84fcfad431e4d3becf704339c4fac",
+      "3-behavior": "25a30108fff926f2f4d5b0aa9bd011c53d13fd5993a97076f2ffceded7a29836",
       "4-out-of-scope": "aaff9d6aae01d2d06701d4062688779e62a81beb54da9197b617ebb835e8f6fb",
-      "5-resolved-decisions": "3e92d39684a3234d3acad66e78cf93d9c00c7e947f2eb37e5643485f9b5e0d9f",
-      "6-open-for-the-owner": "17b3dd5f6e5d4f1ab60c4feaa055ee56becda1c90e0762013e4dd2bdc39d34b1",
+      "5-resolved-decisions": "eca709da832f40462e4d3212418a747b3b85eeebc193bf983772e6315ee783df",
+      "6-open-for-the-owner": "2959c71a9ea4e32a6ff84357a6074f19c5839f3cc5aed6792dda057a88ae3adc",
       "verification": "ca192dbf7930b2e8aa6809c4cb7f48de2333f01e056059916cfcea69ce07de92"
     },
     "sectionHeadings": [
@@ -83,6 +83,6 @@
     "summary": "The owner decided on 2026-12-24 that the prototype's host worker is replaced by this product's host mode, and its hub by the platform. The two workers are not the same thing: the prototype drives interactive tmux sessions, and host mode reports and steers judged runs. This spec lists the differences, names the spec that owns each or says that none does, states what must hold before the old worker is removed from a host, and puts the open choices to the owner. It amends specs 121 and 175 in one place: host run and host service enable refuse while the prototype's worker is there. Every other build it names is another spec's.\n",
     "title": "What the prototype's host worker does that host run does not, who owns each part, and what must hold before that worker is removed"
   },
-  "shardHash": "7f62287972cd7df12350063a5f748433c35dbf1f1ca3fac4c5e172fe7c7f4d05",
+  "shardHash": "4e2a425a164d285cf23191cd0cab82ef771eeb564c27079cfdd8a0a17cdf0898",
   "specVersion": "1.11.0"
 }

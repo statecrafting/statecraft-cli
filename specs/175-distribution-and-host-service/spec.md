@@ -375,16 +375,28 @@ systemd expands variables in arguments but not in the path it executes; a
 nothing is registered, built, signed or published. The verbs, the check's
 place in the updater, and the bundle's build and signing remain.
 
+**2026-12-24 (owner's decisions, "1 same team" and "3 b"): the signing team and the
+updater key.** Item 1: the team the prototype released under, with a Developer
+ID Application certificate. Item 3: a new updater key for this repository, not
+the prototype's. This replaces spec 121's decision of 2026-12-09 on that one
+point: its key stays compiled in, and it is a new one. The recommendation had
+been the prototype's key, so that a prototype host could take the first bundle
+through its updater. It cannot: spec 193 section 3.3 found that the prototype
+reads another channel and another manifest form, and takes only a version above
+its own. Cost: the first bundle is installed by hand on every host. Neither the
+certificate nor the key exists yet, so nothing is signed and every host update
+is still refused.
+
 ## 6. Open for the owner
 
-Each closed item was closed by the owner on 2026-12-22 (section 5) as its
-recommendation read; each is kept as a numbered item so references to it hold.
+Every item is closed by the owner (section 5): items 2 and 4 to 9 on 2026-12-22
+as recommended, items 1 and 3 on 2026-12-24. Each is kept as a numbered item so references to it hold.
 
-1. **The Apple team and the Developer ID Application identity.** Open.
-   Recommendation: the team the prototype released under, with a
+1. **The Apple team and the Developer ID Application identity.** Closed: the
+   recommendation. The team the prototype released under, with a
    Developer ID Application certificate created by its Account Holder and
    held only as `release` environment secrets.
-   Consequence: until named, the signing job cannot run, no bundle set is
+   Consequence: until the certificate exists, the signing job cannot run, no bundle set is
    published, and spec 057's set is unaffected; the team is compiled in
    (spec 121 section 3.8 rule 1), so changing it later means a host
    installs by hand.
@@ -392,12 +404,10 @@ recommendation read; each is kept as a numbered item so references to it hold.
 2. **The notarization credential.** Closed: an App Store Connect API team key
    with the lowest role that can notarize.
 
-3. **The updater signing key.** Open.
+3. **The updater signing key.** Closed: (b).
    (a) The prototype's key, as spec 121's 2026-12-09 decision kept it for
    the first release. (b) A new key for this repository.
-   Recommendation: (a), so a prototype host takes the first bundle through
-   its updater; rotate later by the prototype's procedure (a release signed
-   with the old key carries the new public key).
+   The recommendation had been (a); section 5 says why it did not hold.
    Consequence: with (b), every prototype host installs the first bundle by
    hand.
 

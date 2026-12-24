@@ -154,7 +154,13 @@ the publisher would have to detect it.
 absent. An answer that left out what it could not read would withdraw a draft
 that still waits.
 
+**2026-12-24 (owner's decision, "both as recommended").** Every draft at the
+default branch's head raises an item, ready or not (item 1), and the verb is
+`project specs` (item 2). Cost: a person sees drafts that cannot be built yet.
+
 ## 6. Open for the owner
+
+Nothing is open. Both items are answered in section 5 and kept as written.
 
 1. **Which drafts raise an item.** (a) Every draft at the default branch's
    head. (b) Only a draft spec-spine calls ready, as spec 129's table has it

@@ -97,7 +97,7 @@ mean that the spec is complete.
 | Says whether a person is at the machine | The time of the last input, and the platform decides (spec 171) | built; the screen lock is not read |
 | A push setting per host: auto, always, never | Draft spec 181 | draft |
 | Finds, verifies, stages and applies an approved update | Spec 121 section 3.8 | built; no key is compiled in, so every update is refused |
-| Runs as a login item, from one signed bundle | Spec 175 | rules built; no verb, no bundle; waits for its section 6 items 1 and 3 |
+| Runs as a login item, from one signed bundle | Spec 175 | rules built; no verb, no bundle; the identity and the key it names do not exist yet |
 | `status` | `host status` (spec 121) | built |
 | Stops cleanly for a supervisor | Spec 176 | built |
 
@@ -133,7 +133,7 @@ They cannot run side by side on one host. Both use the host directory of spec
 121 section 3.1, and in it the same host id and the same `updates/` paths, where
 each writes its own form of `state.json` and `last.json`. The old worker does
 not take the lock of spec 121 section 3.4. Both name the same worker identifier
-for their login item (spec 175).
+for their login item (spec 175 section 3.3 and its section 6 item 4).
 
 They also report to different hubs, so a host moves in one step: the old login
 item is unregistered and the old worker has ended, `updates/` is set aside,
@@ -145,8 +145,7 @@ their questions then reach nobody's phone.
 channel and its own manifest form, and takes only a version higher than its
 own. The manifest of spec 175 section 3.2 has another form and another address,
 and this repository's version is lower. So the first bundle is installed by
-hand on each host, or a last prototype release is made that carries it (section
-6 item 5).
+hand on each host (section 6 item 5).
 
 ### 3.4 Before the old worker is removed
 
@@ -157,13 +156,13 @@ hub when no old worker or page needs it.
 |---|---|---|
 | C-1 | The platform serves the host routes, the inbox, the phone page and its pushes for this host's person | the platform |
 | C-2 | `host login` has completed against the platform with an issuer root pinned, and a relayed allow, a deny, a pause and a resume have each been executed on a real host | specs 121, 188, 189 |
-| C-3 | Spec 175's signed bundle exists and `host service enable` works from it | spec 175; owner's items 1 and 3 |
+| C-3 | Spec 175's signed bundle exists and `host service enable` works from it | spec 175; the owner's certificate and key |
 | C-4 | An update has been staged, approved and applied on a real host, the new worker coming back | specs 121, 175, 185 |
 | C-5 | Section 3.6's refusal is built | this spec |
-| C-6 | The owner has answered section 6 items 1 to 4, and what those answers make a condition is built | the owner |
+| C-6 | At the desk, a person can start, list, watch and stop an interactive session on that host, and the phone can answer its questions and stop it | a panes spec, not yet drafted |
 
-C-1 to C-5 hold for any answer. C-6 decides whether the panes spec is a
-condition too.
+C-6 is the owner's answer to section 6 items 1 and 2. Signing a reserved act
+from the phone is no condition (item 4).
 
 ### 3.5 What a panes spec would need first
 
@@ -209,9 +208,28 @@ noticed until the next start here.
 
 **2026-12-24 (owner's decision): the prototype's worker is replaced by this
 product's host mode, and its hub by the platform.** The decision says what
-replaces what. It does not say when, and it answers none of section 6.
+replaces what. It does not say when.
+
+**2026-12-24 (owner's decision, "items 1 to 6: as recommended").**
+
+- *Item 1:* interactive sessions are a condition (C-6).
+- *Item 2:* the phone answers a session's questions and stops it, and nothing
+  else. Starting one and typing into it from the phone end with the old worker.
+- *Item 3:* a session's screen does not leave the host. The phone sees that a
+  session waits, and the tool's name.
+- *Item 4:* signing a reserved act from the phone is not a condition. There is
+  a time with no signing from the phone.
+- *Item 5:* the first bundle is installed by hand, once per host.
+- *Item 6:* the tray's code moves here, only what draft 180 covers, once spec
+  175's bundle can carry it. This closes draft 180 section 6 item 1. Spec 175
+  item 7 decided a bundle with no window, and spec 039 defers every interface
+  but the cockpit: the change that moves the code has to have both changed by
+  the owner first, and this answer changes neither.
 
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 6 are answered in section 5, each as recommended.
+They are kept as written.
 
 1. **Interactive sessions: are they a condition?**
    (a) Yes: the old worker stays on a host until a panes spec gives that host

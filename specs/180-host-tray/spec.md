@@ -69,8 +69,9 @@ must show. Spec 176 already names a tray app among the supervisors of
 The `host status` contract of spec 121 (section 3.7). The implementing change
 edits `crates/statecraft-host/`, where the worker records its process id, and
 `crates/statecraft-cli/`, where `host status` answers it, under additive
-`extends` edges. This spec claims no file. Section 6 item 1 asks where the tray's code lives;
-until it is answered the implementation is statecraft-host's tray.
+`extends` edges. This spec claims no file. The tray's code moves here
+later (section 5, 2026-12-24); until then the implementation is
+statecraft-host's tray.
 
 ## 3. Behavior
 
@@ -171,9 +172,14 @@ reads `{ "absent": "unreadable" }`.
 repository.** The decision places the spec. It does not place the code, and it
 leaves the question bridge to the panes spec.
 
+**2026-12-24 (owner's decision, given on spec 193 item 6): the tray's code moves
+to this repository.** Section 6 item 1, (a): only what this spec covers, once
+spec 175's bundle can carry it. Spec 193 section 5 says what else has to be
+decided first.
+
 ## 6. Open for the owner
 
-1. **Where the tray's code lives.** The owner decided where the spec lives,
+1. **Where the tray's code lives.** Answered: (a) (section 5). The owner decided where the spec lives,
    not the code.
    (a) It moves to statecraft-cli when spec 175's bundle can carry it; until
    then statecraft-host's tray is the implementation. (b) It stays in

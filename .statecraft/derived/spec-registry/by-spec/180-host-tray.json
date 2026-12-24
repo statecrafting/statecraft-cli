@@ -65,8 +65,8 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a745bf022addb746c93637b893244458d48e9163345e14efb8b652cd008c152",
-      "180-the-host-s-tray": "c862a6c0e413b03db85629c0e0361363b9dd28b2c6ba50e34f263ad7370464dc",
-      "2-territory": "74f265c3247bbc283778af163c7912f89d332880024ddb3a7e657235db1eb061",
+      "180-the-host-s-tray": "a2ea5dca5867c0dcd944a11dc5cff74fd87291ee5d317a8ae384f8362be5c985",
+      "2-territory": "2e1e1a803ba02d072c2ab1e96f97c70f62299eb7fbc3a43ef36b906d7832630d",
       "3-1-a-client-of-the-verbs": "5799b71e963d1acf5d3006bdd1b641c1472b617ad386845b1def7b22fbdcfa7f",
       "3-2-what-it-shows": "34db718ca083b28530b4f796499ef5b1b192acf26dbd126d4f433d2f38f7f086",
       "3-3-starting-the-worker": "b4712312bf5380a4e39ec9f0c744d5684ec2a8bf2f4e205e12cdee5b3e0a898d",
@@ -76,8 +76,8 @@
       "3-7-the-process-id-of-the-worker": "bfbd84b98b885472211f872af4b1ae7fb0116fb35001a5980833fec88374102b",
       "3-behavior": "933bdb37503a25abb23394e95dd82b25eb5eeb1414c3a45445bcc60b9f9e1cec",
       "4-out-of-scope": "f1b99f67d2d9074eadeceaaa3027c60e4ee5c5a09951aa9fcca72aac112fc873",
-      "5-resolved-decisions": "6da2fbaaba81b612c8a8aed8a637cdf4421b82a697e8ffe6b1975c5660995f0e",
-      "6-open-for-the-owner": "6bb638e1a56febc14af3571c3fe8329bee8ada97c0f321f12a33b554e5695cac",
+      "5-resolved-decisions": "359502f7c29c98de77d98d4876fa06d4ee491cfeae9240be420efca8390a0cf2",
+      "6-open-for-the-owner": "37543c0c6424a6c2676c9cfc3b6303394ed934b7209088ec34fa84e71bbcb7cd",
       "verification": "c8885e0657fe7972e0c7c163b80bbdae49aec5734a6ca0b54057fcd8f2eec796"
     },
     "sectionHeadings": [
@@ -102,6 +102,6 @@
     "summary": "Amends spec 121. A person who runs a host needs to see without a terminal whether the worker runs, which hub it reports to and what update waits. This spec states what a tray may read, may do and must show. It is a client of the verbs and their JSON envelopes: it reads no host file, holds no credential, confirms no act, applies no update, and sends no kill. Interactive panes and the question bridge are out of scope. host status answers the running worker's process id.\n",
     "title": "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
   },
-  "shardHash": "cd478ac9bdbd4b6c1a5b0b6d5991651da21b2c90e96d51d29ae48b659437261c",
+  "shardHash": "0011785f9815ba13c01b0bf3124b2c6877719ee32bd3f6efebeb0d1bba854c2a",
   "specVersion": "1.11.0"
 }

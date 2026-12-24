@@ -44,7 +44,7 @@ obligations:
     anchor: "3-4-the-relayed-land"
   - id: "R-5"
     kind: requirement
-    text: "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed (the default of section 6 item 8, open for the owner), tamper is not clean, or the review cannot be read."
+    text: "Before it invokes a relayed land the host reads the run's review show and refuses review-not-clear, invoking nothing, when a finding is listed, a check is missing, no check beside acceptance is listed, tamper is not clean, or the review cannot be read."
     anchor: "3-4-the-relayed-land"
   - id: "I-1"
     kind: invariant
@@ -208,8 +208,7 @@ Spec 121 section 3.6's Land row becomes:
    reads the run's `review show` and refuses `review-not-clear` when a finding
    is listed (section 3.3's `findings`, whatever their number), a check is
    `missing`, no check beside `acceptance` is listed (no judge has read the
-   candidate; this draft's default, option (a) of section 6 item 8, which the
-   owner has still to settle), or `tamper` is not `clean`. A review it cannot
+   candidate), or `tamper` is not `clean`. A review it cannot
    read is not clear.
    A land typed at a desk is not judged by this rule. The rule comes before
    the verb's own comparisons, so where a record moved and a check is owed
@@ -358,16 +357,20 @@ section 1 exists without it. A new check, or a higher judge count, can bring a
 verdict after every earlier one returned. Cost: the act's subject gains a
 member at the cell, and any new verdict makes the person read again.
 
+**2026-12-24 (owner's decision, "2 to 8 as recommended"): items 2 to 8 follow
+the recommendations.** The drafted answers to items 2 to 7 above are now the
+owner's. Item 8 is (a): the host also refuses `review-not-clear` when no check
+beside `acceptance` is listed. Cost: a project without judges lands at a desk
+only.
+
 ## 6. Open for the owner
 
-Items 1 to 7 are answered in section 5, items 2 to 7 by agents; the numbers
-are kept.
+Nothing is open: items 1 to 8 are answered in section 5. The numbers are kept.
 
-8. **A run with no judge's check.** Found on 2026-12-23. Where a
+8. **A run with no judge's check.** Answered: (a). Found on 2026-12-23. Where a
    project asks for no judge, `acceptance` is the only check listed. The platform's draft 029 does not offer Land there (its
-   section 3.3 condition 6). Until the owner answers, section 3.4 rule 3 holds
-   (a) as the draft's default, in its clause "no check beside `acceptance` is
-   listed"; rule 1 already refuses such a run whose `verdicts` is `none`.
+   section 3.3 condition 6). Section 3.4 rule 3 holds (a), in its clause "no
+   check beside `acceptance` is listed"; rule 1 already refuses such a run whose `verdicts` is `none`.
    (a) The host also refuses `review-not-clear` when no check beside
    `acceptance` is listed. (b) That rule stays with the cell.
    Recommendation: (a), for item 6's reason.

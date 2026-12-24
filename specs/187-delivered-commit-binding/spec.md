@@ -7,10 +7,10 @@ created: "2026-12-22"
 summary: >
   A review decision names the candidate, and the commit on the pull request is
   another one that no cell has registered. This draft lists the commits, then
-  five ways to tie them together, and drafts one as its default, pending the
-  owner: a gate in the repository's own CI recomputes the candidate, the
+  five ways to tie them together, and takes the one the owner chose: a gate in the repository's own CI recomputes the candidate, the
   delivered commit's tree and the completion commit from Git. The cell records
-  nothing new. Only section 6 item 1 is decided; the other choices are open.
+  nothing new. The check is not built before the platform has a read-only
+  identity for CI.
 amends:
   - "082-judges-and-decision"
 depends_on:
@@ -132,8 +132,8 @@ amends spec 082 in one point: section 3.10's body gains the line of section
 
 ## 3. Behavior
 
-Every rule in this section is a draft default. Section 6 item 1 is answered;
-the rest waits for items 2 to 5.
+Section 6 items 1 to 5 are answered (section 5), and the rules below follow the
+answers.
 
 ### 3.1 The options
 
@@ -141,7 +141,7 @@ the rest waits for items 2 to 5.
 |---|---|---|---|
 | (a) Trees, on delivery's word | The decision is over T; `land open` proves the delivered tree is T, as it does today | Nothing to build | Everything: the proof is its own record. Nobody but a holder of the repository can compare trees, and the completion commit's tree is not T |
 | (b) Register the later commits | The delivered commit is registered on B; the completion commit on the delivered commit, its true parent (naming the candidate as its base would be false to Git) | Reverses 154 R-13; 038 section 3.5 rule 1 has no receipt for them; the gate must let a decision on one revision count for its child, which platform 005 B-6 refuses in words | State any tree and base: the cell cannot check either. So (c)'s check is needed anyway |
-| **(c) The gate proves it from Git** (default) | The repository's CI, which has the objects, recomputes and compares at the exact head | A gate revision, a released verifier, a way to read the bundle in CI (item 4), and a strict rule against later fixes | Section 3.5 |
+| **(c) The gate proves it from Git** (chosen) | The repository's CI, which has the objects, recomputes and compares at the exact head | A gate revision, a released verifier, a way to read the bundle in CI (item 4), and a strict rule against later fixes | Section 3.5 |
 | (d) Build first, decide after | `land open`'s commits are made before the decision; the decision is over the exact head | Changes 082 (the message names a decision not yet made), 085 (completes only after a `land`), 087 and 154 R-13. A completion head's tree is not the accepted tree, so 170 counts a delegated decision on it as none (`acceptance-tree-mismatch`) | Less than under (c): the gate compares one id. The squash commit is still another commit |
 | (e) A signed delivery record | The host signs "this head carries that revision", as 134 section 3.6 foresees | A key and a format | Sign a false statement: the signer is the party in doubt. It says who, not what |
 
@@ -280,7 +280,18 @@ tree, under section 3's proof, for a person's decision and a delegated one
 alike. Cost: a delivery rebased or fixed by hand loses its decision and is
 decided again. Items 2 to 5 are not answered.
 
+**2026-12-24 (owner's decision, "2 c, 3 a, 4 a, 5 a").** Item 2: the gate proves
+the binding from Git, section 3.1's (c). Item 3: the committed completion
+policy answers for the completion commit, with its content recomputed. Item 4:
+CI reads the bundle from the cell with a read-only identity, and no gate is
+built before the platform has one. Item 5: a redelivery counts only under a
+declared squash, its earlier commits named. Costs: a rebased or repaired
+delivery needs a new decision, a host's word that the suite was whole is
+trusted, and the declared merge method is not read from GitHub.
+
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 5 are answered in section 5. The numbers are kept.
 
 1. **May a decision rest on another commit with the same tree?** Answered:
    (a) (section 5). The text is kept, since items 2 to 5 rest on it. The
@@ -310,11 +321,11 @@ decided again. Items 2 to 5 are not answered.
    and section 3.3 proves both; what differs is author, date, message and
    signature, and on a redelivery the parent.
 
-2. **Which option of section 3.1?** *Recommendation:* (c), if item 1 is (a);
+2. **Which option of section 3.1?** Answered: (c). *Recommendation:* (c), if item 1 is (a);
    otherwise (d). *Reason:* section 3.1. *Consequence:* a rebased or repaired
    delivery loses its decision, as #535 would have.
 
-3. **Who answers for the completion commit?** (a) The committed completion
+3. **Who answers for the completion commit?** Answered: (a). (a) The committed completion
    policy, with the content recomputed; (b) the owner's signed exception every
    time; (c) no completion commit where a hosted decision is required, and the
    completion goes in its own pull request. *Recommendation:* (a). *Reason:*
@@ -323,7 +334,7 @@ decided again. Items 2 to 5 are not answered.
    the suite was whole. Under (c) it cannot, at the cost of a second pull
    request for each spec.
 
-4. **How does CI get the bundle?** (a) CI reads it from the cell with a
+4. **How does CI get the bundle?** Answered: (a). (a) CI reads it from the cell with a
    read-only identity of its own. The platform has none: its spec 004 defers
    unattended service principals (G-09). (b) The host attaches the bundle and
    CI verifies it offline. *Recommendation:* (a), and no gate before it exists.
@@ -344,7 +355,7 @@ decided again. Items 2 to 5 are not answered.
    the registration to the head, with who registered and who decided. Whoever
    can read CI's copy sees that too.
 
-5. **Is a redelivery accepted?** (a) Only under a declared squash, its earlier
+5. **Is a redelivery accepted?** Answered: (a). (a) Only under a declared squash, its earlier
    commits named; (b) never, so a reworked run needs a new pull request; (c)
    only if every earlier delivered tree is registered too. *Recommendation:*
    (a). *Reason:* only D's tree lands. *Consequence:* the check trusts the
