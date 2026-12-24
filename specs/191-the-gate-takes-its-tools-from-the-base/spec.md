@@ -1,7 +1,7 @@
 ---
 id: "191-the-gate-takes-its-tools-from-the-base"
 title: "Setup profile revision 49: a job that gives a verdict takes its tools and their configuration from the base or from a verified release, and a repository never supplies the engine that judges it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-23"
 summary: >

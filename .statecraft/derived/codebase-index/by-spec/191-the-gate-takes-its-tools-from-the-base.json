@@ -52,8 +52,8 @@
       }
     ],
     "specId": "191-the-gate-takes-its-tools-from-the-base",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "290592287ac63c5eb29d481c554a2c6c378a0409743e124aab1f71f71dea1eb3"
+  "shardHash": "f3934d870a906c843ee2ff280313b14e5196e3631091689ee4f4ee92a2e78898"
 }

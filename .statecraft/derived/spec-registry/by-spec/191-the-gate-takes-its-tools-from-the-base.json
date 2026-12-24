@@ -133,10 +133,10 @@
       "Verification"
     ],
     "specPath": "specs/191-the-gate-takes-its-tools-from-the-base/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 029, 169 and 177. Revision 49 of the setup profile fixes where each judging tool and its configuration comes from: the base commit or a verified release, never the candidate. It judges before it runs anything of the candidate's, reads changed paths and spec front matter in one strict form, and asks for the owner's exception where a waiver covers more than manifests and lock files. On a person's machine the resolver and the hooks no longer run an engine that Git tracks in the repository. Spec 169's revision becomes 50. Every rule tightens a control.\n",
     "title": "Setup profile revision 49: a job that gives a verdict takes its tools and their configuration from the base or from a verified release, and a repository never supplies the engine that judges it"
   },
-  "shardHash": "290592287ac63c5eb29d481c554a2c6c378a0409743e124aab1f71f71dea1eb3",
+  "shardHash": "f3934d870a906c843ee2ff280313b14e5196e3631091689ee4f4ee92a2e78898",
   "specVersion": "1.11.0"
 }
