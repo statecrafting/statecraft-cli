@@ -821,6 +821,7 @@ pub fn submit_records(
     let (plan, secrets_known, unobtainable) = {
         let token = statecraft_home::provider_token::resolve(home);
         let credentials = Store::new(home).held();
+        let events = statecraft_hosted::session_events::store(home).held();
         let mut secrets: Vec<&str> = Vec::new();
         let mut unobtainable: Vec<&str> = Vec::new();
         match &token {
@@ -836,6 +837,16 @@ pub fn submit_records(
                 }
             }
             Err(_) => unobtainable.push("hosted-credentials"),
+        }
+        // Spec 182 section 3.7: the sign-in for session events.
+        match &events {
+            Ok(held) => {
+                for c in held {
+                    secrets.push(c.access_token.expose());
+                    secrets.extend(c.refresh_token.as_ref().map(|t| t.expose()));
+                }
+            }
+            Err(_) => unobtainable.push("session-events-credential"),
         }
         // Section 3.4 rule 2: the product home, the user's home, the system
         // temporary directory and the repository's root.

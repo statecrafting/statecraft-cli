@@ -95,6 +95,8 @@ pub mod record_submission;
 pub mod render;
 pub mod review;
 pub mod run_path;
+#[cfg(unix)]
+pub mod session_events;
 pub mod slice;
 pub mod spec_ratify;
 pub mod spec_return;

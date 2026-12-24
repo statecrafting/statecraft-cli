@@ -8,7 +8,7 @@
 
 use statecraft_cli::adapters;
 use statecraft_cli::bind;
-use statecraft_cli::commands::{Verb, parse, usage_verb};
+use statecraft_cli::commands::{Invocation, Verb, parse, usage_verb};
 use statecraft_cli::exit::Exit;
 use statecraft_cli::product_home;
 use statecraft_cli::render::{Answer, Format, usage_envelope};
@@ -65,6 +65,58 @@ fn run(args: &[String]) -> i32 {
             return Exit::Usage.code();
         }
     };
+    // Spec 182 section 3.2: what a verb appended to a repository's chain is
+    // sent after its answer is written, and changes neither.
+    #[cfg(unix)]
+    let watch = appends(invocation.verb)
+        .then(|| {
+            let path = invocation.rest.iter().find(|a| !a.starts_with("--"))?;
+            Some(statecraft_cli::session_events::watch(
+                &product_home(),
+                &absolute(path),
+                &mut std::io::stderr(),
+            ))
+        })
+        .flatten();
+    let code = dispatch(&invocation);
+    #[cfg(unix)]
+    if let Some(watch) = watch {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        watch.send(&mut std::io::stderr());
+    }
+    code
+}
+
+/// Whether a verb can append to the chain of the repository its first operand
+/// names.
+#[cfg(unix)]
+fn appends(verb: Verb) -> bool {
+    matches!(
+        verb,
+        Verb::Run
+            | Verb::Accept
+            | Verb::LoopRun
+            | Verb::ReviewRun
+            | Verb::ReviewDecide
+            | Verb::ReviewLand
+            | Verb::ReviewHold
+            | Verb::LandOpen
+            | Verb::LandRecord
+            | Verb::Halt
+            | Verb::Resume
+            | Verb::RunOp
+            | Verb::RunReconcile
+            | Verb::RunAnswer
+            | Verb::OverrideRecover
+            | Verb::SpecReturn
+            | Verb::SpecRatify
+            | Verb::InputNote
+            | Verb::InputCommand
+    )
+}
+
+fn dispatch(invocation: &Invocation) -> i32 {
     if invocation.verb == Verb::LandWait {
         return statecraft_cli::land::run(&invocation.rest, invocation.json);
     }
@@ -835,6 +887,9 @@ fn run(args: &[String]) -> i32 {
                 Err(message) => usage(format, message),
             }
         }
+        Verb::EventsLogin | Verb::EventsLogout | Verb::EventsShow => {
+            events_verb(invocation.verb, &home, &registry, &invocation.rest, format)
+        }
         Verb::HostedLogin | Verb::HostedLogout | Verb::HostedSubmit | Verb::HostedDecision => {
             use statecraft_cli::hosted;
             let outcome = match invocation.verb {
@@ -887,7 +942,7 @@ fn run(args: &[String]) -> i32 {
 fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
     use statecraft_cli::host_mode;
     let outcome = match verb {
-        Verb::HostLogin => host_mode::login(rest),
+        Verb::HostLogin => host_mode::login(rest, &product_home()),
         Verb::HostLogout => host_mode::logout(rest),
         Verb::HostStatus => host_mode::status(rest),
         Verb::HostRun => host_mode::run(
@@ -904,6 +959,40 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Ok(answer) => emit(&answer, format),
         Err(message) => usage(format, message),
     }
+}
+
+/// One spec 182 verb: the sign-in for session events, or what would be sent.
+#[cfg(unix)]
+fn events_verb(
+    verb: Verb,
+    home: &std::path::Path,
+    registry: &Registry,
+    rest: &[String],
+    format: Format,
+) -> i32 {
+    use statecraft_cli::session_events;
+    let outcome = match verb {
+        Verb::EventsLogin => session_events::login(home, rest),
+        Verb::EventsLogout => session_events::logout(home, rest),
+        _ => session_events::show(home, registry, rest, absolute),
+    };
+    match outcome {
+        Ok(answer) => emit(&answer, format),
+        Err(message) => usage(format, message),
+    }
+}
+
+/// The credential and the log are owner-only files, which only unix provides
+/// here, so these verbs refuse elsewhere.
+#[cfg(not(unix))]
+fn events_verb(
+    _verb: Verb,
+    _home: &std::path::Path,
+    _registry: &Registry,
+    _rest: &[String],
+    format: Format,
+) -> i32 {
+    emit(&statecraft_cli::host_key::refuse_unsupported(), format)
 }
 
 /// Host mode keeps owner-only files and an exclusive lock, which only unix
