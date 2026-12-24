@@ -21,7 +21,7 @@ const RAISED: [&str; 6] = [
 ];
 
 /// What a loop record names as its run before one exists.
-const NO_RUN: &str = "none";
+pub(super) const NO_RUN: &str = "none";
 
 /// A `loop` record whose stop raises an item.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,7 +189,7 @@ impl Fold {
 
 /// Unix milliseconds of an RFC 3339 timestamp from 1970 on. The property-list
 /// date is one, and its reader is the one this crate already has.
-fn unix_ms(timestamp: &str) -> Option<u64> {
+pub(super) fn unix_ms(timestamp: &str) -> Option<u64> {
     let time: SystemTime = plist::Date::from_xml_format(timestamp).ok()?.into();
     let since = time.duration_since(UNIX_EPOCH).ok()?;
     u64::try_from(since.as_millis()).ok()

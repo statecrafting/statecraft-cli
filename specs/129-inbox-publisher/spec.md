@@ -302,7 +302,7 @@ session's stream. A value that fails its field's pattern is replaced by
   the outage raises no item; a candidate that moved twice opens once, with
   its latest subject. Moved lines are not lost, because they are derived
   from records the chain keeps; a line is sent with its `recordedAt`, and
-  draft 011 places it (section 5, last entry).
+  draft 011 places it (section 5, 2026-12-23).
 - **R-5. Replay.** The publisher replays on worker start, when the ledger is
   absent or unreadable, when the heartbeat acknowledgement's `storeEpoch`
   (platform draft 008 B-7) differs from the ledger's, and at least every 24
@@ -460,10 +460,6 @@ item 2.
 keeps them out of the pull request body for the same reason: typed text is
 not a closed word. A person reads the reason at the desk.
 
-**2026-12-05: kinds outside 011 raise nothing.** This spec matches draft 011
-exactly and names the gap (section 6 item 3) instead of inventing a seventh
-kind.
-
 **2026-12-05: reconciled with the other screen drafts.** A `ratify`
 subject is the `file-bytes-sha256` digest of `spec.md` (platform drafts 009,
 011, 012), not a Git blob. A `host-update` is one tenant-level item per
@@ -472,11 +468,6 @@ version keyed by version, subject the release `RevisionId` (platform drafts
 one stop rule of draft 011 and cli draft 122. The assignee name is matched
 by platform draft 009's `actor.operator`; draft 008 takes no binding.
 
-**2026-12-05: `recordedAt` beside receipt.** A line published after an
-outage carries its record's time; whether draft 011 places it by that time
-or by receipt decides whether a person who acknowledged during the outage
-ever sees it. Recommended to draft 011: by receipt, showing both.
-
 **2026-12-06 (owner's decision): one host's withdraw of a shared
 `host-update` item drops that host.** Former section 6 item 5, option A.
 One host's refusal or newer staged version says nothing about another
@@ -484,12 +475,6 @@ host's staged archive, so the hub removes that host from the item's list
 and withdraws the item only when the list is empty (draft 011 B-2). The
 publisher sends the same `withdraw` entry, with its own host id, whatever
 the hub does with it.
-
-**2026-12-06: the epoch and the read-back are named.** Platform draft 008
-B-7 now returns the hub's store epoch as `storeEpoch`, minted at hub start
-and never stored, and platform draft 011 B-13 defines the read of one
-host's open published items. R-5 and section 3.10 use those names; the
-replay itself is unchanged.
 
 **2026-12-09 (owner's decision): two hosts publishing one repository.** Former
 section 6 item 2. The owner took the recommendation: platform draft 011 is to
@@ -620,8 +605,7 @@ rule 8. Where the row is silent, the item stays open:
 
 **2026-12-23 (implementation): `candidate` items.** Built: that row, with rule
 1's window and the reads of `review show` that `delivery-failed` makes, the two
-sharing one half of the step's time. Unbuilt still: `ratify`, `host-update` and
-the moved lines; `implementation` stays `pending`. Where the row is silent:
+sharing one half of the step's time. Where the row is silent:
 
 - *A failed delivery nobody decided on* can answer `decide` too. It is one
   need, and the `delivery-failed` item's alone. The hold that closes that item
@@ -633,6 +617,21 @@ the moved lines; `implementation` stays `pending`. Where the row is silent:
   acceptance has settled; until then the item stands on the earlier one.
 - *An answer naming another acceptance or decision* opens and closes nothing;
   *an acceptance naming no candidate* has no key, `unpublishable-field`.
+
+**2026-12-23 (implementation): the line of a run that landed.** Unbuilt still:
+`ratify` items and the two snapshots, which wait on section 3.10's last two
+rows, and `host-update`; `implementation` stays `pending`. Three entries this
+build or a later one supersedes are removed; Git keeps them.
+
+- *The wire* is platform 011's: one line a call, with no publish id and no
+  time. The hub keeps a line once for its run and `loop` record.
+- *`land`* cites the `delivery` record of the merge; without one the line is
+  `no-subject`. `humanActs` names each kind once; a record without it says
+  nothing of who acted, `unpublishable-field`.
+- *Lines go after the items*, oldest first. The ledger keeps the last one
+  answered, and a replay forgets it. Only a replay leaves out a line past the
+  hub's retention; past its bound `host status` says `moves-not-republished`
+  with the count, until the next.
 
 ## 6. Open for the owner
 
@@ -661,6 +660,7 @@ acceptance.
 
 ```verify:cli
 cargo test -p statecraft-hosted --locked --test items
+cargo test -p statecraft-hosted --locked --test moves
 cargo test -p statecraft-host --locked --test publish
 cargo test -p statecraft-host --locked --test publish_cycle
 cargo test -p statecraft-cli --locked --test publish_questions

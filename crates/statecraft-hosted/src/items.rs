@@ -306,7 +306,7 @@ pub fn is_operator(s: &str) -> bool {
     s.len() <= MAX_OPERATOR && is_ident(s)
 }
 
-fn is_cite(c: &Cite) -> bool {
+pub(crate) fn is_cite(c: &Cite) -> bool {
     is_ident(&c.id) && is_digest(&c.digest)
 }
 
@@ -344,6 +344,16 @@ pub enum NotTaken {
     Unanswered,
 }
 
+impl NotTaken {
+    /// An entry refused here, before it was sent, for `member`.
+    pub(crate) fn member(member: &str) -> NotTaken {
+        NotTaken::Entry {
+            status: 422,
+            member: Some(member.to_string()),
+        }
+    }
+}
+
 /// Publish one entry for `host_id`. An entry that breaks the hub's own rules
 /// is refused here as the hub would refuse it, and not sent.
 pub fn publish(
@@ -353,15 +363,24 @@ pub fn publish(
     host_id: &str,
     entry: &Publish,
 ) -> Result<Published, NotTaken> {
-    let refused = |member: &str| NotTaken::Entry {
-        status: 422,
-        member: Some(member.to_string()),
-    };
+    entry.check().map_err(NotTaken::member)?;
+    let body = serde_json::to_value(entry).expect("serializable");
+    let reply = post(http, ITEMS, origin, credential, host_id, body)?;
+    serde_json::from_slice(&reply).map_err(|_| NotTaken::Unanswered)
+}
+
+/// Send `body` to `route` as `host_id`'s: the body of a `2xx`, or why not.
+pub(crate) fn post(
+    http: &Http,
+    route: Route,
+    origin: &Origin,
+    credential: &Credential,
+    host_id: &str,
+    mut body: Value,
+) -> Result<Vec<u8>, NotTaken> {
     if !crate::hub::is_uuid(host_id) {
-        return Err(refused("host"));
+        return Err(NotTaken::member("host"));
     }
-    entry.check().map_err(refused)?;
-    let mut body = serde_json::to_value(entry).expect("serializable");
     body["host"] = json!(host_id);
     let bytes = serde_json::to_vec(&body).expect("serializable");
     if bytes.len() > MAX_BODY {
@@ -374,8 +393,7 @@ pub fn publish(
         content_type: "application/json",
         bytes: &bytes,
     };
-    let reply = exchange(http, ITEMS, &origin.url(ITEMS.template), credential, body)?;
-    serde_json::from_slice(&reply).map_err(|_| NotTaken::Unanswered)
+    exchange(http, route, &origin.url(route.template), credential, body)
 }
 
 /// Send one request and read its status: the body of a `2xx`, or why not.
