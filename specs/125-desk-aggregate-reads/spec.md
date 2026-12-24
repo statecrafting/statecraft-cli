@@ -28,6 +28,8 @@ extends:
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
   # `record events`, its operation, its binding and its rendering.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # Section 3.7: `land status` of a named directory.
+  - { spec: "063-land-verbs", unit: { kind: directory, path: "crates/statecraft-land/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -487,6 +489,20 @@ other crates; `implementation` stays `pending`.
 - The human rendering counts the records and names the cursors; the records
   themselves are in the `--json` answer.
 
+**2026-12-23 (implementation): `review list`, the times and `land status
+<path>`.** Unbuilt still: the supervision lock and `run supervision` (3.6);
+`implementation` stays `pending`. Where the text was silent:
+
+- *A run `review show` refuses*, its candidate reference being unreadable, is
+  a row with `attempt`, `outcome` and `unanswered` naming the refusal's
+  reason, so one run hides no other.
+- *`review show` and `review list`* share one function for where an attempt
+  stands. The list reads the declaration of each base once.
+- *The human line of `run list`* reads `from <time> to <time>`, `now` for an
+  attempt that has not ended.
+- *`run list`* opens the chain as this spec's other reads do, creating no
+  records directory.
+
 ### Open for the owner
 
 | Item | Options | Recommended | Consequence of the recommendation |
@@ -496,11 +512,13 @@ other crates; `implementation` stays `pending`.
 
 ## Verification
 
-Each line is one command. They cover section 3.5 (R-4, and R-1 for that read:
-items 3 and 6 of section 3.9); each later part adds its own when it is built,
+Each line is one command. They cover sections 3.3 to 3.5 and 3.7 (R-2, R-3,
+R-4 and R-6, and R-1 for those reads); each later part adds its own when it is built,
 so passing them is not this spec's whole acceptance.
 
 ```verify:cli
 cargo test -p statecraft-run --locked --test record_events
 cargo test -p statecraft-cli --locked --test record_events
+cargo test -p statecraft-cli --locked --test review_list
+cargo test -p statecraft-cli --locked --test loop_run land_status_of_
 ```

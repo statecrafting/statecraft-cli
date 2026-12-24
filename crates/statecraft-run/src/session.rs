@@ -30,7 +30,7 @@
 //! is spec 003 section 3.3's rule, and [`begin`] reads the fold to find a live
 //! attempt rather than trusting the process that is asking.
 
-use crate::attempt::{Attempt, Outcome, Run};
+use crate::attempt::{Attempt, EndedBy, Outcome, Run};
 use crate::record::{Chain, Entry, Identity, Kind};
 use crate::refusal::{Accounting, decide_with_denials};
 use crate::workspace::{self, Workspace, WorkspaceError};
@@ -47,7 +47,8 @@ use std::path::Path;
 /// than a promise in prose.
 pub fn runs(chain: &Chain) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
-    for entry in chain.entries() {
+    for (position, entry) in chain.positioned_entries() {
+        let at = || chain.records()[position].timestamp.clone();
         // Spec 050: a halt entry is about the repository, not a run, and the
         // halt fold is its only reader. Spec 053: so is a control grant.
         // Spec 130 section 3.3: so is a ratification record. Spec 126
@@ -91,6 +92,7 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
                             a.policy_was_declared = source == "declared";
                         }
                         a.admission = admission;
+                        a.started_at = Some(at());
                     }
                 }
             }
@@ -103,6 +105,7 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
                 {
                     if r.conclusive() {
                         a.outcome = Some(Outcome::Interrupted);
+                        a.ended = Some((at(), EndedBy::Reconciliation));
                     }
                     a.reconciliation = Some(r);
                 }
@@ -117,6 +120,7 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
                     // to rewrite one.
                     if a.outcome.is_none() {
                         a.outcome = Some(outcome);
+                        a.ended = Some((at(), EndedBy::Outcome));
                         // Spec 013 section 3.7: written with the outcome, so
                         // read with it, once.
                         a.witness_posture = entry

@@ -97,6 +97,23 @@ pub struct Attempt {
     /// complete, or one with no outcome yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidate: Option<crate::candidate::Record>,
+    /// The time its first intent records, as written (spec 125 section 3.4).
+    /// The three times are `run list`'s alone: no other answer carries them.
+    #[serde(skip)]
+    pub started_at: Option<String>,
+    /// The time and the kind of the record that gave it its outcome.
+    #[serde(skip)]
+    pub ended: Option<(String, EndedBy)>,
+}
+
+/// Which record gave an attempt its outcome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EndedBy {
+    /// Its `attempt` outcome.
+    Outcome,
+    /// A conclusive reconciliation (spec 003 section 3.6.1 rule 4).
+    Reconciliation,
 }
 
 impl Attempt {
@@ -113,6 +130,8 @@ impl Attempt {
             reconciliation: None,
             witness_posture: None,
             candidate: None,
+            started_at: None,
+            ended: None,
         }
     }
 

@@ -508,6 +508,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // grant against the one aicortex origin the person's own `home.json`
     // names, for writing only, logout revokes and deletes that credential,
     // and show sends nothing and writes nothing. They publish nothing. The
-    // one-way sending they serve is inside F-08's lift of 2026-12-23.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 115);
+    // one-way sending they serve is inside F-08's lift of 2026-12-23;
+    // and one more with spec 125's `review list`, which reads the run
+    // records and writes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 116);
 }

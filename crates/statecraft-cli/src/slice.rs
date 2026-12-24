@@ -800,6 +800,14 @@ pub struct AttemptRowView {
     /// `stop-confirmed` once its `cancelled` outcome is durable (spec 050
     /// section 3.4), or `null` when no halt named it.
     pub stop: Option<String>,
+    /// When its first intent was recorded, as recorded (spec 125 section
+    /// 3.4).
+    pub started_at: Option<String>,
+    /// When the record that gave it its outcome was, or `null` while it has
+    /// none.
+    pub ended_at: Option<String>,
+    /// Which record that was, `outcome` or `reconciliation`.
+    pub ended_by: Option<statecraft_run::attempt::EndedBy>,
 }
 
 /// An attempt's witness posture word, `not-recorded` where none is recorded
@@ -850,6 +858,9 @@ pub fn run_list_answer(
                         reconciliation: a.reconciliation.clone(),
                         witness_posture: witness_posture_word(a).to_string(),
                         stop: state.stop_of(&r.id, a.number).map(|s| s.word().to_string()),
+                        started_at: a.started_at.clone(),
+                        ended_at: a.ended.as_ref().map(|(at, _)| at.clone()),
+                        ended_by: a.ended.as_ref().map(|(_, by)| *by),
                     })
                     .collect(),
             })
@@ -885,11 +896,13 @@ pub fn run_list_answer(
     for run in &view.runs {
         for a in &run.attempts {
             summary.push_str(&format!(
-                "{:<20} attempt {:<3} {:<12} base {}\n",
+                "{:<20} attempt {:<3} {:<12} base {} from {} to {}\n",
                 run.id,
                 a.number,
                 a.outcome.clone().unwrap_or_else(|| "live".to_string()),
-                a.base_commit
+                a.base_commit,
+                a.started_at.as_deref().unwrap_or("not recorded"),
+                a.ended_at.as_deref().unwrap_or("now")
             ));
             if let Some(admission) = &a.admission {
                 summary.push_str(&format!("{:<20}   {}\n", "", admission.describe()));

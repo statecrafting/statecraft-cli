@@ -37,7 +37,10 @@ impl Answer {
         self
     }
 }
-fn arguments(args: &[String]) -> Result<Arguments, String> {
+/// The options, and the repository's directory when one is named (spec 125
+/// section 3.7).
+fn arguments(args: &[String]) -> Result<(Arguments, Option<&Path>), String> {
+    let mut path = None;
     let mut result = Arguments {
         pr: 0,
         sha: None,
@@ -55,10 +58,13 @@ fn arguments(args: &[String]) -> Result<Arguments, String> {
                     .ok_or("expected --repo owner/name")?;
                 result.repo = Some(repo.clone());
             }
-            _ => return Err("land status [--repo owner/name] [--json]".into()),
+            word if path.is_none() && !word.is_empty() && !word.starts_with('-') => {
+                path = Some(Path::new(word));
+            }
+            _ => return Err("land status [<path>] [--repo owner/name] [--json]".into()),
         }
     }
-    Ok(result)
+    Ok((result, path))
 }
 fn review(
     remote: &Remote,
@@ -661,10 +667,15 @@ pub fn run(directory: &Path, args: &[String], now: SystemTime) -> Answer {
         exit_code: 0,
         report: json!({"outcome":"read","exitCode":0,"reason":null,"policy":{"generated":null},"actions":[],"stack":null,"supersededRuns":[],"generatedReviewed":[],"measures":null}),
     };
-    let args = match arguments(args) {
+    let (args, named) = match arguments(args) {
         Ok(a) => a,
         Err(e) => return answer.end("usage", 3, Some(e)),
     };
+    let directory = &named.map_or_else(|| directory.to_path_buf(), |p| directory.join(p));
+    if named.is_some() && !directory.is_dir() {
+        let why = format!("{} is not a directory", directory.display());
+        return answer.end("usage", 3, Some(why));
+    }
     // As arm and push: no committed declaration supplies no key, so it refuses.
     let manifest = match committed_declaration(directory) {
         Ok(v) => v,
