@@ -281,11 +281,11 @@ managed hook answer, which is section 3.4's and stays derived until the
 operator's installation, and no verb reads it until a later spec adds Codex
 to the CLI's adapter set, which spec 008 limits to Claude Code.
 
-**2026-12-19: requalified for the 0.2.0 build.** Each release cycle moves
+**2026-12-24: requalified for the 0.3.0 build.** Each release cycle moves
 the workspace version, and a record for one binary version does not
 transfer to another (spec 004 section 3.4). The suite passed again on the
-0.2.0 build over the same captures and suite version 025.3.5, so the record
-names build 0.2.0 on codex-cli 0.166.0, dated 2026-12-19. Its limits are
+0.3.0 build over the same captures and suite version 025.3.5, so the record
+names build 0.3.0 on codex-cli 0.166.0, dated 2026-12-24. Its limits are
 the 2026-11-15 entry's.
 
 ## Appendix A: other harnesses (reference only)
