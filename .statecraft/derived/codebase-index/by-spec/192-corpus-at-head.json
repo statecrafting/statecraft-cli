@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "amends": [
+      "129-inbox-publisher"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "129-inbox-publisher"
+    ],
+    "implementingPaths": [],
+    "specId": "192-corpus-at-head",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "a490aefbff94d8fafba83ad1fdf9e742faf43b78c3b917706b42993a75fb68d1"
+}
