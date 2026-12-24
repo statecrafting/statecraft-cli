@@ -60,7 +60,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "1eccecee3c9a7eae41e56dc0cb3bbe178723aafe17bd0702d7ffbac9d7ff4d04",
-      "173-a-pull-request-the-ai-review-never-read-blocks-ci-gate": "6ace4c8c70167801c638716ea164634d297e3f9b82a0bbb614b5222ce170b050",
+      "173-a-pull-request-the-ai-review-never-read-blocks-ci-gate": "599f196bb89992d620b20b4d1d1535ab06787962c8242de8628514d93233e8e8",
       "2-territory": "d4732b0b1ed547d11787c578afff44a9a3e93ef75e3f5561d182f11d59b88736",
       "3-1-the-rule": "c6acf512bb005ac5700c252ca193e0f2d1d2aadf37471f67960d0352d86a1f9b",
       "3-2-the-merge-queue": "e2a9eff0130b32cebd4a5f6ab7df78dd61753a1d5d533d65e231f222671d8faa",
@@ -68,7 +68,7 @@
       "3-4-the-revision": "71d681b1f9b066cf4404cce2ba690938d4fee0d6264c50d70a897a1574a771f3",
       "3-behaviour": "fae33e690fcffd3643818402ece41063e123fffdeba01094afce4c6ec1771083",
       "4-out-of-scope": "67cec38bab61664fcb37e7bafce15deb2bfe61ab7c5d866b389ed50837efc347",
-      "5-resolved-decisions": "fb05a3f83a439646cf8949fee5f78aa4cfb4c01f3c75b584a4e15e2faccc8abb",
+      "5-resolved-decisions": "6d213e5261768019bff4144d8dcea2d4e1f86f837565c222af5e6d1404da2908",
       "6-open-for-the-owner": "757671bdae47d6b76d4c8e4d8e7f3573bc7e591712a837610cc057ab0ce75e0c",
       "verification": "410ed3a220f428b13da1c16cfb92b9919a27409d4deaa4dedde4cca84f461472"
     },
@@ -91,6 +91,6 @@
     "summary": "Amends specs 002, 017 and 061. Under revision 47 ci-gate's required-review rule accepts skipped:oversized and skipped:transient as review results, and outside a release candidate the owner exception is inapplicable to a skip, so ci-gate is green on a pull request the AI review never read. Any merge rule that reads only ci-gate (branch protection, the merge queue, a person) then treats an unread change as reviewed. Revision 49 blocks both skips unless the head carries the owner's signed exception, the act spec 119 already verifies; skipped:draft, skipped:fork and skipped:dependabot keep their rules. This tightens a control.\n",
     "title": "Setup profile revision 49: a pull request the AI review never read, oversized or transient, blocks ci-gate unless the owner's signed exception admits it"
   },
-  "shardHash": "9b3b5c221a2bc0c297e7ddefc70723e6726f7bcf81e3c89968162e711900f812",
+  "shardHash": "9069e138c46a281e08b31dbf70044086594ed7dd295aa220eb60ebd7b8da1306",
   "specVersion": "1.11.0"
 }

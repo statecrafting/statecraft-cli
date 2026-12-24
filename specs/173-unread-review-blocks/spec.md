@@ -147,6 +147,11 @@ to 48 upgrade case of `setup_upgrade`: the rule is built as revision 48,
 because spec 177 (the owner's decision of 2026-12-22) lands it before spec
 169 and gives it that number.
 
+**2026-12-24 (implementation): revision 48 kept as a fixture.** Six of
+revision 48's template bodies are copied byte for byte from main at
+998bc223, under `tests/support/profile-r48/`, for the upgrade tests of a
+later revision, as specs 076 and 086 record for earlier ones.
+
 ## 6. Open for the owner
 
 Each item is closed by the owner's ratification (section 5) as its
