@@ -1,0 +1,88 @@
+{
+  "record": {
+    "amends": [
+      "121-host-mode-and-hub-login",
+      "175-distribution-and-host-service"
+    ],
+    "created": "2026-12-24",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "039-local-cockpit-authority",
+      "119-signed-owner-exception",
+      "121-host-mode-and-hub-login",
+      "129-inbox-publisher",
+      "169-github-app-identities",
+      "175-distribution-and-host-service"
+    ],
+    "id": "193-prototype-worker-replacement",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-4-before-the-old-worker-is-removed",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The prototype's worker is removed from a host only when every condition of section 3.4 holds for that host."
+      },
+      {
+        "anchor": "3-6-the-refusal",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "host run and host service enable refuse prototype-worker-present, exit 2, while the prototype's worker runs on this host or its login item is registered, and also when that cannot be told."
+      },
+      {
+        "anchor": "3-6-the-refusal",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "This spec admits no act and lifts no founding deferral, and the refusal of section 3.6 stops, unregisters and deletes nothing of the prototype's."
+      },
+      {
+        "anchor": "3-6-the-refusal",
+        "id": "V-1",
+        "inputs": [
+          "specs/121-host-mode-and-hub-login/spec.md",
+          "specs/175-distribution-and-host-service/spec.md"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.6's table gives the result that row names, against a stand-in socket and a stand-in answer for the login item."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "6140e70cce285039fd457038acfcd5c05f01743b9a5f3fbe7cd83099d5ec0450",
+      "193-replacing-the-prototype-s-host-worker": "de9c78d0a3a0e0798639bd36bc9a6da8d831a3376d75909ebbaecf7dd540d8db",
+      "2-territory": "e24dcdb4dc00c2ca81450ce430cb7d72bc6ec3a950105a33b885a0012e4ec256",
+      "3-1-what-host-run-does-already-or-is-specified-to-do": "f37a8444dc6451dcbcae8d31dd4e21b1be50250da658ec3b96d3a374fd94b144",
+      "3-2-what-host-run-does-not-do": "7f4df954380ecad53083478c841b9355cb5bc7cc27a34a73ad61a1dfb04dee61",
+      "3-3-the-two-workers-on-one-host": "c6a1e59bbe18bd7e5f8675ec3137ce833c5ea0c9437ca0c4095695edee61fb1f",
+      "3-4-before-the-old-worker-is-removed": "f95c6d3ffca5d53ef08b1745c592c2f2c6f178e6b3ebfd7194fb230507eb6e33",
+      "3-5-what-a-panes-spec-would-need-first": "609edd2a4ec1201e73e769d320d9dd3bf87873b86862e2dba72bb7e5a4446354",
+      "3-6-the-refusal": "db9cb1f8ce8e9836136de5a786e4675b63786db336ef17e6c11495ba176052da",
+      "3-behavior": "acc4e6c0ea201c97b5b749cf16dabd6b23f84fcfad431e4d3becf704339c4fac",
+      "4-out-of-scope": "aaff9d6aae01d2d06701d4062688779e62a81beb54da9197b617ebb835e8f6fb",
+      "5-resolved-decisions": "3e92d39684a3234d3acad66e78cf93d9c00c7e947f2eb37e5643485f9b5e0d9f",
+      "6-open-for-the-owner": "17b3dd5f6e5d4f1ab60c4feaa055ee56becda1c90e0762013e4dd2bdc39d34b1",
+      "verification": "ca192dbf7930b2e8aa6809c4cb7f48de2333f01e056059916cfcea69ce07de92"
+    },
+    "sectionHeadings": [
+      "193: Replacing the prototype's host worker",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What host run does already, or is specified to do",
+      "3.2 What host run does not do",
+      "3.3 The two workers on one host",
+      "3.4 Before the old worker is removed",
+      "3.5 What a panes spec would need first",
+      "3.6 The refusal",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/193-prototype-worker-replacement/spec.md",
+    "status": "draft",
+    "summary": "The owner decided on 2026-12-24 that the prototype's host worker is replaced by this product's host mode, and its hub by the platform. The two workers are not the same thing: the prototype drives interactive tmux sessions, and host mode reports and steers judged runs. This spec lists the differences, names the spec that owns each or says that none does, states what must hold before the old worker is removed from a host, and puts the open choices to the owner. It amends specs 121 and 175 in one place: host run and host service enable refuse while the prototype's worker is there. Every other build it names is another spec's.\n",
+    "title": "What the prototype's host worker does that host run does not, who owns each part, and what must hold before that worker is removed"
+  },
+  "shardHash": "7f62287972cd7df12350063a5f748433c35dbf1f1ca3fac4c5e172fe7c7f4d05",
+  "specVersion": "1.11.0"
+}
