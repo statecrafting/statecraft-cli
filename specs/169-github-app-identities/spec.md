@@ -320,6 +320,23 @@ ruleset whose answer has no `bypass_actors` member (GitHub withholds it from
 a credential without admin read) leaves the id `unverified`, never
 `matching`, and with no `remote.authoring_apps` the field is no claim.
 
+**2026-12-25: what section 3.2 rule 7 asked to be measured.** The owner measured
+it on 2026-12-24 with two throwaway Apps and repositories.
+
+- *(i)* A required check pinned to the App was satisfied by its check run with
+  `checks: write` alone, and `statuses: write` changed nothing. A user's token
+  could not create a check run, and a user's commit status of the same name
+  left the pull request blocked.
+- *(ii)* The App receives merge-group events and its check run on the group's
+  head let the entry merge. The event needs the `merge queues` read permission,
+  which rule 7 does not name.
+- A merge queue rule was refused on a repository of a personal account.
+
+So the measurement no longer holds back the implementing changes, and a queue
+repository can keep its queue on. Rule 7 stands as decided: it grants
+`statuses: write`, which was found unnecessary, and dropping it is the owner's
+choice.
+
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its
