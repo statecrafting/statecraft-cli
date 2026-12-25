@@ -731,7 +731,7 @@ impl Reader for Unheld {
         };
         let digest = format!("sha256:{}", "d".repeat(64));
         let mut v = json!({ "head": head, "defaultHead": head, "clean": true, "specs": [
-            { "id": "1-a", "status": "draft", "digest": digest }] });
+            { "id": "1-a", "status": "draft", "ready": false, "digest": digest }] });
         if !against.is_null() {
             v["against"] = against;
         }
@@ -791,7 +791,7 @@ fn the_ledger_a_person_may_delete_is_named_here_and_never_sent() {
 
     let sent = c.requests();
     let to = |suffix: &str| sent.iter().filter(|r| r.path.ends_with(suffix)).count();
-    assert_eq!((to("/heartbeat"), to("/items")), (3, 1));
+    assert_eq!((to("/heartbeat"), to("/items"), to("/moves")), (3, 1, 1));
     let name = Path::new(ledger).file_stem().unwrap().to_str().unwrap();
     for r in &sent {
         let body = String::from_utf8_lossy(&r.body);

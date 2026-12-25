@@ -219,6 +219,7 @@ fn each_cycle_publishes_after_its_heartbeat_and_its_deliveries() {
         "published",
         "items",
         "items",
+        "moves",
         "heartbeat",
     ];
     assert_eq!(sent(&c), want);
@@ -232,8 +233,15 @@ fn each_cycle_publishes_after_its_heartbeat_and_its_deliveries() {
     // delivery to the first.
     w.run(2);
     assert_eq!(
-        sent(&c)[6..],
-        ["heartbeat", "published", "items", "items", "heartbeat"]
+        sent(&c)[7..],
+        [
+            "heartbeat",
+            "published",
+            "items",
+            "items",
+            "moves",
+            "heartbeat"
+        ]
     );
 }
 

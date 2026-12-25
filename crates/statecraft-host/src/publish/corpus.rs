@@ -1,6 +1,6 @@
-//! `ratify` items (spec 129 section 3.3, as spec 192 section 3.3 and spec 197
-//! section 3.2 have it): each draft of the corpus at one commit, compared with
-//! the items open.
+//! `ratify` items, the ready set and the lifecycle lines (spec 129 section
+//! 3.3, as spec 192 section 3.3 and spec 197 section 3.2 have them): the
+//! corpus at one commit, compared with what was published of the last.
 //!
 //! The items are the repository's and not one checkout's. Of the ledgers of
 //! one repository, that of the highest [`Corpus::turn`] holds them, and the
@@ -13,6 +13,7 @@ use serde_json::Value;
 use statecraft_hosted::items::{
     self, As, Cite, Cited, Kind, NotTaken, Op, Publish, is_commit, is_digest,
 };
+use statecraft_hosted::moves::{self, Approved, MAX_READY, ReadySet};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What the ledger holds of the corpus published.
@@ -29,6 +30,15 @@ pub struct Corpus {
     /// The open items, by key, that are sent again: the answer to one was
     /// lost, or a replay owes it.
     pub unsure: BTreeSet<String>,
+    /// The commit whose ready set the hub last answered; none once a replay
+    /// owes it again.
+    pub ready: Option<String>,
+    /// The specs approved in the last list read, none before the first.
+    pub approved: Option<BTreeSet<String>>,
+    /// The specs that became approved and whose line is not answered yet, each
+    /// with the commit it was first read at: sent again so, a line is the
+    /// hub's same one.
+    pub lines: BTreeMap<String, String>,
     /// The entries the hub refused, by publish id.
     pub refused: BTreeMap<String, Refused>,
     /// Why this checkout publishes nothing, if it does not.
@@ -55,8 +65,16 @@ struct Answer {
 enum Specs {
     Unchanged,
     Absent,
-    /// Each spec's status and digest, by its id.
-    All(BTreeMap<String, (String, String)>),
+    All(List),
+}
+
+/// The specs by their ids.
+type List = BTreeMap<String, Spec>;
+
+struct Spec {
+    status: String,
+    digest: String,
+    ready: bool,
 }
 
 fn read(reader: &dyn Reader, root: &str, against: Option<&str>) -> Result<Answer, Reason> {
@@ -87,10 +105,12 @@ fn parse(v: &Value, against: Option<&str>) -> Option<Answer> {
             for s in list {
                 let member = |m: &str| Some(s.get(m)?.as_str()?.to_string());
                 let digest = member("digest").filter(|d| is_digest(d))?;
-                if all
-                    .insert(member("id")?, (member("status")?, digest))
-                    .is_some()
-                {
+                let spec = Spec {
+                    status: member("status")?,
+                    digest,
+                    ready: s.get("ready")?.as_bool()?,
+                };
+                if all.insert(member("id")?, spec).is_some() {
                     return None;
                 }
             }
@@ -147,7 +167,7 @@ fn close(item: &Publish, gone: bool, head: &str) -> Publish {
 }
 
 impl Pass<'_> {
-    /// Publish the drafts of this checkout's head. A read that is skipped or
+    /// Publish the corpus of this checkout's head. A read that is skipped or
     /// fails closes nothing.
     pub(super) fn corpus(&mut self, repository: &str, root: &str) -> Result<(), Hold> {
         self.may_send()?;
@@ -243,6 +263,11 @@ impl Pass<'_> {
                     }
                 }
             }
+            let newest = self.siblings.iter().max_by_key(|s| s.corpus.turn);
+            if let Some(newest) = newest.filter(|s| s.corpus.turn > l.corpus.turn) {
+                l.corpus.approved.clone_from(&newest.corpus.approved);
+                l.corpus.lines.clone_from(&newest.corpus.lines);
+            }
             l.corpus.turn = top + 1;
         }
         l.corpus.commit = last;
@@ -254,9 +279,9 @@ impl Pass<'_> {
         &mut self,
         repository: &str,
         head: &str,
-        specs: &BTreeMap<String, (String, String)>,
+        specs: &List,
     ) -> Result<Option<Refused>, Hold> {
-        let draft = |id: &str| specs.get(id).is_some_and(|(status, _)| status == "draft");
+        let draft = |id: &str| specs.get(id).is_some_and(|s| s.status == "draft");
         let l = &self.ledger;
         // An item of a repository this checkout named before is not its to close.
         let ours = |i: &&Publish| i.kind == Kind::Ratify && i.repository == repository;
@@ -267,9 +292,15 @@ impl Pass<'_> {
         let opens = specs
             .iter()
             .filter(|(id, _)| draft(id))
-            .map(|(id, (_, digest))| open(repository, id, digest, head));
+            .map(|(id, s)| open(repository, id, &s.digest, head));
         let wanted: Vec<Publish> = closes.chain(opens).collect();
-        let ids: BTreeSet<String> = wanted.iter().map(Publish::id).collect();
+        let (set, lines) = self.lines(repository, head, specs);
+        let ids: BTreeSet<String> = wanted
+            .iter()
+            .map(Publish::id)
+            .chain([set.id()])
+            .chain(lines.iter().map(Approved::id))
+            .collect();
         self.ledger.corpus.refused.retain(|id, _| ids.contains(id));
         let held = |l: &super::Ledger, p: &Publish| {
             p.op == Op::Open
@@ -282,7 +313,9 @@ impl Pass<'_> {
             .into_iter()
             .filter(|p| !held(&self.ledger, p) && !self.ledger.corpus.refused.contains_key(&p.id()))
             .collect();
-        self.step.unacknowledged += owed.len();
+        self.step.unacknowledged += owed.len() + lines.len();
+        // The commit a line is owed at is kept before the line is sent.
+        self.save()?;
         let mut waiting = 0;
         for entry in owed {
             if entry.check().is_err() {
@@ -299,6 +332,11 @@ impl Pass<'_> {
             self.send_ratify(entry)?;
             self.step.unacknowledged -= 1;
         }
+        // After the items: a line asks nothing of anyone.
+        self.send_ready(set)?;
+        for line in lines {
+            self.send_approved(&line)?;
+        }
         let corpus = &mut self.ledger.corpus;
         if waiting == 0 {
             corpus.commit = Some(head.to_string());
@@ -309,6 +347,76 @@ impl Pass<'_> {
             waiting: Some(waiting),
             ..Refused::of("bound-reached", None)
         }))
+    }
+
+    /// The ready set, and the lines owed: of each spec that is approved and
+    /// was not in the last list, or whose line has no answer. A first list
+    /// gives none.
+    fn lines(&mut self, repository: &str, head: &str, specs: &List) -> (ReadySet, Vec<Approved>) {
+        let of = |is: fn(&Spec) -> bool| specs.iter().filter(move |(_, s)| is(s));
+        let approved: BTreeSet<String> = of(|s| s.status == "approved")
+            .map(|(id, _)| id.clone())
+            .collect();
+        let corpus = &mut self.ledger.corpus;
+        corpus.lines.retain(|id, _| approved.contains(id));
+        if let Some(before) = &corpus.approved {
+            for id in approved.difference(before) {
+                let commit = corpus.lines.entry(id.clone());
+                commit.or_insert_with(|| head.to_string());
+            }
+        }
+        corpus.approved = Some(approved);
+        let line = |(spec, commit): (&String, &String)| Approved {
+            repository: repository.to_string(),
+            commit: commit.clone(),
+            spec: spec.clone(),
+        };
+        let lines = corpus.lines.iter().map(line).collect();
+        let set = ReadySet {
+            repository: repository.to_string(),
+            commit: head.to_string(),
+            ready: of(|s| s.ready).map(|(id, _)| id.clone()).collect(),
+        };
+        (set, lines)
+    }
+
+    fn send_ready(&mut self, set: ReadySet) -> Result<(), Hold> {
+        let id = set.id();
+        let refused = if set.ready.len() > MAX_READY {
+            Some(Refused {
+                waiting: Some(set.ready.len()),
+                ..Refused::of("snapshot-too-large", Some(&set.commit))
+            })
+        } else if self.ledger.corpus.ready.as_ref() == Some(&set.commit) {
+            return Ok(());
+        } else {
+            self.step.unacknowledged += 1;
+            let cx = self.cx;
+            let send = || moves::ready_set(cx.http, cx.origin, cx.credential, cx.host_id, &set);
+            let refused = self.send_line(&id, &set.commit, send)?;
+            self.step.unacknowledged -= 1;
+            refused
+        };
+        let corpus = &mut self.ledger.corpus;
+        corpus.ready = Some(set.commit);
+        if let Some(refused) = refused {
+            corpus.refused.insert(id, refused);
+        }
+        Ok(())
+    }
+
+    fn send_approved(&mut self, line: &Approved) -> Result<(), Hold> {
+        let cx = self.cx;
+        let send = || moves::approved(cx.http, cx.origin, cx.credential, cx.host_id, line);
+        let id = line.id();
+        let refused = self.send_line(&id, &line.spec, send)?;
+        self.step.unacknowledged -= 1;
+        let corpus = &mut self.ledger.corpus;
+        corpus.lines.remove(&line.spec);
+        if let Some(refused) = refused {
+            corpus.refused.insert(id, refused);
+        }
+        Ok(())
     }
 
     /// Send one entry. Its item is held as one that may be open before it is

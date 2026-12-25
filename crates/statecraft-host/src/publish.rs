@@ -1,9 +1,9 @@
 //! The inbox publisher (spec 129): `question`, `delivery-failed`,
 //! `loop-stopped` and `candidate` items, derived from the records, and
-//! `ratify` items, from the corpus, compared with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
-//! after each heartbeat the hub acknowledged and keeps its [`Report`] for
-//! `host status`. No other item kind is built, and of the moved lines only a
-//! run that landed.
+//! `ratify` items, from the corpus, compared with what the hub acknowledged.
+//! The worker runs one [`Publisher::cycle`] after each heartbeat the hub
+//! acknowledged and keeps its [`Report`] for `host status`. A `host-update`
+//! item is not built.
 //!
 //! It is level-triggered (section 3.3): each cycle folds a repository's whole
 //! record, through `record events --json`, into the needs that stand open and
@@ -215,6 +215,7 @@ impl Ledger {
         self.replay = Progress::default();
         self.moved = None;
         self.corpus.owed = true;
+        self.corpus.ready = None;
         let drafts = self.open.iter().filter(|(_, i)| i.kind == Kind::Ratify);
         self.corpus
             .unsure
@@ -1406,8 +1407,13 @@ impl Pass<'_> {
         }
         // After the items: a line asks nothing of anyone.
         for (position, line) in lines {
-            if !self.ledger.refused.contains_key(&line.id()) {
-                self.send_line(&line)?;
+            let id = line.id();
+            if !self.ledger.refused.contains_key(&id) {
+                let cx = self.cx;
+                let send = || moves::landed(cx.http, cx.origin, cx.credential, cx.host_id, &line);
+                if let Some(refused) = self.send_line(&id, &line.loop_record.id, send)? {
+                    self.ledger.refused.insert(id, refused);
+                }
             }
             self.step.unacknowledged -= 1;
             self.ledger.moved = Some(position);
@@ -1498,12 +1504,17 @@ impl Pass<'_> {
         Err(self.unanswered(&why)?)
     }
 
-    /// Send one moved line. Nothing is kept of it before its answer: one sent
-    /// again is the hub's same line.
-    fn send_line(&mut self, line: &Landed) -> Result<(), Hold> {
+    /// Send one moved line, of publish id `id` and about `record`; its refusal
+    /// where the hub refused it. Nothing is kept of it before its answer: one
+    /// sent again is the hub's same line.
+    fn send_line(
+        &mut self,
+        id: &str,
+        record: &str,
+        send: impl FnOnce() -> Result<(), NotTaken>,
+    ) -> Result<Option<Refused>, Hold> {
         self.may_send()?;
-        let cx = self.cx;
-        let answer = moves::landed(cx.http, cx.origin, cx.credential, cx.host_id, line);
+        let answer = send();
         self.asked()?;
         match answer {
             Ok(()) => {
@@ -1511,17 +1522,13 @@ impl Pass<'_> {
                 self.ledger.failures = 0;
                 self.ledger.retry_at = 0;
                 self.ledger.repository_not_held = false;
-                Ok(())
+                Ok(None)
             }
-            Err(NotTaken::Entry { status, member }) => {
-                let refused = Refused {
-                    publish_id: Some(line.id()),
-                    member,
-                    ..Refused::of(&format!("refused-{status}"), Some(&line.loop_record.id))
-                };
-                self.ledger.refused.insert(line.id(), refused);
-                Ok(())
-            }
+            Err(NotTaken::Entry { status, member }) => Ok(Some(Refused {
+                publish_id: Some(id.to_string()),
+                member,
+                ..Refused::of(&format!("refused-{status}"), Some(record))
+            })),
             Err(why) => Err(self.unanswered(&why)?),
         }
     }

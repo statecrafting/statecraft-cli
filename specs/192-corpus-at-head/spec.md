@@ -186,6 +186,14 @@ was silent:
 **2026-12-25 (implementation): two checkouts of one repository.** The last to
 publish holds the open `ratify` items, and only it resolves or withdraws them.
 
+**2026-12-25 (implementation): a lifecycle line sent again** names the commit it
+was first read at.
+
+**2026-12-25 (owner's decision, "open decisions: recommendations"): a repository
+no checkout names any more.** Its open `ratify` items stay open until a person
+acts: no corpus is left to say what became of them. Not chosen: closing them
+when a checkout's declaration changes, since the drafts may still wait.
+
 ## 6. Open for the owner
 
 Nothing is open. Both items are answered in section 5 and kept as written.
@@ -210,4 +218,5 @@ Nothing is open. Both items are answered in section 5 and kept as written.
 cargo test -p statecraft-cli --locked --test project_specs
 cargo test -p statecraft-host --locked --test publish corpus
 cargo test -p statecraft-hosted --locked --test items
+cargo test -p statecraft-hosted --locked --test moves
 ```
