@@ -447,7 +447,8 @@ pub struct AdmissionInputs {
     pub via: Option<Via>,
     /// The decisions the bundle names, resolved.
     pub decisions: Vec<NamedDecision>,
-    /// Every evidence verdict about the revision, with its attestation id.
+    /// Every evidence verdict about the revision or one of its artifacts, in
+    /// the scope's order, with its attestation id.
     pub verdicts: Vec<(AttestationId, EvidenceVerdict)>,
     /// The admission the bundle names, when it names one.
     pub recorded: Option<RecordedAdmission>,
@@ -1230,12 +1231,28 @@ enum Verdicts {
     Tombstoned(String),
 }
 
+/// The verdicts an admission of the revision is evaluated over, in the order
+/// the scope recorded them, which is the order of its reasons. A verdict is
+/// about the revision when it names it, or when it judges an artifact
+/// attestation in the bundle that does. One that judges another revision's
+/// artifact, or an attestation the bundle does not hold, is not counted.
 fn verdicts(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Verdicts, String> {
     let mut verdicts: Vec<(AttestationId, EvidenceVerdict)> = Vec::new();
-    for (id, att) in &resolved.attestations {
-        if att.body.predicate.0 != EVIDENCE_VERDICT || att.body.subject != r.bundle.revision {
-            continue;
-        }
+    let revision = r.bundle.revision;
+    let about = |subject: &Hash| {
+        *subject == revision
+            || resolved
+                .attestations
+                .get(subject)
+                .is_some_and(|a| a.body.predicate.0 == ARTIFACT && a.body.subject == revision)
+    };
+    let mut recorded: Vec<_> = resolved
+        .attestations
+        .iter()
+        .filter(|(_, a)| a.body.predicate.0 == EVIDENCE_VERDICT && about(&a.body.subject))
+        .collect();
+    recorded.sort_by_key(|(id, _)| resolved.entry_of.get(*id));
+    for (id, att) in recorded {
         let what = format!("verdict {}", id.to_hex());
         let Some(claim) = r.claim_of(att, &what)? else {
             return Ok(Verdicts::Tombstoned(what));

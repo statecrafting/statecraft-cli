@@ -763,6 +763,15 @@ require `by` where they required `changed_by`. The former names are not also
 accepted: no spec requires them and this product writes none of these facts.
 No recorded byte or digest changes.
 
+**2026-12-25 (owner's decision): a tree the revision does not record is
+`unknown`.** An artifact can name a tree when the revision was registered
+without one. Subject binding read `pass` there, though nothing was compared
+with that tree. By section 3.5 an unperformed check is `unknown`, so it now
+reads `unknown`, with the reason "the revision records no tree". The other
+cases stay: two equal trees pass, two different ones fail, a tree only the
+revision names is `unknown`, and with no tree on either side the commit
+decides. A policy that requires subject binding refuses the changed case.
+
 ## Verification
 
 Each line is one command. §3.10's twenty-two rows are integration tests named
