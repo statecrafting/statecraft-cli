@@ -1,7 +1,7 @@
 ---
 id: "197-publish-never-goes-back"
 title: "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-25"
 summary: >
@@ -190,20 +190,15 @@ not the history between them, so `unrelated` there would be a guess.
 **2026-12-25: the period stays spec 129's.** An unchanged checkout costs almost
 nothing to ask about, so the corpus needs no slower period of its own.
 
+**2026-12-25 (owner's decision, "197: publish nothing"): an `unknown` commit
+publishes nothing**, and `host status` says `commit-unknown`, as section 3 has
+it. The commit may be newer, and spec 129 says an older one is never published.
+Not chosen: publishing as for `unrelated`, where a checkout that is behind could
+publish an older ready set and older drafts over newer ones. Cost: a checkout
+that cannot see the published commit stays silent until it is fetched, and after
+a force push that removed the commit, until a person deletes the ledgers
+(section 3.2 rule 5).
+
 ## 6. Open for the owner
 
-1. **Whether an `unknown` commit is to publish nothing.** The checkout does not
-   hold the commit last published. Most often it is behind: another checkout
-   fetched later and published first. Or the default branch was rewritten and
-   this clone never had the old commit.
-   (a) Publish nothing, and say `commit-unknown`. Section 3 is written so, and
-   ratifying it as it stands decides this.
-   (b) Publish, as for `unrelated`. Before it is ratified, the `unknown` row of
-   section 3.2 then joins `unrelated`, and R-2 and rules 5 and 6 lose that word.
-   Recommendation: (a). The commit may be newer, and spec 129 says an older one
-   is never published.
-   Consequence: with (a), a checkout that cannot see the published commit stays
-   silent until it is fetched; and after a force push that removed the commit,
-   until a person deletes the ledgers (section 3.2 rule 5). With (b), a checkout
-   that is behind can publish an older ready set and older drafts over newer
-   ones.
+Nothing is open.

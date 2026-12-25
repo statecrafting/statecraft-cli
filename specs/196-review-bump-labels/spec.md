@@ -1,7 +1,7 @@
 ---
 id: "196-review-bump-labels"
 title: "On a version bump, the AI review may leave out the files a declared comparison tool shows to differ only in the version and its digests"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-25"
 summary: >
@@ -195,34 +195,24 @@ project that does not set the parameter sees no other change in its review.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-25 (owner's decision, "196: as recommended"): the former section 6.**
+
+1. *The review may leave files out on a tool's word*, as section 3 bounds it.
+   Not chosen: a bump over the limit goes on needing the owner's exception,
+   which says that no review read it. Cost: a mistake in the tool can hide a
+   changed file from the AI review. The file is still named, the tool changes
+   only with the owner's approval, and the required tests still run.
+2. *It accepts `rustev/bump-labels/v1` alone*, the one form that exists. Not
+   chosen: a neutral name first, which rustev would then write. Cost: a second
+   project writes a form named after rustev.
+3. *An unexplained note is the reviewer's finding to make*, as section 3.4 has
+   it. Not chosen: any note leaves out nothing, which makes an ordinary bump
+   with one expected note oversized again; or notes that are never a finding,
+   where a digest that points at the wrong file could pass unremarked.
 
 ## 6. Open for the owner
 
-1. **Whether the review may leave out files on a tool's word at all.**
-   (a) Yes, as section 3 bounds it. (b) No: a bump over the limit keeps needing
-   the owner's exception, which says that no review read it.
-   Recommendation: (a). Today such a bump gets no AI review at all, so the part
-   a person did write is not read either.
-   Consequence: with (a), a mistake in the tool can hide a changed file from the
-   AI review. The file is still named, the tool changes only with the owner's
-   approval, and the required tests still run. With (b), this spec is withdrawn.
-
-2. **Whether the product names rustev's form.**
-   (a) It accepts `rustev/bump-labels/v1` alone, the one form that exists.
-   (b) It defines a neutral name first, which rustev then writes.
-   Recommendation: (a). One project uses it, and the form is versioned.
-   Consequence: with (a), a second project writes a form named after rustev.
-   With (b), rustev changes a tool it has just finished, and nothing else is
-   gained until there is a second user.
-
-3. **What an unexplained note does.**
-   (a) It is the reviewer's finding to make, as section 3.4 has it. (b) Any note
-   leaves out nothing. (c) Notes are shown and never a finding.
-   Recommendation: (a). rustev's spec 083 already has notes that do not block by
-   themselves.
-   Consequence: with (b), an ordinary bump with one expected note is oversized
-   again. With (c), a digest that points at the wrong file could pass unremarked.
+Nothing is open.
 
 ## Verification
 
