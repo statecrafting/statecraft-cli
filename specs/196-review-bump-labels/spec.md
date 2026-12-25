@@ -45,9 +45,13 @@ obligations:
     kind: requirement
     text: "The tool's path is in the authority set while the parameter is set, so changing the tool, the parameter or its value needs the owner's approval as a change of a declared authored-content script does."
     anchor: "3-5-the-authority-set"
+  - id: "R-7"
+    kind: requirement
+    text: "The tool compares the bytes of the two commits' Git objects, which no committed attribute or filter can change; the step's git passes only rev-parse, ls-tree and cat-file --batch, and any other call leaves nothing out."
+    anchor: "3-2-when-and-how-the-tool-runs"
   - id: "V-1"
     kind: verification
-    text: "With a stand-in tool at the base: a bump leaves out exactly the mechanical files and names them; and each of a tool changed by the candidate, an unchanged workspace version, exit 1, exit 2, a time-out, a missing file, an unknown schema, another base, head or version, a missing, repeated or extra path, an unknown label, a mechanical label on a protected, added, deleted, executable or linked file, and a tool that is a symbolic link leaves out nothing."
+    text: "With a stand-in tool at the base: a bump leaves out exactly the mechanical files and names them; and each of a tool changed by the candidate, an unchanged workspace version, exit 1, exit 2, a time-out, a missing file, an unknown schema, another base, head or version, a missing, repeated or extra path, an unknown label, a mechanical label on a protected, added, deleted, executable or linked file, a tool that is a symbolic link, and a tool that calls another git command leaves out nothing; and a candidate that adds a .gitattributes with textconv, ident or a filter changes no label of another file."
     anchor: "verification"
     inputs:
       - "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh"
@@ -105,13 +109,24 @@ supplies no such tool.
    run in the checkout, with full commit ids and a file outside the checkout
    that does not exist yet. It is stopped after five minutes. Its standard
    output is not read.
+5. The tool compares the bytes the two commits hold, and nothing the candidate
+   commits can change what it is shown. It reads them with `git ls-tree -z` and
+   `git cat-file --batch` alone, by object id, and resolves names with
+   `git rev-parse`. Those apply no attribute, so a
+   committed `.gitattributes` (textconv, `ident`, a filter, line endings) has no
+   effect. It never runs `git diff`, `git show` or `git archive`, and never
+   opens a file of the checkout, whose bytes a filter may have changed.
+   The step holds the tool to this: the `git` on its `PATH` is a wrapper that
+   passes `rev-parse`, `ls-tree` and `cat-file --batch` on and refuses anything
+   else, which makes the tool fail and leaves nothing out. That the tool opens
+   no file of the checkout is what the owner reads for when approving it
+   (section 3.5).
 
 ### 3.3 All or nothing
 
 The file is one JSON object of the form this table states, and the table is the
-authority. It is what the tool of rustev's spec 083 writes, on that public
-repository's main branch at commit `e909b6356af67cbf58d1ba01f8a1e0ca096b0320`. A
-tool that writes another form fails the checks below until this spec is amended:
+authority: a tool that writes another form fails the checks below until this
+spec is amended.
 
 | Member | Must be |
 |---|---|
