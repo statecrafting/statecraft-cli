@@ -1120,6 +1120,7 @@ dependencies = [
  "spec-spine-core",
  "statecraft-adapter",
  "statecraft-adapter-claude-code",
+ "statecraft-envelope",
  "statecraft-environment",
  "statecraft-run",
  "statecraft-secret",
