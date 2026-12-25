@@ -327,13 +327,6 @@ approved spec, which amends this one, lets an attempt's intent hold the label
 and sends none off the machine. The withholding above reads `providerAccount`
 wherever a record holds it, the work order's pin included.
 
-**2026-12-25 (implementation): the tests of spec 178.** The ledger lines, the
-disclosure and the requests of a launch are scanned for a named account's
-label in `crates/statecraft-cli/tests/provider_account.rs`, and so are both
-forms of `run export`. `crates/statecraft-cli/tests/hosted_submit_records.rs`
-reads the bytes a submission sends beside a withheld record. A work order's
-digest covers the pinned label and is exported; it is not the label.
-
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its
@@ -364,4 +357,5 @@ cargo test -p statecraft-home --locked --test provider_pool
 cargo test -p statecraft-home --locked --lib provider_token::gateway::usage
 cargo test -p statecraft-run --locked --test work_order account_
 cargo test -p statecraft-cli --locked --test provider_account
+cargo test -p statecraft-cli --locked --test hosted_submit_records account_label
 ```
