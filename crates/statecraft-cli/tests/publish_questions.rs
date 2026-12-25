@@ -23,7 +23,7 @@ use statecraft_host::publish::{self, Cursor, End, Publisher};
 use statecraft_host::state::{Reader, Reason};
 use statecraft_host::stop::Stopper;
 use statecraft_hosted::http::Http;
-use statecraft_hosted::items::Cite;
+use statecraft_hosted::items::{Cite, Cited};
 use statecraft_hosted::{Clock, Origin};
 use statecraft_loop::record::{Ending, LoopRecord, StepIntent};
 use statecraft_run::halt::{self, Scope};
@@ -159,7 +159,7 @@ fn the_publisher_reads_the_products_own_question_records() {
         serde_json::to_value(&close[0]).unwrap()["op"],
         json!("withdraw")
     );
-    assert_eq!(close[0].record, Some(cite(&chain, 10)));
+    assert_eq!(close[0].record, Some(cite(&chain, 10).into()));
     // A cursor whose hash another record holds is told apart.
     let foreign = Cursor {
         position: 0,
@@ -253,7 +253,9 @@ fn the_publisher_opens_and_closes_the_products_own_failed_delivery() {
         };
         let done = publisher.cycle(&"0".repeat(32), false).unwrap();
         clock.0.set(clock.0.get() + 15);
-        assert_eq!((done.stopped, &done.steps[0].refusals), (None, &Vec::new()));
+        // The fixture has no remote, so its corpus is at no default branch.
+        let words: Vec<_> = done.steps[0].refusals.iter().map(|r| &*r.word).collect();
+        assert_eq!((done.stopped, words), (None, vec!["checkout-not-at-head"]));
         done.steps[0].open
     };
     assert_eq!((cycle(), cycle()), (0, 1));
@@ -346,7 +348,10 @@ fn the_publisher_opens_and_settles_the_products_own_loop_stops() {
     let last = chain.records().len() - 1;
     let cited: Vec<_> = closed
         .iter()
-        .map(|p| p.record.clone().unwrap().id)
+        .map(|p| match p.record.clone() {
+            Some(Cited::Record(record)) => record.id,
+            other => panic!("{other:?}"),
+        })
         .collect();
     let ids = [last - 1, last].map(|n| chain.records()[n].id.clone());
     assert_eq!(cited, ids);
@@ -390,7 +395,9 @@ fn the_publisher_opens_and_resolves_the_products_own_candidate() {
         };
         let done = publisher.cycle(&"0".repeat(32), false).unwrap();
         clock.0.set(clock.0.get() + 15);
-        assert_eq!((done.stopped, &done.steps[0].refusals), (None, &Vec::new()));
+        // The fixture has no remote, so its corpus is at no default branch.
+        let words: Vec<_> = done.steps[0].refusals.iter().map(|r| &*r.word).collect();
+        assert_eq!((done.stopped, words), (None, vec!["checkout-not-at-head"]));
         done.steps[0].open
     };
     // A judge slot is owed: nobody is waited on yet.

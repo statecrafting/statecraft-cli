@@ -708,6 +708,100 @@ impl Reader for Recorded<'_> {
     }
 }
 
+/// The same host with one draft, whose checkout after its first publish holds
+/// no commit the publisher names.
+struct Unheld(Scripted);
+
+impl Reader for Unheld {
+    fn idle(&self) -> Result<Duration, Reason> {
+        self.0.idle()
+    }
+
+    fn report(&self, args: &[&str]) -> Result<Value, Reason> {
+        let head = "c".repeat(40);
+        let against = match args {
+            ["record", "events", ..] => {
+                return Ok(json!({ "events": [], "more": false, "tornTail": null }));
+            }
+            ["project", "specs", _] => Value::Null,
+            ["project", "specs", _, "--against", commit] => {
+                json!({ "commit": commit, "head": "unknown" })
+            }
+            _ => return self.0.report(args),
+        };
+        let digest = format!("sha256:{}", "d".repeat(64));
+        let mut v = json!({ "head": head, "defaultHead": head, "clean": true, "specs": [
+            { "id": "1-a", "status": "draft", "digest": digest }] });
+        if !against.is_null() {
+            v["against"] = against;
+        }
+        Ok(v)
+    }
+
+    fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason> {
+        self.0.declaration(root)
+    }
+}
+
+/// Spec 197 section 3.2 rule 5: the ledger's path is for the person at the
+/// host. `host status` has it, and no request does.
+#[test]
+fn the_ledger_a_person_may_delete_is_named_here_and_never_sent() {
+    let c = Cell::start(Box::new(|_, r, _| {
+        match (r.method.as_str(), r.path.ends_with("/heartbeat")) {
+            (_, true) => ack(1, false, json!([])),
+            ("GET", _) => answer(200, json!({ "items": [], "next": null })),
+            _ => answer(200, json!({ "outcome": "opened" })),
+        }
+    }));
+    let (_t, dir) = host_dir();
+    let origin = Origin::parse(&c.origin).unwrap();
+    enrol(&dir, &origin, 5);
+    let clock = Fake {
+        now: StdCell::new(10),
+    };
+    let reader = Unheld(Scripted {
+        origin: c.origin.clone(),
+        head: Some(json!(HEAD)),
+        fail: None,
+    });
+    let stop = Worker {
+        dir: &dir,
+        http: &Http::new(),
+        origin: &origin,
+        host_id: HOST,
+        version: "0.1.0",
+        heartbeat_secs: 15,
+        clock: &clock,
+        reader: &reader,
+        answerer: &RefuseAll,
+        updater: None,
+        cycles: Some(3),
+        stopper: &Stopper::default(),
+    }
+    .run()
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(stop, Stop::Bounded);
+
+    let status = statecraft_host::publish::Report::status(&dir, Some(&origin));
+    let refused = &status["projects"][0]["refusals"][0];
+    assert_eq!(refused["word"], "commit-unknown");
+    let ledger = refused["ledger"].as_str().unwrap();
+    assert!(Path::new(ledger).is_file());
+
+    let sent = c.requests();
+    let to = |suffix: &str| sent.iter().filter(|r| r.path.ends_with(suffix)).count();
+    assert_eq!((to("/heartbeat"), to("/items")), (3, 1));
+    let name = Path::new(ledger).file_stem().unwrap().to_str().unwrap();
+    for r in &sent {
+        let body = String::from_utf8_lossy(&r.body);
+        for leaked in [ledger, name, ".statecraft-host", "/work", "commit-unknown"] {
+            assert!(!body.contains(leaked), "{leaked} in {} {body}", r.path);
+            assert!(!r.path.contains(leaked), "{leaked} in {}", r.path);
+        }
+    }
+}
+
 /// One worker from second `from`, over a record that gains the answer at
 /// second `at`.
 fn works(dir: &HostDir, c: &Cell, from: u64, at: u64, cycles: u64) {

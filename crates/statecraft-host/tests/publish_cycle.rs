@@ -55,6 +55,13 @@ impl Reader for Alpha {
         match args {
             ["project", "list"] => return Ok(json!([{ "path": "/work/alpha" }])),
             ["record", "events", ..] => (self.reading)(),
+            ["project", "specs", ..] => {
+                let head = "a".repeat(40);
+                return Ok(
+                    json!({ "head": head, "defaultHead": head, "clean": true, "specs": [],
+                    "against": { "commit": head, "head": "same" } }),
+                );
+            }
             _ => return Err("verb-refused"),
         }
         let event = |n: u64| {

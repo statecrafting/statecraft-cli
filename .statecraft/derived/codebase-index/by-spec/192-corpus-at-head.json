@@ -7,11 +7,21 @@
       "002-environment-lifecycle",
       "003-work-and-run-semantics",
       "006-command-surface",
+      "038-hosted-client",
+      "121-host-mode-and-hub-login",
       "129-inbox-publisher"
     ],
     "implementingPaths": [
       {
         "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-hosted/",
         "source": "spec-edge"
       },
       {
@@ -36,6 +46,32 @@
       {
         "locations": [
           {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-hosted/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-hosted/"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/statecraft-run/"
           }
         ],
@@ -51,5 +87,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "ee28f9f7af875691eda0c3e41b0af30f16453774b652430ef08b34cd3c8a2231"
+  "shardHash": "360f9c23a32f6d30e95668637628d8ee3b0e4d97d0e8039d1de18131db7fffe6"
 }

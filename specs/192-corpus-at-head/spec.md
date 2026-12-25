@@ -16,10 +16,15 @@ extends:
   # The verb, its tests, and the report it shares with `work list`.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The publisher's reads of it, and the form of what it sends.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
   - "006-command-surface"
+  - "038-hosted-client"
+  - "121-host-mode-and-hub-login"
   - "129-inbox-publisher"
 obligations:
   - id: "R-1"
@@ -178,6 +183,9 @@ was silent:
 - *Every file is read by one git process.* Spec 129's publisher asks each
   cycle, so the number of processes must not grow with the corpus.
 
+**2026-12-25 (implementation): two checkouts of one repository.** The last to
+publish holds the open `ratify` items, and only it resolves or withdraws them.
+
 ## 6. Open for the owner
 
 Nothing is open. Both items are answered in section 5 and kept as written.
@@ -200,4 +208,6 @@ Nothing is open. Both items are answered in section 5 and kept as written.
 
 ```verify:cli
 cargo test -p statecraft-cli --locked --test project_specs
+cargo test -p statecraft-host --locked --test publish corpus
+cargo test -p statecraft-hosted --locked --test items
 ```
