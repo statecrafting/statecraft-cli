@@ -1,15 +1,17 @@
 {
   "mapping": {
     "amends": [
+      "006-command-surface",
       "121-host-mode-and-hub-login"
     ],
     "dependsOn": [
+      "006-command-surface",
       "121-host-mode-and-hub-login"
     ],
     "implementingPaths": [],
     "specId": "181-host-reports-push-mode",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "8a2d2f93e26568520de8404384547f5acf848199c8e428b90973b86242977fc4"
+  "shardHash": "0837f8b5e816697694ffeeabff8584d7ae413148e270cad44bc9030667982ac4"
 }

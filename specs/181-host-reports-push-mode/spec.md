@@ -1,7 +1,7 @@
 ---
 id: "181-host-reports-push-mode"
 title: "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >
@@ -12,8 +12,10 @@ summary: >
   cannot be read. It concerns notifications only, and has no effect until
   platform spec 010 reads it.
 amends:
+  - "006-command-surface"
   - "121-host-mode-and-hub-login"
 depends_on:
+  - "006-command-surface"
   - "121-host-mode-and-hub-login"
 obligations:
   - id: "R-1"
@@ -23,6 +25,10 @@ obligations:
   - id: "R-2"
     kind: requirement
     text: "The worker reads the choice when it builds each heartbeat and never fills it from an earlier one."
+    anchor: "3-1-the-member"
+  - id: "R-3"
+    kind: requirement
+    text: "host notify auto, always or never stores the choice in one owner-only file of the host directory, and host status --json answers the same value as pushMode."
     anchor: "3-1-the-member"
   - id: "I-1"
     kind: invariant
@@ -52,16 +58,15 @@ presence delay, and a person's quiet setting per item kind.
 
 The `statecraft-cli/host-state/v1` type of spec 121 section 3.5 and the worker
 that fills it, in `crates/statecraft-host/`. This spec claims no unit of its
-own; the implementing change declares an `extends` edge on that crate. With
-section 6 item 2 (a) it also adds a verb and a member of `host status --json`
-in `crates/statecraft-cli/`, and this spec then amends 006 too.
+own; the implementing change declares an `extends` edge on that crate. It also
+adds a verb and a member of `host status --json` in `crates/statecraft-cli/`,
+so this spec amends 006 too.
 
 ## 3. Behavior
 
 ### 3.1 The member
 
-`hostState` gains `pushMode`. The rows are written to the recommendation of
-section 6 item 3, every kind of item:
+`hostState` gains `pushMode`, for every kind of item the host raises:
 
 | Value | Meaning |
 |---|---|
@@ -80,6 +85,12 @@ section 6 item 3, every kind of item:
    spec 171 section 3.1 reasons for its own.
 5. The worker reads the choice when it builds each heartbeat, so a change
    takes effect at the next one, and never fills it from an earlier heartbeat.
+
+A person sets it with `host notify <auto|always|never>`, which writes one
+owner-only file in the host directory, and `host status --json` answers it as
+`pushMode`. The verb needs no enrolment and sends nothing. The worker reads the
+choice through `host status`, as spec 121 section 3.5 reads members through
+verbs.
 
 The prototype reads an unreadable or unknown stored word as `auto`. Here it is
 sent as absent, as spec 121 section 3.5 requires, and the reader decides.
@@ -124,7 +135,20 @@ decision names the member's place, not its name, its storage or which kinds it
 covers; section 6 holds those. The contract comes first, then the platform's
 amendment, then the tray's setting.
 
+**2026-12-25 (owner's decision, "go with all your recommendations").** Items 1 to 4
+of section 6 as recommended: the name is `pushMode`, a verb sets it and not a
+file the tray writes, it covers every kind the host raises, and an absent value
+may buzz. Cost: a host set to `never` can buzz while its choice is unreadable.
+Sections 2 and 3.1 and R-3 now state the verb.
+
+**2026-12-25: the verb is `host notify`.** Item 2 gave `host push` as an example.
+No verb but `land push` may hold the word: founding decision `F-02` keeps
+publication from every other verb, and a test of the command tree refuses the
+spelling. This verb sends nothing, so it takes another name.
+
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
 
 1. **The name.** (a) `pushMode`. (b) `push`, as the prototype's heartbeat.
    Recommendation: (a): beside `update` and `halt`, `push` reads as an event.

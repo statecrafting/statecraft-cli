@@ -1,7 +1,7 @@
 ---
 id: "194-interactive-panes"
 title: "Interactive panes: a person starts, lists, watches and stops an agent's terminal session at the desk, and the phone may answer its permission question or stop it, and nothing else"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-25"
 summary: >
@@ -282,7 +282,16 @@ decision asks for this spec and does not ratify it.
   machine, and the person is about to attach anyway.
 - *A choice is answered at the desk.* It follows from sending no text.
 
+**2026-12-25 (owner's decision, "go with all your recommendations").** Items 1 to 4
+of section 6 as recommended: `--bypass` exists, at the desk only and shown in
+every list; an allow from the phone needs a passkey each time; a pane that only
+waits alerts no phone; both tools start, and Codex's questions reach the phone
+once its hook is measured. Cost: a pane in bypass asks the phone nothing, and a
+person learns that an agent finished only by looking.
+
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
 
 1. **Whether `--bypass` exists.** (a) Yes, at the desk, shown in every list.
    (b) No: a pane always asks.

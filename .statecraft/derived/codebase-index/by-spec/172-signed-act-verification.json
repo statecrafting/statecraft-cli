@@ -21,8 +21,8 @@
     ],
     "implementingPaths": [],
     "specId": "172-signed-act-verification",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "68532cbc5b9e7bc1e7b5bcff63e6c9e0351f7a0b18028ee304b7f937e9a5e759"
+  "shardHash": "f570206db0cb9b2519063d4afec3b52cd4506578ce0092274f8405ba3cec60f2"
 }

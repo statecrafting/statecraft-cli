@@ -549,7 +549,15 @@ are named so. `amends` and section 2 gain the specs and crates whose behavior
 section 3 already changed without naming them, spec 083 R-3's "skips no row"
 among them. Section 6 item 5 is closed by the owner's decision in spec 128.
 
+**2026-12-25 (owner's decision, "go with all your recommendations").** Items 1 to 4
+of section 6 as recommended: the condition of `F-10` is recorded when it is met
+and not before, `lanes.max` is 1 when absent, a cost cap requires a cost limit,
+and `land restack` by the loop is a later amendment. Item 6 stays undecided.
+Item 1's condition was not met when this was written, so this stays a draft.
+
 ## 6. Open for the owner
+
+Items 1 to 4 are answered in section 5, item 5 is closed, and item 6 is open.
 
 1. **Record `F-10`'s condition met, or not.** This draft cannot be ratified
    until the founding record's section 5 records "a single-repository loop

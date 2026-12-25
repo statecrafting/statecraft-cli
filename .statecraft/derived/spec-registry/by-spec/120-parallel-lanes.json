@@ -104,7 +104,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "9930f34848e1124946b9eb75bfd8ee0214cc9b8a0cf184f371c3766fc599696a",
-      "120-parallel-lanes": "f8b6961c7d1acd94075a16982d0a6dbb8a9ec2c5ad8ee11a1956d33f1f8a21ca",
+      "120-parallel-lanes": "7d4de836e1f7d22af3642b76a0004b564a7281ff84f23d79bb5b39144a623b3a",
       "2-territory": "3feea7f3e203038ce999afed02eb3442389f756541642030207897df442b5928",
       "3-1-a-lane": "e5ba15300af0ffba8b0cb0c37b784d9ce96b6daf847f880c648ab04ba4039ce3",
       "3-10-one-lane-is-today": "345b0d0ad1677070f6d40588198ba1fae4aa0eab8f6418ef02faff48039ba8a5",
@@ -120,8 +120,8 @@
       "3-9-the-loop-driver": "ce51f8f92610cdae34b21ab13f4287cf852a2b624641c239123137f8e6294b1b",
       "3-behavior": "2af77f4a421dba28be8ad7ed410f009e7cc122839d5df934d2ac805d8d17dd9d",
       "4-out-of-scope": "d2c3bcc1ed7ddff8f239abf540d451ba6218fd736e3444c81f8f547d4354b332",
-      "5-resolved-decisions": "06ad59601e328853f5330417d40aa3c5f2bc48e72783a381a14adeec1b3074ca",
-      "6-open-for-the-owner": "f955c1f3e390e487d7d7fc22b5002062932a1ac8c9ea92ac9974e2f6f72da89c"
+      "5-resolved-decisions": "513e2d1567e057fba928fa20dc63335ced314307b073bd2bc8b29e5cc8e2210d",
+      "6-open-for-the-owner": "abc72d2b23007248bed6a6001c19e71c6ad124f46fc1346aaa58c84158611d12"
     },
     "sectionHeadings": [
       "120: Parallel lanes",
@@ -149,6 +149,6 @@
     "summary": "Amends specs 002, 003, 006, 048, 050, 063, 082, 083 and 094, and proposes how founding deferral F-10 closes for parallelism. Spec 003 section 3.7 allows one live attempt per registered repository. This spec replaces that bound with lanes: a lane is one in-flight run in one repository on one host, with its own workspace, work order budget and adapter. A second lane in a repository is admitted only when spec-spine's collision report (`registry plan --json`, member `overlaps`, spec-spine spec 072) pairs its spec with no open lane's spec, both specs declare a path territory, and no open lane has touched the candidate's territory. Unknown scope admits a lane only alone. A scope compare classifies each lane's touched paths against its spec's owned units and the other lanes. A host quota bounds live lanes across repositories, and a host pause stops new admissions. This draft needs the F-10 lift, decided at its own ratification: it cannot be ratified until the owner records F-10's condition \"a single-repository loop that works\" as met.\n",
     "title": "Several attempts run at once, each in its own lane, admitted only when spec-spine's collision report and the lanes' touched paths say their footprints do not meet"
   },
-  "shardHash": "980cdf2755d725f2399efb23d759511635cf137c71e15d79b6137a47a757c4ed",
+  "shardHash": "78506618fac78cfd5303abf56e396e54c3fd5a3bc4cfbe6435ef5aeb2f31521e",
   "specVersion": "1.11.0"
 }

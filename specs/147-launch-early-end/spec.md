@@ -1,7 +1,7 @@
 ---
 id: "147-launch-early-end"
 title: "A supervised child that ends before its first event leaves its exit and a bounded error tail, the version fact reports a provider that cannot start, and a loop stop for an attempt that did not complete names why and the next verb"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-11"
 summary: >
@@ -206,7 +206,14 @@ before the query, and only the attempt is not spent.
 **2026-12-11: the tail is a file on the host.** As spec 138 decided for
 suite output: bounded, digested in the record, never in the chain.
 
+**2026-12-25 (owner's decision, "go with all your recommendations").** Items 1 to 4
+of section 6 as recommended: `run` refuses, the tail is 4096 bytes, the
+existing version fact is repaired, and a dry run leaves the check to `doctor`.
+Cost: a provider whose version query fails for another reason is refused too.
+
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
 
 1. **Refuse in `run` (section 3.3), or report only.** Recommendation:
    refuse. The query already runs at every launch, so it costs nothing more,
