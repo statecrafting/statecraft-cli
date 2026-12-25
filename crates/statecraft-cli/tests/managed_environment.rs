@@ -277,17 +277,22 @@ fn migrate_plan_on_a_project_with_nothing_to_move_says_so_and_exits_zero() {
 /// A `spec-spine` that answers every verb these suites' flows ask, first on
 /// `PATH`, so they do not depend on whichever one the machine has. Spec 002
 /// section 3.23: an absent producer is a refused corpus step and an
-/// unregistered project, which is not what these suites are about.
+/// unregistered project, which is not what these suites are about. `@PINNED@` is
+/// the release a new project is pinned to (spec 018 section 3.3).
 const STUB_SPEC_SPINE: &str =
-    "#!/bin/sh\ncase \"$1\" in\n  --version) echo 'spec-spine 0.23.0' ;;\n  *) exit 0 ;;\nesac\n";
+    "#!/bin/sh\ncase \"$1\" in\n  --version) echo 'spec-spine @PINNED@' ;;\n  *) exit 0 ;;\nesac\n";
 
 fn stub_path(dir: &std::path::Path) -> String {
     let bin = dir.join("stub-bin");
     let spine = bin.join("spec-spine");
     if !spine.exists() {
         std::fs::create_dir_all(&bin).expect("the stub directory");
-        statecraft_adapter::fixture::install_script(&spine, STUB_SPEC_SPINE, 0o755)
-            .expect("the stub");
+        statecraft_adapter::fixture::install_script(
+            &spine,
+            STUB_SPEC_SPINE.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
+            0o755,
+        )
+        .expect("the stub");
     }
     format!(
         "{}:{}",

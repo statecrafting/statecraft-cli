@@ -1322,7 +1322,10 @@ fn a_producer_path_outside_the_contract_set_is_named_and_never_written() {
             version: "0.0.0".into(),
         },
     };
-    let corpus = support::StatedCorpus::fine();
+    let corpus = support::StatedCorpus {
+        version: Some(producer.identity.version.clone()),
+        ..support::StatedCorpus::fine()
+    };
     let probe = StatedProbe::default();
     let authority = Unreachable::default();
     let revisions = StaticRevision::default();

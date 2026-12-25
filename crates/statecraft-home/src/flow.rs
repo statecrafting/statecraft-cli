@@ -830,7 +830,7 @@ pub fn rendering(ctx: &Context<'_>) -> statecraft_environment::ownership::Render
         spine_pin: None,
         outcome: Outcome::Partial,
     };
-    let prepared = match preflight_judging_journal(ctx, &now, &mut scratch, false) {
+    let prepared = match preflight_for(ctx, &now, &mut scratch, false) {
         Ok(prepared) => prepared,
         Err(step) => {
             let reason = match &step.state {
@@ -1115,17 +1115,18 @@ struct IgnorePlan {
 /// The preflight: every read and computation `init apply` depends on, and
 /// every precondition it can refuse on. Writes nothing.
 fn preflight(ctx: &Context<'_>, now: &str, report: &mut Report) -> Result<Prepared, StepReport> {
-    preflight_judging_journal(ctx, now, report, true)
+    preflight_for(ctx, now, report, true)
 }
 
-/// The preflight. `journal_refuses` is false only for spec 026's rendering,
-/// which reports a journal disagreement as its own finding and still needs
-/// what the selection would render.
-fn preflight_judging_journal(
+/// The preflight. `initializing` is false only for spec 026's rendering, which
+/// creates nothing and still needs what the selection would render: it reports
+/// a journal disagreement as its own finding, and no installed engine will
+/// judge a file it writes.
+fn preflight_for(
     ctx: &Context<'_>,
     now: &str,
     report: &mut Report,
-    journal_refuses: bool,
+    initializing: bool,
 ) -> Result<Prepared, StepReport> {
     let failed = |step: Step, reason: String, detail: &str| {
         StepReport::new(step, StepState::Failed { reason }, detail)
@@ -1211,6 +1212,28 @@ fn preflight_judging_journal(
             "the governance producer's pin does not match its identity",
         ));
     }
+    // The new file admits one release only, so an installed engine of another
+    // release cannot judge the corpus this run would create. Said here, before
+    // any write. No engine at all keeps its own report in the corpus step.
+    let expected = &starter.conformance.producer.version;
+    if pin_absent
+        && initializing
+        && let Some(found) = ctx.corpus.version()
+        && found != *expected
+    {
+        let program = ctx.corpus.program().unwrap_or_else(|| "spec-spine".into());
+        return Err(StepReport::new(
+            Step::Plan,
+            StepState::Refused {
+                reason: format!(
+                    "this project would be pinned to spec-spine {expected}, and {program} is \
+                     {found}; install spec-spine {expected}, or set {} to it, and run again",
+                    crate::spec_spine::ENV
+                ),
+            },
+            "the installed spec-spine cannot judge the project this would create",
+        ));
+    }
 
     // The managed files this product places: the producer's in-contract set,
     // plus this product's own managed instructions.
@@ -1278,8 +1301,8 @@ fn preflight_judging_journal(
             "{bootstrap}: not scaffolded, {existing} already holds the ordinal 000 and a second 000 spec would collide"
         ));
     }
-    let reconciled = step_reconcile(ctx, &managed, &mut manifest, now, journal_refuses).map_err(
-        |e| match e {
+    let reconciled =
+        step_reconcile(ctx, &managed, &mut manifest, now, initializing).map_err(|e| match e {
             ReconcileStop::Read(e) => failed(
                 Step::Reconcile,
                 e.to_string(),
@@ -1290,8 +1313,7 @@ fn preflight_judging_journal(
                 StepState::Refused { reason },
                 "the transfer journal disagrees with the declaration",
             ),
-        },
-    )?;
+        })?;
 
     // 4. governance. Which paths are written and which are withheld is spec
     //    002's plan, asked rather than restated here.

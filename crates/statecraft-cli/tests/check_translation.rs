@@ -26,10 +26,11 @@ mod json_naming;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+/// `@PINNED@` is the release a new project is pinned to (spec 018 section 3.3).
 const STUB: &str = r#"#!/bin/sh
 here="$(dirname "$0")"
 case "$*" in
-  --version) echo 'spec-spine 0.23.0' ;;
+  --version) echo 'spec-spine @PINNED@' ;;
   'check --help') exit "$(/bin/cat "$here/help-exit")" ;;
   check) /bin/cat "$here/check-text"; exit "$(/bin/cat "$here/check-exit")" ;;
   compile|index) exit 0 ;;
@@ -64,8 +65,12 @@ impl Fixture {
                 .unwrap();
             assert!(out.status.success(), "git {args:?}");
         }
-        statecraft_adapter::fixture::install_script(&f.bin().join("spec-spine"), STUB, 0o755)
-            .unwrap();
+        statecraft_adapter::fixture::install_script(
+            &f.bin().join("spec-spine"),
+            STUB.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
+            0o755,
+        )
+        .unwrap();
         std::fs::write(f.bin().join("help-exit"), help.to_string()).unwrap();
         std::fs::write(f.bin().join("check-exit"), code.to_string()).unwrap();
         std::fs::write(f.bin().join("check-text"), text).unwrap();

@@ -309,6 +309,17 @@ newer revision knows, the refusal leads with both revisions and says to
 upgrade statecraft-cli, then keeps the original reason. A plan that does not
 refuse is unchanged.
 
+**2026-12-25: an engine the new pin would refuse is refused first.** A file
+section 3.3 creates admits exactly the linked release, so an installed engine of
+another release can never judge the corpus the same run creates. Section 3.3 is
+silent on it, and `init plan` passed while `init apply` wrote every file and then
+stopped in the corpus step. When this run would create `spec-spine.toml` and the
+selected engine reports another release, the plan step now refuses with exit 2,
+before any write, and names both releases and the remedy. An adopted
+configuration and an absent engine behave as before. So does the read-only
+listing of spec 026 section 3.1, which asks what a selection would render and
+creates no file: it still answers whatever engine is installed.
+
 ## Verification
 
 Each line is one command. The binary suite is the acceptance anchor: section
