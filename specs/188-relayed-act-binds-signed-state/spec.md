@@ -2,7 +2,7 @@
 id: "188-relayed-act-binds-signed-state"
 title: "A relayed act is held to what the person signed: an allow to the call, a halt or resume to the signed head"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends specs 080, 121 and 126. A relayed allow signs the attempt, the held
@@ -287,6 +287,7 @@ Nothing.
 ## Verification
 
 ```verify:cli
+cargo test -p statecraft-run --locked --test question relayed_state_
 cargo test -p statecraft-host --locked --test relay relayed_state_
 cargo test -p statecraft-cli --locked --test relay_expect relayed_state_
 ```
