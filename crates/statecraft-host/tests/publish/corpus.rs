@@ -326,3 +326,20 @@ fn a_default_branch_moved_back_is_published_once_the_ledger_is_deleted() {
     assert_eq!(words(&w.cycle_as(EPOCH, true).steps[0]), Vec::<&str>::new());
     assert_eq!(w.drafts(), ["1-a"]);
 }
+
+/// A checkout whose declaration names another repository from now on closes
+/// nothing of the one before, which its corpus says nothing of.
+#[test]
+fn a_changed_repository_closes_no_draft_of_the_one_before() {
+    let mut w = World::new();
+    w.host.second = Some("cd".repeat(32));
+    w.checkout(B, 1, &[("1-a", "draft"), ("2-b", "draft")]);
+    w.cycle();
+    assert_eq!(w.drafts(), ["1-a", "2-b"]);
+    w.host.second = Some("ef".repeat(32));
+    w.checkout(B, 2, &[("1-a", "approved"), ("3-c", "draft")]);
+    let done = w.cycle();
+    assert_eq!(words(&done.steps[1]), Vec::<&str>::new());
+    assert_eq!(w.ops()[2..], ["open 3-c"]);
+    assert_eq!(w.drafts(), ["1-a", "2-b", "3-c"]);
+}

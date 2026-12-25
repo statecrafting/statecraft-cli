@@ -258,7 +258,9 @@ impl Pass<'_> {
     ) -> Result<Option<Refused>, Hold> {
         let draft = |id: &str| specs.get(id).is_some_and(|(status, _)| status == "draft");
         let l = &self.ledger;
-        let items = l.open.values().filter(|i| i.kind == Kind::Ratify);
+        // An item of a repository this checkout named before is not its to close.
+        let ours = |i: &&Publish| i.kind == Kind::Ratify && i.repository == repository;
+        let items = l.open.values().filter(ours);
         let closes = items
             .filter(|i| !draft(spec(i)))
             .map(|i| close(i, !specs.contains_key(spec(i)), head));

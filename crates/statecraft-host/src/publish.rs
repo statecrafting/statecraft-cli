@@ -95,7 +95,7 @@ pub struct Refused {
     /// How many entries wait, where a bound holds them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<usize>,
-    /// The ledger to delete, where only that ends the refusal (spec 197
+    /// One of the ledgers to delete, where only that ends the refusal (spec 197
     /// section 3.2 rule 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ledger: Option<String>,
