@@ -2,7 +2,7 @@
 id: "180-host-tray"
 title: "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends spec 121. A person who runs a host needs to see without a terminal whether the worker
@@ -13,6 +13,11 @@ summary: >
   bridge are out of scope. host status answers the running worker's process id.
 amends:
   - "121-host-mode-and-hub-login"
+extends:
+  # Section 3.7: the worker records its process id under its lock.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Section 3.7: host status answers it.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "006-command-surface"
   - "007-family-envelope"
@@ -184,6 +189,17 @@ service's state and process id. Item 3: the wait after the interrupt is longer
 than spec 176's bound, 15 seconds. Item 4 is (a): `host status` answers the
 process id, so a restarted tray can still name the worker it left running.
 Cost: `host status` gains a member, which the worker has to record.
+
+**2026-12-25 (implementation): what section 3.7 left open.** The record is the
+content of `worker.lock`: the id in decimal and a line feed, so an incomplete
+record is never read as a shorter id. A worker that cannot clear or write the
+record does not start. A reader tries the lock shared, so two readers never
+take each other for a worker, and no reader changes the record. A starting
+worker tries the lock for about 0.2 seconds before it answers
+`worker-running`, so a reader is not taken for a worker either. When whether
+the lock is held cannot be told, `workerRunning` is `unknown` and `workerPid`
+is `{ "absent": "unreadable" }`. The answer without a host directory and the
+text form of `host status` are unchanged.
 
 ## 6. Open for the owner
 
