@@ -6,11 +6,22 @@
     "created": "2026-12-22",
     "declaresAcceptance": true,
     "dependsOn": [
+      "006-command-surface",
       "123-run-record-submission",
       "168-provider-account-pool"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "178-account-label-stays-local",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-where-the-label-may-sit",
@@ -37,15 +48,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "66eaef1b55104147cb9630b6be4740027f412c2774b8e61343d3a6a228c1a265",
-      "178-an-account-s-label-stays-on-the-machine": "96d336a27dc87515bdb6878ca98ef13876c269a2bd15c04a01b538a190f0e1df",
-      "2-territory": "ca33a25c96195361c03739ec4dd92036e61314ab8e54fe7c6651e7ea7c2472f6",
+      "178-an-account-s-label-stays-on-the-machine": "2d4be7f9346d011a307a37be793ff7a33c740a946fc07f9f37bb1d71fa0b15ee",
+      "2-territory": "654ac66539dfa22aba0dd028b67f6091aff5a93440272a2c62e9e02f59249d4d",
       "3-1-where-the-label-may-sit": "b9f45363ed41da1f3eea97af7e9a1fd0332c92a10ffbc314d7242ccdea6fcaa7",
       "3-2-records-that-are-submitted": "2bd20ac6f5dcfc58b6c7b203efa0c0bd0885b37b8b7667807d453f48d0417b0f",
       "3-behavior": "35ce4dccd32cb65c4cd3845724021103c0809a96b3947a9d4cb6563e61af1702",
       "4-out-of-scope": "15e7a00ffd87295a1ae895d56b218f0cbc7c6b483c7ff7224196f6f9f1880e31",
       "5-resolved-decisions": "ffa07e868ba9f812752d806b6c2667822bfb25ea66c98845ca0138e424112286",
       "6-open-for-the-owner": "23acef386a3222ea2aaf86adf032e5b8d096e585a7db736a069e72afd2fc6d35",
-      "verification": "65ef9421897911d16368541f795cd745728e4372fa04d0edd3dde58f51829c5e"
+      "verification": "df9e0202e728521d00171abbefad03e4699617287177906920801daa626f4d40"
     },
     "sectionHeadings": [
       "178: An account's label stays on the machine",
@@ -64,6 +75,6 @@
     "summary": "Amends spec 168. Its R-2 has the attempt's intent record the account's label, and its V-1 says a scan of every record finds no label, so both cannot hold. This spec narrows V-1: the label may sit in a record kept on the host, where the operator who chose it reads it, and appears in no ledger line, no request body, no disclosure and nothing else that leaves the machine. I-2, that no label reaches a network peer, is unchanged.\n",
     "title": "A provider account's label may sit in a local record, and never in a ledger line, a request body, a disclosure or anything else that leaves the machine"
   },
-  "shardHash": "9840da2b2dca432ed9eb95e7187706e81b16147f69124e7c927a3111b9876b95",
+  "shardHash": "cf848d78ff75b287e45d66c2f549935cc710b78006b13ef9903001eb66e5d36e",
   "specVersion": "1.11.0"
 }

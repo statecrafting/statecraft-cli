@@ -2,7 +2,7 @@
 id: "178-account-label-stays-local"
 title: "A provider account's label may sit in a local record, and never in a ledger line, a request body, a disclosure or anything else that leaves the machine"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends spec 168. Its R-2 has the attempt's intent record the account's
@@ -13,7 +13,11 @@ summary: >
   the machine. I-2, that no label reaches a network peer, is unchanged.
 amends:
   - "168-provider-account-pool"
+extends:
+  # The tests of what leaves the machine, in the crate of the verbs.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "006-command-surface"
   - "123-run-record-submission"
   - "168-provider-account-pool"
 obligations:
@@ -48,7 +52,8 @@ I-2 as written and narrows V-1 to match them.
 ## 2. Territory
 
 This spec establishes no file. Spec 168's implementing change carries the
-behavior and its tests, under the `extends` edges it declares.
+behavior and its tests, under the `extends` edges it declares. The tests that
+change lacked are added under this spec's own edge.
 
 ## 3. Behavior
 
@@ -93,8 +98,10 @@ Nothing.
 
 ## Verification
 
-The tests are written by spec 168's implementing change.
+The tests are written by spec 168's implementing change and, where it had none,
+under this spec's own edge.
 
 ```verify:cli
 cargo test -p statecraft-cli --locked --test provider_account
+cargo test -p statecraft-cli --locked --test hosted_submit_records account_label
 ```
