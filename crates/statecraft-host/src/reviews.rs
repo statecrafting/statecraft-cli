@@ -193,7 +193,10 @@ fn acceptance(show: &Value) -> Value {
 }
 
 /// `none` where there is no candidate or its reference is gone: a card is
-/// matched by the candidate, and neither can be landed.
+/// matched by the candidate, and neither can be landed. That is what an answer
+/// says with `null`. One with no `branchHead` at all has not said it, and
+/// section 3.3 rule 1 decides: "A member the answer lacks is `{ "absent":
+/// "<reason>" }`. It is never guessed."
 fn candidate(show: &Value) -> Value {
     match show.get("candidate") {
         Some(Value::Null) => json!("none"),

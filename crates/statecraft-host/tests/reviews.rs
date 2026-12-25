@@ -213,6 +213,17 @@ fn reviews_say_none_absent_and_withheld_and_never_guess() {
     for pointer in ["/candidate", "/candidate/branchHead"] {
         assert_eq!(sent(edited(pointer, Value::Null))["candidate"], none);
     }
+    // `null` says there is none; a member the answer lacks is not guessed.
+    let mut unsaid = show(0);
+    let candidate = unsaid["candidate"].as_object_mut().unwrap();
+    candidate.remove("branchHead");
+    let candidate = json!({
+        "identity": "c1".repeat(20), "tree": "7e".repeat(20), "head": absent,
+    });
+    assert_eq!(sent(unsaid)["candidate"], candidate);
+    let mut unsaid = show(0);
+    unsaid.as_object_mut().unwrap().remove("candidate");
+    assert_eq!(sent(unsaid)["candidate"], absent);
     assert_eq!(sent(edited("/decision", Value::Null))["decision"], none);
     assert_eq!(
         sent(edited("/verdictsDigest", none.clone()))["verdictsDigest"],
