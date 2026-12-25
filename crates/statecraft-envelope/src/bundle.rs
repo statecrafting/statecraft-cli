@@ -33,6 +33,12 @@
 //! by their `platform`-scope run of entries under the pinned set, and no
 //! other fact of that scope may be carried.
 //!
+//! **Delegated decisions** (spec 190). Under a pinned version 3 policy with
+//! `count_delegated_decisions`, a named decision may carry `via`; [`carriage`]
+//! holds it to what the bundle carries for it, and under every policy refuses
+//! a malformed chain record and members with nothing to serve. The decision
+//! still counts as none until the evaluator is given its evidence.
+//!
 //! **Supersession** (platform spec 017 section 3.4, its spec 005 B-4). The
 //! bundle's `policies` carries the stored canonical bytes of every policy a
 //! `repository.policy-changed` fact among its entries names, `from` and
@@ -50,6 +56,10 @@
 //! One limit is the format's: the first entry's parent lies outside the
 //! bundle, so its parent link cannot be checked from the bundle alone.
 
+mod carriage;
+
+pub use carriage::DELEGATION_VERIFIED;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
@@ -59,7 +69,7 @@ use crate::admission::{
     AdmissionInput, Assurance, Decision, Prescreen, evaluate, policy_eval_claim,
 };
 use crate::attestation::{Attestation, AttestationId, Principal, PrincipalKind};
-use crate::delegation::{DelegationFact, DelegationRevoked, PLATFORM_SCOPE};
+use crate::delegation::{DelegationFact, DelegationGranted, DelegationRevoked, PLATFORM_SCOPE};
 use crate::dimensions::{Admission, AdmissionPolicy, PolicyVersion};
 
 /// The fact recording a repository's policy change (platform spec 004 B-13).
@@ -117,6 +127,11 @@ pub struct DecisionBundle {
     /// writes (platform spec 005 B-4). Absent from a bundle with no such fact.
     #[serde(default)]
     pub policies: BTreeMap<String, Vec<u8>>,
+    /// The kept bytes of the host records and signature lines, by
+    /// `<codec>:<hex>` (platform spec 005 B-4). Carried, even when empty, by a
+    /// bundle with a delegated decision, and by no other.
+    #[serde(default)]
+    pub artifacts: Option<BTreeMap<String, Vec<u8>>>,
 }
 
 /// The delegation facts a bundle carries (platform spec 019 B-6, spec 153
@@ -131,6 +146,12 @@ pub struct DelegationFacts {
     /// Each `delegation.granted` fact, and each `delegation.revoked` one, by
     /// identifier, as the stored canonical bytes.
     pub facts: BTreeMap<String, Vec<u8>>,
+    /// Each grant's own act, by `<codec>:<hex>`: the `attestation.issued`
+    /// fact, the attestation, its claim and the act object its `actRef` names
+    /// (platform spec 005 B-4). Only a bundle with a delegated decision
+    /// carries it.
+    #[serde(default)]
+    pub acts: Option<BTreeMap<String, Vec<u8>>>,
 }
 
 impl DecisionBundle {
@@ -157,9 +178,9 @@ pub struct NamedDecision {
     pub assurance: Option<Assurance>,
     /// That act's `subject.submission`, when it carries a readable one.
     pub submission: Option<Hash>,
-    /// Always none from a bundle: a decision claim carrying `via` is a
-    /// divergence (spec 153 section 3.2). Kept for the evaluator's
-    /// [`Decision`], which callers outside a bundle fill themselves.
+    /// The decision's `via`, read only under a pinned version 3 policy with
+    /// `count_delegated_decisions` (spec 190); under any other a decision
+    /// claim carrying one is a divergence (spec 153 section 3.2).
     pub delegation: Option<Via>,
 }
 
@@ -263,6 +284,9 @@ pub struct Verification {
     pub tombstoned: Vec<String>,
     /// The decisions named.
     pub decisions: Vec<NamedDecision>,
+    /// The delegated decisions named whose claim is erased: each counts as no
+    /// decision and is absent from `decisions` (spec 190 section 3.4).
+    pub erased_decisions: Vec<Hash>,
     /// The AI pre-screen, advisory (spec 054); none when the bundle carries
     /// no `statecraft/ai-prescreen/v1` attestation.
     pub prescreen: Option<NamedPrescreen>,
@@ -383,6 +407,7 @@ pub fn verify(
         divergence: None,
         tombstoned: Vec::new(),
         decisions: Vec::new(),
+        erased_decisions: Vec::new(),
         prescreen: None,
         admission: AdmissionCheck::NotReproduced("the bundle did not verify".into()),
         delegated: Vec::new(),
@@ -396,8 +421,9 @@ pub fn verify(
         tombstoned: BTreeSet::new(),
     };
     match walk(&mut reader, policy) {
-        Ok((decisions, prescreen, admission, delegated, superseded)) => {
+        Ok((decisions, erased, prescreen, admission, delegated, superseded)) => {
             out.decisions = decisions;
+            out.erased_decisions = erased;
             out.prescreen = prescreen;
             out.admission = admission;
             out.delegated = delegated;
@@ -450,7 +476,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
         tombstones: TombstoneSet::default(),
         tombstoned: BTreeSet::new(),
     };
-    let resolved = resolve(&mut r)?;
+    let resolved = resolve(&mut r, false)?;
     delegated(&mut r, &resolved)?;
     let prescreen = prescreen_of(&mut r, &resolved.attestations)?;
     let recorded = admission_claim(&mut r, &resolved)?.map(|rm| RecordedAdmission {
@@ -473,6 +499,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
 
 type Walked = (
     Vec<NamedDecision>,
+    Vec<Hash>,
     Option<NamedPrescreen>,
     AdmissionCheck,
     Vec<DelegatedEntry>,
@@ -495,6 +522,8 @@ struct Resolved {
     submitter: Option<String>,
     via: Option<Via>,
     decisions: Vec<NamedDecision>,
+    /// The delegated decisions named whose claim is erased (spec 190).
+    erased_decisions: Vec<Hash>,
     /// Every `repository.policy-changed` fact, in entry order.
     policy_changes: Vec<PolicyChange>,
     /// The entries whose payload is a carried tombstone's target, in entry
@@ -506,8 +535,10 @@ struct Resolved {
 
 /// The objects, the entry chain, the tombstones, the attestations, the
 /// submitter and the decisions named, in that order; the first divergence is
-/// the error.
-fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
+/// the error. `counts` is whether the pinned policy counts delegated decisions
+/// (spec 190): only then may a named decision carry `via`, and only then may
+/// one's claim be erased.
+fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     for (key, bytes) in &r.bundle.objects {
         let cid = parse_object_key(key)
             .ok_or_else(|| format!("object {key}: not an object identifier"))?;
@@ -635,6 +666,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
 
     // The decisions named.
     let mut decisions = Vec::new();
+    let mut erased_decisions = Vec::new();
     let mut named = BTreeSet::new();
     for id in &r.bundle.decisions {
         // A decision is counted once: a repeated id would count it twice.
@@ -667,9 +699,19 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             }
         };
         let what = format!("decision {}", id.to_hex());
-        let claim = r
-            .claim_of(&a, &what)?
-            .ok_or_else(|| format!("{what}: its claim is tombstoned"))?;
+        let Some(claim) = r.claim_of(&a, &what)? else {
+            // Only a chain record about it, whose signature is verified above,
+            // shows an erased decision to be a delegation's and not a
+            // person's own (spec 190 section 3.4).
+            let delegated = attestations
+                .values()
+                .any(|x| x.body.predicate.0 == DELEGATION_VERIFIED && x.body.subject == *id);
+            if counts && delegated {
+                erased_decisions.push(*id);
+                continue;
+            }
+            return Err(format!("{what}: its claim is tombstoned"));
+        };
         let m = claim
             .as_map()
             .ok_or_else(|| format!("{what}: the claim is not a map"))?;
@@ -681,11 +723,20 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             .ok_or_else(|| format!("{what} names no reviewer"))
             .and_then(|v| Principal::from_value(v).map_err(|e| format!("{what}: {e}")))?;
         // A decision is a person's act, never a delegation's (spec 153
-        // section 3.2; platform spec 019 B-3).
-        if carries_via(m) {
+        // section 3.2; platform spec 019 B-3), unless the pinned policy counts
+        // delegated ones (spec 190).
+        let at = entry_of[id];
+        if !counts && carries_via(m) {
             return Err(format!(
-                "entry {}: {what} carries via; a decision never does",
-                entry_of[id]
+                "entry {at}: {what} carries via; a decision never does"
+            ));
+        }
+        let delegation =
+            crate::via::decision_via(&claim).map_err(|e| format!("entry {at}: {what}: {e}"))?;
+        if delegation.is_some() && reviewer.kind != PrincipalKind::Human {
+            return Err(format!(
+                "entry {at}: {what} carries via under a reviewer of kind {}; only a human delegates",
+                reviewer.kind.as_str()
             ));
         }
         let act = human_act(r, &attestations, m, &reviewer, approves);
@@ -695,7 +746,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
             reviewer,
             assurance: act.map(|(a, _)| a),
             submission: act.and_then(|(_, s)| s),
-            delegation: None,
+            delegation,
         });
     }
     Ok(Resolved {
@@ -704,6 +755,7 @@ fn resolve(r: &mut Reader<'_>) -> Result<Resolved, String> {
         submitter,
         via,
         decisions,
+        erased_decisions,
         policy_changes,
         erased,
     })
@@ -944,6 +996,30 @@ fn delegated(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Vec<DelegatedEnt
                     },
                 ));
             }
+            // A named decision made under a delegation: `resolve` read its
+            // `via`, which it admits only under a policy that counts one.
+            APPROVAL | CHANGE_REQUEST
+                if resolved
+                    .decisions
+                    .iter()
+                    .any(|d| d.id == *id && d.delegation.is_some()) =>
+            {
+                let d = resolved.decisions.iter().find(|d| d.id == *id);
+                let Some((actor, via)) =
+                    d.and_then(|d| Some((&d.reviewer, d.delegation.as_ref()?)))
+                else {
+                    continue;
+                };
+                found.push((
+                    i,
+                    DelegatedEntry {
+                        entry: what,
+                        actor: actor.clone(),
+                        via: via.clone(),
+                        revoked: None,
+                    },
+                ));
+            }
             HUMAN_ACT | APPROVAL | CHANGE_REQUEST => {
                 // A claim that does not read is no act here, as `human_act`
                 // reads it; one that reads and carries `via` diverges.
@@ -973,6 +1049,14 @@ fn delegated(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Vec<DelegatedEnt
     Ok(out)
 }
 
+/// The verified `platform` run a bundle's `delegations` carries.
+struct PlatformRun {
+    /// Every entry's payload.
+    payloads: BTreeSet<Cid>,
+    /// The carried grants, by delegation.
+    grants: BTreeMap<String, DelegationGranted>,
+}
+
 /// Verify the `delegation.*` facts the bundle carries against its `via`s
 /// under the pinned set (spec 153 section 3.5), and set each delegated
 /// entry's verified revocation.
@@ -989,7 +1073,7 @@ fn delegation_facts(
     r: &mut Reader<'_>,
     pinned: &VerifiedRootSet,
     delegated: &mut [DelegatedEntry],
-) -> Result<(), String> {
+) -> Result<Option<PlatformRun>, String> {
     // Each delegation is named by the first entry whose `via` names it.
     let mut named: BTreeMap<&str, &str> = BTreeMap::new();
     for d in delegated.iter() {
@@ -999,7 +1083,7 @@ fn delegation_facts(
     }
     let Some(d) = &r.bundle.delegations else {
         return match named.iter().next() {
-            None => Ok(()),
+            None => Ok(None),
             Some((id, entry)) => Err(format!(
                 "{entry}: its via names delegation {id}, and the bundle carries no delegation.granted fact for it"
             )),
@@ -1056,7 +1140,7 @@ fn delegation_facts(
         payloads.insert(entry.body.payload);
         previous = Some(entry);
     }
-    let mut granted: BTreeSet<String> = BTreeSet::new();
+    let mut grants: BTreeMap<String, DelegationGranted> = BTreeMap::new();
     let mut revoked: BTreeMap<String, DelegationRevoked> = BTreeMap::new();
     for (key, bytes) in &d.facts {
         let what = format!("platform fact {key}");
@@ -1087,14 +1171,14 @@ fn delegation_facts(
         }
         match read {
             DelegationFact::Granted(g) => {
-                granted.insert(g.id);
+                grants.insert(g.id.clone(), g);
             }
             DelegationFact::Revoked(x) => {
                 revoked.insert(x.id.clone(), x);
             }
         }
     }
-    if let Some((id, entry)) = named.iter().find(|(id, _)| !granted.contains(**id)) {
+    if let Some((id, entry)) = named.iter().find(|(id, _)| !grants.contains_key(**id)) {
         return Err(format!(
             "{entry}: its via names delegation {id}, and the bundle carries no delegation.granted fact for it"
         ));
@@ -1102,7 +1186,7 @@ fn delegation_facts(
     for e in delegated.iter_mut() {
         e.revoked = revoked.get(&e.via.delegation).cloned();
     }
-    Ok(())
+    Ok(Some(PlatformRun { payloads, grants }))
 }
 
 /// The recorded admission's claim, as a map; `None` when the bundle names no
@@ -1224,14 +1308,17 @@ fn named_prescreen(p: &Prescreen) -> Option<NamedPrescreen> {
 }
 
 fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, String> {
-    let resolved = resolve(r)?;
+    let counts = policy.is_some_and(AdmissionPolicy::counts_delegated);
+    let mut resolved = resolve(r, counts)?;
     let mut entries = delegated(r, &resolved)?;
     if let Some(pinned) = r.pinned {
-        delegation_facts(r, pinned, &mut entries)?;
+        let run = delegation_facts(r, pinned, &mut entries)?;
+        carriage::check(r, pinned, &resolved, run.as_ref(), counts)?;
     }
     let superseded = supersession(r, &resolved)?;
+    let erased = std::mem::take(&mut resolved.erased_decisions);
     let (decisions, shown, admission) = admit(r, resolved, policy)?;
-    Ok((decisions, shown, admission, entries, superseded))
+    Ok((decisions, erased, shown, admission, entries, superseded))
 }
 
 /// The pre-screen and the admission, re-evaluated under `policy`.

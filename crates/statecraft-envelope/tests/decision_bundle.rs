@@ -186,6 +186,7 @@ impl Scope {
             decisions,
             delegations: None,
             policies: BTreeMap::new(),
+            artifacts: None,
         }
     }
 }
@@ -1737,4 +1738,249 @@ fn policies_the_cells_own_member_names_are_read_and_registered() {
     assert!(v.superseded.is_some());
     // The registration as the cell writes it, camelCase `registeredBy`.
     assert_eq!(v.decisions[0].reviewer.id, "rae");
+}
+
+// ------------------------------------------------------------- spec 190
+
+/// The platform's two vector files at the commit spec 190 section 3.1 pins,
+/// copied unchanged.
+const VECTORS: [(&str, &str); 2] = [
+    (
+        include_str!("vectors/delegated-bundle-v1.json"),
+        "3ef0ca39e146e7d29f0bd753610784574d5e06dbae4da078c42a28f61da4b2ba",
+    ),
+    (
+        include_str!("vectors/delegated-bundle-v1-divergences.json"),
+        "ed7315f4c97f27e799b8959af3cd2306d8d94c5c91e718a90f4b5d436fa89610",
+    ),
+];
+
+fn vectors() -> (serde_json::Value, serde_json::Value) {
+    use sha2::{Digest, Sha256};
+    let read = |i: usize| {
+        let (text, digest) = VECTORS[i];
+        let got: String = Sha256::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(got, digest);
+        serde_json::from_str(text).unwrap()
+    };
+    (read(0), read(1))
+}
+
+/// RFC 7396.
+fn merge(target: &mut serde_json::Value, patch: &serde_json::Value) {
+    let Some(patch) = patch.as_object() else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = serde_json::json!({});
+    }
+    let target = target.as_object_mut().unwrap();
+    for (k, v) in patch {
+        if v.is_null() {
+            target.remove(k);
+        } else {
+            merge(
+                target.entry(k.clone()).or_insert(serde_json::Value::Null),
+                v,
+            );
+        }
+    }
+}
+
+/// The pinned set the vectors verify under: this test's owner enrols their
+/// issuer. The platform's generator opens the platform scope with a stand-in
+/// `identity.created` fact that names no key, and the file carries only its
+/// hash, so the enrolment takes that hash as the issuer's identity.
+fn vector_roots(valid: &serde_json::Value) -> VerifiedRootSet {
+    use statecraft_envelope::issuer::{Authorization, Enrolment, IssuerPayload};
+    let key = statecraft_envelope::sign::PublicKey::from_hex(
+        valid["issuer_public_key"].as_str().unwrap(),
+    )
+    .unwrap();
+    let entry: Vec<u8> =
+        serde_json::from_value(valid["valid"]["delegations"]["entries"][0].clone()).unwrap();
+    let entry = statecraft_envelope::entry::Entry::decode(&entry).unwrap();
+    let owner = delegated_bundle::owner();
+    let mut set = delegated_bundle::root_set(&owner, &delegated_bundle::issuer());
+    let payload = IssuerPayload::Enrolment(Enrolment {
+        issuer_id: entry.body.payload.hash,
+        public_key: key,
+        scope: PLATFORM.into(),
+        not_before: Some(entry.body.hlc),
+        not_after: None,
+    });
+    set.enrolments = vec![Authorization {
+        root_key_id: owner.public().id(),
+        signature: owner.sign(payload.kind().domain(), &payload.canonical_bytes()),
+        payload,
+    }];
+    set.verify().unwrap()
+}
+
+fn policy_v3(count_delegated_decisions: bool) -> AdmissionPolicy {
+    serde_json::from_value(serde_json::json!({
+        "policy_version": 3,
+        "require_integrity": true,
+        "require_signature": false,
+        "require_issuer_trust": false,
+        "require_claim": false,
+        "min_approvals": 1,
+        "approver_may_not_be_submitter": true,
+        "count_delegated_decisions": count_delegated_decisions,
+    }))
+    .unwrap()
+}
+
+fn read_case(
+    valid: &serde_json::Value,
+    patch: &serde_json::Value,
+    policy: Option<&AdmissionPolicy>,
+) -> statecraft_envelope::bundle::Verification {
+    let mut bundle = valid["valid"].clone();
+    merge(&mut bundle, patch);
+    let bundle = DecisionBundle::parse(&serde_json::to_vec(&bundle).unwrap()).unwrap();
+    verify(&bundle, &vector_roots(valid), PLATFORM, policy)
+}
+
+fn case<'a>(file: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    let cases = file["cases"].as_array().unwrap();
+    &cases.iter().find(|c| c["name"] == name).unwrap()["patch"]
+}
+
+/// Spec 190 V-1: every agreeing case of the platform's vectors is whole, and
+/// the delegated decision is read as one; erased, it is no decision.
+#[test]
+fn the_platforms_delegated_bundles_that_agree_are_read_whole() {
+    let (valid, _) = vectors();
+    let policy = policy_v3(true);
+    let cases = valid["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 6);
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        assert_eq!(c["expect"], "agrees", "{name}");
+        let v = read_case(&valid, &c["patch"], Some(&policy));
+        assert_eq!(v.divergence, None, "{name}");
+        if name == "decision-claim-tombstoned" {
+            assert!(v.decisions.is_empty(), "{name}");
+            assert_eq!(v.erased_decisions.len(), 1, "{name}");
+        } else {
+            let [d] = v.decisions.as_slice() else {
+                panic!("{name}: {:?}", v.decisions);
+            };
+            assert!(d.delegation.is_some() && d.assurance.is_none(), "{name}");
+            assert!(v.erased_decisions.is_empty(), "{name}");
+            assert!(v.delegated.iter().any(|e| e.entry.contains(APPROVAL)));
+        }
+    }
+}
+
+/// Spec 190 V-1: every diverging case fails whole for the reason it names, in
+/// this reader's words where an older check of it answers first.
+#[test]
+fn the_platforms_delegated_bundles_that_diverge_fail_whole_for_their_reason() {
+    let (valid, file) = vectors();
+    let policy = policy_v3(true);
+    let cases = file["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 32);
+    let mut other = Vec::new();
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        assert_eq!(c["expect"], "diverges", "{name}");
+        let why = match name {
+            "grant-missing" => "carries no delegation.granted fact for it",
+            "record-decision-unnamed" => "decision is not named by the bundle's decisions",
+            "record-signer" => "the signing key is unknown to the pinned root set",
+            "tombstone-unrecorded" => "is not recorded by any entry in the bundle",
+            _ => c["why"].as_str().unwrap(),
+        };
+        let v = read_case(&valid, &c["patch"], Some(&policy));
+        let got = v.divergence.unwrap_or_else(|| panic!("{name} agrees"));
+        assert!(v.decisions.is_empty() && v.delegated.is_empty(), "{name}");
+        if !got.contains(why) {
+            other.push(format!("{name}: want {why:?}, got {got:?}"));
+        }
+    }
+    assert!(other.is_empty(), "{}", other.join("\n"));
+}
+
+/// Spec 190 R-3 and I-1: outside version 3 with the switch on, a decision's
+/// `via` and an erased decision claim each fail the bundle whole, as before;
+/// and with it on, an erased claim no chain record is about does too.
+#[test]
+fn a_delegated_decision_is_read_only_under_a_policy_that_counts_one() {
+    let (valid, _) = vectors();
+    let erased = case(&valid, "decision-claim-tombstoned");
+    let off = policy_v3(false);
+    for policy in [None, Some(&off)] {
+        let v = read_case(&valid, &serde_json::json!({}), policy);
+        assert!(
+            v.divergence
+                .as_deref()
+                .unwrap()
+                .contains("a decision never does"),
+            "{:?}",
+            v.divergence
+        );
+        let v = read_case(&valid, erased, policy);
+        assert!(
+            v.divergence
+                .as_deref()
+                .unwrap()
+                .ends_with("its claim is tombstoned"),
+            "{:?}",
+            v.divergence
+        );
+    }
+
+    // A person's own approval, erased, with no chain record.
+    let (mut s, set, approval, _) = decided(&AdmissionPolicy::permissive());
+    let claim = Attestation::decode(&s.objects[&format!("dag-cbor:{}", approval.to_hex())])
+        .unwrap()
+        .body
+        .claim;
+    s.objects.remove(&claim.to_string_key());
+    let tombstone = Tombstone {
+        target: claim,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Object,
+    }
+    .to_fact();
+    s.tombstones.push(tombstone.canonical_bytes());
+    s.append(&tombstone);
+    let v = verify(
+        &s.bundle(set.digest, None, vec![approval]),
+        &set,
+        SCOPE,
+        Some(&policy_v3(true)),
+    );
+    assert!(
+        v.divergence
+            .as_deref()
+            .unwrap()
+            .ends_with("its claim is tombstoned"),
+        "{:?}",
+        v.divergence
+    );
+}
+
+/// Spec 190 R-1: the members no direct bundle has are refused under every
+/// policy, an empty one included.
+#[test]
+fn members_without_a_delegated_decision_fail_whole_under_every_policy() {
+    let (s, set, approval, _) = decided(&AdmissionPolicy::permissive());
+    let on = policy_v3(true);
+    for policy in [None, Some(&on)] {
+        let mut bundle = s.bundle(set.digest, None, vec![approval]);
+        assert_eq!(verify(&bundle, &set, PLATFORM, policy).divergence, None);
+        bundle.artifacts = Some(BTreeMap::new());
+        let v = verify(&bundle, &set, PLATFORM, policy);
+        assert_eq!(
+            v.divergence.as_deref(),
+            Some("the bundle carries artifacts without a delegated decision")
+        );
+    }
 }

@@ -249,6 +249,28 @@ pub fn artifact_via(claim: &Value) -> Result<Option<Via>, Error> {
     Ok(via)
 }
 
+/// The `via` of a decision's claim, when a delegation made it (spec 190
+/// section 3.2). It is a typed top-level member: one inside `extra`, or one
+/// carrying `branch`, is refused.
+pub fn decision_via(claim: &Value) -> Result<Option<Via>, Error> {
+    let m = claim
+        .as_map()
+        .ok_or_else(|| Error::Validation("claim is not a map".into()))?;
+    if m.get("extra")
+        .and_then(Value::as_map)
+        .is_some_and(|x| x.contains_key(VIA))
+    {
+        return Err(Error::Validation(
+            "a decision claim carries it in extra: via is a top-level member".into(),
+        ));
+    }
+    let via = read_member(m)?;
+    if let Some(v) = &via {
+        v.refuse_branch("a decision claim")?;
+    }
+    Ok(via)
+}
+
 /// Write `via` into a `statecraft/artifact/v1` claim as a typed top-level member.
 pub fn with_artifact_via(claim: Value, via: &Via) -> Result<Value, Error> {
     artifact_via(&claim)?;
