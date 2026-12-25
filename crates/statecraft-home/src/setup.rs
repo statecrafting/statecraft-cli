@@ -906,6 +906,10 @@ pub struct Parameters {
     /// Approval App required-check source (spec 169 section 3.5).
     #[serde(rename = "approvalApp", skip_serializing_if = "Option::is_none")]
     pub approval_app: Option<ApprovalApp>,
+    /// The owner credentials pinned for acts recorded in a cell (spec 172
+    /// section 3.3), in the policy's form.
+    #[serde(rename = "cellActs", skip_serializing_if = "Option::is_none")]
+    pub cell_acts: Option<CellActs>,
     /// Project-owned code selection, required locally and in CI (spec 032).
     pub code: Code,
     /// `ci.supply_chain`: what the required supply-chain job runs (revision
@@ -1615,6 +1619,7 @@ impl Parameters {
             require_ratified: true,
             owner_signers: Vec::new(),
             approval_app: None,
+            cell_acts: None,
             free_disk: false,
             code_environment: Vec::new(),
             runner: Runner::Name(DEFAULT_RUNNER.to_string()),
@@ -1900,6 +1905,45 @@ fn approval_app(value: &serde_json::Value) -> Result<ApprovalApp, String> {
         })
 }
 
+/// `governance.cell_acts` (spec 172 section 3.3), as the policy carries it.
+/// Only a value [`cell_acts`] admitted is one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(transparent)]
+pub struct CellActs(serde_json::Value);
+
+impl CellActs {
+    /// The parameter's own form: `root_set` for the policy's `rootSet`.
+    pub fn input(&self) -> serde_json::Value {
+        renamed(&self.0, "rootSet", "root_set")
+    }
+}
+
+/// `v` with its member `from` named `to`.
+fn renamed(v: &serde_json::Value, from: &str, to: &str) -> serde_json::Value {
+    let mut v = v.clone();
+    if let Some(m) = v.as_object_mut()
+        && let Some(x) = m.remove(from)
+    {
+        m.insert(to.to_string(), x);
+    }
+    v
+}
+
+/// Admit what `act verify` reads from the policy and nothing else: both use
+/// one parser (spec 172 section 3.3).
+fn cell_acts(value: &serde_json::Value) -> Result<CellActs, String> {
+    let refused = |why: String| format!("governance.cell_acts: {why}");
+    if value.get("rootSet").is_some() {
+        return Err(refused(
+            "the unknown member rootSet; the root set's digest is root_set".into(),
+        ));
+    }
+    let policy = renamed(value, "root_set", "rootSet");
+    statecraft_envelope::cell_act::Pins::parse(&policy)
+        .map_err(|why| refused(why.replace("rootSet", "root_set")))?;
+    Ok(CellActs(policy))
+}
+
 /// `governance.owner_signers` (spec 119 section 3.1): one to
 /// [`MAX_OWNER_SIGNERS`] SSH public keys, each exactly a key type from
 /// [`OWNER_SIGNER_TYPES`], one space and the key's base64. An option, a
@@ -1993,6 +2037,7 @@ pub fn parameters(
             "governance.require_ratified" => p.require_ratified = flag(key, value)?,
             "governance.owner_signers" => p.owner_signers = owner_signers(value)?,
             "governance.approval_app" => p.approval_app = Some(approval_app(value)?),
+            "governance.cell_acts" => p.cell_acts = Some(cell_acts(value)?),
             "remote.authoring_apps" => {
                 p.remote.authoring_apps = Some(crate::remote_state::authoring_apps(value)?)
             }

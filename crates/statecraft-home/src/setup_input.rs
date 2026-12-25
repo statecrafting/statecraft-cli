@@ -207,6 +207,10 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
         ("default_branch", json!(p.default_branch)),
         // Optional App declarations remain null when absent (spec 169 section 3.5).
         ("governance.approval_app", json!(p.approval_app)),
+        (
+            "governance.cell_acts",
+            json!(p.cell_acts.as_ref().map(crate::setup::CellActs::input)),
+        ),
         ("remote.authoring_apps", json!(p.remote.authoring_apps)),
         ("review.diff_cap", json!(p.diff_cap)),
         ("review.context_tokens", json!(p.context_tokens)),
