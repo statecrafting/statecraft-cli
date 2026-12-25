@@ -104,10 +104,10 @@
       "Verification"
     ],
     "specPath": "specs/183-host-reviews-and-relayed-land/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains two expected-state operands, the candidate's head and a digest over the verdicts. A relayed land needs both and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives later refuses the land. Binding the verdicts replaces an earlier owner decision of spec 126, by the owner's word. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "f094a73091cae8e217ce33e21070981c67d2c4f8239d70e9864bad710da37950",
+  "shardHash": "2da7e8f39d166e087838deeca4a8af454459f9f3ae1ffc73d4e06ad6bbe0e337",
   "specVersion": "1.11.0"
 }

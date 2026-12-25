@@ -1,7 +1,7 @@
 ---
 id: "180-host-tray"
 title: "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >

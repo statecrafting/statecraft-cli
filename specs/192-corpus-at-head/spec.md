@@ -1,7 +1,7 @@
 ---
 id: "192-corpus-at-head"
 title: "project specs answers a checkout's state and every spec at its head commit, each with its status and its file's digest"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-23"
 summary: >

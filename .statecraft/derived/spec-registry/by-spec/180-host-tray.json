@@ -98,10 +98,10 @@
       "Verification"
     ],
     "specPath": "specs/180-host-tray/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 121. A person who runs a host needs to see without a terminal whether the worker runs, which hub it reports to and what update waits. This spec states what a tray may read, may do and must show. It is a client of the verbs and their JSON envelopes: it reads no host file, holds no credential, confirms no act, applies no update, and sends no kill. Interactive panes and the question bridge are out of scope. host status answers the running worker's process id.\n",
     "title": "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
   },
-  "shardHash": "b4b5a686f54c575e8112d950dea90f2e110166b880743d41ff22d5da1903e378",
+  "shardHash": "a78d376bd1f2dd38c53ba3bea0e42c26c22c24dce4babe75a9f32b082870fe02",
   "specVersion": "1.11.0"
 }

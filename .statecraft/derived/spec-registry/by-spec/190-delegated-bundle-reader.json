@@ -92,10 +92,10 @@
       "Verification"
     ],
     "specPath": "specs/190-delegated-bundle-reader/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 170, 153 and 179. Spec 170 left to the platform how a decision bundle carries a delegated decision, and waited for that format. It is now on the platform's main branch, with a check of it and two files of vectors. Its text differs from spec 170 at five points. This spec takes the platform's answer at each, because two readers that disagree on one bundle give one revision two answers, and pins the vectors by commit and digest. Every difference refuses the decision either way, so nothing here makes a decision count that did not.\n",
     "title": "The bundle reader reads a delegated decision's carriage as the platform's own check does: what fails a bundle whole, what counts the decision as none, and the vectors both are held to"
   },
-  "shardHash": "b36abfb9b7f663720c472b83f5eb7657d4be21d88046047775607a93aefd1f7a",
+  "shardHash": "d927a54a39e739e3d9f002f6700aa166da1554b005139a93d901e453b526cc12",
   "specVersion": "1.11.0"
 }

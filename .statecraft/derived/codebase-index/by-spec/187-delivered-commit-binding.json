@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "187-delivered-commit-binding",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "6ab85f1b181ea47c0a7b321b84cf3d67a5cdfea48eda7666aaba4988bfcb6d61"
+  "shardHash": "d0ce9f89d80257b20e510453a02ea6b7c6eaaa48abc4a0001de09ff086aa5110"
 }

@@ -79,10 +79,10 @@
       "Verification"
     ],
     "specPath": "specs/193-prototype-worker-replacement/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "The owner decided on 2026-12-24 that the prototype's host worker is replaced by this product's host mode, and its hub by the platform. The two workers are not the same thing: the prototype drives interactive tmux sessions, and host mode reports and steers judged runs. This spec lists the differences, names the spec that owns each or says that none does, states what must hold before the old worker is removed from a host, and puts the open choices to the owner. It amends specs 121 and 175 in one place: host run and host service enable refuse while the prototype's worker is there. Every other build it names is another spec's.\n",
     "title": "What the prototype's host worker does that host run does not, who owns each part, and what must hold before that worker is removed"
   },
-  "shardHash": "4e2a425a164d285cf23191cd0cab82ef771eeb564c27079cfdd8a0a17cdf0898",
+  "shardHash": "b387472e16750848fa7f6129dc508a50d1ff1c6488578c81122943deefe288d9",
   "specVersion": "1.11.0"
 }

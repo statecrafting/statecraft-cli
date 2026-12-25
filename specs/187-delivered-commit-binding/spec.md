@@ -1,7 +1,7 @@
 ---
 id: "187-delivered-commit-binding"
 title: "A decision on a candidate counts for a pull request only where the gate proves from Git that its head carries that candidate"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >

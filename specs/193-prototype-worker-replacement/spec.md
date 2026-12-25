@@ -1,7 +1,7 @@
 ---
 id: "193-prototype-worker-replacement"
 title: "What the prototype's host worker does that host run does not, who owns each part, and what must hold before that worker is removed"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-24"
 summary: >
