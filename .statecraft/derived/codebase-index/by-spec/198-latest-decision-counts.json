@@ -18,8 +18,8 @@
     ],
     "implementingPaths": [],
     "specId": "198-latest-decision-counts",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "03330926b9a1b76edc04a0a1debe2a85dbb81cd98169d3f784159cfe057274ee"
+  "shardHash": "563c4a2e6ca575d381276bd47da7dc787e567cf5127915d2d1f530f6408feafb"
 }

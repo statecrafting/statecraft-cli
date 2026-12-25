@@ -1,7 +1,7 @@
 ---
 id: "198-latest-decision-counts"
 title: "An approval stops counting when the same reviewer asks for changes after it"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-25"
 summary: >
@@ -42,13 +42,17 @@ obligations:
     kind: requirement
     text: "A bundle whose entries issue an approval or a change request about its revision that its decisions member does not name fails whole, naming the entry."
     anchor: "3-4-a-decision-left-out"
+  - id: "R-5"
+    kind: requirement
+    text: "A delegated approval counts only while the person who made its grant has no change request for the revision that no later approval by that person follows, whether the delegated approval came before or after that change request and whether or not the delegation has since been revoked or has expired; a delegated approval given before the person's change request, or while it stood, does not come back when the person approves; and one that follows an erased change request counts only after a later approval by the person who made its grant."
+    anchor: "3-7-the-person-s-own-change-request"
   - id: "I-1"
     kind: invariant
-    text: "Where no approval is followed by a change request that cancels it, the Admission value, its serialized bytes and the policy-eval claim are those of today; no refusal code, policy member, digest or signed layout changes, and the rule never makes an approval count that did not count before."
+    text: "Where no change request stops an approval from counting by this spec, the Admission value, its serialized bytes and the policy-eval claim are those of today; no refusal code, policy member, digest or signed layout changes, and the rule never makes an approval count that did not count before."
     anchor: "3-5-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "Under each policy version: an approval then a change request; the same with a later approval; two reviewers of whom one changes their mind; a change request that would not count as a decision itself, after an approval that does; a delegate's change request after the delegate's approval; two approvals with no change request between them; an approver who is the submitter and then asks for changes; an erased change request before and after an approval; a decision left out of a bundle; a decisions member in another order than the entries; and the differential test of spec 037 for inputs with no cancelled approval."
+    text: "Under each policy version: an approval then a change request; the same with a later approval; two reviewers of whom one changes their mind; a change request that would not count as a decision itself, after an approval that does; a delegate's change request after the delegate's approval; a person's change request before and after an approval under that person's grant, also with the delegation revoked and with another person's grant; the same with the person's later approval, and a delegated approval after that; a delegated approval after an erased change request; two approvals with no change request between them; an approver who is the submitter and then asks for changes; an erased change request before and after an approval; a decision left out of a bundle; a decisions member in another order than the entries; and the differential test of spec 037 for inputs with no cancelled approval."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -112,7 +116,8 @@ neither does the time an attestation states.
 
 An erased claim takes the reviewer with it, but the attestation still shows that
 it was a change request about this revision. It cancels every earlier approval
-of the revision, whoever gave it. An approval given afterwards counts.
+of the revision, whoever gave it. An approval given afterwards counts, a
+delegated one as section 3.7 rule 4 says.
 
 This replaces two answers of today for a change request: failing the bundle
 whole, and counting as none where a chain record shows it was delegated (spec
@@ -146,6 +151,29 @@ evaluation in the cell answers by the rule. While a cell and a reader hold
 different releases they can disagree on such a revision, and neither then
 reports an `admit` as reproduced.
 
+### 3.7 The person's own change request
+
+A delegated approval counts as an approval by the person who made the grant
+(spec 184 section 3.2). So that person's own word outranks it:
+
+1. The person's change request cancels every earlier approval given under that
+   person's grants, as well as the person's own.
+2. After it, a new approval under those grants for the same revision does not
+   count. The change request stands until the person approves. A corrected
+   revision is a new one, where the change request does not stand.
+3. Once the person has approved, a delegated approval given after that counts
+   as any other. One given before the change request, or while it stood, does
+   not come back.
+4. An erased change request may have been the person's. A delegated approval that
+   follows one counts only after a later approval by the person who made the
+   grant; otherwise erasing the claim would turn a refusal into an admission.
+5. A delegation that has since been revoked, or has expired, shields nothing
+   from these rules.
+
+The person is the actor of the grant's own act (spec 184). A delegated approval
+whose grant cannot be read counts as none already, so nothing here restores one.
+A change request by the delegate cancels the delegate's own approvals only.
+
 ## 4. Out of scope
 
 - A change request that refuses by itself. It cancels approvals; the policy
@@ -162,20 +190,18 @@ holds for every evaluation, not under a new policy version (section 3.6); and an
 erased change request cancels every earlier approval of the revision (section
 3.3).
 
+**2026-12-25 (owner's decision, "lets go with your recommendations"): a
+person's own change request and their delegate's approval.** The three
+recommendations it answers are section 3.7's: the person's later change request
+cancels an approval their delegate gave earlier; a revoked or expired delegation
+does not shield that approval; and after the person's change request a new
+approval by the delegate on the same revision does not count until the person
+approves. Section 3.7 rule 4 applies the last one to a change request whose
+author an erasure removed. Ratified with that answer.
+
 ## 6. Open for the owner
 
-1. **Whether a person's own change request also cancels their delegate's
-   approval.** A delegated approval counts as an approval by the person who made
-   the grant (spec 184 section 3.2). By section 3.1 the person's own later change
-   request leaves it standing, because the record names the delegate.
-   (a) It cancels the approvals given under that person's grants too.
-   (b) It does not, as drafted: only the delegate's own change request does.
-   **Recommendation:** (a). Otherwise a revision can be admitted on an approval
-   counted as the person's, after that person asked for changes.
-   **Consequence:** (a) needs the grant to be read before a cancellation, and the
-   platform's R-15 has to say the same. With (b) the person has to revoke the
-   grant, or the delegate has to ask for changes. No delegated decision counts
-   today, so neither changes an answer yet.
+Nothing is open: the one question is answered in section 5.
 
 ## Verification
 
