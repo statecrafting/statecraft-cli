@@ -5130,9 +5130,9 @@ fn a_revision_forty_nine_project_upgrades_to_revision_fifty() {
         .map(|t| (t.path.clone(), read(&t.path)))
         .collect();
     let changed: Vec<&str> = profile_r49::CHANGED.iter().map(|(p, _)| *p).collect();
-    assert_eq!(changed, ["scripts/statecraft/ci-gate.sh", CI_WORKFLOW]);
+    assert_eq!(changed.len(), 5);
     for path in &changed {
-        assert!(!before[*path].contains("spec 169"), "{path}");
+        assert!(!before[*path].contains("--ignore-submodules"), "{path}");
     }
     let remote = |root: &Path| {
         let mut doc: serde_json::Value =
@@ -5153,7 +5153,7 @@ fn a_revision_forty_nine_project_upgrades_to_revision_fifty() {
     for (path, was) in &before {
         let now = read(path);
         if changed.contains(&path.as_str()) {
-            assert!(now.contains("spec 169"), "{path}");
+            assert!(now.contains("--ignore-submodules=none"), "{path}");
             continue;
         }
         let named = now
@@ -5177,7 +5177,8 @@ fn a_revision_forty_nine_project_upgrades_to_revision_fifty() {
     assert_eq!(workflow.matches(permission).count(), 1);
     let workflow = workflow
         .replace("    # Revision 50 (spec 169): checks, for the statecraft-owner-act records on\n    # the head.\n", "")
-        .replace(permission, "      pull-requests: read\n");
+        .replace(permission, "      pull-requests: read\n")
+        .replace("--no-renames --ignore-submodules=none ", "--no-renames ");
     assert_eq!(workflow, before[CI_WORKFLOW]);
     assert_eq!(
         upgraded

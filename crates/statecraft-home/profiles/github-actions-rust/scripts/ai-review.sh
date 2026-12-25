@@ -443,7 +443,9 @@ while IFS=$'\t' read -r prefix _; do
   pathspec+=(":(exclude)${prefix}")
 done < "$TMPD/exclude-prefixes"
 set +f
-range=(--no-renames "${BASE_SHA}...${HEAD_SHA}")
+# Revision 50: a submodule entry is part of the change whatever .gitmodules says
+# of it, so every diff names --ignore-submodules=none.
+range=(--no-renames --ignore-submodules=none "${BASE_SHA}...${HEAD_SHA}")
 # Revision 49: git reads attributes at the base. The candidate's own could mark
 # a source file binary, and the reviewer would be shown no line of it.
 # Git before 2.41 ignores the variable without a word, so it is refused.

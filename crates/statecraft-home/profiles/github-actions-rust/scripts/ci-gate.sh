@@ -209,7 +209,7 @@ if [ "$trusted" = yes ]; then
   # Revision 49: a move is a deletion and an addition, and a name outside
   # ASCII is itself. A name git still quotes (a control character, a quote or
   # a backslash) matches no pattern here, so it asks for the owner too.
-  git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
+  git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
   {
     comm -12 "$work/authority-set" "$work/changed"
     grep '^scripts/statecraft/' "$work/changed" || true
@@ -261,7 +261,7 @@ ratification=no
 case "$BASE_SHA" in
   "" | 0000000000000000000000000000000000000000) ;;
   *)
-    git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
+    git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
     while IFS= read -r path; do
       case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
       after="$(status_at "$HEAD_SHA" "$path")"
@@ -386,7 +386,7 @@ completion_commit() {
     shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
     return 1
   fi
-  git -c core.quotePath=false diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+  git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$parent" "$head" > "$work/shape-paths"
   while IFS= read -r path; do
     case "$path" in
       "$derived"/*) ;;
@@ -409,7 +409,7 @@ completion_commit() {
     shape_why="its head commit's message is not 'statecraft: ${id} implementation complete'"
     return 1
   fi
-  git diff --no-renames --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
+  git diff --no-renames --ignore-submodules=none --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
   read -r added removed _ < "$work/shape-numstat" || true
   if [ "${added:-} ${removed:-}" = "1 1" ]; then
     git show "$parent:$spec" > "$work/shape-before"
@@ -430,7 +430,7 @@ completion_commit() {
       shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
       return 1 ;;
   esac
-  git -c core.quotePath=false diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+  git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$fork" "$parent" > "$work/shape-delivered"
   while IFS= read -r path; do
     case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
     if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
@@ -741,7 +741,7 @@ content_digest() {
   while IFS= read -r p; do pathspec+=(":(exclude)${p}"); done < "$work/digest-excludes"
   if ! GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c core.quotePath=true \
     -c diff.noprefix=false -c diff.mnemonicPrefix=false -c diff.relative=false \
-    diff --no-ext-diff --no-textconv --no-renames --binary --full-index \
+    diff --no-ext-diff --no-textconv --no-renames --ignore-submodules=none --binary --full-index \
     --no-color -U0 "$from" "$to" "${pathspec[@]}" > "$work/digest-diff" 2> /dev/null; then
     return 1
   fi
