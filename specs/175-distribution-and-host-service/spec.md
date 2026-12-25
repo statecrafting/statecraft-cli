@@ -387,6 +387,12 @@ its own. Cost: the first bundle is installed by hand on every host. Neither the
 certificate nor the key exists yet, so nothing is signed and every host update
 is still refused.
 
+**2026-12-25 (implementation): the registration, before the verbs.** The host
+crate reads what `launchctl`, `systemctl --user` and `loginctl` answer, and
+writes, enables and removes the systemd user unit. A command that fails or does
+not parse is `unknown`, never `no`. No verb calls it yet; the verbs, and what the
+text left silent, follow in the next change.
+
 ## 6. Open for the owner
 
 Every item is closed by the owner (section 5): items 2 and 4 to 9 on 2026-12-22

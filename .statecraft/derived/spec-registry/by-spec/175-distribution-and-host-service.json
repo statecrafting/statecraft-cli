@@ -81,7 +81,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "bb28bd8ad2b8b85c7649794b9b77b8d64db536f31b1f01f80ffb1de007c61718",
-      "175-distribution-and-the-host-service": "a21ae2af05a01824c569555158901b3dda8529d781ced85d1464b3c8e84a28ff",
+      "175-distribution-and-the-host-service": "4e94a27e1af204e7ede8c8dc5a587545a3240dc7a99d1c11f2b0696ae87e76c8",
       "2-territory": "bef062ee4207b8e39a9e89238f4bba104eba93d620e4cbb3fa7373ed77b3b371",
       "3-1-release-artifacts": "2ef0ef8a3ac1c6a5472da4990da296677f0bc940c26d3dcdc793e14090c7b9b5",
       "3-2-the-update-manifest": "02abc50af7dfef7754673fd1df1c4b219df2ac0864998b9c8d74796f072e6d53",
@@ -92,7 +92,7 @@
       "3-7-spec-039-section-3-3-s-requirements": "1dd3ec855c928127f2c899d9cee63b23040d847b227d292f16625c13ca8ecb95",
       "3-behavior": "710621a4e8cb26855b74b5b1e56b33cb9ab7b74c3cd054d8245aae88737e4ff2",
       "4-out-of-scope": "ccde37551c8f62d30599528bf61ba0f239499c2b86912412f0b676c0d080c6c7",
-      "5-resolved-decisions": "4eaf8fb8745525280da894a9505eea3e02a551a5565d41e57cf6d6ad420bd735",
+      "5-resolved-decisions": "a552aba11eefa69a3129f4f105dce304e216dcd6ea110651974307287c1ba439",
       "6-open-for-the-owner": "3284e0a94b07b8a63c8292a5428a0656bbe50e7fe9c7e166005ee16606c2710c",
       "verification": "cb1938389ae7e0f9a89b501f5e51322cec9bb3a24a3993fc34e8be4c877016ac"
     },
@@ -118,6 +118,6 @@
     "summary": "The distribution spec spec 121 section 3.11 names as \"032\" and founding row AG names as 032-distribution-and-release. It states as a contract what spec 057's release workflow already publishes, and adds a macOS app bundle signed under a Developer ID, notarized and stapled, with the update archive and signed manifest spec 121 section 3.8 reads. It gives the install, update and uninstall path per platform, and one verb group, host service, that registers host run as the person's macOS login item or Linux systemd user unit only after that person confirms it at a terminal. An update applied under a registered service is restarted by the service manager from the same path. Signing identities, the Apple team, the notarization credential and the updater key are the owner's inputs.\n",
     "title": "statecraft-cli reaches a machine as attested archives or a signed, notarized macOS bundle, and its host worker runs after a reboot only as a service its person registered"
   },
-  "shardHash": "67a25193ced9c1334fb08a63b8e5eb56d50cc96a94e72556a0b4fe65450c8f1d",
+  "shardHash": "83141fb474d9bb01bb10d6310275d5ec7a91de33ccaed2647e6c41f5ce31682b",
   "specVersion": "1.11.0"
 }
