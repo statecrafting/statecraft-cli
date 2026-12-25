@@ -230,15 +230,11 @@ own approvals in it included, until the cell serves a correct one.
   `statecraft-cli/run-record` or `statecraft-cli/host-signature`, as platform
   spec 005 B-4 names them. Such a claim written under a `construction` other
   than `file-bytes-sha256` fails whole: its digest cannot be checked.
-- An erased decision is left out of the decisions and listed by its id in
-  `Verification::erased_decisions`.
+- An erased decision is left out of the decisions, and its id is reported
+  apart from them.
 - `admission dry-run` reads a bundle without a pinned root set, so it verifies
   no chain record. It refuses a `via` on a decision under every policy, as
   spec 153 has it.
-- The vectors open their `platform` scope with a stand-in for the issuer's
-  `identity.created` fact, which names no key, and carry only its hash. The test
-  pins the vectors' issuer under that hash. The reader's own rule for the first
-  entry of the scope is unchanged.
 
 ## 6. Open for the owner
 

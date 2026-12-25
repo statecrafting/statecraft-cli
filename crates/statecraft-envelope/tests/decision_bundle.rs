@@ -11,9 +11,9 @@ use statecraft_envelope::attestation::{
     Attestation, AttestationId, PredicateType, Principal, PrincipalKind, UnsignedAttestation,
 };
 use statecraft_envelope::bundle::{
-    AI_PRESCREEN, APPROVAL, AdmissionCheck, DecisionBundle, EVIDENCE_VERDICT, HUMAN_ACT,
-    NamedPrescreen, POLICY_CHANGED, POLICY_EVAL, Superseded, admission_inputs, policy_digest,
-    verify,
+    AI_PRESCREEN, APPROVAL, AdmissionCheck, DELEGATION_VERIFIED, DecisionBundle, EVIDENCE_VERDICT,
+    HUMAN_ACT, NamedPrescreen, POLICY_CHANGED, POLICY_EVAL, Superseded, admission_inputs,
+    policy_digest, verify,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
 use statecraft_envelope::dimensions::{Admission, AdmissionPolicy};
@@ -142,6 +142,18 @@ impl Scope {
 
     /// Issue an attestation about `subject` and record it in the scope.
     fn attest_about(&mut self, subject: Hash, predicate: &str, claim: Value) -> Hash {
+        self.attest_by(None, subject, predicate, claim)
+    }
+
+    /// The same, the attestation signed by `signer` when one is given and its
+    /// entry by the scope's issuer.
+    fn attest_by(
+        &mut self,
+        signer: Option<&Signer>,
+        subject: Hash,
+        predicate: &str,
+        claim: Value,
+    ) -> Hash {
         let claim_bytes = encode(&claim);
         let claim_cid = cid_of(&claim);
         self.put(claim_cid, claim_bytes);
@@ -154,7 +166,7 @@ impl Scope {
             at: at(10 + n),
             extra: BTreeMap::new(),
         }
-        .issue(&self.issuer)
+        .issue(signer.unwrap_or(&self.issuer))
         .unwrap();
         self.put(a.object_cid(), a.canonical_bytes());
         let mut body = BTreeMap::new();
@@ -1965,19 +1977,7 @@ fn a_delegated_decision_is_read_only_under_a_policy_that_counts_one() {
 
     // A person's own approval, erased, with no chain record.
     let (mut s, set, approval, _) = decided(&AdmissionPolicy::permissive());
-    let claim = Attestation::decode(&s.objects[&format!("dag-cbor:{}", approval.to_hex())])
-        .unwrap()
-        .body
-        .claim;
-    s.objects.remove(&claim.to_string_key());
-    let tombstone = Tombstone {
-        target: claim,
-        reason: EraseReason::Erasure,
-        scope: TombstoneScope::Object,
-    }
-    .to_fact();
-    s.tombstones.push(tombstone.canonical_bytes());
-    s.append(&tombstone);
+    erase_claim(&mut s, approval);
     let v = verify(
         &s.bundle(set.digest, None, vec![approval]),
         &set,
@@ -1992,6 +1992,68 @@ fn a_delegated_decision_is_read_only_under_a_policy_that_counts_one() {
         "{:?}",
         v.divergence
     );
+}
+
+/// Erase `attestation`'s claim and record the tombstone in the scope.
+fn erase_claim(s: &mut Scope, attestation: Hash) {
+    let bytes = &s.objects[&format!("dag-cbor:{}", attestation.to_hex())];
+    let target = Attestation::decode(bytes).unwrap().body.claim;
+    s.objects.remove(&target.to_string_key());
+    let tombstone = Tombstone {
+        target,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Object,
+    }
+    .to_fact();
+    s.tombstones.push(tombstone.canonical_bytes());
+    s.append(&tombstone);
+}
+
+/// Spec 190 section 3.4: only a verified chain record makes an erased decision
+/// count as none. One signed by a key the pinned root set enrols in another
+/// scope, or does not know, fails the bundle whole, its own claim erased or not.
+#[test]
+fn a_chain_record_under_a_key_of_another_scope_never_explains_an_erased_decision() {
+    let owner = signer("statecraft TEST-ONLY bundle owner root: public, never production");
+    let other = signer("statecraft TEST-ONLY another scope's issuer: public, never production");
+    let issuer = decided(&AdmissionPolicy::permissive()).0.issuer;
+    let mut set = delegated_bundle::root_set(&owner, &issuer);
+    let fact = identity_created_fact(&other.public(), at(0));
+    let payload = IssuerPayload::Enrolment(Enrolment {
+        issuer_id: IssuerIdentity::decode(&fact.canonical_bytes()).unwrap().id,
+        public_key: other.public(),
+        scope: "another".into(),
+        not_before: Some(at(0)),
+        not_after: None,
+    });
+    set.enrolments.push(Authorization {
+        root_key_id: owner.public().id(),
+        signature: owner.sign(payload.kind().domain(), &payload.canonical_bytes()),
+        payload,
+    });
+    let set = set.verify().unwrap();
+    let stranger = signer("statecraft TEST-ONLY enrolled nowhere: public, never production");
+    let policy = policy_v3(true);
+    let read = |by: &Signer| {
+        let (mut s, _, approval, _) = decided(&AdmissionPolicy::permissive());
+        let claim = Value::map().with("erased", Value::text("below")).unwrap();
+        let record = s.attest_by(Some(by), approval, DELEGATION_VERIFIED, claim);
+        erase_claim(&mut s, record);
+        erase_claim(&mut s, approval);
+        let bundle = s.bundle(set.digest, None, vec![approval]);
+        let v = verify(&bundle, &set, PLATFORM, Some(&policy));
+        (v.divergence, v.erased_decisions == [approval])
+    };
+    assert_eq!(read(&issuer), (None, true));
+    for (by, why) in [
+        (&other, "refused by the pinned root set: scope-mismatch"),
+        (&stranger, "unknown to the pinned root set"),
+    ] {
+        let (divergence, erased) = read(by);
+        let got = divergence.unwrap();
+        assert!(got.ends_with(why), "{got}");
+        assert!(!erased);
+    }
 }
 
 /// Spec 190 R-1: the members no direct bundle has are refused under every

@@ -700,9 +700,11 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         };
         let what = format!("decision {}", id.to_hex());
         let Some(claim) = r.claim_of(&a, &what)? else {
-            // Only a chain record about it, whose signature is verified above,
-            // shows an erased decision to be a delegation's and not a
-            // person's own (spec 190 section 3.4).
+            // Only a chain record about it shows an erased decision to be a
+            // delegation's and not a person's own (spec 190 section 3.4).
+            // Every attestation here was verified above, by `key_for`, under
+            // a key the pinned root set makes eligible in this bundle's scope;
+            // one signed by any other key has already failed the bundle.
             let delegated = attestations
                 .values()
                 .any(|x| x.body.predicate.0 == DELEGATION_VERIFIED && x.body.subject == *id);

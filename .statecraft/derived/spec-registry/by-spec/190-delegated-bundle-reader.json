@@ -71,7 +71,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "caef97111f8f03ee2e868a46982f49c3987dcbd7fb4126923e72326b845c6afa",
-      "190-the-delegated-decision-s-bundle-reader": "4a1c614b2b9c41dc5569bfae338c4e7b1af8b85d12f989b53eee06b6a8f6650d",
+      "190-the-delegated-decision-s-bundle-reader": "2792f806e86c57197145da0f9d166bf3637006ea975e13f02701839c7f9da40b",
       "2-territory": "5b72f423b7737de3aa2a517ae59d5465e7be9ad087e552481fdced2f0be66322",
       "3-1-the-text-and-the-vectors": "529389311dffd0564fbd1d58463e5f2ea2a463d28904d5266e85fbf8fc55bb6c",
       "3-2-what-fails-the-bundle-whole": "7f760e0ade528ec2320686872fe5b4e14fa0ba62f044532c759a65f057eaab44",
@@ -81,7 +81,7 @@
       "3-6-what-does-not-change": "af80d6c8cc9106b628f97eb2d078238561a610f89207b81dee71b68e91975c45",
       "3-behavior": "5499d398e0a45c19254ddc6604b2ab9e1e65fc60aad4195313f3d39a13661636",
       "4-out-of-scope": "dd88ef6ec9f885ccc4b2d8913d1303b620ef6afa4cb6b030fb641b5bdd2f1086",
-      "5-resolved-decisions": "16fd26e39f30c28c578e171818abe450a275cd61655c38a595cdfc3af6b5741c",
+      "5-resolved-decisions": "4053a87b4572f81a3c50bd1910c87b3a881e73279cae7cb9f51dca1f39008822",
       "6-open-for-the-owner": "bbd1943e44adf7d73d96731d0b05d809d206a80bd4e9decdeccdd9f9f0eb3602",
       "verification": "62eab1d9be0a0896b19d3c48c04bc75a5cff9d07277e6063ba19b06270bb5073"
     },
@@ -106,6 +106,6 @@
     "summary": "Amends specs 170, 153 and 179. Spec 170 left to the platform how a decision bundle carries a delegated decision, and waited for that format. It is now on the platform's main branch, with a check of it and two files of vectors. Its text differs from spec 170 at five points. This spec takes the platform's answer at each, because two readers that disagree on one bundle give one revision two answers, and pins the vectors by commit and digest. Every difference refuses the decision either way, so nothing here makes a decision count that did not.\n",
     "title": "The bundle reader reads a delegated decision's carriage as the platform's own check does: what fails a bundle whole, what counts the decision as none, and the vectors both are held to"
   },
-  "shardHash": "88a84151e83b7ce1f6a6cb2ca9a4f89c5a788d64c5632b70abba8c13ff68e640",
+  "shardHash": "b517be46acc49e0ecebbdaa10781bc4c2854266f0ec6fd5429b99aa1d9c3db61",
   "specVersion": "1.11.0"
 }

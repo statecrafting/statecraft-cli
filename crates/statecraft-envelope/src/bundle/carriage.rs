@@ -63,6 +63,9 @@ pub(super) fn check(
     }
     let bundle = r.bundle;
     let acts = bundle.delegations.as_ref().and_then(|d| d.acts.as_ref());
+    // Spec 190 section 3: a delegated decision is one "whose carried claim has
+    // `via`; an erased claim shows none", so a bundle whose only one is erased
+    // has none, and carries neither member (section 3.2).
     if resolved.decisions.iter().all(|d| d.delegation.is_none()) {
         for (present, member) in [
             (acts.is_some(), "delegations.acts"),
