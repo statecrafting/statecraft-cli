@@ -6,6 +6,9 @@
 
 #![allow(dead_code)]
 
+#[path = "../../../statecraft-host/tests/support/passkey.rs"]
+mod passkey;
+
 use base64::Engine;
 use serde_json::{Value as Json, json};
 use statecraft_envelope::attestation::{
@@ -207,6 +210,13 @@ pub fn act_file(bytes: &[u8], signer: &Signer, assurance: &str) -> Json {
         .unwrap()
         .with("verified_at", Value::int((T0 + 110) as i64).unwrap())
         .unwrap();
+    let claim = if assurance == "passkey" {
+        passkey::members(bytes, CELL)
+            .into_iter()
+            .fold(claim, |c, (k, v)| c.with(k, v).unwrap())
+    } else {
+        claim
+    };
     objects.insert(cid_of(&claim).to_string_key(), encode(&claim));
     let a = UnsignedAttestation {
         subject: act_id,

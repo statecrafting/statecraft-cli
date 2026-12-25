@@ -117,7 +117,6 @@ fn refused(d: &Delivery, reason: &str) -> Acked {
 struct Body {
     act: Act,
     record: Record,
-    expect: BTreeMap<String, String>,
 }
 
 fn b64(v: Option<&Value>) -> Option<Vec<u8>> {
@@ -168,15 +167,16 @@ fn body(v: &Value) -> Option<Body> {
     }
     let act = act_of(obj)?;
     let record = record_of(obj.get("record")?, &act)?;
-    let mut expect = BTreeMap::new();
-    for (k, v) in obj.get("expect")?.as_object()? {
-        expect.insert(k.clone(), v.as_str()?.to_string());
+    // Unsigned, so no operand is read from it; its form is still the body's.
+    if !obj
+        .get("expect")?
+        .as_object()?
+        .values()
+        .all(Value::is_string)
+    {
+        return None;
     }
-    Some(Body {
-        act,
-        record,
-        expect,
-    })
+    Some(Body { act, record })
 }
 
 /// The largest act file read.
@@ -546,6 +546,65 @@ fn hold_operands(act: &Act) -> Result<Vec<String>, &'static str> {
     Ok(out)
 }
 
+/// The operands of a relayed land (spec 183 section 3.4 rule 1), all five from
+/// the signed subject and from nowhere else. A person who was shown no verdict
+/// signed `none`, and nothing is landed on that.
+fn land_operands(act: &Act) -> Result<Vec<String>, &'static str> {
+    let subject = act.subject.as_map().ok_or("body-invalid")?;
+    let digests = [
+        ("--expect-acceptance", "acceptance_digest"),
+        ("--expect-verdicts", "verdicts"),
+        ("--expect-decision", "decision_in_force"),
+    ];
+    for key in ["attempt", "head"]
+        .into_iter()
+        .chain(digests.iter().map(|(_, key)| *key))
+    {
+        if subject.get(key).is_none() {
+            return Err("expectation-missing");
+        }
+    }
+    let attempt = act
+        .subject_int("attempt")
+        .filter(|n| *n >= 0)
+        .ok_or("body-invalid")?;
+    let head = act
+        .subject_text("head")
+        .filter(|h| is_object_id(h))
+        .ok_or("body-invalid")?;
+    let mut out = vec![
+        "--expect-attempt".to_string(),
+        attempt.to_string(),
+        "--expect-head".to_string(),
+        head.to_string(),
+    ];
+    for (operand, key) in digests {
+        let digest = act
+            .subject_text(key)
+            .filter(|d| *d == "none" || state::is_hex64(d))
+            .ok_or("body-invalid")?;
+        if key == "verdicts" && digest == "none" {
+            return Err("verdict-required");
+        }
+        out.extend([operand.to_string(), digest.to_string()]);
+    }
+    Ok(out)
+}
+
+/// A full Git object id, SHA-1's or SHA-256's, in lowercase hex.
+fn is_object_id(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Spec 183 section 3.4 rule 3: the host looks at the review itself, just
+/// before the verb. One it cannot read is not clear.
+fn review_clear(cx: &Context<'_>, path: &str, run: &str) -> Result<(), &'static str> {
+    match cx.reader.report(&["review", "show", path, run]) {
+        Ok(show) if crate::reviews::is_clear(&show) => Ok(()),
+        _ => Err("review-not-clear"),
+    }
+}
+
 /// Whether the open question's tool name is one the publisher sends (spec
 /// 188 section 3.3), read from this host's own record. One it withheld was
 /// not shown, so its call is not allowed from away.
@@ -567,16 +626,6 @@ fn tool_shown(cx: &Context<'_>, path: &str, run: &str, id: &str) -> Result<(), &
         Some(_) => Err("tool-withheld"),
         None => Err("question-unreadable"),
     }
-}
-
-/// An expected-state operand of a land: from the act's subject
-/// where its kind carries it, else from the body.
-fn expected(b: &Body, subject_key: &str, body_key: &str) -> Option<String> {
-    match subject_key {
-        "attempt" => b.act.subject_int("attempt").map(|n| n.to_string()),
-        k => b.act.subject_text(k).map(str::to_string),
-    }
-    .or_else(|| b.expect.get(body_key).cloned())
 }
 
 /// The operand of a halt head the cell carries as `none` or bare hex
@@ -615,19 +664,6 @@ fn argv(
     }
     let op = act.operator.clone();
     let w = |words: &[&str]| words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>();
-    let expect = |keys: &[(&str, &str, &str)]| -> Result<Vec<String>, &'static str> {
-        let mut out = Vec::new();
-        for (operand, subject, body) in keys {
-            let v = expected(b, subject, body).ok_or("expectation-missing")?;
-            out.extend([(*operand).to_string(), v]);
-        }
-        Ok(out)
-    };
-    let review = [
-        ("--expect-attempt", "attempt", "attempt"),
-        ("--expect-acceptance", "acceptance_digest", "acceptance"),
-        ("--expect-decision", "decision_in_force", "decision"),
-    ];
     let v = match act.kind.as_str() {
         "call.allow" => {
             let (run, question) = (s("run")?, s("question")?);
@@ -644,16 +680,25 @@ fn argv(
             v.extend([s("run")?, s("question")?, "deny".into(), op, reason]);
             v
         }
-        "run.decide" | "review.hold" => {
-            if act.kind == "run.decide" && act.decision_word() != Some("land") {
+        "run.decide" => {
+            if act.decision_word() != Some("land") {
                 return Err("unknown-act");
             }
-            let (verb, operands) = if act.kind == "run.decide" {
-                ("land", expect(&review)?)
-            } else {
-                ("hold", hold_operands(act)?)
-            };
-            let mut v = w(&["review", verb, path]);
+            // The `idp` step-up is no passkey (spec 183 section 3.4 rule 2).
+            if assurance != Some(Assurance::Passkey) {
+                return Err("assurance-insufficient");
+            }
+            let operands = land_operands(act)?;
+            let run = s("run")?;
+            review_clear(cx, path, &run)?;
+            let mut v = w(&["review", "land", path]);
+            v.extend([run, op, reason]);
+            v.extend(operands);
+            v
+        }
+        "review.hold" => {
+            let operands = hold_operands(act)?;
+            let mut v = w(&["review", "hold", path]);
             v.extend([s("run")?, op, reason]);
             v.extend(operands);
             v

@@ -6,6 +6,9 @@
 
 #![cfg(unix)]
 
+#[path = "support/passkey.rs"]
+mod passkey;
+
 use base64::Engine;
 use serde_json::{Value as Json, json};
 use statecraft_envelope::attestation::{
@@ -160,7 +163,7 @@ fn b64(b: &[u8]) -> String {
 }
 
 /// The relayed body of `bytes`, its record signed by `signer` at
-/// `assurance`.
+/// `assurance`; at `passkey-bare`, a passkey record with no assertion.
 fn body(bytes: &[u8], signer: &Signer, assurance: &str, expect: Json) -> Json {
     let act_id = Hash::of(bytes);
     let mut objects = BTreeMap::new();
@@ -173,10 +176,20 @@ fn body(bytes: &[u8], signer: &Signer, assurance: &str, expect: Json) -> Json {
             }),
         )
         .unwrap()
-        .with("assurance", Value::text(assurance))
+        .with(
+            "assurance",
+            Value::text(assurance.strip_suffix("-bare").unwrap_or(assurance)),
+        )
         .unwrap()
         .with("verified_at", Value::int((T0 + 110) as i64).unwrap())
         .unwrap();
+    let claim = if assurance == "passkey" {
+        passkey::members(bytes, CELL)
+            .into_iter()
+            .fold(claim, |c, (k, v)| c.with(k, v).unwrap())
+    } else {
+        claim
+    };
     objects.insert(cid_of(&claim).to_string_key(), encode(&claim));
     let a = UnsignedAttestation {
         subject: act_id,
@@ -234,6 +247,8 @@ struct Fake {
     answer: Answered,
     /// What `run show` answers.
     show: Result<Json, Reason>,
+    /// What `review show` answers.
+    review: Result<Json, Reason>,
 }
 
 impl Fake {
@@ -253,6 +268,7 @@ impl Fake {
             show: Ok(
                 json!({ "openQuestions": [{ "id": "question-000001", "toolName": "Write" }] }),
             ),
+            review: Ok(clear()),
             calls: RefCell::new(vec![]),
             answer: Answered {
                 exit: 0,
@@ -261,6 +277,18 @@ impl Fake {
             },
         }
     }
+}
+
+/// A review a judge returned with no finding, over a clean attempt.
+fn clear() -> Json {
+    json!({
+        "tamper": "clean",
+        "reviewList": [
+            { "name": "acceptance", "state": "returned" },
+            { "name": "spec-conformance", "state": "returned", "defaulted": false },
+        ],
+        "verdicts": [{ "check": "spec-conformance", "standing": "counted", "findings": [] }],
+    })
 }
 
 impl Invoke for Fake {
@@ -278,6 +306,7 @@ impl Reader for Fake {
     fn report(&self, args: &[&str]) -> Result<Json, Reason> {
         match args {
             ["run", "show", "/work/alpha", _] => self.show.clone(),
+            ["review", "show", "/work/alpha", "run-1"] => self.review.clone(),
             ["record", "events", "/work/alpha", "--limit", "1"] => Ok(json!({
                 "head": { "position": 7, "recordHash": record_hash() },
             })),
@@ -573,7 +602,7 @@ fn a_granting_act_needs_a_pin_and_a_record_that_verifies() {
     assert_eq!(answer(&host(true), &fake, &d), refused("signature-invalid"));
     // A passkey record is judged by its assertion; one that carries none
     // does not verify.
-    let d = delivery(body(&bytes, &issuer(), "passkey", json!({})));
+    let d = delivery(body(&bytes, &issuer(), "passkey-bare", json!({})));
     assert_eq!(answer(&host(true), &fake, &d), refused("signature-invalid"));
     assert!(fake.calls.borrow().is_empty());
 }
@@ -678,13 +707,6 @@ fn land_hold_pause_stop_and_resume_need_their_expected_state() {
     );
     let d = delivery(body(&halt.bytes(), &issuer(), "session", json!({})));
     assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
-    // One of a land's three missing is missing.
-    let land = act("run.decide", Value::text("land"))
-        .with("run", Value::text("run-1"))
-        .with("attempt", Value::int(2).unwrap())
-        .with("acceptance_digest", Value::text("ab".repeat(32)));
-    let d = delivery(body(&land.bytes(), &issuer(), "idp", json!({})));
-    assert_eq!(answer(&h, &fake, &d), refused("expectation-missing"));
     assert!(fake.calls.borrow().is_empty());
 }
 
@@ -780,44 +802,256 @@ fn a_halt_head_of_another_form_is_refused_and_nothing_is_invoked() {
     assert!(fake.calls.borrow().is_empty());
 }
 
-/// The exact vector of land and hold: the digests pass unchanged.
+/// The members of a land's signed subject, over a review with a verdict.
+fn land_members() -> Vec<(&'static str, Value)> {
+    vec![
+        ("run", Value::text("run-1")),
+        ("attempt", Value::int(2).unwrap()),
+        ("head", Value::text("12".repeat(20))),
+        ("acceptance_digest", Value::text("ab".repeat(32))),
+        ("verdicts", Value::text("ef".repeat(32))),
+        ("decision_in_force", Value::text("cd".repeat(32))),
+    ]
+}
+
+/// A land signing `members`, relayed at `assurance` beside the unsigned
+/// `expect`.
+fn land(members: Vec<(&'static str, Value)>, assurance: &str, expect: Json) -> Delivery {
+    let land = members
+        .into_iter()
+        .fold(act("run.decide", Value::text("land")), |a, (k, v)| {
+            a.with(k, v)
+        });
+    delivery(body(&land.bytes(), &issuer(), assurance, expect))
+}
+
+/// Spec 183 section 3.4: the exact vector, all five operands from the signed
+/// subject whatever the unsigned `expect` holds.
 #[test]
-fn land_and_hold_carry_the_expected_attempt_acceptance_and_decision() {
+fn relayed_land_carries_all_five_signed_operands() {
+    let signed = land_members()
+        .into_iter()
+        .fold(act("run.decide", Value::text("land")), |a, (k, v)| {
+            a.with(k, v)
+        });
+    let expect = json!({
+        "attempt": "7", "head": "00", "acceptance": "none", "verdicts": "none", "decision": "none",
+    });
+    for expect in [json!({}), expect] {
+        let (argv, id) = invoked(&signed, "too far", "passkey", expect);
+        assert_eq!(
+            argv,
+            [
+                "review",
+                "land",
+                "/work/alpha",
+                "run-1",
+                "rae@example.test",
+                &format!("too far relayed {id} from {CELL} assurance passkey"),
+                "--expect-attempt",
+                "2",
+                "--expect-head",
+                &"12".repeat(20),
+                "--expect-acceptance",
+                &"ab".repeat(32),
+                "--expect-verdicts",
+                &"ef".repeat(32),
+                "--expect-decision",
+                &"cd".repeat(32),
+            ]
+        );
+    }
+}
+
+/// Spec 183 section 3.4 rule 1: a member the subject lacks is never taken from
+/// the body, one in another form is no member, and `none` is no verdict.
+#[test]
+fn relayed_land_needs_every_operand_in_its_signed_subject() {
+    let fake = Fake::ok();
+    let said = |members, expect| answer(&host(true), &fake, &land(members, "passkey", expect));
+    let expect = json!({
+        "attempt": "2",
+        "head": "12".repeat(20),
+        "acceptance": "ab".repeat(32),
+        "acceptance_digest": "ab".repeat(32),
+        "verdicts": "ef".repeat(32),
+        "decision": "cd".repeat(32),
+        "decision_in_force": "cd".repeat(32),
+    });
+    for key in [
+        "attempt",
+        "head",
+        "acceptance_digest",
+        "verdicts",
+        "decision_in_force",
+    ] {
+        let without: Vec<_> = land_members()
+            .into_iter()
+            .filter(|(k, _)| *k != key)
+            .collect();
+        assert_eq!(
+            said(without, expect.clone()),
+            refused("expectation-missing"),
+            "{key}"
+        );
+        for other in ["", "NONE", &"AB".repeat(32), "--expect-head"] {
+            let mut members = land_members();
+            members.iter_mut().find(|(k, _)| *k == key).unwrap().1 = Value::text(other);
+            assert_eq!(
+                said(members, expect.clone()),
+                refused("body-invalid"),
+                "{key} {other:?}"
+            );
+        }
+    }
+    let mut members = land_members();
+    members.iter_mut().find(|(k, _)| *k == "head").unwrap().1 = Value::text("none");
+    assert_eq!(said(members, json!({})), refused("body-invalid"));
+    let mut members = land_members();
+    members
+        .iter_mut()
+        .find(|(k, _)| *k == "verdicts")
+        .unwrap()
+        .1 = Value::text("none");
+    assert_eq!(said(members, json!({})), refused("verdict-required"));
+    assert!(fake.calls.borrow().is_empty());
+}
+
+/// Spec 183 section 3.4 rule 2, and spec 121's replay rule.
+#[test]
+fn relayed_land_needs_a_passkey_and_runs_once() {
+    let fake = Fake::ok();
+    let d = land(land_members(), "idp", json!({}));
+    assert_eq!(
+        answer(&host(true), &fake, &d),
+        refused("assurance-insufficient")
+    );
+    for assurance in ["session", "passkey-bare"] {
+        let d = land(land_members(), assurance, json!({}));
+        let (outcome, reason) = answer(&host(true), &fake, &d);
+        assert_eq!(outcome, Outcome::Refused, "{assurance}: {reason:?}");
+    }
+    assert!(fake.calls.borrow().is_empty());
+
+    let h = host(true);
+    let d = land(land_members(), "passkey", json!({}));
+    assert_eq!(answer(&h, &fake, &d), (Outcome::Ok, None));
+    assert_eq!(answer(&h, &fake, &d), refused("act-replayed"));
+    assert_eq!(fake.calls.borrow().len(), 1);
+}
+
+/// Spec 183 section 3.4 rule 3: the host looks for itself, and what it cannot
+/// read is not clear.
+#[test]
+fn relayed_land_is_refused_unless_the_host_reads_a_clear_review() {
+    let edited = |pointer: &str, value: Json| {
+        let mut show = clear();
+        *show.pointer_mut(pointer).unwrap() = value;
+        Ok(show)
+    };
+    let without = |key: &str| {
+        let mut show = clear();
+        show.as_object_mut().unwrap().remove(key);
+        Ok(show)
+    };
+    let finding = json!([{ "id": "0123456789ab", "severity": "low", "path": "a", "line": 1, "summary": "s" }]);
+    let held = json!([{ "check": "spec-conformance", "standing": "holds", "findings": finding }]);
+    let unnamed = json!([{ "check": "spec-conformance", "findings": [] }]);
+    for (what, review) in [
+        ("finding", edited("/verdicts/0/findings", finding.clone())),
+        ("held finding", edited("/verdicts", held)),
+        ("no standing", edited("/verdicts", unnamed)),
+        ("missing", edited("/reviewList/1/state", json!("missing"))),
+        (
+            "acceptance",
+            edited("/reviewList/0/state", json!("missing")),
+        ),
+        (
+            "no judge",
+            edited(
+                "/reviewList",
+                json!([{ "name": "acceptance", "state": "returned" }]),
+            ),
+        ),
+        ("no check", edited("/reviewList", json!([]))),
+        ("found", edited("/tamper", json!("found"))),
+        ("unchecked", edited("/tamper", json!("unchecked"))),
+        ("no tamper", without("tamper")),
+        ("no list", without("reviewList")),
+        ("no verdicts", without("verdicts")),
+        ("unread", Err("verb-refused")),
+    ] {
+        let fake = Fake {
+            review,
+            ..Fake::ok()
+        };
+        let d = land(land_members(), "passkey", json!({}));
+        assert_eq!(
+            answer(&host(true), &fake, &d),
+            refused("review-not-clear"),
+            "{what}"
+        );
+        assert!(fake.calls.borrow().is_empty(), "{what}");
+    }
+    // A finding of a verdict a later acceptance superseded is not listed.
+    let superseded = json!([
+        { "check": "spec-conformance", "standing": "superseded", "findings": finding },
+        { "check": "spec-conformance", "standing": "counted", "findings": [] },
+    ]);
+    let fake = Fake {
+        review: edited("/verdicts", superseded),
+        ..Fake::ok()
+    };
+    let d = land(land_members(), "passkey", json!({}));
+    assert_eq!(answer(&host(true), &fake, &d), (Outcome::Ok, None));
+}
+
+/// The verb's own refusal is passed back: a verdict recorded after the host's
+/// read is its `stale-verdicts`.
+#[test]
+fn relayed_land_passes_the_verbs_refusal_back() {
+    let fake = Fake {
+        answer: Answered {
+            exit: 2,
+            reason: Some("stale-verdicts".into()),
+            undecided: false,
+        },
+        ..Fake::ok()
+    };
+    let d = land(land_members(), "passkey", json!({}));
+    assert_eq!(answer(&host(true), &fake, &d), refused("stale-verdicts"));
+    assert_eq!(fake.calls.borrow().len(), 1);
+}
+
+/// The exact vector of hold: the digests pass unchanged.
+#[test]
+fn hold_carries_the_expected_attempt_acceptance_and_decision() {
     let digest = "ab".repeat(32);
     let other = "cd".repeat(32);
     for (acceptance, decision) in [("none", "none"), (digest.as_str(), other.as_str())] {
-        for (kind, word, verb, assurance) in [
-            ("run.decide", "land", "land", "idp"),
-            ("review.hold", "hold", "hold", "session"),
-        ] {
-            let a = act(kind, Value::text(word))
-                .with("run", Value::text("run-1"))
-                .with("attempt", Value::int(2).unwrap())
-                .with("acceptance_digest", Value::text(acceptance))
-                .with("decision_in_force", Value::text(decision));
-            let (argv, id) = invoked(&a, "too far", assurance, json!({}));
-            let mut reason = format!("too far relayed {id} from {CELL}");
-            if assurance == "idp" {
-                reason.push_str(" assurance idp");
-            }
-            assert_eq!(
-                argv,
-                [
-                    "review",
-                    verb,
-                    "/work/alpha",
-                    "run-1",
-                    "rae@example.test",
-                    &reason,
-                    "--expect-attempt",
-                    "2",
-                    "--expect-acceptance",
-                    acceptance,
-                    "--expect-decision",
-                    decision,
-                ]
-            );
-        }
+        let a = act("review.hold", Value::text("hold"))
+            .with("run", Value::text("run-1"))
+            .with("attempt", Value::int(2).unwrap())
+            .with("acceptance_digest", Value::text(acceptance))
+            .with("decision_in_force", Value::text(decision));
+        let (argv, id) = invoked(&a, "too far", "session", json!({}));
+        assert_eq!(
+            argv,
+            [
+                "review",
+                "hold",
+                "/work/alpha",
+                "run-1",
+                "rae@example.test",
+                &format!("too far relayed {id} from {CELL}"),
+                "--expect-attempt",
+                "2",
+                "--expect-acceptance",
+                acceptance,
+                "--expect-decision",
+                decision,
+            ]
+        );
     }
 }
 

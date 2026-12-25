@@ -1,5 +1,6 @@
 //! `hostState.reviews` (spec 183 section 3.3): the reviews that wait for a
-//! person, in closed words, counts, ids and digests.
+//! person, in closed words, counts, ids and digests; and the host's own look
+//! at a review before it relays a land (section 3.4 rule 3).
 //!
 //! Every member is one `review show --json` answers. No finding's summary,
 //! path or line, no judge's text, no operator's reason, no branch and no pull
@@ -23,6 +24,9 @@ const TOO_MANY: &str = "too-many";
 
 /// What is sent for a name this host does not disclose.
 const WITHHELD: &str = "withheld";
+
+/// The check every review lists first; it is not a judge's.
+const ACCEPTANCE: &str = "acceptance";
 
 /// A run's latest attempt, as `run list` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -305,4 +309,18 @@ fn fit(mut entries: Vec<Value>) -> Vec<Value> {
         entries.pop();
     }
     entries
+}
+
+/// Whether a relayed land may go on over this review (section 3.4 rule 3): no
+/// finding is listed, every check is returned, one beside acceptance is
+/// listed, and the tamper answer is clean. What the answer does not say is not
+/// clear.
+pub(crate) fn is_clear(show: &Value) -> bool {
+    let (Some(findings), Some(checks)) = (findings(show), checks(show)) else {
+        return false;
+    };
+    findings.is_empty()
+        && checks.iter().all(|c| c["state"] == "returned")
+        && checks.iter().any(|c| c["name"] != ACCEPTANCE)
+        && show.get("tamper").is_some_and(|t| t == "clean")
 }
