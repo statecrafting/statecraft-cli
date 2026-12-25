@@ -91,6 +91,7 @@ pub mod loops;
 pub mod manage;
 pub mod observe;
 pub mod pre_hook_capture;
+pub mod project_specs;
 pub mod provider;
 pub mod question_policy;
 pub mod record_submission;

@@ -515,6 +515,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // and three more with spec 175's `host service enable`, `status` and
     // `disable`: enable writes one systemd user unit after the person types
     // the confirmation at a terminal, status changes nothing, and disable
-    // removes that unit; none of them sends or publishes anything.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 120);
+    // removes that unit; none of them sends or publishes anything;
+    // and one more with spec 192's `project specs`, which reads the project's
+    // Git repository and its corpus and writes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 121);
 }

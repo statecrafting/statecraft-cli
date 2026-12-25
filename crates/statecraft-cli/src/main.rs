@@ -309,6 +309,16 @@ fn dispatch(invocation: &Invocation) -> i32 {
                 Err(answer) => emit(&answer, format),
             }
         }
+        Verb::ProjectSpecs => {
+            let [path] = invocation.rest.as_slice() else {
+                return usage(format, "usage: project specs <path> [--json]".into());
+            };
+            let root = match registered(&registry, &absolute(path)) {
+                Ok(root) => root,
+                Err(answer) => return emit(&answer, format),
+            };
+            emit(&statecraft_cli::project_specs::answer(&root), format)
+        }
         Verb::ProjectList => emit(&bind::project_list(&registry), format),
         Verb::ProjectArm | Verb::ProjectDisarm => {
             let Some(path) = invocation.rest.first() else {
