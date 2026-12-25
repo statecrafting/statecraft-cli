@@ -22,6 +22,11 @@ const OTHER_TEXT: &str = "---\nid: \"000-rahi-bootstrap\"\ntitle: \"Rahi bootstr
 /// `init apply` once, with the real corpus tool; the report and whether the
 /// answer was ok.
 fn apply(sandbox: &Sandbox) -> (Report, Severity) {
+    apply_at(sandbox, CLOCK)
+}
+
+/// [`apply`] at another time.
+fn apply_at(sandbox: &Sandbox, clock: FixedClock) -> (Report, Severity) {
     let producer = conforming_producer();
     let corpus = support::corpus_tool();
     let probe = statecraft_environment::probe::CommandProbe {
@@ -37,7 +42,7 @@ fn apply(sandbox: &Sandbox) -> (Report, Severity) {
         probe: &probe,
         authority: &authority,
         revisions: &revisions,
-        clock: CLOCK,
+        clock,
         native_root: sandbox.native_root(),
     };
     let answer = h.execute(Operation::InitApply {
@@ -85,7 +90,8 @@ fn a_scaffolded_bootstrap_spec_is_a_draft() {
     assert_eq!(status(&written), "draft", "{written}");
     assert!(!written.contains("status: approved"), "{written}");
     assert!(written.contains("never a tool's"), "{written}");
-    // Only the status line and the comment above it differ.
+    // Beyond the created date (spec 195), only the status line and the
+    // comment above it differ.
     let rest = |t: &str| {
         t.lines()
             .filter(|l| {
@@ -97,7 +103,11 @@ fn a_scaffolded_bootstrap_spec_is_a_draft() {
             .map(str::to_string)
             .collect::<Vec<_>>()
     };
-    assert_eq!(rest(&written), rest(from_producer));
+    assert_eq!(
+        rest(&written.replace("created: \"2025-10-09\"", "created: \"REPLACE-WITH-DATE\"")),
+        rest(from_producer),
+        "if the producer's placeholder changed, spec 195 has nothing to replace"
+    );
 
     // A repeat writes nothing and leaves it a draft.
     let (again, _) = apply(&sandbox);
@@ -106,6 +116,27 @@ fn a_scaffolded_bootstrap_spec_is_a_draft() {
         !again.writes.contains(&BOOTSTRAP.to_string()),
         "{:?}",
         again.writes
+    );
+    assert_eq!(sandbox.read(BOOTSTRAP).unwrap(), written);
+}
+
+/// Spec 195: the day of the run is the bootstrap spec's created date, and an
+/// apply on a later day changes no byte of the file.
+#[test]
+fn the_bootstrap_spec_is_created_on_the_day_of_the_run_and_keeps_that_date() {
+    let sandbox = Sandbox::new();
+    let (first, _) = apply(&sandbox);
+    assert_eq!(first.outcome, Outcome::Complete, "{:#?}", first.steps);
+    let written = sandbox.read(BOOTSTRAP).unwrap();
+    assert!(written.contains("\ncreated: \"2025-10-09\"\n"), "{written}");
+    assert!(!written.contains("REPLACE-WITH-DATE"), "{written}");
+
+    let (later, _) = apply_at(&sandbox, FixedClock(CLOCK.0 + 3 * 86_400));
+    assert_eq!(later.outcome, Outcome::Complete, "{:#?}", later.steps);
+    assert!(
+        !later.writes.contains(&BOOTSTRAP.to_string()),
+        "{:?}",
+        later.writes
     );
     assert_eq!(sandbox.read(BOOTSTRAP).unwrap(), written);
 }

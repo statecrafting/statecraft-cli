@@ -1256,7 +1256,9 @@ fn preflight_for(
     } else {
         for (path, contents) in managed.iter_mut() {
             if *path == bootstrap {
-                *contents = producer::as_draft(contents);
+                // Spec 195: `now` is RFC 3339 UTC, so its date is before the `T`.
+                let day = now.split('T').next().unwrap_or(now);
+                *contents = producer::with_created(&producer::as_draft(contents), day);
             }
         }
     }
