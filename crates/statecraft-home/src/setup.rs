@@ -897,6 +897,9 @@ pub fn remote_obligations() -> Vec<String> {
 /// The parameters a project may set, validated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Parameters {
+    /// Approval App required-check source (spec 169 section 3.5).
+    #[serde(rename = "approvalApp", skip_serializing_if = "Option::is_none")]
+    pub approval_app: Option<ApprovalApp>,
     /// Project-owned code selection, required locally and in CI (spec 032).
     pub code: Code,
     /// `ci.supply_chain`: what the required supply-chain job runs (revision
@@ -1605,6 +1608,7 @@ impl Parameters {
             fail_on_unresolved: true,
             require_ratified: true,
             owner_signers: Vec::new(),
+            approval_app: None,
             free_disk: false,
             code_environment: Vec::new(),
             runner: Runner::Name(DEFAULT_RUNNER.to_string()),
@@ -1869,6 +1873,27 @@ fn producer_verbs() -> Result<std::collections::BTreeSet<String>, String> {
         .collect())
 }
 
+/// The approval courier's App identity (spec 169 section 3.5).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ApprovalApp {
+    /// Positive GitHub App id (spec 169 section 3.5).
+    pub id: u64,
+}
+
+/// Admit exactly one positive integer id (spec 169 section 3.5).
+fn approval_app(value: &serde_json::Value) -> Result<ApprovalApp, String> {
+    value
+        .as_object()
+        .filter(|o| o.len() == 1)
+        .and_then(|o| o.get("id"))
+        .and_then(serde_json::Value::as_u64)
+        .filter(|id| *id > 0)
+        .map(|id| ApprovalApp { id })
+        .ok_or_else(|| {
+            "governance.approval_app must be exactly an object with one positive integer id".into()
+        })
+}
+
 /// `governance.owner_signers` (spec 119 section 3.1): one to
 /// [`MAX_OWNER_SIGNERS`] SSH public keys, each exactly a key type from
 /// [`OWNER_SIGNER_TYPES`], one space and the key's base64. An option, a
@@ -1961,6 +1986,10 @@ pub fn parameters(
             "governance.fail_on_unresolved" => p.fail_on_unresolved = flag(key, value)?,
             "governance.require_ratified" => p.require_ratified = flag(key, value)?,
             "governance.owner_signers" => p.owner_signers = owner_signers(value)?,
+            "governance.approval_app" => p.approval_app = Some(approval_app(value)?),
+            "remote.authoring_apps" => {
+                p.remote.authoring_apps = Some(crate::remote_state::authoring_apps(value)?)
+            }
             "review.context_tokens" => {
                 p.context_tokens = bounded(key, value, CONTEXT_TOKENS_RANGE)?
             }
@@ -3373,6 +3402,7 @@ pub fn plan(inputs: &Inputs<'_>) -> Result<Plan, String> {
         },
         default_branch: &params.default_branch,
         gate_app_id: GATE_APP_ID,
+        approval_app: params.approval_app.as_ref().map(|app| app.id),
         extra_jobs: params
             .extra_required_jobs
             .iter()
@@ -4373,6 +4403,30 @@ mod tests {
                 .diff_cap,
             150
         );
+    }
+
+    /// Spec 169 section 3.5: the approval App is optional and serialized as an object.
+    #[test]
+    fn approval_app_parameter_is_optional_and_structured() {
+        let dir = tempfile::tempdir().unwrap();
+        for id in [None, Some(1), Some(u64::MAX)] {
+            let block = id
+                .map(|id| {
+                    (
+                        "governance.approval_app".to_string(),
+                        serde_json::json!({"id": id}),
+                    )
+                })
+                .into_iter()
+                .collect();
+            let p = parameters(dir.path(), &block, ".statecraft/derived").unwrap();
+            assert_eq!(p.approval_app.as_ref().map(|app| app.id), id);
+            let value = serde_json::to_value(&p).unwrap();
+            assert_eq!(
+                value.get("approvalApp").cloned(),
+                id.map(|id| serde_json::json!({"id": id}))
+            );
+        }
     }
 
     /// Spec 119 R-1: `governance.owner_signers` is one to eight bare SSH

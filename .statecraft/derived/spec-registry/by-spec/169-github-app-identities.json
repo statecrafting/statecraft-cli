@@ -82,7 +82,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "c991675bc25c3f1429a1127401b0299b1d91f502fc62391d25558600bc448650",
-      "169-setup-profile-revision-48-github-app-identities-and-an-approval-app-courier": "6180f860e72c547b7a34eed8b6905f9aaa9495229c18b4cfad49f7d7eb2f4f17",
+      "169-setup-profile-revision-48-github-app-identities-and-an-approval-app-courier": "2cbcdbf2d78a94f719d3b5d1de0891b97c3cbf4fac48d5ff3d366d3c860659f9",
       "2-territory": "c0c1a3ac3c6744b6809db1e41f271d9640adb85aca9b81a07a4d5b5a67a0b0a1",
       "3-1-authoring-identities": "712998ec9ef3581bf070eec99c7cd509b3d42ec68a002e2ecbce345587f97609",
       "3-2-the-approval-app-is-a-courier": "7df0602907f8bdda71745ca7e09838d089c8c82dc94af8768391bf15afaba944",
@@ -95,7 +95,7 @@
       "3-6-the-gate-design-that-needs-no-enterprise-feature": "392222b10e36a88da143ef10943833f4f71d8a55cf469cad88ff537a3366f5be",
       "3-behavior": "3399ba4c6c655bac78b6c5f541502cb9af916a14b64b5c1cbed3d68399aaeabf",
       "4-out-of-scope": "b04fb21647679c5679863ce9086e626f5d19fdc3f03da0f0aa704e06acbaa37f",
-      "5-resolved-decisions": "e90de06c272d093b9ca611fb32a8aaf64b15a8df1bbad1ca3cf947e9c5042f55",
+      "5-resolved-decisions": "663310b44bc7d93533607a3ad08a21128616c78771a8b53fd87503bbd3674945",
       "6-open-for-the-owner": "af925bf3b53771f75db61456b0cae03a3069cab0bc7831b777092d4f47e2a165",
       "7-requests-to-the-platform": "326b44e62c5c0f9c9f4a77ec7ee014638c90d279564f5626d05b62c1cbfdbd13",
       "verification": "e81a427e8326912c3485a65cb0f12d179600e07eeb07abd58a0943fd2e2061d5"
@@ -125,6 +125,6 @@
     "summary": "Amends specs 002, 012, 119 and 141. Revision 48 adds a content-bound owner act (a signed statement over the repository, pull request, base branch and a digest of the change), carried from the cell's ledger to the pull request by an approval GitHub App as a check run that is required with the App as its expected source. ci-gate verifies the record itself, so neither the App's key nor a workflow edit alone admits an act. Hosts author as GitHub Apps. Needs required checks only: Free public, Pro or Team private.\n",
     "title": "Setup profile revision 48: agents author as GitHub App identities, and an approval App carries the owner's act record to the pull request as a required check that ci-gate still verifies itself"
   },
-  "shardHash": "fd51fffb57278fd597f452fca62d093ff96b87aebb46e199aac087a939115bb9",
+  "shardHash": "09293261b6a130f77f70701d48d4db42830ece9d2bfbbe2e393c949885a2ebc4",
   "specVersion": "1.11.0"
 }

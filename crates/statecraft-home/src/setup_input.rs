@@ -205,6 +205,9 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
     use serde_json::json;
     BTreeMap::from([
         ("default_branch", json!(p.default_branch)),
+        // Optional App declarations remain null when absent (spec 169 section 3.5).
+        ("governance.approval_app", json!(p.approval_app)),
+        ("remote.authoring_apps", json!(p.remote.authoring_apps)),
         ("review.diff_cap", json!(p.diff_cap)),
         ("review.context_tokens", json!(p.context_tokens)),
         ("review.max_calls", json!(p.max_calls)),
@@ -400,6 +403,32 @@ mod tests {
             InputReport::of(&d).identity_line(),
             format!("input {SCHEMA} {}\n", d.digest)
         );
+    }
+
+    /// Spec 169 section 3.5: App declarations retain their input forms or null.
+    #[test]
+    fn keyed_app_parameters_preserve_declared_and_absent_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let block = BTreeMap::from([
+            (
+                "governance.approval_app".to_string(),
+                serde_json::json!({"id": 42}),
+            ),
+            (
+                "remote.authoring_apps".to_string(),
+                serde_json::json!([43, 44]),
+            ),
+        ]);
+        for input in [BTreeMap::new(), block] {
+            let params =
+                crate::setup::parameters(dir.path(), &input, ".statecraft/derived").unwrap();
+            for key in ["governance.approval_app", "remote.authoring_apps"] {
+                assert_eq!(
+                    keyed(&params)[key],
+                    input.get(key).cloned().unwrap_or(serde_json::Value::Null)
+                );
+            }
+        }
     }
 
     /// `keyed` names exactly what the profile's validator accepts: each
