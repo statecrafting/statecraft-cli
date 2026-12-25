@@ -107,7 +107,7 @@ registered checkout of this host.
 | `same`, with `specs` `unchanged` | keeps what it published: sends nothing, and resolves and withdraws nothing |
 | `descendant`, `unrelated`, with `specs` a list | publishes |
 | `ancestor` | publishes no `ratify` item, ready set or lifecycle line from this checkout; `host status` says `commit-regressed` |
-| `unknown` | the same, and `host status` says `commit-unknown` (section 6 item 1) |
+| `unknown` | the same, and `host status` says `commit-unknown` |
 
 1. An item already open stays open under every row but the one that publishes:
    nothing is resolved or withdrawn from a corpus that was not
@@ -164,6 +164,7 @@ registered checkout of this host.
 | A checkout that fetched and moved on | publishes the new commit |
 | A head that did not move, with items open | sends nothing and closes nothing |
 | A head that did not move, with a changed tracked file | sends nothing and closes nothing, `checkout-not-at-head` |
+| A head that moves while it is read, `head-moved` | the same; the next cycle reads it again |
 | A publish of a commit that a lost answer cut short | reads the corpus again and sends the rest |
 | A draft the hub refuses `422`, all else taken | names the refusal, and reads no corpus until the head moves |
 | A ledger deleted while a `ratify` item is open for a spec since approved, and for one since removed | resolves the first and withdraws the second |
@@ -191,12 +192,14 @@ nothing to ask about, so the corpus needs no slower period of its own.
 
 ## 6. Open for the owner
 
-1. **What an `unknown` commit does.** The checkout does not hold the commit
-   last published. Most often it is behind: another checkout fetched later and
-   published first. Or the default branch was rewritten and this clone never
-   had the old commit.
-   (a) Publish nothing, and say `commit-unknown`.
-   (b) Publish, as for `unrelated`.
+1. **Whether an `unknown` commit is to publish nothing.** The checkout does not
+   hold the commit last published. Most often it is behind: another checkout
+   fetched later and published first. Or the default branch was rewritten and
+   this clone never had the old commit.
+   (a) Publish nothing, and say `commit-unknown`. Section 3 is written so, and
+   ratifying it as it stands decides this.
+   (b) Publish, as for `unrelated`. Before it is ratified, the `unknown` row of
+   section 3.2 then joins `unrelated`, and R-2 and rules 5 and 6 lose that word.
    Recommendation: (a). The commit may be newer, and spec 129 says an older one
    is never published.
    Consequence: with (a), a checkout that cannot see the published commit stays
