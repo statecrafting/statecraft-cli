@@ -22,7 +22,7 @@ mod provider_token;
 mod review_fixture;
 
 use human_act_fixture::{CELL, T0, act_file, declaration, issuer, pin, repo};
-use review_fixture::{Fixture, RUN};
+use review_fixture::{Fixture, RUN, no_findings, policy, two_findings};
 use serde_json::{Value, json};
 use statecraft_envelope::cbor::encode;
 use statecraft_envelope::value::Value as Cbor;
@@ -48,6 +48,10 @@ impl Host<'_> {
 
     /// This project's halt entry as the heartbeat carries it.
     fn halt(&self) -> Value {
+        self.state()["halt"][0].clone()
+    }
+
+    fn state(&self) -> Value {
         let facts = Facts {
             label: "h",
             version: "0",
@@ -58,7 +62,7 @@ impl Host<'_> {
             unapplied: json!([]),
             last_input_at: Value::Null,
         };
-        state::host_state(self, CELL, &facts)["halt"][0].clone()
+        state::host_state(self, CELL, &facts)
     }
 
     /// Relay one act and answer what the cell would be told.
@@ -86,7 +90,12 @@ impl Host<'_> {
         pin(home);
         let bytes = act(kind, subject, decision, note);
         let grants = matches!(kind, "run.decide" | "repository.resume" | "call.allow");
-        let mut body = act_file(&bytes, &issuer(), if grants { "idp" } else { "session" });
+        let assurance = match kind {
+            "run.decide" => "passkey",
+            _ if grants => "idp",
+            _ => "session",
+        };
+        let mut body = act_file(&bytes, &issuer(), assurance);
         body["expect"] = json!({});
         let projects = state::projects(self, CELL).unwrap();
         relay::answer(
@@ -283,12 +292,214 @@ fn a_note_that_begins_as_an_option_still_halts_every_scope() {
     }
 }
 
-/// Hold and land with the digests `review show` answers, unconverted; one
-/// since replaced is the verb's own stale word and appends nothing.
+/// An accepted attempt whose tamper answer is clean and whose one judge
+/// returned `verdict`.
+fn judged(verdict: statecraft_review::verdict::Verdict) -> Fixture {
+    let f = Fixture::accepted(Some(policy()));
+    tamper(&f, "none-observed");
+    f.verdict("spec-conformance", verdict);
+    f
+}
+
+/// Record the latest attempt's tamper answers again, `answer` for a write.
+fn tamper(f: &Fixture, answer: &str) {
+    let mut chain = f.chain();
+    let mut entry = chain
+        .entries()
+        .into_iter()
+        .rfind(|e| e.subject == statecraft_run::session::ACCOUNTING_SUBJECT)
+        .unwrap();
+    entry.detail["tamperFindings"] = json!([]);
+    entry.detail["tamperAnswers"] =
+        json!({ "writeRequest": answer, "recordChange": "none-observed" });
+    chain
+        .append(&format!("tamper-{answer}"), "2026-12-25T00:00:00Z", &entry)
+        .unwrap();
+}
+
+/// This project's one review entry as the heartbeat carries it: what a card
+/// shows, and what the person signs.
+fn card(host: &Host<'_>) -> Value {
+    let reviews = host.state()["reviews"].clone();
+    assert_eq!(reviews.as_array().map(Vec::len), Some(1), "{reviews}");
+    reviews[0].clone()
+}
+
+/// Land what `card` shows, one member of the subject replaced where `with`
+/// names it.
+fn lands(
+    host: &Host<'_>,
+    card: &Value,
+    with: (&str, &str),
+    note: &str,
+) -> (Outcome, Option<String>) {
+    let digest = |v: &Value| v["digest"].as_str().or(v.as_str()).unwrap().to_string();
+    let subject: Vec<(&str, Cbor)> = [
+        ("run", card["run"].as_str().unwrap().to_string()),
+        (
+            "head",
+            card["candidate"]["head"].as_str().unwrap().to_string(),
+        ),
+        ("acceptance_digest", digest(&card["acceptance"])),
+        ("verdicts", digest(&card["verdictsDigest"])),
+        ("decision_in_force", digest(&card["decision"])),
+    ]
+    .into_iter()
+    .map(|(k, v)| {
+        (
+            k,
+            Cbor::text(if k == with.0 { with.1.to_string() } else { v }),
+        )
+    })
+    .chain([(
+        "attempt",
+        Cbor::int(card["attempt"].as_i64().unwrap()).unwrap(),
+    )])
+    .collect();
+    host.relay("run.decide", &subject, Cbor::text("land"), note)
+}
+
+/// Spec 183 sections 3.3, 3.4 and 3.6: a land signed over what the heartbeat
+/// carries is recorded, and names its act and the passkey.
+#[test]
+fn relayed_land_is_recorded_over_the_review_the_heartbeat_showed() {
+    let f = judged(no_findings());
+    let host = Host(&f);
+    let shown = card(&host);
+    let show = f.show().1;
+    assert_eq!(shown["run"], RUN);
+    assert_eq!(shown["attempt"], 1);
+    assert_eq!(shown["next"], show["next"]);
+    assert_eq!(
+        shown["acceptance"],
+        json!({
+            "id": show["acceptance"]["id"], "digest": show["acceptance"]["digest"],
+            "word": "accepted", "stale": false,
+        })
+    );
+    assert_eq!(shown["candidate"]["head"], show["candidate"]["branchHead"]);
+    assert_eq!(shown["candidate"]["tree"], show["candidate"]["tree"]);
+    assert_eq!(
+        shown["checks"],
+        json!([
+            { "name": "acceptance", "state": "returned" },
+            { "name": "spec-conformance", "state": "returned" },
+        ])
+    );
+    assert_eq!(shown["findings"], json!([]));
+    assert_eq!(shown["tamper"], "clean");
+    assert_eq!(shown["verdictsDigest"], show["verdictsDigest"]);
+    assert_eq!(shown["authorityPaths"], 0);
+    assert_eq!(shown["decision"], "none");
+    assert_eq!(shown["delivery"], "none");
+
+    assert_eq!(lands(&host, &shown, ("", ""), "one"), OK);
+    let decision = f.show().1["decision"].clone();
+    assert_eq!(decision["value"], "land");
+    let reason = decision["reason"].as_str().unwrap();
+    assert!(
+        reason.starts_with("one relayed ") && reason.ends_with(" assurance passkey"),
+        "{reason}"
+    );
+}
+
+/// Spec 183 section 3.6: what moved since the card refuses the land, and
+/// nothing is appended or waived.
+#[test]
+fn relayed_land_is_refused_when_the_review_moved_since_the_card() {
+    let f = judged(no_findings());
+    let host = Host(&f);
+    let shown = card(&host);
+    let before = f.records();
+    let other = "ab".repeat(32);
+    for (member, value, word) in [
+        ("head", &other[..40], "stale-head"),
+        ("acceptance_digest", other.as_str(), "stale-acceptance"),
+        ("verdicts", &other, "stale-verdicts"),
+        ("decision_in_force", &other, "stale-decision"),
+        ("verdicts", "none", "verdict-required"),
+    ] {
+        let note = format!("{member} {value}");
+        assert_eq!(
+            lands(&host, &shown, (member, value), &note),
+            refused(word),
+            "{member}"
+        );
+    }
+    assert_eq!(f.records(), before);
+
+    // A second clear verdict: the review is still clear, and not the one shown.
+    f.verdict("spec-conformance", no_findings());
+    let before = f.records();
+    assert_eq!(
+        lands(&host, &shown, ("", ""), "two"),
+        refused("stale-verdicts")
+    );
+    // A finding: the host refuses before the verb.
+    f.verdict("spec-conformance", two_findings());
+    assert_eq!(
+        lands(&host, &shown, ("", ""), "three"),
+        refused("review-not-clear")
+    );
+    assert_eq!(f.records(), before + 1);
+    assert_eq!(f.show().1["decision"], Value::Null);
+
+    let entry = card(&host);
+    assert_eq!(entry["findings"].as_array().unwrap().len(), 2);
+    let text = entry.to_string();
+    for prose in ["Spec-Drift-Waiver", "a.rs", "b.rs", "summary", "line"] {
+        assert!(!text.contains(prose), "{prose}: {text}");
+    }
+}
+
+/// Spec 183 section 3.6: an unchecked attempt and a review no judge has read
+/// are landed at a desk only.
+#[test]
+fn relayed_land_is_refused_over_an_unclear_review() {
+    let f = judged(no_findings());
+    let host = Host(&f);
+    tamper(&f, "unknown");
+    let shown = card(&host);
+    assert_eq!(shown["tamper"], "unchecked");
+    assert_eq!(
+        lands(&host, &shown, ("", ""), "one"),
+        refused("review-not-clear")
+    );
+
+    let f = Fixture::accepted(Some(policy()));
+    tamper(&f, "none-observed");
+    let host = Host(&f);
+    let shown = f.show().1;
+    assert_eq!(shown["verdictsDigest"], "none");
+    let subject = [
+        ("run", Cbor::text(RUN)),
+        ("attempt", Cbor::int(1).unwrap()),
+        (
+            "head",
+            Cbor::text(shown["candidate"]["branchHead"].as_str().unwrap()),
+        ),
+        (
+            "acceptance_digest",
+            Cbor::text(shown["acceptance"]["digest"].as_str().unwrap()),
+        ),
+        ("verdicts", Cbor::text("ab".repeat(32))),
+        ("decision_in_force", Cbor::text("none")),
+    ];
+    assert_eq!(
+        host.relay("run.decide", &subject, Cbor::text("land"), "one"),
+        refused("review-not-clear")
+    );
+    assert_eq!(f.show().1["decision"], Value::Null);
+}
+
+/// Hold with the digests `review show` answers, unconverted, and land over the
+/// hold; an expectation since replaced is the verb's own stale word and appends
+/// nothing.
 #[test]
 fn a_relayed_hold_and_land_join_at_the_digests_review_show_answers() {
-    let f = Fixture::accepted(None);
+    let f = judged(no_findings());
     let host = Host(&f);
+    let first = card(&host);
     let acceptance = f.show().1["acceptance"]["digest"]
         .as_str()
         .unwrap()
@@ -306,15 +517,18 @@ fn a_relayed_hold_and_land_join_at_the_digests_review_show_answers() {
 
     let before = f.records();
     assert_eq!(
-        host.decides("run.decide", "land", &acceptance, "none"),
+        lands(&host, &first, ("", ""), "early"),
         refused("stale-decision")
     );
+    let held = ("decision_in_force", digest.as_str());
+    let mut moved = first.clone();
+    moved["acceptance"] = json!("none");
     assert_eq!(
-        host.decides("run.decide", "land", "none", &digest),
+        lands(&host, &moved, held, "none"),
         refused("stale-acceptance")
     );
     assert_eq!(f.records(), before, "a stale expectation appends nothing");
-    assert_eq!(host.decides("run.decide", "land", &acceptance, &digest), OK);
+    assert_eq!(lands(&host, &first, held, "over the hold"), OK);
     assert_eq!(f.show().1["decision"]["value"], "land");
 }
 

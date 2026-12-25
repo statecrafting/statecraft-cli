@@ -387,6 +387,14 @@ whatever else differs.
 3 asks for its cost. Twenty reads take about one second of a heartbeat's
 fifteen, so no slower period and no smaller limit is needed.
 
+**2026-12-25 (implementation): the relayed land.** Where section 3.4 is silent:
+
+- A land's `attempt`, `head`, `acceptance_digest`, `verdicts` or
+  `decision_in_force` that is present in another form is refused
+  `body-invalid`, and nothing is invoked.
+- The unsigned `expect` member of a relayed body is still required to be an
+  object of strings, and no operand of any act is read from it.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5. The numbers are kept.
