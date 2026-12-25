@@ -33,7 +33,8 @@ spec_id_of() {
 
 # ratified_shape <id> <fork> <head>: 0 when the change is spec 130's
 # ratification of <id> and nothing else: its status line and the one fixed
-# entry in its decisions, and otherwise only derived paths.
+# entry in its decisions, and otherwise only derived paths. shape_at is then
+# the commit that entry names.
 ratified_shape() {
   local path="specs/$1/spec.md" derived p n text drop
   shape_why="the change is not the ratification commit of ${path} alone (spec 130 section 3.6)"
@@ -50,6 +51,7 @@ ratified_shape() {
   text="$(cat "$work/shape-entry")"
   [[ "$text" =~ ^\*\*([0-9]{4}-[0-9]{2}-[0-9]{2}):[^$'\n']*$'\n''`approved` for the text with sha256 `'([0-9a-f]{64})'` at `'([0-9a-f]{40,64})'` (ratification'$'\n''record `'([0-9a-f]{64})'`)' ]] || return 1
   [ "${BASH_REMATCH[2]}" = "$(sha256_of "$work/shape-base")" ] || return 1
+  shape_at="${BASH_REMATCH[3]}"
   # shellcheck disable=SC2016
   printf '**%s: ratification.** This change flips the spec from `draft` to\n`approved` for the text with sha256 `%s` at `%s` (ratification\nrecord `%s`). The flip takes effect only through the owner'\''s\napproval of the `review-exception` Environment on this pull request'\''s\nrun, which the gate enforces and which is the ratification of record.\nThis entry records that mechanism; it is not itself evidence of the\napproval.\n' \
     "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" | cmp -s - "$work/shape-entry" || return 1
@@ -205,7 +207,8 @@ cell_candidates() {
 
 # cell_verified <record> <operands...>: 0 when the pinned verifier admits the
 # record for them. It runs with none of this job's environment, so no token
-# reaches it. A ratification's commit must also be on the base branch.
+# reaches it. A ratification's commit must also be on the base branch, and the
+# one the entry in the spec names.
 cell_verified() {
   local file="$1" at
   shift
@@ -214,13 +217,16 @@ cell_verified() {
     cell_check="$(jq -r '.report.check // "refused"' "$work/cell-answer" 2> /dev/null | grep -Ex '[a-z-]+' || echo refused)"
     return 1
   fi
-  cell_check=unreadable-answer
+  # It succeeded, so anything but the admission asked for is no answer to it.
+  cell_check=not-the-admission-asked-for
   jq -e --arg r "$1" '.report.outcome == "admitted" and .report.reason == $r' "$work/cell-answer" > /dev/null 2>&1 || return 1
   if [ "$1" = ratification ]; then
     at="$(jq -r '.report.head // ""' "$work/cell-answer")"
     case "$at" in "" | *[!0-9a-f]*) return 1 ;; esac
     cell_check="head-not-on-the-base-branch"
     git merge-base --is-ancestor "$at" "$BASE_SHA" 2> /dev/null || return 1
+    cell_check="head-not-the-one-the-entry-names"
+    [ "$at" = "$shape_at" ] || return 1
   fi
 }
 

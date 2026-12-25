@@ -18569,6 +18569,22 @@ fn a_cell_act_record_admits_one_reason_and_no_other() {
         "completion by abcd, authority-change by abcd",
         "both acts",
     );
+    // A verifier that succeeds with another answer than the one asked for.
+    for answer in [
+        r#"{"report":{"outcome":"admitted","reason":"authority-change"}}"#,
+        r#"{"report":{"outcome":"not-admitted","reason":"completion"}}"#,
+        "",
+    ] {
+        let ran = run_cell_act(&repo, "no-findings", "", &completion, |state| {
+            let verifier = format!("#!/bin/sh\necho '{answer}'\n");
+            std::fs::write(state.join("act-verifier"), verifier).unwrap();
+        });
+        refused(
+            &ran,
+            "admits completion (the newest of 1 act record(s) is refused: not-the-admission-asked-for)",
+            "another answer",
+        );
+    }
     let ran = run_cell_act(&repo, "no-findings", "", "", |state| {
         post(state, Signed::Owner, &repo.head)
     });
@@ -18589,11 +18605,13 @@ fn ratified_text(sha256: &str, head: &str) -> String {
 }
 
 /// Spec 172 section 3.5: a ratification is admitted for spec 130's commit
-/// alone, whose act names a commit of the base branch.
+/// alone, whose act names a commit of the base branch, the one its entry names.
 #[test]
 fn a_cell_act_record_ratifies_only_in_the_ratification_commits_shape() {
     let digest = sha256(DRAFT_WITH_DECISIONS);
-    let text = ratified_text(&digest, &"ef".repeat(20));
+    // The entry's commit, in place of which each run writes the base.
+    let named = "ef".repeat(20);
+    let text = ratified_text(&digest, &named);
     let asked = ["ratification", "--spec", "007-x", "--digest", &digest];
     let base = [(SPEC_PATH, DRAFT_WITH_DECISIONS)];
     let run = |head: &[(&str, &str)], at: Option<&str>| {
@@ -18601,7 +18619,12 @@ fn a_cell_act_record_ratifies_only_in_the_ratification_commits_shape() {
         // The fixture's own change is not part of a ratification.
         let root = repo.root().to_path_buf();
         git(&root, &["reset", "--quiet", "--hard", &repo.base.clone()]);
-        commit_as(&mut repo, head, "ratify");
+        let head: Vec<(&str, String)> = head
+            .iter()
+            .map(|(path, text)| (*path, text.replace(&named, &repo.base)))
+            .collect();
+        let head: Vec<(&str, &str)> = head.iter().map(|(p, t)| (*p, t.as_str())).collect();
+        commit_as(&mut repo, &head, "ratify");
         let at = at.map_or(repo.base.clone(), str::to_string);
         run_cell_act(&repo, "no-findings", "", &act_block(&asked, &at), |_| {})
     };
@@ -18662,6 +18685,26 @@ fn a_cell_act_record_ratifies_only_in_the_ratification_commits_shape() {
         &run(&[(SPEC_PATH, &text)], Some(&"ef".repeat(20))),
         "head-not-on-the-base-branch",
         "a commit the base branch does not have",
+    );
+    let mut repo = cell_repo(&base, &[]);
+    let root = repo.root().to_path_buf();
+    git(&root, &["reset", "--quiet", "--hard", &repo.base.clone()]);
+    let before = git(&root, &["rev-parse", "HEAD~1"]);
+    commit_as(
+        &mut repo,
+        &[(SPEC_PATH, &text.replace(&named, &before))],
+        "ratify",
+    );
+    refused(
+        &run_cell_act(
+            &repo,
+            "no-findings",
+            "",
+            &act_block(&asked, &repo.base),
+            |_| {},
+        ),
+        "head-not-the-one-the-entry-names",
+        "an entry that names another commit than the act",
     );
 }
 

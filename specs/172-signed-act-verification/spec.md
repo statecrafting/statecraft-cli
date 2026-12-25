@@ -597,6 +597,12 @@ rendered.
   built from is not on that repository's `main`, no act in the cell is admitted,
   and the SSH path stands. The gate runs it with none of the job's environment.
 
+**2026-12-25: a ratification's entry names the commit of its act.** Section 3.5
+did not say so. The gate refuses one that names another commit, which would
+leave a false citation in the spec. It does not compare the ratification record
+the entry names: that is the host's own record (spec 130 section 3.5), which the
+repository does not hold.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5 and kept as written.
