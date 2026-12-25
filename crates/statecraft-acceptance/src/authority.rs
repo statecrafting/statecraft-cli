@@ -188,6 +188,22 @@ pub struct Verdict {
     pub note: String,
 }
 
+impl Verdict {
+    /// This verdict as an authority change because of `held`, which joins the
+    /// note of one that was refused already and replaces any other.
+    #[must_use]
+    pub fn held_because(mut self, held: &str) -> Self {
+        self.note = if self.authority_change || !self.may_accept_on_own_suite {
+            format!("{}; and {held}", self.note)
+        } else {
+            held.to_string()
+        };
+        self.authority_change = true;
+        self.may_accept_on_own_suite = false;
+        self
+    }
+}
+
 /// The corpus-side half of the verdict.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", untagged)]
@@ -292,6 +308,25 @@ pub fn evaluate(changed_paths: &[String], declared: &Declared, delta: &dyn Delta
 pub const SPEC_TEXT_ROOT: &str = "specs/";
 const SPEC_TEXT_FILE: &str = "/spec.md";
 
+/// The spec directory whose text `path` is, when it is a spec's text.
+#[must_use]
+pub fn spec_of_text(path: &str) -> Option<&str> {
+    path.strip_prefix(SPEC_TEXT_ROOT)
+        .and_then(|rest| rest.strip_suffix(SPEC_TEXT_FILE))
+        .filter(|directory| !directory.is_empty() && !directory.contains('/'))
+}
+
+/// Whether `own_spec`, a full id or a bare ordinal, names the spec of
+/// `directory` (spec 105 section 3.1 rule 3).
+#[must_use]
+pub fn names_spec(directory: &str, own_spec: &str) -> bool {
+    directory == own_spec
+        || (!own_spec.contains('-')
+            && directory
+                .strip_prefix(own_spec)
+                .is_some_and(|rest| rest.starts_with('-')))
+}
+
 /// Spec 105 section 3.1: each path of `modified_or_removed` that is the text
 /// of a spec other than `own_spec`.
 ///
@@ -300,22 +335,9 @@ const SPEC_TEXT_FILE: &str = "/spec.md";
 /// An added spec text is not in it, so a new spec is never another spec's
 /// text. `own_spec` is the work order's spec id, full or a bare ordinal.
 pub fn other_spec_texts(modified_or_removed: &[String], own_spec: &str) -> Vec<String> {
-    let own = |directory: &str| {
-        directory == own_spec
-            || (!own_spec.contains('-')
-                && directory
-                    .strip_prefix(own_spec)
-                    .is_some_and(|rest| rest.starts_with('-')))
-    };
     let mut texts: Vec<String> = modified_or_removed
         .iter()
-        .filter(|path| {
-            path.strip_prefix(SPEC_TEXT_ROOT)
-                .and_then(|rest| rest.strip_suffix(SPEC_TEXT_FILE))
-                .is_some_and(|directory| {
-                    !directory.is_empty() && !directory.contains('/') && !own(directory)
-                })
-        })
+        .filter(|path| spec_of_text(path).is_some_and(|directory| !names_spec(directory, own_spec)))
         .cloned()
         .collect();
     texts.sort();
@@ -327,7 +349,7 @@ pub fn other_spec_texts(modified_or_removed: &[String], own_spec: &str) -> Vec<S
 /// change, whatever `verdict` concluded. The texts are the corpus-side policy
 /// member (spec 005 section 3.3 case 1, "the specs themselves"); the note
 /// names each one. With none, `verdict` is returned unchanged.
-pub fn holding_other_spec_texts(mut verdict: Verdict, texts: &[String]) -> Verdict {
+pub fn holding_other_spec_texts(verdict: Verdict, texts: &[String]) -> Verdict {
     if texts.is_empty() {
         return verdict;
     }
@@ -337,14 +359,7 @@ pub fn holding_other_spec_texts(mut verdict: Verdict, texts: &[String]) -> Verdi
          not settle it",
         texts.join(", ")
     );
-    verdict.note = if verdict.authority_change || !verdict.may_accept_on_own_suite {
-        format!("{}; and {held}", verdict.note)
-    } else {
-        held
-    };
-    verdict.authority_change = true;
-    verdict.may_accept_on_own_suite = false;
-    verdict
+    verdict.held_because(&held)
 }
 
 #[cfg(test)]

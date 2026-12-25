@@ -2,7 +2,7 @@
 id: "128-scope-held"
 title: "A candidate that changes a path outside its spec's territory goes to a person"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-05"
 summary: >
   Amends specs 005 and 082, in the manner of spec 105, and covers the canvas
@@ -18,6 +18,13 @@ summary: >
 amends:
   - "005-acceptance-and-evidence"
   - "082-judges-and-decision"
+extends:
+  # The classes, what they do, and the reading of the owners' answer.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-acceptance/" }, nature: additive }
+  # `accept` observes the paths and asks for the owners; `review show` prints the line.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The acceptance record's `scope` member.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
 depends_on:
   - "001-boundaries-and-authority"
   - "003-work-and-run-semantics"
@@ -386,3 +393,27 @@ as one of platform draft 009's signed human acts once those settle.
 recommendation: a repository without `landing.generated` sees its derived
 shards held until it declares them, which is one line in its project
 declaration.
+
+**2026-12-25: a revision of a returned draft records no scope.** Spec 131
+section 3.8 replaces the suite with its own checks, and the first confines the
+candidate to the draft's `spec.md` and its shards. The rule of section 3.5 is
+not run over it, and its record reads `not-recorded`.
+
+**2026-12-25: the candidate's owners are asked for only when they are read.**
+They set the mark of section 3.4 and nothing else, so a candidate with no
+unclaimed path is not exported. When they are asked for and cannot be read, as
+where the candidate left its index stale, the scope is `unknown`, and the
+reason says it was the candidate's.
+
+**2026-12-25: planners are read.** The pinned spec-spine reports them, so
+section 3.9's second case is in force: a path the run's spec plans at the base
+is `own`.
+
+## Verification
+
+Each line is one command.
+
+```verify:cli
+cargo test -p statecraft-acceptance --locked --lib scope_
+cargo test -p statecraft-cli --locked --test review_decision scope_
+```

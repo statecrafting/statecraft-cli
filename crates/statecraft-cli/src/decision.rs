@@ -83,6 +83,9 @@ fn acceptance_view(a: &Recorded<Acceptance>, stale: bool) -> Value {
     if a.detail.suite.is_none() {
         value["suite"] = Value::from("not-recorded");
     }
+    if a.detail.scope.is_none() {
+        value["scope"] = Value::from("not-recorded");
+    }
     value
 }
 
@@ -592,6 +595,7 @@ pub fn record_acceptance(
                 .map(statecraft_acceptance::independence::Check::entry)
                 .collect()
         }),
+        scope: formed.scope.clone(),
     };
     // Spec 138 section 3.2: the tails are kept, flushed, before the record
     // naming them is appended; a tail that cannot be kept appends nothing.
@@ -1088,6 +1092,14 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         ),
         None => "  acceptance  not-recorded\n".to_string(),
     });
+    // Spec 128 section 3.6: the canvas row "Scope held".
+    if let Some(a) = acceptance {
+        let line = a.detail.scope.as_ref().map(|scope| scope.line());
+        summary.push_str(&format!(
+            "  Scope: {}\n",
+            line.as_deref().unwrap_or("not recorded")
+        ));
+    }
     // Spec 138 section 3.4: the first check that did not pass, and where its
     // tails are, when they still match the record.
     if let Some(a) = acceptance.filter(|a| !a.detail.accepted()) {

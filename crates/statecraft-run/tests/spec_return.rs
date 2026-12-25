@@ -588,6 +588,7 @@ fn a_revised_draft_names_the_accepted_revise_attempt_whose_candidate_it_holds() 
         contract: Value::Null,
         delivery_check: None,
         suite: None,
+        scope: None,
     };
     let revised = digest(&draft(" Revised."));
     let by = |chain: &statecraft_run::record::Chain, head: &str| {

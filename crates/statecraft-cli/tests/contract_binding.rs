@@ -44,7 +44,8 @@ struct Fixture {
     operator_home: tempfile::TempDir,
 }
 
-const EXPANSION: &str = r#"#!/bin/sh
+const EXPANSION: &str = concat!(
+    r#"#!/bin/sh
 here="$(dirname "$0")"
 case "$*" in
   --version) echo 'spec-spine 0.22.0' ;;
@@ -52,7 +53,9 @@ case "$*" in
   'registry plan --json') echo '{"ready":[{"id":"107-x","status":"approved","title":"with obligations"}]}' ;;
   'registry list --json') echo '{"items":[{"id":"107-x","status":"approved","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"},{"id":"R-2","kind":"requirement","text":"u","anchor":"a","withdrawn":true}]}]}' ;;
   'verify '*' --plan --json') if [ -f "$here/suite-plan" ]; then /bin/cat "$here/suite-plan"; exit 0; fi; printf '{"exitCode":0,"ok":true,"report":{"commands":[],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2 ;;
-  'delta --base '*' --head '*' --json')
+"#,
+    include_str!("support/scope_arm.sh"),
+    r#"  'delta --base '*' --head '*' --json')
     # A spec file is classed as `spec-class` beside the stub says (spec 085
     # section 3.1's table), the derived directory `derived`, the rest
     # `implementation`.
@@ -73,7 +76,8 @@ case "$*" in
     exit "$code" ;;
   *) exit 3 ;;
 esac
-"#;
+"#
+);
 
 const RELEASED: &str = r#"#!/bin/sh
 case "$*" in
@@ -1247,7 +1251,10 @@ fn lifecycle_edit(completion: &str, class: &str, session: &str) -> serde_json::V
     std::fs::write(
         t.join(".statecraft/environment.json"),
         serde_json::json!({"version": 2, "pins": {"product": "0.0.0", "spec_spine": "unpinned",
-            "adapters": {}}, "project": {"review": {"completion": completion}}})
+            "adapters": {}}, "project": {"review": {"completion": completion},
+            // Spec 128: regenerated shards are held unless the base declares them.
+            "landing": {"default_branch": "main", "generated": [
+                {"paths": [".statecraft/derived/**"], "regenerate": ["true"]}]}}})
         .to_string(),
     )
     .unwrap();

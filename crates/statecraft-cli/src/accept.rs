@@ -282,6 +282,9 @@ pub struct Formed {
     /// Spec 138 section 3.1: the suite's checks, tails included, set when the
     /// declared suite was run to its end.
     pub suite: Option<Vec<Check>>,
+    /// Spec 128 section 3.6: whether the candidate stayed in its spec's
+    /// territory, set when the suite was run and the candidate classed.
+    pub scope: Option<statecraft_run::review::Scope>,
 }
 
 /// Everything `accept` needs that is not read from the record.
@@ -766,8 +769,23 @@ pub fn judge_with_diagnostic(
             &modified_or_removed(target, base_commit, &candidate.sha),
             &context.spec_id,
         );
+        // Spec 128: a path outside the spec's territory is held the same way.
+        let scope = crate::scope::of(crate::scope::Asked {
+            target,
+            base: base_commit,
+            base_tree: &base_export.tree(),
+            candidate: &candidate.sha,
+            attempt: &context.attempt,
+            spec: &context.spec_id,
+            program: &program,
+            version: &context.spec_spine_version,
+        });
         formed.authority_paths = authority_paths(&paths, &declared, read.as_ref());
         formed.authority_paths.extend(other_specs.iter().cloned());
+        let strayed = scope.paths.iter().filter(|p| p.held());
+        formed
+            .authority_paths
+            .extend(strayed.map(|p| p.path.clone()));
         formed.authority_paths.sort();
         formed.authority_paths.dedup();
         let report: Box<dyn DeltaReport> = match read {
@@ -780,6 +798,8 @@ pub fn judge_with_diagnostic(
             authority::evaluate(&paths, &declared, report.as_ref()),
             &other_specs,
         );
+        let verdict = statecraft_acceptance::scope::holding(verdict, &scope);
+        formed.scope = Some(scope);
 
         let authority_change = if verdict.may_accept_on_own_suite {
             None
@@ -1127,6 +1147,7 @@ mod tests {
             contract: serde_json::Value::Null,
             delivery_check: None,
             suite: Some(checks.iter().map(Check::entry).collect()),
+            scope: None,
         }
     }
 

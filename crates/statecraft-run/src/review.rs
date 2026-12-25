@@ -83,6 +83,176 @@ pub struct Acceptance {
     /// reads `not-recorded` and is never an empty or a passing suite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suite: Option<Vec<SuiteEntry>>,
+    /// Spec 128 section 3.6: whether the candidate stayed in its spec's
+    /// territory. Absent when the acceptance was decided before the suite, for
+    /// a revision of a returned draft, and in every record written before that
+    /// spec; absent reads `not-recorded` and never `held`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Scope>,
+}
+
+/// The scope verdict (spec 128 section 3.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScopeVerdict {
+    /// No changed path is held.
+    Held,
+    /// A changed path is outside the spec's territory.
+    Strayed,
+    /// The owners could not be read. Never `held`.
+    Unknown,
+}
+
+/// How a candidate changed a path, with rename detection off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScopeChange {
+    /// The base does not carry it.
+    Added,
+    /// Both carry it.
+    Modified,
+    /// The candidate does not carry it.
+    Removed,
+}
+
+/// Whose a changed path is, by its owners at the base (section 3.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScopeClass {
+    /// The run's spec owns it, or it is that spec's text.
+    Own,
+    /// The base's landing policy declares it generated.
+    SharedOutput,
+    /// Other specs own it, or it is another spec's text.
+    OtherSpec,
+    /// None of these.
+    Unclaimed,
+}
+
+impl ScopeClass {
+    /// The class's word, as the record spells it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::SharedOutput => "shared-output",
+            Self::OtherSpec => "other-spec",
+            Self::Unclaimed => "unclaimed",
+        }
+    }
+}
+
+/// The shared outputs the base declares.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SharedOutputs {
+    /// The `generated` patterns of its landing policy.
+    Patterns(Vec<String>),
+    /// It declares none.
+    Undeclared(NotDeclared),
+}
+
+/// The word for a base that declares no shared output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NotDeclared {
+    /// `not-declared`.
+    NotDeclared,
+}
+
+/// One changed path and its class.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScopePath {
+    /// The path.
+    pub path: String,
+    /// How it changed.
+    pub change: ScopeChange,
+    /// Whose it is.
+    pub class: ScopeClass,
+    /// Its owners at the base.
+    pub owners: Vec<String>,
+    /// An unclaimed path the run's own spec claims in the candidate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub claimed_by_candidate: bool,
+}
+
+impl ScopePath {
+    /// Whether this path sends the candidate to a person (section 3.5).
+    #[must_use]
+    pub fn held(&self) -> bool {
+        match self.class {
+            ScopeClass::Own | ScopeClass::SharedOutput => false,
+            ScopeClass::OtherSpec => true,
+            ScopeClass::Unclaimed => !self.claimed_by_candidate,
+        }
+    }
+}
+
+/// Whether a candidate stayed in its spec's territory, and by what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scope {
+    /// The verdict.
+    pub verdict: ScopeVerdict,
+    /// Why it is `unknown`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The base commit the owners were read at.
+    pub base: String,
+    /// The base index's hash, when the owners were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_hash: Option<String>,
+    /// The spec-spine version that answered.
+    pub spec_spine: String,
+    /// The shared outputs the base declares, when they were read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_outputs: Option<SharedOutputs>,
+    /// Every changed path, sorted; empty when `unknown`.
+    pub paths: Vec<ScopePath>,
+}
+
+impl Scope {
+    /// The human line of section 3.6, without its label.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match self.verdict {
+            ScopeVerdict::Held => {
+                let count = |class| self.paths.iter().filter(|p| p.class == class).count();
+                let mut parts = vec![format!("{} own", count(ScopeClass::Own))];
+                for class in [ScopeClass::SharedOutput, ScopeClass::Unclaimed] {
+                    if count(class) > 0 {
+                        parts.push(format!("{} {}", count(class), class.word()));
+                    }
+                }
+                format!("held ({})", parts.join(", "))
+            }
+            ScopeVerdict::Strayed => {
+                let held: Vec<String> = self
+                    .paths
+                    .iter()
+                    .filter(|p| p.held())
+                    .map(|p| {
+                        let owners: Vec<&str> = p
+                            .owners
+                            .iter()
+                            .map(|o| o.split_once('-').map_or(o.as_str(), |(n, _)| n))
+                            .collect();
+                        match owners.as_slice() {
+                            [] => format!("{} {}", p.class.word(), p.path),
+                            _ => format!("{} {} ({})", p.class.word(), p.path, owners.join(", ")),
+                        }
+                    })
+                    .collect();
+                format!("strayed: {}", held.join("; "))
+            }
+            ScopeVerdict::Unknown => format!(
+                "unknown: {} (spec-spine {})",
+                self.reason.as_deref().unwrap_or("no reason was recorded"),
+                self.spec_spine
+            ),
+        }
+    }
 }
 
 /// The most bytes of one output stream kept on the host (spec 138 section

@@ -5,6 +5,7 @@
       "082-judges-and-decision"
     ],
     "created": "2026-12-05",
+    "declaresAcceptance": true,
     "dependsOn": [
       "001-boundaries-and-authority",
       "003-work-and-run-semantics",
@@ -17,8 +18,34 @@
       "085-delivery-completes-the-spec",
       "105-cross-spec-edit-held"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-acceptance/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "003-work-and-run-semantics",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
     "id": "128-scope-held",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-3-owners-at-the-base",
@@ -71,7 +98,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "ce99f9e8e11e30f27a54cb3c5e95aaf9e6a9af8d44a2f78e21928ef470b57e63",
-      "128-a-candidate-that-changes-a-path-outside-its-spec-s-territory-goes-to-a-person": "26756b75555ed243bfd6d7ac7b167213810a21796421db3fa860539f23a5ad36",
+      "128-a-candidate-that-changes-a-path-outside-its-spec-s-territory-goes-to-a-person": "d304dd2cf0a7a55255a9b1be29cbd6f404a52ea70b534e2ffbdd115433ac215a",
       "2-territory": "e98780d9390d0efc5b302da1eec11403baa6df82b75983d31dbaa5542b5421f2",
       "3-1-where-the-rule-runs": "afd1616e410f71c9192be4b725b5e9137a5f12284ae718a06982ce2b3d9a7f2f",
       "3-10-observable-negative-cases": "263de192b7d304c688df2bbcaca0977d953bcbbb03b92ee01336369814d2ab7f",
@@ -85,7 +112,8 @@
       "3-9-spec-spine-219-planned-territory": "c4a01e048934815334b17280a13f80018f70da77eaf570b6834e4a6731ce0c7a",
       "3-behavior": "018473d1afcc042acbd8b33645beb730267e6fb5c1467fd232df3715b4b48061",
       "4-out-of-scope": "a1c23f5ee1c179294872e12439a8f33f2a047b5e2ee2bbf5067c5d149ad746e1",
-      "5-resolved-decisions": "919e159dbf28d547555802a13442b3a5b0ef1ecc140d4645cb9a2fb081d2f753"
+      "5-resolved-decisions": "e43a6ca87dfa762b9c642908e8efb08c9716bbe974c793d2eba08b9023af50a2",
+      "verification": "42ffc271539c50f997b0c7e48c48d03cfdb21671b7a5b9953c9ac80251d8067d"
     },
     "sectionHeadings": [
       "128: A candidate that changes a path outside its spec's territory goes to a person",
@@ -103,13 +131,14 @@
       "3.9 Spec-spine 219: planned territory",
       "3.10 Observable negative cases",
       "4. Out of scope",
-      "5. Resolved decisions"
+      "5. Resolved decisions",
+      "Verification"
     ],
     "specPath": "specs/128-scope-held/spec.md",
     "status": "approved",
     "summary": "Amends specs 005 and 082, in the manner of spec 105, and covers the canvas Review row \"Scope held\". At acceptance every path the candidate adds, modifies or removes is classed against the ownership the base's committed index records, in draft 120's words: own, shared-output, other-spec or unclaimed. An other-spec path, and an unclaimed path the candidate's own spec does not claim, is an authority change: acceptance withholds the receipt, the path is listed in authorityPaths, no policy lands it, and a person decides. Ownership that cannot be read is never reported as held. The acceptance record carries the classification as a new scope member, and review show passes it through.\n",
     "title": "A candidate that changes a path outside its spec's territory goes to a person"
   },
-  "shardHash": "1a43ecf75c0d28b119547bd8b718a6d7af2e2d7f47d79246bbbb70961192bf08",
+  "shardHash": "6ea2a12e5526f7e1758dff27906f3aed8c38974b48e82e6219ab0721fcb2fb47",
   "specVersion": "1.11.0"
 }
