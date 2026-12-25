@@ -103,13 +103,14 @@ registered checkout of this host.
 
 | Answer | The publisher |
 |---|---|
+| any word, where `defaultHead` is not `head`, or `specs` is absent for another reason than `unchanged` | publishes nothing from this checkout; `host status` says `checkout-not-at-head`, as spec 192 section 3.3 rule 1 has it, and no word below |
 | `same`, with `specs` `unchanged` | keeps what it published: sends nothing, and resolves and withdraws nothing |
-| `descendant`, `unrelated` | publishes |
+| `descendant`, `unrelated`, with `specs` a list | publishes |
 | `ancestor` | publishes no `ratify` item, ready set or lifecycle line from this checkout; `host status` says `commit-regressed` |
 | `unknown` | the same, and `host status` says `commit-unknown` (section 6 item 1) |
 
-1. An item already open stays open under every row but `descendant` and
-   `unrelated`: nothing is resolved or withdrawn from a corpus that was not
+1. An item already open stays open under every row but the one that publishes:
+   nothing is resolved or withdrawn from a corpus that was not
    read, or from a checkout that may not publish.
 2. A commit is the one last published once the hub has answered every entry
    read at it. A refusal of the entry (spec 129 section 3.8, `422`) is an
@@ -162,6 +163,7 @@ registered checkout of this host.
 | Two checkouts of one repository, the second behind the commit the first published | sends nothing from the second and closes nothing |
 | A checkout that fetched and moved on | publishes the new commit |
 | A head that did not move, with items open | sends nothing and closes nothing |
+| A head that did not move, with a changed tracked file | sends nothing and closes nothing, `checkout-not-at-head` |
 | A publish of a commit that a lost answer cut short | reads the corpus again and sends the rest |
 | A draft the hub refuses `422`, all else taken | names the refusal, and reads no corpus until the head moves |
 | A ledger deleted while a `ratify` item is open for a spec since approved, and for one since removed | resolves the first and withdraws the second |
