@@ -568,6 +568,14 @@ form of the bundle that carries a delegated act (section 3.9 Q-4), and the
 record of a chain's root is not pinned here (spec 179 section 3.2). Until they
 are built, no delegated act is admitted, `delegated` declared or not.
 
+**2026-12-25: the setup parameter's form where this spec is silent.** The
+declaration spells the member `root_set` and the policy `rootSet`; each refuses
+the other's spelling, so one word is never read in both places. A plan also
+refuses a credential whose `alg` is not its key's own algorithm, because the
+verifier could never admit an act under it. The parameter alone admits nothing:
+the gate reads the policy's `cellActs` only once its own part of this spec is
+rendered.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5 and kept as written.

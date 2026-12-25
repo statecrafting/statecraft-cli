@@ -6145,3 +6145,129 @@ mod declared_revision {
         assert!(setup::obligations_passed_over(REVISION).is_empty());
     }
 }
+
+/// One owner credential entry of `governance.cell_acts`, `id` its id's only
+/// byte.
+fn cell_credential(owner: &str, id: &str) -> serde_json::Value {
+    serde_json::json!({"owner": owner, "id": id, "alg": -8, "key": "pAEBAycgBiFYICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg"})
+}
+
+fn cell_acts() -> serde_json::Value {
+    serde_json::json!({
+        "cell": "https://cell.example.com",
+        "repository": "ab".repeat(32),
+        "verifier": "0.4.0",
+        "credentials": [cell_credential("s-1", "AQ"), cell_credential("s-1", "Ag")],
+    })
+}
+
+/// Spec 172 R-1: the declared credentials reach the policy, `root_set` as
+/// `rootSet`; the declaration keeps the form it was given, so a second plan
+/// writes nothing; and a project that declares none has no such member.
+#[test]
+fn the_cell_acts_parameter_is_rendered_into_the_policy_only_when_declared() {
+    let mut full = cell_acts();
+    full["root_set"] = format!("sha256:{}", "cd".repeat(32)).into();
+    full["delegated"] = true.into();
+    for declared in [None, Some(cell_acts()), Some(full)] {
+        let dir = project();
+        let root = dir.path();
+        let next = Profile::registered();
+        let mut manifest = fresh_manifest();
+        let block: BTreeMap<String, serde_json::Value> = declared
+            .iter()
+            .map(|v| ("governance.cell_acts".to_string(), v.clone()))
+            .collect();
+        assert!(plan_and_apply_with(root, &next, &mut manifest, &block).whole());
+        let policy: serde_json::Value =
+            serde_json::from_str(&read_at(root, setup::POLICY_PATH)).unwrap();
+        let expected = declared.clone().map(|mut v| {
+            if let Some(d) = v.as_object_mut().unwrap().remove("root_set") {
+                v["rootSet"] = d;
+            }
+            v
+        });
+        assert_eq!(policy["parameters"].get("cellActs"), expected.as_ref());
+        assert_eq!(
+            recorded_block(&manifest).get("governance.cell_acts"),
+            declared.as_ref()
+        );
+        let recorded = recorded_block(&manifest);
+        let again = plan_and_apply_with(root, &next, &mut manifest, &recorded);
+        assert!(again.files.iter().all(|f| !f.action.writes()));
+    }
+}
+
+/// Spec 172 R-1 and section 6 item 8: anything but the exact form refuses the
+/// plan, a credential list that names an owner once included.
+#[test]
+fn the_cell_acts_parameter_refuses_every_other_form() {
+    use serde_json::json;
+    let digest = format!("sha256:{}", "cd".repeat(32));
+    let set = |member: &str, value: serde_json::Value| {
+        let mut v = cell_acts();
+        v[member] = value;
+        v
+    };
+    let without = |member: &str| {
+        let mut v = cell_acts();
+        v.as_object_mut().unwrap().remove(member);
+        v
+    };
+    let mut wrong_alg = cell_acts();
+    wrong_alg["credentials"][0]["alg"] = json!(-7);
+    let mut extra = cell_acts();
+    extra["credentials"][0]["name"] = json!("phone");
+    let one = |id: &str| cell_credential("s-1", id);
+    let cases = [
+        ("no object", json!([])),
+        ("no cell", without("cell")),
+        ("no repository", without("repository")),
+        ("no verifier", without("verifier")),
+        ("no credentials", without("credentials")),
+        ("an unknown member", set("note", json!("x"))),
+        ("the policy's spelling", set("rootSet", json!(digest))),
+        ("a path", set("cell", json!("https://cell.example.com/"))),
+        ("http", set("cell", json!("http://cell.example.com"))),
+        (
+            "the default port",
+            set("cell", json!("https://cell.example.com:443")),
+        ),
+        ("a short repository", set("repository", json!("ab"))),
+        ("a version range", set("verifier", json!("^0.4.0"))),
+        ("a bare root set", set("root_set", json!("cd".repeat(32)))),
+        (
+            "delegated without a root set",
+            set("delegated", json!(true)),
+        ),
+        ("delegated false", set("delegated", json!(false))),
+        ("an empty list", set("credentials", json!([]))),
+        (
+            "an owner named once",
+            set("credentials", json!([one("AQ")])),
+        ),
+        (
+            "a second owner named once",
+            set(
+                "credentials",
+                json!([one("AQ"), one("Ag"), cell_credential("s-2", "Aw")]),
+            ),
+        ),
+        (
+            "a repeated id",
+            set("credentials", json!([one("AQ"), one("AQ")])),
+        ),
+        ("another algorithm than the key's", wrong_alg),
+        ("an unknown credential member", extra),
+    ];
+    for (name, value) in cases {
+        let dir = project();
+        let why = setup::parameters(
+            dir.path(),
+            &BTreeMap::from([("governance.cell_acts".to_string(), value)]),
+            ".statecraft/derived",
+        )
+        .expect_err(name);
+        assert!(why.starts_with("governance.cell_acts: "), "{name}: {why}");
+    }
+}
