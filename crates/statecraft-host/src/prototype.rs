@@ -6,6 +6,7 @@ use crate::dir::HostDir;
 use crate::registration::{Ran, Runner, user_id};
 use crate::update::WORKER_ID;
 use std::io::ErrorKind;
+use std::os::unix::fs::FileTypeExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
@@ -76,9 +77,17 @@ pub fn look(dir: &HostDir, runner: &dyn Runner, bundle: &Path) -> Prototype {
 fn socket(path: &Path) -> Prototype {
     match UnixStream::connect(path) {
         Ok(_) => Prototype::Present(format!("it answers at {}", path.display())),
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {
-            Prototype::Absent
-        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Prototype::Absent,
+        // Linux refuses a connection to any other file in the same words.
+        Err(e) if e.kind() == ErrorKind::ConnectionRefused => match std::fs::metadata(path) {
+            Ok(file) if !file.file_type().is_socket() => {
+                Prototype::Untold(format!("{} is no socket", path.display()))
+            }
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                Prototype::Untold(format!("{}: {}", path.display(), e.kind()))
+            }
+            _ => Prototype::Absent,
+        },
         Err(e) => Prototype::Untold(format!("{}: {}", path.display(), e.kind())),
     }
 }
