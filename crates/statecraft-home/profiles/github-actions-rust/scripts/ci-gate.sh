@@ -59,6 +59,12 @@
 # candidate whose head declares a policy neither `owner` nor the base's needs
 # the exception whatever the base's policy.
 #
+# A waiver of the coupling check needs the owner exception by the same rule
+# (revision 49) unless every path it covers is a dependency manifest or a lock
+# file. What it covers is the engine's answer, which this gate has no engine to
+# ask: it is the governance job's `waiver` output. A candidate that drops the
+# output changes a workflow, which is an authority change.
+#
 # The owner exception is the owner's signed act (revision 37, spec 119).
 # Wherever a rule above requires the exception, the gate also requires an SSH
 # signature, by a key the policy at the base pins (governance.owner_signers),
@@ -178,6 +184,9 @@ review_result="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].outputs.resul
 # this head naming every finding, each low and other.
 review_answered="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].outputs.answered // ""')"
 
+# Revision 49: what the coupling step said of a waiver in this run.
+waiver="$(printf '%s' "$NEEDS_JSON" | jq -r '.governance.outputs.waiver // ""')"
+
 # The authority set is the base's, and the candidate's changes are read from
 # its fork point: three dots, as coupling reads them. Two would also list
 # what the base changed after the branch was cut, which is not this
@@ -188,13 +197,17 @@ if [ "$trusted" = yes ]; then
     jq -r '.files[].path, (.parameters.authored_content // empty), (.parameters.code.script // empty)' "$work/policy.json"
     echo "$POLICY"
   } | sort -u > "$work/authority-set"
-  git diff --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
+  # Revision 49: a move is a deletion and an addition, and a name outside
+  # ASCII is itself. A name git still quotes (a control character, a quote or
+  # a backslash) matches no pattern here, so it asks for the owner too.
+  git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
   {
     comm -12 "$work/authority-set" "$work/changed"
     grep '^scripts/statecraft/' "$work/changed" || true
     # Revision 6: every workflow file, rendered or not. A workflow the
     # profile does not render could otherwise report a check named ci-gate.
     grep '^\.github/workflows/' "$work/changed" || true
+    grep '^"' "$work/changed" || true
   } | sort -u > "$work/touched"
   if [ -s "$work/touched" ]; then
     authority=yes
@@ -211,18 +224,43 @@ status_at() {
       "$work/status-spec.md"
   fi
 }
+# Revision 49: plain_spec <commit> <path>: the file is absent there, or a
+# regular file whose front matter is in the one form this gate and spec-spine
+# read alike: each line at the margin is `key: value` with a plain key said
+# once, a list item, a comment or blank. YAML has other ways to say `status`,
+# and a reader of lines cannot know them all, so any other form asks for the
+# owner, as a ratification does.
+plain_spec() {
+  local entry
+  entry="$(git ls-tree --full-tree "$1" -- ":(literal)$2")"
+  case "$entry" in "") return 0 ;; "100644 blob "* | "100755 blob "*) ;; *) return 1 ;; esac
+  git show "$1:$2" > "$work/plain-spec.md"
+  awk 'NR == 1 { if ($0 != "---") bad = 1; next }
+    $0 == "---" { closed = 1; exit }
+    /\r/ { bad = 1 }
+    /^[a-z_]+:( |$)/ {
+      k = $0; sub(/:.*/, "", k); if (seen[k]++) bad = 1
+      if (k == "status" || k == "implementation") { v = $0; sub(/^[a-z_]+: */, "", v); sub(/ +$/, "", v); if (v !~ /^("[a-z-]+"|[a-z-]+|n\/a)$/) bad = 1 }
+      next
+    }
+    /^ / || /^- / || /^#/ || $0 == "" { next }
+    { bad = 1 }
+    END { exit (bad || !closed || !seen["status"]) ? 1 : 0 }' "$work/plain-spec.md"
+}
 ratification=no
 : > "$work/ratified"
 case "$BASE_SHA" in
   "" | 0000000000000000000000000000000000000000) ;;
   *)
-    git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
+    git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
     while IFS= read -r path; do
       case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
       after="$(status_at "$HEAD_SHA" "$path")"
       before="$(status_at "$BASE_SHA" "$path")"
       if [ "$after" = approved ] && [ "$before" != approved ]; then
         printf '%s (%s -> approved)\n' "$path" "${before:-absent}" >> "$work/ratified"
+      elif ! plain_spec "$HEAD_SHA" "$path"; then
+        printf '%s (its front matter is not in the plain form, so what it approves cannot be read)\n' "$path" >> "$work/ratified"
       fi
     done < "$work/changed-all"
     if [ -s "$work/ratified" ]; then
@@ -339,7 +377,7 @@ completion_commit() {
     shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
     return 1
   fi
-  git diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+  git -c core.quotePath=false diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
   while IFS= read -r path; do
     case "$path" in
       "$derived"/*) ;;
@@ -383,7 +421,7 @@ completion_commit() {
       shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
       return 1 ;;
   esac
-  git diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+  git -c core.quotePath=false diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
   while IFS= read -r path; do
     case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
     if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
@@ -670,6 +708,9 @@ block() {
 # Revision 3: the review recorded for a merge-queue entry's pull request.
 # Sets pr, pr_head, pr_ref, recorded_result and recorded_exception, or blocks
 # with the reason and returns 1. Nothing here writes.
+# Revision 49: runs are asked for without GitHub's `status` filter, whose index
+# can leave out a run that GitHub itself lists as completed; each run's own
+# `status` is read instead.
 recorded_review() {
   pr="$(printf '%s' "${GROUP_HEAD_REF:-}" | sed -n 's|.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$|\1|p')"
   if [ -z "$pr" ]; then
@@ -683,7 +724,7 @@ recorded_review() {
   pr_head="$(jq -r '.head.sha // ""' "$work/pr.json")"
   pr_ref="$(jq -r '.head.ref // ""' "$work/pr.json")"
   local run
-  run="$(gh api "repos/${REPO}/actions/runs?event=pull_request&head_sha=${pr_head}&status=completed&per_page=100" 2> /dev/null \
+  run="$(gh api "repos/${REPO}/actions/runs?event=pull_request&head_sha=${pr_head}&per_page=100" 2> /dev/null \
     | jq -r --arg h "$pr_head" '[.workflow_runs[]? | select(.name == "statecraft-ci" and .event == "pull_request" and .head_sha == $h and .status == "completed")] | max_by(.id) | .id // empty' 2> /dev/null || true)"
   if [ -z "$run" ]; then
     block "no recorded review: pull request #${pr} has no completed statecraft-ci run at its head ${pr_head}"
@@ -713,7 +754,7 @@ recorded_review() {
 # Nothing here writes.
 queue_judged() {
   local run gate
-  if ! gh api "repos/${REPO:-}/actions/runs?event=merge_group&head_sha=${HEAD_SHA}&status=completed&per_page=100" > "$work/queue-runs.json" 2> "$work/queue-runs.err"; then
+  if ! gh api "repos/${REPO:-}/actions/runs?event=merge_group&head_sha=${HEAD_SHA}&per_page=100" > "$work/queue-runs.json" 2> "$work/queue-runs.err"; then
     block "post-merge push: cannot read the merge-queue runs of ${HEAD_SHA}: $(cat "$work/queue-runs.err")"
     return 0
   fi
@@ -795,6 +836,15 @@ while IFS=$'\t' read -r job rule; do
     if [ "$ratification" = yes ] && [ "$EVENT_NAME" = pull_request ]; then
       if [ "$result" != success ]; then
         block "this candidate ratifies a spec and the owner exception '${job}' was not approved for this run (it ended '${result}')"
+        continue
+      fi
+      rule=required
+    fi
+    # Revision 49: so is setting the coupling check aside over anything but
+    # dependency manifests and lock files.
+    if [ "$waiver" = true ] && [ "$EVENT_NAME" = pull_request ]; then
+      if [ "$result" != success ]; then
+        block "a waiver sets the coupling check aside over more than dependency manifests and lock files, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
         continue
       fi
       rule=required
@@ -993,6 +1043,29 @@ if [ "$ratification" = yes ]; then
       ;;
     *)
       say "ratification: reported on ${EVENT_NAME}; it was approved on its pull request" ;;
+  esac
+fi
+
+# Revision 49: a waiver is named, and needs the owner's exception on a pull
+# request or a queue entry.
+if [ "$waiver" = true ]; then
+  say "waiver: a waiver in the pull request's body sets the coupling check aside over more than dependency manifests and lock files; the governance job lists the paths"
+  case "$EVENT_NAME" in
+    pull_request)
+      say "waiver: the owner exception is required for this run" ;;
+    merge_group)
+      if [ "$recorded" = no ] && recorded_review; then
+        recorded=yes
+      fi
+      if [ "$recorded" = yes ]; then
+        if [ "$recorded_exception" = success ]; then
+          say "waiver: admitted by the owner exception recorded for #${pr} at ${pr_head}"
+        else
+          block "the queued group's waiver covers more than dependency manifests and lock files, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
+        fi
+      fi
+      # An unread record has already blocked with its reason, as above.
+      ;;
   esac
 fi
 

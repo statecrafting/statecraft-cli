@@ -57,6 +57,43 @@ spec_spine_admits() {
   case "$prc" in 2|3) case "$probe" in *'requires spec-spine'*) return 1 ;; esac ;; esac
   return 2
 }
+# 0 when the repository itself supplies the file at $2: Git tracks it, or a
+# directory or link on the way to it, or Git cannot say. A clone brings such a
+# file along, so it never runs, not even for its version. An engine a person
+# installed there is untracked. Names are compared as a case-insensitive file
+# system finds them.
+spec_spine_tracked() {
+  st_rel=$1
+  while :; do
+    st_out=$(git -C "$st_root" -c core.fsmonitor=false ls-files -z -- ":(icase,literal)$st_rel" 2>/dev/null | tr '\0' '\n') || return 0
+    st_n=$(printf '%s' "$st_rel" | tr -cd / | wc -c)
+    st_hit=$(printf '%s\n' "$st_out" | awk -F/ -v n="$st_n" '$0 != "" && NF == n + 1 { hit = 1 } END { print hit + 0 }')
+    [ "$st_hit" = 0 ] || return 0
+    case "$st_rel" in */*) st_rel=${st_rel%/*} ;; *) return 1 ;; esac
+  done
+}
+spec_spine_supplied() {
+  st_root=$(cd "$1" 2>/dev/null && pwd -P) || return 0
+  case "$2" in /*) st_at=$2 ;; *) st_at=$PWD/$2 ;; esac
+  st_links=0
+  while :; do
+    st_dir=$(cd "$(dirname "$st_at")" 2>/dev/null && pwd -P) || return 0
+    for st_seen in "$st_at" "$st_dir/$(basename "$st_at")"; do
+      case "$st_seen" in
+        "$1"/*) st_in=${st_seen#"$1"/} ;;
+        "$st_root"/*) st_in=${st_seen#"$st_root"/} ;;
+        *) continue ;;
+      esac
+      git -C "$st_root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+      spec_spine_tracked "$st_in" && return 0
+    done
+    [ -L "$st_at" ] || return 1
+    st_links=$((st_links + 1))
+    [ "$st_links" -le 40 ] || return 0
+    st_to=$(readlink "$st_at") || return 0
+    case "$st_to" in /*) st_at=$st_to ;; *) st_at=$st_dir/$st_to ;; esac
+  done
+}
 spec_spine_resolve() {
   sc=''; sc_rule=''; sc_ver=''; sc_passed=''; sc_why=''; sc_notice=''
   sc_pin=$(spec_spine_pin "$1")
@@ -88,6 +125,12 @@ spec_spine_resolve() {
     return 1
   fi
   found=''; sc_launcher=''; sc_lpath=''; sc_path=''
+  # A launcher runs the repository's own engine to ask its version, so it is
+  # asked from / where the repository supplies one: enough to know a launcher.
+  sc_own=''; sc_ask=$1
+  for c in "$1/.bin/spec-spine" "$1/target/release/spec-spine"; do
+    if [ -f "$c" ] && spec_spine_supplied "$1" "$c"; then sc_own=$c; sc_ask=/; fi
+  done
   # Spec 029 section 3.2: the first launcher on PATH is asked for its
   # resolution (frozen: it downloads nothing) and is never itself the judge;
   # the PATH candidate is the first spec-spine on PATH that is not a launcher.
@@ -96,11 +139,19 @@ spec_spine_resolve() {
     IFS=$sc_ifs
     c="$d/spec-spine"
     if [ -n "$d" ] && [ -f "$c" ] && [ -x "$c" ]; then
-      la=$(cd "$1" && SPEC_SPINE_FROZEN=1 "$c" launcher resolve --json 2>/dev/null)
+      IFS=$sc_ifs
+      if spec_spine_supplied "$1" "$c"; then
+        found=1
+        sc_passed="${sc_passed}passed over $c (PATH): the repository supplies it, so it is not run
+"
+        IFS=:
+        continue
+      fi
+      la=$(cd "$sc_ask" && SPEC_SPINE_FROZEN=1 "$c" launcher resolve --json 2>/dev/null)
       if printf '%s' "$la" | grep -q '"verb"[[:space:]]*:[[:space:]]*"launcher'; then
         if [ -z "$sc_launcher" ]; then
           sc_launcher=$c
-          if printf '%s' "$la" | grep -q '"outcome"[[:space:]]*:[[:space:]]*"ok"'; then
+          if [ -z "$sc_own" ] && printf '%s' "$la" | grep -q '"outcome"[[:space:]]*:[[:space:]]*"ok"'; then
             sc_lpath=$(printf '%s\n' "$la" | sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
           fi
           case "$sc_lpath" in
@@ -122,6 +173,11 @@ spec_spine_resolve() {
     rule=${pair%%|*}; c=${pair#*|}
     { [ -n "$c" ] && [ -f "$c" ] && [ -x "$c" ]; } || continue
     found=1
+    if spec_spine_supplied "$1" "$c"; then
+      sc_passed="${sc_passed}passed over $c ($rule): the repository supplies it, so it is not run
+"
+      continue
+    fi
     v=$(spec_spine_version "$c")
     if [ -z "$sc_pin" ]; then sc=$c; sc_rule=$rule; sc_ver=$v; return 0; fi
     spec_spine_admits "$c" "$1" "$sc_pin" "$v"

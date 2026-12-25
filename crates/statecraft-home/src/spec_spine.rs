@@ -374,8 +374,39 @@ fn conventions(root: &Path, pin: &Pin, path_var: Option<&str>) -> Selection {
     // out of the PATH candidate: a launcher is never itself the judge.
     let mut launcher = None;
     let mut path_engine = None;
+    let mut refused = false;
+    let own = [
+        root.join(crate::setup::ENGINE),
+        root.join("target/release").join(PROGRAM),
+    ]
+    .iter()
+    .any(|own| executable(own) && supplied(root, own));
+    let not_run = |candidate: &Path, rule: Rule| {
+        format!(
+            "passed over {} ({}): the repository supplies it, so it is not run",
+            candidate.display(),
+            rule_phrase(rule)
+        )
+    };
     for candidate in on_path {
-        match ask_launcher(&candidate, root) {
+        if supplied(root, &candidate) {
+            refused = true;
+            passed_over.push(not_run(&candidate, Rule::Path));
+            continue;
+        }
+        // A launcher runs the repository's own engine to ask its version, so
+        // it is asked from / where the repository supplies one: enough to know
+        // a launcher.
+        let answer = if own {
+            ask_launcher(&candidate, Path::new("/")).map(|_| {
+                LauncherAnswer::Unresolved(
+                    "not asked, because the repository supplies its own engine".to_string(),
+                )
+            })
+        } else {
+            ask_launcher(&candidate, root)
+        };
+        match answer {
             Some(answer) => {
                 if launcher.is_none() {
                     launcher = Some((candidate, answer));
@@ -428,13 +459,17 @@ fn conventions(root: &Path, pin: &Pin, path_var: Option<&str>) -> Selection {
     if let Some(engine) = path_engine {
         candidates.push((engine, Rule::Path));
     }
-    let mut found = false;
+    let mut found = refused;
     let mut considered = Vec::new();
     for (candidate, rule) in candidates {
         if !executable(&candidate) {
             continue;
         }
         found = true;
+        if supplied(root, &candidate) {
+            passed_over.push(not_run(&candidate, rule));
+            continue;
+        }
         let version = version_of(&candidate);
         let shown = version.clone().unwrap_or_else(|| "no version".to_string());
         let what = rule_phrase(rule);
@@ -602,6 +637,80 @@ fn path_entries(path_var: Option<&str>) -> Vec<PathBuf> {
         }
     }
     seen.into_iter().map(|(_, c)| c).collect()
+}
+
+/// Whether the repository itself supplies `path`: Git tracks it, or a directory
+/// or link on the way to it, or Git cannot say. A clone brings such a file
+/// along, so it never runs, not even for its version; an engine a person
+/// installed there is untracked. The hooks' `spec_spine_supplied` is the same
+/// rule.
+fn supplied(root: &Path, path: &Path) -> bool {
+    let lexical = absolute(root);
+    let Ok(real) = std::fs::canonicalize(root) else {
+        return true;
+    };
+    let mut at = absolute(path);
+    for _ in 0..40 {
+        let (Some(dir), Some(name)) = (at.parent(), at.file_name()) else {
+            return true;
+        };
+        let Ok(dir) = std::fs::canonicalize(dir) else {
+            return true;
+        };
+        let physical = dir.join(name);
+        for seen in [&at, &physical] {
+            let Ok(inside) = seen
+                .strip_prefix(&lexical)
+                .or_else(|_| seen.strip_prefix(&real))
+            else {
+                continue;
+            };
+            if inside
+                .ancestors()
+                .filter(|p| !p.as_os_str().is_empty())
+                .any(|p| tracked(&real, p))
+            {
+                return true;
+            }
+        }
+        match std::fs::read_link(&at) {
+            Ok(to) => at = dir.join(to),
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+/// Whether Git tracks exactly `relative`, compared as a case-insensitive file
+/// system finds it. A Git that does not answer counts as tracked.
+fn tracked(root: &Path, relative: &Path) -> bool {
+    let Some(name) = relative.to_str() else {
+        return true;
+    };
+    let mut git = Command::new("git");
+    for inherited in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_PREFIX",
+    ] {
+        git.env_remove(inherited);
+    }
+    let out = git
+        .arg("-C")
+        .arg(root)
+        .args(["-c", "core.fsmonitor=false", "ls-files", "-z", "--"])
+        .arg(format!(":(icase,literal){name}"))
+        .output();
+    let Ok(out) = out else { return true };
+    // A directory's pathspec also names what is below it; only an entry as
+    // deep as the path is the path itself.
+    let depth = name.matches('/').count();
+    !out.status.success()
+        || String::from_utf8_lossy(&out.stdout)
+            .split('\0')
+            .any(|entry| !entry.is_empty() && entry.matches('/').count() == depth)
 }
 
 /// `sha256:<hex>` of a file's bytes.
@@ -898,6 +1007,12 @@ mod tests {
     }
 
     fn pinned(root: &Path, pin: Option<&str>) {
+        let init = crate::hermetic_git::command()
+            .args(["init", "-q"])
+            .arg(root)
+            .status()
+            .unwrap();
+        assert!(init.success());
         let body = match pin {
             Some(p) => format!("[meta]\nrequired_version = \"{p}\"\n"),
             None => "# [meta]\n# required_version = \"=0.23.0\"\n".to_string(),

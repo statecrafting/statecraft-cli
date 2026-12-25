@@ -12,6 +12,9 @@ use statecraft_home::spec_spine::{self, PREPARE, Rule, Selection, Unselected};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 struct Fixture {
     dir: tempfile::TempDir,
 }
@@ -23,6 +26,14 @@ impl Fixture {
         };
         std::fs::create_dir_all(f.root()).unwrap();
         std::fs::create_dir_all(f.path_dir()).unwrap();
+        // An engine a repository supplies never runs, so the fixture needs a Git
+        // that can say its engines are untracked.
+        let init = hermetic_git::command()
+            .args(["init", "-q"])
+            .arg(f.root())
+            .status()
+            .unwrap();
+        assert!(init.success());
         let toml = match pin {
             Some(p) => format!("[meta]\nrequired_version = \"{p}\"\n"),
             None => "# [meta]\n# required_version = \"=0.23.0\"\n".to_string(),
@@ -223,4 +234,58 @@ fn an_unpinned_repository_takes_the_first_candidate_and_says_so() {
     let s = f.select(&[]);
     assert_eq!(s.record().unwrap().rule, "repository-local");
     assert!(s.notices.iter().any(|n| n.contains("is unpinned")), "{s:?}");
+}
+
+/// An engine that came with the clone never runs, not even for its version:
+/// the selection names it, and `PATH` answers.
+#[test]
+fn an_engine_the_repository_supplies_is_passed_over_and_never_runs() {
+    let track = |f: &Fixture, paths: &[&str]| {
+        let added = hermetic_git::command()
+            .arg("-C")
+            .arg(f.root())
+            .args(["add", "-f"])
+            .args(paths)
+            .status()
+            .unwrap();
+        assert!(added.success());
+    };
+    for (rel, link) in [
+        (statecraft_home::setup::ENGINE, false),
+        ("target/release/spec-spine", false),
+        (statecraft_home::setup::ENGINE, true),
+    ] {
+        let f = Fixture::new(Some("=0.23.0"));
+        let marker = f.dir.path().join("ran");
+        let at = f.root().join(rel);
+        let body = if link {
+            f.root().join("tools/x")
+        } else {
+            at.clone()
+        };
+        std::fs::create_dir_all(body.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        let script = format!(
+            "#!/bin/sh\necho ran >> '{}'\necho 'spec-spine 0.23.0'\n",
+            marker.display()
+        );
+        statecraft_adapter::fixture::install_script(&body, &script, 0o755).unwrap();
+        if link {
+            std::os::unix::fs::symlink("../tools/x", &at).unwrap();
+            track(&f, &["tools/x"]);
+        } else {
+            track(&f, &[rel]);
+        }
+        f.engine(&f.on_path(), "0.23.0");
+        let s = f.select(&[]);
+        assert!(!marker.exists(), "{rel}, link {link}: it ran");
+        assert_eq!(s.outcome.as_ref().unwrap().program, f.on_path());
+        assert!(
+            s.passed_over
+                .iter()
+                .any(|p| p.contains("the repository supplies it")),
+            "{:?}",
+            s.passed_over
+        );
+    }
 }
