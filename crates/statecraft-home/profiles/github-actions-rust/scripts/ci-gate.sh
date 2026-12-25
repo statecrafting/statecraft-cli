@@ -203,7 +203,7 @@ waiver="$(printf '%s' "$NEEDS_JSON" | jq -r '.governance.outputs.waiver // ""')"
 authority=no
 if [ "$trusted" = yes ]; then
   {
-    jq -r '.files[].path, (.parameters.authored_content // empty), (.parameters.code.script // empty)' "$work/policy.json"
+    jq -r '.files[].path, (.parameters.authored_content // empty), (.parameters.code.script // empty), (.parameters.bumpLabels // empty)' "$work/policy.json"
     echo "$POLICY"
   } | sort -u > "$work/authority-set"
   # Revision 49: a move is a deletion and an addition, and a name outside

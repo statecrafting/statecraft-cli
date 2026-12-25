@@ -217,6 +217,7 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
         ("review.max_calls", json!(p.max_calls)),
         ("review.deletion_cap", json!(p.deletion_cap)),
         ("review.exclude", json!(p.exclude)),
+        ("review.bump_labels", json!(p.bump_labels)),
         ("release.branch_pattern", json!(p.release_branch_pattern)),
         ("review.code_owners", json!(p.code_owners)),
         ("governance.enforce_coverage", json!(p.enforce_coverage)),

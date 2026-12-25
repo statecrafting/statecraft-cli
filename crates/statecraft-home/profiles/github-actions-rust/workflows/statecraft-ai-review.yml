@@ -44,7 +44,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Every value that carries contributor text is bound here, never spliced
+{{sc:review.bump_step}}      # Every value that carries contributor text is bound here, never spliced
       # into the script. The script is read from the base, as the gate's is.
       - name: Review
         id: review
@@ -69,7 +69,7 @@ jobs:
           CLAUDE_CLI_VERSION: '{{sc:review.tool_version}}'
           PROFILE_IDENTITY: '{{sc:profile.identity}}'
           REUSE_RECORDED: ${{ github.event.action == 'edited' }}
-        run: |
+{{sc:review.bump_env}}        run: |
           script="${RUNNER_TEMP}/statecraft-ai-review.sh"
           # Revision 12: only a readable base without the script is the
           # adoption; an unreadable base stops before the candidate is read.
