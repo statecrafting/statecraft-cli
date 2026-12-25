@@ -168,6 +168,49 @@ fn clean_at_default_head_includes_every_spec_and_exact_blob_digest() {
     assert_eq!(text.lines().count(), 6);
 }
 
+/// More paths than one `git ls-tree` is given, and more bytes than a pipe
+/// holds, both ways: an empty file and one with no last newline included.
+#[test]
+fn a_large_corpus_answers_each_spec_with_its_own_digest() {
+    let f = Fixture::new();
+    f.register();
+    let id = |n: usize| format!("{n:04}-spec");
+    let bytes = |n: usize| match n {
+        0 => Vec::new(),
+        _ => format!("{n}\nblob 7\n{}", "x".repeat(n % 300)).into_bytes(),
+    };
+    let mut items = Vec::new();
+    for n in 0..1100 {
+        f.write(&format!("specs/{}/spec.md", id(n)), &bytes(n));
+        items.push(json!({ "id": id(n), "status": "draft", "implementation": "pending" }));
+    }
+    f.git(&["add", "specs"]);
+    let tree = f.git(&["write-tree"]);
+    let commit = f.git(&["commit-tree", &tree, "-p", "HEAD", "-m", "large"]);
+    f.git(&["update-ref", "refs/heads/main", &commit]);
+    f.engine(&json!({ "items": items }).to_string(), "", 0);
+    let r = f.report();
+    let specs = r["specs"].as_array().unwrap();
+    assert_eq!(specs.len(), 1100);
+    for (n, spec) in specs.iter().enumerate() {
+        let digest = statecraft_run::ratification::file_digest(&bytes(n));
+        assert_eq!(spec["id"], id(n));
+        assert_eq!(spec["digest"], format!("sha256:{digest}"));
+    }
+}
+
+#[test]
+fn a_listed_path_that_is_no_file_is_a_failure() {
+    let f = Fixture::new();
+    f.register();
+    f.engine(
+        r#"{"items":[{"id":"001-approved","status":"approved","implementation":"complete","specPath":"specs/001-approved"}]}"#,
+        "",
+        0,
+    );
+    assert_eq!(f.output().status.code(), Some(4));
+}
+
 #[test]
 fn another_branch_answers_its_head() {
     let f = Fixture::new();
