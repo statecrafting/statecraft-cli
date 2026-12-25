@@ -9,8 +9,18 @@
       "002-environment-lifecycle",
       "011-init-bootstrap-spec"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "195-bootstrap-spec-created-date",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-behavior",
@@ -36,12 +46,12 @@
     ],
     "sectionDigests": {
       "1-purpose": "191badda487a0a7ec5c5c13436fee062235ced914783a101faf16965f726c3d6",
-      "195-the-bootstrap-spec-s-created-date": "673c836e6040e41aa9cad73a041093ff0a7988457ea688a49e20367a897350c6",
-      "2-territory": "dd5edff78063d2812d10c5a5f0d593d0f8a2563715c637342e4c0c232e812987",
+      "195-the-bootstrap-spec-s-created-date": "b953d7ec97775ca6bfc54ecb7c0ac5f87e33fd024b542fd8cb57b6c5fe1c5708",
+      "2-territory": "da24492403cc31712adb7ea962261e4b126751a53eedf76b7befe8d67e513efb",
       "3-behavior": "516ed008b66795f8e891338fef9541b6bbfae05df9050bda105bf8e1da0de176",
       "4-out-of-scope": "de8979d433299b2f6379105f45eaa9223caf29e88a96909d08cf1c1a601b517f",
       "5-resolved-decisions": "194ef4e5aace46a4551daee236ee9b2a6e2402828713f5a177b147b3a709a5df",
-      "verification": "9157887f3f754e93b651e0139ca1e4192874abad3183ea9609906ba861ebba26"
+      "verification": "88b51185b86d80da66e6d193edf1c7fbb71e4c1543968fe8fd3c7b0b60f5a7f9"
     },
     "sectionHeadings": [
       "195: The bootstrap spec's created date",
@@ -57,6 +67,6 @@
     "summary": "Amends spec 011. The governance producer returns the bootstrap spec with the text REPLACE-WITH-DATE as its created date, because the library reads no clock, and init writes that text into the project. spec-spine will warn about a created value that is no date, so a project set up by init would fail its own gate. This spec has init put the day of the run there.\n",
     "title": "init writes the day it ran as the created date of the bootstrap spec it writes"
   },
-  "shardHash": "eefdf8f4e8dafc41527d5f280ce40db4f0863d08ab5d0d097a3608f58b9f4abf",
+  "shardHash": "ae76a72d7a07928323b32ebaede53a673b58285950e88c3a9e0c1e57adf34042",
   "specVersion": "1.11.0"
 }

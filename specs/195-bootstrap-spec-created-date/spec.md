@@ -2,7 +2,7 @@
 id: "195-bootstrap-spec-created-date"
 title: "init writes the day it ran as the created date of the bootstrap spec it writes"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-25"
 summary: >
   Amends spec 011. The governance producer returns the bootstrap spec with the
@@ -12,6 +12,8 @@ summary: >
   own gate. This spec has init put the day of the run there.
 amends:
   - "011-init-bootstrap-spec"
+extends:
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "011-init-bootstrap-spec"
@@ -44,8 +46,8 @@ on warnings would then refuse every project `init` had just set up.
 
 ## 2. Territory
 
-`crates/statecraft-home/`, where `init` prepares the file. No unit is claimed.
-The implementing change declares an `extends` edge on that crate.
+`crates/statecraft-home/`, where `init` prepares the file, through an `extends`
+edge. No unit is claimed.
 
 ## 3. Behavior
 
@@ -80,8 +82,7 @@ zone would make the same plan differ between two machines.
 
 ## Verification
 
-Written by the implementing change, and run here once it is.
-
 ```verify:cli
+cargo test -p statecraft-home --locked --lib producer::tests::with_created_replaces_only_the_placeholder_in_the_frontmatter
 cargo test -p statecraft-home --locked --test bootstrap_spec
 ```

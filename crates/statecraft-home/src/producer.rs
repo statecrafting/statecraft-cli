@@ -162,6 +162,32 @@ pub fn as_draft(contents: &str) -> String {
     out
 }
 
+/// What the producer returns as the bootstrap spec's `created`: the library
+/// reads no clock.
+const CREATED_PLACEHOLDER: &str = "created: \"REPLACE-WITH-DATE\"";
+
+/// The bootstrap spec with `day` (`YYYY-MM-DD`) in place of the producer's
+/// placeholder in the frontmatter's `created` (spec 195 section 3). Any other
+/// value stays, and so does a line outside the frontmatter.
+pub fn with_created(contents: &str, day: &str) -> String {
+    let mut out = String::with_capacity(contents.len());
+    let mut fences = 0;
+    for line in contents.split_inclusive('\n') {
+        if line.trim_end() == "---" {
+            fences += 1;
+        }
+        if fences == 1
+            && let Some(end) = line.strip_prefix(CREATED_PLACEHOLDER)
+            && end.trim().is_empty()
+        {
+            out.push_str(&format!("created: \"{day}\"{end}"));
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
+}
+
 /// Build directories no project's resolver should walk.
 pub const BUILD_DIRS: [&str; 5] = ["target", "node_modules", "dist", "build", ".next"];
 /// The repository-local tool directory (`make tools` installs into it).
@@ -497,6 +523,28 @@ mod tests {
             "",
         ] {
             assert_eq!(as_draft(unchanged), unchanged);
+        }
+    }
+
+    /// Spec 195: only the frontmatter's exact placeholder becomes the day.
+    #[test]
+    fn with_created_replaces_only_the_placeholder_in_the_frontmatter() {
+        let line = "created: \"REPLACE-WITH-DATE\"\n";
+        assert_eq!(
+            with_created(
+                &format!("---\n{line}status: draft\n---\n\n{line}"),
+                "2026-12-25"
+            ),
+            format!("---\ncreated: \"2026-12-25\"\nstatus: draft\n---\n\n{line}")
+        );
+        for unchanged in [
+            "---\ncreated: \"2026-09-01\"\n---\n",
+            "---\ncreated: \"REPLACE-WITH-DATE\" # soon\n---\n",
+            "---\ncreated: REPLACE-WITH-DATE\n---\n",
+            "created: \"REPLACE-WITH-DATE\"\n",
+            "",
+        ] {
+            assert_eq!(with_created(unchanged, "2026-12-25"), unchanged);
         }
     }
 
