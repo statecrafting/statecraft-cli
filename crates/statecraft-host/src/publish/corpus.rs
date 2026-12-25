@@ -30,8 +30,8 @@ pub struct Corpus {
     /// The open items, by key, that are sent again: the answer to one was
     /// lost, or a replay owes it.
     pub unsure: BTreeSet<String>,
-    /// The commit whose ready set the hub last answered; none once a replay
-    /// owes it again.
+    /// The commit whose ready set the hub last answered for the repository, from
+    /// whichever ledger this one took over; none once a replay owes it again.
     pub ready: Option<String>,
     /// The specs approved in the last list read, none before the first.
     pub approved: Option<BTreeSet<String>>,
@@ -267,6 +267,10 @@ impl Pass<'_> {
             if let Some(newest) = newest.filter(|s| s.corpus.turn > l.corpus.turn) {
                 l.corpus.approved.clone_from(&newest.corpus.approved);
                 l.corpus.lines.clone_from(&newest.corpus.lines);
+                // A replay owes the set whatever was sent last.
+                if l.corpus.ready.is_some() {
+                    l.corpus.ready.clone_from(&newest.corpus.ready);
+                }
             }
             l.corpus.turn = top + 1;
         }

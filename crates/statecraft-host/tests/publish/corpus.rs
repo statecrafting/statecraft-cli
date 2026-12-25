@@ -493,3 +493,28 @@ fn a_ready_set_over_its_bound_or_refused_is_named_once_and_not_sent_again() {
     w.with(A, corpus(3, &specs[..1], &ids[..1]));
     assert_eq!(words(&w.step()), Vec::<&str>::new());
 }
+
+/// The set last sent is the repository's and not one checkout's: a branch
+/// rewritten and then moved back sends the first commit's set again.
+#[test]
+fn a_branch_moved_back_sends_the_ready_set_another_checkout_replaced() {
+    let w = World::twice();
+    let specs = [("1-a", "approved")];
+    let rewritten = |head, ready: &[&'static str]| Checkout {
+        stands: Some("unrelated"),
+        ..corpus(head, &specs, ready)
+    };
+    w.with(A, rewritten(1, &["1-a"]));
+    w.with(B, rewritten(2, &[]));
+    w.cycle();
+    assert_eq!(w.moves(0), [ready_set(1, &["1-a"]), ready_set(2, &[])]);
+    let n = w.posted().len();
+    w.with(B, corpus(1, &specs, &["1-a"]));
+    w.cycle();
+    assert_eq!(w.moves(n), [ready_set(1, &["1-a"])]);
+    // Neither sends it again.
+    let n = w.posted().len();
+    w.with(A, corpus(1, &specs, &["1-a"]));
+    w.cycle();
+    assert_eq!(w.posted().len(), n);
+}
