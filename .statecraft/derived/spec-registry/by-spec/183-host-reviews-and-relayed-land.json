@@ -13,8 +13,18 @@
       "126-expected-state-operands",
       "129-inbox-publisher"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "183-host-reviews-and-relayed-land",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-what-review-show-gains",
@@ -71,7 +81,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "3189cfb60113021ddcb092e61e691b7dfe2c42a4a6611ce736433a533251ebde",
-      "183-the-host-reports-reviews-and-executes-a-relayed-land": "dd83a60a7713de447748c02f8200eb80b97f615f60a0a481ddb899e92f05b183",
+      "183-the-host-reports-reviews-and-executes-a-relayed-land": "f9ffe335577d01962e2707c2ffeb532ccc1ebfc53e874998c0bceb2391263412",
       "2-territory": "d1296c3e5eabf1d90c04253e2ec46caf1242304c6d1ff1fc3add0591e4139848",
       "3-1-what-review-show-gains": "7fae668148a7b6190beae8f075156a5a61b0a1b579ded83767c7fabbd513ecf2",
       "3-2-two-operands-on-review-land": "c88cc569207d6482f21609cc23fd73d96d8f1f1ddb6135c480ff0d1fadfde500",
@@ -82,7 +92,7 @@
       "3-7-the-amended-specs": "9abc841b3d8c58805513705ddda06064e264c80e8da34d02d0d65a5da97ede1e",
       "3-behavior": "fa0623721706b09cb05402d37fe25d8e1fba7fa63b2ecd8d099cdd80e7a1ffc5",
       "4-out-of-scope": "ea764eeef8d07679d8c3517bc656ab6b6066097917046c2e86baf8f4a734fcbe",
-      "5-resolved-decisions": "0fb9d9dc5e8aa6640cc7af1f57bec77115db349319443073b6416c328915bc8b",
+      "5-resolved-decisions": "cfceeb3e50201e215b1c97d026da9c7f2336fa09818799c64ea436e89bb847bb",
       "6-open-for-the-owner": "619e09ece6042b3f08c04ed330e1719503a163f6f7accbdc67bc664091a9980f",
       "verification": "734e5c3d904105d422f9e61f50b87bb6b84d9b152a1422756747f53ca7dae537"
     },
@@ -108,6 +118,6 @@
     "summary": "Amends specs 082, 121 and 126. The phone's judgement card needs what review show answers, and no surface carries it to the cell. The host-state type gains a reviews member, in closed words, counts, ids and digests. review show gains the tamper answer, and run list each attempt's start time. review land gains two expected-state operands, the candidate's head and a digest over the verdicts. A relayed land needs both and a passkey, and the host refuses one while a finding is listed, a check is missing or the tamper answer is not clean. A verdict that arrives later refuses the land. Binding the verdicts replaces an earlier owner decision of spec 126, by the owner's word. Ratify and dispatch are unchanged and stay off the phone.\n",
     "title": "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
   },
-  "shardHash": "2da7e8f39d166e087838deeca4a8af454459f9f3ae1ffc73d4e06ad6bbe0e337",
+  "shardHash": "2144be0138d9b128c552bb2c836e1e202b135e911a371ee339c28727d4894c6a",
   "specVersion": "1.11.0"
 }

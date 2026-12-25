@@ -2219,8 +2219,9 @@ fn review_verb(
              [--expect-acceptance <digest|none>] [--expect-decision <digest|none>]"
         }
         Verb::ReviewLand => {
-            " <operator> <reason...> [--expect-attempt <n>] \
-             [--expect-acceptance <digest|none>] [--expect-decision <digest|none>]"
+            " <operator> <reason...> [--expect-attempt <n>] [--expect-head <commit>] \
+             [--expect-acceptance <digest|none>] [--expect-verdicts <digest|none>] \
+             [--expect-decision <digest|none>]"
         }
         _ => "",
     };
@@ -2235,16 +2236,20 @@ fn review_verb(
     let mut output: Option<String> = None;
     let decides = matches!(verb, Verb::ReviewLand | Verb::ReviewHold);
     // Spec 126 section 3.1: each `--expect-*` operand as given, at most once.
-    let mut expects: [(&str, Option<&str>); 3] = [
+    let mut expects: [(&str, Option<&str>); 5] = [
         ("--expect-attempt", None),
         ("--expect-acceptance", None),
         ("--expect-decision", None),
+        ("--expect-head", None),
+        ("--expect-verdicts", None),
     ];
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
         if decides
             && let Some((name, given)) = expects.iter_mut().find(|(name, _)| {
-                arg == name || arg.strip_prefix(name).is_some_and(|r| r.starts_with('='))
+                (verb == Verb::ReviewLand
+                    || !matches!(*name, "--expect-head" | "--expect-verdicts"))
+                    && (arg == name || arg.strip_prefix(name).is_some_and(|r| r.starts_with('=')))
             })
         {
             if given.is_some() {
@@ -2299,6 +2304,8 @@ fn review_verb(
             attempt: expects[0].1,
             acceptance: expects[1].1,
             decision: expects[2].1,
+            head: expects[3].1,
+            verdicts: expects[4].1,
         },
     };
     // Spec 097 section 3.2: a delivery outside a loop closes land spans,

@@ -1274,3 +1274,299 @@ fn expect_operand_without_a_value_or_twice_is_usage() {
     }
     assert_eq!(f.records(), before);
 }
+
+/// Spec 183 sections 3.1 and 3.2.
+fn chain_bytes(f: &Fixture) -> Vec<u8> {
+    std::fs::read(f.chain().path()).unwrap()
+}
+
+/// Spec 183 section 3.2.
+fn stale_land(f: &Fixture, operands: &[&str], reason: &str) -> Value {
+    let before = chain_bytes(f);
+    let mut args = vec!["bart", "read"];
+    args.extend_from_slice(operands);
+    let (code, kind, answer) = expecting(f, "land", &args);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(kind.as_deref(), Some("stale"), "{answer}");
+    assert_eq!(answer["reason"], reason, "{answer}");
+    assert_eq!(chain_bytes(f), before);
+    answer
+}
+
+/// Spec 183 section 3.1.
+#[test]
+fn show_reports_all_three_tamper_words() {
+    let f = Fixture::accepted(None);
+    for (answer, word) in [
+        ("unknown", "unchecked"),
+        ("observed", "found"),
+        ("none-observed", "clean"),
+    ] {
+        let mut chain = f.chain();
+        let mut entry = chain
+            .entries()
+            .into_iter()
+            .rfind(|e| e.subject == statecraft_run::session::ACCOUNTING_SUBJECT)
+            .unwrap();
+        entry.detail["tamperFindings"] = json!([]);
+        entry.detail["tamperAnswers"] = json!({
+            "writeRequest": answer, "recordChange": "none-observed",
+        });
+        chain
+            .append(&format!("tamper-{word}"), "2026-12-25T00:00:00Z", &entry)
+            .unwrap();
+        let before = chain_bytes(&f);
+        assert_eq!(f.show().1["tamper"], word);
+        let out = f.cli(&["review", "show", &f.root(), RUN]);
+        assert!(String::from_utf8_lossy(&out.stdout).contains(&format!("tamper      {word}")));
+        assert_eq!(chain_bytes(&f), before);
+    }
+    f.verdict("spec-conformance", no_findings());
+    let mut chain = f.chain();
+    let mut intent = chain
+        .entries()
+        .into_iter()
+        .find(|e| {
+            e.kind == statecraft_run::record::Kind::Intent
+                && e.subject == statecraft_run::session::INTENT_SUBJECT
+        })
+        .unwrap();
+    intent.attempt = 2;
+    chain
+        .append("next-attempt", "2026-12-25T01:00:00Z", &intent)
+        .unwrap();
+    let shown = f.show().1;
+    assert_eq!(shown["attempt"], 2);
+    assert_eq!(shown["tamper"], "unchecked");
+    assert_eq!(shown["verdictsDigest"], "none");
+    assert_eq!(shown["verdicts"], json!([]));
+}
+
+/// Spec 183 sections 3.1 and 3.6.
+#[test]
+fn verdicts_digest_binds_record_order_and_standing_without_a_new_verdict() {
+    use statecraft_environment::digest::digest_bytes;
+    let f = Fixture::accepted(None);
+    assert_eq!(f.show().1["verdictsDigest"], "none");
+    f.verdict("spec-conformance", no_findings());
+    let shown = f.show().1;
+    let digest = shown["verdicts"][0]["digest"].as_str().unwrap();
+    let expected = digest_bytes(format!("{digest} counted\n").as_bytes());
+    assert_eq!(shown["verdictsDigest"], expected);
+    assert_eq!(expected.len(), 64);
+    assert!(
+        expected
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    );
+    let out = f.cli(&["review", "show", &f.root(), RUN]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains(&format!("verdictsDigest {expected}")));
+    let answer = stale_land(&f, &["--expect-verdicts", "none"], "stale-verdicts");
+    assert_eq!(answer["expected"], "none");
+    assert_eq!(answer["current"], expected);
+
+    f.verdict("another-check", two_findings());
+    let before = f.show().1;
+    assert_ne!(before["verdictsDigest"], expected);
+    stale_land(&f, &["--expect-verdicts", &expected], "stale-verdicts");
+    assert_eq!(f.accept("false").0, 1);
+    let after = f.show().1;
+    assert_eq!(after["verdicts"].as_array().unwrap().len(), 2);
+    assert_eq!(after["verdicts"][0]["standing"], "superseded");
+    assert_eq!(after["verdicts"][1]["standing"], "holds");
+    let second = before["verdicts"][1]["digest"].as_str().unwrap();
+    assert_eq!(
+        after["verdictsDigest"],
+        digest_bytes(format!("{digest} superseded\n{second} holds\n").as_bytes())
+    );
+    assert_ne!(before["verdictsDigest"], after["verdictsDigest"]);
+    let old_acceptance = before["acceptance"]["digest"].as_str().unwrap();
+    let old_verdicts = before["verdictsDigest"].as_str().unwrap();
+    stale_land(
+        &f,
+        &[
+            "--expect-verdicts",
+            old_verdicts,
+            "--expect-acceptance",
+            old_acceptance,
+        ],
+        "stale-acceptance",
+    );
+    stale_land(&f, &["--expect-verdicts", old_verdicts], "stale-verdicts");
+}
+
+/// Spec 183 section 3.2.
+#[test]
+fn expect_head_and_verdicts_match_in_both_operand_forms() {
+    for equals in [false, true] {
+        let f = Fixture::accepted(None);
+        for with_verdict in [false, true] {
+            if with_verdict {
+                f.verdict("spec-conformance", no_findings());
+            }
+            let shown = f.show().1;
+            let head = shown["candidate"]["branchHead"].as_str().unwrap();
+            let verdicts = shown["verdictsDigest"].as_str().unwrap();
+            let acceptance = shown["acceptance"]["digest"].as_str().unwrap();
+            let decision = shown["decision"]["digest"].as_str().unwrap_or("none");
+            let before = f.records();
+            let operands = if equals {
+                vec![
+                    format!("--expect-head={head}"),
+                    format!("--expect-verdicts={verdicts}"),
+                ]
+            } else {
+                vec![
+                    "--expect-head".into(),
+                    head.into(),
+                    "--expect-verdicts".into(),
+                    verdicts.into(),
+                ]
+            };
+            let mut args = vec![
+                "bart",
+                "read",
+                "--expect-attempt=1",
+                "--expect-acceptance",
+                acceptance,
+                "--expect-decision",
+                decision,
+            ];
+            args.extend(operands.iter().map(String::as_str));
+            let (code, kind, landed) = expecting(&f, "land", &args);
+            assert_eq!((code, kind), (0, None), "{landed}");
+            assert_eq!(landed["decision"]["value"], "land");
+            assert_eq!(f.records(), before + 1);
+        }
+    }
+}
+
+/// Spec 183 section 3.2.
+#[test]
+fn expect_operands_compare_attempt_head_acceptance_verdicts_decision_in_order() {
+    let f = Fixture::accepted(None);
+    let operands = [
+        "--expect-attempt=2",
+        "--expect-head=wrong",
+        "--expect-acceptance=wrong",
+        "--expect-verdicts=wrong",
+        "--expect-decision=wrong",
+    ];
+    for (i, reason) in [
+        "stale-attempt",
+        "stale-head",
+        "stale-acceptance",
+        "stale-verdicts",
+        "stale-decision",
+    ]
+    .iter()
+    .enumerate()
+    {
+        stale_land(&f, &operands[i..], reason);
+    }
+    let shown = f.show().1;
+    let answer = stale_land(&f, &["--expect-head=wrong"], "stale-head");
+    assert_eq!(answer["expected"], "wrong");
+    assert_eq!(answer["current"], shown["candidate"]["branchHead"]);
+    stale_land(&f, &["--expect-head=none"], "stale-head");
+    let base = statecraft_run::session::runs(&f.chain())[0].attempts[0]
+        .base_commit
+        .clone();
+    stale_land(&f, &["--expect-head", &base], "stale-head");
+    let head = shown["candidate"]["branchHead"].as_str().unwrap();
+    git(
+        f.target.path(),
+        &["update-ref", "-d", "refs/statecraft/candidates/107-x/1"],
+    );
+    assert_eq!(f.show().1["candidate"]["branchHead"], Value::Null);
+    for given in [head, "none"] {
+        let answer = stale_land(&f, &["--expect-head", given], "stale-head");
+        assert_eq!(answer["current"], Value::Null);
+    }
+}
+
+/// Spec 183 section 3.2.
+#[test]
+fn expect_head_with_no_candidate_and_unreadable_reference() {
+    let f = Fixture::new(None);
+    let mut chain = f.chain();
+    let entry = statecraft_run::record::Entry {
+        kind: statecraft_run::record::Kind::Intent,
+        run_id: RUN.into(),
+        attempt: 1,
+        subject: statecraft_run::session::INTENT_SUBJECT.into(),
+        idempotency_key: None,
+        effect_id: Default::default(),
+        detail: json!({"baseCommit": "HEAD"}),
+    };
+    chain
+        .append("no-candidate", "2026-12-25T00:00:00Z", &entry)
+        .unwrap();
+    assert_eq!(f.show().1["candidate"], Value::Null);
+    assert_eq!(f.show().1["tamper"], "unchecked");
+    assert!(
+        statecraft_run::session::runs(&chain)[0].attempts[0]
+            .candidate
+            .is_none()
+    );
+    for given in ["none", "not-this-head"] {
+        assert_eq!(
+            stale_land(&f, &["--expect-head", given], "stale-head")["current"],
+            Value::Null
+        );
+    }
+
+    let f = Fixture::accepted(None);
+    std::fs::write(
+        f.target
+            .path()
+            .join(".git/refs/statecraft/candidates/107-x/1"),
+        "ref: /untrusted\n",
+    )
+    .unwrap();
+    for operand in ["--expect-head=wrong", "--expect-verdicts=wrong"] {
+        let before = chain_bytes(&f);
+        let (code, _, answer) =
+            expecting(&f, "land", &["bart", "read", "--expect-attempt=2", operand]);
+        assert_eq!(code, 2, "{answer}");
+        assert_eq!(answer["reason"], "candidate-unreadable");
+        assert_eq!(chain_bytes(&f), before);
+    }
+}
+
+/// Spec 183 section 3.2.
+#[test]
+fn expect_new_operands_reject_hold_repetition_and_empty_or_missing_values() {
+    let f = Fixture::accepted(None);
+    let before = chain_bytes(&f);
+    for flag in ["--expect-head", "--expect-verdicts"] {
+        for operands in [
+            vec![flag.to_string()],
+            vec![format!("{flag}=")],
+            vec![flag.into(), "".into()],
+            vec![flag.into(), "--expect-attempt=1".into()],
+            vec![format!("{flag}=none"), flag.into(), "none".into()],
+            vec![flag.into(), "none".into(), format!("{flag}=none")],
+        ] {
+            let root = f.root();
+            let mut args = vec!["review", "land", &root, RUN, "bart", "read"];
+            args.extend(operands.iter().map(String::as_str));
+            assert_eq!(f.cli(&args).status.code(), Some(3), "{args:?}");
+        }
+        for operands in [
+            vec![flag.into(), "none".into()],
+            vec![format!("{flag}=none")],
+        ] {
+            let root = f.root();
+            let mut args = vec!["review", "hold", &root, RUN, "bart", "read"];
+            args.extend(operands.iter().map(String::as_str));
+            let out = f.cli(&args);
+            assert_eq!(out.status.code(), Some(3), "{args:?}");
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains("unknown"),
+                "{out:?}"
+            );
+        }
+    }
+    assert_eq!(chain_bytes(&f), before);
+}
