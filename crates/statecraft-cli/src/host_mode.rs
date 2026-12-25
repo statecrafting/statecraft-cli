@@ -337,10 +337,16 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
         let origin = enrolment
             .as_ref()
             .and_then(|e| Origin::parse(&e.origin).ok());
-        let running = match lock::held(dir) {
-            Some(true) => "yes",
-            Some(false) => "no",
-            None => "unknown",
+        let unreadable = || json!({ "absent": "unreadable" });
+        // Spec 180 section 3.7: the lock decides whether the recorded id is
+        // a running worker's.
+        let (running, pid) = match lock::held(dir) {
+            Some(true) => (
+                "yes",
+                lock::recorded_pid(dir).map_or_else(unreadable, |pid| json!(pid)),
+            ),
+            Some(false) => ("no", json!("none")),
+            None => ("unknown", unreadable()),
         };
         Ok(json!({
             "enrolled": enrolment.is_some(),
@@ -349,6 +355,7 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
             "hostId": host_id,
             "issuerRoot": pin,
             "workerRunning": running,
+            "workerPid": pid,
             "lastStop": worker.last_stop.as_deref().unwrap_or("none"),
             "lastContact": worker.last_contact.map_or(json!("none"), |t| json!(t)),
             "appliedGeneration": worker.applied_generation.map_or(json!("none"), |g| json!(g)),

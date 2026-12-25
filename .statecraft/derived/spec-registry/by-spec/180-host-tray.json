@@ -10,8 +10,26 @@
       "007-family-envelope",
       "121-host-mode-and-hub-login"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "180-host-tray",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-a-client-of-the-verbs",
@@ -65,7 +83,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6a745bf022addb746c93637b893244458d48e9163345e14efb8b652cd008c152",
-      "180-the-host-s-tray": "ece4a707ae3a5eb38a8c6a5aec7a9a2e85a0dbd7b1c386bd963e352f148ad163",
+      "180-the-host-s-tray": "f6d256032de4307075a9a6cb9f238b1f4bf6f9a253132dc569ab4810562988b9",
       "2-territory": "2e1e1a803ba02d072c2ab1e96f97c70f62299eb7fbc3a43ef36b906d7832630d",
       "3-1-a-client-of-the-verbs": "5799b71e963d1acf5d3006bdd1b641c1472b617ad386845b1def7b22fbdcfa7f",
       "3-2-what-it-shows": "34db718ca083b28530b4f796499ef5b1b192acf26dbd126d4f433d2f38f7f086",
@@ -76,7 +94,7 @@
       "3-7-the-process-id-of-the-worker": "01e4733d63fb1c6481bffb74d2cbd1d3f55d131f7b775ed17ab78688972c69ef",
       "3-behavior": "cde0b1c929b69bf731384b0d16add5be2bd7116eae5254a2746ffc8eca873c30",
       "4-out-of-scope": "f1b99f67d2d9074eadeceaaa3027c60e4ee5c5a09951aa9fcca72aac112fc873",
-      "5-resolved-decisions": "05f01ad24f15491a49fa05178ea5a9b982a03115d4cd8b74bcbd050afbeb6663",
+      "5-resolved-decisions": "b438fdb01694b08773738db9259249f3c5d7364275b5e640897541a1cc7e172d",
       "6-open-for-the-owner": "6fa9b49031c4712c99d18e0de889178eb9d0db463c9151c393455252e0c6b9b0",
       "verification": "c8885e0657fe7972e0c7c163b80bbdae49aec5734a6ca0b54057fcd8f2eec796"
     },
@@ -102,6 +120,6 @@
     "summary": "Amends spec 121. A person who runs a host needs to see without a terminal whether the worker runs, which hub it reports to and what update waits. This spec states what a tray may read, may do and must show. It is a client of the verbs and their JSON envelopes: it reads no host file, holds no credential, confirms no act, applies no update, and sends no kill. Interactive panes and the question bridge are out of scope. host status answers the running worker's process id.\n",
     "title": "A host's tray reads the host through this binary's verbs, starts and interrupts a worker at the person's request, and never reports a running worker as stopped"
   },
-  "shardHash": "a78d376bd1f2dd38c53ba3bea0e42c26c22c24dce4babe75a9f32b082870fe02",
+  "shardHash": "75ae76d753ff7ecb5fe8d667117fd016d8622755848bee16f8e78ea6943cb156",
   "specVersion": "1.11.0"
 }

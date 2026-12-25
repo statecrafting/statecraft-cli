@@ -262,6 +262,7 @@ fn status_reads_the_host_directory_and_sends_nothing() {
             "person",
             "publisher",
             "update",
+            "workerPid",
             "workerRunning"
         ]
     );

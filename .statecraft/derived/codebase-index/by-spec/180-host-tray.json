@@ -8,10 +8,47 @@
       "007-family-envelope",
       "121-host-mode-and-hub-login"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      }
+    ],
     "specId": "180-host-tray",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a78d376bd1f2dd38c53ba3bea0e42c26c22c24dce4babe75a9f32b082870fe02"
+  "shardHash": "75ae76d753ff7ecb5fe8d667117fd016d8622755848bee16f8e78ea6943cb156"
 }
