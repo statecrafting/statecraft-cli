@@ -888,8 +888,8 @@ ending at `24e859d1`. Each version ran in its own clone, with shards written by
 that version, in a commit that also unpins `spec-spine.toml`.
 
 *What coupling waives by itself grows, and nothing here is affected.*
-(Corrected 2026-12-25, after 0.3.1: this paragraph first left out the setting
-that turns the rule on.) Since 0.33.0 (spine 214) a diff made only of version
+(Corrected 2026-12-25, after the release of statecraft-cli 0.3.1: this paragraph
+first left out the setting that turns the rule on.) Since 0.33.0 (spine 214) a diff made only of version
 moves in `rust-toolchain.toml`'s channel, `spec-spine.toml`'s `required_version`
 and the versions of existing cargo-vet exemptions passes as dependency-only, as
 `Cargo.toml` versions already did. That happens only where `spec-spine.toml` sets
