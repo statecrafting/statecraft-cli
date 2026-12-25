@@ -289,7 +289,7 @@ fn stub_path(dir: &std::path::Path) -> String {
         std::fs::create_dir_all(&bin).expect("the stub directory");
         statecraft_adapter::fixture::install_script(
             &spine,
-            &STUB_SPEC_SPINE.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
+            STUB_SPEC_SPINE.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
             0o755,
         )
         .expect("the stub");

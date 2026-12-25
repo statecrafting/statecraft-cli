@@ -64,7 +64,7 @@ impl Fixture {
         }
         statecraft_adapter::fixture::install_script(
             &f.bin().join("spec-spine"),
-            &STUB.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
+            STUB.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
             0o755,
         )
         .unwrap();
