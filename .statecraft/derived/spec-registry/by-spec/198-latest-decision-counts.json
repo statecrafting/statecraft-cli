@@ -1,0 +1,104 @@
+{
+  "record": {
+    "amends": [
+      "037-closed-admission-gate",
+      "161-admission-policy-v2",
+      "170-admission-policy-v3",
+      "190-delegated-bundle-reader"
+    ],
+    "created": "2026-12-25",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "037-closed-admission-gate",
+      "038-hosted-client",
+      "049-admission-dry-run",
+      "161-admission-policy-v2",
+      "170-admission-policy-v3",
+      "184-delegated-decision-names-delegate",
+      "190-delegated-bundle-reader"
+    ],
+    "id": "198-latest-decision-counts",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-rule",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Under every policy version an approval counts only while no change request by the same reviewer for the same revision follows it in scope order; an approval after the change request counts as any approval does and does not restore an earlier one."
+      },
+      {
+        "anchor": "3-2-the-order",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The evaluator takes its decisions in scope order, the order of the entries that issued them; the bundle reader and the dry-run put them in that order from the bundle's entries, never from the order of its decisions member or from a stated time."
+      },
+      {
+        "anchor": "3-3-an-erased-change-request",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A named change request whose claim is erased cancels every earlier approval of the revision, whoever gave it, under every policy version, and no longer fails the bundle whole or counts as none; an erased approval is read as spec 190 section 3.4 has it."
+      },
+      {
+        "anchor": "3-4-a-decision-left-out",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A bundle whose entries issue an approval or a change request about its revision that its decisions member does not name fails whole, naming the entry."
+      },
+      {
+        "anchor": "3-5-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Where no approval is followed by a change request that cancels it, the Admission value, its serialized bytes and the policy-eval claim are those of today; no refusal code, policy member, digest or signed layout changes, and the rule never makes an approval count that did not count before."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/src/bundle.rs"
+        ],
+        "kind": "verification",
+        "text": "Under each policy version: an approval then a change request; the same with a later approval; two reviewers of whom one changes their mind; a change request that would not count as a decision itself, after an approval that does; a delegate's change request after the delegate's approval; two approvals with no change request between them; an approver who is the submitter and then asks for changes; an erased change request before and after an approval; a decision left out of a bundle; a decisions member in another order than the entries; and the differential test of spec 037 for inputs with no cancelled approval."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "f42fe122890e85264c43c2ccad13d620707eaccd275aff7a8fc5ca9394f206fe",
+      "198-the-latest-decision-counts": "9b29354c15af0806c273c6aeb572062f5bd7c8bb3b73fc3e7f469d508cd01d78",
+      "2-territory": "4e2279f60ba9253d806c4947a91dea8013bf69b3a2e6168b07bc802d3c26bbd8",
+      "3-1-the-rule": "a0c7724d3b51b590aea06f0d3ab17f5c37e360cb601674dd8865f258bea5ecbf",
+      "3-2-the-order": "71043f9c840c1d6601c808230230f1afd3f5ea8c5894ed840e7a960bf57f31dc",
+      "3-3-an-erased-change-request": "9c60f427fd8a33027c9a7fa05b1ed0bb5d534fc4f6fe2ba2a360a3ed6b1acc56",
+      "3-4-a-decision-left-out": "b66a328117ba418ce788e1ff0bccda21fe949139219798080a1794d412ad81b0",
+      "3-5-what-does-not-change": "f138dcf2261c92a85d210b7e6cd0315533f360ec4622a9843106e4cd24149af0",
+      "3-6-an-admission-recorded-before-the-rule": "0ea5674344747a4bbe69b857f4e0fabf0c4eb2e906ce73b7842bf813682c5520",
+      "3-behavior": "fc67f64637037c4838b6cce0fd3bb9a744ab26335f5d3efe5d21e8b253b18a4c",
+      "4-out-of-scope": "d96d7ba8a58a00fdbca2977f1867848a7c11988c2d99576f71f5ce89fc54fc61",
+      "5-resolved-decisions": "08fc4f2c69d2e063a8d493922c91b856ee7b74231d68bd664da742b83abec862",
+      "6-open-for-the-owner": "6b8e237fb0f91031fa2827dcdc4c9cf61bf60302f338aa914943b83545b4fafd",
+      "verification": "fa2ed3d13ca4dd1890957dfa52254f1a56b596f9838fa785ccf67bc94c39fca9"
+    },
+    "sectionHeadings": [
+      "198: The latest decision counts",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The rule",
+      "3.2 The order",
+      "3.3 An erased change request",
+      "3.4 A decision left out",
+      "3.5 What does not change",
+      "3.6 An admission recorded before the rule",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/198-latest-decision-counts/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 037, 161, 170 and 190. The admission evaluator counts every approval it is given, also one whose reviewer asked for changes afterwards. The owner decided that the latest decision counts. This spec gives the shared evaluator that rule, in the order the scope recorded the decisions, and has the offline bundle reader refuse a bundle that leaves a decision out, since leaving out a change request would now turn a refusal into an admission.\n",
+    "title": "An approval stops counting when the same reviewer asks for changes after it"
+  },
+  "shardHash": "03330926b9a1b76edc04a0a1debe2a85dbb81cd98169d3f784159cfe057274ee",
+  "specVersion": "1.11.0"
+}
