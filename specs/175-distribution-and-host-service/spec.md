@@ -29,6 +29,7 @@ establishes:
   - "packaging/macos/ing.statecraft.app.worker.plist"
 extends:
   - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "006-command-surface"
   - "039-local-cockpit-authority"
@@ -387,11 +388,32 @@ its own. Cost: the first bundle is installed by hand on every host. Neither the
 certificate nor the key exists yet, so nothing is signed and every host update
 is still refused.
 
-**2026-12-25 (implementation): what a service manager's answer means.** The
-host crate reads `launchctl`, `systemctl --user` and `loginctl`. A command that
-fails or does not parse is `unknown`, never `no`. An agent `launchctl` does not
-print is `unknown` while `/Applications/Statecraft.app` exists, since it may wait
-for approval or be switched off, and `no` when it does not.
+**2026-12-25 (implementation): the three verbs.** `status --json` holds
+`manager` (`launchd`, `systemd`), `registered`, `running` and `linger` (`yes`,
+`no`, `unknown`; `linger` is `none` on macOS), `state` (section 3.4's words,
+`none` or `unknown`), and `pid` and `program` (the value, `none` or
+`{"absent":"unreadable"}`). `not-registered` is `registered` `no`. A command
+that fails or does not parse is `unknown`, never `no`. Where the text was silent:
+
+- **Enable.** An effective user `id -u` does not tell is `root-refused`; an
+  enrolment that cannot be read is `not-enrolled`. Another answer at the
+  prompt exits 2, `not-confirmed`. A failed step exits 4 and is named, and what
+  it left is for `disable`. Success is claimed only when the user manager
+  answers that it holds this file, enabled.
+- **The unit's place** is `systemd/user` under an absolute `XDG_CONFIG_HOME`,
+  else under `~/.config`. A link or other non-regular file there is refused,
+  `unit-not-ours`; a directory above it may be a link. A regular file is replaced.
+- **Disable** refuses a unit the manager holds from another path. It answers
+  `removed`, `true` only when the manager answers that the unit is gone. With
+  no readable answer from the manager it changes nothing and exits 4.
+- **macOS.** `status` reads `launchctl print` alone, which shows only loaded
+  agents: a loaded one is `enabled`. An absent one is `registered` `no` when no
+  `/Applications/Statecraft.app` exists, and `unknown` when one does, since it
+  may wait for approval or be switched off. A bundle's agent is printed with no
+  program path, so `program` is then unreadable. `enable` from the bundle
+  refuses `registration-not-built`, and so does `disable` unless `registered`
+  is `no`. The two states only `SMAppService` can tell, `requires-approval` and
+  `disabled-by-user`, are never answered.
 
 ## 6. Open for the owner
 

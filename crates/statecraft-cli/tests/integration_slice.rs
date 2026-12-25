@@ -511,6 +511,10 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // one-way sending they serve is inside F-08's lift of 2026-12-23;
     // and one more with spec 125's `review list`, which reads the run
     // records and writes nothing; and one more with its `run supervision`,
-    // which reads the record and each live attempt's lock and writes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 117);
+    // which reads the record and each live attempt's lock and writes nothing;
+    // and three more with spec 175's `host service enable`, `status` and
+    // `disable`: enable writes one systemd user unit after the person types
+    // the confirmation at a terminal, status changes nothing, and disable
+    // removes that unit; none of them sends or publishes anything.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 120);
 }

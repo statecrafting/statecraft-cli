@@ -46,7 +46,7 @@ fn hosted(e: &HostedError) -> Answer<Value> {
     }
 }
 
-fn no_arguments(rest: &[String], usage: &str) -> Result<(), String> {
+pub(crate) fn no_arguments(rest: &[String], usage: &str) -> Result<(), String> {
     match rest.iter().find(|a| a.as_str() != "--json") {
         Some(arg) => Err(format!("unexpected argument `{arg}`\n{usage}")),
         None => Ok(()),

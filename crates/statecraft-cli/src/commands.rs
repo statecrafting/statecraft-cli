@@ -137,6 +137,12 @@ pub enum Verb {
     HostStatus,
     /// `host run` (spec 121 section 3.4).
     HostRun,
+    /// `host service enable` (spec 175 section 3.4).
+    HostServiceEnable,
+    /// `host service status`
+    HostServiceStatus,
+    /// `host service disable`
+    HostServiceDisable,
     /// `provider account add` (spec 168).
     ProviderAccountAdd,
     /// `provider account list` (spec 168).
@@ -345,6 +351,9 @@ impl Verb {
             Verb::HostLogout => "host logout",
             Verb::HostStatus => "host status",
             Verb::HostRun => "host run",
+            Verb::HostServiceEnable => "host service enable",
+            Verb::HostServiceStatus => "host service status",
+            Verb::HostServiceDisable => "host service disable",
             Verb::ProviderAccountAdd => "provider account add",
             Verb::ProviderAccountList => "provider account list",
             Verb::ProviderAccountSet => "provider account set",
@@ -487,6 +496,11 @@ impl Verb {
             Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
                 "121-host-mode-and-hub-login"
             },
+            // Spec 175 section 3.4: the worker as the person's own service,
+            // reached through 175's edge on this crate.
+            Verb::HostServiceEnable | Verb::HostServiceStatus | Verb::HostServiceDisable => {
+                "175-distribution-and-host-service"
+            }
             // Spec 168 section 3.8: "Spec 006 section 3.1 gains five rows
             // owned by `002`". The account store is the home crate's, spec
             // 002's, and 168 reaches it through its edge on that crate.
@@ -634,6 +648,9 @@ impl Verb {
             Verb::HostLogout,
             Verb::HostStatus,
             Verb::HostRun,
+            Verb::HostServiceEnable,
+            Verb::HostServiceStatus,
+            Verb::HostServiceDisable,
             Verb::ProviderAccountAdd,
             Verb::ProviderAccountList,
             Verb::ProviderAccountSet,
@@ -859,6 +876,13 @@ impl Verb {
             ("host", Some("logout")) => Some((Verb::HostLogout, 2)),
             ("host", Some("status")) => Some((Verb::HostStatus, 2)),
             ("host", Some("run")) => Some((Verb::HostRun, 2)),
+            // `host service <act>` (spec 175).
+            ("host", Some("service")) => match args.get(2).map(String::as_str) {
+                Some("enable") => Some((Verb::HostServiceEnable, 3)),
+                Some("status") => Some((Verb::HostServiceStatus, 3)),
+                Some("disable") => Some((Verb::HostServiceDisable, 3)),
+                _ => None,
+            },
             // The first three-word group: `provider token <act>` (spec 042).
             ("provider", Some("account")) => match args.get(2).map(String::as_str) {
                 Some("add") => Some((Verb::ProviderAccountAdd, 3)),
