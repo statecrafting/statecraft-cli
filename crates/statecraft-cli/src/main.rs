@@ -202,7 +202,13 @@ fn dispatch(invocation: &Invocation) -> i32 {
     // and no product home.
     if matches!(
         invocation.verb,
-        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun
+        Verb::HostLogin
+            | Verb::HostLogout
+            | Verb::HostStatus
+            | Verb::HostRun
+            | Verb::HostServiceEnable
+            | Verb::HostServiceStatus
+            | Verb::HostServiceDisable
     ) {
         return host_mode_verb(invocation.verb, &invocation.rest, format);
     }
@@ -838,7 +844,13 @@ fn dispatch(invocation: &Invocation) -> i32 {
         // Routed before the product home is opened (spec 121 section 3.2);
         // the arm exists only to keep this match exhaustive, and reaching it
         // would mean that early return was removed.
-        Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
+        Verb::HostLogin
+        | Verb::HostLogout
+        | Verb::HostStatus
+        | Verb::HostRun
+        | Verb::HostServiceEnable
+        | Verb::HostServiceStatus
+        | Verb::HostServiceDisable => {
             unreachable!("host mode verbs are routed before the product home opens")
         }
         // Spec 127 section 3.6: one chain on this host, read under the
@@ -953,7 +965,7 @@ fn dispatch(invocation: &Invocation) -> i32 {
     }
 }
 
-/// One spec 121 host verb, which reads the host directory and no product
+/// One spec 121 or spec 175 host verb, which reads the host directory and no product
 /// home.
 #[cfg(unix)]
 fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
@@ -970,7 +982,23 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
                 idle: host_idle::idle,
             },
         ),
-        _ => unreachable!("only the spec 121 host verbs reach here"),
+        Verb::HostServiceEnable | Verb::HostServiceStatus | Verb::HostServiceDisable => {
+            use statecraft_cli::host_service::{self, Machine};
+            let Some(machine) = Machine::this() else {
+                return emit(&host_service::refuse_unsupported(), format);
+            };
+            match verb {
+                Verb::HostServiceEnable => host_service::enable(
+                    rest,
+                    &machine,
+                    &mut std::io::stdin().lock(),
+                    &mut std::io::stdout().lock(),
+                ),
+                Verb::HostServiceStatus => host_service::status(rest, &machine),
+                _ => host_service::disable(rest, &machine),
+            }
+        }
+        _ => unreachable!("only the spec 121 and 175 host verbs reach here"),
     };
     match outcome {
         Ok(answer) => emit(&answer, format),

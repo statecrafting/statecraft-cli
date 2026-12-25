@@ -78,6 +78,8 @@ pub mod hook_hold;
 pub mod host_key;
 #[cfg(unix)]
 pub mod host_mode;
+#[cfg(unix)]
+pub mod host_service;
 pub mod host_trust;
 pub mod hosted;
 pub mod judge;
