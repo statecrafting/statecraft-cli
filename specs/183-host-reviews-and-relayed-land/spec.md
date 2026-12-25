@@ -383,11 +383,9 @@ whatever else differs.
   is one outside section 3.3's bounds.
 - A list one of whose entries does not read is absent whole, as `not-reported`.
 
-The cost of section 3.3 rule 3, measured on 2026-12-25 on one Apple silicon
-machine under heavy load from other builds, over its own records: 16 `review
-show` reads, every run it holds, took 0.39, 0.43 and 0.91 seconds in three
-rounds, about 25 milliseconds each and at most 287. At that rate 20 reads take
-0.5 to 1.2 seconds of each 15 second heartbeat.
+**2026-12-25 (implementation): the limit of 20 reviews stays.** Section 3.3 rule
+3 asks for its cost. Twenty reads take about one second of a heartbeat's
+fifteen, so no slower period and no smaller limit is needed.
 
 ## 6. Open for the owner
 

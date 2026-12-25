@@ -509,7 +509,7 @@
                 "kind": "operator",
                 "name": "synthetic-operator"
               },
-              "digest": "dededededededededededededededededededededededededededededededede",
+              "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
               "value": "hold"
             },
             "delivery": "none",

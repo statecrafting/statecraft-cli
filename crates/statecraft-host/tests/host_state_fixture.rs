@@ -308,7 +308,7 @@ fn cases() -> Vec<Value> {
     };
     let mut held = waiting(json!([finding(1)]));
     held["decision"] = json!({
-        "digest": "de".repeat(32), "value": "hold",
+        "digest": "0123456789abcdef".repeat(4), "value": "hold",
         "by": { "kind": "operator", "name": "synthetic-operator" },
     });
     held["nextReason"] = json!("hold-not-reworkable");
