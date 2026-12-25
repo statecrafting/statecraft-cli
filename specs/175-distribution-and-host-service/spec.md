@@ -387,6 +387,12 @@ its own. Cost: the first bundle is installed by hand on every host. Neither the
 certificate nor the key exists yet, so nothing is signed and every host update
 is still refused.
 
+**2026-12-25 (implementation): what a service manager's answer means.** The
+host crate reads `launchctl`, `systemctl --user` and `loginctl`. A command that
+fails or does not parse is `unknown`, never `no`. An agent `launchctl` does not
+print is `unknown` while `/Applications/Statecraft.app` exists, since it may wait
+for approval or be switched off, and `no` when it does not.
+
 ## 6. Open for the owner
 
 Every item is closed by the owner (section 5): items 2 and 4 to 9 on 2026-12-22

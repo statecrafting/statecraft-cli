@@ -80,12 +80,15 @@ pub fn check_preconditions(facts: &Preconditions, platform: Platform) -> Result<
     }
 }
 
+/// Where the application bundle is installed.
+pub fn installed_bundle() -> std::path::PathBuf {
+    Path::new("/Applications").join(BUNDLE_NAME)
+}
+
 /// Whether the executable is the installed bundle's main executable.
 /// The caller must canonicalize the executable path before passing it here.
 pub fn installed_from_bundle(canonical_executable: &Path) -> bool {
-    let expected = Path::new("/Applications")
-        .join(BUNDLE_NAME)
-        .join("Contents/MacOS/statecraft-cli");
+    let expected = installed_bundle().join("Contents/MacOS/statecraft-cli");
     canonical_executable.as_os_str() == expected.as_os_str()
 }
 
