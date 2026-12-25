@@ -164,12 +164,13 @@ pub fn enable(
         return Ok(no(refusal.as_str(), format!("{}: {why}", refusal.as_str())));
     }
     if machine.platform == Platform::MacOs {
-        // Spec 193 section 3.6. The enrolment was read from this directory.
-        let found = machine
-            .host_dir
-            .as_ref()
-            .and_then(|dir| prototype::look(dir, machine.runner, &machine.bundle).refusal());
-        if let Some(why) = found {
+        // Without a host directory there was no enrolment, refused above.
+        let Some(dir) = &machine.host_dir else {
+            let word = Refusal::NotEnrolled.as_str();
+            return Ok(no(word, format!("{word}: there is no host directory")));
+        };
+        // Spec 193 section 3.6.
+        if let Some(why) = prototype::look(dir, machine.runner, &machine.bundle).refusal() {
             return Ok(no(prototype::PRESENT, why));
         }
         return Ok(no(
