@@ -37,6 +37,7 @@ pub mod host;
 pub mod human_act;
 pub mod issuer;
 pub mod passkey;
+pub mod policy_link;
 pub mod portable;
 pub mod reference;
 pub mod roots;
