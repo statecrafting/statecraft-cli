@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rendered by Statecraft from profile github-actions-rust revision 39.
+# Rendered by Statecraft from profile github-actions-rust revision 49.
 # The aggregate gate. It passes only when every job the TRUSTED policy names
 # as required ended the way its event requires:
 #
@@ -8,7 +8,10 @@
 #                     no-findings, or a visible skipped:<class>)
 #   owner-exception   required (success) for a pull request whose review
 #                     returned findings, and for a release candidate whose
-#                     review was skipped; otherwise inapplicable (revision 2)
+#                     review was skipped; otherwise inapplicable (revision 2).
+#                     Revision 48 (spec 173): also for every pull request
+#                     whose review was skipped:oversized or skipped:transient,
+#                     a change the review never read
 #   rc-exception      revision 1's rule: the release-candidate case only
 #   recorded-review   a merge-queue entry (revision 3): the review is not
 #                     re-run, so the job must be `skipped`, and the verdict
@@ -49,6 +52,19 @@
 # (spec 085 section 3.4). The gate proves the shape and not who made it: a
 # hand-made commit of the same shape passes.
 #
+# Where the base says `review` (revision 47, spec 166), a move to complete
+# needs nothing more when the AI review of this run returned no-findings, or
+# in the merge queue when the review recorded for the entry's pull request
+# did and its ci-gate passed; any other verdict needs the exception. A
+# candidate whose head declares a policy neither `owner` nor the base's needs
+# the exception whatever the base's policy.
+#
+# A waiver of the coupling check needs the owner exception by the same rule
+# (revision 49) unless every path it covers is a dependency manifest or a lock
+# file. What it covers is the engine's answer, which this gate has no engine to
+# ask: it is the governance job's `waiver` output. A candidate that drops the
+# output changes a workflow, which is an authority change.
+#
 # The owner exception is the owner's signed act (revision 37, spec 119).
 # Wherever a rule above requires the exception, the gate also requires an SSH
 # signature, by a key the policy at the base pins (governance.owner_signers),
@@ -56,6 +72,18 @@
 # head. The signature is read from the pull request's comments; who posted a
 # comment is never read, only whether a signature in it verifies. A base
 # whose policy pins no signer admits no such pull request.
+#
+# The supply-chain selection is read at the base as every rule is (revision
+# 40, spec 140): where the policy at the base records ci.supply_chain as
+# `none`, the required supply-chain job passed without judging anything, and
+# the gate says so in its summary on every event, whatever else it decides.
+#
+# A security key's signature carries a flags byte that OpenSSH does not judge
+# when it verifies (revision 41, spec 141). After ssh-keygen verifies such a
+# signature the gate reads that byte from the signature itself and admits it
+# only with user presence (0x01), and, for a key the policy marks
+# verify-required, with user verification (0x04) as well. A signature whose
+# blob it cannot read to that byte admits nothing.
 #
 # Inputs, all from the environment: NEEDS_JSON (toJSON(needs)), EVENT_NAME,
 # HEAD_SHA, BASE_SHA (the pull request base, or the push's previous head),
@@ -127,6 +155,17 @@ else
   say "policy: the base carries none, so the candidate's is read; this pull request adopts the gate and is an authority change"
 fi
 
+# Revision 40 (spec 140 section 3.4): the supply-chain selection, read from the
+# policy at the base. A base policy with no supplyChain member reads as cargo,
+# and so does the adoption, whose base carries no policy to say none.
+supply_chain=cargo
+if [ "$trusted" = yes ]; then
+  supply_chain="$(jq -r '.parameters.supplyChain.kind? // "cargo"' "$work/policy.json" 2> /dev/null || echo cargo)"
+fi
+if [ "$supply_chain" = none ]; then
+  say "supply-chain: off (ci.supply_chain is none in the policy at the base); no dependency check judged this change"
+fi
+
 if ! jq -e --arg e "$EVENT_NAME" '.jobs | to_entries | all(.value | has($e))' "$work/policy.json" > /dev/null; then
   stop "the policy states no rule for event '${EVENT_NAME}'"
 fi
@@ -145,6 +184,9 @@ review_result="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].outputs.resul
 # this head naming every finding, each low and other.
 review_answered="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].outputs.answered // ""')"
 
+# Revision 49: what the coupling step said of a waiver in this run.
+waiver="$(printf '%s' "$NEEDS_JSON" | jq -r '.governance.outputs.waiver // ""')"
+
 # The authority set is the base's, and the candidate's changes are read from
 # its fork point: three dots, as coupling reads them. Two would also list
 # what the base changed after the branch was cut, which is not this
@@ -155,13 +197,17 @@ if [ "$trusted" = yes ]; then
     jq -r '.files[].path, (.parameters.authored_content // empty), (.parameters.code.script // empty)' "$work/policy.json"
     echo "$POLICY"
   } | sort -u > "$work/authority-set"
-  git diff --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
+  # Revision 49: a move is a deletion and an addition, and a name outside
+  # ASCII is itself. A name git still quotes (a control character, a quote or
+  # a backslash) matches no pattern here, so it asks for the owner too.
+  git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
   {
     comm -12 "$work/authority-set" "$work/changed"
     grep '^scripts/statecraft/' "$work/changed" || true
     # Revision 6: every workflow file, rendered or not. A workflow the
     # profile does not render could otherwise report a check named ci-gate.
     grep '^\.github/workflows/' "$work/changed" || true
+    grep '^"' "$work/changed" || true
   } | sort -u > "$work/touched"
   if [ -s "$work/touched" ]; then
     authority=yes
@@ -178,18 +224,43 @@ status_at() {
       "$work/status-spec.md"
   fi
 }
+# Revision 49: plain_spec <commit> <path>: the file is absent there, or a
+# regular file whose front matter is in the one form this gate and spec-spine
+# read alike: each line at the margin is `key: value` with a plain key said
+# once, a list item, a comment or blank. YAML has other ways to say `status`,
+# and a reader of lines cannot know them all, so any other form asks for the
+# owner, as a ratification does.
+plain_spec() {
+  local entry
+  entry="$(git ls-tree --full-tree "$1" -- ":(literal)$2")"
+  case "$entry" in "") return 0 ;; "100644 blob "* | "100755 blob "*) ;; *) return 1 ;; esac
+  git show "$1:$2" > "$work/plain-spec.md"
+  awk 'NR == 1 { if ($0 != "---") bad = 1; next }
+    $0 == "---" { closed = 1; exit }
+    /\r/ { bad = 1 }
+    /^[a-z_]+:( |$)/ {
+      k = $0; sub(/:.*/, "", k); if (seen[k]++) bad = 1
+      if (k == "status" || k == "implementation") { v = $0; sub(/^[a-z_]+: */, "", v); sub(/ +$/, "", v); if (v !~ /^("[a-z-]+"|[a-z-]+|n\/a)$/) bad = 1 }
+      next
+    }
+    /^ / || /^- / || /^#/ || $0 == "" { next }
+    { bad = 1 }
+    END { exit (bad || !closed || !seen["status"]) ? 1 : 0 }' "$work/plain-spec.md"
+}
 ratification=no
 : > "$work/ratified"
 case "$BASE_SHA" in
   "" | 0000000000000000000000000000000000000000) ;;
   *)
-    git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
+    git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
     while IFS= read -r path; do
       case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
       after="$(status_at "$HEAD_SHA" "$path")"
       before="$(status_at "$BASE_SHA" "$path")"
       if [ "$after" = approved ] && [ "$before" != approved ]; then
         printf '%s (%s -> approved)\n' "$path" "${before:-absent}" >> "$work/ratified"
+      elif ! plain_spec "$HEAD_SHA" "$path"; then
+        printf '%s (its front matter is not in the plain form, so what it approves cannot be read)\n' "$path" >> "$work/ratified"
       fi
     done < "$work/changed-all"
     if [ -s "$work/ratified" ]; then
@@ -213,7 +284,9 @@ completion_policy_at() {
     git show "$1:${DECLARATION}" > "$work/declaration.json"
     word="$(jq -r '.project.review.completion // "" | if type == "string" then . else "" end' "$work/declaration.json" 2> /dev/null || true)"
   fi
-  if [ "$word" = delivery ]; then echo delivery; else echo owner; fi
+  # Revision 47 (spec 166): `review` is read too; `platform` is reserved, and
+  # it and every other word are `owner`.
+  case "$word" in delivery | review) echo "$word" ;; *) echo owner ;; esac
 }
 implementation_at() {
   if git cat-file -e "$1:$2" 2> /dev/null; then
@@ -225,6 +298,8 @@ implementation_at() {
 }
 completion=no
 completion_policy=owner
+head_policy=owner
+policy_change=no
 : > "$work/completed"
 case "$BASE_SHA" in
   "" | 0000000000000000000000000000000000000000) ;;
@@ -238,13 +313,18 @@ case "$BASE_SHA" in
         printf '%s (%s -> complete)\n' "$path" "${before:-absent}" >> "$work/completed"
       fi
     done < "$work/changed-all"
-    # The policy itself: under `owner`, the candidate that commits `delivery`
-    # hands every later completion to delivery, so it is the owner's too.
-    if [ "$completion_policy" = owner ] && grep -qxF "$DECLARATION" "$work/changed-all" \
-      && [ "$(completion_policy_at "$HEAD_SHA")" = delivery ]; then
-      printf '%s (project.review.completion: owner -> delivery)\n' "$DECLARATION" >> "$work/completed"
+    # The policy itself (revision 47, spec 166 section 3.5): a head that
+    # declares a policy neither `owner` nor the base's loosens a rule, so it
+    # is the owner's act whatever the base's policy; a change to `owner`
+    # needs no one.
+    if grep -qxF "$DECLARATION" "$work/changed-all"; then
+      head_policy="$(completion_policy_at "$HEAD_SHA")"
+      if [ "$head_policy" != owner ] && [ "$head_policy" != "$completion_policy" ]; then
+        printf '%s (project.review.completion: %s -> %s)\n' "$DECLARATION" "$completion_policy" "$head_policy" >> "$work/completed"
+        policy_change=yes
+      fi
     fi
-    if [ "$completion_policy" = owner ] && [ -s "$work/completed" ]; then
+    if [ -s "$work/completed" ] && { [ "$completion_policy" = owner ] || [ "$policy_change" = yes ]; }; then
       completion=yes
     fi
     ;;
@@ -297,7 +377,7 @@ completion_commit() {
     shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
     return 1
   fi
-  git diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+  git -c core.quotePath=false diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
   while IFS= read -r path; do
     case "$path" in
       "$derived"/*) ;;
@@ -341,7 +421,7 @@ completion_commit() {
       shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
       return 1 ;;
   esac
-  git diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+  git -c core.quotePath=false diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
   while IFS= read -r path; do
     case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
     if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
@@ -364,7 +444,7 @@ completion_line() {
 }
 delivered=no
 shape_why=""
-if [ "$completion_policy" = delivery ] && [ -s "$work/completed" ]; then
+if [ "$completion_policy" = delivery ] && [ "$policy_change" = no ] && [ -s "$work/completed" ]; then
   case "$EVENT_NAME" in
     pull_request)
       if completion_commit "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA" && completion_line "$HEAD_SHA"; then
@@ -377,6 +457,29 @@ if [ "$completion_policy" = delivery ] && [ -s "$work/completed" ]; then
     merge_group)
       # Decided below, once the record of the entry's pull request is read.
       completion=queued ;;
+  esac
+fi
+
+# Revision 47 (spec 166 section 3.2): under the completion policy `review`, a
+# move to complete needs nothing more on a pull request whose ai-review job of
+# this run ended success with the result no-findings. Any other verdict
+# (findings, answered or not, a skipped class, no result) puts it under the
+# owner's rule. In the queue it is decided below, from the review recorded for
+# the entry's pull request at its head.
+reviewed=""
+if [ "$completion_policy" = review ] && [ "$policy_change" = no ] && [ -s "$work/completed" ]; then
+  case "$EVENT_NAME" in
+    pull_request)
+      review_job="$(printf '%s' "$NEEDS_JSON" | jq -r '.["ai-review"].result // ""')"
+      if [ "$review_job" = success ] && [ "$review_result" = no-findings ]; then
+        reviewed="the AI review of this run returned no-findings"
+      else
+        completion=yes
+        say "completion: under the completion policy review the AI review of this run did not end success with no-findings (job '${review_job:-absent}', result '${review_result:-none}'), so the owner exception decides (spec 166)"
+      fi
+      ;;
+    merge_group)
+      completion=queued-review ;;
   esac
 fi
 
@@ -395,6 +498,103 @@ SIGN_NAMESPACE=statecraft-reserved-act
 SIGNER_RE='^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,2}$'
 SIGNATURES_READ=100
 
+# Revision 41 (spec 141 section 3.3): the one option an entry may carry, the
+# word and one space, and only before a security key. It is never written to
+# the allowed-signers file: OpenSSH refuses it there, and checks neither flag
+# of a security-key signature, so the gate reads the flags itself.
+VERIFY_REQUIRED='verify-required '
+SECURITY_KEY_RE='^sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com '
+
+# sk_flags <armored signature file>: 0, with flags set to the flags byte of
+# the security-key signature in it; otherwise 1, and flags_why says where
+# the blob ends. The blob is the six bytes SSHSIG, a 32-bit version, then
+# the public key, namespace, reserved and hash-algorithm strings (each a
+# 32-bit length and its bytes), then the signature string; inside that, the
+# signature type and the signature, each a string, and then the flags. Every
+# length is checked against what is left before it is used.
+sk_flags() {
+  local hex pos end len total n
+  flags=""
+  flags_why=""
+  if ! sed -e '/^-----BEGIN SSH SIGNATURE-----$/d' -e '/^-----END SSH SIGNATURE-----$/d' "$1" | tr -d ' \t\r\n' > "$work/blob.b64" \
+    || ! { base64 -d < "$work/blob.b64" > "$work/blob" 2> /dev/null || base64 -D < "$work/blob.b64" > "$work/blob" 2> /dev/null; } \
+    || ! hex="$(od -An -v -tx1 "$work/blob" | tr -d ' \n')"; then
+    flags_why="its blob is not base64"
+    return 1
+  fi
+  total="${#hex}"
+  if [[ ! "$hex" =~ ^[0-9a-f]*$ ]] || [ "$total" -lt 20 ] || [ "${hex:0:12}" != 535348534947 ]; then
+    flags_why="its blob ends before the flags byte (it is not an SSHSIG blob)"
+    return 1
+  fi
+  pos=20
+  end="$total"
+  # Five strings of the blob, the fifth being the signature, which is
+  # entered and not skipped; then the two strings inside it.
+  for n in 1 2 3 4 5 6 7; do
+    if [ $((pos + 8)) -gt "$end" ]; then
+      flags_why="its blob ends before the flags byte"
+      return 1
+    fi
+    len=$((16#${hex:pos:8}))
+    pos=$((pos + 8))
+    if [ $((pos + 2 * len)) -gt "$end" ]; then
+      flags_why="a length in its blob runs past its end"
+      return 1
+    fi
+    if [ "$n" -eq 5 ]; then
+      end=$((pos + 2 * len))
+    else
+      pos=$((pos + 2 * len))
+    fi
+  done
+  if [ $((pos + 2)) -gt "$end" ]; then
+    flags_why="its blob ends before the flags byte"
+    return 1
+  fi
+  flags=$((16#${hex:pos:2}))
+}
+
+# flags_admit <fingerprint> <armored signature file>: 0 when the signature,
+# which ssh-keygen verified as that key's, is admitted. A key that is not a
+# security key has no flags and is admitted as spec 119 admits it. A
+# security key's signature needs user presence (0x01) and, when the key is
+# marked verify-required, user verification (0x04). Otherwise 1, and
+# flags_why says why. The key is found by its fingerprint among the pinned
+# ones; a signature whose key the gate cannot find is not admitted.
+flags_admit() {
+  local fingerprint="$1" marked key found="" one
+  flags_why=""
+  while IFS=' ' read -r marked key; do
+    printf '%s\n' "$key" > "$work/one-key"
+    one="$(ssh-keygen -l -E sha256 -f "$work/one-key" 2> /dev/null | awk '{ print $2 }')" || one=""
+    if [ -n "$one" ] && [ "$one" = "$fingerprint" ]; then
+      found=yes
+      break
+    fi
+  done < "$work/signer-keys"
+  if [ -z "$found" ]; then
+    flags_why="the key ssh-keygen reported is not one the gate can find among the pinned keys"
+    return 1
+  fi
+  if [[ ! "$key" =~ $SECURITY_KEY_RE ]]; then
+    return 0
+  fi
+  if ! sk_flags "$2"; then
+    flags_why="a security-key signature verified and is not admitted: ${flags_why}"
+    return 1
+  fi
+  if [ $((flags & 1)) -eq 0 ]; then
+    flags_why="a security-key signature verified and is not admitted: its flags do not have user presence (0x01)"
+    return 1
+  fi
+  if [ "$marked" = verify-required ] && [ $((flags & 4)) -eq 0 ]; then
+    flags_why="a signature by a key pinned verify-required verified and is not admitted: its flags do not have user verification (0x04)"
+    return 1
+  fi
+  return 0
+}
+
 # owner_signed <pull request> <head>: 0 when a comment of the pull request
 # carries an SSH signature over the statement for that pull request and head
 # that verifies against a key the policy at the base pins; it sets
@@ -404,6 +604,7 @@ SIGNATURES_READ=100
 # directory.
 owner_signed() {
   local pr="$1" head="$2" signer count tried i
+  local marked refused=""
   signed_by=""
   signature_why=""
   # One line per pinned entry: a line break inside one is not two keys.
@@ -413,11 +614,24 @@ owner_signed() {
     return 1
   fi
   : > "$work/allowed-signers"
+  : > "$work/signer-keys"
   while IFS= read -r signer; do
+    # Revision 41: the mark is taken off, and admitted only before a
+    # security key. The allowed-signers line is spec 119's, without it.
+    marked=bare
+    if [ "${signer#"$VERIFY_REQUIRED"}" != "$signer" ]; then
+      marked=verify-required
+      signer="${signer#"$VERIFY_REQUIRED"}"
+      if [[ ! "$signer" =~ $SECURITY_KEY_RE ]]; then
+        signature_why="the policy at the base marks verify-required a signer that is not a security key"
+        return 1
+      fi
+    fi
     if [[ ! "$signer" =~ $SIGNER_RE ]]; then
       signature_why="the policy at the base pins a signer that is not a bare SSH public key"
       return 1
     fi
+    printf '%s %s\n' "$marked" "$signer" >> "$work/signer-keys"
     printf 'owner namespaces="%s" %s\n' "$SIGN_NAMESPACE" "$signer" >> "$work/allowed-signers"
   done < "$work/signers"
   case "$pr" in
@@ -453,11 +667,24 @@ owner_signed() {
     if ssh-keygen -Y verify -f "$work/allowed-signers" -I owner -n "$SIGN_NAMESPACE" \
       -s "$work/signature.$i" < "$work/statement" > "$work/verified" 2> /dev/null; then
       signed_by="$(sed -n 's/.* key \(SHA256:[A-Za-z0-9+\/]*\).*/\1/p' "$work/verified")"
+      # Revision 41: ssh-keygen has said whose signature it is, and says
+      # nothing of a security key's flags.
+      if ! flags_admit "$signed_by" "$work/signature.$i"; then
+        [ -n "$refused" ] || refused="$flags_why"
+        signed_by=""
+        i=$((i - 1))
+        tried=$((tried + 1))
+        continue
+      fi
       return 0
     fi
     i=$((i - 1))
     tried=$((tried + 1))
   done
+  if [ -n "$refused" ]; then
+    signature_why="its comments carry ${count} SSH signature(s) and none is admitted for this head: ${refused}"
+    return 1
+  fi
   signature_why="its comments carry ${count} SSH signature(s) and none verifies against a pinned owner key for this head"
   return 1
 }
@@ -481,6 +708,9 @@ block() {
 # Revision 3: the review recorded for a merge-queue entry's pull request.
 # Sets pr, pr_head, pr_ref, recorded_result and recorded_exception, or blocks
 # with the reason and returns 1. Nothing here writes.
+# Revision 49: runs are asked for without GitHub's `status` filter, whose index
+# can leave out a run that GitHub itself lists as completed; each run's own
+# `status` is read instead.
 recorded_review() {
   pr="$(printf '%s' "${GROUP_HEAD_REF:-}" | sed -n 's|.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$|\1|p')"
   if [ -z "$pr" ]; then
@@ -494,7 +724,7 @@ recorded_review() {
   pr_head="$(jq -r '.head.sha // ""' "$work/pr.json")"
   pr_ref="$(jq -r '.head.ref // ""' "$work/pr.json")"
   local run
-  run="$(gh api "repos/${REPO}/actions/runs?event=pull_request&head_sha=${pr_head}&status=completed&per_page=100" 2> /dev/null \
+  run="$(gh api "repos/${REPO}/actions/runs?event=pull_request&head_sha=${pr_head}&per_page=100" 2> /dev/null \
     | jq -r --arg h "$pr_head" '[.workflow_runs[]? | select(.name == "statecraft-ci" and .event == "pull_request" and .head_sha == $h and .status == "completed")] | max_by(.id) | .id // empty' 2> /dev/null || true)"
   if [ -z "$run" ]; then
     block "no recorded review: pull request #${pr} has no completed statecraft-ci run at its head ${pr_head}"
@@ -524,7 +754,7 @@ recorded_review() {
 # Nothing here writes.
 queue_judged() {
   local run gate
-  if ! gh api "repos/${REPO:-}/actions/runs?event=merge_group&head_sha=${HEAD_SHA}&status=completed&per_page=100" > "$work/queue-runs.json" 2> "$work/queue-runs.err"; then
+  if ! gh api "repos/${REPO:-}/actions/runs?event=merge_group&head_sha=${HEAD_SHA}&per_page=100" > "$work/queue-runs.json" 2> "$work/queue-runs.err"; then
     block "post-merge push: cannot read the merge-queue runs of ${HEAD_SHA}: $(cat "$work/queue-runs.err")"
     return 0
   fi
@@ -559,6 +789,9 @@ while IFS=$'\t' read -r job rule; do
   if [ "$rule" = rc-exception ] || [ "$rule" = owner-exception ]; then
     exception_rule="$rule"
     case "$review_result" in
+      # Revision 48 (spec 173): an unread review needs the owner exception.
+      skipped:oversized | skipped:transient)
+        if [ "$exception_rule" = owner-exception ] || [ "$release_candidate" = yes ]; then rule=required; else rule=inapplicable; fi ;;
       skipped:*)
         if [ "$release_candidate" = yes ]; then rule=required; else rule=inapplicable; fi ;;
       findings)
@@ -574,6 +807,20 @@ while IFS=$'\t' read -r job rule; do
     if [ "$exception_rule" = owner-exception ] && [ "$review_result" = findings ] && [ "$review_answered" != true ] && [ "$result" != success ]; then
       block "the AI review returned findings and the owner exception '${job}' was not approved for this run (it ended '${result}')"
       continue
+    fi
+    # Revision 48 (spec 173): name the unread class and the transient remedy.
+    # The findings block above reads only the result `findings`, so an
+    # unread review that the exception does not admit is blocked here.
+    if [ "$exception_rule" = owner-exception ] && [ "$result" != success ]; then
+      case "$review_result" in
+        skipped:oversized | skipped:transient)
+          remedy=""
+          if [ "$review_result" = skipped:transient ]; then
+            remedy="; re-running the review job is the first remedy: a re-run that reviews the head supersedes the skip; the exception is for a review that keeps failing"
+          fi
+          block "the AI review was ${review_result} (it never read this change) and the owner exception '${job}' was not approved for this run (it ended '${result}')${remedy}"
+          continue ;;
+      esac
     fi
     # Revision 5, rule 2: a change to the gate is the owner's, so the
     # exception is required whatever the review said.
@@ -593,11 +840,20 @@ while IFS=$'\t' read -r job rule; do
       fi
       rule=required
     fi
+    # Revision 49: so is setting the coupling check aside over anything but
+    # dependency manifests and lock files.
+    if [ "$waiver" = true ] && [ "$EVENT_NAME" = pull_request ]; then
+      if [ "$result" != success ]; then
+        block "a waiver sets the coupling check aside over more than dependency manifests and lock files, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
+        continue
+      fi
+      rule=required
+    fi
     # Revision 38 (spec 133): under the completion policy `owner`, a move to
     # complete is the owner's act, so the exception is required for it too.
     if [ "$completion" = yes ] && [ "$EVENT_NAME" = pull_request ]; then
       if [ "$result" != success ]; then
-        block "this candidate moves a spec to complete, or sets the completion policy to delivery, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
+        block "this candidate moves a spec to complete, or changes the completion policy, and the owner exception '${job}' was not approved for this run (it ended '${result}')"
         continue
       fi
       rule=required
@@ -658,7 +914,13 @@ while IFS=$'\t' read -r job rule; do
               continue
             fi
           fi ;;
-        skipped:draft | skipped:fork | skipped:dependabot | skipped:oversized | skipped:transient)
+        # Revision 48 (spec 173): every unread entry needs its recorded exception.
+        skipped:oversized | skipped:transient)
+          if [ "$recorded_exception" != success ]; then
+            block "the review recorded for #${pr} was ${recorded_result} (it never read this change) and its owner exception was not approved (it ended '${recorded_exception}')"
+            continue
+          fi ;;
+        skipped:draft | skipped:fork | skipped:dependabot)
           if [ "$entry_rc" = yes ] && [ "$recorded_exception" != success ]; then
             block "the review recorded for release candidate #${pr} was ${recorded_result} and its owner exception was not approved"
             continue
@@ -784,6 +1046,29 @@ if [ "$ratification" = yes ]; then
   esac
 fi
 
+# Revision 49: a waiver is named, and needs the owner's exception on a pull
+# request or a queue entry.
+if [ "$waiver" = true ]; then
+  say "waiver: a waiver in the pull request's body sets the coupling check aside over more than dependency manifests and lock files; the governance job lists the paths"
+  case "$EVENT_NAME" in
+    pull_request)
+      say "waiver: the owner exception is required for this run" ;;
+    merge_group)
+      if [ "$recorded" = no ] && recorded_review; then
+        recorded=yes
+      fi
+      if [ "$recorded" = yes ]; then
+        if [ "$recorded_exception" = success ]; then
+          say "waiver: admitted by the owner exception recorded for #${pr} at ${pr_head}"
+        else
+          block "the queued group's waiver covers more than dependency manifests and lock files, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
+        fi
+      fi
+      # An unread record has already blocked with its reason, as above.
+      ;;
+  esac
+fi
+
 # Revision 39 (spec 134): a queue entry is one squashed commit, so the commits
 # of its pull request are not here to read. The gate asks nothing for a move
 # to complete under `delivery` only when all three hold, and otherwise
@@ -856,14 +1141,34 @@ if [ "$completion" = queued ]; then
     fi
   fi
 fi
+# Revision 47 (spec 166 section 3.3): a queued move under `review` needs
+# nothing more only when the review recorded for the entry's pull request at
+# its head returned no-findings and that run's ci-gate passed; otherwise the
+# recorded owner exception decides, as under `owner`.
+if [ "$completion" = queued-review ]; then
+  completion=yes
+  if [ "$recorded" = no ] && recorded_review; then
+    recorded=yes
+  fi
+  if [ "$recorded" = yes ]; then
+    if [ "$recorded_result" = no-findings ] && [ "$recorded_gate" = success ]; then
+      completion=no
+      reviewed="the review recorded for #${pr} at ${pr_head} returned no-findings and its ci-gate passed"
+    else
+      say "completion: under the completion policy review the review recorded for #${pr} at ${pr_head} is not no-findings with its ci-gate passed (review '${recorded_result}', ci-gate '${recorded_gate}'), so the recorded owner exception decides (spec 166)"
+    fi
+  fi
+fi
 
 # Revision 38 (spec 133): a move to complete is named. Under the completion
 # policy `owner` it needs the owner's exception on a pull request or a queue
 # entry, as a ratification does; one approved exception, and so one signature,
 # covers a candidate that is both. Under `delivery` (revision 39, spec 134)
 # it needs the same unless it is land open's completion commit.
+# Under `review` (revision 47, spec 166) it needs the same unless the review
+# said no-findings.
 if [ "$completion" = yes ]; then
-  say "completion: the completion policy at the base is ${completion_policy}, and this candidate moves a spec to complete, or sets the policy to delivery:"
+  say "completion: the completion policy at the base is ${completion_policy}, and this candidate moves a spec to complete, or changes the policy:"
   say "$(cat "$work/completed")"
   case "$EVENT_NAME" in
     pull_request)
@@ -876,7 +1181,7 @@ if [ "$completion" = yes ]; then
         if [ "$recorded_exception" = success ]; then
           say "completion: admitted by the owner exception recorded for #${pr} at ${pr_head}"
         else
-          block "the queued group moves a spec to complete, or sets the completion policy to delivery, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
+          block "the queued group moves a spec to complete, or changes the completion policy, and the owner exception recorded for #${pr} was not approved (it ended '${recorded_exception}')"
         fi
       fi
       # An unread record has already blocked with its reason, as above.
@@ -887,9 +1192,43 @@ if [ "$completion" = yes ]; then
 elif [ "$delivered" = yes ]; then
   say "completion: this candidate moves a spec to complete in the shape of land open's completion commit, and the completion policy at the base is delivery (spec 085), so the gate asks no owner exception for it:"
   say "$(cat "$work/completed")"
-elif [ -s "$work/completed" ]; then
-  say "completion: this candidate moves a spec to complete under the completion policy delivery; reported on ${EVENT_NAME}, it was judged on its pull request:"
+elif [ -n "$reviewed" ]; then
+  say "completion: this candidate moves a spec to complete, the completion policy at the base is review, and ${reviewed}, so the gate asks no owner exception for it (spec 166):"
   say "$(cat "$work/completed")"
+elif [ -s "$work/completed" ]; then
+  say "completion: this candidate moves a spec to complete under the completion policy ${completion_policy}; reported on ${EVENT_NAME}, it was judged on its pull request:"
+  say "$(cat "$work/completed")"
+fi
+# Revision 47 (spec 166 section 3.9): a candidate that sets the policy to
+# `review` shows what an adopter gives up, so the owner signs with it on the
+# page.
+gives_up() {
+  cat <<'GIVES_UP'
+- **A person.** Under `owner` the owner signs every completion; under
+  `review` a model reviewer's verdict admits it. An AI review that returns
+  `no-findings` on a flip that is wrong (code not actually complete, a
+  requirement unbuilt, a test that does not test it) lands with no human.
+- **The suite.** `delivery` exempts only a completion `land open` decided
+  after an acceptance in force ran the spec's whole suite (spec 085 section
+  3.3), though the gate proves only the commit's shape (spec 134 section
+  3.6). `review` asks for no acceptance: the reviewer reads the diff's
+  hunks, not the spec's verification run.
+- **A deterministic answer.** One head can draw `findings`, then
+  `no-findings` on a re-run; the gate counts no earlier verdict, so
+  re-running the review until it passes admits the move.
+- **A signed record.** The owner's signature records who completed the
+  spec; under `review` the record is the review's evidence artifact, kept
+  for the run's retention period.
+- **What it keeps.** A review with findings, a skipped review and every
+  other reserved act still need the owner. Compared with `delivery`,
+  `review` admits a hand-made flip anywhere in a pull request and needs no
+  run of the product; `delivery` admits only the completion commit and does
+  not depend on the reviewer's verdict for the flip.
+GIVES_UP
+}
+if [ "$policy_change" = yes ] && [ "$head_policy" = review ]; then
+  say "completion: this candidate sets the completion policy to review; what an adopter gives up (spec 166 section 3.9):"
+  say "$(gives_up)"
 fi
 
 # Revision 19 (spec 060): a blocked gate names what failed. Best effort and

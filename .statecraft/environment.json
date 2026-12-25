@@ -16,22 +16,22 @@
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "997bcedf91097c5b9659b37d65a906a6436721029259332b23799250ca359acc",
+      "digest": "94f867cbe3f22ae3160642ef98720cddf365be2b938b2e42f8535a2d60091835",
       "bytes": 5727,
-      "written_at": "2026-12-09T01:31:27Z"
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": ".github/workflows/statecraft-ci.yml",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "c39f3ddb123fbf1c16e76afa29916113a521b4dec8dad081fffd921917f074b4",
-      "bytes": 56336,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "6d5783439438d292031e6df77de3a23010a2b6a004807c3e71f2e4cb73f8b80f",
+      "bytes": 66159,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": ".statecraft/AGENTS.md",
@@ -49,99 +49,99 @@
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "f01b51af2ec6555733c565ca296e02d6b37d0d1879c7f73dabe68eb17a8a562f",
-      "bytes": 2731,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "b0a3c4ff93d7c4e37ff546497e7c74e2fd4316c86003c5e8f5db3570bd518dac",
+      "bytes": 3752,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": ".statecraft/setup/github-actions-rust.json",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "ef42934a91e8625fa93b550abf63d13a414bb134d62903e8c0dd642e57a506f6",
-      "bytes": 33331,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "dbe410de5013a3366ca5ae98fac242c961b9b9ebe7d2bc7c86a214b6eeba01c5",
+      "bytes": 42927,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": ".statecraft/setup/github-actions-rust.remote.json",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "5801ae115931288e82216f28ac0f493fc33d8ca06da086c08ee2ae0e4a98aefa",
+      "digest": "4c645b2086fc03a88c2d1811298c099b0b3a56ec6656cd33ab90cecd8ae0f8e3",
       "bytes": 1577,
-      "written_at": "2026-12-09T01:31:27Z"
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "scripts/statecraft/ai-review.sh",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "66df7ea5386bee2211cd6a0aa6385346856f9917dd30f9fa231cb653ad56ced0",
-      "bytes": 45544,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "e85619ad65e22776f4407d1f98b9a1a73465ccdd3688cad886a8b19f6cd93a71",
+      "bytes": 54964,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "scripts/statecraft/ci-gate.sh",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "111d46d06053307ec08090a78bb80d7ea52f9d328d26a740a100984a9ffd481b",
-      "bytes": 46809,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "b34990de593b4ddc486b73944dc81c391ff7f0e2fb0a9bcfb9d1c75ae2bcd52b",
+      "bytes": 63705,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "scripts/statecraft/gate.sh",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "9c4442752148b72f404545b1edc20f5e0b606c38dec4baf3a7ba2ef1265708c9",
-      "bytes": 25731,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "133880f4d6fe6f62f852107f382ddd8ea5cbf96ee4c799a4b797488f30fbec55",
+      "bytes": 42206,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "scripts/statecraft/guard-policy-files.sh",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "b17718a5035fea8232e495a2bcee410c83660320ec8ff4bc3d4f8030ec23b39c",
+      "digest": "46cc5f4d78117d59803f11910c7583b19afb9cdda83600c1773bd847b85653bd",
       "bytes": 30231,
-      "written_at": "2026-12-09T01:31:27Z"
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "scripts/statecraft/install-spec-spine.sh",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "436266ca96cb4c4740ca00da7baf987503e13a131fe80ab20ddc6d0282c8b631",
-      "bytes": 3121,
-      "written_at": "2026-12-09T01:31:27Z"
+      "digest": "4ef6ab4c6ed78b867f0952a44bd7e0272f5f94939850fd71e6e9df9034588db7",
+      "bytes": 7768,
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "scripts/statecraft/verify-action-pins.sh",
       "class": "managed",
       "source": {
         "kind": "template",
-        "identity": "statecraft-setup:github-actions-rust@39"
+        "identity": "statecraft-setup:github-actions-rust@49"
       },
-      "digest": "32f8e94b29265c6d8195a9efd901222eafe220a8e8d2614c4452bd1315225cb1",
+      "digest": "5c1cc7c37939c57d35322ed46a345040081b2254be0dfad7506f5a2b4a693e44",
       "bytes": 5036,
-      "written_at": "2026-12-09T01:31:27Z"
+      "written_at": "2026-12-25T04:05:52Z"
     },
     {
       "path": "spec-spine.toml",
@@ -235,8 +235,8 @@
     ],
     "setup": {
       "profile": "github-actions-rust",
-      "revision": 39,
-      "identity": "8da5c02786a693fef644b153f377545cf5124810a997adc895575fdd04aca0ac",
+      "revision": 49,
+      "identity": "041f78eff1cd5794d5bdc76c38729de217c49cee2599f75d19d9070392a6c7bb",
       "parameters": {
         "governance.authored_content": "scripts/check-authored-content.sh",
         "governance.authored_content_text": true,
@@ -262,16 +262,9 @@
       },
       "remoteState": {
         "path": ".statecraft/setup/github-actions-rust.remote.json",
-        "digest": "5801ae115931288e82216f28ac0f493fc33d8ca06da086c08ee2ae0e4a98aefa",
+        "digest": "4c645b2086fc03a88c2d1811298c099b0b3a56ec6656cd33ab90cecd8ae0f8e3",
         "schema": "statecraft/remote-desired-state/1"
       }
-    },
-    "acceptance": {
-      "delivery_check": [
-        "sh",
-        "-c",
-        "set -eu; base=$(git merge-base HEAD main); head=$(git rev-parse HEAD); uncommitted=\"\"; authored=$(mktemp \"${TMPDIR:-/tmp}/delivery-authored.XXXXXX\"); index=$(mktemp \"${TMPDIR:-/tmp}/delivery-index.XXXXXX\"); trap 'rm -f \"$authored\" \"$index\"' EXIT; if [ \"$base\" = \"$head\" ]; then if [ -z \"$(git status --porcelain)\" ]; then echo \"delivery check: HEAD is on main and the work tree is clean, so there is no candidate to judge\" >&2; exit 2; fi; rm -f \"$index\"; GIT_INDEX_FILE=\"$index\" git read-tree HEAD; GIT_INDEX_FILE=\"$index\" git add --intent-to-add --all; uncommitted=--include-uncommitted; fi; pin=$(sed -n 's/^required_version = \"=\\(.*\\)\"$/\\1/p' spec-spine.toml); if [ -z \"$pin\" ] || [ \"$(spec-spine --version)\" != \"spec-spine $pin\" ]; then echo \"delivery check: the spec-spine on PATH is not the pinned $pin; put the repository's .bin first on PATH\" >&2; exit 2; fi; spec-spine check --fail-on-warn; spec-spine lint --fail-on-warn; spec-spine index coverage --fail-on-untraced; spec-spine index check --fail-on-unresolved; git show \"$base:scripts/check-authored-content.sh\" > \"$authored\"; bash \"$authored\"; if [ -n \"$uncommitted\" ]; then GIT_INDEX_FILE=\"$index\" spec-spine couple --base \"$base\" --head HEAD --include-uncommitted; else spec-spine couple --base \"$base\" --head HEAD; fi"
-      ]
     },
     "landing": {
       "default_branch": "main",
@@ -328,6 +321,13 @@
           "spec-conformance"
         ]
       }
+    },
+    "acceptance": {
+      "delivery_check": [
+        "sh",
+        "-c",
+        "set -eu; base=$(git merge-base HEAD main); head=$(git rev-parse HEAD); uncommitted=\"\"; authored=$(mktemp \"${TMPDIR:-/tmp}/delivery-authored.XXXXXX\"); index=$(mktemp \"${TMPDIR:-/tmp}/delivery-index.XXXXXX\"); trap 'rm -f \"$authored\" \"$index\"' EXIT; if [ \"$base\" = \"$head\" ]; then if [ -z \"$(git status --porcelain)\" ]; then echo \"delivery check: HEAD is on main and the work tree is clean, so there is no candidate to judge\" >&2; exit 2; fi; rm -f \"$index\"; GIT_INDEX_FILE=\"$index\" git read-tree HEAD; GIT_INDEX_FILE=\"$index\" git add --intent-to-add --all; uncommitted=--include-uncommitted; fi; pin=$(sed -n 's/^required_version = \"=\\(.*\\)\"$/\\1/p' spec-spine.toml); if [ -z \"$pin\" ] || [ \"$(spec-spine --version)\" != \"spec-spine $pin\" ]; then echo \"delivery check: the spec-spine on PATH is not the pinned $pin; put the repository's .bin first on PATH\" >&2; exit 2; fi; spec-spine check --fail-on-warn; spec-spine lint --fail-on-warn; spec-spine index coverage --fail-on-untraced; spec-spine index check --fail-on-unresolved; git show \"$base:scripts/check-authored-content.sh\" > \"$authored\"; bash \"$authored\"; if [ -n \"$uncommitted\" ]; then GIT_INDEX_FILE=\"$index\" spec-spine couple --base \"$base\" --head HEAD --include-uncommitted; else spec-spine couple --base \"$base\" --head HEAD; fi"
+      ]
     }
   },
   "spinePin": {
