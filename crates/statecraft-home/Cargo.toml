@@ -85,6 +85,12 @@ statecraft-secret = { path = "../statecraft-secret" }
 # trace crate's configuration type, which owns its validation.
 statecraft-trace = { path = "../statecraft-trace" }
 
+# Spec 172 section 3.3: a plan refuses a malformed `governance.cell_acts` by the
+# parser the verifier reads the rendered policy with, so the two cannot
+# disagree. Already linked through `statecraft-adapter`; that crate depends on
+# no other of this workspace.
+statecraft-envelope = { path = "../statecraft-envelope" }
+
 tempfile = "3.27.0"
 
 [lints]

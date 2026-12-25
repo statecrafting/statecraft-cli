@@ -2,7 +2,7 @@
 id: "172-signed-act-verification"
 title: "Setup profile revision 50 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-19"
 summary: >
   Amends spec 169, and through it specs 119 and 133, spec 002 for one setup
@@ -33,6 +33,11 @@ depends_on:
   - "141-owner-signers-required"
   - "169-github-app-identities"
   - "170-admission-policy-v3"
+extends:
+  # The parameter of section 3.3. Its dependency line comes first, by itself:
+  # "crates/statecraft-home/Cargo.toml" takes the envelope crate by path, and
+  # "Cargo.lock" gains that edge and no package.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -524,6 +529,13 @@ revision number reads 50, since spec 191 took 49. No item of section 6 changes.
 **2026-12-25: items 1 to 8 are answered.** The owner's answer of 2026-12-22
 takes every recommendation of section 6, (a) each time, on the condition the
 entry above shows is met.
+
+**2026-12-25: a setup plan and the verifier read the pinned credentials with one
+parser.** Section 3.3 has the plan refuse a malformed list, and the verifier
+refuses the same list when it reads the rendered policy. The managed environment
+links the evidence envelope crate for that parser, so a plan cannot render what
+the verifier refuses. The crate was already linked through the adapter's
+supervisor and depends on no other crate of this workspace.
 
 ## 6. Open for the owner
 
