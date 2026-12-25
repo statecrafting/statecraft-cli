@@ -49,15 +49,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "855292c16f2d9983c8d17755ea597f5dc2f8deee74d3a021f907816568d0d38a",
-      "197-the-publisher-never-goes-back": "0234f069ce506c6901d58186b75fffdc9815f42f2e84754c89ec679753083133",
+      "197-the-publisher-never-goes-back": "99c09cf0518b162e26a470f0815235684f61846476e521e86aa96cc4b71cfe13",
       "2-territory": "8c75022f53e54e808a5c6c510a75ad576c9f9294c6f5daadbd18b3c9cab2b912",
       "3-1-the-operand": "48c9a5fc138130002da2287d89e3b1385d955cf5cb7a5e12d218efba90baa80e",
-      "3-2-what-the-publisher-does": "fbc4f74a836a483e1c789788ed53d75f7a738ef1664788ee362d125a092371a5",
-      "3-3-scenarios": "420be1788e98122b07baa725d1824d94d43a56816ccae1400e7870fcf0d61def",
-      "3-behavior": "54bceefd05c448cd7170f01b15808c965a3970d7da620cfb2a53d41d96d99690",
+      "3-2-what-the-publisher-does": "36d0ac6665b4862cfc2214427170c94c0c19c8253dde06189785521a5e9d5fda",
+      "3-3-scenarios": "1aba17f693ab03ab1d1772c0c64c3e112cfe931d89cdc0a71cf7d505a4880785",
+      "3-behavior": "d7fb04ce4e473da23356604aac6c711be535c65c98e05ec1d1b344a4ceeb99e5",
       "4-out-of-scope": "25b43b36ae747e5614074d6c4ce957236d53e729f573a83210295dd2717569cb",
       "5-resolved-decisions": "fd26535959701219f41ee729d6a99dc5a2c6636e5b3ec22be3b648ff4cbe5fad",
-      "6-open-for-the-owner": "9849a1c6c89d3e20684c13af5aa899c2caa30cc8507285eb8125231c294f2664"
+      "6-open-for-the-owner": "6ffb351ba7b048e8887e9bd9ac644ebd20d3a55256dd3d685db17c5db20d4fb1"
     },
     "sectionHeadings": [
       "197: The publisher never goes back",
@@ -76,6 +76,6 @@
     "summary": "Spec 129 says the publisher never publishes a commit that is an ancestor of the one it last published for a repository. It reads only this binary's --json answers, and none says how two commits stand. This spec gives project specs one optional operand that does, says which answers publish, and lets the verb leave the corpus unread when the head is the commit named.\n",
     "title": "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
   },
-  "shardHash": "5e97b2475ef86801320af0c07f80b43661a78c5ab60c007dc76d2f177e3cab83",
+  "shardHash": "5700145066d5b5e71a2f97d4148e45b0b271a3f00b3587075750cc641eed4fba",
   "specVersion": "1.11.0"
 }

@@ -121,9 +121,12 @@ registered checkout of this host.
 4. A replay (spec 129 section 3.5) sends the current ready set and drafts
    again. When its answer is `unchanged`, the publisher asks once more without
    the operand and takes that answer only if it names the same `head`.
-5. *Getting out of `commit-unknown`.* A checkout that is behind goes on once it
-   is fetched. When the commit is gone from `origin`, as after a force push, no
-   fetch brings it back. A person then stops the worker, deletes this host's
+5. *Getting out of `commit-regressed` and `commit-unknown`.* A checkout that is
+   behind goes on once it is fetched and moved on. Two cases do not end so: a
+   default branch moved back for good, where every checkout answers `ancestor`
+   until the branch passes the old commit or forks from it; and a commit that
+   is gone from `origin`, as after a force push, which no fetch brings back.
+   For either, a person stops the worker, deletes this host's
    ledger of each checkout of that repository, and starts it again. The file is
    `~/.statecraft-host/publish/<origin digest>/<root digest>.json`, the second
    digest the SHA-256 of the checkout's registered path. Nothing is left open
@@ -136,11 +139,11 @@ registered checkout of this host.
    - run items are derived again from the record, as in every replay;
    - a read of the hub's list that fails or is incomplete leaves items open
      until a later replay, as spec 129 has it.
-
-6. *What `host status` says.* A `commit-unknown` refusal (spec 129 section 3.8)
-   has one more member, `ledger`, the path of that file. It is for the person at
-   the host and never leaves it: no publish, moved line or heartbeat carries it,
-   since spec 129 section 3.4 bars paths from what is sent.
+6. *What `host status` says.* A `commit-regressed` or `commit-unknown` refusal
+   (spec 129 section 3.8) has one more member, `ledger`, the path of that file.
+   It is for the person at the host and never leaves it: no publish, moved line
+   or heartbeat carries it, since spec 129 section 3.4 bars paths from what is
+   sent.
 
 ### 3.3 Scenarios
 
@@ -163,6 +166,7 @@ registered checkout of this host.
 | A draft the hub refuses `422`, all else taken | names the refusal, and reads no corpus until the head moves |
 | A ledger deleted while a `ratify` item is open for a spec since approved, and for one since removed | resolves the first and withdraws the second |
 | A default branch that was rewritten, both commits still held | publishes the new head |
+| A default branch moved back to an older commit, both commits still held | sends nothing and closes nothing, `commit-regressed`; once the ledgers are deleted, publishes the older commit |
 
 ## 4. Out of scope
 
@@ -195,5 +199,6 @@ nothing to ask about, so the corpus needs no slower period of its own.
    is never published.
    Consequence: with (a), a checkout that cannot see the published commit stays
    silent until it is fetched; and after a force push that removed the commit,
-   until a person deletes the ledger (section 3.2 rule 5). With (b), a checkout that is behind can publish an
-   older ready set and older drafts over newer ones.
+   until a person deletes the ledgers (section 3.2 rule 5). With (b), a checkout
+   that is behind can publish an older ready set and older drafts over newer
+   ones.
