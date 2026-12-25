@@ -28,7 +28,8 @@ pub fn git(at: &Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}: {out:?}");
 }
 
-const PRODUCER: &str = r#"#!/bin/sh
+const PRODUCER: &str = concat!(
+    r#"#!/bin/sh
 here="$(dirname "$0")"
 # A suite that answers some questions itself leaves this beside the stub.
 if [ -f "$here/producer.sh" ]; then . "$here/producer.sh"; fi
@@ -38,14 +39,17 @@ case "$*" in
   'registry plan --json') echo '{"ready":[{"id":"107-x","status":"approved","title":"with obligations"}]}' ;;
   'registry list --json') echo '{"items":[{"id":"107-x","status":"approved","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}' ;;
   'verify '*' --plan --json') if [ -f "$here/suite" ]; then printf '{"exitCode":0,"ok":true,"report":{"commands":["%s"],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' "$(/bin/cat "$here/suite")" $2; else printf '{"exitCode":0,"ok":true,"report":{"commands":[],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2; fi ;;
-  'delta --base '*' --head '*' --json')
+"#,
+    include_str!("scope_arm.sh"),
+    r#"  'delta --base '*' --head '*' --json')
     changes="$(git diff --name-only "$3" "$5" | /usr/bin/sed 's/.*/{"path":"&","change":"modified","classes":["implementation"]}/' | /usr/bin/paste -sd, -)"
     printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[%s],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" "$changes" ;;
   'registry closure --help') exit 0 ;;
   'registry closure --request - --json') /bin/cat > /dev/null; /bin/cat "$here/closure-answer" ;;
   *) exit 3 ;;
 esac
-"#;
+"#
+);
 
 /// The builder's provider: replays a recorded stream, reporting the
 /// permission mode the settings document grants (spec 078 section 3.3), as a

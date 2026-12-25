@@ -83,6 +83,7 @@ pub mod independence;
 pub mod judged;
 pub mod outcome;
 pub mod receipt;
+pub mod scope;
 pub mod suite;
 pub mod trust;
 pub mod wire;

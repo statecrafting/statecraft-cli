@@ -41,7 +41,8 @@ use std::process::{Command, Output};
 
 const RUN: &str = "107-x";
 
-const PRODUCER: &str = r#"#!/bin/sh
+const PRODUCER: &str = concat!(
+    r#"#!/bin/sh
 here="$(dirname "$0")"
 status="$(/bin/cat "$here/status" 2>/dev/null || echo approved)"
 case "$*" in
@@ -52,14 +53,17 @@ case "$*" in
     else printf '{"ready":[{"id":"107-x","status":"%s","title":"with obligations"}],"blocked":[]}\n' "$status"; fi ;;
   'registry list --json') printf '{"items":[{"id":"107-x","status":"%s","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}\n' "$status" ;;
   'verify '*' --plan --json') printf '{"exitCode":0,"ok":true,"report":{"commands":["%s"],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' "$(/bin/cat "$here/suite")" $2 ;;
-  'delta --base '*' --head '*' --json')
+"#,
+    include_str!("support/scope_arm.sh"),
+    r#"  'delta --base '*' --head '*' --json')
     changes="$(git diff --name-only "$3" "$5" | /usr/bin/sed 's/.*/{"path":"&","change":"modified","classes":["implementation"]}/' | /usr/bin/paste -sd, -)"
     printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.22.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[%s],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" "$changes" ;;
   'registry closure --help') exit 0 ;;
   'registry closure --request - --json') /bin/cat > /dev/null; /bin/cat "$here/closure-answer" ;;
   *) exit 3 ;;
 esac
-"#;
+"#
+);
 
 const PROVIDER: &str = r#"#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.267'; exit 0; fi

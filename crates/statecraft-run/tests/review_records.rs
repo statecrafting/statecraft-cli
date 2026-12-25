@@ -51,6 +51,7 @@ impl Fixture {
             contract: json!({"word": "current"}),
             delivery_check: None,
             suite: None,
+            scope: None,
         };
         review::append(
             &mut self.open(),

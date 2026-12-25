@@ -436,16 +436,10 @@ fn cross_spec_a_candidate_that_edits_another_specs_text_is_held_authority_change
     );
 }
 
-/// Spec 105 I-1: the run's own spec text, a spec the candidate adds and a
-/// derived shard are not held.
+/// Spec 105 I-1: the run's own spec text is not held.
 #[test]
-fn cross_spec_the_own_spec_a_new_spec_and_derived_shards_are_accepted() {
-    let f = with_two_specs(concat!(
-        "printf 'decision\\n' >> specs/107-x/spec.md\n",
-        "/bin/mkdir -p specs/108-new\n",
-        "printf '# new\\n' > specs/108-new/spec.md\n",
-        "printf changed > .statecraft/derived/001-other.json\n",
-    ));
+fn cross_spec_the_own_spec_is_accepted() {
+    let f = with_two_specs("printf 'decision\\n' >> specs/107-x/spec.md\n");
     let (code, answer) = f.accept("true");
     assert_eq!(code, 0, "{answer}");
     let fold = review::fold(&f.chain(), RUN);
@@ -456,6 +450,169 @@ fn cross_spec_the_own_spec_a_new_spec_and_derived_shards_are_accepted() {
         "{:?}",
         record.authority_paths
     );
+}
+
+/// Spec 128: a base that owns `theirs/` through another spec and declares its
+/// derived shards generated when `generated` says so.
+fn scoped(generated: bool, session: &str) -> Fixture {
+    let landing = json!({"default_branch": "main", "generated": [
+        {"paths": [".statecraft/derived/**"], "regenerate": ["true"]}]});
+    let mut project = json!({ "review": policy() });
+    if generated {
+        project["landing"] = landing;
+    }
+    let f = Fixture::with_project(Some(project));
+    let t = f.target.path();
+    for (path, text) in [
+        ("theirs/a.txt", "base\n"),
+        ("specs/107-x/spec.md", "# base\n"),
+        (".statecraft/derived/107-x.json", "{}"),
+    ] {
+        std::fs::create_dir_all(t.join(path).parent().unwrap()).unwrap();
+        std::fs::write(t.join(path), text).unwrap();
+    }
+    git(t, &["add", "."]);
+    git(t, &["commit", "--quiet", "-m", "another spec's file"]);
+    std::fs::write(f.bin.path().join("session.sh"), session).unwrap();
+    f.run();
+    f
+}
+
+/// The scope the acceptance in force records, and `review show`'s answer.
+fn scope_of(f: &Fixture) -> (Value, Value) {
+    let fold = review::fold(&f.chain(), RUN);
+    let record = fold.acceptance(1).unwrap();
+    let recorded = serde_json::to_value(&record.detail.scope).unwrap();
+    let (_, shown) = f.show();
+    assert_eq!(shown["acceptance"]["scope"], recorded, "{shown}");
+    (recorded, shown)
+}
+
+/// Spec 128 V-1: inside its territory, with its shards declared generated and
+/// a new file its own spec claims, a candidate is accepted with scope held.
+#[test]
+fn scope_a_candidate_inside_its_territory_is_accepted_and_reads_held() {
+    let f = scoped(
+        true,
+        concat!(
+            "printf more >> specs/107-x/spec.md\n",
+            "printf changed > .statecraft/derived/107-x.json\n",
+            "/bin/mkdir -p claimed\nprintf new > claimed/new.rs\n",
+        ),
+    );
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 0, "{answer}");
+    let (scope, _) = scope_of(&f);
+    assert_eq!(scope["verdict"], "held");
+    assert_eq!(scope["indexHash"], "stub-index");
+    assert_eq!(scope["sharedOutputs"], json!([".statecraft/derived/**"]));
+    assert_eq!(
+        scope["paths"],
+        json!([
+            {"path": ".statecraft/derived/107-x.json", "change": "modified",
+             "class": "shared-output", "owners": []},
+            {"path": "claimed/new.rs", "change": "added", "class": "unclaimed",
+             "owners": [], "claimedByCandidate": true},
+            {"path": "session-work.txt", "change": "added", "class": "own", "owners": [RUN]},
+            {"path": "specs/107-x/spec.md", "change": "modified", "class": "own", "owners": []},
+        ])
+    );
+}
+
+/// Spec 128 V-1: another spec's file edited or removed, an unclaimed document,
+/// an added spec and an undeclared shard each go to a person.
+#[test]
+fn scope_a_candidate_outside_its_territory_goes_to_a_person() {
+    for (generated, session, path, class) in [
+        (
+            true,
+            "printf x >> theirs/a.txt\n",
+            "theirs/a.txt",
+            "other-spec",
+        ),
+        (true, "/bin/rm theirs/a.txt\n", "theirs/a.txt", "other-spec"),
+        (
+            true,
+            "/bin/mkdir -p nobodys\nprintf x > nobodys/notes.md\n",
+            "nobodys/notes.md",
+            "unclaimed",
+        ),
+        (
+            true,
+            "/bin/mkdir -p specs/999-new\nprintf x > specs/999-new/spec.md\n",
+            "specs/999-new/spec.md",
+            "unclaimed",
+        ),
+        (
+            false,
+            "printf x > .statecraft/derived/107-x.json\n",
+            ".statecraft/derived/107-x.json",
+            "unclaimed",
+        ),
+    ] {
+        let f = scoped(generated, session);
+        let (code, answer) = f.accept("true");
+        assert_eq!(code, 1, "{path}: {answer}");
+        assert!(answer["receipt"].is_null(), "{answer}");
+        assert!(answer.to_string().contains(path), "{answer}");
+        let fold = review::fold(&f.chain(), RUN);
+        let record = &fold.acceptance(1).unwrap().detail;
+        assert_eq!(record.word, "failed");
+        assert_eq!(record.reason.as_deref(), Some("authority-change"));
+        assert_eq!(record.authority_paths, [path]);
+        let (scope, shown) = scope_of(&f);
+        assert_eq!(scope["verdict"], "strayed");
+        let paths = scope["paths"].as_array().unwrap();
+        let named = paths.iter().find(|p| p["path"] == path).unwrap();
+        assert_eq!(named["class"], class, "{named}");
+        if !generated {
+            assert_eq!(scope["sharedOutputs"], "not-declared");
+        }
+        assert_eq!(shown["next"], "operator", "{shown}");
+        assert_eq!(shown["nextReason"], "authority-change", "{shown}");
+    }
+}
+
+/// Spec 128 V-1 and I-1: owners that cannot be read are `unknown` and refuse;
+/// a record with no scope reads `not-recorded`.
+#[test]
+fn scope_an_unreadable_index_is_unknown_and_an_old_record_not_recorded() {
+    let f = scoped(true, "");
+    std::fs::write(
+        f.bin.path().join("scope-refusal"),
+        r#"{"error":{"kind":"stale","message":"index is stale"},"schemaVersion":"1.1.0"}"#,
+    )
+    .unwrap();
+    let (code, answer) = f.accept("true");
+    assert_eq!(code, 1, "{answer}");
+    let fold = review::fold(&f.chain(), RUN);
+    let detail = &fold.acceptance(1).unwrap().detail;
+    assert_eq!(detail.reason.as_deref(), Some("authority-change"));
+    assert!(detail.authority_paths.is_empty());
+    let (scope, _) = scope_of(&f);
+    assert_eq!(scope["verdict"], "unknown");
+    assert!(
+        scope["reason"].as_str().unwrap().contains("index is stale"),
+        "{scope}"
+    );
+    assert_eq!(scope["paths"], json!([]));
+
+    let mut older = serde_json::to_value(detail).unwrap();
+    older.as_object_mut().unwrap().remove("scope");
+    let older: review::Acceptance = serde_json::from_value(older).unwrap();
+    assert!(older.scope.is_none());
+    review::append(
+        &mut f.chain(),
+        RUN,
+        1,
+        review::ACCEPTANCE_SUBJECT,
+        "acceptance",
+        &older,
+        "2026-12-05T00:00:00Z",
+    )
+    .unwrap();
+    let (_, shown) = f.show();
+    assert_eq!(shown["acceptance"]["scope"], "not-recorded", "{shown}");
 }
 
 /// Spec 107: a base that declares `check` as its delivery check, and an

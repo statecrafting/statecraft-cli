@@ -196,7 +196,8 @@ fn executable(path: &Path, script: &str) {
 /// The producer stub: `run_startup`'s, answering `registry closure` from a
 /// file as `contract_binding`'s does, so a closure can move between binding
 /// and acceptance.
-const PRODUCER: &str = r#"#!/bin/sh
+const PRODUCER: &str = concat!(
+    r#"#!/bin/sh
 here="$(dirname "$0")"
 case "$*" in
   --version) echo 'spec-spine 0.20.0' ;;
@@ -205,12 +206,15 @@ case "$*" in
   'registry plan --json') echo '{"ready":[{"id":"replay","title":"recorded stream"}]}' ;;
   'registry list --json') echo '{"items":[{"id":"replay","status":"approved","implementation":"pending","obligations":[{"id":"R-1","kind":"requirement","text":"t","anchor":"a"}]}]}' ;;
   'verify '*' --plan --json') printf '{"exitCode":0,"ok":true,"report":{"commands":[],"skipped":[],"specId":"%s"},"schemaVersion":"0.6.0","verb":"verify"}' $2 ;;
-  'delta --base '*' --head '*' --json') printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.20.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" ;;
+"#,
+    include_str!("../support/scope_arm.sh"),
+    r#"  'delta --base '*' --head '*' --json') printf '{"exitCode":0,"ok":true,"report":{"schemaVersion":"0.1.0","tool":{"name":"spec-spine","version":"0.20.0"},"classifiedUnder":"base","base":"%s","mergeBase":"%s","head":"%s","changes":[],"counts":{},"priorPolicy":{"required":false,"classes":[]}},"schemaVersion":"0.6.0","verb":"delta"}' "$3" "$3" "$5" ;;
   'registry closure --help') exit 0 ;;
   'registry closure --request - --json') /bin/cat > /dev/null; /bin/cat "$here/closure-answer" ;;
   *) exit 3 ;;
 esac
-"#;
+"#
+);
 
 /// A closure answer for the one spec, whose obligation reads `text`.
 fn closure(text: &str) -> String {
