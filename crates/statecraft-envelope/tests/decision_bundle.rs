@@ -1878,6 +1878,33 @@ fn the_platforms_delegated_bundles_that_agree_are_read_whole() {
     }
 }
 
+/// Spec 190 section 3.2: "An artifact no claim names is checked against its
+/// key and otherwise ignored."
+#[test]
+fn an_artifact_no_claim_names_is_checked_against_its_key_and_ignored() {
+    use statecraft_envelope::hash::{Cid, Codec, Hash};
+    let (valid, _) = vectors();
+    let policy = policy_v3(true);
+    let named = read_case(&valid, &serde_json::json!({}), Some(&policy));
+    let extra = |bytes: &[u8]| {
+        let key = Cid {
+            codec: Codec::Raw,
+            hash: Hash::of(b"named by no claim"),
+        };
+        let mut artifacts = serde_json::Map::new();
+        artifacts.insert(key.to_string_key(), serde_json::json!(bytes));
+        let patch = serde_json::json!({ "artifacts": artifacts });
+        read_case(&valid, &patch, Some(&policy))
+    };
+    let v = extra(b"named by no claim");
+    assert_eq!(v.divergence, None);
+    assert_eq!(format!("{v:?}"), format!("{named:?}"));
+    let v = extra(b"other bytes");
+    let why = v.divergence.unwrap();
+    assert!(why.ends_with("does not hash to its identifier"), "{why}");
+    assert!(v.decisions.is_empty());
+}
+
 /// Spec 190 V-1: every diverging case fails whole for the reason it names, in
 /// this reader's words where an older check of it answers first.
 #[test]

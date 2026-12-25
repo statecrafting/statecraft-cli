@@ -321,7 +321,9 @@ fn grant_acts(
 }
 
 /// The kept bytes of every carried host record and signature line, each its
-/// claim's `reference.native.cid`, unless a recorded tombstone names it.
+/// claim's `reference.native.cid`, unless a recorded tombstone names it. Spec
+/// 190 section 3.2: "An artifact no claim names is checked against its key and
+/// otherwise ignored", unlike an act no carried grant names.
 fn artifacts(r: &mut Reader<'_>, resolved: &Resolved) -> Result<(), String> {
     let bundle = r.bundle;
     let carried = bundle
