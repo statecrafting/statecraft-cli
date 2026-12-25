@@ -97,4 +97,5 @@ The tests are written by spec 168's implementing change.
 
 ```verify:cli
 cargo test -p statecraft-cli --locked --test provider_account
+cargo test -p statecraft-cli --locked --test hosted_submit_records account_label
 ```
