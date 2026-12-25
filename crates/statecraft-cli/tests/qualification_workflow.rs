@@ -20,6 +20,9 @@ mod hermetic_git;
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/pinned_engine.rs"]
+mod pinned_engine;
+
 #[path = "support/provider_token.rs"]
 mod provider_token;
 
@@ -90,6 +93,7 @@ impl Sandbox {
             .env("STATECRAFT_HOME", provider_token::with_token(self.home()))
             .env("STATECRAFT_NATIVE_ROOT", self.native())
             .env("HOME", self.dir.path())
+            .env("PATH", pinned_engine::path())
             .output()
             .expect("the binary runs")
     }
@@ -174,6 +178,7 @@ impl Sandbox {
             .env("STATECRAFT_HOME", provider_token::with_token(self.home()))
             .env("STATECRAFT_NATIVE_ROOT", self.native())
             .env("HOME", self.dir.path())
+            .env("PATH", pinned_engine::path())
             .env("FAKE_PROVIDER_MODE", mode)
             .output()
             .expect("the binary runs")
@@ -901,6 +906,7 @@ fn a_captures_settings_file_is_in_the_exchange_directory_and_not_the_operators_w
         )
         .env("STATECRAFT_NATIVE_ROOT", sandbox.native())
         .env("HOME", sandbox.dir.path())
+        .env("PATH", pinned_engine::path())
         .env("FAKE_PROVIDER_MODE", "faithful")
         .env("FAKE_TRACE", "stderr")
         .env("FAKE_OPERATOR_DIR", &dir)

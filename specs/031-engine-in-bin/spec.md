@@ -160,6 +160,14 @@ is a test-only transition seam. It adds no retired candidate to a product
 resolver, rendered file, verb or hook, and it disappears from execution once
 revision 13 is the base.
 
+**2026-12-25: two more CLI suites take the engine from `.bin/`.**
+`acceptance_script` and `qualification_workflow` run `init` with the real
+engine and took it from `PATH`, so on a machine whose shared copy is another
+release they judged that release. When this repository moved its pin to 0.33.0,
+29 of their tests failed beside a shared 0.32.0 and passed in CI. They now put
+the repository's own `.bin` first on `PATH` and stop with a message when it
+holds no engine. What the product resolves is unchanged.
+
 ## Verification
 
 The implementation first captures revision 12's changed template bytes under

@@ -17,6 +17,9 @@
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/pinned_engine.rs"]
+mod pinned_engine;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -71,7 +74,7 @@ impl Run {
             .arg(repo().join("scripts/acceptance/managed-session.sh"))
             .arg(stage)
             .env_clear()
-            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .env("PATH", pinned_engine::path())
             .env("HOME", self.dir.path())
             .env("TMPDIR", self.dir.path())
             .env("ACC", self.acc())
