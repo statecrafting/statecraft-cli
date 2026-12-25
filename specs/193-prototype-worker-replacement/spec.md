@@ -129,11 +129,17 @@ that conflict with decisions already recorded here.
 
 ### 3.3 The two workers on one host
 
-They cannot run side by side on one host. Both use the host directory of spec
-121 section 3.1, and in it the same host id and the same `updates/` paths, where
+They cannot run side by side on one host. From version 0.5 the prototype uses the
+host directory of spec 121 section 3.1, and in it the same host id and the same `updates/` paths, where
 each writes its own form of `state.json` and `last.json`. The old worker does
 not take the lock of spec 121 section 3.4. Both name the same worker identifier
 for their login item (spec 175 section 3.3 and its section 6 item 4).
+
+Version 0.4 shares none of this. Its directory is `~/.statecraft-seat/` and its
+launchd label is `ing.statecraft.seat-worker`. No file clashes, but one person
+then has two workers on one host, so section 3.6 looks for this form too. A
+move from 0.4 to 0.5 leaves `~/.statecraft-seat` as a link to the host
+directory.
 
 They also report to different hubs, so a host moves in one step: the old login
 item is unregistered and the old worker has ended, `updates/` is set aside,
@@ -180,13 +186,13 @@ from the phone is no condition (item 4).
 
 Before `host run` takes its lock, and after the last precondition of `host
 service enable` (spec 175 section 3.4), the verb looks for the prototype's
-worker, on macOS only:
+worker, on macOS only, in both forms of section 3.3:
 
 | Found | Result |
 |---|---|
-| The host directory's `worker.sock` takes a connection | refused `prototype-worker-present`, exit 2, saying how to stop it |
-| The system reports a login item under the worker identifier that is not this bundle's | the same |
-| Either cannot be told | the same, saying that it could not be told |
+| `worker.sock` in the host directory or in `~/.statecraft-seat/` takes a connection | refused `prototype-worker-present`, exit 2, saying how to stop it |
+| The system reports a login item under the worker identifier that is not this bundle's, or any under `ing.statecraft.seat-worker` | the same |
+| Any of these cannot be told | the same, saying that it could not be told |
 | No such socket, or one that refuses the connection because nothing listens, and no such login item | the verb goes on |
 
 The verb closes the connection without sending a byte. It stops, unregisters
@@ -225,6 +231,12 @@ replaces what. It does not say when.
   item 7 decided a bundle with no window, and spec 039 defers every interface
   but the cockpit: the change that moves the code has to have both changed by
   the owner first, and this answer changes neither.
+
+**2026-12-25: the refusal also looks for version 0.4.** This spec was drafted
+from version 0.5.0. A host was then found running 0.4.1, whose directory and
+label section 3.6's tests did not cover, so the refusal would have passed over a
+running prototype. Sections 3.3 and 3.6 now name both forms. No answer in this
+section changes.
 
 ## 6. Open for the owner
 
