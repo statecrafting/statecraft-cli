@@ -2,7 +2,7 @@
 id: "197-publish-never-goes-back"
 title: "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-25"
 summary: >
   Spec 129 says the publisher never publishes a commit that is an ancestor of
@@ -13,7 +13,11 @@ summary: >
 amends:
   - "129-inbox-publisher"
   - "192-corpus-at-head"
+extends:
+  # Section 2: the operand of the verb.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
+  - "006-command-surface"
   - "129-inbox-publisher"
   - "192-corpus-at-head"
 obligations:
@@ -202,3 +206,9 @@ a force push that removed the commit, until a person deletes the ledgers
 ## 6. Open for the owner
 
 Nothing is open.
+
+## Verification
+
+```verify:cli
+cargo test -p statecraft-cli --locked --test project_specs
+```
