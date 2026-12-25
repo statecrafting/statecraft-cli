@@ -8,6 +8,8 @@
 mod candidate;
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
+#[path = "publish/corpus.rs"]
+mod corpus;
 #[path = "publish/landed.rs"]
 mod landed;
 
@@ -224,6 +226,10 @@ struct Host {
     asked: RefCell<Vec<String>>,
     /// Asked to stop while the next `review show` runs.
     stop: StdCell<Option<Arc<Stopper>>>,
+    /// What `project specs` answers of a root, or `verb-refused`.
+    checkouts: RefCell<BTreeMap<String, corpus::Checkout>>,
+    /// How many of its answers held the whole corpus.
+    whole: StdCell<usize>,
 }
 
 impl Reader for Host {
@@ -237,6 +243,18 @@ impl Reader for Host {
                 request_stop(&stopper);
             }
             return self.shown.borrow().get(*run).cloned().ok_or("verb-refused");
+        }
+        if let ["project", "specs", root, rest @ ..] = args {
+            let against = match rest {
+                [] => None,
+                ["--against", commit] => Some(*commit),
+                other => panic!("{other:?}"),
+            };
+            let checkouts = self.checkouts.borrow();
+            let v = checkouts.get(*root).ok_or("verb-refused")?.answer(against);
+            self.whole
+                .set(self.whole.get() + usize::from(v["specs"].is_array()));
+            return Ok(v);
         }
         let ["record", "events", root, "--limit", limit, rest @ ..] = args else {
             assert_eq!(args, ["project", "list"], "no other verb is invoked");
@@ -426,6 +444,12 @@ impl World {
                 shown: RefCell::default(),
                 asked: RefCell::default(),
                 stop: StdCell::default(),
+                checkouts: RefCell::new(
+                    ["/work/alpha", "/work/beta"]
+                        .map(|root| (root.to_string(), corpus::Checkout::default()))
+                        .into(),
+                ),
+                whole: StdCell::default(),
             },
             cell,
             hub,
@@ -515,7 +539,7 @@ impl World {
             .iter()
             .map(|b| {
                 let source = &b["source"];
-                let of = ["question", "invocation", "run"];
+                let of = ["question", "invocation", "run", "spec"];
                 let of = of.iter().find_map(|m| source[m].as_str());
                 format!(
                     "{} {}",

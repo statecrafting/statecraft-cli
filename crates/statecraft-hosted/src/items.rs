@@ -60,7 +60,7 @@ pub enum Op {
     Withdraw,
 }
 
-/// The item kinds this crate can send. The platform has two more.
+/// The item kinds this crate can send. The platform has one more.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
@@ -73,6 +73,8 @@ pub enum Kind {
     LoopStopped,
     /// An accepted candidate that waits on a person (spec 082 section 3.11).
     Candidate,
+    /// A draft spec at a commit (spec 192 section 3.3).
+    Ratify,
 }
 
 /// The `nextReason` words a `candidate` item is raised for and may carry.
@@ -104,6 +106,41 @@ pub struct Cite {
     pub digest: String,
 }
 
+/// What ended a need: a record, or for a [`Kind::Ratify`] a commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Cited {
+    /// A record.
+    Record(Cite),
+    /// A commit, by its full id.
+    Commit {
+        /// The id.
+        commit: String,
+    },
+}
+
+impl From<Cite> for Cited {
+    fn from(record: Cite) -> Cited {
+        Cited::Record(record)
+    }
+}
+
+impl Cited {
+    fn name(&self) -> &str {
+        match self {
+            Cited::Record(record) => &record.digest,
+            Cited::Commit { commit } => commit,
+        }
+    }
+
+    fn is_of(&self, kind: Kind) -> bool {
+        match self {
+            Cited::Record(record) => kind != Kind::Ratify && is_cite(record),
+            Cited::Commit { commit } => kind == Kind::Ratify && is_commit(commit),
+        }
+    }
+}
+
 /// One entry, as the hub reads it, without the publishing host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Publish {
@@ -118,7 +155,7 @@ pub struct Publish {
     pub spec: Option<String>,
     /// The members that key the item within its repository and kind.
     pub source: BTreeMap<String, String>,
-    /// The record the need is about.
+    /// The record the need is about, or a draft's spec id and file digest.
     pub subject: Cite,
     /// The operator the record names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -136,9 +173,9 @@ pub struct Publish {
     /// The source's closed words.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub detail: BTreeMap<String, String>,
-    /// The record that ended the need, for a `resolve` or a `withdraw`.
+    /// What ended the need, for a `resolve` or a `withdraw`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub record: Option<Cite>,
+    pub record: Option<Cited>,
     /// How a `resolve` closes the item.
     #[serde(default, rename = "as", skip_serializing_if = "Option::is_none")]
     pub closes: Option<As>,
@@ -155,7 +192,7 @@ impl Publish {
     /// subject digest and cited digest, in that order. It holds no time and
     /// no counter, so the same need gives the same id from any replay.
     pub fn id(&self) -> String {
-        let cited = self.record.as_ref().map(|r| r.digest.as_str());
+        let cited = self.record.as_ref().map(Cited::name);
         let parts = json!([self.kind, self.key(), self.op, self.subject.digest, cited]);
         crate::sha256_hex(parts.to_string().as_bytes())
     }
@@ -167,7 +204,13 @@ impl Publish {
         rule(self.spec.as_deref().is_none_or(is_ident), "spec")?;
         rule(self.kind.is_source(&self.source), "source")?;
         rule(is_cite(&self.subject), "subject")?;
-        rule(self.assignee.as_deref().is_none_or(is_operator), "assignee")?;
+        // The platform assigns a draft to nobody.
+        rule(
+            self.assignee
+                .as_deref()
+                .is_none_or(|a| self.kind != Kind::Ratify && is_operator(a)),
+            "assignee",
+        )?;
         // Spec 129 section 3.3 rule 2: only a question expires.
         rule(
             self.expires.is_none() || self.kind == Kind::Question,
@@ -202,13 +245,17 @@ impl Publish {
                     ),
                     (Kind::LoopStopped, "reason") => is_word(v),
                     (Kind::LoopStopped, "run") => is_ident(v),
+                    (Kind::Ratify, "commit") => is_commit(v),
                     _ => false,
-                }),
+                })
+                && (self.kind != Kind::Ratify
+                    || self.op != Op::Open
+                    || self.detail.contains_key("commit")),
             "detail",
         )?;
         rule(
             self.record.is_some() == (self.op != Op::Open)
-                && self.record.as_ref().is_none_or(is_cite),
+                && self.record.as_ref().is_none_or(|r| r.is_of(self.kind)),
             "record",
         )?;
         rule(self.closes.is_some() == (self.op == Op::Resolve), "as")
@@ -227,6 +274,7 @@ impl Kind {
             "delivery-failed" => Some(Kind::DeliveryFailed),
             "loop-stopped" => Some(Kind::LoopStopped),
             "candidate" => Some(Kind::Candidate),
+            "ratify" => Some(Kind::Ratify),
             _ => None,
         }
     }
@@ -243,6 +291,7 @@ impl Kind {
             Kind::DeliveryFailed => &["run", "head"],
             Kind::LoopStopped => &["invocation"],
             Kind::Candidate => &["run", "candidate"],
+            Kind::Ratify => &["spec"],
         }
     }
 
@@ -298,6 +347,13 @@ pub fn is_digest(s: &str) -> bool {
             && h.bytes()
                 .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
     })
+}
+
+/// A commit's full id: 40 or 64 lowercase hexadecimal digits.
+pub fn is_commit(s: &str) -> bool {
+    matches!(s.len(), 40 | 64)
+        && s.bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 /// An operator string as it may be sent: 1 to [`MAX_OPERATOR`] bytes of
@@ -523,7 +579,7 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::
     Option::deserialize(d)
 }
 
-const OTHER_KINDS: [&str; 2] = ["ratify", "host-update"];
+const OTHER_KINDS: [&str; 1] = ["host-update"];
 
 fn page(
     http: &Http,

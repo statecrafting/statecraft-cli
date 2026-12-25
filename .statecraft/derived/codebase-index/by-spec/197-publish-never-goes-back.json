@@ -6,12 +6,17 @@
     ],
     "dependsOn": [
       "006-command-surface",
+      "121-host-mode-and-hub-login",
       "129-inbox-publisher",
       "192-corpus-at-head"
     ],
     "implementingPaths": [
       {
         "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
         "source": "spec-edge"
       }
     ],
@@ -28,11 +33,24 @@
           "kind": "directory",
           "path": "crates/statecraft-cli/"
         }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
       }
     ],
     "specId": "197-publish-never-goes-back",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a43e6e75f9448253bc9f5049aa8e2dcd686e9670949928ca3c35f367c9d13463"
+  "shardHash": "1ee633ab74fd5066429966453840f205bbfe718e20eb3ab8bb8b16f2851056ff"
 }

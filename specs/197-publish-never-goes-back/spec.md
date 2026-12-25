@@ -14,10 +14,12 @@ amends:
   - "129-inbox-publisher"
   - "192-corpus-at-head"
 extends:
-  # Section 2: the operand of the verb.
+  # Section 2: the operand of the verb, and the publisher's read of it.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
   - "006-command-surface"
+  - "121-host-mode-and-hub-login"
   - "129-inbox-publisher"
   - "192-corpus-at-head"
 obligations:
@@ -211,4 +213,5 @@ Nothing is open.
 
 ```verify:cli
 cargo test -p statecraft-cli --locked --test project_specs
+cargo test -p statecraft-host --locked --test publish corpus
 ```

@@ -8,7 +8,7 @@ use statecraft_hosted::Origin;
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::{
-    As, Cite, Kind, Listing, MAX_PAGES, NotRead, NotTaken, Op, PAGE, Publish, Published,
+    As, Cite, Cited, Kind, Listing, MAX_PAGES, NotRead, NotTaken, Op, PAGE, Publish, Published,
     holds_host, publish, published,
 };
 use std::collections::BTreeMap;
@@ -85,7 +85,7 @@ fn resolve() -> Publish {
         assignee: None,
         expires: None,
         detail: BTreeMap::new(),
-        record: Some(cite("run-1/1/question-answer/5", 'c')),
+        record: Some(cite("run-1/1/question-answer/5", 'c').into()),
         closes: Some(As::ResolvedElsewhere),
         ..open()
     }
@@ -162,7 +162,7 @@ fn a_publish_id_covers_its_key_action_and_digests_only() {
         changed(&|p| p.source = map(&[("run", "run-2")])),
         resolve().id(),
         Publish {
-            record: Some(cite("other", 'e')),
+            record: Some(cite("other", 'e').into()),
             ..resolve()
         }
         .id(),
@@ -265,7 +265,10 @@ fn an_entry_that_breaks_the_platforms_rules_is_never_sent() {
         ("detail", detail("tool", "run the tests")),
         ("detail", detail("input", "x")),
         ("detail", detail("inputDigest", "b")),
-        ("record", Box::new(|p| p.record = Some(cite("r", 'c')))),
+        (
+            "record",
+            Box::new(|p| p.record = Some(cite("r", 'c').into())),
+        ),
         ("record", Box::new(|p| p.op = Op::Withdraw)),
         ("as", Box::new(|p| p.closes = Some(As::Expired))),
     ];
@@ -345,11 +348,12 @@ fn a_failed_delivery_has_its_own_source_and_closed_words() {
 /// platform commit 35f2ff55. The hub refuses a source with any other member.
 #[test]
 fn each_kinds_source_members_are_the_platforms() {
-    let platform: [(&str, Kind, &[&str]); 4] = [
+    let platform: [(&str, Kind, &[&str]); 5] = [
         ("question", Kind::Question, &["run", "attempt", "question"]),
         ("delivery-failed", Kind::DeliveryFailed, &["run", "head"]),
         ("loop-stopped", Kind::LoopStopped, &["invocation"]),
         ("candidate", Kind::Candidate, &["run", "candidate"]),
+        ("ratify", Kind::Ratify, &["spec"]),
     ];
     for (word, kind, members) in platform {
         assert_eq!(serde_json::to_value(kind).unwrap(), word);
@@ -371,11 +375,15 @@ fn each_kinds_source_members_are_the_platforms() {
             kind,
             source,
             expires: None,
-            detail: BTreeMap::new(),
+            assignee: None,
+            detail: match kind {
+                Kind::Ratify => map(&[("commit", &"a".repeat(40))]),
+                _ => BTreeMap::new(),
+            },
             ..open()
         };
         assert_eq!(entry(source(members)).check(), Ok(()), "{word}");
-        let more = [members, &["spec"]].concat();
+        let more = [members, &["more"]].concat();
         for wrong in [&more[..], &members[1..]] {
             assert_eq!(entry(source(wrong)).check(), Err("source"), "{word}");
         }
@@ -453,6 +461,55 @@ fn a_candidate_has_its_own_closed_words() {
     ] {
         assert_eq!(with(k, v), Err("detail"), "{k} {v}");
     }
+}
+
+/// A draft names its commit, and ends at one: never at a record, as a
+/// record's need never ends at a commit.
+#[test]
+fn a_draft_has_a_commit_and_no_assignee() {
+    let commit = "a".repeat(40);
+    let draft = Publish {
+        kind: Kind::Ratify,
+        source: map(&[("spec", "012-x")]),
+        assignee: None,
+        expires: None,
+        detail: map(&[("commit", &commit)]),
+        ..open()
+    };
+    let ended = |record: Cited, of: &Publish| Publish {
+        op: Op::Withdraw,
+        detail: BTreeMap::new(),
+        record: Some(record),
+        ..of.clone()
+    };
+    let at = |commit: &str| Cited::Commit {
+        commit: commit.into(),
+    };
+    assert_eq!(draft.check(), Ok(()));
+    let withdrawn = ended(at(&commit), &draft);
+    assert_eq!(withdrawn.check(), Ok(()));
+    let sent = serde_json::to_value(&withdrawn).unwrap();
+    assert_eq!(sent["record"], json!({ "commit": commit }));
+    assert_eq!(serde_json::from_value::<Publish>(sent).unwrap(), withdrawn);
+    assert_ne!(withdrawn.id(), ended(at(&"b".repeat(40)), &draft).id());
+
+    let change = |change: fn(&mut Publish)| {
+        let mut p = draft.clone();
+        change(&mut p);
+        p.check()
+    };
+    assert_eq!(change(|p| p.detail.clear()), Err("detail"));
+    assert_eq!(
+        change(|p| p.detail = map(&[("commit", "main")])),
+        Err("detail")
+    );
+    assert_eq!(change(|p| p.assignee = Some("ada".into())), Err("assignee"));
+    assert_eq!(ended(cite("r", 'c').into(), &draft).check(), Err("record"));
+    assert_eq!(ended(at("abc"), &draft).check(), Err("record"));
+    let mut question = open();
+    question.expires = None;
+    question.assignee = None;
+    assert_eq!(ended(at(&commit), &question).check(), Err("record"));
 }
 
 fn uuid(n: usize) -> String {

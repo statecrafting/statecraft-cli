@@ -1,6 +1,6 @@
 //! The inbox publisher (spec 129): `question`, `delivery-failed`,
-//! `loop-stopped` and `candidate` items, derived from the records and compared
-//! with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
+//! `loop-stopped` and `candidate` items, derived from the records, and
+//! `ratify` items, from the corpus, compared with what the hub acknowledged. The worker runs one [`Publisher::cycle`]
 //! after each heartbeat the hub acknowledged and keeps its [`Report`] for
 //! `host status`. No other item kind is built, and of the moved lines only a
 //! run that landed.
@@ -31,11 +31,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 mod candidate;
+mod corpus;
 mod delivery;
 mod landed;
 mod stopped;
 
 pub use candidate::Candidates;
+pub use corpus::Corpus;
 pub use delivery::{Deliveries, NO_ITEM_KIND, Need};
 pub use landed::{Lines, MAX_LINES, RETENTION_SECS};
 pub use stopped::{Stops, settled};
@@ -93,6 +95,10 @@ pub struct Refused {
     /// How many entries wait, where a bound holds them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<usize>,
+    /// The ledger to delete, where only that ends the refusal (spec 197
+    /// section 3.2 rule 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger: Option<String>,
 }
 
 impl Refused {
@@ -103,6 +109,7 @@ impl Refused {
             publish_id: None,
             member: None,
             waiting: None,
+            ledger: None,
         }
     }
 }
@@ -153,6 +160,9 @@ pub struct Ledger {
     /// none until one is after a replay came due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved: Option<u64>,
+    /// The corpus published.
+    #[serde(default, skip_serializing_if = "Corpus::is_empty")]
+    pub corpus: Corpus,
 }
 
 /// How far a replay has come.
@@ -204,6 +214,11 @@ impl Ledger {
         self.replay_due = true;
         self.replay = Progress::default();
         self.moved = None;
+        self.corpus.owed = true;
+        let drafts = self.open.iter().filter(|(_, i)| i.kind == Kind::Ratify);
+        self.corpus
+            .unsure
+            .extend(drafts.map(|(key, _)| key.clone()));
     }
 }
 
@@ -535,7 +550,7 @@ fn close(opened: Publish, record: &Cite, how: End) -> Publish {
     Publish {
         op,
         closes,
-        record: Some(record.clone()),
+        record: Some(record.clone().into()),
         assignee: None,
         expires: None,
         recorded_at: None,
@@ -632,7 +647,8 @@ pub fn compare(
         .filter(|p| !stale_open(p, now))
         .map(Publish::key)
         .collect();
-    for (key, item) in open {
+    // A draft is no record's to explain.
+    for (key, item) in open.iter().filter(|(_, i)| i.kind != Kind::Ratify) {
         match fold.about(&item.source, &item.subject.digest) {
             Some((ended, asked)) => {
                 if let Some((position, record, how)) = ended {
@@ -916,7 +932,16 @@ impl Publisher<'_> {
             .flatten()
             .collect();
         let mut out = Cycle::default();
-        for (project, (path, ledger)) in projects.iter().zip(&mut held) {
+        for (n, project) in projects.iter().enumerate() {
+            let siblings: Vec<Ledger> = held
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != n)
+                .filter_map(|(_, (_, l))| l.as_ref())
+                .filter(|l| Some(&l.repository) == project.repository_id.as_ref())
+                .cloned()
+                .collect();
+            let (path, ledger) = &mut held[n];
             let ledger = ledger.take().unwrap_or_else(|| Ledger {
                 replay_due: true,
                 ..Ledger::default()
@@ -943,6 +968,7 @@ impl Publisher<'_> {
                     .filter(|n| Some(**n) == project.repository_id.as_ref())
                     .count()
                     > 1,
+                siblings,
                 listing: None,
                 ledger,
             };
@@ -952,10 +978,12 @@ impl Publisher<'_> {
             };
             total = pass.elsewhere + pass.ledger.open.len();
             listing = pass.listing.take().or(listing);
+            let after = pass.ledger.clone();
             out.steps.push(pass.report(done.err()));
             if let Err(Hold::Host(stopped)) = done {
                 out.stopped = Some(stopped);
             }
+            held[n].1 = Some(after);
         }
         // With no project left to replay, a start still reads the list.
         if started && named.is_empty() && self.stopper.requested().is_none() {
@@ -1022,6 +1050,8 @@ struct Pass<'a> {
     elsewhere: usize,
     /// Whether another registered project names the same repository.
     shared: bool,
+    /// The ledgers of those projects.
+    siblings: Vec<Ledger>,
     /// The hub's open items, where this step read them.
     listing: Option<Listing>,
     step: Step,
@@ -1061,6 +1091,10 @@ impl Pass<'_> {
             return Err(Hold::Repository(Some("no-repository")));
         };
         let l = &mut self.ledger;
+        if l.repository != *repository {
+            // A commit was published for one repository.
+            l.corpus = Corpus::default();
+        }
         if l.store_epoch != epoch || l.repository != *repository {
             l.owe_replay();
         }
@@ -1083,11 +1117,17 @@ impl Pass<'_> {
             return Err(Hold::Repository(self.waiting()));
         }
         let root = project.root.to_string_lossy();
-        if self.unchanged(&root) {
+        self.records(repository, &root, now)?;
+        self.corpus(repository, &root)
+    }
+
+    /// The needs of the repository's record.
+    fn records(&mut self, repository: &str, root: &str, now: u64) -> Result<(), Hold> {
+        if self.unchanged(root) {
             return Ok(());
         }
         let cursor = self.ledger.cursor.clone();
-        let mut fold = read(self.cx.reader, repository, &root, cursor.as_ref())
+        let mut fold = read(self.cx.reader, repository, root, cursor.as_ref())
             .map_err(|reason| Hold::Repository(Some(reason)))?;
         self.step.undecodable.clone_from(&fold.undecodable);
         self.step.torn = fold.torn;
@@ -1108,7 +1148,7 @@ impl Pass<'_> {
             self.may_send()?;
             self.adopt(&fold)?;
         }
-        let judged = self.judge(&mut fold, &root, replay)?;
+        let judged = self.judge(&mut fold, root, replay)?;
         self.send_all(&fold, replay, judged)
     }
 
@@ -1271,7 +1311,7 @@ impl Pass<'_> {
             let item = match fold.about(&q.source, &q.subject_digest) {
                 Some((_, asked)) => asked.clone(),
                 // It may be the other project's to explain.
-                None if self.shared => {
+                None if self.shared && q.kind != Kind::Ratify => {
                     l.notes
                         .push(Refused::of("repository-shared", Some(&q.subject_digest)));
                     continue;
@@ -1532,6 +1572,8 @@ impl Pass<'_> {
         step.refusals = l.refusals;
         step.refusals.extend(l.notes);
         step.refusals.extend(l.refused.into_values());
+        step.refusals.extend(l.corpus.says);
+        step.refusals.extend(l.corpus.refused.into_values());
         let word = match hold {
             Some(Hold::Repository(word)) => word,
             Some(Hold::Host(Stopped::LoggedOut)) => Some("logged-out"),

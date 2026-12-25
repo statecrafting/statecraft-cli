@@ -8,6 +8,7 @@
     "declaresAcceptance": true,
     "dependsOn": [
       "006-command-surface",
+      "121-host-mode-and-hub-login",
       "129-inbox-publisher",
       "192-corpus-at-head"
     ],
@@ -18,6 +19,14 @@
         "unit": {
           "kind": "directory",
           "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
         }
       }
     ],
@@ -61,7 +70,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "855292c16f2d9983c8d17755ea597f5dc2f8deee74d3a021f907816568d0d38a",
-      "197-the-publisher-never-goes-back": "511314a4c6921829bb55aa515b5556447e1d5645371614f2a9acfdaad7d547df",
+      "197-the-publisher-never-goes-back": "2d17a24923005052564ca2b141361d07a6d37394e45c5246524287bd5f4fa59c",
       "2-territory": "8c75022f53e54e808a5c6c510a75ad576c9f9294c6f5daadbd18b3c9cab2b912",
       "3-1-the-operand": "48c9a5fc138130002da2287d89e3b1385d955cf5cb7a5e12d218efba90baa80e",
       "3-2-what-the-publisher-does": "445c73d86c882a88ba22a252757437c19c204d1fbc2d76b97733e848cf46beba",
@@ -70,7 +79,7 @@
       "4-out-of-scope": "25b43b36ae747e5614074d6c4ce957236d53e729f573a83210295dd2717569cb",
       "5-resolved-decisions": "5d1581f3b0f9351808895f119738ad2ac767b552b923159d9782c441ce79cdbc",
       "6-open-for-the-owner": "735bbe188fd2b731e6da4b3117840bdec8cf9f0d7dec96709e7667de6d8b1891",
-      "verification": "2300a0b883fc9ec0b53440d1ab4a2957bd70d9b58b559471cd87be3fa131686e"
+      "verification": "96ad642134c1ae416a6f19b099b7e4b0520f898760743f555e18858380be1d9a"
     },
     "sectionHeadings": [
       "197: The publisher never goes back",
@@ -90,6 +99,6 @@
     "summary": "Spec 129 says the publisher never publishes a commit that is an ancestor of the one it last published for a repository. It reads only this binary's --json answers, and none says how two commits stand. This spec gives project specs one optional operand that does, says which answers publish, and lets the verb leave the corpus unread when the head is the commit named.\n",
     "title": "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
   },
-  "shardHash": "a43e6e75f9448253bc9f5049aa8e2dcd686e9670949928ca3c35f367c9d13463",
+  "shardHash": "1ee633ab74fd5066429966453840f205bbfe718e20eb3ab8bb8b16f2851056ff",
   "specVersion": "1.11.0"
 }
