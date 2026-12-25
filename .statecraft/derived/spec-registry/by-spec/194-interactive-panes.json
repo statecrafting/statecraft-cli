@@ -1,0 +1,121 @@
+{
+  "record": {
+    "amends": [
+      "039-local-cockpit-authority",
+      "121-host-mode-and-hub-login",
+      "129-inbox-publisher",
+      "006-command-surface"
+    ],
+    "created": "2026-12-25",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "004-execution-adapter",
+      "006-command-surface",
+      "039-local-cockpit-authority",
+      "121-host-mode-and-hub-login",
+      "129-inbox-publisher",
+      "188-relayed-act-binds-signed-state",
+      "193-prototype-worker-replacement"
+    ],
+    "id": "194-interactive-panes",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-starting",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "pane start starts one tmux session in a registered project, running the named tool in ask mode unless --bypass is given, passing every value as one argument, and answers its pane id only after the session is listed."
+      },
+      {
+        "anchor": "3-3-listing-watching-stopping",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "pane list, attach, show and stop act only on a session that carries this product's pane id, matched exactly; any other session is not listed and is refused pane-unknown."
+      },
+      {
+        "anchor": "3-5-the-permission-question",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A pane's permission hook answers allow or deny only when the worker returns a decision for that very question from an executed relayed act; in every other case it prints nothing, and the tool's own prompt in the terminal decides."
+      },
+      {
+        "anchor": "3-6-what-the-phone-may-do",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The host executes two relayed acts on a pane, one that answers a question and one that stops the pane, each naming this host and the pane; an allow also names the question, the tool and the input digest from its signed subject and verifies at assurance passkey."
+      },
+      {
+        "anchor": "3-6-what-the-phone-may-do",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No relayed act starts a pane, sends a key or carries text to one, and no verb of this group answers a pane's question at the desk."
+      },
+      {
+        "anchor": "3-7-what-leaves-the-host",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "A pane's screen, its question's input, its title and any filesystem path never leave the host."
+      },
+      {
+        "anchor": "3-1-a-pane-is-not-a-run",
+        "id": "I-3",
+        "kind": "invariant",
+        "text": "A pane creates no run, attempt, receipt, acceptance, review or delivery record, and nothing reads one as evidence."
+      },
+      {
+        "anchor": "3-9-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "specs/121-host-mode-and-hub-login/spec.md",
+          "specs/193-prototype-worker-replacement/spec.md"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.9's table gives the result that row names, against a stand-in tool and a tmux server of the test's own."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "6f590c053620f9044b207f9e1c88041593c3fb7badd8bd03ba736d708161e2b2",
+      "194-interactive-panes": "7a022d00b1cc13c28bf7b03b0d33a3bfad66d27d78bf8b7238a958931261000d",
+      "2-territory": "ca359742354f62cf32a68f87be2559e0e415cb3726344364c29418009f3d3927",
+      "3-1-a-pane-is-not-a-run": "fedf948c19f8722d960d5bfc6dfb9953d19aaf7afd19b1d26ab146bf7b550785",
+      "3-2-starting": "06abb0804a99d0e2f36eebcedd914ca925faf5012c094873189154026015088f",
+      "3-3-listing-watching-stopping": "aa6d78fe338022ddc9a0ab590ad91976a4bec9c25db98bfe1693540a237c18b0",
+      "3-4-what-joins-a-pane-to-the-worker": "d54b58a0708204e14b5aaa50233708d8632ad82558eba9724bce3313e818a376",
+      "3-5-the-permission-question": "2eb723cb2f4337fd2d81509531f6dc70e5f589e467504539a4ed26fe796b0e5d",
+      "3-6-what-the-phone-may-do": "a141dcf09a64377021fd6c5fb223335af2db0662749fc21c6ccb3d3c2152e711",
+      "3-7-what-leaves-the-host": "aa9000bce4460ae9214e68d514db36fb03e817eea26261317bce4b682f12730d",
+      "3-8-the-amended-specs": "41e2f7ed27dca94f9f0145be01f0e391286003874e43410fa8282257329bcba5",
+      "3-9-scenarios": "af6f6fd45c486bb311d3931e0d47843a3a15bb227de0fe0db8843f6130a2c0fd",
+      "3-behavior": "4e1a5a7b9cd96e03dcfb792ee23755d66fe99467db81886bb6af8c40593891cb",
+      "4-out-of-scope": "100a32b86fe04ebd2230adc23e6d5120de7a13857d8ddfefa03de273b5a28ad5",
+      "5-resolved-decisions": "dc97b450b9aed43afa7705d5cfc198878f2290ce67cc363d6d3be6ee20b54345",
+      "6-open-for-the-owner": "d416b8aaaae748aaa75d1b2fb5ba9b7938500e90b7b75b14d3f745f6a1ebc317",
+      "verification": "7c51a8ada72bce577cf8e6a064a53e94596aa4b1aed8eca03ae362df62d4065f"
+    },
+    "sectionHeadings": [
+      "194: Interactive panes",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 A pane is not a run",
+      "3.2 Starting",
+      "3.3 Listing, watching, stopping",
+      "3.4 What joins a pane to the worker",
+      "3.5 The permission question",
+      "3.6 What the phone may do",
+      "3.7 What leaves the host",
+      "3.8 The amended specs",
+      "3.9 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/194-interactive-panes/spec.md",
+    "status": "draft",
+    "summary": "Spec 121 section 3.9 separates interactive panes from judged runs and leaves panes to a later spec, and spec 193 makes them a condition before the prototype's worker is removed. This spec adds a pane verb group over tmux: a person starts Claude Code or Codex in a registered project, lists the panes, attaches to one and stops it. While the worker runs, a pane's permission question may also be allowed once or denied from the phone, and a pane may be stopped from it. The phone starts nothing and types nothing, and no screen text leaves the host. A pane is never a run: it has no record, acceptance or review.\n",
+    "title": "Interactive panes: a person starts, lists, watches and stops an agent's terminal session at the desk, and the phone may answer its permission question or stop it, and nothing else"
+  },
+  "shardHash": "841d55504774e5d2cb648c57e1a5e1f857f32cd78ba0f984b8430195a19fca78",
+  "specVersion": "1.11.0"
+}
