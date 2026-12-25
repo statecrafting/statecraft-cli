@@ -2,7 +2,7 @@
 id: "190-delegated-bundle-reader"
 title: "The bundle reader reads a delegated decision's carriage as the platform's own check does: what fails a bundle whole, what counts the decision as none, and the vectors both are held to"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-23"
 summary: >
   Amends specs 170, 153 and 179. Spec 170 left to the platform how a decision
@@ -17,6 +17,9 @@ amends:
   - "170-admission-policy-v3"
   - "153-offline-reader-via"
   - "179-delegation-chain-root"
+extends:
+  # Section 2: the bundle reader and its vectors.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "038-hosted-client"
   - "151-envelope-delegation-via"
@@ -213,6 +216,25 @@ means the reader cannot tell a delegated decision from a person's.
 platform's answer at the five points of section 1.** Former section 6 item 1.
 Cost: one malformed chain record makes the whole bundle unreadable, a person's
 own approvals in it included, until the cell serves a correct one.
+
+**2026-12-25 (implementation): what section 3 leaves to the reader.**
+
+- A member is carried when it is present and not `null`, so an empty
+  `artifacts` or `delegations.acts` in a bundle with no delegated decision
+  fails whole too.
+- Every carried grant's act is checked in a bundle with a delegated decision,
+  the registration's included. The attestation in it verifies under the pinned
+  root set in the `platform` scope, and its `attestation.issued` fact is an
+  entry of the carried run.
+- The kept bytes are those of claims whose `reference.evidence_type` is
+  `statecraft-cli/run-record` or `statecraft-cli/host-signature`, as platform
+  spec 005 B-4 names them. Such a claim written under a `construction` other
+  than `file-bytes-sha256` fails whole: its digest cannot be checked.
+- An erased decision is left out of the decisions, and its id is reported
+  apart from them.
+- `admission dry-run` reads a bundle without a pinned root set, so it verifies
+  no chain record. It refuses a `via` on a decision under every policy, as
+  spec 153 has it.
 
 ## 6. Open for the owner
 

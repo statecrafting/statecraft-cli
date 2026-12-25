@@ -347,6 +347,7 @@ impl Repo {
             decisions,
             delegations,
             policies: BTreeMap::new(),
+            artifacts: None,
         }
     }
 }
@@ -386,6 +387,7 @@ impl Platform {
         DelegationFacts {
             entries: self.entries.iter().map(Entry::canonical_bytes).collect(),
             facts: self.facts.clone(),
+            acts: None,
         }
     }
 }
