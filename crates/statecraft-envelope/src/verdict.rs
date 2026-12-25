@@ -240,7 +240,10 @@ fn bind_subject(question: &GitSubject, claimed: &GitSubject) -> Dimension<Subjec
         (Some(_), None) => {
             return Dimension::because(SubjectBinding::Unknown, "the artifact names no tree");
         }
-        (None, _) => {}
+        (None, Some(_)) => {
+            return Dimension::because(SubjectBinding::Unknown, "the revision records no tree");
+        }
+        (None, None) => {}
     }
     Dimension::pass(SubjectBinding::Pass)
 }

@@ -302,6 +302,31 @@ fn changed_bytes_fail_integrity_and_wrong_revision_fails_binding() {
         SubjectBinding::Unknown,
         "a tree asked of evidence that names none is unknown"
     );
+    // The other way round: a tree the evidence names and the revision was
+    // registered without was compared with nothing.
+    let tree = |oid: &str| {
+        Some(GitOid {
+            format: "sha1".into(),
+            oid: oid.into(),
+        })
+    };
+    let mut treed = reference.clone();
+    treed.subject.as_mut().unwrap().tree = tree("t");
+    for (registered, expected, reason) in [
+        (
+            None,
+            SubjectBinding::Unknown,
+            Some("the revision records no tree"),
+        ),
+        (tree("t"), SubjectBinding::Pass, None),
+        (tree("u"), SubjectBinding::Fail, Some("tree-mismatch")),
+    ] {
+        let mut asked = q.clone();
+        asked.subject.tree = registered;
+        let v = verify_artifact(&treed, Some(bytes), Some(&asked), &RootSet::empty());
+        assert_eq!(v.subject_binding.status, expected, "{asked:?}");
+        assert_eq!(v.subject_binding.reason.as_deref(), reason);
+    }
     let none = Reference::over_file_bytes("statecraft-cli/receipt", "1", bytes);
     let v = verify_artifact(&none, Some(bytes), Some(&q), &RootSet::empty());
     assert_eq!(

@@ -8,7 +8,8 @@ use statecraft_envelope::admission::{
     AdmissionInput, Prescreen, PrescreenVerdict, ai_prescreen_claim, evaluate, policy_eval_claim,
 };
 use statecraft_envelope::attestation::{
-    Attestation, AttestationId, PredicateType, Principal, PrincipalKind, UnsignedAttestation,
+    ARTIFACT, Attestation, AttestationId, PredicateType, Principal, PrincipalKind,
+    UnsignedAttestation,
 };
 use statecraft_envelope::bundle::{
     AI_PRESCREEN, APPROVAL, AdmissionCheck, DELEGATION_VERIFIED, DecisionBundle, EVIDENCE_VERDICT,
@@ -16,7 +17,7 @@ use statecraft_envelope::bundle::{
     policy_digest, verify,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
-use statecraft_envelope::dimensions::{Admission, AdmissionPolicy};
+use statecraft_envelope::dimensions::{Admission, AdmissionPolicy, RefusalCode};
 use statecraft_envelope::entry::{Entry, EntryHash, UnsignedEntry};
 use statecraft_envelope::fact::{EraseReason, FactEnvelope, Tombstone, TombstoneScope};
 use statecraft_envelope::hash::{Cid, Hash};
@@ -2072,4 +2073,95 @@ fn members_without_a_delegated_decision_fail_whole_under_every_policy() {
             Some("the bundle carries artifacts without a delegated decision")
         );
     }
+}
+
+fn missing() -> Admission {
+    Admission::refuse(vec![RefusalCode::MissingRequiredArtifact {
+        evidence_type: "receipt".into(),
+    }])
+}
+
+fn numbered(n: i64) -> Value {
+    Value::map().with("n", Value::int(n).unwrap()).unwrap()
+}
+
+/// A verdict judges an artifact attestation: it counts for the revision that
+/// artifact is about, and for no other. A later approval changes nothing.
+#[test]
+fn a_verdict_counts_through_the_artifact_it_judges() {
+    let owner = signer("statecraft TEST-ONLY bundle owner root: public, never production");
+    let policy = AdmissionPolicy {
+        require_artifacts: vec!["receipt".into()],
+        ..AdmissionPolicy::permissive()
+    };
+    // What the verdict judges, the recorded decision, whether it reproduces.
+    for (case, recorded, reproduced) in [
+        ("artifact", Admission::Admit, true),
+        ("artifact", missing(), false),
+        ("other-revision", missing(), true),
+        ("other-revision", Admission::Admit, false),
+        ("not-an-artifact", missing(), true),
+        ("not-an-artifact", Admission::Admit, false),
+        ("absent", missing(), true),
+        ("absent", Admission::Admit, false),
+    ] {
+        let issuer =
+            signer("statecraft TEST-ONLY bundle platform issuer: public, never production");
+        let set = pinned(&owner, &issuer, SCOPE);
+        let mut s = Scope::new(issuer);
+        let judged = match case {
+            "artifact" => s.attest(ARTIFACT, numbered(1)),
+            "other-revision" => s.attest_about(Hash::of(b"another"), ARTIFACT, numbered(1)),
+            "not-an-artifact" => s.attest("statecraft/other/v1", numbered(1)),
+            _ => Hash::of(b"nothing the bundle holds"),
+        };
+        let verdict = s.attest_about(judged, EVIDENCE_VERDICT, verdict_claim());
+        let revision = s.revision;
+        let approval = s.attest(APPROVAL, approval_claim(&revision, "rae"));
+        let eval = s.attest(
+            POLICY_EVAL,
+            policy_eval_claim(
+                policy_digest(&policy),
+                &[AttestationId(verdict), AttestationId(approval)],
+                &recorded,
+                None,
+            ),
+        );
+        let bundle = s.bundle(set.digest, Some(eval), vec![approval]);
+        let v = verify(&bundle, &set, SCOPE, Some(&policy));
+        assert_eq!(v.divergence, None, "{case}");
+        let same = matches!(v.admission, AdmissionCheck::Reproduced { .. });
+        assert_eq!(same, reproduced, "{case} {recorded:?}: {:?}", v.admission);
+        // The dry-run reads the same verdicts.
+        let read = admission_inputs(&bundle).unwrap().verdicts;
+        let ids: Vec<Hash> = read.iter().map(|(id, _)| id.0).collect();
+        let counted = if case == "artifact" {
+            vec![verdict]
+        } else {
+            vec![]
+        };
+        assert_eq!(ids, counted, "{case}");
+    }
+}
+
+/// An admission's reasons are an ordered list, and the order is the scope's:
+/// the verdicts are read as they were recorded, not by their ids.
+#[test]
+fn verdicts_are_read_in_the_order_the_scope_recorded_them() {
+    let issuer = signer("statecraft TEST-ONLY bundle platform issuer: public, never production");
+    let mut s = Scope::new(issuer);
+    let mut recorded = Vec::new();
+    for n in 0..8 {
+        let artifact = s.attest(ARTIFACT, numbered(n));
+        recorded.push(s.attest_about(artifact, EVIDENCE_VERDICT, verdict_claim()));
+    }
+    let mut by_id = recorded.clone();
+    by_id.sort();
+    assert_ne!(
+        by_id, recorded,
+        "the fixture must tell the two orders apart"
+    );
+    let read = admission_inputs(&s.bundle(Hash::of(b"r"), None, vec![])).unwrap();
+    let ids: Vec<Hash> = read.verdicts.iter().map(|(id, _)| id.0).collect();
+    assert_eq!(ids, recorded);
 }

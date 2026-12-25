@@ -350,6 +350,20 @@ re-evaluated and reported as before, and its answer is `refuse` with
 both policies. No requirement here changes; this applies the platform's
 format description that section 3.6 rule 3 names.
 
+**2026-12-25 (owner's decision): which verdicts the reader counts.** The cell
+issues an evidence verdict about the artifact it judges, and that artifact's
+attestation is about the revision. The reader counted only verdicts whose
+subject is the revision itself, so it could not reproduce an admission under a
+policy that requires an artifact when a later decision had recorded it. A
+verdict now counts when its subject is the revision, or is a
+`statecraft/artifact/v1` attestation the bundle holds whose own subject is the
+revision. A verdict on another revision's artifact, on another kind of
+attestation, or on one the bundle does not hold is not counted. Verdicts are
+read in the order the scope recorded them, because an admission's reasons are
+compared as an ordered list. `admission dry-run` (spec 049) reads the same
+verdicts. Every signature is checked first, as before. No requirement here
+changes: section 3.6 rule 3 re-evaluates the admission the cell recorded.
+
 ## Verification
 
 Implementation acceptance. These commands declare what the implementing change

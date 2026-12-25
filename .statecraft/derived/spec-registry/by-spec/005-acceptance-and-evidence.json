@@ -31,7 +31,7 @@
     "id": "005-acceptance-and-evidence",
     "implementation": "complete",
     "sectionDigests": {
-      "005-independent-acceptance-the-receipt-the-evidence-dimensions-and-the-envelope": "1ae30e7c60d5fcb4bce16b5b16564dee99c2d361309a5db9f978354f198b2480",
+      "005-independent-acceptance-the-receipt-the-evidence-dimensions-and-the-envelope": "78573d729d943adfc5935ad4a3423713e6c21d7090778aadec7824c09012f4c1",
       "1-purpose": "1e83a18b7efb0bd0936e628cee0e8229ae71f51ca31b33142d0d4cf783896da8",
       "2-territory": "f9d6ce9ea66ef5a9886e38b1ff14df7b5124c6111f042a468679d38930581a1d",
       "3-1-1-which-outcomes-are-even-eligible": "36b92dd50dee9db09a5865013b27221d49d575961e0445a977105edc8a0030b8",
@@ -60,7 +60,7 @@
       "3-9-the-reviewable-outcome": "93e4ab658e40fade09f40d10425354720101245a2a648cf4718ca5aa4602eedb",
       "3-behavior": "c7e11ed3049f79712a63c4bc818d4f39e5bcf4e0c474ad445984e527a61f0cea",
       "4-out-of-scope": "328e6543fcfd8ae8ffb71f70d8c9cfb7e90e0bbaf1c611d43eb43c40fbf150f3",
-      "5-resolved-decisions": "a27e3487fb0346fb16f5a3111b675bddf949c3aaa4dfd433204d37359ec39cba",
+      "5-resolved-decisions": "de93b4b304e729fbea877c377e18e1a342f52a853feba0f9ba7a2e32d0427049",
       "verification": "ac0bc22d0b48b666ebc869020428c20f2467077688108023c7020c0c69cb29db"
     },
     "sectionHeadings": [
@@ -101,6 +101,6 @@
     "summary": "How a claim of completion becomes, or fails to become, an acceptance. Fixes the identification of candidate bytes and the trusted base, the authority-set rule that stops a candidate from being judged by rules it wrote, the receipt that binds repository, base, candidate, suite, exit codes and policy digest, the four evidence dimensions reported separately from admission with closed value sets, independently supplied trust roots, the preservation of original bytes and named hash constructions, and the three names for absence, none of which reads as success. It also owns the envelope crate the statecraft platform wrote against these serializations and transferred here, which makes one owner for the reference, the dimensions, admission and the absence words rather than two implementations of one wire format.\n",
     "title": "Independent acceptance, the receipt, the separately reported evidence dimensions, and the envelope two products exchange"
   },
-  "shardHash": "0af969d43fecfe2e7f21ee35260f8bfa1e4cd05a1e03898b7e96adc83a0ee726",
+  "shardHash": "7fd0ebe807178008cc56bcbb153c31acc9d4cddf5d5ddf213f3e353839dc0c05",
   "specVersion": "1.11.0"
 }
