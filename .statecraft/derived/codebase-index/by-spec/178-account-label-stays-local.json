@@ -4,13 +4,34 @@
       "168-provider-account-pool"
     ],
     "dependsOn": [
+      "006-command-surface",
       "123-run-record-submission",
       "168-provider-account-pool"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "specId": "178-account-label-stays-local",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "98baa6f50de1d73dbf3794701a921d517e0764b5d27533d716a8d7a24853169c"
+  "shardHash": "cf848d78ff75b287e45d66c2f549935cc710b78006b13ef9903001eb66e5d36e"
 }

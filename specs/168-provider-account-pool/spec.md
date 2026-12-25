@@ -357,5 +357,4 @@ cargo test -p statecraft-home --locked --test provider_pool
 cargo test -p statecraft-home --locked --lib provider_token::gateway::usage
 cargo test -p statecraft-run --locked --test work_order account_
 cargo test -p statecraft-cli --locked --test provider_account
-cargo test -p statecraft-cli --locked --test hosted_submit_records account_label
 ```
