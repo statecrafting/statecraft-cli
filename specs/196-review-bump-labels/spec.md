@@ -108,8 +108,10 @@ supplies no such tool.
 
 ### 3.3 All or nothing
 
-The file is one JSON object of the form rustev's spec 083 defines, as built at
-rustev commit `e909b6356af67cbf58d1ba01f8a1e0ca096b0320`:
+The file is one JSON object of the form this table states, and the table is the
+authority. It is what the tool of rustev's spec 083 writes, on that public
+repository's main branch at commit `e909b6356af67cbf58d1ba01f8a1e0ca096b0320`. A
+tool that writes another form fails the checks below until this spec is amended:
 
 | Member | Must be |
 |---|---|
