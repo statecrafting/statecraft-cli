@@ -8,6 +8,9 @@
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/launchd.rs"]
+mod launchd;
+
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
 
@@ -40,7 +43,7 @@ impl Host {
             .env_clear()
             .env("STATECRAFT_HOME", self.home.path().join("product"))
             .env("HOME", self.home.path())
-            .env("PATH", "/usr/bin:/bin");
+            .env("PATH", launchd::path(self.home.path()));
         command
     }
 

@@ -2,7 +2,7 @@
 id: "193-prototype-worker-replacement"
 title: "What the prototype's host worker does that host run does not, who owns each part, and what must hold before that worker is removed"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-24"
 summary: >
   The owner decided on 2026-12-24 that the prototype's host worker is replaced
@@ -17,6 +17,11 @@ summary: >
 amends:
   - "121-host-mode-and-hub-login"
   - "175-distribution-and-host-service"
+extends:
+  # Section 3.6: where the prototype's worker is looked for.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Section 3.6: host run and host service enable refuse.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "039-local-cockpit-authority"
   - "119-signed-owner-exception"
@@ -238,10 +243,26 @@ label section 3.6's tests did not cover, so the refusal would have passed over a
 running prototype. Sections 3.3 and 3.6 now name both forms. No answer in this
 section changes.
 
+**2026-12-25 (implementation): how section 3.6 reads a login item.**
+
+- *Loaded:* both bundles' items have the same identifier and program path, so
+  the arguments tell them apart. This bundle's item is the one launchd prints
+  with exactly a program, `host` and `run`. Unreadable arguments cannot be
+  told. Any item under `ing.statecraft.seat-worker` is the prototype's.
+- *Not loaded:* a file named for either label in `~/Library/LaunchAgents/` is
+  an item, since it starts at the next login. With no such file and no
+  `/Applications/Statecraft.app`, there is none.
+- *Not loaded, and that application is installed:* it cannot be told, because
+  launchd does not tell of an item that is switched off or waits for approval.
+  On such a Mac a hand-started `host run` is refused, and so is `host service
+  enable`.
+- The refusal names `statecraft-host-worker retire`, the prototype's own
+  command, and runs nothing.
+
 ## 6. Open for the owner
 
-Nothing is open: items 1 to 6 are answered in section 5, each as recommended.
-They are kept as written.
+Items 1 to 6 are answered in section 5, each as recommended, and kept as
+written. Item 7 is open, and is for the change that builds macOS registration.
 
 1. **Interactive sessions: are they a condition?**
    (a) Yes: the old worker stays on a host until a panes spec gives that host
@@ -307,6 +328,16 @@ They are kept as written.
    Consequence: with (a), spec 175's bundle gains a window it was decided not
    to have (its item 7), which has to be reopened. With (b), the bundle needs
    a second repository's build in the job that signs.
+
+7. **An installed application whose item is not loaded.** Section 3.6 refuses,
+   because it cannot be told whether the prototype's item is switched off or
+   waits for approval.
+   (a) Ask `SMAppService`, which can tell the two bundles' items apart, and go
+   on when it answers that none is registered. (b) Keep refusing.
+   Recommendation: (a). With (b), the first `host service enable` from the
+   installed application is always refused.
+   Consequence: with (a), the answer comes from the change that registers
+   through `SMAppService`; until then the refusal stands.
 
 ## Verification
 

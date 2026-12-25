@@ -12,10 +12,47 @@
       "169-github-app-identities",
       "175-distribution-and-host-service"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      }
+    ],
     "specId": "193-prototype-worker-replacement",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "1074c6f2e157af30196fabf1c5357f453dd86018ee1a6e467b78e38645ad625b"
+  "shardHash": "6b346b6b57d5812d51152e7065c27295daa55f2213ac619a21dfb2c8369252ab"
 }

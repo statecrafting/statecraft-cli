@@ -16,6 +16,7 @@ use statecraft_cli::host_service::{self, Machine};
 use statecraft_cli::render::Answer;
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::Enrolment;
+use statecraft_host::prototype;
 use statecraft_host::registration::{Ran, Runner, UNIT};
 use statecraft_host::service::Platform;
 use std::os::unix::fs::PermissionsExt;
@@ -218,9 +219,13 @@ impl Runner for Launchd {
     fn run(&self, program: &str, args: &[&str]) -> Result<Ran, String> {
         match (program, args) {
             ("id", ["-u"]) => manager::ran(0, "501\n", ""),
-            ("launchctl", ["print", "gui/501/ing.statecraft.app.worker"]) => {
-                manager::ran(113, "", "Could not find service \"x\" in domain\n")
-            }
+            (
+                "launchctl",
+                [
+                    "print",
+                    "gui/501/ing.statecraft.app.worker" | "gui/501/ing.statecraft.seat-worker",
+                ],
+            ) => manager::ran(113, "", "Could not find service \"x\" in domain\n"),
             _ => panic!("an unexpected command: {program} {args:?}"),
         }
     }
@@ -242,7 +247,9 @@ fn macos_neither_registers_nor_claims_to_remove() {
         ("/usr/local/bin/statecraft-cli", "not-installed-from-bundle"),
         (
             "/Applications/Statecraft.app/Contents/MacOS/statecraft-cli",
-            host_service::NOT_BUILT,
+            // The application is there and no item is loaded, so whether the
+            // prototype's is registered cannot be told (spec 193).
+            prototype::PRESENT,
         ),
     ] {
         let (a, shown) = enable(&machine(program), "enable\n");
@@ -262,6 +269,10 @@ fn macos_neither_registers_nor_claims_to_remove() {
 
     // With no bundle there is nothing to register or to remove.
     std::fs::remove_dir(&bundle).unwrap();
+    let app = "/Applications/Statecraft.app/Contents/MacOS/statecraft-cli";
+    let (a, shown) = enable(&machine(app), "enable\n");
+    assert_eq!((a.exit.code(), shown.as_str()), (2, ""));
+    assert_eq!(a.value["reason"], host_service::NOT_BUILT);
     let v = host_service::status(&[], &machine("/x")).unwrap().value;
     assert_eq!(
         (&v["registered"], &v["state"], &v["pid"], &v["program"]),

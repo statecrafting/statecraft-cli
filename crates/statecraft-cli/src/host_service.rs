@@ -8,6 +8,7 @@
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::Enrolment;
+use statecraft_host::prototype;
 use statecraft_host::registration::{self, Commands, Fault, Known, Runner, UNIT, manager};
 use statecraft_host::service::{
     Platform, Preconditions, Refusal, check_preconditions, confirms_enable, installed_bundle,
@@ -163,6 +164,15 @@ pub fn enable(
         return Ok(no(refusal.as_str(), format!("{}: {why}", refusal.as_str())));
     }
     if machine.platform == Platform::MacOs {
+        // Without a host directory there was no enrolment, refused above.
+        let Some(dir) = &machine.host_dir else {
+            let word = Refusal::NotEnrolled.as_str();
+            return Ok(no(word, format!("{word}: there is no host directory")));
+        };
+        // Spec 193 section 3.6.
+        if let Some(why) = prototype::look(dir, machine.runner, &machine.bundle).refusal() {
+            return Ok(no(prototype::PRESENT, why));
+        }
         return Ok(no(
             NOT_BUILT,
             "registering a macOS login item is not built in this version; nothing was registered",
