@@ -600,8 +600,23 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
     };
     assert_eq!(
         evaluate(&policy, &input),
+        Admission::refuse(vec![RefusalCode::ApprovalsInsufficient {
+            have: 0,
+            need: 1
+        }]),
+        "the reviewer's later change request cancels the approval (spec 198)"
+    );
+    let approved_last: Vec<Decision> = by_dana.iter().rev().cloned().collect();
+    assert_eq!(
+        evaluate(
+            &policy,
+            &AdmissionInput {
+                decisions: &approved_last,
+                ..input.clone()
+            }
+        ),
         Admission::Admit,
-        "a change request does not cancel an approval; policy counts predicates"
+        "an approval given after it counts"
     );
     let required = AdmissionPolicy {
         require_artifacts: vec!["statecraft-cli/receipt".into()],

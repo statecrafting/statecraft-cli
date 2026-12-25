@@ -39,6 +39,12 @@
 //! a malformed chain record and members with nothing to serve. The decision
 //! still counts as none until the evaluator is given its evidence.
 //!
+//! **The latest decision counts** (spec 198). The decisions are evaluated in
+//! the order of the entries that issued them. An approval or a change request
+//! those entries issue about the revision and `decisions` leaves out fails the
+//! bundle whole. A change request whose claim is erased cancels every earlier
+//! approval.
+//!
 //! **Supersession** (platform spec 017 section 3.4, its spec 005 B-4). The
 //! bundle's `policies` carries the stored canonical bytes of every policy a
 //! `repository.policy-changed` fact among its entries names, `from` and
@@ -194,6 +200,7 @@ impl NamedDecision {
             assurance: self.assurance,
             submission: self.submission,
             delegation: self.delegation.clone(),
+            erased: false,
         }
     }
 }
@@ -282,10 +289,11 @@ pub struct Verification {
     pub divergence: Option<String>,
     /// Objects the tombstones account for.
     pub tombstoned: Vec<String>,
-    /// The decisions named.
+    /// The decisions named, in the order the scope recorded them.
     pub decisions: Vec<NamedDecision>,
-    /// The delegated decisions named whose claim is erased: each counts as no
-    /// decision and is absent from `decisions` (spec 190 section 3.4).
+    /// The decisions named whose claim is erased, absent from `decisions`. A
+    /// delegated approval counts as none (spec 190 section 3.4); a change
+    /// request cancels every earlier approval (spec 198 section 3.3).
     pub erased_decisions: Vec<Hash>,
     /// The AI pre-screen, advisory (spec 054); none when the bundle carries
     /// no `statecraft/ai-prescreen/v1` attestation.
@@ -445,8 +453,11 @@ pub struct AdmissionInputs {
     pub submitter: Option<String>,
     /// The registration's `via` (spec 151), when the submission was delegated.
     pub via: Option<Via>,
-    /// The decisions the bundle names, resolved.
+    /// The decisions the bundle names, resolved, in the scope's order.
     pub decisions: Vec<NamedDecision>,
+    /// The same as the evaluator takes them, each change request whose claim
+    /// is erased in its place (spec 198 section 3.3).
+    pub evaluated: Vec<Decision>,
     /// Every evidence verdict about the revision or one of its artifacts, in
     /// the scope's order, with its attestation id.
     pub verdicts: Vec<(AttestationId, EvidenceVerdict)>,
@@ -492,6 +503,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
         submitter: resolved.submitter,
         via: resolved.via,
         decisions: resolved.decisions,
+        evaluated: resolved.evaluated,
         verdicts,
         recorded,
         prescreen,
@@ -522,8 +534,12 @@ struct Resolved {
     entry_of: BTreeMap<Hash, usize>,
     submitter: Option<String>,
     via: Option<Via>,
+    /// The decisions named, in scope order.
     decisions: Vec<NamedDecision>,
-    /// The delegated decisions named whose claim is erased (spec 190).
+    /// What the evaluator takes (spec 198): `decisions`, and each change
+    /// request whose claim is erased in its place.
+    evaluated: Vec<Decision>,
+    /// The decisions named whose claim is erased (specs 190 and 198).
     erased_decisions: Vec<Hash>,
     /// Every `repository.policy-changed` fact, in entry order.
     policy_changes: Vec<PolicyChange>,
@@ -538,7 +554,8 @@ struct Resolved {
 /// submitter and the decisions named, in that order; the first divergence is
 /// the error. `counts` is whether the pinned policy counts delegated decisions
 /// (spec 190): only then may a named decision carry `via`, and only then may
-/// one's claim be erased.
+/// an approval's claim be erased. A change request's may be under any policy
+/// (spec 198).
 fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     for (key, bytes) in &r.bundle.objects {
         let cid = parse_object_key(key)
@@ -595,6 +612,9 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     }
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
     let mut entry_of: BTreeMap<Hash, usize> = BTreeMap::new();
+    // The entry that first issued each attestation: the scope's order of the
+    // decisions (spec 198 section 3.2).
+    let mut issued_at: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut submitter: Option<String> = None;
     let mut via: Option<Via> = None;
     let mut policy_changes: Vec<PolicyChange> = Vec::new();
@@ -659,14 +679,39 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
                         format!("entry {i}: the attestation's signature does not recompute")
                     })?;
                 }
-                entry_of.insert(a.id().0, i);
-                attestations.insert(a.id().0, a);
+                let id = a.id().0;
+                if a.body.subject == r.bundle.revision
+                    && is_decision(&a.body.predicate.0)
+                    && !r.bundle.decisions.contains(&id)
+                {
+                    return Err(left_out(i, &a.body.predicate.0));
+                }
+                issued_at.entry(id).or_insert(i);
+                entry_of.insert(id, i);
+                attestations.insert(id, a);
+            } else {
+                // Its bytes are erased, so no name in `decisions` resolves to
+                // it. What it was is what the fact that issued it says.
+                let predicate = text(&fact.body, "predicate");
+                let subject = match fact.body.get("subject") {
+                    Some(Value::Bytes(b)) => Some(b.as_slice()),
+                    _ => None,
+                };
+                let (Some(predicate), Some(subject)) = (predicate, subject) else {
+                    return Err(format!(
+                        "entry {i}: the attestation it issued is erased, and the fact names no predicate and subject to tell whether it was a decision"
+                    ));
+                };
+                if subject == r.bundle.revision.0 && is_decision(predicate) {
+                    return Err(left_out(i, predicate));
+                }
             }
         }
     }
 
     // The decisions named.
     let mut decisions = Vec::new();
+    let mut evaluated = Vec::new();
     let mut erased_decisions = Vec::new();
     let mut named = BTreeSet::new();
     for id in &r.bundle.decisions {
@@ -709,7 +754,12 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             let delegated = attestations
                 .values()
                 .any(|x| x.body.predicate.0 == DELEGATION_VERIFIED && x.body.subject == *id);
-            if counts && delegated {
+            // An erased change request may have been anyone's, so it cancels
+            // every earlier approval (spec 198 section 3.3).
+            if !approves {
+                evaluated.push(Decision::erased_change_request(AttestationId(*id)));
+            }
+            if !approves || (counts && delegated) {
                 erased_decisions.push(*id);
                 continue;
             }
@@ -752,16 +802,35 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             delegation,
         });
     }
+    evaluated.extend(decisions.iter().map(NamedDecision::decision));
+    // The order of the bundle's `decisions` member decides nothing.
+    decisions.sort_by_key(|d| issued_at[&d.id]);
+    evaluated.sort_by_key(|d: &Decision| issued_at[&d.id.0]);
+    erased_decisions.sort_by_key(|id| issued_at[id]);
     Ok(Resolved {
         attestations,
         entry_of,
         submitter,
         via,
         decisions,
+        evaluated,
         erased_decisions,
         policy_changes,
         erased,
     })
+}
+
+/// Whether an attestation of `predicate` is an approval or a change request.
+fn is_decision(predicate: &str) -> bool {
+    matches!(predicate, APPROVAL | CHANGE_REQUEST)
+}
+
+/// Spec 198 section 3.4: leaving out a change request would turn a refusal into
+/// an admission.
+fn left_out(entry: usize, predicate: &str) -> String {
+    format!(
+        "entry {entry}: it issues a {predicate} about this revision that the bundle's decisions do not name"
+    )
 }
 
 /// A policy the bundle carries, read from its bytes: they must hash to the
@@ -1423,14 +1492,13 @@ fn admit(
         }
     };
     let decisions = resolved.decisions;
-    let counted: Vec<Decision> = decisions.iter().map(NamedDecision::decision).collect();
     // The revision id is the hash of its `revision.registered` fact, checked
     // in `resolve`: it is the registration digest a decision binds to.
     let reproduced = evaluate(
         policy,
         &AdmissionInput {
             verdicts: &verdicts,
-            decisions: &counted,
+            decisions: &resolved.evaluated,
             submitter: &submitter,
             registration: r.bundle.revision,
             prescreen,

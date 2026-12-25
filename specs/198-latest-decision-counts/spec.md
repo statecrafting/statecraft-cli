@@ -2,7 +2,7 @@
 id: "198-latest-decision-counts"
 title: "An approval stops counting when the same reviewer asks for changes after it"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-25"
 summary: >
   Amends specs 037, 161, 170 and 190. The admission evaluator counts every
@@ -25,6 +25,11 @@ depends_on:
   - "170-admission-policy-v3"
   - "184-delegated-decision-names-delegate"
   - "190-delegated-bundle-reader"
+extends:
+  # The evaluator and the bundle reader.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # The dry-run takes the decisions in the reader's order.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -198,6 +203,19 @@ does not shield that approval; and after the person's change request a new
 approval by the delegate on the same revision does not count until the person
 approves. Section 3.7 rule 4 applies the last one to a change request whose
 author an erasure removed. Ratified with that answer.
+
+**2026-12-25: choices the implementing change made where this spec is silent.**
+
+- The approval that ends a person's change request for their delegates
+  (section 3.7) is the person's own, under no delegation, by a passkey or `idp`
+  act bound to the registration, as version 2 counts one.
+- An attestation that two entries issue keeps the place of the first.
+- Where an attestation's own bytes are erased and the fact that issued it names
+  no predicate and subject, nothing says whether it was a decision left out, so
+  the bundle fails whole.
+- A delegated approval that this spec cancels is answered as counted no, with
+  the condition `latest-decision` and the reason `changes-requested`, after
+  every other condition. These are not refusal codes.
 
 ## 6. Open for the owner
 
