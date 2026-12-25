@@ -441,6 +441,39 @@ fn relayed_state_an_answer_for_another_state_is_refused_and_nothing_is_recorded(
     );
 }
 
+/// Spec 188 section 3.1 rule 2: a question that is no longer open is still
+/// compared first, and one that is not recorded for the run is
+/// `question-not-open` whatever is expected of it.
+#[test]
+fn relayed_state_a_closed_question_is_compared_and_an_unrecorded_one_is_not_open() {
+    let f = Fixture::live();
+    let id = f.raise(&call("c1", "toolu_1"));
+    let first = answer(&id, Decision::Deny);
+    question::record_answer(&mut f.open(), &first, NOW, "t2").unwrap();
+    let expected = |attempt: &str| Expected {
+        attempt: Some(attempt.into()),
+        ..Expected::default()
+    };
+    let before = f.bytes();
+    let reason = |a: &Answer, given: &Expected| {
+        let checked = question::check_answer(&f.open(), a, given, NOW).unwrap_err();
+        let taken = question::take_expecting(&mut f.open(), a, given, NOW, "t3").unwrap();
+        let refused = taken.refused.unwrap();
+        assert_eq!(refused["reason"], checked.reason().unwrap());
+        refused["reason"].as_str().unwrap().to_string()
+    };
+    let late = answer(&id, Decision::Allow);
+    assert_eq!(reason(&late, &expected("2")), "stale-attempt");
+    assert_eq!(reason(&late, &expected("1")), "question-not-open");
+    let unknown = answer("question-000009", Decision::Allow);
+    let mut other_run = late.clone();
+    other_run.run_id = "run-2".to_string();
+    for a in [&unknown, &other_run] {
+        assert_eq!(reason(a, &expected("2")), "question-not-open");
+    }
+    assert_eq!(f.bytes(), before);
+}
+
 /// Spec 188 I-1: a request with no expectation is the answer's own bytes, and
 /// one with an expectation is not an answer to a binary without the operands.
 #[test]
