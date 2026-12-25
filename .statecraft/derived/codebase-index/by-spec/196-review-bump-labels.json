@@ -12,8 +12,8 @@
     ],
     "implementingPaths": [],
     "specId": "196-review-bump-labels",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "31b6b38a080f0ee657817a8634d4ad79e9ebc2d1cf8d3778569e90cb0bce51fc"
+  "shardHash": "3453c5b2d5fe8abc12ca5ce25f11665eba25bb1d0e7007ea49d7d25768a39fef"
 }

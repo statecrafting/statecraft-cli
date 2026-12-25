@@ -49,15 +49,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "855292c16f2d9983c8d17755ea597f5dc2f8deee74d3a021f907816568d0d38a",
-      "197-the-publisher-never-goes-back": "32df22b1f020595431c3ee1a3d22c61edd7ef2c3288df1fd5e5e35209495665d",
+      "197-the-publisher-never-goes-back": "ec797c4d8f93d5391925d8ed04cd3ada94fb49fdc8cc65d5bc626d2ef4159210",
       "2-territory": "8c75022f53e54e808a5c6c510a75ad576c9f9294c6f5daadbd18b3c9cab2b912",
       "3-1-the-operand": "48c9a5fc138130002da2287d89e3b1385d955cf5cb7a5e12d218efba90baa80e",
       "3-2-what-the-publisher-does": "445c73d86c882a88ba22a252757437c19c204d1fbc2d76b97733e848cf46beba",
       "3-3-scenarios": "f48d4559466545370757d9a46039c3935a257f7d71c6280732bf453441858388",
       "3-behavior": "309e10b3a0833c154428252d64e7d3e64a32e552fd554048ac41d689d26cd242",
       "4-out-of-scope": "25b43b36ae747e5614074d6c4ce957236d53e729f573a83210295dd2717569cb",
-      "5-resolved-decisions": "fd26535959701219f41ee729d6a99dc5a2c6636e5b3ec22be3b648ff4cbe5fad",
-      "6-open-for-the-owner": "231581f2f0a00aaf4d78934bfbc9efa51413a339f37dac480bdee38b25d15bd1"
+      "5-resolved-decisions": "5d1581f3b0f9351808895f119738ad2ac767b552b923159d9782c441ce79cdbc",
+      "6-open-for-the-owner": "b64b44548efdf66103726c0c7b8002224678ef06ec99d1fa8a848e2b94b44b16"
     },
     "sectionHeadings": [
       "197: The publisher never goes back",
@@ -72,10 +72,10 @@
       "6. Open for the owner"
     ],
     "specPath": "specs/197-publish-never-goes-back/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Spec 129 says the publisher never publishes a commit that is an ancestor of the one it last published for a repository. It reads only this binary's --json answers, and none says how two commits stand. This spec gives project specs one optional operand that does, says which answers publish, and lets the verb leave the corpus unread when the head is the commit named.\n",
     "title": "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
   },
-  "shardHash": "abc8c9687fa70ba1d873cd4f1c9e7553853b714482dbb10a9e23ba2c013cc421",
+  "shardHash": "8b446760f8568b10bb563ddd77b34ebd34e56773ead3afaa5db63355ac1df329",
   "specVersion": "1.11.0"
 }

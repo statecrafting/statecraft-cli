@@ -10,8 +10,8 @@
     ],
     "implementingPaths": [],
     "specId": "197-publish-never-goes-back",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "abc8c9687fa70ba1d873cd4f1c9e7553853b714482dbb10a9e23ba2c013cc421"
+  "shardHash": "8b446760f8568b10bb563ddd77b34ebd34e56773ead3afaa5db63355ac1df329"
 }
