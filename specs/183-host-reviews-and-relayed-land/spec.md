@@ -22,6 +22,7 @@ amends:
   - "121-host-mode-and-hub-login"
 extends:
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
@@ -370,6 +371,23 @@ only.
 `--expect-head` or `--expect-verdicts` the candidate reference is read before the
 attempt is compared, so one that cannot be read is `candidate-unreadable`
 whatever else differs.
+
+**2026-12-25 (implementation): what the host reports.** Where section 3.3 is silent:
+
+- `candidate` is `none` also when `branchHead` is `null`. The candidate's
+  reference is gone, so `review land` could not compare the head either.
+- A `findings` or `checks` list that is empty is never given up for size: it
+  says that nothing was found, and its absence is longer than it is.
+- A run whose record names no start time comes after every run with one.
+- An operator's name that reads as an absolute or home path is `withheld`, as
+  is one outside section 3.3's bounds.
+- A list one of whose entries does not read is absent whole, as `not-reported`.
+
+The cost of section 3.3 rule 3, measured on 2026-12-25 on one Apple silicon
+machine under heavy load from other builds, over its own records: 16 `review
+show` reads, every run it holds, took 0.39, 0.43 and 0.91 seconds in three
+rounds, about 25 milliseconds each and at most 287. At that rate 20 reads take
+0.5 to 1.2 seconds of each 15 second heartbeat.
 
 ## 6. Open for the owner
 

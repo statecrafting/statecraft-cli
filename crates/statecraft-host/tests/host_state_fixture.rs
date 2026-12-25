@@ -38,6 +38,8 @@ struct Project {
     repository: String,
     runs: Result<Value, Reason>,
     show: Value,
+    /// `review show` of its run.
+    review: Result<Value, Reason>,
     loops: Result<Value, Reason>,
 }
 
@@ -52,6 +54,7 @@ impl Project {
                 "halt": { "halted": [], "unreadable": null, "head": null, "staleRequests": [] },
             })),
             show: json!({ "openQuestions": [] }),
+            review: Ok(json!({ "next": "accept" })),
             loops: Ok(json!({ "invocations": [], "openSteps": [] })),
         }
     }
@@ -67,6 +70,15 @@ impl Project {
             { "number": 1, "outcome": "interrupted" },
             { "number": 2, "outcome": null },
         ] }]);
+        self
+    }
+
+    /// One ended attempt whose review answers `review`.
+    fn reviewed(mut self, review: Result<Value, Reason>) -> Project {
+        self.runs.as_mut().unwrap()["runs"] = json!([{ "id": "run-0001", "attempts": [
+            { "number": 1, "outcome": "completed", "startedAt": "2026-09-21T10:00:00Z" },
+        ] }]);
+        self.review = review;
         self
     }
 
@@ -101,6 +113,7 @@ impl Reader for Host {
             }
             ["run", "list", root] => self.project(root).runs.clone(),
             ["run", "show", root, _] => Ok(self.project(root).show.clone()),
+            ["review", "show", root, _] => self.project(root).review.clone(),
             ["loop", "show", root] => self.project(root).loops.clone(),
             _ => panic!("{args:?}"),
         }
@@ -233,6 +246,34 @@ fn touched(
     json!({ "name": name, "hostState": state::host_state(&Host(projects), ORIGIN, &facts) })
 }
 
+/// `review show` of an accepted attempt that waits for a person, its one judge
+/// having returned `findings`.
+fn waiting(findings: Value) -> Value {
+    json!({
+        "attempt": 1,
+        "acceptance": {
+            "id": "acceptance-000001", "digest": "a1".repeat(32), "word": "accepted",
+            "stale": false, "authorityPaths": [],
+        },
+        "candidate": {
+            "identity": "c1".repeat(20), "tree": "7e".repeat(20), "branchHead": "c1".repeat(20),
+        },
+        "reviewList": [
+            { "name": "acceptance", "state": "returned" },
+            { "name": "spec-conformance", "state": "returned", "defaulted": false },
+        ],
+        "verdicts": [
+            { "check": "spec-conformance", "standing": "counted", "findings": findings },
+        ],
+        "verdictsDigest": "d1".repeat(32),
+        "tamper": "clean",
+        "decision": null,
+        "delivery": { "state": "none" },
+        "next": "operator",
+        "nextReason": "mode-operator",
+    })
+}
+
 fn cases() -> Vec<Value> {
     let one = || Project::new("project-one", "11");
     let two = || Project::new("project-two", "22");
@@ -257,6 +298,30 @@ fn cases() -> Vec<Value> {
     let mut runs_unread = one();
     runs_unread.runs = Err("verb-unreadable");
 
+    // Spec 183: a clear review, one held over findings, one that cannot be read
+    // and one with more findings than an entry lists.
+    let finding = |n: usize| {
+        json!({
+            "id": format!("{n:012x}"), "severity": "high",
+            "path": "withheld", "line": 1, "summary": "withheld",
+        })
+    };
+    let mut held = waiting(json!([finding(1)]));
+    held["decision"] = json!({
+        "digest": "de".repeat(32), "value": "hold",
+        "by": { "kind": "operator", "name": "synthetic-operator" },
+    });
+    held["nextReason"] = json!("hold-not-reworkable");
+    let many = waiting(
+        (0..=statecraft_host::reviews::MAX_FINDINGS)
+            .map(finding)
+            .collect(),
+    );
+    let reviewed = |name: &str, review| {
+        let projects = Ok(vec![one().reviewed(review)]);
+        case(name, projects, Update::None)
+    };
+
     vec![
         case("never-halted", Ok(vec![one()]), Update::None),
         case("halted", Ok(vec![one().halt(halted.clone())]), Update::None),
@@ -274,6 +339,10 @@ fn cases() -> Vec<Value> {
         case("open-question", Ok(vec![asking]), Update::None),
         case("loop-with-last-stop", Ok(vec![looped]), Update::None),
         case("loop-unreadable", Ok(vec![loop_unread]), Update::None),
+        reviewed("review-clear", Ok(waiting(json!([])))),
+        reviewed("review-held-over-a-finding", Ok(held)),
+        reviewed("review-unreadable", Err("verb-refused")),
+        reviewed("review-findings-too-many", Ok(many)),
         case("update-none", Ok(vec![]), Update::None),
         case(
             "update-staged",
@@ -374,6 +443,10 @@ fn a_list_the_verb_did_not_answer_is_absent_and_not_empty() {
         for member in ["lanes", "attempts", "questions"] {
             assert_eq!(state[member], not_reported, "{member}: {answer}");
         }
+        // A review needs the attempt's number and not how it ended.
+        let numbered = answer.pointer("/runs/0/attempts/0/number").is_some();
+        let want = if numbered { &json!([]) } else { &not_reported };
+        assert_eq!(&state["reviews"], want, "{answer}");
     }
 
     let mut asking = new().live();

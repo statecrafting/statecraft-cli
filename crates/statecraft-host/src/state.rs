@@ -9,6 +9,7 @@
 //! project is named by its directory name, and a string that would read as
 //! an absolute path is replaced by `absent` before it leaves the host.
 
+use crate::reviews::{self, Latest};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -174,7 +175,15 @@ pub fn host_state(reader: &dyn Reader, origin: &str, facts: &Facts<'_>) -> Value
     let projects = match projects(reader, origin) {
         Ok(p) => p,
         Err(reason) => {
-            for member in ["projects", "lanes", "attempts", "questions", "halt", "loop"] {
+            for member in [
+                "projects",
+                "lanes",
+                "attempts",
+                "questions",
+                "reviews",
+                "halt",
+                "loop",
+            ] {
                 state.insert(member.into(), absent(reason));
             }
             return finish(state, facts);
@@ -202,11 +211,18 @@ pub fn host_state(reader: &dyn Reader, origin: &str, facts: &Facts<'_>) -> Value
     let mut halt = Vec::new();
     let mut loops = Vec::new();
     let mut runs_absent: Option<Reason> = None;
+    // Spec 183 section 3.3 rule 2: what one project's `run list` does not
+    // say leaves `reviews` absent as a whole.
+    let mut latest: Result<Vec<Latest>, Reason> = Ok(Vec::new());
     for p in projects.iter().take(MAX_ENTRIES) {
         let root = p.root.to_string_lossy();
         match reader.report(&["run", "list", &root]) {
             Ok(list) => {
                 halt.push(halt_of(&p.name, &list));
+                latest = latest.and_then(|mut all| {
+                    all.extend(reviews::latest(&root, &p.name, &list).ok_or(NOT_REPORTED)?);
+                    Ok(all)
+                });
                 let live = live(&list).unwrap_or_else(|| {
                     runs_absent = runs_absent.or(Some(NOT_REPORTED));
                     Vec::new()
@@ -238,6 +254,7 @@ pub fn host_state(reader: &dyn Reader, origin: &str, facts: &Facts<'_>) -> Value
             }
             Err(reason) => {
                 runs_absent = runs_absent.or(Some(reason));
+                latest = latest.and(Err(reason));
                 halt.push(json!({ "project": p.name, "scopes": absent(reason) }));
             }
         }
@@ -255,6 +272,10 @@ pub fn host_state(reader: &dyn Reader, origin: &str, facts: &Facts<'_>) -> Value
     state.insert("lanes".into(), list(lanes));
     state.insert("attempts".into(), list(attempts));
     state.insert("questions".into(), list(questions));
+    state.insert(
+        "reviews".into(),
+        latest.map_or_else(absent, |runs| reviews::reviews(reader, runs)),
+    );
     state.insert("halt".into(), Value::Array(halt));
     state.insert("loop".into(), Value::Array(loops));
     finish(state, facts)
@@ -274,7 +295,7 @@ fn finish(mut state: Map<String, Value>, facts: &Facts<'_>) -> Value {
 
 /// The reason a member is absent when the verb answered without it: a missing
 /// list is not an empty one.
-const NOT_REPORTED: Reason = "not-reported";
+pub(crate) const NOT_REPORTED: Reason = "not-reported";
 
 /// The list `v` holds at `key`, if it holds one.
 fn list_at<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
@@ -366,7 +387,7 @@ fn loop_of(project: &str, show: &Value) -> Value {
 
 /// Replace every string that would read as an absolute path, and every key
 /// the hub refuses, so no path or credential-shaped member leaves the host.
-fn scrub(v: &mut Value) {
+pub(crate) fn scrub(v: &mut Value) {
     match v {
         Value::String(s) if is_absolute_path(s) => *v = absent("path-withheld"),
         Value::Array(items) => items.iter_mut().for_each(scrub),

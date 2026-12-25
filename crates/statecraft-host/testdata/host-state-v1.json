@@ -30,6 +30,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -72,6 +73,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -129,6 +131,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -173,6 +176,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -224,6 +228,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -282,6 +287,7 @@
             "toolName": "Bash"
           }
         ],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -320,6 +326,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -359,6 +366,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -366,6 +374,291 @@
         }
       },
       "name": "loop-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "reviews": [
+          {
+            "acceptance": {
+              "digest": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "id": "acceptance-000001",
+              "stale": false,
+              "word": "accepted"
+            },
+            "attempt": 1,
+            "authorityPaths": 0,
+            "candidate": {
+              "head": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "identity": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "tree": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e"
+            },
+            "checks": [
+              {
+                "name": "acceptance",
+                "state": "returned"
+              },
+              {
+                "name": "spec-conformance",
+                "state": "returned"
+              }
+            ],
+            "decision": "none",
+            "delivery": "none",
+            "findings": [],
+            "next": "operator",
+            "nextReason": "mode-operator",
+            "project": "project-one",
+            "run": "run-0001",
+            "tamper": "clean",
+            "verdictsDigest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+          }
+        ],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "review-clear"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "reviews": [
+          {
+            "acceptance": {
+              "digest": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "id": "acceptance-000001",
+              "stale": false,
+              "word": "accepted"
+            },
+            "attempt": 1,
+            "authorityPaths": 0,
+            "candidate": {
+              "head": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "identity": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "tree": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e"
+            },
+            "checks": [
+              {
+                "name": "acceptance",
+                "state": "returned"
+              },
+              {
+                "name": "spec-conformance",
+                "state": "returned"
+              }
+            ],
+            "decision": {
+              "by": {
+                "kind": "operator",
+                "name": "synthetic-operator"
+              },
+              "digest": "dededededededededededededededededededededededededededededededede",
+              "value": "hold"
+            },
+            "delivery": "none",
+            "findings": [
+              {
+                "check": "spec-conformance",
+                "id": "000000000001",
+                "severity": "high"
+              }
+            ],
+            "next": "operator",
+            "nextReason": "hold-not-reworkable",
+            "project": "project-one",
+            "run": "run-0001",
+            "tamper": "clean",
+            "verdictsDigest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+          }
+        ],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "review-held-over-a-finding"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "reviews": [
+          {
+            "attempt": 1,
+            "next": {
+              "absent": "verb-refused"
+            },
+            "project": "project-one",
+            "run": "run-0001"
+          }
+        ],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "review-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "questions": [],
+        "reviews": [
+          {
+            "acceptance": {
+              "digest": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "id": "acceptance-000001",
+              "stale": false,
+              "word": "accepted"
+            },
+            "attempt": 1,
+            "authorityPaths": 0,
+            "candidate": {
+              "head": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "identity": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+              "tree": "7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e"
+            },
+            "checks": [
+              {
+                "name": "acceptance",
+                "state": "returned"
+              },
+              {
+                "name": "spec-conformance",
+                "state": "returned"
+              }
+            ],
+            "decision": "none",
+            "delivery": "none",
+            "findings": {
+              "absent": "too-many"
+            },
+            "next": "operator",
+            "nextReason": "mode-operator",
+            "project": "project-one",
+            "run": "run-0001",
+            "tamper": "clean",
+            "verdictsDigest": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+          }
+        ],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "review-findings-too-many"
     },
     {
       "hostState": {
@@ -380,6 +673,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -418,6 +712,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -461,6 +756,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -501,6 +797,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": {
@@ -552,6 +849,9 @@
         "questions": {
           "absent": "verb-unreadable"
         },
+        "reviews": {
+          "absent": "verb-unreadable"
+        },
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -583,6 +883,9 @@
           "absent": "no-verb"
         },
         "questions": {
+          "absent": "verb-refused"
+        },
+        "reviews": {
           "absent": "verb-refused"
         },
         "schema": "statecraft-cli/host-state/v1",
@@ -623,6 +926,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -663,6 +967,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
@@ -703,6 +1008,7 @@
           "absent": "no-verb"
         },
         "questions": [],
+        "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
         "update": {
           "last": "none",
