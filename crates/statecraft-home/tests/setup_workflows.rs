@@ -753,6 +753,28 @@ case "$1 $2" in
   api\ repos/*/actions/runs*)
     if [ -f "$here/gh-runs-fails" ]; then echo "HTTP 502: Bad Gateway" >&2; exit 1; fi
     cat "$here/gh-runs" 2> /dev/null || echo '{"workflow_runs": []}' ;;
+  "release download")
+    # Spec 172: the act verifier's release, as an archive of this fixture's.
+    [ -f "$here/act-verifier" ] || { echo "release not found" >&2; exit 1; }
+    dir=""; pattern=""; prev=""
+    for a in "$@"; do
+      if [ "$prev" = "--dir" ]; then dir="$a"; fi
+      if [ "$prev" = "--pattern" ]; then pattern="$a"; fi
+      prev="$a"
+    done
+    name="${pattern%.tar.xz}"
+    mkdir -p "$here/release/$name"
+    cp "$here/act-verifier" "$here/release/$name/statecraft-cli"
+    chmod 755 "$here/release/$name/statecraft-cli"
+    tar -cJf "$dir/$pattern" -C "$here/release" "$name" ;;
+  "attestation verify")
+    if [ -f "$here/act-unattested" ]; then echo "no attestation" >&2; exit 1; fi
+    echo 0123456789abcdef0123456789abcdef01234567 ;;
+  api\ repos/*/compare/main...*)
+    cat "$here/act-compare" 2> /dev/null || echo identical ;;
+  api\ repos/*/git/commits/*)
+    [ -f "$here/gh-git-commit" ] || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    cat "$here/gh-git-commit" ;;
   api\ repos/*/commits/*/check-runs*)
     # Revision 26 (spec 068): the head's published review verdicts.
     cat "$here/gh-check-runs" 2> /dev/null || echo '{"check_runs": []}' ;;
@@ -18279,4 +18301,542 @@ fn the_content_digest_survives_a_moved_register_tail() {
         admitted(&ran, "rebased spec change");
         assert_eq!(printed_content_digest(&repo, &["generated"], &ran), digest);
     }
+}
+
+// ----------------------------------------- an act from the cell (spec 172)
+
+/// The verifier of these tests. It admits a record that says which question it
+/// answers (`for`: the reason and its operands, as the gate must compute them)
+/// and answers `head` as the record gives it. The real one is
+/// `statecraft-cli act verify`, whose own suite runs the rendered gate over
+/// signed records.
+const ACT_VERIFIER: &str = r#"#!/usr/bin/env bash
+[ "$1 $2 $4 $5" = "act verify --json --policy" ] && [ "$7" = --reason ] || exit 3
+[ -z "${GH_TOKEN:-}${NEEDS_JSON:-}" ] || exit 3
+jq -e '.parameters.cellActs.verifier == "0.4.0"' "$6" > /dev/null || exit 2
+record="$3"
+shift 7
+asked="$(printf '%s\n' "$@" | jq -Rnc '[inputs]')"
+if [ "$(jq -c .for "$record" 2> /dev/null)" = "$asked" ]; then
+  jq -c --arg r "$1" '{report: {outcome: "admitted", reason: $r, act: "abcd", head: .head}}' "$record"
+else
+  echo '{"report": {"outcome": "not-admitted", "check": "act-not-binding"}}'
+  exit 1
+fi
+"#;
+
+const INSTALL_VERIFIER: &str = "Install the act verifier the base pins";
+
+fn cell_acts_parameter() -> serde_json::Value {
+    let key = "pAEBAycgBiFYICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg";
+    let entry = |id: &str| serde_json::json!({"owner": "s-1", "id": id, "alg": -8, "key": key});
+    serde_json::json!({
+        "cell": "https://cell.example.com",
+        "repository": "ab".repeat(32),
+        "verifier": "0.4.0",
+        "credentials": [entry("AQ"), entry("Ag")],
+    })
+}
+
+/// A repository whose base declares `governance.cell_acts` and carries the
+/// gate and `files`; the topic holds the fixture's own change and `head`.
+fn cell_repo(files: &[(&str, &str)], head: &[(&str, &str)]) -> Repo {
+    let mut repo = Repo::new_with(
+        &[("governance.cell_acts", cell_acts_parameter())],
+        &[POLICY, CI_GATE, "scripts/statecraft/ai-review.sh"],
+        &[],
+    );
+    let root = repo.root().to_path_buf();
+    git(&root, &["checkout", "--quiet", "main"]);
+    for (rel, text) in files {
+        write(&root, rel, text);
+        git(&root, &["add", "--force", rel]);
+    }
+    git(
+        &root,
+        &["commit", "--quiet", "--allow-empty", "-m", "the base"],
+    );
+    repo.base = git(&root, &["rev-parse", "HEAD"]);
+    git(&root, &["checkout", "--quiet", "topic"]);
+    git(&root, &["merge", "--quiet", "--no-edit", "main"]);
+    repo.head = git(&root, &["rev-parse", "HEAD"]);
+    if !head.is_empty() {
+        commit_as(&mut repo, head, "the change");
+    }
+    repo
+}
+
+/// An armored record that answers `asked`.
+fn act_block(asked: &[&str], head: &str) -> String {
+    use std::io::Write as _;
+    let record = serde_json::json!({"for": asked, "head": head}).to_string();
+    let mut child = Command::new("base64")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(record.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    format!(
+        "-----BEGIN STATECRAFT ACT RECORD-----\n{}\n-----END STATECRAFT ACT RECORD-----\n",
+        String::from_utf8(out.stdout).unwrap().trim_end()
+    )
+}
+
+/// The review's record as the review job writes it, and its findings member's
+/// bytes.
+fn review_text(result: &str, head: &str) -> (String, String) {
+    let mut v = record(result, 7, head);
+    v["findings"] = serde_json::json!([
+        {"id": "0123456789ab", "path": "src/lib.rs", "summary": "a \"quoted\" ]\n  ], end"},
+        {"id": "ba9876543210", "path": "README.md", "line": null},
+    ]);
+    let text = format!("{}\n", serde_json::to_string_pretty(&v).unwrap());
+    let from = text.find("\"findings\": ").unwrap() + "\"findings\": ".len();
+    let to = from + text[from..].find("\n  ]").unwrap() + "\n  ]".len();
+    (text.clone(), text[from..to].to_string())
+}
+
+fn sha256(text: &str) -> String {
+    statecraft_environment::digest::digest_bytes(text.as_bytes())
+}
+
+fn tree_of(repo: &Repo) -> String {
+    let tree = format!("{}^{{tree}}", repo.head);
+    format!("sha1:{}", git(repo.root(), &["rev-parse", &tree]))
+}
+
+/// Run the gate job's two steps for a pull request whose owner exception is
+/// approved, with `comments` its comments and `records` the text of the
+/// head's `statecraft-owner-act` check run.
+fn run_cell_act(
+    repo: &Repo,
+    review: &str,
+    comments: &str,
+    records: &str,
+    more: impl Fn(&Path),
+) -> Ran {
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let steps = [
+        step(&wf, "ci-gate", INSTALL_VERIFIER),
+        step(&wf, "ci-gate", "Aggregate"),
+    ];
+    run_steps(
+        repo.root(),
+        &steps,
+        &gate_ctx(repo, "pull_request", &approved(review, false), "topic"),
+        &[
+            ("GITHUB_REF", PR_REF),
+            ("GITHUB_BASE_REF", "main"),
+            ("GITHUB_RUN_ID", "90"),
+        ],
+        |state| {
+            std::fs::write(state.join("act-verifier"), ACT_VERIFIER).unwrap();
+            std::fs::write(state.join("gh-comments"), comments).unwrap();
+            std::fs::write(state.join("gh-check-runs"), act_runs(records).to_string()).unwrap();
+            std::fs::write(state.join("gh-record"), review_text(review, &repo.head).0).unwrap();
+            more(state);
+        },
+    )
+}
+
+fn act_admits(ran: &Ran, reasons: &str, what: &str) {
+    assert_eq!(ran.exit, 0, "{what}:\n{}", ran.text);
+    assert!(
+        ran.text.contains("owner act: verified for #7 at ")
+            && ran.text.contains(&format!(" ({reasons})")),
+        "{what}: wants {reasons}\n{}",
+        ran.text
+    );
+}
+
+const NO_ACT: &str = "no act record is posted";
+const NOT_BINDING: &str = "is refused: act-not-binding";
+
+/// Spec 172 R-2 and R-3: each reason is admitted by the act that names what
+/// the gate computes for it, from a check run or a comment, and by none that
+/// names anything else.
+#[test]
+fn a_cell_act_record_admits_each_reason_by_the_subject_the_gate_computes() {
+    let complete = cell_repo(&[(SPEC_PATH, PENDING_SPEC)], &[(SPEC_PATH, COMPLETE_SPEC)]);
+    let digest = sha256(COMPLETE_SPEC);
+    let authority = cell_repo(&[], &[("scripts/statecraft/helper.sh", "#!/bin/sh\n")]);
+    let authority_tree = tree_of(&authority);
+    let findings = cell_repo(&[], &[("src/other.rs", "// other\n")]);
+    let tree = tree_of(&findings);
+    let content = expected_content_digest(&findings, &[".derived"]);
+    let (record, member) = review_text("findings", &findings.head);
+    let (verdict, member) = (sha256(&record), sha256(&member));
+    let cases: [(&Repo, &str, Vec<&str>); 3] = [
+        (
+            &complete,
+            "no-findings",
+            vec!["completion", "--spec", "007-x", "--digest", &digest],
+        ),
+        (
+            &authority,
+            "no-findings",
+            vec!["authority-change", "--tree", &authority_tree],
+        ),
+        (
+            &findings,
+            "findings",
+            vec![
+                "unanswered-findings",
+                "--tree",
+                &tree,
+                "--base",
+                "main",
+                "--content",
+                &content,
+                "--verdict",
+                &verdict,
+                "--findings",
+                &member,
+            ],
+        ),
+    ];
+    for (repo, review, asked) in &cases {
+        let reasons = format!("{} by abcd", asked[0]);
+        let act = act_block(asked, "");
+        let ran = run_cell_act(repo, review, "", &act, |_| {});
+        act_admits(&ran, &reasons, "a check run");
+        let ran = run_cell_act(repo, review, &format!("{act}\nThanks.\n"), "", |_| {});
+        act_admits(&ran, &reasons, "a comment");
+        // An older record that answers something else does not hide it.
+        let stale = act_block(&["authority-change", "--tree", "sha1:00"], "");
+        let ran = run_cell_act(repo, review, &act, &stale, |_| {});
+        act_admits(&ran, &reasons, "a stale record first");
+
+        let ran = run_cell_act(repo, review, "", "", |_| {});
+        refused(&ran, NO_ACT, "no record");
+        for i in 1..asked.len() {
+            if asked[i].starts_with("--") {
+                continue;
+            }
+            let mut other = asked.clone();
+            other[i] = "another";
+            let ran = run_cell_act(repo, review, "", &act_block(&other, ""), |_| {});
+            refused(&ran, NOT_BINDING, asked[i - 1]);
+        }
+        // Cut short, and not base64.
+        for broken in [
+            act.replace("-----END STATECRAFT ACT RECORD-----", ""),
+            "-----BEGIN STATECRAFT ACT RECORD-----\n!!\n-----END STATECRAFT ACT RECORD-----\n"
+                .into(),
+        ] {
+            let ran = run_cell_act(repo, review, "", &broken, |_| {});
+            refused(&ran, NO_ACT, "a broken record");
+        }
+    }
+}
+
+/// Spec 172 section 3.5: a change with two reasons needs an act for each,
+/// where one SSH signature still admits both.
+#[test]
+fn a_cell_act_record_admits_one_reason_and_no_other() {
+    let repo = cell_repo(
+        &[(SPEC_PATH, PENDING_SPEC)],
+        &[
+            (SPEC_PATH, COMPLETE_SPEC),
+            ("scripts/statecraft/helper.sh", "#!/bin/sh\n"),
+        ],
+    );
+    let (digest, tree) = (sha256(COMPLETE_SPEC), tree_of(&repo));
+    let completion = act_block(&["completion", "--spec", "007-x", "--digest", &digest], "");
+    let authority = act_block(&["authority-change", "--tree", &tree], "");
+    let ran = run_cell_act(&repo, "no-findings", "", &completion, |_| {});
+    refused(
+        &ran,
+        "no act in the cell admits authority-change",
+        "completion only",
+    );
+    assert!(!ran.text.contains("admits completion"), "{}", ran.text);
+    let ran = run_cell_act(&repo, "no-findings", &authority, "", |_| {});
+    refused(
+        &ran,
+        "no act in the cell admits completion",
+        "authority only",
+    );
+    let ran = run_cell_act(&repo, "no-findings", &authority, &completion, |_| {});
+    act_admits(
+        &ran,
+        "completion by abcd, authority-change by abcd",
+        "both acts",
+    );
+    let ran = run_cell_act(&repo, "no-findings", "", "", |state| {
+        post(state, Signed::Owner, &repo.head)
+    });
+    admitted(&ran, "one signature");
+}
+
+const DRAFT_WITH_DECISIONS: &str = "---\nid: \"007-x\"\nstatus: draft\nimplementation: pending\n---\n\n# 007\n\n## 5. Resolved decisions\n\nOne.\n\n## Verification\n\nNone.\n";
+
+/// The text spec 130 section 3.6 step 2 makes of [`DRAFT_WITH_DECISIONS`].
+fn ratified_text(sha256: &str, head: &str) -> String {
+    let entry = format!(
+        "One.\n\n**2026-12-25: ratification.** This change flips the spec from `draft` to\n`approved` for the text with sha256 `{sha256}` at `{head}` (ratification\nrecord `{}`). The flip takes effect only through the owner's\napproval of the `review-exception` Environment on this pull request's\nrun, which the gate enforces and which is the ratification of record.\nThis entry records that mechanism; it is not itself evidence of the\napproval.\n",
+        "cd".repeat(32)
+    );
+    DRAFT_WITH_DECISIONS
+        .replace("status: draft", "status: approved")
+        .replace("One.\n", &entry)
+}
+
+/// Spec 172 section 3.5: a ratification is admitted for spec 130's commit
+/// alone, whose act names a commit of the base branch.
+#[test]
+fn a_cell_act_record_ratifies_only_in_the_ratification_commits_shape() {
+    let digest = sha256(DRAFT_WITH_DECISIONS);
+    let text = ratified_text(&digest, &"ef".repeat(20));
+    let asked = ["ratification", "--spec", "007-x", "--digest", &digest];
+    let base = [(SPEC_PATH, DRAFT_WITH_DECISIONS)];
+    let run = |head: &[(&str, &str)], at: Option<&str>| {
+        let mut repo = cell_repo(&base, &[]);
+        // The fixture's own change is not part of a ratification.
+        let root = repo.root().to_path_buf();
+        git(&root, &["reset", "--quiet", "--hard", &repo.base.clone()]);
+        commit_as(&mut repo, head, "ratify");
+        let at = at.map_or(repo.base.clone(), str::to_string);
+        run_cell_act(&repo, "no-findings", "", &act_block(&asked, &at), |_| {})
+    };
+    act_admits(
+        &run(&[(SPEC_PATH, &text)], None),
+        "ratification by abcd",
+        "the commit",
+    );
+    act_admits(
+        &run(&[(SPEC_PATH, &text), (".derived/x.json", "{}\n")], None),
+        "ratification by abcd",
+        "with a shard",
+    );
+    let shape = "is not the ratification commit of specs/007-x/spec.md alone";
+    let status = DRAFT_WITH_DECISIONS.replace("status: draft", "status: approved");
+    let moved = {
+        let start = text.find("**2026").unwrap();
+        let end = text.find("approval.\n").unwrap() + "approval.\n".len();
+        format!("{}{}\n{}", status, "", &text[start..end])
+    };
+    for (what, spec) in [
+        ("another line", text.replace("None.", "Some.")),
+        ("another field", text.replace("pending", "complete")),
+        ("no entry", status.clone()),
+        ("other words", text.replace("is not itself", "is itself")),
+        ("another digest", text.replace(&digest, &"00".repeat(32))),
+        ("another section", moved),
+        (
+            "a second entry",
+            text.replace(
+                "## Verification",
+                &format!(
+                    "{}\n## Verification",
+                    &text[text.find("**2026").unwrap()..text.find("approval.\n").unwrap()]
+                ),
+            ),
+        ),
+        (
+            "a lost blank line",
+            text.replace("---\n\n# 007", "---\n# 007"),
+        ),
+    ] {
+        assert_ne!(spec, text, "{what}");
+        let ran = run(&[(SPEC_PATH, &spec)], None);
+        assert_eq!(ran.exit, 1, "{what}:\n{}", ran.text);
+        assert!(
+            ran.text.contains(shape) || ran.text.contains("no act in the cell admits completion"),
+            "{what}:\n{}",
+            ran.text
+        );
+    }
+    refused(
+        &run(&[(SPEC_PATH, &text), ("src/new.rs", "// new\n")], None),
+        shape,
+        "another file",
+    );
+    refused(
+        &run(&[(SPEC_PATH, &text)], Some(&"ef".repeat(20))),
+        "head-not-on-the-base-branch",
+        "a commit the base branch does not have",
+    );
+}
+
+/// Spec 172 R-5: a verifier that is absent, unattested or built from no commit
+/// of main admits nothing; the owner's SSH signature still does.
+#[test]
+fn a_cell_act_record_admits_nothing_without_the_attested_verifier() {
+    let repo = cell_repo(&[], &[("scripts/statecraft/helper.sh", "#!/bin/sh\n")]);
+    let act = act_block(&["authority-change", "--tree", &tree_of(&repo)], "");
+    let why = "the act verifier the base pins is not installed with its provenance verified";
+    type Spoil = fn(&Path);
+    let spoils: [(&str, Spoil); 3] = [
+        ("absent", |s| {
+            std::fs::remove_file(s.join("act-verifier")).unwrap()
+        }),
+        ("unattested", |s| {
+            std::fs::write(s.join("act-unattested"), "").unwrap()
+        }),
+        ("not from main", |s| {
+            std::fs::write(s.join("act-compare"), "diverged\n").unwrap()
+        }),
+    ];
+    for (what, spoil) in spoils {
+        let ran = run_cell_act(&repo, "no-findings", "", &act, spoil);
+        refused(&ran, why, what);
+        let ran = run_cell_act(&repo, "no-findings", "", &act, |s| {
+            spoil(s);
+            post(s, Signed::Owner, &repo.head);
+        });
+        admitted(&ran, what);
+    }
+    // A verifier that fails outright.
+    let ran = run_cell_act(&repo, "no-findings", "", &act, |s| {
+        std::fs::write(s.join("act-verifier"), "#!/bin/sh\nexit 4\n").unwrap();
+    });
+    refused(&ran, "is refused: refused", "a failing verifier");
+}
+
+/// Spec 172 section 3.5: a waiver, a skipped review of a release candidate and
+/// a review that never read the change have no act.
+#[test]
+fn a_cell_act_record_admits_no_reason_that_has_no_act() {
+    let repo = cell_repo(&[], &[("scripts/statecraft/helper.sh", "#!/bin/sh\n")]);
+    let act = act_block(&["authority-change", "--tree", &tree_of(&repo)], "");
+    let ran = run_cell_act(&repo, "skipped:oversized", "", &act, |_| {});
+    refused(&ran, "a review that never read the change", "oversized");
+}
+
+/// Spec 172 section 3.5: in the queue the act is judged again, over the queued
+/// pull request's own tree and the entry's own change.
+#[test]
+fn a_cell_act_record_is_judged_again_in_the_queue() {
+    let repo = cell_repo(&[], &[("scripts/statecraft/helper.sh", "#!/bin/sh\n")]);
+    let run = |tree: &str, answered: Option<bool>| {
+        let wf = workflow(repo.root(), "statecraft-ci.yml");
+        let steps = [
+            step(&wf, "ci-gate", INSTALL_VERIFIER),
+            step(&wf, "ci-gate", "Aggregate"),
+        ];
+        let mut ctx = gate_ctx(&repo, "merge_group", &queue_needs(None), "");
+        ctx.insert(
+            "github.event.merge_group.head_ref".into(),
+            QUEUE_REF.to_string(),
+        );
+        let act = act_block(&["authority-change", "--tree", tree], "");
+        run_steps(repo.root(), &steps, &ctx, &[], |state| {
+            let put = |name: &str, text: String| std::fs::write(state.join(name), text).unwrap();
+            put("act-verifier", ACT_VERIFIER.into());
+            put("gh-comments", act.clone());
+            put(
+                "gh-head",
+                serde_json::json!({"number": 7, "base": {"ref": "main"},
+                    "head": {"sha": PR_HEAD, "ref": "topic"}})
+                .to_string(),
+            );
+            put(
+                "gh-git-commit",
+                serde_json::json!({"tree": {"sha": "12".repeat(20)}}).to_string(),
+            );
+            put(
+                "gh-runs",
+                serde_json::json!({"workflow_runs": [{"id": 42, "name": "statecraft-ci",
+                    "event": "pull_request", "head_sha": PR_HEAD, "status": "completed"}]})
+                .to_string(),
+            );
+            put(
+                "gh-jobs",
+                serde_json::json!({"jobs": [
+                    {"name": "review-exception", "conclusion": "success"},
+                    {"name": "ci-gate", "conclusion": "success"}]})
+                .to_string(),
+            );
+            let mut review = record(
+                if answered.is_some() {
+                    "findings"
+                } else {
+                    "no-findings"
+                },
+                7,
+                PR_HEAD,
+            );
+            if answered.is_some() {
+                review["findings"] = serde_json::json!([{"id": "0123456789ab",
+                    "path": "README.md", "severity": "low", "category": "other"}]);
+            }
+            put(
+                "gh-record",
+                format!("{}\n", serde_json::to_string_pretty(&review).unwrap()),
+            );
+            let note = if answered == Some(true) {
+                format!("Review note ({}): 0123456789ab: wording.", &PR_HEAD[..8])
+            } else {
+                String::new()
+            };
+            put(
+                "gh-graphql",
+                serde_json::json!({"data": {"repository": {"pullRequest": {"body": note,
+                    "headRefOid": PR_HEAD, "author": {"login": "a"}, "editor": null}}}})
+                .to_string(),
+            );
+        })
+    };
+    let own = format!("sha1:{}", "12".repeat(20));
+    act_admits(&run(&own, None), "authority-change by abcd", "its own tree");
+    // Findings that review notes answer need no act of their own.
+    act_admits(
+        &run(&own, Some(true)),
+        "authority-change by abcd",
+        "answered findings",
+    );
+    let ran = run(&own, Some(false));
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("no act in the cell admits unanswered-findings"),
+        "{}",
+        ran.text
+    );
+    let ran = run(&tree_of(&repo), None);
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(ran.text.contains(NOT_BINDING), "{}", ran.text);
+}
+
+/// Spec 172 R-6: without `governance.cell_acts` neither template carries any
+/// of it; with it the workflow gains the verifier's step and nothing else.
+#[test]
+fn a_cell_act_record_is_read_only_where_the_parameter_is_declared() {
+    let render = |declared: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "spec-spine.toml", TOML);
+        let mut params = vec![(OWNER_SIGNERS, serde_json::json!([keys().owner_public]))];
+        if declared {
+            params.push(("governance.cell_acts", cell_acts_parameter()));
+        }
+        render_with(dir.path(), &params);
+        let read = |rel: &str| std::fs::read_to_string(dir.path().join(rel)).unwrap();
+        (read(CI_GATE), read(".github/workflows/statecraft-ci.yml"))
+    };
+    let (gate, workflow) = render(false);
+    let (cell_gate, cell_workflow) = render(true);
+    for text in [&gate, &workflow] {
+        assert!(!text.contains("172") && !text.contains("cell_act"));
+    }
+    let left = |whole: &str, without: &str| {
+        let mut lines = without.lines().peekable();
+        let added: Vec<&str> = whole
+            .lines()
+            .filter(|l| lines.next_if_eq(l).is_none())
+            .collect();
+        assert!(lines.next().is_none(), "a line was changed or removed");
+        added.join("\n")
+    };
+    assert!(left(&cell_gate, &gate).contains("cell_acts_admit"));
+    let added = left(&cell_workflow, &workflow);
+    assert_eq!(added.matches("- name:").count(), 1, "{added}");
+    assert!(added.contains(INSTALL_VERIFIER), "{added}");
+    assert!(!added.contains("uses:"), "{added}");
 }

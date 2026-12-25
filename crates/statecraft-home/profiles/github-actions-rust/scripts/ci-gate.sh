@@ -949,7 +949,7 @@ signing_help() {
   fi
 }
 
-blocked=0
+{{sc:cell_acts.functions}}blocked=0
 recorded=no
 post_merge=no
 exception_required=no
@@ -1222,7 +1222,7 @@ elif [ "$exception_required" = yes ]; then
   pr_number="$(printf '%s' "${GITHUB_REF:-}" | sed -n 's|^refs/pull/\([0-9][0-9]*\)/merge$|\1|p')"
   if owner_signed "$pr_number" "$HEAD_SHA" "${GITHUB_BASE_REF:-}" "$BASE_SHA"; then
     say "owner signature: verified for #${pr_number} at ${HEAD_SHA} (key ${signed_by}, statement ${signed_as})"
-  else
+{{sc:cell_acts.pull_request}}  else
     block "this candidate needs the owner exception, and no owner signature admits #${pr_number:-?} at ${HEAD_SHA}: ${signature_why}"
     if [ -n "$pr_number" ]; then signing_help "$pr_number" "$HEAD_SHA"; fi
   fi
@@ -1234,7 +1234,7 @@ if [ "$trusted" = yes ] && [ "$EVENT_NAME" = merge_group ] && [ "$recorded" = ye
   pr_base_ref="$(jq -r '.base.ref // ""' "$work/pr.json" 2> /dev/null || true)"
   if owner_signed "$pr" "$pr_head" "$pr_base_ref" "$BASE_SHA" "$HEAD_SHA"; then
     say "owner signature: verified for #${pr} at ${pr_head} (key ${signed_by}, statement ${signed_as})"
-  else
+{{sc:cell_acts.merge_group}}  else
     block "the owner exception recorded for #${pr} is admitted by no owner signature at ${pr_head}: ${signature_why}"
     signing_help "$pr" "$pr_head"
   fi

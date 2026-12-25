@@ -982,7 +982,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The gate script itself is read from the base, as its policy is; the
+{{sc:cell_acts.verifier}}      # The gate script itself is read from the base, as its policy is; the
       # candidate's copy runs only when the base has none (the adoption).
       - name: Aggregate
         env:

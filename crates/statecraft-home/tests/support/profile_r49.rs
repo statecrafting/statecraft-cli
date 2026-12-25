@@ -58,6 +58,10 @@ range=(--no-renames "${BASE_SHA}...${HEAD_SHA}")
 "###,
         )],
         GATE => vec![
+            // Spec 172's parts, which render empty where nothing is declared.
+            ("{{sc:cell_acts.functions}}", ""),
+            ("{{sc:cell_acts.pull_request}}", ""),
+            ("{{sc:cell_acts.merge_group}}", ""),
             (
                 r###"# verify-required, with user verification (0x04) as well. A signature whose
 # blob it cannot read to that byte admits nothing.
@@ -691,6 +695,7 @@ changed=$(git -c core.quotePath=true diff --no-renames --name-only "$merge_base"
 "###,
         )],
         WORKFLOW => vec![
+            ("{{sc:cell_acts.verifier}}", ""),
             (
                 r###"            # Revision 49: a move is a deletion and an addition, and a name outside
             # ASCII is itself. A name git still quotes (a control character, a quote or

@@ -1,0 +1,35 @@
+      # Spec 172 section 3.7: the act verifier the policy at the base pins,
+      # used only once its build provenance verified: statecraft-cli's release
+      # workflow at that version's own tag, from a commit on its main. Where
+      # it cannot be had the gate admits no act from the cell, and an owner's
+      # SSH signature still decides, so this step does not fail the job.
+      - name: Install the act verifier the base pins
+        if: github.event_name != 'push'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="${RUNNER_TEMP}/statecraft-act-verify"
+          source=statecrafting/statecraft-cli
+          install_verifier() {
+            rm -rf "$dir" "$dir.unverified"
+            mkdir "$dir.unverified" || return 1
+            version="$(git show "${BASE_SHA}:.statecraft/setup/github-actions-rust.json" | jq -r '.parameters.cellActs.verifier // ""')" || return 1
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the policy at the base pins no act verifier"; return 1; }
+            case "$(uname -s)-$(uname -m)" in
+              Linux-x86_64) triple=x86_64-unknown-linux-gnu ;;
+              Linux-aarch64 | Linux-arm64) triple=aarch64-unknown-linux-gnu ;;
+              Darwin-arm64) triple=aarch64-apple-darwin ;;
+              Darwin-x86_64) triple=x86_64-apple-darwin ;;
+              *) echo "statecraft-cli has no release for this machine"; return 1 ;;
+            esac
+            asset="statecraft-cli-${triple}.tar.xz"
+            gh release download "v${version}" --repo "$source" --pattern "$asset" --dir "$dir.unverified" || return 1
+            built="$(gh attestation verify "$dir.unverified/$asset" --repo "$source" --signer-workflow "$source/.github/workflows/release.yml" --source-ref "refs/tags/v${version}" --format json --jq '.[0].verificationResult.signature.certificate.sourceRepositoryDigest')" || return 1
+            case "$built" in "" | *[!0-9a-f]*) return 1 ;; esac
+            case "$(gh api "repos/$source/compare/main...$built" --jq .status)" in identical | behind) ;; *) echo "the release was built from a commit that is not on main"; return 1 ;; esac
+            tar -xJf "$dir.unverified/$asset" -C "$dir.unverified" "statecraft-cli-${triple}/statecraft-cli" || return 1
+            mv "$dir.unverified/statecraft-cli-${triple}" "$dir" || return 1
+            echo "act verifier: statecraft-cli ${version}, built from ${built}"
+          }
+          install_verifier || { rm -rf "$dir"; echo "::warning::no verified act verifier; an act from the cell admits nothing in this run"; }

@@ -1464,6 +1464,19 @@ fn post_merge_with() -> String {
     format!("    with:\n      {POST_MERGE_INPUT}: ${{{{ github.event_name == 'push' }}}}\n")
 }
 
+/// Spec 172: where the pull request's gate finds no owner signature, the acts
+/// that may stand in its place.
+const CELL_ACTS_PULL_REQUEST: &str = r#"  elif review_record "$HEAD_SHA" && cell_acts_admit "$pr_number" "$HEAD_SHA" "${GITHUB_BASE_REF:-}" "$BASE_SHA" "$HEAD_SHA" \
+    "$(if [ "$review_answered" = true ]; then echo answered; else echo "$review_result"; fi)" "$work/own-record/ai-review-evidence.json"; then
+    say "owner act: verified for #${pr_number} at ${HEAD_SHA} (${signed_acts})"
+"#;
+
+/// Spec 172: the same in the merge queue, over the queued pull request's head.
+const CELL_ACTS_MERGE_GROUP: &str = r#"  elif cell_acts_admit "$pr" "$pr_head" "$pr_base_ref" "$BASE_SHA" "$HEAD_SHA" \
+    "$(recorded_unanswered "$pr" "$pr_head")" "$work/record/ai-review-evidence.json"; then
+    say "owner act: verified for #${pr} at ${pr_head} (${signed_acts})"
+"#;
+
 /// Revision 25 (spec 069): the managed code job's free-disk step, rendered
 /// before the build. It never fails the job; the two `df` lines are the
 /// evidence of what it freed.
@@ -2979,6 +2992,24 @@ fn template_values(
     let (before, after) = environment_steps(&params.code_environment);
     values.insert("ci.code.environment", before);
     values.insert("ci.code.environment_after", after);
+    // Revision 50 (spec 172): the act verifier's step and the gate's use of
+    // it, or nothing: a project that declares no governance.cell_acts is
+    // rendered as spec 169 alone renders it.
+    for (name, text) in [
+        (
+            "cell_acts.functions",
+            include_str!("../profiles/github-actions-rust/scripts/ci-gate-cell-acts.sh"),
+        ),
+        ("cell_acts.pull_request", CELL_ACTS_PULL_REQUEST),
+        ("cell_acts.merge_group", CELL_ACTS_MERGE_GROUP),
+        (
+            "cell_acts.verifier",
+            include_str!("../profiles/github-actions-rust/workflows/cell-acts-verifier.yml"),
+        ),
+    ] {
+        let declared = params.cell_acts.is_some();
+        values.insert(name, if declared { text } else { "" }.to_string());
+    }
     // Revision 30 (spec 076): the one download function, in each step that
     // downloads a pinned archive.
     values.insert("ci.fetch", PINNED_FETCH.to_string());
