@@ -1,0 +1,81 @@
+{
+  "record": {
+    "amends": [
+      "129-inbox-publisher",
+      "192-corpus-at-head"
+    ],
+    "created": "2026-12-25",
+    "dependsOn": [
+      "129-inbox-publisher",
+      "192-corpus-at-head"
+    ],
+    "id": "197-publish-never-goes-back",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-operand",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "project specs --against <commit> also answers how the head commit stands to that commit, as one of same, descendant, ancestor, unrelated and unknown."
+      },
+      {
+        "anchor": "3-2-what-the-publisher-does",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Spec 129's publisher publishes no ratify item, ready set or lifecycle line from a checkout whose head is an ancestor of the commit it last published for that repository, nor from one where that cannot be told, and closes no item from either."
+      },
+      {
+        "anchor": "3-1-the-operand",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "When the head is the commit named and the tracked tree is clean, project specs answers specs absent, unchanged, and runs no spec-spine and reads no spec file; the publisher then keeps what it published, resolving and withdrawing nothing."
+      },
+      {
+        "anchor": "3-1-the-operand",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Without the operand, project specs answers as spec 192 has it; with it, the verb still appends no record, writes no file, fetches nothing and contacts no host."
+      },
+      {
+        "anchor": "3-3-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "specs/192-corpus-at-head/spec.md",
+          "specs/129-inbox-publisher/spec.md"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.3's tables gives the answer that row names."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "855292c16f2d9983c8d17755ea597f5dc2f8deee74d3a021f907816568d0d38a",
+      "197-the-publisher-never-goes-back": "32df22b1f020595431c3ee1a3d22c61edd7ef2c3288df1fd5e5e35209495665d",
+      "2-territory": "8c75022f53e54e808a5c6c510a75ad576c9f9294c6f5daadbd18b3c9cab2b912",
+      "3-1-the-operand": "48c9a5fc138130002da2287d89e3b1385d955cf5cb7a5e12d218efba90baa80e",
+      "3-2-what-the-publisher-does": "445c73d86c882a88ba22a252757437c19c204d1fbc2d76b97733e848cf46beba",
+      "3-3-scenarios": "f48d4559466545370757d9a46039c3935a257f7d71c6280732bf453441858388",
+      "3-behavior": "309e10b3a0833c154428252d64e7d3e64a32e552fd554048ac41d689d26cd242",
+      "4-out-of-scope": "25b43b36ae747e5614074d6c4ce957236d53e729f573a83210295dd2717569cb",
+      "5-resolved-decisions": "fd26535959701219f41ee729d6a99dc5a2c6636e5b3ec22be3b648ff4cbe5fad",
+      "6-open-for-the-owner": "231581f2f0a00aaf4d78934bfbc9efa51413a339f37dac480bdee38b25d15bd1"
+    },
+    "sectionHeadings": [
+      "197: The publisher never goes back",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The operand",
+      "3.2 What the publisher does",
+      "3.3 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner"
+    ],
+    "specPath": "specs/197-publish-never-goes-back/spec.md",
+    "status": "draft",
+    "summary": "Spec 129 says the publisher never publishes a commit that is an ancestor of the one it last published for a repository. It reads only this binary's --json answers, and none says how two commits stand. This spec gives project specs one optional operand that does, says which answers publish, and lets the verb leave the corpus unread when the head is the commit named.\n",
+    "title": "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
+  },
+  "shardHash": "abc8c9687fa70ba1d873cd4f1c9e7553853b714482dbb10a9e23ba2c013cc421",
+  "specVersion": "1.11.0"
+}

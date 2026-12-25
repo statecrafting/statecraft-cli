@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "129-inbox-publisher",
+      "192-corpus-at-head"
+    ],
+    "dependsOn": [
+      "129-inbox-publisher",
+      "192-corpus-at-head"
+    ],
+    "implementingPaths": [],
+    "specId": "197-publish-never-goes-back",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "abc8c9687fa70ba1d873cd4f1c9e7553853b714482dbb10a9e23ba2c013cc421"
+}
