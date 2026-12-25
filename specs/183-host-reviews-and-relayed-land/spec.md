@@ -22,6 +22,7 @@ amends:
   - "121-host-mode-and-hub-login"
 extends:
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 depends_on:
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
@@ -370,6 +371,21 @@ only.
 `--expect-head` or `--expect-verdicts` the candidate reference is read before the
 attempt is compared, so one that cannot be read is `candidate-unreadable`
 whatever else differs.
+
+**2026-12-25 (implementation): what the host reports.** Where section 3.3 is silent:
+
+- `candidate` is `none` also when `branchHead` is `null`. The candidate's
+  reference is gone, so `review land` could not compare the head either.
+- A `findings` or `checks` list that is empty is never given up for size: it
+  says that nothing was found, and its absence is longer than it is.
+- A run whose record names no start time comes after every run with one.
+- An operator's name that reads as an absolute or home path is `withheld`, as
+  is one outside section 3.3's bounds.
+- A list one of whose entries does not read is absent whole, as `not-reported`.
+
+**2026-12-25 (implementation): the limit of 20 reviews stays.** Section 3.3 rule
+3 asks for its cost. Twenty reads take about one second of a heartbeat's
+fifteen, so no slower period and no smaller limit is needed.
 
 ## 6. Open for the owner
 

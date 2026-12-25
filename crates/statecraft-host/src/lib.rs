@@ -15,6 +15,7 @@
 //! - [`prototype`]: whether the prototype's worker is still on this Mac (spec 193);
 //! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1);
 //! - [`publish`]: the inbox publisher's derivation and ledger (spec 129);
+//! - [`reviews`]: the reviews that wait for a person (spec 183);
 //! - [`stop`]: the requested and the forced stop of the worker (spec 176);
 //! - [`update`]: the signed update's fetch, staging and swap (section 3.8).
 //!
@@ -33,6 +34,7 @@ pub mod prototype;
 pub mod publish;
 pub mod registration;
 pub mod relay;
+pub mod reviews;
 pub mod service;
 pub mod state;
 pub mod stop;
