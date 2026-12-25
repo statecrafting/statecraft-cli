@@ -16,10 +16,10 @@
       "contentHash": "eafa127b7b1ceef24840bccaabf37089251f7a38ceb97bf66a97577df2144bdb"
     },
     ".github/workflows/statecraft-ai-review.yml": {
-      "contentHash": "9db19df05e0c4d8905cc17a121260a8b4331c3ec1e5dcba3bacbebcf08f36a36"
+      "contentHash": "78e309a06bde7db9080e61bbabc585aa8b211be309233cde6308c74af8cbd9d4"
     },
     ".github/workflows/statecraft-ci.yml": {
-      "contentHash": "9a26e3c1cf9679c8523e8a9878ffddd65c328a1a45d452925f056fdc3d021c91"
+      "contentHash": "1471227dac4e5fc2af4f17cbf2ee3a5d6c25d9a6c64c667f56c01fc0912a0a1a"
     },
     ".gitignore": {
       "contentHash": "5823bcab2aa6a978d056ae2d5da426fde28dc9ed4f6f14e200b4056d98f241f9"
@@ -109,22 +109,22 @@
       "contentHash": "50138ae38377c0ff14f4f37ecdeed3cfd6500b50f91e5f7019232a11883ffdc3"
     },
     "scripts/statecraft/ai-review.sh": {
-      "contentHash": "1e82812a937464fd01cea5702e6f8166893f890f7b4433200df38c5f10c59df6"
+      "contentHash": "0b3588ae003797f36da38bb831a92a7a0f05e29c8280cdccd7ac2beba4e30e40"
     },
     "scripts/statecraft/ci-gate.sh": {
-      "contentHash": "1fdb1e7b537590fade868d3c668e9052f4664bdae229ef7459b94bb992391405"
+      "contentHash": "4f924f5adfcb86389eab2418deef7edeea33e6e0e425111fd534095cfe2433e4"
     },
     "scripts/statecraft/gate.sh": {
-      "contentHash": "cce1a0de823e1d3a2db1be19d36efe60b70aab9ae8082e11dc43a231918eade6"
+      "contentHash": "5d494d8c346c76325f4b4851219cefcc806454585b385fd1de74be147648ce90"
     },
     "scripts/statecraft/guard-policy-files.sh": {
-      "contentHash": "f8546f4732f102bb67a3e70fc696590d18e62ea7a498de40086266dce1015bb2"
+      "contentHash": "a71698894731d4b1a20d3df5b69630d7e7e0baf90313e95d001adf9d6060d0d3"
     },
     "scripts/statecraft/install-spec-spine.sh": {
-      "contentHash": "bd0bb2975f9e3babe685adf038c32da0f25108e2dc468d7b2d7ad09d281d76a4"
+      "contentHash": "9f45c553555a6cb15c36001f1ea9561d26cfacb4d1cb965648571b3fa9db67e5"
     },
     "scripts/statecraft/verify-action-pins.sh": {
-      "contentHash": "4ea54b3cb6902b3bcbea562df5f70d44129bffde8e73ad60c045921e0cc464f4"
+      "contentHash": "9d5bf2fd453f9c3ad4c3b0b35d52baf9892a23b549bb66ad349f807a3369e436"
     },
     "scripts/test/netns-runner.sh": {
       "contentHash": "60a1604a3047589b4f6b9f3ebe2d9ac34ae7851e951a789d6b88e757cd4f2122"
