@@ -15,8 +15,8 @@
     ],
     "implementingPaths": [],
     "specId": "147-launch-early-end",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "664ce1153ccb99174d902fe2a275df7a276c59a97859561a4310ef6f127ad6f2"
+  "shardHash": "6313a6dcdb7d23c72facae109adb5609e4f61cdfcbe92346b62f47eb992d4cc4"
 }

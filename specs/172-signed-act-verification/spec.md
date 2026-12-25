@@ -1,7 +1,7 @@
 ---
 id: "172-signed-act-verification"
 title: "Setup profile revision 50 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-19"
 summary: >
@@ -521,7 +521,13 @@ with it: a `mode` item states the delegate's cap, `distinct` and `critical`; a
 is a second shared vector. `policy-disclosure-v1.json` is unchanged there. The
 revision number reads 50, since spec 191 took 49. No item of section 6 changes.
 
+**2026-12-25: items 1 to 8 are answered.** The owner's answer of 2026-12-22
+takes every recommendation of section 6, (a) each time, on the condition the
+entry above shows is met.
+
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 8 are answered in section 5 and kept as written.
 
 1. **The SSH desk path beside the cell act.**
    (a) Keep both: a cell act by section 3.4, the SSH statements as spec 169.

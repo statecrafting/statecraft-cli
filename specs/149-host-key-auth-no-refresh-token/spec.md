@@ -173,7 +173,15 @@ in v0.2.0, so item 5 no longer says it is never built. The platform now has
 more words than `host-request-invalid` for a refused request (017 section
 3.2), and item 4 tells them apart.
 
+**2026-12-25 (owner's decision, "go with all your recommendations").** Items 1 to 6
+of section 6 as recommended. By item 6 this spec is built, and is put to the
+owner for ratification, only after the platform's amendment that admits a
+request signed by the host's key on that host's own routes. It stays a draft.
+
 ## 6. Open for the owner
+
+Items 1 to 6 are answered in section 5 and kept as written. Ratification waits for
+the platform's amendment (item 6).
 
 1. **When the refresh token goes.** Spec 121 section 3.2 rule 4 has login
    send nothing beyond the grant, so the refresh token would rest on disk

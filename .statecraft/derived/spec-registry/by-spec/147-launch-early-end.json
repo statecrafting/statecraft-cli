@@ -63,7 +63,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "33cb58097f3b5f67067c5ac9796ba21ecda591744d405f3e19b948086c241937",
-      "147-an-attempt-that-ends-before-its-first-event-says-why": "b550d7313cf17838f820414fc875e2e035e4442bce75212b15459a3923d4a1e6",
+      "147-an-attempt-that-ends-before-its-first-event-says-why": "22aee11be2b44e27cdaa996443b4925be127f02842e3a8b0c3af425105a0485b",
       "2-territory": "6e3ce6560b4e8d6c2c35306f82b3b69556f7860491cfc2afeaa13886099422a8",
       "3-1-the-early-end": "0b9f78255b6f00b07c47505a2ce26c4ab193899b888e5e605b9d5f25f37a2031",
       "3-2-the-version-fact-says-the-provider-did-not-start": "fa39f11fc1366ed4f1ed7317cdc3379f91e098851401b5136f8db1fc1a6ea41f",
@@ -72,8 +72,8 @@
       "3-5-what-does-not-change": "b14ce8a5d8d6a0baae2908f3ef999efe3ca13404a6c7f7876d51cf62b13ea2c6",
       "3-behavior": "fbee68a6ab766cb7995bf62670fda42084f310732aa1e0aa05051a82c3ec9a0c",
       "4-out-of-scope": "09a9982e2b1473ff9b216d18b8a19a838df027bde5014d1a88eeab48afa6a561",
-      "5-resolved-decisions": "5edb160f56f3cebcc3d17f3599e53fc1efab9f7099748e1cf3227ac0f67842ab",
-      "6-open-for-the-owner": "8f1f856e39cd8485e41a212262418337c8943cf74bf4acf8ef2ed8e4a086dca7",
+      "5-resolved-decisions": "129e239e37492523bb5fe68df0b71e0e9e4eff2defd5163eae0d63ad51ceee34",
+      "6-open-for-the-owner": "0ba32f8ff3108d0e8506be818243180c18b80c67174f3c54a6f81976c8dd1c84",
       "verification": "2aa7d18871985036b631b39f8e83f0f1b53ebd2bfb4bc35f416575711bbc76d6"
     },
     "sectionHeadings": [
@@ -92,10 +92,10 @@
       "Verification"
     ],
     "specPath": "specs/147-launch-early-end/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 002, 094 and 109. On 2026-12-11 a run's provider could not be executed inside the macOS boundary, because the path it resolved through lay in the protected product home. The attempt was refused startup-admission with one fact: the event stream ended after 0 events. The child's exit status and its error stream, which named the failed exec, were discarded; doctor had reported the boundary self-test as passed, because it runs a fixed probe and never the provider; and a later loop run stopped attempt-not-completed without saying why or what to do. This spec keeps the exit and a bounded tail of the error stream of a child that ends before its first event, makes the run-path version fact report a provider that could not start inside the boundary, has run refuse before an attempt is spent in that case, and gives the loop stop a detail and a next verb.\n",
     "title": "A supervised child that ends before its first event leaves its exit and a bounded error tail, the version fact reports a provider that cannot start, and a loop stop for an attempt that did not complete names why and the next verb"
   },
-  "shardHash": "664ce1153ccb99174d902fe2a275df7a276c59a97859561a4310ef6f127ad6f2",
+  "shardHash": "6313a6dcdb7d23c72facae109adb5609e4f61cdfcbe92346b62f47eb992d4cc4",
   "specVersion": "1.11.0"
 }

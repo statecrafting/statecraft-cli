@@ -1,7 +1,7 @@
 ---
 id: "155-registration-refusal-words"
 title: "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -125,8 +125,7 @@ below also carry `detail`.
 2. `detail` is carried only on a `422` word and on `issuer-refused`, only
    when it is a string of at most 512 bytes with no control character, and
    is rendered as data, never interpreted; any other `detail` is dropped and
-   the reason kept. Section 6 item 4 asks the owner whether that bound is
-   right; the draft requires it until ratification says otherwise. The
+   the reason kept (section 6 item 4). The
    `detail` of any other answer is ignored.
 3. The human output names the route template, the status and the word, and
    the `detail` where carried. For `unavailable` it says the same request
@@ -229,7 +228,16 @@ cited at statecrafting/statecraft #184 head 5175beb.
 contract has no retryable code, and 038 already sends every `5xx` to 4. The
 class, not the exit, says the same request may succeed later.
 
+**2026-12-25 (owner's decision, "go with all your recommendations").** Items 1 to 6
+of section 6 as recommended. The three issuer words name no verb, a `404` keeps
+`refused`, the other routes wait for a later spec, `detail` is bounded at 512
+bytes, the issuer's judgement is opaque, and the words of other platform specs
+stay plain answers until the platform admits a delegation. Cost: until then a
+suspended or revoked person's refusal carries no word.
+
 ## 6. Open for the owner
+
+Nothing is open: items 1 to 6 are answered in section 5 and kept as written.
 
 1. **Whether `issuer-not-enrolled`, `signing-unavailable` and
    `issuer-refused` name a next verb.** No verb of this product enrols a

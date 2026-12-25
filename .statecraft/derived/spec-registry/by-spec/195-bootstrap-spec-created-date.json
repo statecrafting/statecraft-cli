@@ -1,0 +1,62 @@
+{
+  "record": {
+    "amends": [
+      "011-init-bootstrap-spec"
+    ],
+    "created": "2026-12-25",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "011-init-bootstrap-spec"
+    ],
+    "id": "195-bootstrap-spec-created-date",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-behavior",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "When init writes the bootstrap spec, a frontmatter created value that is exactly the producer's placeholder REPLACE-WITH-DATE becomes the UTC day of that run's clock as YYYY-MM-DD; any other value, and every other byte beyond spec 011's own change, stays as the producer returned it."
+      },
+      {
+        "anchor": "3-behavior",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A bootstrap spec that already exists keeps its created value, whatever it holds."
+      },
+      {
+        "anchor": "3-behavior",
+        "id": "V-1",
+        "inputs": [
+          "specs/011-init-bootstrap-spec/spec.md"
+        ],
+        "kind": "verification",
+        "text": "init apply in an empty project writes the clock's day; an apply on a later day changes no byte of that file; a producer whose created value is not the placeholder is written unchanged; and the linked producer still returns the placeholder."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "191badda487a0a7ec5c5c13436fee062235ced914783a101faf16965f726c3d6",
+      "195-the-bootstrap-spec-s-created-date": "673c836e6040e41aa9cad73a041093ff0a7988457ea688a49e20367a897350c6",
+      "2-territory": "dd5edff78063d2812d10c5a5f0d593d0f8a2563715c637342e4c0c232e812987",
+      "3-behavior": "516ed008b66795f8e891338fef9541b6bbfae05df9050bda105bf8e1da0de176",
+      "4-out-of-scope": "de8979d433299b2f6379105f45eaa9223caf29e88a96909d08cf1c1a601b517f",
+      "5-resolved-decisions": "194ef4e5aace46a4551daee236ee9b2a6e2402828713f5a177b147b3a709a5df",
+      "verification": "9157887f3f754e93b651e0139ca1e4192874abad3183ea9609906ba861ebba26"
+    },
+    "sectionHeadings": [
+      "195: The bootstrap spec's created date",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/195-bootstrap-spec-created-date/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 011. The governance producer returns the bootstrap spec with the text REPLACE-WITH-DATE as its created date, because the library reads no clock, and init writes that text into the project. spec-spine will warn about a created value that is no date, so a project set up by init would fail its own gate. This spec has init put the day of the run there.\n",
+    "title": "init writes the day it ran as the created date of the bootstrap spec it writes"
+  },
+  "shardHash": "eefdf8f4e8dafc41527d5f280ce40db4f0863d08ab5d0d097a3608f58b9f4abf",
+  "specVersion": "1.11.0"
+}

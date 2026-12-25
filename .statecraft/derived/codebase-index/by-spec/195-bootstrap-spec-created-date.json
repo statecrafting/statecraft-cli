@@ -1,0 +1,16 @@
+{
+  "mapping": {
+    "amends": [
+      "011-init-bootstrap-spec"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "011-init-bootstrap-spec"
+    ],
+    "implementingPaths": [],
+    "specId": "195-bootstrap-spec-created-date",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "eefdf8f4e8dafc41527d5f280ce40db4f0863d08ab5d0d097a3608f58b9f4abf"
+}

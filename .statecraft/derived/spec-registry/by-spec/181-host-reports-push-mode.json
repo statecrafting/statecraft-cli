@@ -1,11 +1,13 @@
 {
   "record": {
     "amends": [
+      "006-command-surface",
       "121-host-mode-and-hub-login"
     ],
     "created": "2026-12-22",
     "declaresAcceptance": true,
     "dependsOn": [
+      "006-command-surface",
       "121-host-mode-and-hub-login"
     ],
     "id": "181-host-reports-push-mode",
@@ -25,6 +27,12 @@
       },
       {
         "anchor": "3-1-the-member",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "host notify auto, always or never stores the choice in one owner-only file of the host directory, and host status --json answers the same value as pushMode."
+      },
+      {
+        "anchor": "3-1-the-member",
         "id": "I-1",
         "kind": "invariant",
         "text": "pushMode concerns notifications only: it changes no item, card, expiry, act or refusal."
@@ -41,15 +49,15 @@
     ],
     "sectionDigests": {
       "1-purpose": "278d7681bb03237ebe2b030a8a8b51c95bb9060c97e6839288c1cca3fdb0857b",
-      "181-the-host-reports-its-push-mode": "e8a135281c648cefe9d1ab953cc461c52068f1b50168c85592fd22f91390b05f",
-      "2-territory": "ee0ad9995f094f6fa5d2d471f9bb6731aed412abe033e015899d1be364ea99eb",
-      "3-1-the-member": "2fe3becc61c8e9506c62111b51b093725b073926f537bba1fb97d488603dc1ef",
+      "181-the-host-reports-its-push-mode": "2d2292209329a56f28c8bf5b9a03dff54b669db70ff6b78520d4a8031d2f3912",
+      "2-territory": "3d4301cc666ee436ce8affccb439112c2dc500318c12b5c7eb3953c2c0734bc2",
+      "3-1-the-member": "7ae0f2c2bbd85dae47e8e81aaa4f377a251eb0954310a4f99c6e09bd6a6cd2c9",
       "3-2-what-the-reader-does": "a55687a8341e61bfe74a80981669ad96068a6899a8fd982471161863661fcd4f",
       "3-3-scenarios": "06a892c068a81497142536742df553cf4edad7a5856ac46387bc4a2dc8182e8b",
-      "3-behavior": "6103e17740ff9826793fa7b8391ae485286a0546728e3309b0f15fec463fd667",
+      "3-behavior": "fab341ec36822f0e68e4022d781ce7a4d10a2440edb3d0115636a8a6eff85753",
       "4-out-of-scope": "af2f4e95399d2d05ef431b1680d781fa41c7e4b84aed3b7a21dcd9a725fb0f25",
-      "5-resolved-decisions": "b60b85181dae40d4123d177d991f6f4ec43a3a9df0a5e4e91a5b3151757e9592",
-      "6-open-for-the-owner": "5e530f0773a021091b18f29e95f68e22323b9c787cf2200a6280a25222054e7c",
+      "5-resolved-decisions": "6d4af46e1ba8a780b927abe749fcbfa5cb93535703b5ceadb545790dcf4e15e1",
+      "6-open-for-the-owner": "2e0f3688f3d84cbebb4849cb5a129d6d5d8cba366641c7802c4f14519310a759",
       "verification": "3a9c3f9d0f623921a464ef371e9669a76e402511804376de00d79eabd67d4740"
     },
     "sectionHeadings": [
@@ -66,10 +74,10 @@
       "Verification"
     ],
     "specPath": "specs/181-host-reports-push-mode/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 121. A person can want one host's questions never to buzz the phone, or always to, whether or not someone is at that host. This spec adds one member, pushMode, to the host-state type: auto, always or never, auto when nothing was chosen, and absent with a reason when the stored choice cannot be read. It concerns notifications only, and has no effect until platform spec 010 reads it.\n",
     "title": "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
   },
-  "shardHash": "8a2d2f93e26568520de8404384547f5acf848199c8e428b90973b86242977fc4",
+  "shardHash": "0837f8b5e816697694ffeeabff8584d7ae413148e270cad44bc9030667982ac4",
   "specVersion": "1.11.0"
 }
