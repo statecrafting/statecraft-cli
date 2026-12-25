@@ -308,6 +308,15 @@ reason, the same item-level shape as `statecraft-adapter`'s
 `#[allow(unsafe_code)] mod native;`. No behaviour changes; `cargo clippy -p
 statecraft-cli --all-targets --locked -- -D warnings -D unsafe_code` passes.
 
+**2026-12-25: the stand-in that ignores the hooks waits to be stopped.** The
+launcher refuses that session at its init event, takes the socket census of the
+process group and stops it. A stand-in that goes on after the event ends its
+stream, or itself, before or after the launcher acts, so the two sides can
+record different evidence for the same behaviour. In that mode
+`crates/statecraft-cli/tests/support/fake_provider.rs` writes the init event as
+its last output and stays alive until the launcher stops it. What is compared
+is unchanged.
+
 ## Verification
 
 These commands are required for final implementation acceptance. While

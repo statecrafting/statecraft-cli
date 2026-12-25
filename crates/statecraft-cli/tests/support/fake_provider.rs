@@ -108,6 +108,16 @@ if [ "$mode" = early-tool ]; then
   /bin/sleep 0.5
   if kill -0 "$early" 2>/dev/null; then log "gate waiting before init"; fi
 fi
+# This mode's startup evidence is refused at the init event, and the launcher
+# then takes the socket census of this process group and stops it. Whatever
+# this script wrote or ran after that event would be recorded or not by how
+# soon the launcher acted. So this one process writes the event itself, with no
+# child left to end, and then waits to be stopped.
+if [ "$mode" = ignores-hooks ]; then
+  init="$(/usr/bin/sed -n '1,3p' "$here/native.jsonl" | report_mode)"
+  printf '%s\n' "$init"
+  exec /bin/sleep 300
+fi
 /usr/bin/sed -n '1,3p' "$here/native.jsonl" | report_mode
 log "init emitted"
 # Spec 003 section 3.5.1: structured write requests the session reports.
