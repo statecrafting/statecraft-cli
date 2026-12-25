@@ -64,7 +64,7 @@
         "anchor": "3-10-the-revision",
         "id": "R-6",
         "kind": "requirement",
-        "text": "A project that declares no governance.cell_acts renders and is gated at revision 48 exactly as spec 169 alone renders and gates it; one that declares it gains in statecraft-ci.yml only the verifier's install and provenance step, and ci-gate.sh is the only other template that changes."
+        "text": "A project that declares no governance.cell_acts renders and is gated at revision 50 exactly as spec 169 alone renders and gates it; one that declares it gains in statecraft-ci.yml only the verifier's install and provenance step, and ci-gate.sh is the only other template that changes."
       },
       {
         "anchor": "verification",
@@ -81,28 +81,28 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "13a21856632e8d61d3d9de6908d55f0d74aedaed51dd57347b9f73153eb438f4",
-      "172-revision-48-verifies-signed-acts-as-platform-021-says": "3d7e94ff81137246c914a983a280f749d9919ffe34b569caf9930bee78e385fc",
+      "1-purpose": "01d61e447475619fdd5506396b6d8507d95dee6b56047c0c5b4eedcc6229757e",
+      "172-revision-50-verifies-signed-acts-as-platform-021-says": "cc4ec7ff5710ff613f91326349ff1c9cfdb08efc7d6dd68918cd788bb8a970b0",
       "2-territory": "3f77dd4a9f8b000f5108e684ce5bde32ca23e9f9b460373e0e2ce5b1baa717f2",
       "3-1-which-text-decides": "2aeb127d877a10dde1fbfff6e4821182102f240b8387f77586f39dd5a40de383",
-      "3-10-the-revision": "03eaf76011a837c5d5b41efa1d4fa0a00924e4ef8fa9c0eafb7711a633d2a7de",
-      "3-2-the-conflicts-and-how-each-is-settled": "8ded16ffa3f311083bcd7b500c821136db26daf878656cacaf8f6c81110d13b7",
+      "3-10-the-revision": "714922c03b92ba1679d28a2f5e9d60dfb8fa1bef9d676624548afb4560316884",
+      "3-2-the-conflicts-and-how-each-is-settled": "ee3a28659271cb125e261e1c36b8c7a6d123a9d2bb32d03748da266fa1db4b3b",
       "3-3-the-pinned-owner-credentials": "28a38acee9e63710bbd0f24dbeb6b3a6ede066da284462d8e6068a17060beaa7",
       "3-4-an-owner-act-from-the-cell": "92a23907592d67d5893fcf10f3abb7eb9bafb33f62c105a048161d6384cfa8e5",
       "3-5-which-act-each-reason-needs": "08ea560d80796336c8a73e31eca155d2953859182ebd08cedb47fbc8694e5d95",
-      "3-6-1-the-disclosure-record-the-gate-rebuilds": "474fd83f5893f186f25bb5547db15013f1557ce52b41f6ef84b25977afa4efe6",
-      "3-6-a-delegated-act": "9ba4b3819559e5853b569baf01d82d524da29549cf13ea4a21877069f7448c02",
+      "3-6-1-the-disclosure-record-the-gate-rebuilds": "d820eb1f16d5da43d3c8f013909259fe7c463a7162e9c99b9c627e30babc2afc",
+      "3-6-a-delegated-act": "3aa01b5c20bed0b7695584b07d9fec5be0c5cdcc757eb388396a90559b43b786",
       "3-7-the-verifier-verb": "32b685f4dccbbed0ec98adf9539365928562ed236e8fda9eb77df91c3feea75b",
       "3-8-the-courier-and-the-record": "8f992a7d786e5dfe4846c2ea3b63b82b7fe9fa462c41fce116943653769564a4",
-      "3-9-what-the-platform-is-asked-for": "82cda07e427438ac51b7e0678d06c7f0e99485fc8c5399a9fed86aa93ff614e7",
-      "3-behavior": "77510a95fdcaacd7a736817db9e1641bf1ef1a6e968cb43be2bd43a3b7e2f1af",
+      "3-9-what-the-platform-is-asked-for": "d6c19af68271d938a00e902ce6a3e73d79a535dc9fe86362c445259ad18bacfe",
+      "3-behavior": "cd418eabebf678b7def2a89438667ef5b8feb5bd595bcaf1deecd5675b055bd7",
       "4-out-of-scope": "bfe568839700a988de65508de4851fddf2700e597d526e2d5c6eb45f3cb7d3d1",
-      "5-resolved-decisions": "105e24bfc3d8fa644a0a35ca344b2e8f29fb0b24582a607d8a1ae56ca50d13cb",
+      "5-resolved-decisions": "3f507c9ea8fbbebc22e5fa31b81ce66bed32cb68fb2f7a42eb0f9ad2c4eb1308",
       "6-open-for-the-owner": "b082b0055ce708ee07746251ea3e56d2346d4945379e201c6cee273f1c7aee32",
       "verification": "ea422c4b52dc707e83474615e5799ed931788030d437fb7f14c678e23c59e8e4"
     },
     "sectionHeadings": [
-      "172: Revision 48 verifies signed acts as platform 021 says",
+      "172: Revision 50 verifies signed acts as platform 021 says",
       "1. Purpose",
       "2. Territory",
       "3. Behavior",
@@ -124,9 +124,9 @@
     ],
     "specPath": "specs/172-signed-act-verification/spec.md",
     "status": "draft",
-    "summary": "Amends spec 169, and through it specs 119 and 133, spec 002 for one setup parameter and spec 006 for one verb. Platform spec 010 M-7 asks for a statecraft-cli profile revision whose gate verifies every act it consumes as platform 021 says: an owner act by its raw passkey assertion against owner keys pinned outside the cell (B-6), a delegated act by the chain from those keys (B-7), and a loosening policy link by its disclosure digest (B-9). Spec 169's gate verifies only an SSH signature over its own statement. This spec adds the cell's act record beside it, typed per reason, verified by a pinned statecraft-cli release, carried by 169's approval App, and built into the same revision 48. The delegated path is off unless declared.\n",
-    "title": "Setup profile revision 48 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
+    "summary": "Amends spec 169, and through it specs 119 and 133, spec 002 for one setup parameter and spec 006 for one verb. Platform spec 010 M-7 asks for a statecraft-cli profile revision whose gate verifies every act it consumes as platform 021 says: an owner act by its raw passkey assertion against owner keys pinned outside the cell (B-6), a delegated act by the chain from those keys (B-7), and a loosening policy link by its disclosure digest (B-9). Spec 169's gate verifies only an SSH signature over its own statement. This spec adds the cell's act record beside it, typed per reason, verified by a pinned statecraft-cli release, carried by 169's approval App, and built into the same revision 50. The delegated path is off unless declared.\n",
+    "title": "Setup profile revision 50 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
   },
-  "shardHash": "082b898177a6e307748d67c77ebecf7e0fe806d3e86efb64eac67ab4478a4813",
+  "shardHash": "e65545fa22d0da9dd5bc590dc0b70de7e09ee1c2e5fb78a499ce92a00a0ab8db",
   "specVersion": "1.11.0"
 }

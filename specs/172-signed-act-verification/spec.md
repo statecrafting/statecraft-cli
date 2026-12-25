@@ -1,6 +1,6 @@
 ---
 id: "172-signed-act-verification"
-title: "Setup profile revision 48 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
+title: "Setup profile revision 50 verifies the owner's act from the cell by its raw passkey assertion against owner credentials pinned at the base, and a delegated act by its chain, as platform spec 021 B-6, B-7 and B-9 say"
 status: draft
 implementation: pending
 created: "2026-12-19"
@@ -14,7 +14,7 @@ summary: >
   (B-9). Spec 169's gate verifies only an SSH signature over its own
   statement. This spec adds the cell's act record beside it, typed per
   reason, verified by a pinned statecraft-cli release, carried by 169's
-  approval App, and built into the same revision 48. The delegated path is
+  approval App, and built into the same revision 50. The delegated path is
   off unless declared.
 amends:
   - "169-github-app-identities"
@@ -60,7 +60,7 @@ obligations:
     anchor: "3-7-the-verifier-verb"
   - id: "R-6"
     kind: requirement
-    text: "A project that declares no governance.cell_acts renders and is gated at revision 48 exactly as spec 169 alone renders and gates it; one that declares it gains in statecraft-ci.yml only the verifier's install and provenance step, and ci-gate.sh is the only other template that changes."
+    text: "A project that declares no governance.cell_acts renders and is gated at revision 50 exactly as spec 169 alone renders and gates it; one that declares it gains in statecraft-ci.yml only the verifier's install and provenance step, and ci-gate.sh is the only other template that changes."
     anchor: "3-10-the-revision"
   - id: "V-1"
     kind: verification
@@ -74,7 +74,7 @@ obligations:
       - "specs/169-github-app-identities/spec.md"
 ---
 
-# 172: Revision 48 verifies signed acts as platform 021 says
+# 172: Revision 50 verifies signed acts as platform 021 says
 
 ## 1. Purpose
 
@@ -85,7 +85,7 @@ the cell (B-6), a `delegate` act by the chain from those keys, the
 delegate's signature and B-4's evidence (B-7), and a loosening policy change
 by its disclosure digest (B-9). No statecraft-cli spec names that revision.
 
-Spec 169 (revision 48) is the nearest: its gate verifies an SSH signature
+Spec 169 (revision 50) is the nearest: its gate verifies an SSH signature
 over its own five-line statement, carried by an approval App, and it admits
 no delegated act (169 section 3.4 rule 4). This spec adds what M-7 needs to
 the same revision, and says where the two texts disagree.
@@ -136,7 +136,7 @@ the disclosure text and the approval App are the platform's (section 3.9).
 | 6 | The statement names `<owner>/<name>` | Subjects name a platform `RepositoryId` (009 section 3.2) | The base pins the `RepositoryId` (section 3.3) |
 | 7 | (no ratification form) | `spec.ratify` binds the `spec.md` bytes only, not the pull request's other changes (009; spec 130) | Admitted only for spec 130 R-5's commit shape (section 3.5) |
 | 8 | Only a pinned signer's own signature admits; a delegation chain admits nothing "until a later spec amends this" (169 section 3.4 rule 4, item 8) | The gate accepts a delegate act after verifying its chain (021 B-7; 010 M-7) | This is that spec: specified, off unless declared (section 3.6; item 5) |
-| 9 | (no disclosure) | The gate rebuilds the disclosure from two policy links and checks its digest (021 B-9, section 3.10) | Required, in the record form of 021 section 3.10 at platform main 4e345dd (section 3.6.1), checked against the shared vector (section 3.9 Q-2) |
+| 9 | (no disclosure) | The gate rebuilds the disclosure from two policy links and checks its digest (021 B-9, section 3.10) | Required, in the record form of 021 section 3.10 at platform main cad770eb (section 3.6.1), checked against the shared vector (section 3.9 Q-2) |
 | 10 | The record is the v2 statement, signature and ledger digest (169 section 7 P-2) | The record is 009's attestation, and a delegate act needs its chain, grant, revocations and evidence (021 B-7) | One armored bundle in 169's carriers (section 3.8) |
 | 11 | ci-gate verifies with `ssh-keygen`, no new CI dependency (169 section 6 item 9) | BLAKE3, DAG-CBOR and COSE are needed, which no runner tool computes | A pinned, attested statecraft-cli verifier for cell acts only (section 3.7; item 4) |
 | 12 | The record is checked by its signature only | B-6 verifies the owner's assertion against a pinned key; B-7 checks the issuer's signature too, though it proves nothing by itself; a `recorded` act is verified by the issuer's signature and the chain only (021 section 3.7); B-4's evidence needs a host's enrolled key or, for a cell record, the issuer | By who acts: an owner act by the pinned credential alone; a delegate act also by the issuer's signature under the pinned root set; evidence as B-4 (sections 3.4, 3.6; item 6) |
@@ -249,8 +249,11 @@ verify, from the pinned credentials, in the bundle of section 3.8:
 
 1. **The policy chain** (021 B-7 item 1): each link from the first carries
    an owner assertion over its digest under a pinned credential, `previous`
-   links them, and the act's `policy` digest is the latest link; a link
-   that is exactly `strict` with no overrides needs no assertion.
+   links them, and the act's `policy` digest is the latest link. A link that
+   is exactly `strict` with no overrides needs no assertion when its act is a
+   `policy.reset` naming the link it replaced; the gate then rebuilds no
+   record for it, and the latency entries it drops are no loosening without
+   one. The same link confirmed by a `policy.set` is judged as any other.
 2. **The disclosure** (B-9): each loosening link's act bytes carry the
    digest of section 3.6.1's record, rebuilt from that link, its
    predecessor and the overrides in force under the predecessor.
@@ -291,15 +294,14 @@ grant's expiry (021 O-6, 30 days) and rule 7.
 
 A `recorded` act (021 section 3.7, last rule) is verified by the issuer's
 signature under that root set and the policy chain only. No reason ci-gate
-requires maps to a `recorded` kind at revision 48 (`register.entry` is the
+requires maps to a `recorded` kind at revision 50 (`register.entry` is the
 only one), so none is admitted; the rule is stated so a later reason
 inherits it.
 
 ### 3.6.1 The disclosure record the gate rebuilds
 
 Platform 021 section 3.10 owns this form; this is how the gate reads it,
-as it stands on statecrafting/statecraft main at 4e345dd (PR #243). The
-record is canonical
+as it stands on statecrafting/statecraft main at cad770eb. The record is canonical
 DAG-CBOR (platform spec 003 B-1, the encoding of every policy link), and
 its digest is BLAKE3-256 over its bytes; that digest is the `disclosure`
 member of the act bytes (009 B-1). The card's text is a rendering of the
@@ -318,11 +320,15 @@ record and is not hashed.
 2. `scope` is `"tenant"`, `{ repository: <id> }` or
    `{ left_behind: <id> }`; `kind` is the act kind's wire string.
 3. `change` has exactly one member: `{ mode: { from, to } }`, each mode
-   `"owner"`, `"recorded"` or `{ delegate: { principal, delegation } }`;
+   `"owner"`, `"recorded"` or `{ delegate: { principal, delegation, cap,
+   distinct, critical } }`, `cap` a uint or `null` for none, `distinct` and
+   `critical` booleans, `false` where the link omits them;
    `{ cap: { from: uint, to: uint | null } }`; `{ lifetime: { from, to } }`,
    reserved and never produced in version 1, so a record holding one is
    malformed; `{ preset: { from, to } }`; `{ distinct_dropped: true }`;
-   `{ critical_dropped: true }`. A kind that emits a `mode` item emits no
+   `{ critical_dropped: true }`; `{ latency: { from, to } }`, each side the
+   kind's `{ limit, targets }` (platform 022 B-2) as the link carries it and
+   `to` `null` when the entry is removed. A kind that emits a `mode` item emits no
    `cap`, `distinct_dropped` or `critical_dropped` item; those three appear
    only when both sides are `delegate` with the same principal and
    delegation.
@@ -332,8 +338,14 @@ record and is not hashed.
 5. A loosening is a mode moving up `owner` < `delegate` < `recorded`; a
    delegate's principal or delegation replaced; a cap raised or removed;
    `distinct` or `critical` dropped; a looser preset in any cell of 021
-   section 3.6; an override a new tenant link leaves behind. A cap added
-   or lowered, or `distinct` or `critical` set, tightens. Empty `items`
+   section 3.6; an override a new tenant link leaves behind; a latency entry
+   removed, its limit raised, or an `owners` or `{ owner }` target dropped or
+   moved later in its list, also when the same change tightens it elsewhere.
+   A kind's latency is the override's entry if it holds one, else the tenant
+   link's, and an entry of an override left behind is compared with the new
+   tenant link's, in scope `left_behind`. A cap added or lowered, `distinct`
+   or `critical` set, or a latency entry added or its limit lowered,
+   tightens. Empty `items`
    means no record and no `disclosure` member.
 6. The gate rebuilds the record at the link's position in its chain, as
    the platform's reference verifier `PolicySetBinding` does
@@ -366,7 +378,10 @@ record and is not hashed.
    record digest BLAKE3-256
    `64af14ff9002dc005fd0f9a5e3ce088f1f55469ecc934c07ae7f82451ad06ea0`. A
    build that does not reproduce it admits no chain that holds a loosening
-   link.
+   link. They also reproduce `policy-latency-v1.json` beside it, at main
+   cad770eb, file SHA-256
+   `17cd607b520e54f8dde1a951c6d3bb95af1a6562be794b66fc69ec429b00028d`: its
+   accepted link, each refused link with its word, and its disclosure case.
 
 ### 3.7 The verifier verb
 
@@ -405,7 +420,8 @@ for every other cell act an unchanged tree or `spec.md` digest.
   registered git tree oid, with an owner `review.exception`'s `content`
   and `findings` carry-over of section 3.5.
 - **Q-2.** Answered by the platform (section 3.6.1): the form at main
-  4e345dd (PR #243) and the shared vector at main 4478bae0 (PR #245).
+  4e345dd (PR #243) and the shared vector at main 4478bae0 (PR #245), with
+  the latency member of PR #336.
 - **Q-3.** Say what `spec.complete`'s `verification` digest is over. The
   gate checks only that it is present.
 - **Q-4.** Issue the bundle of section 3.8 for an act on a pull request,
@@ -417,7 +433,7 @@ for every other cell act an unchanged tree or `spec.md` digest.
 
 ### 3.10 The revision
 
-This is spec 169's revision 48, not another (R-6). `REVISION` is set by
+This is spec 169's revision, not another (R-6): 50, as spec 191 has it. `REVISION` is set by
 169's change; nothing here takes a number. Without `governance.cell_acts`
 the rendering and the gate are 169's byte for byte.
 
@@ -494,6 +510,16 @@ Refusing a digest on a tightening-only change is new enforcement from
 #251, where B-9 was silent before; the verifier follows it so the gate and
 the cell refuse the same acts. This spec is a draft, so the rule is
 written into section 3.6.1 before ratification, not amended after it.
+
+**2026-12-25: the platform's latency member, and what else moved.** The
+owner's answer of 2026-12-22 was to ratify this draft to its recommendations
+only once the platform's latency text is on its main and section 3.6.1 follows
+it. It is: PR #336 (bea636a4) gives a policy link an optional `latency` and
+the record a `latency` item. Three more points of the platform's text are taken
+with it: a `mode` item states the delegate's cap, `distinct` and `critical`; a
+`policy.reset` to `strict` carries no disclosure; and `policy-latency-v1.json`
+is a second shared vector. `policy-disclosure-v1.json` is unchanged there. The
+revision number reads 50, since spec 191 took 49. No item of section 6 changes.
 
 ## 6. Open for the owner
 
