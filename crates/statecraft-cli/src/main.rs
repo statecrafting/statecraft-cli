@@ -176,6 +176,14 @@ fn dispatch(invocation: &Invocation) -> i32 {
             Err(message) => usage(format, message),
         };
     }
+    // Spec 172 R-5: `act verify` reads the two files it is given and no state
+    // of its own.
+    if invocation.verb == Verb::ActVerify {
+        return match statecraft_cli::act_verify::execute(&invocation.rest) {
+            Ok(answer) => emit(&answer, format),
+            Err(message) => usage(format, message),
+        };
+    }
     // Spec 036: the offline trust verbs read no product home and no
     // registered project, so they are dispatched before either is consulted.
     if matches!(
@@ -885,6 +893,7 @@ fn dispatch(invocation: &Invocation) -> i32 {
         // Dispatched above, before the product home is read (spec 049
         // section 3.3); the match stays exhaustive without a second route.
         Verb::AdmissionDryRun => unreachable!("admission dry-run returns before the home is read"),
+        Verb::ActVerify => unreachable!("act verify returns before the home is read"),
         Verb::ProviderAccountAdd
         | Verb::ProviderAccountList
         | Verb::ProviderAccountSet

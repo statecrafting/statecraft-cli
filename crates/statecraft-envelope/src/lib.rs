@@ -25,6 +25,7 @@ pub mod admission;
 pub mod attestation;
 pub mod bundle;
 pub mod cbor;
+pub mod cell_act;
 pub mod delegation;
 pub mod dimensions;
 pub mod entry;

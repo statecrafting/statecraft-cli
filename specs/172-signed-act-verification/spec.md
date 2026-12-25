@@ -38,6 +38,12 @@ extends:
   # "crates/statecraft-home/Cargo.toml" takes the envelope crate by path, and
   # "Cargo.lock" gains that edge and no package.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The verb of section 3.7.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # The pinned credentials and the check of an owner act under them.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # The passkey fixture its suite and the verb's share.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -536,6 +542,31 @@ refuses the same list when it reads the rendered policy. The managed environment
 links the evidence envelope crate for that parser, so a plan cannot render what
 the verifier refuses. The crate was already linked through the adapter's
 supervisor and depends on no other crate of this workspace.
+
+**2026-12-25: choices the implementing change made where this spec is silent.**
+- The verb's reasons are `ratification`, `completion`, `authority-change` and
+  `unanswered-findings`, and its operands are section 3.5's values: a digest
+  as 64 lowercase hex, a tree as `<format>:<oid>`.
+- The record file is the act file of spec 130 section 3.4; `ci-gate` takes it
+  out of its armor.
+- The policy's member is `rootSet`, by spec 006's naming of JSON keys, for the
+  parameter's `root_set`.
+- The verb reads no repository, so it answers a ratification's `head` and
+  `ci-gate` checks that commit against the base branch.
+- An act whose `actor.sub` is not the owner its credential is pinned to, or
+  whose subject holds a member beyond its kind's, admits nothing.
+- An act that verifies and is not for the reason is `act-not-binding`, an
+  `idp` or `session` record `assertion-required`, and a delegate's record
+  `delegation-not-admitted` until section 3.6 is built, `delegated` declared
+  or not.
+
+**2026-12-25: the delegated path comes in a later release, and this spec stays
+in-progress until it does.** Every check of section 3.6 is the verifier's, and
+the gate only hands it the record and the policy, so the checks need no later
+profile revision. They cannot be finished yet: the platform has not stated the
+form of the bundle that carries a delegated act (section 3.9 Q-4), and the
+record of a chain's root is not pinned here (spec 179 section 3.2). Until they
+are built, no delegated act is admitted, `delegated` declared or not.
 
 ## 6. Open for the owner
 

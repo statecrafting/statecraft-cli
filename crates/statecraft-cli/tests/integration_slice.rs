@@ -517,6 +517,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // the confirmation at a terminal, status changes nothing, and disable
     // removes that unit; none of them sends or publishes anything;
     // and one more with spec 192's `project specs`, which reads the project's
-    // Git repository and its corpus and writes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 121);
+    // Git repository and its corpus and writes nothing;
+    // and one more with spec 172's `act verify`, which reads the two files it
+    // is given and writes nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 122);
 }

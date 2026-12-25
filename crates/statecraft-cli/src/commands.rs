@@ -221,6 +221,8 @@ pub enum Verb {
     Halt,
     /// `resume <path> [--scope <scope>]... <operator> <reason...>`
     Resume,
+    /// `act verify <record> --policy <policy> --reason <reason> ...`
+    ActVerify,
     /// `admission dry-run --bundle <file> --policy <file>`
     AdmissionDryRun,
     /// `input note <path> <run-id> <author> <reason> <expires-in-seconds> <body...>`
@@ -383,6 +385,7 @@ impl Verb {
             Verb::ProposalDismiss => "proposal dismiss",
             Verb::ProposalAcknowledge => "proposal acknowledge",
             Verb::ProposalAdmit => "proposal admit",
+            Verb::ActVerify => "act verify",
             Verb::AdmissionDryRun => "admission dry-run",
             Verb::InputNote => "input note",
             Verb::InputCommand => "input command",
@@ -546,6 +549,10 @@ impl Verb {
             Verb::LandWait | Verb::LandArm | Verb::LandPush | Verb::LandRestack | Verb::LandStatus | Verb::LandCancelSuperseded => "063-land-verbs",
             Verb::RunLease | Verb::RunOp | Verb::RunEvents => "048-run-operations",
             Verb::Halt | Verb::Resume => "050-local-halt",
+            // Spec 172: whether an act the cell recorded admits a reason
+            // ci-gate needs the owner for. The check is the envelope crate's
+            // and the verb writes nothing.
+            Verb::ActVerify => "172-signed-act-verification",
             // Spec 049: the admission dry-run, amending 006; the evaluator and
             // the bundle reading are the envelope crate's, the verb writes
             // nothing.
@@ -694,6 +701,7 @@ impl Verb {
             Verb::RunEvents,
             Verb::Halt,
             Verb::Resume,
+            Verb::ActVerify,
             Verb::AdmissionDryRun,
             Verb::InputNote,
             Verb::InputCommand,
@@ -717,7 +725,7 @@ impl Verb {
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 31] = [
+    pub const GROUPS: [&'static str; 32] = [
         "project",
         "env",
         "work",
@@ -744,6 +752,7 @@ impl Verb {
         "land",
         "halt",
         "resume",
+        "act",
         "admission",
         "input",
         "loop",
@@ -774,6 +783,7 @@ impl Verb {
             ("loop", Some("show")) => Some((Verb::LoopShow, 2)),
             ("loop", Some("run")) => Some((Verb::LoopRun, 2)),
             ("review", Some("run")) => Some((Verb::ReviewRun, 2)),
+            ("act", Some("verify")) => Some((Verb::ActVerify, 2)),
             ("admission", Some("dry-run")) => Some((Verb::AdmissionDryRun, 2)),
             ("input", Some("note")) => Some((Verb::InputNote, 2)),
             ("input", Some("command")) => Some((Verb::InputCommand, 2)),

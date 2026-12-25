@@ -236,7 +236,7 @@ fn object<'r>(record: &'r Record, cid: &Cid, what: &str) -> Result<&'r [u8], Ref
 }
 
 /// A `passkey` claim's `assertion` and `credential` maps.
-fn passkey_members(
+pub(crate) fn passkey_members(
     claim: &BTreeMap<String, Value>,
 ) -> Option<(passkey::Assertion, passkey::Credential)> {
     let bytes = |m: &BTreeMap<String, Value>, k: &str| match m.get(k) {
@@ -259,9 +259,16 @@ fn passkey_members(
     ))
 }
 
-/// Check `record` as the record of `act` under the `pinned` root set, by
-/// platform draft 009 section 3.10 steps 1 to 4.
-pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Checked, Refusal> {
+/// The claim of the human-act attestation `record` carries about `act`: the
+/// objects hash to their identifiers, the entry records the attestation, and
+/// the attestation is about this act and links its exact bytes (platform
+/// draft 009 section 3.10 steps 1 and 2). The entry's and the attestation's
+/// signatures are verified only under a `pinned` root set.
+fn claim_of(
+    act: &Act,
+    record: &Record,
+    pinned: Option<&VerifiedRootSet>,
+) -> Result<BTreeMap<String, Value>, Refusal> {
     for key in record.objects.keys() {
         let cid = parse_object_key(key)
             .ok_or_else(|| invalid(format!("object {key} is not an object identifier")))?;
@@ -271,10 +278,12 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
     // the pinned set makes eligible at its own time.
     let entry = Entry::decode(&record.entry)
         .map_err(|e| invalid(format!("the entry does not decode: {e}")))?;
-    let key = key_for(pinned, &entry.body.issuer, entry.body.hlc)?;
-    entry
-        .verify_signature(&key)
-        .map_err(|_| invalid("the entry's signature does not recompute"))?;
+    if let Some(pinned) = pinned {
+        let key = key_for(pinned, &entry.body.issuer, entry.body.hlc)?;
+        entry
+            .verify_signature(&key)
+            .map_err(|_| invalid("the entry's signature does not recompute"))?;
+    }
     let fact = FactEnvelope::decode(object(record, &entry.body.payload, "entry payload")?)
         .map_err(|e| invalid(format!("the entry payload does not decode: {e}")))?;
     if fact.kind != "attestation.issued" {
@@ -288,9 +297,11 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
     if a.id().0 != record.attestation {
         return Err(invalid("the entry records another attestation"));
     }
-    let akey = key_for(pinned, &a.issuer_key, a.body.at)?;
-    a.verify_signature(&akey)
-        .map_err(|_| invalid("the attestation's signature does not recompute"))?;
+    if let Some(pinned) = pinned {
+        let key = key_for(pinned, &a.issuer_key, a.body.at)?;
+        a.verify_signature(&key)
+            .map_err(|_| invalid("the attestation's signature does not recompute"))?;
+    }
     if a.body.predicate.0 != HUMAN_ACT {
         return Err(invalid("the attestation is not a human act"));
     }
@@ -308,6 +319,23 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
         Some(Value::Link(c)) if c.codec == Codec::Raw && c.hash == act.id => {}
         _ => return Err(invalid("the claim does not link the act's bytes")),
     }
+    Ok(claim.clone())
+}
+
+/// [`claim_of`] with no signature of the issuer verified, for a caller that
+/// decides by a credential it pins itself (statecraft-cli spec 172 section
+/// 3.4).
+pub(crate) fn unsigned_claim(
+    act: &Act,
+    record: &Record,
+) -> Result<BTreeMap<String, Value>, Refusal> {
+    claim_of(act, record, None)
+}
+
+/// Check `record` as the record of `act` under the `pinned` root set, by
+/// platform draft 009 section 3.10 steps 1 to 4.
+pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Checked, Refusal> {
+    let claim = claim_of(act, record, Some(pinned))?;
     let assurance = claim
         .get("assurance")
         .and_then(Value::as_text)
@@ -325,7 +353,7 @@ pub fn check(act: &Act, record: &Record, pinned: &VerifiedRootSet) -> Result<Che
     // no stored counter.
     let mut credential_id = None;
     if assurance == Assurance::Passkey {
-        let (assertion, credential) = passkey_members(claim)
+        let (assertion, credential) = passkey_members(&claim)
             .ok_or_else(|| invalid("the claim's passkey members are malformed"))?;
         passkey::verify(
             &passkey::challenge(&act.bytes),
