@@ -21,7 +21,7 @@ members = ["crates/*"]
 # half); a release commit sets `version` to the version of the signed tag
 # that releases it (spec 057, O-3), and it is 0.0.0 until the first release.
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
