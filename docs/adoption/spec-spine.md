@@ -847,3 +847,89 @@ dependency keeps.
 consented route: `init plan . --spine '=0.31.0'` with a build linking 0.31.0.
 `make tools` then installs 0.31.0, the lockfile is restored, and 0.31.0
 regenerates the shards, restamping them back.
+
+### 2026-12-25: 0.33.0
+
+The owner chose this adoption on 2026-12-25 ("spec-spine upgrade: A"): a
+release of this product built with 0.33.0, so that a repository pinned to
+0.33.0 can be upgraded with it. `env upgrade` refuses when a repository's exact
+pin differs from the linked `spec-spine-core`. The CLI pin and the linked core
+move together as one producer identity. The pin moved through spec `033`'s
+consented route: `init plan . --spine '=0.33.0'` with this change's build
+reported one authored value edit (bytes 1282 to 1289 of `spec-spine.toml`) and
+every rendered file unchanged, under plan identity `spine-init:805edf69…6937`.
+`init apply` with that identity wrote it and recorded it in
+`.statecraft/environment.json`'s `spinePin`. This repository's own setup
+profile moved to revision 49 first (#943).
+
+*Identity.* Tag `v0.33.0` is annotated and signed. `git tag -v` reports a good
+ED25519 signature from the producer owner's key (`SHA256:h51+SsiQ…jEg`). It
+targets `4b73d4e4f770f6ca1e767cf750872507785a0c27`, contained in the producer's
+`origin/main`.
+
+| Crate | Registry checksum (= downloaded `.crate`, = index, = `Cargo.lock`) |
+|---|---|
+| `spec-spine-cli` | `6736acbc…d046` (not in `Cargo.lock`; installed only) |
+| `spec-spine-core` | `78581fe7…1821` |
+| `spec-spine-types` | `83c54cf0…b323` |
+
+Each crate records `4b73d4e4` in `.cargo_vcs_info.json` with no `dirty` flag.
+Each unpacked source equals `git archive v0.33.0`'s `crates/<crate>`, and its
+`Cargo.toml.orig` equals the tree's. The binary used here is the one from the
+producer's attested release for macOS on arm64, `5fcb2df6…9eb`.
+
+*The floor.* `couple.rs`, which defines `DEFAULT_BYPASS_PREFIXES`, and
+`cmd_config.rs`, the other file that names it, are byte-identical between
+`v0.32.0` and `v0.33.0`.
+
+*Coupling.* `couple` gives the same exit code and the same text (apart from the
+version) under 0.32.0 and 0.33.0 over the twelve most recent merged ranges
+ending at `24e859d1`. Each version ran in its own clone, with shards written by
+that version, in a commit that also unpins `spec-spine.toml`.
+
+*What coupling waives by itself grows, and nothing here is affected.* Since
+0.33.0 (spine 214) a diff made only of version moves in `rust-toolchain.toml`'s
+channel, `spec-spine.toml`'s `required_version` and the versions of existing
+cargo-vet exemptions passes as dependency-only, as `Cargo.toml` versions
+already did. That happens inside `couple`, before any waiver in a pull request
+is read, so this repository's rule that a wider waiver needs the owner does not
+see it. No spec here owns the first two files and there is no cargo-vet store,
+so such a diff had nothing to couple to before either: a channel move and a pin
+move each give the same answer under both versions. A repository whose specs
+own one of those files does lose that prompt for a spec edit, and should decide
+it when it adopts 0.33.0.
+
+*Exit codes.* The eight trees of the 0.32.0 entry, each checked with `check`
+and with `check --fail-on-unresolved`, give byte-identical output and the same
+exit codes under both versions, apart from the version string.
+
+*What 0.33.0 changes that a reader here had to meet.*
+
+- **Delta schema 0.3.0 (spine 219).** It adds the class `fulfilled`. This
+  product has read that line since spec `162`.
+- **The YAML reader** moves to `serde-saphyr` 3.1.0 and `granit-parser` 3.1.1,
+  and a radix prefix is only lowercase (spine 222), so `0XFF` stays a string.
+  All 194 specs compile to the same registry.
+- **A new lint note, `L-020` (spine 235),** for front matter that is not in the
+  plain form. It is off as an error by default.
+- **The scaffold** writes that lint key in a new configuration, and puts the
+  lifecycle comments of a new spec on their own lines. A repository that
+  `init` creates from now on gets both; an adopted one is never rewritten.
+- **`couple` says how many uncommitted paths it did not judge** (spine 228), on
+  standard error and without changing the verdict.
+
+*The re-index.* No registry shard changes. The codebase index changes the
+content hashes in its `inputs.json` and nothing else.
+
+*The library.* This product links `spec-spine-core` for the scaffold, the
+context packet, the capability catalog and the YAML reader. The lockfile moves
+the two spine crates and the two parser crates named above, drops
+`arraydeque`, and re-resolves which existing versions two platform crates use.
+The declared toolchain floor stays 1.90, which 0.33.0 declares.
+
+*What this does not do.* It adopts none of 0.33.0's optional capabilities, and
+no product code or test changes.
+
+**Consequence if rejected.** Both pins return to `=0.32.0` through the same
+consented route with a build linking 0.32.0, the lockfile is restored, and
+0.32.0 regenerates the index.
