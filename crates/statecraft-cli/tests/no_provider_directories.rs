@@ -25,9 +25,10 @@ use std::process::{Command, Output};
 
 /// A `spec-spine` that reports a compatible version, a fresh corpus and an
 /// empty backlog.
+/// `@PINNED@` is the release a new project is pinned to (spec 018 section 3.3).
 const STUB: &str = r#"#!/bin/sh
 case "$*" in
-  --version) echo 'spec-spine 0.23.0' ;;
+  --version) echo 'spec-spine @PINNED@' ;;
   'check --help') exit 0 ;;
   check|compile|index) exit 0 ;;
   'registry plan --json') echo '{"blocked":[],"ready":[],"schemaVersion":"0.6.0"}' ;;
@@ -61,8 +62,12 @@ impl Fixture {
                 .unwrap();
             assert!(out.status.success(), "git {args:?}");
         }
-        statecraft_adapter::fixture::install_script(&f.bin().join("spec-spine"), STUB, 0o755)
-            .unwrap();
+        statecraft_adapter::fixture::install_script(
+            &f.bin().join("spec-spine"),
+            &STUB.replace("@PINNED@", statecraft_home::producer::PRODUCER_VERSION),
+            0o755,
+        )
+        .unwrap();
         f
     }
 

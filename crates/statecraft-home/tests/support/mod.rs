@@ -114,7 +114,7 @@ impl StatedCorpus {
     pub fn fine() -> Self {
         Self {
             ok: true,
-            version: Some("0.0.0-stated".to_string()),
+            version: Some(producer::PRODUCER_VERSION.to_string()),
         }
     }
 

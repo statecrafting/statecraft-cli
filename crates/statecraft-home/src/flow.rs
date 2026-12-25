@@ -1211,6 +1211,28 @@ fn preflight_judging_journal(
             "the governance producer's pin does not match its identity",
         ));
     }
+    // The new file admits one release only, so an installed engine of another
+    // release cannot judge the corpus this run would create. Said here, before
+    // any write. No engine at all keeps its own report in the corpus step.
+    let expected = &starter.conformance.producer.version;
+    if pin_absent
+        && journal_refuses
+        && let Some(found) = ctx.corpus.version()
+        && found != *expected
+    {
+        let program = ctx.corpus.program().unwrap_or_else(|| "spec-spine".into());
+        return Err(StepReport::new(
+            Step::Plan,
+            StepState::Refused {
+                reason: format!(
+                    "this project would be pinned to spec-spine {expected}, and {program} is \
+                     {found}; install spec-spine {expected}, or set {} to it, and run again",
+                    crate::spec_spine::ENV
+                ),
+            },
+            "the installed spec-spine cannot judge the project this would create",
+        ));
+    }
 
     // The managed files this product places: the producer's in-contract set,
     // plus this product's own managed instructions.
