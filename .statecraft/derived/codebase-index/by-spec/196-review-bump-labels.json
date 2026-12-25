@@ -1,0 +1,19 @@
+{
+  "mapping": {
+    "amends": [
+      "088-review-names-what-it-excludes"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification",
+      "088-review-names-what-it-excludes",
+      "145-review-derived-exclusions",
+      "191-the-gate-takes-its-tools-from-the-base"
+    ],
+    "implementingPaths": [],
+    "specId": "196-review-bump-labels",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "31b6b38a080f0ee657817a8634d4ad79e9ebc2d1cf8d3778569e90cb0bce51fc"
+}

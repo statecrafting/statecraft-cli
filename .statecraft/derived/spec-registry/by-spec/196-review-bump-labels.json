@@ -1,0 +1,112 @@
+{
+  "record": {
+    "amends": [
+      "088-review-names-what-it-excludes"
+    ],
+    "created": "2026-12-25",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification",
+      "088-review-names-what-it-excludes",
+      "145-review-derived-exclusions",
+      "191-the-gate-takes-its-tools-from-the-base"
+    ],
+    "id": "196-review-bump-labels",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-parameter",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "With review.bump_labels absent, which is the default, no comparison tool runs and the review's input is unchanged."
+      },
+      {
+        "anchor": "3-2-when-and-how-the-tool-runs",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The parameter is read from the policy at the base and the tool from the base commit as a regular file; it runs only when the workspace version differs between the review's two commits, in a step of the review job that holds no credential, for at most five minutes."
+      },
+      {
+        "anchor": "3-3-all-or-nothing",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Files are left out only when the tool exits 0 and its output passes every check of section 3.3; otherwise none is left out, and a review that is then over its limit is refused as oversized."
+      },
+      {
+        "anchor": "3-3-all-or-nothing",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Only a path labelled mechanical is left out, by its exact name and never as a prefix; it is a regular, non-executable file at both commits, and a label mechanical on a protected path of spec 145 section 3.2 refuses the whole list."
+      },
+      {
+        "anchor": "3-4-what-the-review-says",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "SUBJECT names every file left out, the tool's path and blob, and the count of each label; the tool's notes and single-file digests reach the reviewer as data; and the published review evidence records the blob and the counts."
+      },
+      {
+        "anchor": "3-5-the-authority-set",
+        "id": "R-6",
+        "kind": "requirement",
+        "text": "The tool's path is in the authority set while the parameter is set, so changing the tool, the parameter or its value needs the owner's approval as a change of a declared authored-content script does."
+      },
+      {
+        "anchor": "3-2-when-and-how-the-tool-runs",
+        "id": "R-7",
+        "kind": "requirement",
+        "text": "The tool compares the bytes of the two commits' Git objects, which no committed attribute or filter can change; the step's git passes only rev-parse, ls-tree and cat-file --batch, and any other call leaves nothing out."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh",
+          "crates/statecraft-home/src/setup.rs"
+        ],
+        "kind": "verification",
+        "text": "With a stand-in tool at the base: a bump leaves out exactly the mechanical files and names them; and each of a tool changed by the candidate, an unchanged workspace version, exit 1, exit 2, a time-out, a missing file, an unknown schema, another base, head or version, a missing, repeated or extra path, an unknown label, a mechanical label on a protected, added, deleted, executable or linked file, a tool that is a symbolic link, and a tool that calls another git command leaves out nothing; and a candidate that adds a .gitattributes with textconv, ident or a filter changes no label of another file."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "aaa6d34806eb67184254dda2643f8a187e454401f2944af94bcd01345d55e15e",
+      "196-the-ai-review-leaves-out-the-mechanical-files-of-a-version-bump": "36cf45db0c9727b994120b1e30ed53bf86ac95487ae56b006e8dafcc6ebe866c",
+      "2-territory": "e3f533a77d6a00c5a23daa5a23c926d61e2cc9083b156b3ff3d0e15063a3a46a",
+      "3-1-the-parameter": "21d987a12a43bac41ec67c4c2bd17b34097137e4c0ccdc0c5780638519343e2f",
+      "3-2-when-and-how-the-tool-runs": "1c5179f4f1f10da4e5e22117767b6bc227946962c9fcd16f1789a2063b53df1c",
+      "3-3-all-or-nothing": "ca220100ba7033dcf3d1abc1d2c6d21ab68280dea4e8e06b3d316eed2f67cbb7",
+      "3-4-what-the-review-says": "74bcf6414ca5fa5b35f606c7a7e910707a7c9b452d18d1206cf92952a76a04ef",
+      "3-5-the-authority-set": "977c36063418242ab1b08c7e26680ea1fa18399b71a50ade2b9ad852b044fda1",
+      "3-6-what-this-rests-on": "e17d7a5611f8dd72f21770788e420a9f31a7006147441599fc305d8afaab5f1d",
+      "3-7-the-revision": "ab816aa074c50b719ee4163c46d7c6ff65171812e1217141ab9c24a120b37450",
+      "3-behavior": "a4fa222d7ccf59c4cd108520b417a898456b250d423cad88f758bec22112454b",
+      "4-out-of-scope": "d7e037e7692cd70fe951828b7d0ec0f21a5d7a07e94ba7fc3b90ddcdf9a38ee7",
+      "5-resolved-decisions": "4571223c1055954ca89cbefc93c2c39d05737c3b6a74bbd0890da253aebcc87d",
+      "6-open-for-the-owner": "46b60022ab67f1554751b3bb96f9ff72338776d2a450ef8ea7d448128c398db6",
+      "verification": "a595790cb2919e8c8a2818ab16889f61a9f4db11328f27fb1d975ccbeafbf550"
+    },
+    "sectionHeadings": [
+      "196: The AI review leaves out the mechanical files of a version bump",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The parameter",
+      "3.2 When and how the tool runs",
+      "3.3 All or nothing",
+      "3.4 What the review says",
+      "3.5 The authority set",
+      "3.6 What this rests on",
+      "3.7 The revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/196-review-bump-labels/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 088. A version bump of a project that records digests changes hundreds of generated files and is larger than the AI review reads, so it is reviewed by hand or not at all. An optional parameter names a comparison tool the project keeps. On a change of the workspace version alone, the review job runs that tool as it is at the base and leaves out exactly the files it labels mechanical, all or nothing. The tool joins the authority set, no protected path can be left out, and the verdict says what was. Off by default.\n",
+    "title": "On a version bump, the AI review may leave out the files a declared comparison tool shows to differ only in the version and its digests"
+  },
+  "shardHash": "31b6b38a080f0ee657817a8634d4ad79e9ebc2d1cf8d3778569e90cb0bce51fc",
+  "specVersion": "1.11.0"
+}
