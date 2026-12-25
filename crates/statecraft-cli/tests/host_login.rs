@@ -11,6 +11,9 @@ mod json_naming;
 #[path = "support/hermetic_git.rs"]
 mod hermetic_git;
 
+#[path = "support/launchd.rs"]
+mod launchd;
+
 #[path = "../../statecraft-hosted/tests/support/cell.rs"]
 mod cell;
 
@@ -52,7 +55,7 @@ impl Host {
             .env_clear()
             .env("STATECRAFT_HOME", self.home.path().join("product"))
             .env("HOME", self.home.path())
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", launchd::path(self.home.path()))
             .output()
             .unwrap()
     }
@@ -578,7 +581,7 @@ fn a_second_host_run_is_refused_worker_running() {
         .env_clear()
         .env("STATECRAFT_HOME", h.home.path().join("product"))
         .env("HOME", h.home.path())
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", launchd::path(h.home.path()))
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
@@ -638,7 +641,7 @@ impl Running {
                 .env_clear()
                 .env("STATECRAFT_HOME", h.home.path().join("product"))
                 .env("HOME", h.home.path())
-                .env("PATH", "/usr/bin:/bin")
+                .env("PATH", launchd::path(h.home.path()))
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .process_group(0)

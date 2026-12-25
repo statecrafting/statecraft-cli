@@ -14,8 +14,26 @@
       "169-github-app-identities",
       "175-distribution-and-host-service"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "193-prototype-worker-replacement",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-4-before-the-old-worker-is-removed",
@@ -48,7 +66,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6140e70cce285039fd457038acfcd5c05f01743b9a5f3fbe7cd83099d5ec0450",
-      "193-replacing-the-prototype-s-host-worker": "f89f4d2c517971f2848d795edf54ed55bac24c36ea16224a7b2f7cd211eb623d",
+      "193-replacing-the-prototype-s-host-worker": "f3273ff2c72b263d3135eeec864ef478e250378df20532485870153edf11bf1e",
       "2-territory": "e24dcdb4dc00c2ca81450ce430cb7d72bc6ec3a950105a33b885a0012e4ec256",
       "3-1-what-host-run-does-already-or-is-specified-to-do": "1555e93c46d120a4e9859c10ba561412ba8663425b0f27442fbd499b548d4a5c",
       "3-2-what-host-run-does-not-do": "7f4df954380ecad53083478c841b9355cb5bc7cc27a34a73ad61a1dfb04dee61",
@@ -58,8 +76,8 @@
       "3-6-the-refusal": "bf6818e5104d20d8487edac0dc3c9521512406a00663066b950b1078703964d3",
       "3-behavior": "ed2a5447aa956bbc98a06755689d828c89d13ea08bc7cfb13b912d37e34793df",
       "4-out-of-scope": "aaff9d6aae01d2d06701d4062688779e62a81beb54da9197b617ebb835e8f6fb",
-      "5-resolved-decisions": "a2ded787c283a7b4d71fb0f64961fe8db2e0387585c40eab89b7740fbffdc6a2",
-      "6-open-for-the-owner": "2959c71a9ea4e32a6ff84357a6074f19c5839f3cc5aed6792dda057a88ae3adc",
+      "5-resolved-decisions": "0a32ce574063546d5155989e82ecf8d28f970b5555a82c01494aa83eefa0fc3a",
+      "6-open-for-the-owner": "e03eda497465fed34d2d9b10db6ab1e8b85c2ec39b84636688fa0c2cb8aa7024",
       "verification": "ca192dbf7930b2e8aa6809c4cb7f48de2333f01e056059916cfcea69ce07de92"
     },
     "sectionHeadings": [
@@ -83,6 +101,6 @@
     "summary": "The owner decided on 2026-12-24 that the prototype's host worker is replaced by this product's host mode, and its hub by the platform. The two workers are not the same thing: the prototype drives interactive tmux sessions, and host mode reports and steers judged runs. This spec lists the differences, names the spec that owns each or says that none does, states what must hold before the old worker is removed from a host, and puts the open choices to the owner. It amends specs 121 and 175 in one place: host run and host service enable refuse while the prototype's worker is there. Every other build it names is another spec's.\n",
     "title": "What the prototype's host worker does that host run does not, who owns each part, and what must hold before that worker is removed"
   },
-  "shardHash": "1074c6f2e157af30196fabf1c5357f453dd86018ee1a6e467b78e38645ad625b",
+  "shardHash": "6b346b6b57d5812d51152e7065c27295daa55f2213ac619a21dfb2c8369252ab",
   "specVersion": "1.11.0"
 }

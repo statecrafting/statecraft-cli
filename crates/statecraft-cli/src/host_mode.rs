@@ -10,6 +10,9 @@
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::{Enrolment, WorkerState, person_of};
+use statecraft_host::prototype;
+use statecraft_host::registration::Commands;
+use statecraft_host::service::installed_bundle;
 use statecraft_host::state::Reason;
 use statecraft_host::stop::{self, EndsOn, Signals, Sink, Stopper};
 use statecraft_host::worker::{self, Stop};
@@ -671,6 +674,12 @@ pub fn run(rest: &[String], system: &System) -> Outcome {
         Ok(p) => p,
         Err(e) => return Ok(no("no-program", &e.to_string())),
     };
+    // Spec 193 section 3.6: the prototype ran on macOS only.
+    if cfg!(target_os = "macos")
+        && let Some(why) = prototype::look(&dir, &Commands, &installed_bundle()).refusal()
+    {
+        return Ok(no(prototype::PRESENT, &why));
+    }
     let signals = Signals::default();
     if let Err(e) = (system.listen)(signals.sink()) {
         return Ok(Answer::new(
