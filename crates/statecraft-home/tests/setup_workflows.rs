@@ -58,6 +58,8 @@ mod profile_r46;
 mod profile_r47;
 #[path = "support/profile_r48.rs"]
 mod profile_r48;
+#[path = "support/profile_r49.rs"]
+mod profile_r49;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -871,6 +873,10 @@ fn run_steps(
             // The runner's event record (spec 134): a test that needs a
             // pull request body writes it; otherwise there is none to read.
             .env("GITHUB_EVENT_PATH", stubs_dir.join("event.json"));
+        // Spec 169: GitHub supplies the target branch on pull_request.
+        if ctx.get("github.event_name").map(String::as_str) == Some("pull_request") {
+            cmd.env("GITHUB_BASE_REF", "main");
+        }
         for (k, v) in std::fs::read_to_string(&github_env)
             .unwrap()
             .lines()
@@ -1160,7 +1166,7 @@ fn run_gate_signed(
         &run,
         &env,
         &gate_ctx(repo, event, needs_json, head_ref),
-        &[("GITHUB_REF", github_ref)],
+        &[("GITHUB_REF", github_ref), ("GITHUB_BASE_REF", "main")],
         |state| post(state, signed, &repo.head),
     )
 }
@@ -6536,7 +6542,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 49, "the registered profile is revision 49");
+    assert_eq!(p.revision, 50, "the registered profile is revision 50");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -7263,6 +7269,7 @@ fn revision_twenty_one_checks_the_fenced_text_limit_without_truncation() {
     assert!(oversized.stub_file("gh-calls").is_none());
 }
 
+/// Spec 169 V-1: the gate gains checks: read; only review jobs retain write.
 #[test]
 fn revision_twenty_one_scopes_permission_and_publishes_after_upload() {
     let repo = Repo::new(&[], &[]);
@@ -7283,6 +7290,8 @@ fn revision_twenty_one_scopes_permission_and_publishes_after_upload() {
         for (job, definition) in rendered["jobs"].as_mapping().unwrap() {
             if job.as_str() == Some(allowed_job) {
                 assert_eq!(definition["permissions"]["checks"].as_str(), Some("write"));
+            } else if name == "statecraft-ci.yml" && job.as_str() == Some("ci-gate") {
+                assert_eq!(definition["permissions"]["checks"].as_str(), Some("read"));
             } else {
                 assert!(
                     definition["permissions"]["checks"].is_null(),
@@ -10909,12 +10918,27 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
+/// Revision 49 of the registered profile: revision 50 (spec 169) changed two
+/// templates, `ci-gate.sh` and `statecraft-ci.yml`, so revision 49 is the
+/// registered profile with both as revision 49 held them, byte for byte
+/// (`profile_r49`).
+fn revision_forty_nine() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 50, "the registered profile is revision 50");
+    p.revision = 49;
+    for (path, _) in profile_r49::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r49::before(path, &t.body);
+    }
+    p
+}
+
 /// Revision 48 of the registered profile: revision 49 changed five templates,
-/// so revision 48 is the registered profile with them as revision 48 held them
+/// so revision 48 is revision 49 with them as revision 48 held them
 /// (`profile_r48`).
 fn revision_forty_eight() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 49, "the registered profile is revision 49");
+    let mut p = revision_forty_nine();
+    assert_eq!(p.revision, 49);
     p.revision = 48;
     for (path, _) in profile_r48::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13023,7 +13047,7 @@ fn an_approved_owner_exception_needs_the_owners_signature_over_the_head() {
             &run,
             &env,
             &gate_ctx(&repo, "pull_request", &needs_json, head_ref),
-            &[("GITHUB_REF", PR_REF)],
+            &[("GITHUB_REF", PR_REF), ("GITHUB_BASE_REF", "main")],
             |state| post(state, Signed::Owner, &earlier),
         );
         assert_eq!(ran.exit, 1, "{label}, pushed:\n{}", ran.text);
@@ -13040,7 +13064,7 @@ fn an_approved_owner_exception_needs_the_owners_signature_over_the_head() {
                 &run,
                 &env,
                 &gate_ctx(&repo, "pull_request", &needs_json, head_ref),
-                &[("GITHUB_REF", github_ref)],
+                &[("GITHUB_REF", github_ref), ("GITHUB_BASE_REF", "main")],
                 |state| post(state, Signed::Owner, &repo.head),
             );
             assert_eq!(ran.exit, 1, "{label} {github_ref}:\n{}", ran.text);
@@ -13737,7 +13761,7 @@ fn run_gate_body(repo: &Repo, body: Option<&str>, excepted: bool) -> Ran {
         &run,
         &env,
         &gate_ctx(repo, "pull_request", &needs_json, "topic"),
-        &[("GITHUB_REF", PR_REF)],
+        &[("GITHUB_REF", PR_REF), ("GITHUB_BASE_REF", "main")],
         |state| {
             post(state, Signed::Owner, &repo.head);
             event_record(state, body);
@@ -14760,7 +14784,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 49"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 50"
             ),
             "{value}: {err}"
         );
@@ -15687,7 +15711,7 @@ fn pinning(signers: serde_json::Value) -> Repo {
 fn run_gate_commented(repo: &Repo, comments: &str, extra: &[(&str, &str)]) -> Ran {
     let wf = workflow(repo.root(), "statecraft-ci.yml");
     let (run, env) = step(&wf, "ci-gate", "Aggregate");
-    let mut all = vec![("GITHUB_REF", PR_REF)];
+    let mut all = vec![("GITHUB_REF", PR_REF), ("GITHUB_BASE_REF", "main")];
     all.extend_from_slice(extra);
     run_step(
         repo.root(),
@@ -15891,7 +15915,7 @@ fn a_verify_required_signer_whose_blob_ends_before_the_flags_admits_nothing() {
         let run = |comments: &str| {
             let wf = workflow(repo.root(), "statecraft-ci.yml");
             let (run, env) = step(&wf, "ci-gate", "Aggregate");
-            let mut all = vec![("GITHUB_REF", PR_REF)];
+            let mut all = vec![("GITHUB_REF", PR_REF), ("GITHUB_BASE_REF", "main")];
             all.extend_from_slice(&extra);
             run_step(
                 repo.root(),
@@ -17773,3 +17797,421 @@ fn an_unread_review_in_the_merge_queue_needs_the_recorded_exception() {
 
 #[path = "support/gate_trust.rs"]
 mod gate_trust;
+
+// ------------------------------------------------- revision 50 (spec 169)
+
+/// Spec 169 section 3.3.2: the five newline-ended lines the gate builds.
+fn statement_v2(repository: &str, pr: u64, base: &str, digest: &str) -> String {
+    format!(
+        "statecraft reserved act v2\nrepository: {repository}\npull-request: {pr}\nbase: {base}\ncontent: sha256:{digest}\n"
+    )
+}
+
+/// Compute section 3.3 independently of the shell gate, preserving bytes.
+/// The caller supplies the prefixes known to be declared at the fixture base.
+fn expected_content_digest(repo: &Repo, excluded: &[&str]) -> String {
+    let from = git(repo.root(), &["merge-base", &repo.base, &repo.head]);
+    let mut command = hermetic_git::command();
+    command
+        .current_dir(repo.root())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args([
+            "-c",
+            "core.quotePath=true",
+            "-c",
+            "diff.noprefix=false",
+            "-c",
+            "diff.mnemonicPrefix=false",
+            "-c",
+            "diff.relative=false",
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--binary",
+            "--full-index",
+            "--no-color",
+            "-U0",
+            &from,
+            &repo.head,
+            "--",
+            ".",
+        ]);
+    for prefix in excluded {
+        command.arg(format!(":(exclude){prefix}"));
+    }
+    let out = command.output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let mut sections: Vec<Vec<u8>> = Vec::new();
+    for line in out.stdout.split_inclusive(|byte| *byte == b'\n') {
+        if line.starts_with(b"diff --git ") {
+            sections.push(Vec::new());
+        }
+        if line.starts_with(b"index ") {
+            continue;
+        }
+        let section = sections.last_mut().expect("diff begins a file section");
+        if line.starts_with(b"@@ ") {
+            section.extend_from_slice(b"@@\n");
+        } else {
+            section.extend_from_slice(line);
+        }
+    }
+    sections.sort();
+    statecraft_environment::digest::digest_bytes(&sections.concat())
+}
+
+/// Run the gate with only the supplied records and comments as candidates.
+fn run_owner_act(
+    repo: &Repo,
+    comment: &str,
+    runs: serde_json::Value,
+    extra: &[(&str, &str)],
+) -> Ran {
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let (run, env) = step(&wf, "ci-gate", "Aggregate");
+    let mut all = vec![("GITHUB_REF", PR_REF), ("GITHUB_BASE_REF", "main")];
+    all.extend_from_slice(extra);
+    run_step(
+        repo.root(),
+        &run,
+        &env,
+        &gate_ctx(repo, "pull_request", &approved("findings", false), "topic"),
+        &all,
+        |state| {
+            std::fs::write(state.join("gh-comments"), comment).unwrap();
+            std::fs::write(state.join("gh-check-runs"), runs.to_string()).unwrap();
+        },
+    )
+}
+
+fn act_runs(record: &str) -> serde_json::Value {
+    serde_json::json!({"check_runs": [{"id": 50, "name": "statecraft-owner-act",
+        "output": {"text": format!("Owner act record:\n{record}\nEnd record.\n")}}]})
+}
+
+fn owner_act(repo: &Repo, excluded: &[&str]) -> String {
+    sign(
+        &keys().owner,
+        SIGN_NAMESPACE,
+        &statement_v2(
+            "owner/fixture",
+            PR_NUMBER,
+            "main",
+            &expected_content_digest(repo, excluded),
+        ),
+    )
+}
+
+/// Read and check the printed digest against the independent computation.
+fn printed_content_digest(repo: &Repo, excluded: &[&str], ran: &Ran) -> String {
+    let prefix = "owner act v2: content sha256:";
+    let values: Vec<_> = ran
+        .text
+        .lines()
+        .filter_map(|line| line.strip_prefix(prefix))
+        .collect();
+    assert_eq!(values.len(), 1, "{}", ran.text);
+    let (digest, range) = values[0].split_once(" over ").unwrap();
+    assert_eq!(digest.len(), 64);
+    assert!(
+        digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    );
+    let from = git(repo.root(), &["merge-base", &repo.base, &repo.head]);
+    assert_eq!(range, format!("{from}..{}", repo.head));
+    assert_eq!(
+        digest,
+        expected_content_digest(repo, excluded),
+        "{}",
+        ran.text
+    );
+    digest.to_string()
+}
+
+fn measured_content_digest(repo: &Repo, excluded: &[&str]) -> String {
+    let ran = run_owner_act(repo, "", act_runs(""), &[]);
+    refused(&ran, NONE_VERIFIES, "unsigned measurement");
+    printed_content_digest(repo, excluded, &ran)
+}
+
+/// Spec 169 V-1: a check run's output text carries the version 2 signature.
+#[test]
+fn an_owner_act_record_from_a_check_run_admits_the_change() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let signature = owner_act(&repo, &[".derived"]);
+    let ran = run_owner_act(&repo, "No comment signature.\n", act_runs(&signature), &[]);
+    admitted(&ran, "check run record");
+    assert!(ran.text.contains("statement v2"), "{}", ran.text);
+    printed_content_digest(&repo, &[".derived"], &ran);
+}
+
+/// Spec 169 V-1: comments carry the same version 2 act without a check run.
+#[test]
+fn an_owner_act_record_from_a_comment_admits_the_change() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let signature = owner_act(&repo, &[".derived"]);
+    let ran = run_owner_act(
+        &repo,
+        &format!("Signed change:\n{signature}End.\n"),
+        act_runs(""),
+        &[],
+    );
+    admitted(&ran, "comment record");
+    assert!(ran.text.contains("statement v2"), "{}", ran.text);
+    printed_content_digest(&repo, &[".derived"], &ran);
+}
+
+/// Move only a temporary fixture's main branch and rebase its topic on it.
+fn rebase_owner_act(repo: &mut Repo, files: &[(&str, &str)]) {
+    let base = repo.base.clone();
+    git(repo.root(), &["checkout", "--quiet", "main"]);
+    commit_as(repo, files, "base advances");
+    repo.base = repo.head.clone();
+    git(repo.root(), &["checkout", "--quiet", "topic"]);
+    git(repo.root(), &["rebase", "--quiet", "--onto", "main", &base]);
+    repo.head = git(repo.root(), &["rev-parse", "HEAD"]);
+}
+
+/// Spec 169 V-1: an unchanged digest admits the same signature after rebase.
+#[test]
+fn an_owner_act_record_admits_a_new_head_whose_digest_is_unchanged() {
+    let mut repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let signature = owner_act(&repo, &[".derived"]);
+    let before = run_owner_act(&repo, &signature, act_runs(""), &[]);
+    admitted(&before, "before rebase");
+    let digest = printed_content_digest(&repo, &[".derived"], &before);
+    let old_head = repo.head.clone();
+    let old_base = repo.base.clone();
+    rebase_owner_act(&mut repo, &[("unrelated.txt", "a new base file\n")]);
+    assert_ne!(repo.head, old_head);
+    assert_ne!(repo.base, old_base);
+    let after = run_owner_act(&repo, &signature, act_runs(""), &[]);
+    admitted(&after, "after rebase");
+    assert!(after.text.contains("statement v2"), "{}", after.text);
+    assert_eq!(printed_content_digest(&repo, &[".derived"], &after), digest);
+}
+
+/// Spec 169 V-1: every statement field, namespace and pinned key is binding;
+/// a check conclusion and a record's claimed digest supply no authority.
+#[test]
+fn an_owner_act_record_refuses_every_other_statement() {
+    let mut repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let digest = expected_content_digest(&repo, &[".derived"]);
+    let text = statement_v2("owner/fixture", PR_NUMBER, "main", &digest);
+    let signature = sign(&keys().owner, SIGN_NAMESPACE, &text);
+    for (what, extra) in [
+        ("another base", vec![("GITHUB_BASE_REF", "release")]),
+        (
+            "another pull request",
+            vec![("GITHUB_REF", "refs/pull/8/merge")],
+        ),
+        ("another repository", vec![("REPO", "owner/another")]),
+    ] {
+        let ran = run_owner_act(&repo, &signature, act_runs(""), &extra);
+        assert_eq!(ran.exit, 1, "{what}: {}", ran.text);
+        assert!(
+            ran.text.contains("no owner signature admits"),
+            "{what}: {}",
+            ran.text
+        );
+        assert!(
+            !ran.text.contains("owner signature: verified"),
+            "{what}: {}",
+            ran.text
+        );
+    }
+    for (what, candidate) in [
+        ("another namespace", sign(&keys().owner, "git", &text)),
+        (
+            "unpinned key",
+            sign(&keys().stranger, SIGN_NAMESPACE, &text),
+        ),
+        ("claimed digest", {
+            let claimed = statement_v2("owner/fixture", PR_NUMBER, "main", &"0".repeat(64));
+            format!("{claimed}{}", sign(&keys().owner, SIGN_NAMESPACE, &claimed))
+        }),
+    ] {
+        let ran = run_owner_act(&repo, "", act_runs(&candidate), &[]);
+        refused(&ran, NONE_VERIFIES, what);
+    }
+    let runs = serde_json::json!({"check_runs": [{"id": 49, "name": "statecraft-owner-act",
+        "conclusion": "success", "output": {"title": "verified", "text": "No record."}}]});
+    refused(
+        &run_owner_act(&repo, "", runs, &[]),
+        NONE_VERIFIES,
+        "passing check without a record",
+    );
+    repo.commit("README.md", "# fixture\none more changed line\n");
+    assert_ne!(expected_content_digest(&repo, &[".derived"]), digest);
+    refused(
+        &run_owner_act(&repo, &signature, act_runs(""), &[]),
+        NONE_VERIFIES,
+        "changed digest",
+    );
+}
+
+/// Spec 169 V-1: the version 2 record retains spec 141's user-presence check.
+#[test]
+fn an_owner_act_record_from_a_security_key_needs_user_presence() {
+    let key = SoftKey::new(50);
+    let repo = pinning(serde_json::json!([key.line()]));
+    let text = statement_v2(
+        "owner/fixture",
+        PR_NUMBER,
+        "main",
+        &expected_content_digest(&repo, &[".derived"]),
+    );
+    for flags in [0x00, 0x04, 0x01] {
+        let signature = key.sign(SIGN_NAMESPACE, &text, flags, Blob::Whole);
+        let ran = run_owner_act(&repo, "", act_runs(&signature), &[]);
+        if flags == 0x01 {
+            admitted(&ran, "presence set");
+            assert!(ran.text.contains("statement v2"), "{}", ran.text);
+        } else {
+            refused(&ran, NO_PRESENCE, "presence clear");
+        }
+    }
+}
+
+/// Spec 169 V-1: spec 141's version 1 remains admitted from either carrier.
+#[test]
+fn an_owner_act_record_leaves_version_one_as_spec_141() {
+    let repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let signature = comments(Signed::Owner, &repo.head);
+    for ran in [
+        run_owner_act(&repo, &signature, act_runs(""), &[]),
+        run_owner_act(&repo, "", act_runs(&signature), &[]),
+    ] {
+        admitted(&ran, "version 1");
+        assert!(ran.text.contains("statement v1"), "{}", ran.text);
+    }
+}
+
+/// Spec 169 V-1: non-excluded bytes remain binding, including whitespace.
+#[test]
+fn the_content_digest_changes_with_any_non_excluded_path() {
+    let mut repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    let mut seen = std::collections::BTreeSet::new();
+    assert!(seen.insert(measured_content_digest(&repo, &[".derived"])));
+    for (path, text) in [
+        ("README.md", "# fixture \n"),
+        (
+            "src/lib.rs",
+            "pub fn one() -> u32 {\n\t1\n}\n\npub fn two() -> u32 {\n    2\n}\n",
+        ),
+        ("notes/new.txt", "new non-excluded path\n"),
+        (".derived-neighbor/data.json", "{}\n"),
+    ] {
+        repo.commit(path, text);
+        assert!(
+            seen.insert(measured_content_digest(&repo, &[".derived"])),
+            "{path}"
+        );
+    }
+}
+
+/// Spec 169 V-1: exclusions are the base's declared outputs, never the head's.
+#[test]
+fn the_content_digest_excludes_the_derived_prefixes_read_at_the_base() {
+    let toml = format!("{TOML}\n[layout]\nderived_dir = \"generated\"\n");
+    let mut repo = repo_with_base(&[
+        ("spec-spine.toml", &toml),
+        ("reference.json", "{\"outputDir\":\"reference-output\"}\n"),
+    ]);
+    let mut policy: serde_json::Value = serde_json::from_str(&git(
+        repo.root(),
+        &["show", &format!("{}:{POLICY}", repo.base)],
+    ))
+    .unwrap();
+    policy["parameters"]["extraChecks"] =
+        serde_json::json!([{"verb":"reference check", "request":"reference.json"}]);
+    rebase_owner_act(&mut repo, &[(POLICY, &policy.to_string())]);
+    let excluded = ["generated", "reference-output"];
+    let digest = measured_content_digest(&repo, &excluded);
+    commit_as(
+        &mut repo,
+        &[
+            ("generated/registry.json", "{\"new\":true}\n"),
+            ("reference-output/index.md", "regenerated reference\n"),
+        ],
+        "derived outputs",
+    );
+    assert_eq!(measured_content_digest(&repo, &excluded), digest);
+    repo.commit(
+        "spec-spine.toml",
+        &toml.replace("generated", "candidate-output"),
+    );
+    let moved = measured_content_digest(&repo, &excluded);
+    assert_ne!(moved, digest);
+    repo.commit("candidate-output/data.json", "{}\n");
+    assert_ne!(measured_content_digest(&repo, &excluded), moved);
+}
+
+/// Spec 169 V-1: a spec-only change keeps its digest through two moved
+/// register tails, including changed derived outputs and shifted hunk numbers.
+#[test]
+fn the_content_digest_survives_a_moved_register_tail() {
+    let toml = format!("{TOML}\n[layout]\nderived_dir = \"generated\"\n");
+    let original = "# Fixture spec\n\none\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n";
+    let spec = "specs/007-fixture/spec.md";
+    let mut repo = repo_with_base(&[("spec-spine.toml", &toml), (spec, original)]);
+    commit_as(
+        &mut repo,
+        &[
+            ("src/lib.rs", "pub fn one() -> u32 {\n    1\n}\n"),
+            (spec, &format!("{original}\nThe new requirement.\n")),
+            ("generated/007.json", "{\"requirement\":true}\n"),
+        ],
+        "spec change",
+    );
+    let paths = git(
+        repo.root(),
+        &["diff", "--name-only", &repo.base, &repo.head],
+    );
+    assert_eq!(
+        paths.lines().collect::<Vec<_>>(),
+        ["generated/007.json", spec]
+    );
+    let signature = owner_act(&repo, &["generated"]);
+    let first = run_owner_act(&repo, &signature, act_runs(""), &[]);
+    admitted(&first, "original spec change");
+    let digest = printed_content_digest(&repo, &["generated"], &first);
+    let mut previous_hunks = git(
+        repo.root(),
+        &["diff", "-U0", &repo.base, &repo.head, "--", spec],
+    );
+    for round in 1..=2 {
+        let base_spec = format!(
+            "{}{}",
+            "Register entry above the change.\n".repeat(round * 3),
+            original
+        );
+        let new_spec = format!("specs/00{}-other/spec.md", round + 7);
+        let registry = format!("{{\"register_tail\":{round}}}\n");
+        let old_head = repo.head.clone();
+        let old_base = repo.base.clone();
+        rebase_owner_act(
+            &mut repo,
+            &[
+                (spec, &base_spec),
+                (&new_spec, "# Another spec\n"),
+                ("generated/registry.json", &registry),
+                ("generated/index.json", &registry),
+            ],
+        );
+        assert_ne!(repo.head, old_head);
+        assert_ne!(repo.base, old_base);
+        let hunks = git(
+            repo.root(),
+            &["diff", "-U0", &repo.base, &repo.head, "--", spec],
+        );
+        assert_ne!(hunks, previous_hunks);
+        previous_hunks = hunks;
+        let ran = run_owner_act(&repo, &signature, act_runs(""), &[]);
+        admitted(&ran, "rebased spec change");
+        assert_eq!(printed_content_digest(&repo, &["generated"], &ran), digest);
+    }
+}

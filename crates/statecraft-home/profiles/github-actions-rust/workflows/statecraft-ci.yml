@@ -970,10 +970,13 @@ jobs:
     runs-on: {{sc:ci.runner}}
     # Read-only: on merge_group the gate reads the recorded review (the
     # entry's pull request, its runs, their jobs and the evidence artifact).
+    # Revision 50 (spec 169): checks, for the statecraft-owner-act records on
+    # the head.
     permissions:
       contents: read
       actions: read
       pull-requests: read
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

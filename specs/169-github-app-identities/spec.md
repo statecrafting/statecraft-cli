@@ -337,6 +337,17 @@ repository can keep its queue on. Rule 7 stands as decided: it grants
 `statuses: write`, which was found unnecessary, and dropping it is the owner's
 choice.
 
+**2026-12-25 (implementation): the gate's half is revision 50.** Spec 191
+section 3.8 made these additions revision 50, so R-5 and V-1 read as revisions
+49 and 50 where they say 47 and 48.
+
+- The gate computes the digest only where it requires the owner's signature. It
+  prints the digest, the range it covers and every derived prefix it did not
+  exclude, and prints the version 2 statement beside spec 119's signing command,
+  so the owner signs what the gate will build.
+- Spec 145's guard is copied into `ci-gate.sh` rather than shared with
+  `ai-review.sh`, as each template is read at the base on its own.
+
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its
