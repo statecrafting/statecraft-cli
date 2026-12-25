@@ -175,6 +175,8 @@ was silent:
   `tree-not-clean`, and `head-moved` says that the commit is another.
 - *A command that failed* is a refusal even when it printed a list.
   `work list` is unchanged.
+- *Every file is read by one git process.* Spec 129's publisher asks each
+  cycle, so the number of processes must not grow with the corpus.
 
 ## 6. Open for the owner
 
