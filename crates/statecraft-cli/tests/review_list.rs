@@ -340,3 +340,15 @@ fn an_unregistered_path_is_refused_and_one_path_is_taken() {
         Some(3)
     );
 }
+
+/// Spec 183 section 3.1.
+#[test]
+fn run_list_start_time_is_null_when_not_recorded() {
+    let mut run = statecraft_run::Run::new("legacy");
+    run.append_attempt("base");
+    let answer =
+        statecraft_cli::slice::run_list_answer(vec![run], Ok(Default::default()), Vec::new());
+    let value = serde_json::to_value(answer.value).unwrap();
+    assert_eq!(value["runs"][0]["attempts"][0]["startedAt"], Value::Null);
+    assert!(value["runs"][0]["attempts"][0].get("startedAt").is_some());
+}

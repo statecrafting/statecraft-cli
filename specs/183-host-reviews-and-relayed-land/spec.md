@@ -2,7 +2,7 @@
 id: "183-host-reviews-and-relayed-land"
 title: "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends specs 082, 121 and 126. The phone's judgement card needs what review
@@ -20,6 +20,8 @@ amends:
   - "126-expected-state-operands"
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
+extends:
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
@@ -362,6 +364,12 @@ the recommendations.** The drafted answers to items 2 to 7 above are now the
 owner's. Item 8 is (a): the host also refuses `review-not-clear` when no check
 beside `acceptance` is listed. Cost: a project without judges lands at a desk
 only.
+
+**2026-12-25 (implementation): the desk half.** An attempt's start time is
+`run list`'s `startedAt` (spec 125); section 3.1 needs no second member. With
+`--expect-head` or `--expect-verdicts` the candidate reference is read before the
+attempt is compared, so one that cannot be read is `candidate-unreadable`
+whatever else differs.
 
 ## 6. Open for the owner
 

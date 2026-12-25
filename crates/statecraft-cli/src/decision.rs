@@ -46,7 +46,7 @@ pub const NONE: &str = "none";
 fn stale(
     reason: &str,
     expected: &str,
-    current: &str,
+    current: impl Into<Value>,
     in_force: Option<(&str, Value)>,
     detail: String,
 ) -> Response {
@@ -54,7 +54,7 @@ fn stale(
         "outcome": "refused",
         "reason": reason,
         "expected": expected,
-        "current": current,
+        "current": current.into(),
         "detail": detail,
     });
     if let Some((member, view)) = in_force {
@@ -340,32 +340,60 @@ impl Loaded {
         self.fold.decision(self.attempt.number).filter(|_| !stale)
     }
 
-    /// Spec 126 sections 3.1 and 3.2: compare each expectation given with
-    /// the state now in force, in the order attempt, acceptance, decision,
-    /// before any other refusal. Nothing is read that no operand needs.
+    /// Spec 126 sections 3.1 and 3.2, with spec 183 section 3.2's two more:
+    /// compare each expectation given with the state now in force, in the
+    /// order attempt, head, acceptance, verdicts, decision, before any other
+    /// refusal. Nothing is read that no operand needs.
     ///
     /// # Errors
     ///
-    /// `stale-attempt`, `stale-acceptance` or `stale-decision`, error kind
-    /// `stale`, carrying what is in force now; or `candidate-unreadable`,
-    /// as `review show` refuses, when the decision in force cannot be read.
+    /// `stale-attempt`, `stale-head`, `stale-acceptance`, `stale-verdicts` or
+    /// `stale-decision`, error kind `stale`, carrying what is in force now; or
+    /// `candidate-unreadable`, as `review show` refuses, when the candidate's
+    /// reference cannot be read.
     fn expected(&self, expect: &Expect<'_>) -> Result<(), Response> {
         let n = self.attempt.number;
+        let candidate = if expect.head.is_some() || expect.verdicts.is_some() {
+            Some(self.candidate_head()?)
+        } else {
+            None
+        };
         if let Some(given) = expect.attempt
             && given != n.to_string()
         {
             return Err(stale(
                 "stale-attempt",
                 given,
-                &n.to_string(),
+                n.to_string(),
                 Some(("attempt", Value::from(n))),
                 format!("expected attempt {given}; attempt {n} is the run's latest"),
             ));
         }
-        if expect.acceptance.is_none() && expect.decision.is_none() {
+        if expect.acceptance.is_none()
+            && expect.decision.is_none()
+            && expect.head.is_none()
+            && expect.verdicts.is_none()
+        {
             return Ok(());
         }
-        let (stale_candidate, _) = self.candidate_head()?;
+        let (stale_candidate, head) = match candidate {
+            Some(candidate) => candidate,
+            None => self.candidate_head()?,
+        };
+        if let Some(given) = expect.head
+            && head.as_deref() != Some(given)
+        {
+            return Err(stale(
+                "stale-head",
+                given,
+                json!(head),
+                None,
+                format!(
+                    "expected head {given}; current head is {}",
+                    head.as_deref().unwrap_or("null")
+                ),
+            ));
+        }
         if let Some(given) = expect.acceptance {
             let acceptance = self.acceptance();
             let current = acceptance.map_or(NONE, |a| a.digest.as_str());
@@ -386,6 +414,18 @@ impl Loaded {
                     current,
                     Some(("acceptance", view)),
                     detail,
+                ));
+            }
+        }
+        if let Some(given) = expect.verdicts {
+            let current = verdicts_digest(&self.fold, n);
+            if given != current {
+                return Err(stale(
+                    "stale-verdicts",
+                    given,
+                    current.as_str(),
+                    None,
+                    format!("expected verdicts {given}; current verdicts digest is {current}"),
                 ));
             }
         }
@@ -891,6 +931,40 @@ fn row(l: &Loaded, p: &Position<'_>) -> Value {
     row
 }
 
+/// The one word `review show` and [`verdicts_digest`] give a standing.
+fn standing_word(standing: &policy::Standing) -> &'static str {
+    if standing.counts {
+        "counted"
+    } else if standing.holds {
+        "holds"
+    } else {
+        "superseded"
+    }
+}
+
+/// Spec 183 section 3.1: SHA-256 over one line per verdict record of the
+/// attempt, in record order, of its digest and its standing; [`NONE`] when
+/// there is no verdict record.
+fn verdicts_digest(fold: &Fold, attempt: u32) -> String {
+    let mut lines = String::new();
+    for (record, standing) in fold
+        .verdicts
+        .iter()
+        .filter(|v| v.attempt == attempt)
+        .zip(fold.standings(attempt))
+    {
+        lines.push_str(&record.digest);
+        lines.push(' ');
+        lines.push_str(standing_word(&standing));
+        lines.push('\n');
+    }
+    if lines.is_empty() {
+        NONE.to_string()
+    } else {
+        statecraft_environment::digest::digest_bytes(lines.as_bytes())
+    }
+}
+
 /// `review show <path> <run-id>`: the account of section 3.11. Writes
 /// nothing.
 ///
@@ -933,16 +1007,16 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         .zip(&standings)
         .map(|(record, standing)| {
             let mut value = serde_json::to_value(record).unwrap_or_default();
-            value["standing"] = Value::from(if standing.counts {
-                "counted"
-            } else if standing.holds {
-                "holds"
-            } else {
-                "superseded"
-            });
+            value["standing"] = Value::from(standing_word(standing));
             value
         })
         .collect();
+    let tamper = match review::tamper(&l.chain, run_id, n) {
+        policy::Tamper::Clean => "clean",
+        policy::Tamper::Found => "found",
+        policy::Tamper::Unchecked => "unchecked",
+    };
+    let verdicts_digest = verdicts_digest(&l.fold, n);
     let mut review_list = vec![json!({
         "name": check::ACCEPTANCE,
         "state": if acceptance.is_some() && !stale { "returned" } else { "missing" },
@@ -975,6 +1049,8 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         "judges": l.asked.judges,
         "owed": owed,
         "verdicts": verdicts,
+        "verdictsDigest": verdicts_digest,
+        "tamper": tamper,
         "decision": decision,
         "policy": match &committed {
             Ok(c) => serde_json::to_value(&c.policy).unwrap_or_default(),
@@ -1000,6 +1076,9 @@ pub fn show(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
         "run {run_id} attempt {n}, {} of at most {bound} counted\n",
         l.counted
     );
+    summary.push_str(&format!(
+        "  tamper      {tamper}\n  verdictsDigest {verdicts_digest}\n"
+    ));
     summary.push_str(&match acceptance {
         Some(a) => format!(
             "  acceptance  {} ({}){}\n",
@@ -1161,11 +1240,16 @@ pub struct Operands<'a> {
 
 /// The expected-state operands of `review land` and `review hold` (spec 126
 /// section 3.1), each as given; `None` where it was not given. A value is
-/// compared as an exact string, and [`NONE`] is the one reserved word.
+/// compared as an exact string, and [`NONE`] is the one reserved word. Spec
+/// 183 section 3.2 adds the head and the verdicts, on `review land` alone.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Expect<'a> {
     /// `--expect-attempt <n>`.
     pub attempt: Option<&'a str>,
+    /// `--expect-head <commit>`.
+    pub head: Option<&'a str>,
+    /// `--expect-verdicts <digest|none>`.
+    pub verdicts: Option<&'a str>,
     /// `--expect-acceptance <record-digest|none>`.
     pub acceptance: Option<&'a str>,
     /// `--expect-decision <record-digest|none>`.
