@@ -166,7 +166,9 @@ fi
 
 # No renames: a renamed path counts as both its old and its new path, so a
 # move into or out of a policy path is seen on both sides.
-changed=$(git -c core.quotePath=true diff --no-renames --name-only "$merge_base" "$head") \
+# Revision 50: a submodule entry is part of the change whatever .gitmodules says
+# of it, so every diff names --ignore-submodules=none.
+changed=$(git -c core.quotePath=true diff --no-renames --ignore-submodules=none --name-only "$merge_base" "$head") \
   || undecided "cannot list the paths changed between $merge_base and $head"
 
 # Revision 27 (spec 071): each Cargo.toml or Cargo.lock is version-only when

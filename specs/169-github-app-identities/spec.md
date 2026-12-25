@@ -348,6 +348,15 @@ section 3.8 made these additions revision 50, so R-5 and V-1 read as revisions
 - Spec 145's guard is copied into `ci-gate.sh` rather than shared with
   `ai-review.sh`, as each template is read at the base on its own.
 
+**2026-12-25 (owner's decision): every diff names submodule entries, in this
+revision.** A `.gitmodules` with `ignore = all` keeps a submodule's entry out of
+what `git diff` lists. A change could so move a submodule while the gate, the
+policy guard, the checks' path selection and the AI review read a diff without
+it. Revision 50 gives every diff they take `--ignore-submodules=none`: the entry
+is listed as a changed path, shown to the review and part of the content digest.
+The owner chose to fix it now. R-5 names two templates that change, and with this
+five do: `ai-review.sh`, `gate.sh` and `guard-policy-files.sh` as well.
+
 ## 6. Open for the owner
 
 Each item was closed by the owner on 2026-12-19 (section 5) as its

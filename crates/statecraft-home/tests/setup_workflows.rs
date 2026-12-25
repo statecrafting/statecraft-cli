@@ -346,6 +346,17 @@ impl Repo {
         git(self.root(), &["commit", "--quiet", "-m", "edit"]);
         self.head = git(self.root(), &["rev-parse", "HEAD"]);
     }
+
+    /// Commit the submodule entry `path` at `commit`; nothing is fetched.
+    fn commit_submodule(&mut self, path: &str, commit: &str) {
+        let entry = format!("160000,{commit},{path}");
+        git(
+            self.root(),
+            &["update-index", "--add", "--cacheinfo", &entry],
+        );
+        git(self.root(), &["commit", "--quiet", "-m", "submodule"]);
+        self.head = git(self.root(), &["rev-parse", "HEAD"]);
+    }
 }
 
 /// A rendered workflow, read through the producer's one YAML reader (spec
@@ -12396,6 +12407,7 @@ fn revision_thirty_five_guard() -> &'static Path {
         let dir = tempfile::tempdir().unwrap().keep();
         let path = dir.join("guard-policy-files.sh");
         let now = std::fs::read_to_string(profile_script("guard-policy-files.sh")).unwrap();
+        let now = profile_r49::before(GUARD, &now);
         std::fs::write(&path, profile_r35::before(GUARD, &now)).unwrap();
         path
     })
@@ -17829,6 +17841,7 @@ fn expected_content_digest(repo: &Repo, excluded: &[&str]) -> String {
             "--no-ext-diff",
             "--no-textconv",
             "--no-renames",
+            "--ignore-submodules=none",
             "--binary",
             "--full-index",
             "--no-color",
@@ -18111,6 +18124,58 @@ fn the_content_digest_changes_with_any_non_excluded_path() {
             "{path}"
         );
     }
+}
+
+/// A `.gitmodules` that asks git to ignore a submodule hides no entry of it:
+/// the content digest moves with the entry and the review is shown it.
+#[test]
+fn a_submodule_entry_is_part_of_the_change_whatever_gitmodules_says() {
+    let ignored =
+        "[submodule \"m\"]\n\tpath = m\n\turl = https://example.invalid/m\n\tignore = all\n";
+    let mut repo = Repo::new(&[POLICY, CI_GATE], &[]);
+    repo.commit(".gitmodules", ignored);
+    let mut seen = std::collections::BTreeSet::new();
+    assert!(seen.insert(measured_content_digest(&repo, &[".derived"])));
+    for commit in ["1", "2"] {
+        repo.commit_submodule("m", &commit.repeat(40));
+        assert!(seen.insert(measured_content_digest(&repo, &[".derived"])));
+    }
+
+    let mut repo = Repo::new(&[AI_REVIEW_SCRIPT], &[(".gitmodules", ignored)]);
+    repo.commit_submodule("m", &"1".repeat(40));
+    let ran = run_review(&repo, &budget_case("no-findings", &[]));
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    let input = ran.stub_file("claude-input").unwrap();
+    assert!(
+        input.contains(&format!("+Subproject commit {}", "1".repeat(40))),
+        "{input}"
+    );
+    assert!(
+        input.contains("changed paths:\n.gitmodules\nm\n"),
+        "{input}"
+    );
+}
+
+/// Every diff a rendered script or workflow takes of a change names
+/// `--ignore-submodules=none`, itself or through the review's `range`.
+#[test]
+fn every_rendered_diff_reads_submodule_entries() {
+    let mut read = 0;
+    for t in &Profile::registered().templates {
+        for line in t.body.lines() {
+            let code = line.trim_start();
+            if code.starts_with('#') || !code.contains("--no-renames") {
+                continue;
+            }
+            assert!(
+                code.contains("--ignore-submodules=none"),
+                "{}: {code}",
+                t.path
+            );
+            read += 1;
+        }
+    }
+    assert_eq!(read, 15);
 }
 
 /// Spec 169 V-1: exclusions are the base's declared outputs, never the head's.

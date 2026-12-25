@@ -1,17 +1,32 @@
-//! Revision 49 of the two templates revision 50 changed (spec 169 V-1):
+//! Revision 49 of the five templates revision 50 changed (spec 169 V-1):
 //! exact string swaps restore each template, checked against its revision
 //! 49 SHA-256, so the fixture returns the original bytes.
 
 use statecraft_environment::digest::digest_bytes;
 
+const REVIEW: &str = "scripts/statecraft/ai-review.sh";
 const GATE: &str = "scripts/statecraft/ci-gate.sh";
+const CHECKS: &str = "scripts/statecraft/gate.sh";
+const GUARD: &str = "scripts/statecraft/guard-policy-files.sh";
 const WORKFLOW: &str = ".github/workflows/statecraft-ci.yml";
 
 /// The templates revision 50 changed and the digests of their revision 49 bodies.
-pub const CHANGED: [(&str, &str); 2] = [
+pub const CHANGED: [(&str, &str); 5] = [
+    (
+        REVIEW,
+        "20758917d59801d20871cc981780bb86fb42837df78fabcc3286d411a9745108",
+    ),
     (
         GATE,
         "1d472b9ba73d460e840b78fb824ac95d7b84aa92f47ca0fb261f391a4094dd8e",
+    ),
+    (
+        CHECKS,
+        "d99eb6735f2076363458a506fe11293dbe896174072eaba9ed826c32c0ae8336",
+    ),
+    (
+        GUARD,
+        "74607bbefd268dc07d1356d2e3a31eba10ca16947db10c37df6afbb6c747e21a",
     ),
     (
         WORKFLOW,
@@ -22,6 +37,26 @@ pub const CHANGED: [(&str, &str); 2] = [
 /// Revision 50's text and revision 49's, each found exactly once, in order.
 fn swaps(path: &str) -> Vec<(&'static str, &'static str)> {
     match path {
+        REVIEW => vec![(
+            r###"  pathspec+=(":(exclude)${prefix}")
+done < "$TMPD/exclude-prefixes"
+set +f
+# Revision 50: a submodule entry is part of the change whatever .gitmodules says
+# of it, so every diff names --ignore-submodules=none.
+range=(--no-renames --ignore-submodules=none "${BASE_SHA}...${HEAD_SHA}")
+# Revision 49: git reads attributes at the base. The candidate's own could mark
+# a source file binary, and the reviewer would be shown no line of it.
+# Git before 2.41 ignores the variable without a word, so it is refused.
+"###,
+            r###"  pathspec+=(":(exclude)${prefix}")
+done < "$TMPD/exclude-prefixes"
+set +f
+range=(--no-renames "${BASE_SHA}...${HEAD_SHA}")
+# Revision 49: git reads attributes at the base. The candidate's own could mark
+# a source file binary, and the reviewer would be shown no line of it.
+# Git before 2.41 ignores the variable without a word, so it is refused.
+"###,
+        )],
         GATE => vec![
             (
                 r###"# verify-required, with user verification (0x04) as well. A signature whose
@@ -60,6 +95,96 @@ fn swaps(path: &str) -> Vec<(&'static str, &'static str)> {
 #
 # The family exit contract (revision 7): 0 passed, 1 blocked (a finding), 2
 # refused (a precondition the gate cannot judge past), 3 usage (an input is
+"###,
+            ),
+            (
+                r###"  # Revision 49: a move is a deletion and an addition, and a name outside
+  # ASCII is itself. A name git still quotes (a control character, a quote or
+  # a backslash) matches no pattern here, so it asks for the owner too.
+  git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
+  {
+    comm -12 "$work/authority-set" "$work/changed"
+    grep '^scripts/statecraft/' "$work/changed" || true
+"###,
+                r###"  # Revision 49: a move is a deletion and an addition, and a name outside
+  # ASCII is itself. A name git still quotes (a control character, a quote or
+  # a backslash) matches no pattern here, so it asks for the owner too.
+  git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "$work/changed"
+  {
+    comm -12 "$work/authority-set" "$work/changed"
+    grep '^scripts/statecraft/' "$work/changed" || true
+"###,
+            ),
+            (
+                r###"case "$BASE_SHA" in
+  "" | 0000000000000000000000000000000000000000) ;;
+  *)
+    git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
+    while IFS= read -r path; do
+      case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+      after="$(status_at "$HEAD_SHA" "$path")"
+"###,
+                r###"case "$BASE_SHA" in
+  "" | 0000000000000000000000000000000000000000) ;;
+  *)
+    git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" > "$work/changed-all"
+    while IFS= read -r path; do
+      case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+      after="$(status_at "$HEAD_SHA" "$path")"
+"###,
+            ),
+            (
+                r###"    shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
+    return 1
+  fi
+  git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$parent" "$head" > "$work/shape-paths"
+  while IFS= read -r path; do
+    case "$path" in
+      "$derived"/*) ;;
+"###,
+                r###"    shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
+    return 1
+  fi
+  git -c core.quotePath=false diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+  while IFS= read -r path; do
+    case "$path" in
+      "$derived"/*) ;;
+"###,
+            ),
+            (
+                r###"    shape_why="its head commit's message is not 'statecraft: ${id} implementation complete'"
+    return 1
+  fi
+  git diff --no-renames --ignore-submodules=none --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
+  read -r added removed _ < "$work/shape-numstat" || true
+  if [ "${added:-} ${removed:-}" = "1 1" ]; then
+    git show "$parent:$spec" > "$work/shape-before"
+"###,
+                r###"    shape_why="its head commit's message is not 'statecraft: ${id} implementation complete'"
+    return 1
+  fi
+  git diff --no-renames --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
+  read -r added removed _ < "$work/shape-numstat" || true
+  if [ "${added:-} ${removed:-}" = "1 1" ]; then
+    git show "$parent:$spec" > "$work/shape-before"
+"###,
+            ),
+            (
+                r###"      shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
+      return 1 ;;
+  esac
+  git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$fork" "$parent" > "$work/shape-delivered"
+  while IFS= read -r path; do
+    case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+    if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
+"###,
+                r###"      shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
+      return 1 ;;
+  esac
+  git -c core.quotePath=false diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+  while IFS= read -r path; do
+    case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+    if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
 "###,
             ),
             (
@@ -203,7 +328,7 @@ content_digest() {
   while IFS= read -r p; do pathspec+=(":(exclude)${p}"); done < "$work/digest-excludes"
   if ! GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c core.quotePath=true \
     -c diff.noprefix=false -c diff.mnemonicPrefix=false -c diff.relative=false \
-    diff --no-ext-diff --no-textconv --no-renames --binary --full-index \
+    diff --no-ext-diff --no-textconv --no-renames --ignore-submodules=none --binary --full-index \
     --no-color -U0 "$from" "$to" "${pathspec[@]}" > "$work/digest-diff" 2> /dev/null; then
     return 1
   fi
@@ -505,8 +630,159 @@ if [ "$trusted" = yes ] && [ "$EVENT_NAME" = merge_group ] && [ "$recorded" = ye
 "###,
             ),
         ],
-        WORKFLOW => vec![(
-            r###"    runs-on: {{sc:ci.runner}}
+        CHECKS => vec![
+            (
+                r###"    printf '%s' "${PR_BODY:-}" > "$body"
+    spec_spine couple --base "$BASE_SHA" --head "$HEAD_SHA" --pr-body "$body"
+    waived "$BASE_SHA" "$HEAD_SHA"
+    # Revision 50: a submodule entry is part of the change whatever .gitmodules says
+    # of it, so every diff names --ignore-submodules=none.
+    git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$BASE_SHA...$HEAD_SHA" > "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-changed"
+    ratified "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-changed"
+    ;;
+  couple-group)
+"###,
+                r###"    printf '%s' "${PR_BODY:-}" > "$body"
+    spec_spine couple --base "$BASE_SHA" --head "$HEAD_SHA" --pr-body "$body"
+    waived "$BASE_SHA" "$HEAD_SHA"
+    git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" > "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-changed"
+    ratified "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/statecraft-pr-changed"
+    ;;
+  couple-group)
+"###,
+            ),
+            (
+                r###"    # Each read is its own command, never the left side of a pipe: this shell
+    # has no pipefail, and a read that failed into `sort` would be an empty
+    # list the waiver rule then trusts (revision 7).
+    git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$BASE_SHA" "$HEAD_SHA" > "$tmp/statecraft-group-paths.raw"
+    sort -u "$tmp/statecraft-group-paths.raw" > "$tmp/statecraft-group-paths"
+    gh api --paginate "repos/$REPO/pulls/$pr/files" \
+      --jq '.[] | .filename, (.previous_filename // empty)' > "$tmp/statecraft-pr-paths.raw"
+"###,
+                r###"    # Each read is its own command, never the left side of a pipe: this shell
+    # has no pipefail, and a read that failed into `sort` would be an empty
+    # list the waiver rule then trusts (revision 7).
+    git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA" > "$tmp/statecraft-group-paths.raw"
+    sort -u "$tmp/statecraft-group-paths.raw" > "$tmp/statecraft-group-paths"
+    gh api --paginate "repos/$REPO/pulls/$pr/files" \
+      --jq '.[] | .filename, (.previous_filename // empty)' > "$tmp/statecraft-pr-paths.raw"
+"###,
+            ),
+        ],
+        GUARD => vec![(
+            r###"
+# No renames: a renamed path counts as both its old and its new path, so a
+# move into or out of a policy path is seen on both sides.
+# Revision 50: a submodule entry is part of the change whatever .gitmodules says
+# of it, so every diff names --ignore-submodules=none.
+changed=$(git -c core.quotePath=true diff --no-renames --ignore-submodules=none --name-only "$merge_base" "$head") \
+  || undecided "cannot list the paths changed between $merge_base and $head"
+
+# Revision 27 (spec 071): each Cargo.toml or Cargo.lock is version-only when
+"###,
+            r###"
+# No renames: a renamed path counts as both its old and its new path, so a
+# move into or out of a policy path is seen on both sides.
+changed=$(git -c core.quotePath=true diff --no-renames --name-only "$merge_base" "$head") \
+  || undecided "cannot list the paths changed between $merge_base and $head"
+
+# Revision 27 (spec 071): each Cargo.toml or Cargo.lock is version-only when
+"###,
+        )],
+        WORKFLOW => vec![
+            (
+                r###"            # Revision 49: a move is a deletion and an addition, and a name outside
+            # ASCII is itself. A name git still quotes (a control character, a quote or
+            # a backslash) matches no pattern here, so it asks for the owner too.
+            git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "${work}/changed"
+            { comm -12 "${work}/set" "${work}/changed"; grep '^scripts/statecraft/' "${work}/changed" || true; grep '^\.github/workflows/' "${work}/changed" || true; grep '^"' "${work}/changed" || true; } | sort -u > "${work}/touched"
+            if [ -s "${work}/touched" ]; then
+              change=true
+"###,
+                r###"            # Revision 49: a move is a deletion and an addition, and a name outside
+            # ASCII is itself. A name git still quotes (a control character, a quote or
+            # a backslash) matches no pattern here, so it asks for the owner too.
+            git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" | sort -u > "${work}/changed"
+            { comm -12 "${work}/set" "${work}/changed"; grep '^scripts/statecraft/' "${work}/changed" || true; grep '^\.github/workflows/' "${work}/changed" || true; grep '^"' "${work}/changed" || true; } | sort -u > "${work}/touched"
+            if [ -s "${work}/touched" ]; then
+              change=true
+"###,
+            ),
+            (
+                r###"              END { exit (bad || !closed || !seen["status"]) ? 1 : 0 }' "${work}/plain-spec.md"
+          }
+          ratification=false
+          git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "${BASE_SHA}...${HEAD_SHA}" > "${work}/changed-all"
+          while IFS= read -r path; do
+            case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+            if [ "$(status_at "$HEAD_SHA" "$path")" = approved ] && [ "$(status_at "$BASE_SHA" "$path")" != approved ]; then
+"###,
+                r###"              END { exit (bad || !closed || !seen["status"]) ? 1 : 0 }' "${work}/plain-spec.md"
+          }
+          ratification=false
+          git -c core.quotePath=false diff --no-renames --name-only "${BASE_SHA}...${HEAD_SHA}" > "${work}/changed-all"
+          while IFS= read -r path; do
+            case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+            if [ "$(status_at "$HEAD_SHA" "$path")" = approved ] && [ "$(status_at "$BASE_SHA" "$path")" != approved ]; then
+"###,
+            ),
+            (
+                r###"              shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
+              return 1
+            fi
+            git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$parent" "$head" > "$work/shape-paths"
+            while IFS= read -r path; do
+              case "$path" in
+                "$derived"/*) ;;
+"###,
+                r###"              shape_why="the derived directory the base declares in spec-spine.toml is not one the gate reads"
+              return 1
+            fi
+            git -c core.quotePath=false diff --no-renames --name-only "$parent" "$head" > "$work/shape-paths"
+            while IFS= read -r path; do
+              case "$path" in
+                "$derived"/*) ;;
+"###,
+            ),
+            (
+                r###"              shape_why="its head commit's message is not 'statecraft: ${id} implementation complete'"
+              return 1
+            fi
+            git diff --no-renames --ignore-submodules=none --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
+            read -r added removed _ < "$work/shape-numstat" || true
+            if [ "${added:-} ${removed:-}" = "1 1" ]; then
+              git show "$parent:$spec" > "$work/shape-before"
+"###,
+                r###"              shape_why="its head commit's message is not 'statecraft: ${id} implementation complete'"
+              return 1
+            fi
+            git diff --no-renames --numstat "$parent" "$head" -- "$spec" > "$work/shape-numstat"
+            read -r added removed _ < "$work/shape-numstat" || true
+            if [ "${added:-} ${removed:-}" = "1 1" ]; then
+              git show "$parent:$spec" > "$work/shape-before"
+"###,
+            ),
+            (
+                r###"                shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
+                return 1 ;;
+            esac
+            git -c core.quotePath=false diff --no-renames --ignore-submodules=none --name-only "$fork" "$parent" > "$work/shape-delivered"
+            while IFS= read -r path; do
+              case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+              if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
+"###,
+                r###"                shape_why="${spec} is not approved and pending or in-progress where the candidate forks from the base"
+                return 1 ;;
+            esac
+            git -c core.quotePath=false diff --no-renames --name-only "$fork" "$parent" > "$work/shape-delivered"
+            while IFS= read -r path; do
+              case "$path" in spec.md | */spec.md) ;; *) continue ;; esac
+              if [ "$(status_at "$fork" "$path")" != "$(status_at "$parent" "$path")" ] \
+"###,
+            ),
+            (
+                r###"    runs-on: {{sc:ci.runner}}
     # Read-only: on merge_group the gate reads the recorded review (the
     # entry's pull request, its runs, their jobs and the evidence artifact).
     # Revision 50 (spec 169): checks, for the statecraft-owner-act records on
@@ -520,7 +796,7 @@ if [ "$trusted" = yes ] && [ "$EVENT_NAME" = merge_group ] && [ "$recorded" = ye
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
 "###,
-            r###"    runs-on: {{sc:ci.runner}}
+                r###"    runs-on: {{sc:ci.runner}}
     # Read-only: on merge_group the gate reads the recorded review (the
     # entry's pull request, its runs, their jobs and the evidence artifact).
     permissions:
@@ -531,7 +807,8 @@ if [ "$trusted" = yes ] && [ "$EVENT_NAME" = merge_group ] && [ "$recorded" = ye
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
 "###,
-        )],
+            ),
+        ],
         _ => panic!("revision 50 did not change {path}"),
     }
 }
@@ -548,7 +825,7 @@ pub fn before(path: &str, body: &str) -> String {
         assert_eq!(text.matches(new).count(), 1, "{path}: {new}");
         text = text.replacen(new, old, 1);
     }
-    assert!(!text.contains("spec 169"), "{path}");
+    assert!(!text.contains("evision 50"), "{path}");
     assert_eq!(digest_bytes(text.as_bytes()), digest, "{path}: revision 49");
     text
 }
