@@ -11,6 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 use statecraft_environment::probe::{CheckAnswer, Unavailability, run_check};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
@@ -227,6 +228,7 @@ pub struct SpecSpineCli {
 impl SpecSpineCli {
     fn run(&self, target: &Path, args: &[&str]) -> Result<std::process::Output, ReportError> {
         Command::new(&self.binary)
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .args(args)
             .current_dir(target)
             .output()
@@ -234,6 +236,24 @@ impl SpecSpineCli {
                 path: target.display().to_string(),
                 detail: e.to_string(),
             })
+    }
+
+    /// Spec 192 section 3.2: a command that failed names no spec, even when it
+    /// printed a list.
+    fn succeeded(
+        target: &Path,
+        version: &str,
+        out: &std::process::Output,
+    ) -> Result<(), ReportError> {
+        if out.status.success() {
+            return Ok(());
+        }
+        Err(ReportError::ProducerRefused {
+            path: target.display().to_string(),
+            version: version.to_string(),
+            status: out.status.to_string(),
+            detail: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        })
     }
 
     fn version(&self, target: &Path) -> Result<String, ReportError> {
@@ -261,6 +281,30 @@ pub fn version_token(stdout: &str) -> String {
 
 impl ReportSource for SpecSpineCli {
     fn corpus_report(&self, target: &Path) -> Result<CorpusReport, ReportError> {
+        self.read(target, false).map(|(report, _)| report)
+    }
+}
+
+impl SpecSpineCli {
+    /// Spec 192 section 3.1: the same report with each spec's own path, and
+    /// refused when any of its commands failed.
+    ///
+    /// # Errors
+    ///
+    /// As [`ReportSource::corpus_report`], and `ProducerRefused` for a failed
+    /// command.
+    pub fn corpus_report_with_paths(
+        &self,
+        target: &Path,
+    ) -> Result<(CorpusReport, BTreeMap<String, String>), ReportError> {
+        self.read(target, true)
+    }
+
+    fn read(
+        &self,
+        target: &Path,
+        strict: bool,
+    ) -> Result<(CorpusReport, BTreeMap<String, String>), ReportError> {
         let version = self.version(target)?;
 
         // A corpus that does not compile is reported as itself. Falling back to
@@ -287,8 +331,29 @@ impl ReportSource for SpecSpineCli {
         let first = self.run(target, &["registry", "list", "--json"])?;
         let plan = self.run(target, &["registry", "plan", "--json"])?;
         let second = self.run(target, &["registry", "list", "--json"])?;
-        join(&version, &plan.stdout, &first.stdout, &second.stdout)
+        if strict {
+            for out in [&first, &plan, &second] {
+                Self::succeeded(target, &version, out)?;
+            }
+        }
+        let report = join(&version, &plan.stdout, &first.stdout, &second.stdout)?;
+        let paths = spec_paths(&first.stdout);
+        Ok((report, paths))
     }
+}
+
+/// The path each row of `registry list --json` names, by spec id. A row that
+/// names none is left out, and its reader uses the convention.
+fn spec_paths(list: &[u8]) -> BTreeMap<String, String> {
+    let value: serde_json::Value = serde_json::from_slice(list).unwrap_or_default();
+    let rows = value.get("items").unwrap_or(&value).as_array();
+    rows.into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let path = row.get("specPath").or_else(|| row.get("spec_path"))?;
+            Some((row.get("id")?.as_str()?.into(), path.as_str()?.into()))
+        })
+        .collect()
 }
 
 /// What a `check` that did not pass reports: `None` when it found the tree

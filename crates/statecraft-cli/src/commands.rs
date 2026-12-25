@@ -21,6 +21,8 @@ pub enum Verb {
     ProjectRegister,
     /// `project list`
     ProjectList,
+    /// `project specs <path>` (spec 192 section 3.1).
+    ProjectSpecs,
     /// `project arm <path>`
     ProjectArm,
     /// `project disarm <path>`
@@ -293,6 +295,7 @@ impl Verb {
             Verb::Resume => "resume",
             Verb::ProjectRegister => "project register",
             Verb::ProjectList => "project list",
+            Verb::ProjectSpecs => "project specs",
             Verb::ProjectArm => "project arm",
             Verb::ProjectDisarm => "project disarm",
             Verb::EnvPlan => "env plan",
@@ -419,6 +422,7 @@ impl Verb {
             | Verb::EnvUpgrade
             | Verb::EnvRemove
             | Verb::Doctor => "002-environment-lifecycle",
+            Verb::ProjectSpecs => "192-corpus-at-head",
             Verb::WorkList | Verb::WorkShow | Verb::RunList => "003-work-and-run-semantics",
             // Spec 164 section 3.8: spec 006's command tree gains the row
             // `run report`, "owned by `003`", whose run records it folds. The
@@ -590,6 +594,7 @@ impl Verb {
         [
             Verb::ProjectRegister,
             Verb::ProjectList,
+            Verb::ProjectSpecs,
             Verb::ProjectArm,
             Verb::ProjectDisarm,
             Verb::EnvPlan,
@@ -774,6 +779,7 @@ impl Verb {
             ("input", Some("command")) => Some((Verb::InputCommand, 2)),
             ("project", Some("register")) => Some((Verb::ProjectRegister, 2)),
             ("project", Some("list")) => Some((Verb::ProjectList, 2)),
+            ("project", Some("specs")) => Some((Verb::ProjectSpecs, 2)),
             ("project", Some("arm")) => Some((Verb::ProjectArm, 2)),
             ("project", Some("enroll")) => Some((Verb::ProjectEnroll, 2)),
             ("project", Some("unenroll")) => Some((Verb::ProjectUnenroll, 2)),

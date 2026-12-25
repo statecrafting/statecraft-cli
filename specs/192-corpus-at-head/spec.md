@@ -2,7 +2,7 @@
 id: "192-corpus-at-head"
 title: "project specs answers a checkout's state and every spec at its head commit, each with its status and its file's digest"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-23"
 summary: >
   Spec 129's ratify items and its two repository snapshots need two reads
@@ -12,6 +12,10 @@ summary: >
   commit, and says how spec 129 reads it.
 amends:
   - "129-inbox-publisher"
+extends:
+  # The verb, its tests, and the report it shares with `work list`.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "003-work-and-run-semantics"
@@ -157,6 +161,20 @@ that still waits.
 **2026-12-24 (owner's decision, "both as recommended").** Every draft at the
 default branch's head raises an item, ready or not (item 1), and the verb is
 `project specs` (item 2). Cost: a person sees drafts that cannot be built yet.
+
+**2026-12-25 (implementation): what `project specs` answers.** Where the text
+was silent:
+
+- *`defaultHead`* is what `refs/remotes/origin/HEAD` names. A clone made
+  without it falls back to `landing.default_branch` as committed at `head`,
+  and with neither it is `null`.
+- *A dirty tree* is reported before spec-spine is run, so a corpus that does not
+  compile because of an uncommitted edit still answers `tree-not-clean`.
+- *Two reasons at once:* the first row of section 3.2's table that holds is the
+  one answered. A tree that changed during the read is no longer clean, so it is
+  `tree-not-clean`, and `head-moved` says that the commit is another.
+- *A command that failed* is a refusal even when it printed a list.
+  `work list` is unchanged.
 
 ## 6. Open for the owner
 
