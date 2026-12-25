@@ -887,17 +887,21 @@ version) under 0.32.0 and 0.33.0 over the twelve most recent merged ranges
 ending at `24e859d1`. Each version ran in its own clone, with shards written by
 that version, in a commit that also unpins `spec-spine.toml`.
 
-*What coupling waives by itself grows, and nothing here is affected.* Since
-0.33.0 (spine 214) a diff made only of version moves in `rust-toolchain.toml`'s
-channel, `spec-spine.toml`'s `required_version` and the versions of existing
-cargo-vet exemptions passes as dependency-only, as `Cargo.toml` versions
-already did. That happens inside `couple`, before any waiver in a pull request
-is read, so this repository's rule that a wider waiver needs the owner does not
-see it. No spec here owns the first two files and there is no cargo-vet store,
-so such a diff had nothing to couple to before either: a channel move and a pin
-move each give the same answer under both versions. A repository whose specs
-own one of those files does lose that prompt for a spec edit, and should decide
-it when it adopts 0.33.0.
+*What coupling waives by itself grows, and nothing here is affected.*
+(Corrected 2026-12-25, after 0.3.1: this paragraph first left out the setting
+that turns the rule on.) Since 0.33.0 (spine 214) a diff made only of version
+moves in `rust-toolchain.toml`'s channel, `spec-spine.toml`'s `required_version`
+and the versions of existing cargo-vet exemptions passes as dependency-only, as
+`Cargo.toml` versions already did. That happens only where `spec-spine.toml` sets
+`auto_waive_dependency_only = true`. This repository sets it to `false`, so
+neither the old rule nor the wider one acts here.
+
+Where it is `true`, the rule acts inside `couple`, before any waiver in a pull
+request is read, so a profile's rule that a wider waiver needs the owner does not
+see it. A repository whose specs own one of those files then loses the prompt for
+a spec edit. The owner decided this on 2026-12-25 ("214: accept and tighten"):
+such a repository may adopt 0.33.0 with the rule as it is, and a later spec-spine
+release is to narrow it to a version that moves forward (spine 239, a draft today).
 
 *Exit codes.* The eight trees of the 0.32.0 entry, each checked with `check`
 and with `check --fail-on-unresolved`, give byte-identical output and the same
