@@ -310,14 +310,23 @@ fn dispatch(invocation: &Invocation) -> i32 {
             }
         }
         Verb::ProjectSpecs => {
-            let [path] = invocation.rest.as_slice() else {
-                return usage(format, "usage: project specs <path> [--json]".into());
+            const USAGE: &str = "usage: project specs <path> [--against <full commit id>] [--json]";
+            let rest: Vec<&str> = invocation.rest.iter().map(String::as_str).collect();
+            let (path, against) = match rest[..] {
+                [path] => (path, None),
+                [path, "--against", commit] if statecraft_cli::project_specs::is_commit(commit) => {
+                    (path, Some(commit))
+                }
+                _ => return usage(format, USAGE.into()),
             };
             let root = match registered(&registry, &absolute(path)) {
                 Ok(root) => root,
                 Err(answer) => return emit(&answer, format),
             };
-            emit(&statecraft_cli::project_specs::answer(&root), format)
+            emit(
+                &statecraft_cli::project_specs::answer(&root, against),
+                format,
+            )
         }
         Verb::ProjectList => emit(&bind::project_list(&registry), format),
         Verb::ProjectArm | Verb::ProjectDisarm => {

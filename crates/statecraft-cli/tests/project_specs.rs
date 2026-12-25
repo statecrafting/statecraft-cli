@@ -120,6 +120,25 @@ esac
         assert!(out.status.code().unwrap() <= 1, "{out:?}");
     }
 
+    /// `--against commit`: its word, and `specs`.
+    fn against(&self, commit: &str) -> (String, Value) {
+        let root = self.root.to_str().unwrap();
+        let out = self.cli(&["project", "specs", root, "--against", commit, "--json"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let envelope: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let report = &envelope["report"];
+        assert_eq!(report.as_object().unwrap().len(), 5);
+        assert_eq!(report["against"]["commit"], commit);
+        let word = report["against"]["head"].as_str().unwrap();
+        (word.to_string(), report["specs"].clone())
+    }
+
+    /// A commit of the head's tree with this parent, and no ref to it.
+    fn commit(&self, parent: &str, message: &str) -> String {
+        let tree = self.git(&["rev-parse", "HEAD^{tree}"]);
+        self.git(&["commit-tree", &tree, "-p", parent, "-m", message])
+    }
+
     fn output(&self) -> Output {
         self.cli(&["project", "specs", self.root.to_str().unwrap(), "--json"])
     }
@@ -209,6 +228,60 @@ fn a_listed_path_that_is_no_file_is_a_failure() {
         0,
     );
     assert_eq!(f.output().status.code(), Some(4));
+}
+
+/// Spec 197 section 3.3.
+#[test]
+fn the_head_is_placed_against_a_commit() {
+    let f = Fixture::new();
+    f.register();
+    let first = f.git(&["rev-parse", "HEAD"]);
+    let second = f.commit(&first, "second");
+    f.git(&["update-ref", "refs/heads/main", &second]);
+    let blob = f.git(&["rev-parse", "HEAD:tracked"]);
+    for (commit, word) in [
+        (&first, "descendant"),
+        (&f.commit(&second, "third"), "ancestor"),
+        (&f.commit(&first, "another"), "unrelated"),
+        (&"0123456789".repeat(4), "unknown"),
+        (&blob, "unknown"),
+    ] {
+        let (said, specs) = f.against(commit);
+        assert_eq!(said, word);
+        assert_eq!(specs.as_array().map(Vec::len), Some(3), "{word}");
+    }
+    let root = f.root.to_str().unwrap();
+    for wrong in ["main", &first[..12], &first.to_uppercase()] {
+        let out = f.cli(&["project", "specs", root, "--against", wrong, "--json"]);
+        assert_eq!(out.status.code(), Some(3), "{wrong}: {out:?}");
+    }
+}
+
+/// No spec-spine is run: this one refuses every read.
+#[test]
+fn an_unmoved_head_reads_no_corpus() {
+    let f = Fixture::new();
+    f.register();
+    f.engine(LIST, "exit 4", 4);
+    let head = f.git(&["rev-parse", "HEAD"]);
+    let unchanged = ("same".to_string(), json!({ "absent": "unchanged" }));
+    assert_eq!(f.against(&head), unchanged);
+    f.write("tracked", b"changed\n");
+    let dirty = ("same".to_string(), json!({ "absent": "tree-not-clean" }));
+    assert_eq!(f.against(&head), dirty);
+}
+
+#[test]
+fn a_shallow_clone_does_not_guess() {
+    let f = Fixture::new();
+    f.register();
+    let first = f.git(&["rev-parse", "HEAD"]);
+    let second = f.commit(&f.commit(&first, "between"), "second");
+    f.git(&["update-ref", "refs/heads/main", &second]);
+    assert_eq!(f.against(&first).0, "descendant");
+    // As a clone of depth 1 holds the head: its parents are not looked for.
+    std::fs::write(f.root.join(".git/shallow"), format!("{second}\n")).unwrap();
+    assert_eq!(f.against(&first).0, "unknown");
 }
 
 #[test]

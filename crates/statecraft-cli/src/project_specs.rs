@@ -1,4 +1,5 @@
-//! Spec 192 sections 3.1 and 3.2: the corpus at one checkout commit.
+//! Spec 192 sections 3.1 and 3.2: the corpus at one checkout commit, and with
+//! spec 197 section 3.1 how that commit stands to one given.
 
 use crate::application::{Response, failed};
 use crate::exit::Exit;
@@ -9,7 +10,7 @@ use std::ffi::OsStr;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 /// The most paths named in one `git ls-tree`, far below an argument list's
 /// limit.
@@ -19,8 +20,35 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, Response> {
     git_reading(root, args, &[])
 }
 
+/// Whether git answers yes, by the exit 0 or 1 its questions end with.
+fn git_says(root: &Path, args: &[&str]) -> Result<bool, Response> {
+    let out = ran(root, args, &[])?;
+    match out.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(refused(args, &out)),
+    }
+}
+
 /// Run git with `input` on its standard input.
 fn git_reading(root: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, Response> {
+    let out = ran(root, args, input)?;
+    if !out.status.success() {
+        return Err(refused(args, &out));
+    }
+    Ok(out.stdout)
+}
+
+fn refused(args: &[&str], out: &Output) -> Response {
+    failed(&format!(
+        "git {}: {}: {}",
+        args.join(" "),
+        out.status,
+        String::from_utf8_lossy(&out.stderr).trim()
+    ))
+}
+
+fn ran(root: &Path, args: &[&str], input: &[u8]) -> Result<Output, Response> {
     let program = statecraft_run::trusted_git::program().map_err(|e| failed(&e.to_string()))?;
     let mut child = Command::new(program)
         .env_clear()
@@ -40,20 +68,11 @@ fn git_reading(root: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, Resp
     let mut stdin = child.stdin.take().expect("piped");
     // Written beside the read: git answers before it has read everything. A
     // git that ends early says why by its status.
-    let out = std::thread::scope(|s| {
+    std::thread::scope(|s| {
         s.spawn(move || stdin.write_all(input));
         child.wait_with_output()
     })
-    .map_err(|e| failed(&e.to_string()))?;
-    if !out.status.success() {
-        return Err(failed(&format!(
-            "git {}: {}: {}",
-            args.join(" "),
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    Ok(out.stdout)
+    .map_err(|e| failed(&e.to_string()))
 }
 
 fn text(bytes: Vec<u8>) -> Result<String, Response> {
@@ -199,18 +218,54 @@ fn next_blob<'a>(rest: &mut &'a [u8]) -> Option<&'a [u8]> {
     Some(blob)
 }
 
-/// Spec 192 section 3.1: answer for a root resolved by the registry.
+/// Whether `s` is a full commit id, the only form `--against` takes.
 #[must_use]
-pub fn answer(root: &Path) -> Response {
-    match read(root) {
+pub fn is_commit(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Spec 197 section 3.1: the word for how `head` stands to `commit`.
+fn stands(root: &Path, head: &str, commit: &str) -> Result<&'static str, Response> {
+    if head == commit {
+        return Ok("same");
+    }
+    let object = format!("{commit}^{{commit}}");
+    if !git_says(root, &["rev-parse", "--quiet", "--verify", &object])? {
+        return Ok("unknown");
+    }
+    if git_says(root, &["merge-base", "--is-ancestor", commit, head])? {
+        return Ok("descendant");
+    }
+    if git_says(root, &["merge-base", "--is-ancestor", head, commit])? {
+        return Ok("ancestor");
+    }
+    // A shallow clone can hold both and not the history between them.
+    let shallow = text(git(root, &["rev-parse", "--is-shallow-repository"])?)?;
+    Ok(if shallow == "false" {
+        "unrelated"
+    } else {
+        "unknown"
+    })
+}
+
+/// Spec 192 section 3.1: answer for a root resolved by the registry, and how
+/// its head stands to `against` where one is given.
+#[must_use]
+pub fn answer(root: &Path, against: Option<&str>) -> Response {
+    match read(root, against) {
         Ok(answer) | Err(answer) => answer,
     }
 }
 
-fn read(root: &Path) -> Result<Response, Response> {
+fn read(root: &Path, against: Option<&str>) -> Result<Response, Response> {
     let first = state(root)?;
     let default_head = default_head(root, &first.0)?;
-    let report = if first.1.is_empty() {
+    let stands = match against {
+        Some(commit) => Some((commit, stands(root, &first.0, commit)?)),
+        None => None,
+    };
+    let unchanged = matches!(stands, Some((_, "same")));
+    let report = if first.1.is_empty() && !unchanged {
         Some(crate::judge::report_source(root).and_then(|cli| cli.corpus_report_with_paths(root)))
     } else {
         None
@@ -258,6 +313,8 @@ fn read(root: &Path) -> Result<Response, Response> {
         Some("head-moved")
     } else if missing {
         Some("spec-not-at-head")
+    } else if unchanged {
+        Some("unchanged")
     } else {
         None
     };
@@ -272,6 +329,9 @@ fn read(root: &Path) -> Result<Response, Response> {
         first.0,
         default_head.as_deref().unwrap_or("null")
     );
+    if let Some((commit, word)) = stands {
+        human.push_str(&format!("against {commit}: {word}\n"));
+    }
     let specs = if let Some(reason) = absent {
         human.push_str(&format!("specs: absent ({reason})\n"));
         json!({ "absent": reason })
@@ -288,9 +348,10 @@ fn read(root: &Path) -> Result<Response, Response> {
         }
         json!(entries)
     };
-    Ok(Answer::new(
-        json!({ "head": first.0, "defaultHead": default_head, "clean": clean, "specs": specs }),
-        Exit::Ok,
-        human,
-    ))
+    let mut report =
+        json!({ "head": first.0, "defaultHead": default_head, "clean": clean, "specs": specs });
+    if let Some((commit, word)) = stands {
+        report["against"] = json!({ "commit": commit, "head": word });
+    }
+    Ok(Answer::new(report, Exit::Ok, human))
 }

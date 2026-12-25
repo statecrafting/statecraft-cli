@@ -5,12 +5,24 @@
       "192-corpus-at-head"
     ],
     "created": "2026-12-25",
+    "declaresAcceptance": true,
     "dependsOn": [
+      "006-command-surface",
       "129-inbox-publisher",
       "192-corpus-at-head"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "197-publish-never-goes-back",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-operand",
@@ -49,7 +61,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "855292c16f2d9983c8d17755ea597f5dc2f8deee74d3a021f907816568d0d38a",
-      "197-the-publisher-never-goes-back": "ec797c4d8f93d5391925d8ed04cd3ada94fb49fdc8cc65d5bc626d2ef4159210",
+      "197-the-publisher-never-goes-back": "511314a4c6921829bb55aa515b5556447e1d5645371614f2a9acfdaad7d547df",
       "2-territory": "8c75022f53e54e808a5c6c510a75ad576c9f9294c6f5daadbd18b3c9cab2b912",
       "3-1-the-operand": "48c9a5fc138130002da2287d89e3b1385d955cf5cb7a5e12d218efba90baa80e",
       "3-2-what-the-publisher-does": "445c73d86c882a88ba22a252757437c19c204d1fbc2d76b97733e848cf46beba",
@@ -57,7 +69,8 @@
       "3-behavior": "309e10b3a0833c154428252d64e7d3e64a32e552fd554048ac41d689d26cd242",
       "4-out-of-scope": "25b43b36ae747e5614074d6c4ce957236d53e729f573a83210295dd2717569cb",
       "5-resolved-decisions": "5d1581f3b0f9351808895f119738ad2ac767b552b923159d9782c441ce79cdbc",
-      "6-open-for-the-owner": "b64b44548efdf66103726c0c7b8002224678ef06ec99d1fa8a848e2b94b44b16"
+      "6-open-for-the-owner": "735bbe188fd2b731e6da4b3117840bdec8cf9f0d7dec96709e7667de6d8b1891",
+      "verification": "2300a0b883fc9ec0b53440d1ab4a2957bd70d9b58b559471cd87be3fa131686e"
     },
     "sectionHeadings": [
       "197: The publisher never goes back",
@@ -69,13 +82,14 @@
       "3.3 Scenarios",
       "4. Out of scope",
       "5. Resolved decisions",
-      "6. Open for the owner"
+      "6. Open for the owner",
+      "Verification"
     ],
     "specPath": "specs/197-publish-never-goes-back/spec.md",
     "status": "approved",
     "summary": "Spec 129 says the publisher never publishes a commit that is an ancestor of the one it last published for a repository. It reads only this binary's --json answers, and none says how two commits stand. This spec gives project specs one optional operand that does, says which answers publish, and lets the verb leave the corpus unread when the head is the commit named.\n",
     "title": "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
   },
-  "shardHash": "8b446760f8568b10bb563ddd77b34ebd34e56773ead3afaa5db63355ac1df329",
+  "shardHash": "a43e6e75f9448253bc9f5049aa8e2dcd686e9670949928ca3c35f367c9d13463",
   "specVersion": "1.11.0"
 }
