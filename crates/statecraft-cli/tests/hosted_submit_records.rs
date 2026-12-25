@@ -966,6 +966,46 @@ fn a_candidate_commit_missing_from_the_repository_is_no_revision_and_exit_1() {
     nothing_leaked(&f, &[&out]);
 }
 
+/// Spec 178 V-1: a record that names an account's label is withheld whole and
+/// reported `account-label`, `default` is submitted as before, and no request
+/// holds a byte of the label.
+#[test]
+fn a_record_naming_an_account_label_is_withheld_and_no_byte_of_it_is_sent() {
+    const LABEL: &str = "subscription-private";
+    let f = Fixture::new(&Script::default());
+    let mut chain = f.chain();
+    let mut intent = |attempt, account: Value| {
+        f.append(
+            &mut chain,
+            Kind::Intent,
+            attempt,
+            "prepare-workspace",
+            None,
+            json!({ "baseCommit": f.base, "providerAccount": account }),
+        )
+    };
+    let default = json!({ "label": "default", "reference": "default" });
+    let first = intent(1, default.clone());
+    let named = intent(2, json!({ "label": LABEL, "reference": "ref-1" }));
+    let last = intent(3, default);
+    drop(chain);
+    let (_, report, out) = f.submit(&[]);
+    assert_eq!(report["outcome"], "accepted", "{report}");
+    assert_eq!(counts(&report), [("account-label".to_string(), 1)]);
+    assert_eq!(f.ledger()[0]["records"], json!([first, last]));
+    let sent = f.requests(SUBMISSIONS);
+    assert_eq!(sent.len(), 1);
+    let segment = String::from_utf8(parts(&sent[0]).pop().unwrap()).unwrap();
+    assert!(segment.contains(&format!("{{\"hash\":\"{named}\",\"mark\":\"withheld\"}}")));
+    for request in f.cell.requests() {
+        let body = String::from_utf8_lossy(&request.body);
+        for never in [LABEL, "account-label"] {
+            assert!(!body.contains(never), "{never} reached {}", request.path);
+        }
+    }
+    nothing_leaked(&f, &[&out]);
+}
+
 /// Section 3.3: `--withhold-operator-text` withholds an operator's decision.
 #[test]
 fn operator_typed_text_is_withheld_only_when_asked() {

@@ -10,7 +10,7 @@
       "168-provider-account-pool"
     ],
     "id": "178-account-label-stays-local",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-where-the-label-may-sit",
@@ -64,6 +64,6 @@
     "summary": "Amends spec 168. Its R-2 has the attempt's intent record the account's label, and its V-1 says a scan of every record finds no label, so both cannot hold. This spec narrows V-1: the label may sit in a record kept on the host, where the operator who chose it reads it, and appears in no ledger line, no request body, no disclosure and nothing else that leaves the machine. I-2, that no label reaches a network peer, is unchanged.\n",
     "title": "A provider account's label may sit in a local record, and never in a ledger line, a request body, a disclosure or anything else that leaves the machine"
   },
-  "shardHash": "9840da2b2dca432ed9eb95e7187706e81b16147f69124e7c927a3111b9876b95",
+  "shardHash": "0bc9ccaad1c389fda25da5cc8dff84d7b70cda6b4301a6a0d1385aa44a25ef4b",
   "specVersion": "1.11.0"
 }

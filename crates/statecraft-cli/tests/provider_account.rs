@@ -422,6 +422,9 @@ fn private(f: &Fixture, outputs: &[&Output], requests: &[String], labels: &[&str
     for label in labels {
         assert!(!ledger.contains(label), "{ledger}");
         assert!(!disclosure.contains(label), "{disclosure}");
+        for request in requests {
+            assert!(!request.contains(label), "{request}");
+        }
     }
 }
 
@@ -496,6 +499,61 @@ fn launch_subscription_preferred_and_api_only_refused_before_intent() {
         &[request],
         &["subscription-a", "api-a"],
     );
+}
+
+/// Spec 178 R-1: neither export of an attempt placed on a named account, by
+/// its pin and by its placement, holds the account's label.
+#[test]
+fn exports_of_a_labelled_attempt_hold_no_label() {
+    const LABEL: &str = "subscription-a";
+    let f = Fixture::new();
+    f.pool();
+    add(&f, LABEL, "subscription", SUB_SECRET);
+    f.requests(1);
+    let (address, received) = provider(vec![200]);
+    success(&f.launch("replay", &["--account", LABEL], address));
+    request(&received, SUB_SECRET);
+    let intent = intent(&f, "replay");
+    assert_eq!(intent["providerAccount"]["label"], LABEL);
+    assert_eq!(intent["workOrder"]["providerAccount"], LABEL);
+    // What `accept` would record, for the attestation to have a subject.
+    let base = intent["baseCommit"].as_str().unwrap();
+    let mut chain = statecraft_run::record::Chain::open(&f.home(), &f.project())
+        .unwrap()
+        .0;
+    statecraft_run::review::append(
+        &mut chain,
+        "replay",
+        1,
+        "acceptance",
+        "acceptance",
+        &serde_json::json!({
+            "word": "failed", "candidate": base, "tree": base, "base": base,
+            "policyDigest": null, "receiptDigest": null,
+        }),
+        "2026-12-25T00:00:00Z",
+    )
+    .unwrap();
+    drop(chain);
+    let out = tempfile::tempdir().unwrap();
+    for kind in ["--trajectory", "--attestation"] {
+        let file = out.path().join(kind);
+        success(&f.cli(&[
+            "run",
+            "export",
+            kind,
+            &f.root(),
+            "replay",
+            "--attempt",
+            "1",
+            "--out",
+            file.to_str().unwrap(),
+            "--include-unaccepted",
+        ]));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("workOrderDigest"), "{kind}: {text}");
+        assert!(!text.contains(LABEL), "{kind}: {text}");
+    }
 }
 
 #[test]

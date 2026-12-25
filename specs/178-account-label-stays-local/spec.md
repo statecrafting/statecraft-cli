@@ -2,7 +2,7 @@
 id: "178-account-label-stays-local"
 title: "A provider account's label may sit in a local record, and never in a ledger line, a request body, a disclosure or anything else that leaves the machine"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends spec 168. Its R-2 has the attempt's intent record the account's
