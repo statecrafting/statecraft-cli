@@ -13,8 +13,8 @@
     ],
     "implementingPaths": [],
     "specId": "183-host-reviews-and-relayed-land",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "f094a73091cae8e217ce33e21070981c67d2c4f8239d70e9864bad710da37950"
+  "shardHash": "2da7e8f39d166e087838deeca4a8af454459f9f3ae1ffc73d4e06ad6bbe0e337"
 }

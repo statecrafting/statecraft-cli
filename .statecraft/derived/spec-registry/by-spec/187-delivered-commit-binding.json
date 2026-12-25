@@ -92,10 +92,10 @@
       "Verification"
     ],
     "specPath": "specs/187-delivered-commit-binding/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "A review decision names the candidate, and the commit on the pull request is another one that no cell has registered. This draft lists the commits, then five ways to tie them together, and takes the one the owner chose: a gate in the repository's own CI recomputes the candidate, the delivered commit's tree and the completion commit from Git. The cell records nothing new. The check is not built before the platform has a read-only identity for CI.\n",
     "title": "A decision on a candidate counts for a pull request only where the gate proves from Git that its head carries that candidate"
   },
-  "shardHash": "6ab85f1b181ea47c0a7b321b84cf3d67a5cdfea48eda7666aaba4988bfcb6d61",
+  "shardHash": "d0ce9f89d80257b20e510453a02ea6b7c6eaaa48abc4a0001de09ff086aa5110",
   "specVersion": "1.11.0"
 }

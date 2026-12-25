@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "193-prototype-worker-replacement",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "4e2a425a164d285cf23191cd0cab82ef771eeb564c27079cfdd8a0a17cdf0898"
+  "shardHash": "1074c6f2e157af30196fabf1c5357f453dd86018ee1a6e467b78e38645ad625b"
 }

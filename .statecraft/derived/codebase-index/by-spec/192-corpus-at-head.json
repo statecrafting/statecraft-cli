@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "192-corpus-at-head",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "fb78f0fd88038b8aec1e1debcd61e2ccdcef9b0184f0ae7195bf7064ac3fc6d6"
+  "shardHash": "bb3364a488693ec2f2afdf81df2a4f41d8475c4b73e3abb911731c4a755c6215"
 }

@@ -1,7 +1,7 @@
 ---
 id: "183-host-reviews-and-relayed-land"
 title: "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-22"
 summary: >
