@@ -316,7 +316,9 @@ silent on it, and `init plan` passed while `init apply` wrote every file and the
 stopped in the corpus step. When this run would create `spec-spine.toml` and the
 selected engine reports another release, the plan step now refuses with exit 2,
 before any write, and names both releases and the remedy. An adopted
-configuration and an absent engine behave as before.
+configuration and an absent engine behave as before. So does the read-only
+listing of spec 026 section 3.1, which asks what a selection would render and
+creates no file: it still answers whatever engine is installed.
 
 ## Verification
 

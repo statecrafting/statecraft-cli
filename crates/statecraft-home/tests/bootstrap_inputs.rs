@@ -194,3 +194,32 @@ fn an_adopted_configuration_or_no_engine_is_not_refused_for_the_release() {
     let report = init_with(&sandbox, &conforming_producer(), &engine(None), true);
     assert_ne!(report.outcome, Outcome::Refused, "{}", report.render());
 }
+
+/// Spec 026's listing runs the same preflight and creates nothing, so the
+/// installed engine's release does not stop it.
+#[test]
+fn the_read_only_rendering_answers_whatever_engine_is_installed() {
+    use statecraft_environment::ownership::RenderingFact;
+    let sandbox = Sandbox::new();
+    let before = tree(&sandbox.project());
+    let named = |corpus: &support::StatedCorpus| {
+        let fact = statecraft_home::flow::rendering(&statecraft_home::flow::Context {
+            home: &sandbox.layout(),
+            root: &sandbox.project(),
+            producer: &conforming_producer(),
+            corpus,
+            target_probe: &StatedProbe::default(),
+            clock: &FixedClock(1_760_000_000),
+            product_version: "test".into(),
+            setup: Default::default(),
+        });
+        let RenderingFact::Computed(rendering) = fact else {
+            panic!("not computed: {fact:?}");
+        };
+        format!("{rendering:?}")
+    };
+    let other = named(&engine(Some("0.0.1")));
+    assert!(other.contains("spec-spine.toml"), "{other}");
+    assert_eq!(other, named(&support::StatedCorpus::fine()));
+    assert_eq!(tree(&sandbox.project()), before, "nothing is written");
+}
