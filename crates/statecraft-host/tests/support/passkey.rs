@@ -54,6 +54,11 @@ fn key() -> &'static (tempfile::TempDir, PathBuf, Vec<u8>) {
 /// The `assertion` and `credential` members of the claim of the act `act`
 /// confirmed at `cell`.
 pub fn members(act: &[u8], cell: &str) -> [(&'static str, Value); 2] {
+    members_flagged(act, cell, 0x05)
+}
+
+/// [`members`], the authenticator reporting `flags`.
+pub fn members_flagged(act: &[u8], cell: &str, flags: u8) -> [(&'static str, Value); 2] {
     let (_, path, point) = key();
     let sha256 = |bytes: &[u8]| openssl(&["dgst", "-sha256", "-binary"], bytes);
     let client = serde_json::json!({
@@ -63,10 +68,10 @@ pub fn members(act: &[u8], cell: &str) -> [(&'static str, Value); 2] {
         "crossOrigin": false,
     })
     .to_string();
-    // The relying party, then user presence and verification, then a counter
-    // of zero, as a synced passkey reports.
+    // The relying party, then the flags (user presence 0x01, verification
+    // 0x04), then a counter of zero, as a synced passkey reports.
     let mut authenticator = sha256(rp_id(cell).as_bytes());
-    authenticator.extend([0x05, 0, 0, 0, 0]);
+    authenticator.extend([flags, 0, 0, 0, 0]);
     let mut signed = authenticator.clone();
     signed.extend(sha256(client.as_bytes()));
     let signature = openssl(

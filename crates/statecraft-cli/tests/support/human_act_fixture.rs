@@ -7,7 +7,7 @@
 #![allow(dead_code)]
 
 #[path = "../../../statecraft-host/tests/support/passkey.rs"]
-mod passkey;
+pub mod passkey;
 
 use base64::Engine;
 use serde_json::{Value as Json, json};
@@ -195,6 +195,21 @@ fn b64(b: &[u8]) -> String {
 /// The act file for `bytes`, its record signed by `signer` at `assurance`:
 /// `{ act, actId, record }`.
 pub fn act_file(bytes: &[u8], signer: &Signer, assurance: &str) -> Json {
+    let members = if assurance == "passkey" {
+        passkey::members(bytes, CELL).to_vec()
+    } else {
+        Vec::new()
+    };
+    act_file_with(bytes, signer, assurance, members)
+}
+
+/// [`act_file`], its claim carrying `members`.
+pub fn act_file_with(
+    bytes: &[u8],
+    signer: &Signer,
+    assurance: &str,
+    members: Vec<(&'static str, Value)>,
+) -> Json {
     let act_id = Hash::of(bytes);
     let mut objects = BTreeMap::new();
     let claim = Value::map()
@@ -210,13 +225,9 @@ pub fn act_file(bytes: &[u8], signer: &Signer, assurance: &str) -> Json {
         .unwrap()
         .with("verified_at", Value::int((T0 + 110) as i64).unwrap())
         .unwrap();
-    let claim = if assurance == "passkey" {
-        passkey::members(bytes, CELL)
-            .into_iter()
-            .fold(claim, |c, (k, v)| c.with(k, v).unwrap())
-    } else {
-        claim
-    };
+    let claim = members
+        .into_iter()
+        .fold(claim, |c, (k, v)| c.with(k, v).unwrap());
     objects.insert(cid_of(&claim).to_string_key(), encode(&claim));
     let a = UnsignedAttestation {
         subject: act_id,

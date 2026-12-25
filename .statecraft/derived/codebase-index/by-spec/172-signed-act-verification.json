@@ -21,11 +21,49 @@
     ],
     "implementingPaths": [
       {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-envelope/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
         "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-envelope/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      },
       {
         "locations": [
           {
@@ -38,11 +76,24 @@
           "kind": "directory",
           "path": "crates/statecraft-home/"
         }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
       }
     ],
     "specId": "172-signed-act-verification",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "127a7dd192adc0d410122ad9f9f83bae55db53348fe7a162c5e83664ad3f5144"
+  "shardHash": "d678116c2c478c4e2936c0147c0b87329b5e47b03794a261339cbcb66a92f976"
 }
