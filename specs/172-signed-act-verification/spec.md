@@ -419,9 +419,9 @@ for every other cell act an unchanged tree or `spec.md` digest.
 - **Q-1.** Answered by the platform (section 5; PRs #243 and #244): the tree is the
   registered git tree oid, with an owner `review.exception`'s `content`
   and `findings` carry-over of section 3.5.
-- **Q-2.** Answered by the platform (section 3.6.1): the form at main
-  4e345dd (PR #243) and the shared vector at main 4478bae0 (PR #245), with
-  the latency member of PR #336.
+- **Q-2.** Answered by the platform: the form and both shared vectors, read
+  at main cad770eb as section 3.6.1 states them. The form was first settled in
+  PR #243 and gained its latency member in PR #336.
 - **Q-3.** Say what `spec.complete`'s `verification` digest is over. The
   gate checks only that it is present.
 - **Q-4.** Issue the bundle of section 3.8 for an act on a pull request,
