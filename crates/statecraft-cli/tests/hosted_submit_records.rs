@@ -41,6 +41,8 @@ struct Script {
     statuses: Arc<Mutex<Vec<u16>>>,
     /// While set, a submission is held unanswered.
     hold: Arc<AtomicBool>,
+    /// The commit whose registration is answered `503` `store-unavailable`.
+    unregistrable: Arc<Mutex<Option<String>>>,
 }
 
 impl Script {
@@ -96,6 +98,9 @@ fn cell(script: &Script) -> Cell {
             path if path == format!("/api/repositories/{REPO}/revisions") => {
                 let body: Value = serde_json::from_slice(&req.body).unwrap();
                 let commit = body["commit"]["oid"].as_str().unwrap().to_string();
+                if script.unregistrable.lock().unwrap().as_ref() == Some(&commit) {
+                    return answer(503, json!({"error": "store-unavailable"}));
+                }
                 let new = seen.lock().unwrap().insert(commit.clone());
                 answer(
                     if new { 201 } else { 200 },
@@ -821,6 +826,28 @@ fn v1_a_4xx_stops_before_the_segment_and_is_recorded_refused() {
     let (code, planned, _) = f.submit(&["--plan"]);
     assert_eq!(code, 0);
     assert_eq!(planned["plan"]["records"].as_array().unwrap().len(), 2);
+    nothing_leaked(&f, &[&out]);
+}
+
+/// Section 3.6 rule 2 and spec 155: a registration that fails after another
+/// succeeded names the cell's word; nothing is submitted or recorded.
+#[test]
+fn a_failed_registration_names_the_cells_word_and_nothing_is_submitted() {
+    let script = Script::default();
+    let f = Fixture::new(&script);
+    three_groups(&f);
+    let (_, planned, _) = f.submit(&["--plan"]);
+    assert!(!planned["plan"]["records"].as_array().unwrap().is_empty());
+    *script.unregistrable.lock().unwrap() = Some(f.second.clone());
+    let (code, failed, out) = f.submit(&[]);
+    assert_eq!(code, 4, "{failed}");
+    assert_eq!(
+        failed,
+        json!({"status": 503, "reason": "store-unavailable", "class": "unavailable"})
+    );
+    assert!(!f.registrations().is_empty());
+    assert!(f.requests(SUBMISSIONS).is_empty());
+    assert!(f.ledger().is_empty());
     nothing_leaked(&f, &[&out]);
 }
 

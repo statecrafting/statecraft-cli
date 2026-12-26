@@ -306,6 +306,8 @@ fn retire_word(e: &HostedError) -> &'static str {
         HostedError::LoginRequired(_) => "login-required",
         HostedError::InsufficientScope(_) => "insufficient-scope",
         HostedError::Refused(_) => "refused",
+        // No retire registers a revision.
+        HostedError::Unregistered(answer) => retire_word(&answer.error),
     }
 }
 

@@ -11,8 +11,26 @@
       "038-hosted-client",
       "123-run-record-submission"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "038-hosted-client",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-hosted/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "155-registration-refusal-words",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-closed-list",
@@ -52,7 +70,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "1a020558b04fa2fdc2eb74f59df7df510944af1a68d28e476b366314a549bc35",
-      "155-the-hosted-client-reads-the-registration-refusal-words": "c197b63fef8e05f8b5d68a5a20c54819d2d37fa45569d55b4b593bd629c8e88a",
+      "155-the-hosted-client-reads-the-registration-refusal-words": "54b370102033a7b7f0266d0f1d2afef263024db08566b2543a915facd9e277f8",
       "2-territory": "8dabc78555539cafa4accedba9dbf38f289866928ed62ad8088f1869b578b5d5",
       "3-1-the-closed-list": "5eca3bbeb523fbc51e59ffe4ef3eecf18d4c0cd4b0880472fa1c3422d287a4d2",
       "3-2-the-class-and-the-exit": "70dc0040a245c6524b64f53518136d90a52a481cce0df941b4df0628261fedd1",
@@ -61,7 +79,7 @@
       "3-5-words-other-platform-specs-add": "c501ce3b7ec76cd21e0dca9b560d8b2b7305b6e0cd615ef6921c492e0cf8d005",
       "3-behavior": "c9fe9ca26c73dcea522213a6025ee87907041a40318b01b42bb0e7d2ecc1975b",
       "4-out-of-scope": "dbcc66d5a80eb0ae28b9d5bbd7eaf65206807b0f9c28c0164f2c53d966987df3",
-      "5-resolved-decisions": "bdcc6695f1024a09be8b93afb0740c58b0998ffda75bd6e9c74fb740c3edc52e",
+      "5-resolved-decisions": "6f1d0315e790613f725dfe3cb6020b4d929a46ce3dc32ad149dad0b2c534725d",
       "6-open-for-the-owner": "1bdd195365ff9393b5c6ca16fd1d67fc2da9ed12c91a27433cac2c44f9266cdd",
       "verification": "f5cda2742cb41fde2ab0cdfba604e61c2eec17bdd4fee237a4aa87a2a6d8a60b"
     },
@@ -85,6 +103,6 @@
     "summary": "Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157, squash c2e9da4), which amends its spec 005 B-1, and #158 (squash 2996c92) made its two registration routes answer a refusal as a status and one closed word: 422 for the caller's input, 404 not found, 503 for a state of the cell, 500 internal. Spec 038 section 3.4 classifies by status alone and never reads the body. This spec has the client recognise the closed list per status on the registration answer it reads, pass the word through with its class in the family envelope, and keep every other answer a plain refusal or failure with its status, never a guessed word. A cell before 2996c92 answers otherwise, so both answers are read.\n",
     "title": "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
   },
-  "shardHash": "c0f2a419781cd6da1b4d8897accf7622b1f2fbf436aebc87da128172e495098b",
+  "shardHash": "7f7678f681e563a44469500bee94dc50b3948691352de11db04c910b0cf49d63",
   "specVersion": "1.11.0"
 }

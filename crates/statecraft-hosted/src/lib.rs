@@ -35,6 +35,7 @@ pub mod hub;
 pub mod items;
 pub mod moves;
 pub mod origin;
+pub mod registration;
 pub mod session_events;
 
 pub use origin::Origin;
@@ -62,6 +63,10 @@ pub enum Error {
         /// What went wrong, without the URL.
         why: String,
     },
+    /// The cell answered a registration without registering (spec 155); the
+    /// exit is the one its status alone gives.
+    #[error("{0}")]
+    Unregistered(Box<registration::Unregistered>),
 }
 
 impl Error {
@@ -69,6 +74,7 @@ impl Error {
     pub fn exit_code(&self) -> i32 {
         match self {
             Error::Failed { .. } => 4,
+            Error::Unregistered(answer) => answer.error.exit_code(),
             _ => 2,
         }
     }
