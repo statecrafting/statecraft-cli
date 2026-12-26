@@ -23,7 +23,8 @@ use statecraft_loop::record::{LoopRecord, NO_RUN, RecordRef, StepIntent, StepOut
 use statecraft_loop::stop::{self, Stop, Word};
 use statecraft_loop::table::{Next, Step};
 use statecraft_run::halt::{self, Scope};
-use statecraft_run::record::{Chain, RecordError};
+use statecraft_run::record::{Chain, Kind, RecordError};
+use statecraft_run::refusal::RefusalEvent;
 use statecraft_run::report::ReportSource;
 use statecraft_run::review::{self, Effect};
 use statecraft_run::{base, lock, loop_record, question, session, work_order};
@@ -33,6 +34,9 @@ use std::time::Instant;
 /// The verb's usage line.
 pub const USAGE: &str = "usage: loop run <path> <operator> [--max-runs <n>] [--spec <id>]... \
      [--session-metadata <key>=<value>]...";
+
+/// `review show`'s `nextReason` for a run whose latest attempt did not complete.
+const NOT_COMPLETED: &str = "attempt-not-completed";
 
 /// What `loop run` was given.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,7 +234,8 @@ fn performed(answer: Result<Response, Usage>) -> Performed {
 ///
 /// For `attempt-not-completed`, the question that stopped the latest
 /// attempt: one recorded `expired` because its expiry passed, on an attempt
-/// that ended `interrupted`. For `not-accepted`, the word and reason word of
+/// that ended `interrupted`; or, for an attempt that ended `refused` or
+/// `failed`, the word its record gives (spec 147 section 3.4). For `not-accepted`, the word and reason word of
 /// the acceptance in force, as `review show` reports it.
 fn operator_detail(
     chain: &Chain,
@@ -239,14 +244,18 @@ fn operator_detail(
     shown: &Value,
 ) -> Option<String> {
     match reason? {
-        "attempt-not-completed" => {
+        NOT_COMPLETED => {
             let attempt = session::runs(chain)
                 .into_iter()
                 .find(|r| r.id == run)?
                 .attempts
                 .pop()?;
-            if attempt.outcome != Some(statecraft_run::attempt::Outcome::Interrupted) {
-                return None;
+            use statecraft_run::attempt::Outcome;
+            match attempt.outcome? {
+                Outcome::Interrupted => {}
+                Outcome::Refused => return refusal_word(chain, run, attempt.number),
+                Outcome::Failed => return failure_word(chain, run, attempt.number),
+                _ => return None,
             }
             let folded = question::fold(chain);
             let expired = folded.for_attempt(run, attempt.number).find(|q| {
@@ -266,6 +275,47 @@ fn operator_detail(
         }
         _ => None,
     }
+}
+
+/// The detail of attempt `n`'s `kind` record about `subject`.
+fn attempt_record(chain: &Chain, run: &str, n: u32, kind: Kind, subject: &str) -> Option<Value> {
+    chain
+        .entries()
+        .into_iter()
+        .find(|e| e.run_id == run && e.attempt == n && e.kind == kind && e.subject == subject)
+        .map(|e| e.detail)
+}
+
+/// `text`, where it is one word: a stop's detail quotes no provider sentence.
+fn one_word(text: &str) -> Option<String> {
+    let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    ((1..=64).contains(&text.len()) && text.chars().all(fits)).then(|| text.to_string())
+}
+
+/// What refused a `refused` attempt: the guard its accounting names, which is
+/// written with its outcome. A provider's own denial of one call names that
+/// call, and gives way to a guard that refused the attempt itself.
+fn refusal_word(chain: &Chain, run: &str, n: u32) -> Option<String> {
+    let detail = attempt_record(chain, run, n, Kind::Accounting, session::ACCOUNTING_SUBJECT)?;
+    let counted: statecraft_run::refusal::Accounting = serde_json::from_value(detail).ok()?;
+    let of_one_call =
+        |event: &&RefusalEvent| statecraft_run::refusal::tool_use_id_of(event).is_some();
+    let event = counted
+        .sample
+        .iter()
+        .find(|event| !of_one_call(event))
+        .or(counted.sample.first())?;
+    one_word(&event.guard)
+}
+
+/// Why a `failed` attempt failed: the terminal reason its outcome records, or
+/// else the terminal event's subtype.
+fn failure_word(chain: &Chain, run: &str, n: u32) -> Option<String> {
+    let detail = attempt_record(chain, run, n, Kind::Outcome, session::OUTCOME_SUBJECT)?;
+    let terminal = &detail["execution"]["providerTerminal"];
+    ["terminal_reason", "subtype"]
+        .into_iter()
+        .find_map(|member| one_word(terminal[member].as_str()?))
 }
 
 fn landed(exit: i32, reason: Option<String>) -> Performed {
@@ -690,9 +740,18 @@ fn work_report(root: &Path) -> Result<statecraft_run::CorpusReport, Box<Performe
         .map_err(|e| Box::new(performed(Ok(slice::report_error_answer(&e).erase()))))
 }
 
+/// The verb that starts a new attempt of a run whose latest did not complete
+/// (spec 147 section 3.4). The loop starts none itself.
+fn next_attempt(path: &Path, stop: &Stop) -> Option<Vec<String>> {
+    let spec = stop.spec.as_ref().or(stop.run.as_ref())?;
+    (stop.word == Word::OperatorRequired && stop.reason.as_deref() == Some(NOT_COMPLETED))
+        .then(|| vec!["run".into(), path.display().to_string(), spec.clone()])
+}
+
 /// The answer of section 3.8: one object, and the exit its stop gives.
 fn answer(
     invocation: &str,
+    path: &Path,
     operator: &str,
     configuration: Value,
     iterations: Vec<Value>,
@@ -713,17 +772,21 @@ fn answer(
         summary.push_str(&format!(" (spec {spec})"));
     }
     summary.push_str(&format!("\n{} iteration(s) closed\n", iterations.len()));
-    Answer::new(
-        json!({
-            "invocation": invocation,
-            "operator": operator,
-            "configuration": configuration,
-            "iterations": iterations,
-            "stop": stop,
-        }),
-        exit,
-        summary,
-    )
+    let mut value = json!({
+        "invocation": invocation,
+        "operator": operator,
+        "configuration": configuration,
+        "iterations": iterations,
+        "stop": stop,
+    });
+    if let Some(next) = next_attempt(path, stop) {
+        summary.push_str(&format!(
+            "a new attempt is: statecraft-cli {}\n",
+            next.join(" ")
+        ));
+        value["nextVerb"] = json!(next);
+    }
+    Answer::new(value, exit, summary)
 }
 
 /// `loop run <path> <operator>`: admission, then the driver until a stop.
@@ -732,6 +795,7 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
     let refuse = |stop: Stop, configuration: Value| {
         answer(
             &invocation,
+            &op.path,
             &op.operator,
             configuration,
             Vec::new(),
@@ -869,10 +933,87 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
     };
     answer(
         &invocation,
+        &op.path,
         &op.operator,
         view,
         closed,
         &outcome.stop,
         outcome.any_step,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use statecraft_run::record::{Entry, Identity};
+
+    /// The detail a stop reads from an attempt that ended `outcome`, with
+    /// `sample` counted and `terminal` as the provider's last event.
+    fn detail(outcome: &str, sample: Value, terminal: Value) -> Option<String> {
+        let (home, target) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut chain = Chain::open(home.path(), target.path()).unwrap().0;
+        let accounting = json!({
+            "count": sample.as_array().map_or(0, Vec::len),
+            "sample": sample,
+            "tamperFindings": [],
+            "tamperAnswers": statecraft_run::tamper::Answers::without_process(),
+        });
+        let ended = json!({
+            "outcome": outcome,
+            "execution": { "providerTerminal": terminal },
+        });
+        for (kind, subject, detail) in [
+            (Kind::Intent, session::INTENT_SUBJECT, json!({})),
+            (Kind::Accounting, session::ACCOUNTING_SUBJECT, accounting),
+            (Kind::Outcome, session::OUTCOME_SUBJECT, ended),
+        ] {
+            let entry = Entry {
+                kind,
+                run_id: "107-x".into(),
+                attempt: 1,
+                subject: subject.into(),
+                effect_id: Identity::Absent,
+                idempotency_key: None,
+                detail,
+            };
+            let id = format!("107-x/1/{subject}/{}", chain.records().len());
+            chain.append(&id, "2026-12-25T00:00:00Z", &entry).unwrap();
+        }
+        operator_detail(&chain, "107-x", Some(NOT_COMPLETED), &Value::Null)
+    }
+
+    #[test]
+    fn a_refused_attempt_names_its_guard_before_a_denied_call() {
+        let call = json!({"guard": "provider-denial", "detail": "{\"tool_use_id\":\"t1\"}"});
+        let guard = json!({"guard": "startup-admission", "detail": "no response"});
+        let both = detail("refused", json!([call, guard]), Value::Null);
+        assert_eq!(both.as_deref(), Some("startup-admission"));
+        let one = detail("refused", json!([call]), Value::Null);
+        assert_eq!(one.as_deref(), Some("provider-denial"));
+        assert_eq!(detail("refused", json!([]), Value::Null), None);
+        let sentence = json!([{"guard": "it was not allowed", "detail": ""}]);
+        assert_eq!(detail("refused", sentence, Value::Null), None);
+    }
+
+    #[test]
+    fn a_failed_attempt_names_the_terminal_reason_or_the_subtype() {
+        let word = |terminal| detail("failed", json!([]), terminal);
+        let both = json!({"terminal_reason": "tool_error", "subtype": "error"});
+        assert_eq!(word(both).as_deref(), Some("tool_error"));
+        let subtype = json!({"terminal_reason": null, "subtype": "error"});
+        assert_eq!(word(subtype).as_deref(), Some("error"));
+        assert_eq!(word(Value::Null), None);
+        assert_eq!(word(json!({"terminal_reason": "a long story"})), None);
+    }
+
+    /// An interrupted attempt with no expired question, and a completed one,
+    /// give none, whatever their records hold.
+    #[test]
+    fn other_outcomes_have_no_word() {
+        let guard = json!([{"guard": "startup-admission", "detail": ""}]);
+        for outcome in ["interrupted", "cancelled", "completed"] {
+            let terminal = json!({"terminal_reason": "api_error"});
+            assert_eq!(detail(outcome, guard.clone(), terminal), None, "{outcome}");
+        }
+    }
 }
