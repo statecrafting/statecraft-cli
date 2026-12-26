@@ -89,7 +89,7 @@ pub enum Verb {
     StartupCapture,
     /// `startup qualify <path> <session-id> <capture-dir>`
     StartupQualify,
-    /// `startup show <path> <run-id> [--attempt <n>]`
+    /// `startup show <path> <run-id> [--attempt <n>] [--output stderr]`
     StartupShow,
     /// `startup trial <path> (--provider-session | --synthetic) [--deadline <s>]`
     StartupTrial,

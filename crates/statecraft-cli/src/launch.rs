@@ -1552,8 +1552,8 @@ pub fn launch_attempt(
                     poller: &mut poller,
                 }),
             );
-            if supervised.is_ok() {
-                kept.decide_at_end();
+            if let Ok(ended) = &supervised {
+                kept.decide_at_end(ended.supervised.early_end.as_ref());
             }
             if let Some(t) = trial.as_mut() {
                 t.entries = std::mem::take(&mut kept.entries);
@@ -1573,10 +1573,10 @@ pub fn launch_attempt(
                     poller: &mut poller,
                 }),
             );
-            if supervised.is_ok() {
+            if let Ok(ended) = &supervised {
                 // A stream that ended before its decision point is decided at
                 // its end.
-                w.decide_at_end();
+                w.decide_at_end(ended.supervised.early_end.as_ref());
             }
             supervised
         }
@@ -1843,6 +1843,7 @@ pub fn launch_attempt(
                 ),
                 Err(why) => statecraft_home::hook_failure::StreamCalls::Unreadable(why),
             }),
+            early_end: supervised.early_end.as_ref(),
         },
         &watched,
     );

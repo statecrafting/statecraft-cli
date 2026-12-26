@@ -2087,6 +2087,7 @@ mod tests {
             timed_out: false,
             raw: Default::default(),
             census: Some(census),
+            early_end: None,
         };
         assert!(crate::launch::record_census(
             &mut chain,

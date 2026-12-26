@@ -149,7 +149,7 @@ cargo run -p statecraft-cli -- home apply                 # the product home and
 cargo run -p statecraft-cli -- init apply      <path>     # the project area and its manifest
 cargo run -p statecraft-cli -- harness upgrade <path>     # commit the required harness revision, explicitly
 cargo run -p statecraft-cli -- run             <path> <spec-id>
-cargo run -p statecraft-cli -- startup show    <path> <run-id> [--attempt <n>]
+cargo run -p statecraft-cli -- startup show    <path> <run-id> [--attempt <n>] [--output stderr]
 ```
 
 `run` refuses before any attempt when the required revision is missing,

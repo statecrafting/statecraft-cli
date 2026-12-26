@@ -45,11 +45,13 @@ use crate::startup::{
     AdapterIdentity, FileIdentity, Observation, ProjectIdentity, StartupRecord, Supply,
 };
 use serde::{Deserialize, Serialize};
+use statecraft_adapter::early_end::{ERROR_TAIL_LIMIT, EarlyEnd, Exit};
 use statecraft_adapter::supervisor::{Control, Watch};
 use statecraft_adapter_claude_code::execution::HookResponse;
 use statecraft_adapter_claude_code::stream::ProviderEvent;
 use statecraft_environment::digest::digest_bytes;
 use statecraft_environment::manifest::Manifest;
+use statecraft_run::review::OutputTail;
 use std::path::{Path, PathBuf};
 
 /// The schema version of the attempt records this build writes. Version 2
@@ -130,6 +132,9 @@ pub mod files {
     /// The prompt the supervisor wrote to the provider's standard input, kept
     /// beside the stream (spec 102 section 5, 2026-12-06).
     pub const PROMPT: &str = "prompt.txt";
+    /// The end of the error stream of a child that ended before its first
+    /// event (spec 147 section 3.1).
+    pub const ERROR_TAIL: &str = "stderr.tail";
 }
 
 /// What [`retain_stream`] wrote.
@@ -648,6 +653,10 @@ impl AttemptPaths {
     /// The retained prompt.
     pub fn prompt(&self) -> PathBuf {
         self.records.join(files::PROMPT)
+    }
+    /// The kept end of the error stream (spec 147 section 3.1).
+    pub fn error_tail(&self) -> PathBuf {
+        self.records.join(files::ERROR_TAIL)
     }
 
     /// Read the gate log a decision or a judgement rests on (spec 003 section
@@ -1819,6 +1828,7 @@ pub struct LaunchWatch<'a> {
     pub confirmation_error: Option<String>,
     responses: Vec<HookResponse>,
     session: Option<String>,
+    exit: Option<Exit>,
     /// The decision, once made.
     pub admission: Option<Admission>,
     /// Why the decision could not be persisted, where it could not.
@@ -1848,6 +1858,7 @@ impl<'a> LaunchWatch<'a> {
             confirmation_error: None,
             responses: Vec::new(),
             session: None,
+            exit: None,
             admission: None,
             admission_error: None,
             wrote: Vec::new(),
@@ -1856,8 +1867,10 @@ impl<'a> LaunchWatch<'a> {
 
     /// Decide now, from what has been read, if nothing has decided yet: the
     /// stream ended before its decision point. Returns why governed work is
-    /// refused, where it is.
-    pub fn decide_at_end(&mut self) -> Option<String> {
+    /// refused, where it is. `early` is how the child ended, where it ended
+    /// before its first event: the reason names it (spec 147 section 3.1).
+    pub fn decide_at_end(&mut self, early: Option<&EarlyEnd>) -> Option<String> {
+        self.exit = early.map(|e| e.exit);
         if self.admission.is_none() && self.admission_error.is_none() && self.spawned.is_some() {
             return self.decide(None);
         }
@@ -1922,8 +1935,10 @@ impl<'a> LaunchWatch<'a> {
                 (HarnessObservation::Unverified { .. }, _) => (
                     Decision::NotEstablished,
                     format!(
-                        "no acknowledgment was admitted before the session's first turn: {}",
-                        observation.describe()
+                        "no acknowledgment was admitted before the session's first turn: {}{}",
+                        observation.describe(),
+                        self.exit
+                            .map_or(String::new(), |e| format!("; {}", e.describe()))
                     ),
                     observation,
                 ),
@@ -2154,6 +2169,25 @@ pub struct LaunchEvidence {
     /// was, and from a record written before that section.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_hook_rejected: Option<crate::hook_failure::PreHookRejected>,
+    /// How the child ended, where its event stream ended with no event read
+    /// (spec 147 section 3.1). Absent for any other child, and from a record
+    /// written before that section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub early_end: Option<EarlyEndRecord>,
+}
+
+/// What the record says of an early end (spec 147 section 3.1): never a byte
+/// of the error stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlyEndRecord {
+    /// The exit code, or the signal that ended the child.
+    pub exit: Exit,
+    /// The error stream's length and its kept end by length and digest, the
+    /// bytes being in [`files::ERROR_TAIL`]. Absent where the stream was
+    /// empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stderr: Option<OutputTail>,
 }
 
 /// The supervisor's copy of an attempt's gate log, made when it writes the
@@ -2255,6 +2289,9 @@ pub enum Launch<'a> {
         /// which refuses a gated attempt. `None` only where no provider
         /// stream was read at all, so there are no calls to compare.
         calls: Option<crate::hook_failure::StreamCalls<'a>>,
+        /// How the child ended, where its stream ended with no event read
+        /// (spec 147 section 3.1).
+        early_end: Option<&'a EarlyEnd>,
     },
     /// Supervision returned an error: before a spawn, or after one, which the
     /// watch's `spawned` says.
@@ -2332,6 +2369,7 @@ pub fn finalize(
             surviving_processes,
             stopped,
             calls: _,
+            early_end: _,
         } => (
             observe(intent, hook_responses, *session_id, layout),
             ProcessEnd {
@@ -2417,6 +2455,25 @@ pub fn finalize(
     } else {
         (None, None, crate::hook_failure::Judged::default())
     };
+    // Spec 147 section 3.1: the record holds the tail's digest and never its
+    // bytes, which go to their own file before the record names them.
+    let (early_end, tail) = match launch {
+        Launch::Spawned {
+            early_end: Some(early),
+            ..
+        } => {
+            let kept = early.stderr.kept();
+            let stderr = (early.stderr.bytes() > 0).then(|| OutputTail {
+                bytes: early.stderr.bytes(),
+                kept: kept.len() as u64,
+                sha256: digest_bytes(&kept),
+            });
+            let tail = stderr.is_some().then_some(kept);
+            let exit = early.exit;
+            (Some(EarlyEndRecord { exit, stderr }), tail)
+        }
+        _ => (None, None),
+    };
     let resolved = harness.digest().map(str::to_string);
     let standing = crate::required::evaluate(layout, manifest, resolved.as_deref());
     let record = StartupRecord {
@@ -2452,6 +2509,7 @@ pub fn finalize(
             gate_log,
             gate_bypassed: judged.bypassed,
             pre_hook_rejected: judged.rejected,
+            early_end,
         })),
     };
     if let Some(why) = record.incomplete() {
@@ -2459,6 +2517,10 @@ pub fn finalize(
             std::io::ErrorKind::InvalidInput,
             why.to_string(),
         ));
+    }
+    if let Some(tail) = tail {
+        let path = intent.attempt.records_dir(places).join(files::ERROR_TAIL);
+        write_once_private(&path, &tail).and_then(|()| sync_parent(&path))?;
     }
     let path = intent.attempt.record_path(places);
     let mut json = serde_json::to_string_pretty(&record)?;
@@ -2676,6 +2738,42 @@ impl Spawn {
     }
 }
 
+/// The file of an early end's error stream, as it is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErrorTailFile {
+    /// Where it is.
+    pub path: String,
+    /// `matches`, `missing` or `mismatch`, against the recorded digest.
+    pub state: &'static str,
+    /// The bytes, only where they match. Never serialized: the caller prints
+    /// them where they were asked for.
+    #[serde(skip)]
+    pub bytes: Option<Vec<u8>>,
+}
+
+impl ErrorTailFile {
+    fn read(path: &Path, recorded: &OutputTail) -> Self {
+        let (state, bytes) = match read_child_file(path, ERROR_TAIL_LIMIT as u64) {
+            Ok(Some((bytes, more)))
+                if !more
+                    && bytes.len() as u64 == recorded.kept
+                    && digest_bytes(&bytes) == recorded.sha256 =>
+            {
+                ("matches", Some(bytes))
+            }
+            Ok(Some(_)) => ("mismatch", None),
+            // Nothing there, or nothing that reads as a regular file.
+            Ok(None) | Err(_) => ("missing", None),
+        };
+        Self {
+            path: path.display().to_string(),
+            state,
+            bytes,
+        }
+    }
+}
+
 /// One attempt's startup evidence, read back and judged again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2713,6 +2811,11 @@ pub struct AttemptStartup {
     pub gate_log_path: Option<String>,
     /// The record, where there is one.
     pub record: Option<Box<StartupRecord>>,
+    /// Where the kept end of the error stream is and whether the file is the
+    /// one the record names, where the record names one (spec 147 section
+    /// 3.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_tail: Option<ErrorTailFile>,
     /// The verdict.
     pub verdict: Verdict,
     /// Every reason for it, in order.
@@ -2822,6 +2925,26 @@ impl AttemptStartup {
                 ));
             }
             None => out.push_str("observed  nothing recorded\n"),
+        }
+        if let Some(early) = self
+            .record
+            .as_ref()
+            .and_then(|r| r.launch.as_ref()?.early_end.as_ref())
+        {
+            out.push_str(&format!("ended     {}\n", early.exit.describe()));
+            if let (Some(tail), Some(file)) = (&early.stderr, &self.error_tail) {
+                out.push_str(&format!(
+                    "stderr    {} ({} of {} bytes{})\n",
+                    file.path,
+                    tail.kept,
+                    tail.bytes,
+                    match file.state {
+                        "matches" => "",
+                        "missing" => "; the file is missing",
+                        _ => "; the file does not match the record",
+                    }
+                ));
+            }
         }
         if let Some(record) = &self.record {
             out.push_str(&format!("supply    {}\n", record.supply.describe()));
@@ -2954,6 +3077,10 @@ pub fn inspect(
         record: record.as_ref(),
         outcome: fact.outcome.as_deref(),
     };
+    let error_tail = record
+        .as_ref()
+        .and_then(|r| r.launch.as_ref()?.early_end.as_ref()?.stderr.as_ref())
+        .map(|recorded| ErrorTailFile::read(&paths.error_tail(), recorded));
     let spawn = read_back.spawn();
     let (verdict, reasons) = judge(&read_back);
     let next = next_action(&read_back, verdict);
@@ -2983,6 +3110,7 @@ pub fn inspect(
         admission: admission.map(Box::new),
         gate,
         gate_log_path,
+        error_tail,
         record: record.map(Box::new),
         verdict,
         reasons,
@@ -3294,6 +3422,7 @@ fn judge(r: &ReadBack<'_>) -> (Verdict, Vec<String>) {
     if launch.process.outcome.as_deref() == Some("interrupted") {
         let mut reasons = vec!["the process did not end by itself as one readable session".into()];
         reasons.extend(launch.process.stopped.clone());
+        reasons.extend(launch.early_end.as_ref().map(|e| e.exit.describe()));
         reasons.extend(launch.process.stream_error.clone());
         reasons.extend(launch.process.surviving_processes.clone());
         return (Verdict::Interrupted, reasons);
@@ -3606,6 +3735,7 @@ mod tests {
             surviving_processes: None,
             stopped: stop.clone(),
             calls: None,
+            early_end: None,
         };
         let (record, path) = finalize(
             &w.places,
@@ -4321,6 +4451,7 @@ mod tests {
                 surviving_processes: execution.supervised.surviving_processes.clone(),
                 stopped: execution.supervised.stopped.clone(),
                 calls: None,
+                early_end: None,
             },
             &watched,
             "t",
@@ -4628,11 +4759,11 @@ mod tests {
         let now = now;
         let mut watch = LaunchWatch::new(&w.places, &w.layout, &w.manifest, &p, &now);
         watch.spawned(1).unwrap();
-        let why = watch.decide_at_end().unwrap();
+        let why = watch.decide_at_end(None).unwrap();
         assert!(why.contains("not-established"), "{why}");
         assert_eq!(watch.admission.as_ref().unwrap().at_line, None);
         // Deciding again changes nothing.
-        assert_eq!(watch.decide_at_end(), None);
+        assert_eq!(watch.decide_at_end(None), None);
     }
 
     /// Anything already in an attempt's directory refuses preparation, and an

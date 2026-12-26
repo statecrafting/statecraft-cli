@@ -642,24 +642,29 @@ fn dispatch(invocation: &Invocation) -> i32 {
                     ),
                 );
             };
-            let attempt = match invocation.rest.get(2..).unwrap_or_default() {
-                [] => None,
-                [flag, n] if flag == "--attempt" => match n.parse::<u32>() {
-                    Ok(n) if n > 0 => Some(n),
-                    _ => {
-                        return usage(
-                            format,
-                            "usage: startup show <path> <run-id> [--attempt <n>]".to_string(),
-                        );
+            let (mut attempt, mut output) = (None, false);
+            for flag in invocation.rest.get(2..).unwrap_or_default().chunks(2) {
+                match flag {
+                    [flag, n] if flag == "--attempt" && attempt.is_none() => {
+                        attempt = n.parse::<u32>().ok().filter(|n| *n > 0);
+                        if attempt.is_some() {
+                            continue;
+                        }
                     }
-                },
-                _ => {
-                    return usage(
-                        format,
-                        "usage: startup show <path> <run-id> [--attempt <n>]".to_string(),
-                    );
+                    [flag, stream] if flag == "--output" && stream == "stderr" && !output => {
+                        output = true;
+                        continue;
+                    }
+                    _ => {}
                 }
-            };
+                return usage(
+                    format,
+                    format!(
+                        "usage: startup show{}",
+                        statecraft_cli::manage::usage(invocation.verb)
+                    ),
+                );
+            }
             // Not a registration precondition, as above; but where the path
             // is registered, its records are filed under the stored root.
             let root = match stored_or_typed(&registry, &absolute(path)) {
@@ -682,18 +687,20 @@ fn dispatch(invocation: &Invocation) -> i32 {
                     .unwrap_or_default(),
                 Err(e) => return fail(&e.to_string(), format),
             };
-            emit(
-                &statecraft_cli::manage::execute(
-                    &home,
-                    statecraft_home::service::Operation::StartupShow {
-                        root,
-                        run_id: run_id.clone(),
-                        attempt,
-                        facts,
-                    },
-                ),
-                format,
-            )
+            let shown = statecraft_cli::manage::execute(
+                &home,
+                statecraft_home::service::Operation::StartupShow {
+                    root,
+                    run_id: run_id.clone(),
+                    attempt,
+                    facts,
+                },
+            );
+            if output {
+                let json = matches!(format, Format::Json(_));
+                return emit(&statecraft_cli::manage::error_tail(shown, json), format);
+            }
+            emit(&shown, format)
         }
         // Spec 006 section 3.11.5: the readiness override of 003 section
         // 3.1.4. A registered target, as for the work verbs; the journal is

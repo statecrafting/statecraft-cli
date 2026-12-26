@@ -24,6 +24,7 @@ use crate::launch::{
     HarnessObservation, LaunchWatch, Unverified, Verdict,
 };
 use serde::{Deserialize, Serialize};
+use statecraft_adapter::early_end::EarlyEnd;
 use statecraft_adapter::supervisor::{Control, Watch};
 use statecraft_adapter_claude_code::execution::HookResponse;
 use statecraft_adapter_claude_code::stream::ProviderEvent;
@@ -352,9 +353,9 @@ impl<'w, 'a> TrialWatch<'w, 'a> {
     }
 
     /// The inner watch's end-of-stream decision, recorded as made at the end.
-    pub fn decide_at_end(&mut self) -> Option<String> {
+    pub fn decide_at_end(&mut self, early: Option<&EarlyEnd>) -> Option<String> {
         let before = self.decided();
-        let why = self.inner.decide_at_end();
+        let why = self.inner.decide_at_end(early);
         if !before && self.decided() {
             self.decision = Some(DecisionPoint {
                 line: None,

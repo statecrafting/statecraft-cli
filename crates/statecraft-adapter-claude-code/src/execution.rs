@@ -718,6 +718,7 @@ fn map_native(
         timed_out: native.timed_out,
         raw: native.raw,
         census: native.census,
+        early_end: native.early_end,
     };
     let result_line = native.events.last().map(|(line, _)| *line).unwrap_or(1);
     let events: Vec<_> = native.events.into_iter().map(|(_, event)| event).collect();
@@ -895,6 +896,7 @@ mod tests {
             timed_out: false,
             raw: Default::default(),
             census: None,
+            early_end: None,
         };
         let execution = map_native(native, &[], None, None);
         assert_eq!(execution.supervised.outcome, Outcome::Interrupted);
@@ -930,6 +932,7 @@ mod tests {
             timed_out: false,
             raw: Default::default(),
             census: None,
+            early_end: None,
         };
         let delivered = statecraft_run::context::Reported {
             manifest_digest: "sha256:manifest".into(),
@@ -1139,6 +1142,7 @@ mod tests {
             timed_out: false,
             raw: Default::default(),
             census: None,
+            early_end: None,
         };
         let execution = map_native(native, &[], None, None);
         assert_eq!(
@@ -1170,6 +1174,7 @@ mod tests {
             timed_out: false,
             raw: Default::default(),
             census: None,
+            early_end: None,
         }
     }
 
