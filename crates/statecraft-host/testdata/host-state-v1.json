@@ -29,6 +29,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -72,6 +73,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -130,6 +132,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -175,6 +178,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -227,6 +231,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -279,6 +284,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [
           {
             "id": "question-000001",
@@ -325,6 +331,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -365,6 +372,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -404,6 +412,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [
           {
@@ -478,6 +487,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [
           {
@@ -565,6 +575,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [
           {
@@ -613,6 +624,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [
           {
@@ -672,6 +684,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -711,6 +724,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -755,6 +769,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -796,6 +811,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -846,6 +862,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": {
           "absent": "verb-unreadable"
         },
@@ -882,6 +899,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": {
           "absent": "verb-refused"
         },
@@ -925,6 +943,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -966,6 +985,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -1007,6 +1027,7 @@
         "providers": {
           "absent": "no-verb"
         },
+        "pushMode": "auto",
         "questions": [],
         "reviews": [],
         "schema": "statecraft-cli/host-state/v1",
@@ -1016,6 +1037,128 @@
         }
       },
       "name": "last-input-unreadable"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "pushMode": "always",
+        "questions": [],
+        "reviews": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "push-mode-always"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "pushMode": "never",
+        "questions": [],
+        "reviews": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "push-mode-never"
+    },
+    {
+      "hostState": {
+        "attempts": [],
+        "directives": [],
+        "halt": [
+          {
+            "head": "none",
+            "project": "project-one",
+            "scopes": []
+          }
+        ],
+        "lanes": [],
+        "lastInputAt": "2026-09-21T14:27:50Z",
+        "loop": [
+          {
+            "lastStop": "none",
+            "project": "project-one",
+            "state": "idle"
+          }
+        ],
+        "projects": [
+          {
+            "name": "project-one",
+            "repositoryId": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ],
+        "providers": {
+          "absent": "no-verb"
+        },
+        "pushMode": {
+          "absent": "unreadable"
+        },
+        "questions": [],
+        "reviews": [],
+        "schema": "statecraft-cli/host-state/v1",
+        "update": {
+          "last": "none",
+          "staged": "none"
+        }
+      },
+      "name": "push-mode-unreadable"
     }
   ],
   "schema": "statecraft-cli/host-state/v1"

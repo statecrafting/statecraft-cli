@@ -2,7 +2,7 @@
 id: "181-host-reports-push-mode"
 title: "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends spec 121. A person can want one host's questions never to buzz the
@@ -14,6 +14,11 @@ summary: >
 amends:
   - "006-command-surface"
   - "121-host-mode-and-hub-login"
+extends:
+  # Section 3.1: the stored choice, and the member of the host-state type.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Section 3.1: host notify, and the member of host status --json.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "006-command-surface"
   - "121-host-mode-and-hub-login"
@@ -58,7 +63,7 @@ presence delay, and a person's quiet setting per item kind.
 
 The `statecraft-cli/host-state/v1` type of spec 121 section 3.5 and the worker
 that fills it, in `crates/statecraft-host/`. This spec claims no unit of its
-own; the implementing change declares an `extends` edge on that crate. It also
+own and extends that crate. It also
 adds a verb and a member of `host status --json` in `crates/statecraft-cli/`,
 so this spec amends 006 too.
 
@@ -146,6 +151,12 @@ No verb but `land push` may hold the word: founding decision `F-02` keeps
 publication from every other verb, and a test of the command tree refuses the
 spelling. This verb sends nothing, so it takes another name.
 
+**2026-12-25 (implementation): what section 3.1 left open.** The file is
+`notify` in the host directory and holds the word and a newline. It is not
+`push-mode`: the prototype's tray writes a file of that name in the same
+directory. When `host status` itself does not answer, the choice was not read,
+and the member is `{ "absent": "unreadable" }`.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
@@ -181,9 +192,10 @@ Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
 
 ## Verification
 
-Unit tests in the worker's host-state builder are written by the implementing
-change.
+The first line covers the worker's reading, the second the verb, `host status`
+and a heartbeat through the binary.
 
 ```verify:cli
 cargo test -p statecraft-host --locked push_mode
+cargo test -p statecraft-cli --locked --test host_login push_mode
 ```

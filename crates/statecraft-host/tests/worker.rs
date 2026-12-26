@@ -244,6 +244,7 @@ fn a_member_a_verb_cannot_answer_is_absent_never_partial() {
         update: json!({ "staged": "none" }),
         unapplied: json!([]),
         last_input_at: Value::Null,
+        push_mode: Value::Null,
     };
     let s = state::host_state(&reader, origin.as_str(), &facts);
     for member in ["lanes", "attempts", "questions"] {
@@ -272,6 +273,7 @@ fn a_null_halt_head_is_none_and_a_missing_one_is_absent() {
         update: json!({ "staged": "none" }),
         unapplied: json!([]),
         last_input_at: Value::Null,
+        push_mode: Value::Null,
     };
     let absent = json!({ "absent": "not-reported" });
     let unreadable = json!({ "absent": "halt-unreadable" });
@@ -907,4 +909,82 @@ fn queued_act_is_answered_by_the_next_worker() {
     // Its answer is the one kept: this worker's record never shows it.
     works(&dir, &c, 30, 1_000, 2);
     assert_eq!(acked(&c), [json!([]), is_ok(), json!([])]);
+}
+
+/// A host whose `host status` gives the next scripted answer each time.
+struct Choosing {
+    host: Scripted,
+    answers: RefCell<Vec<Result<Value, Reason>>>,
+}
+
+impl Reader for Choosing {
+    fn report(&self, args: &[&str]) -> Result<Value, Reason> {
+        match args {
+            ["host", "status"] => self.answers.borrow_mut().remove(0),
+            _ => self.host.report(args),
+        }
+    }
+
+    fn declaration(&self, root: &Path) -> Result<Option<Vec<u8>>, Reason> {
+        self.host.declaration(root)
+    }
+
+    fn idle(&self) -> Result<Duration, Reason> {
+        self.host.idle()
+    }
+}
+
+/// Spec 181 section 3.1 rule 5: each heartbeat reads the choice, and one that
+/// cannot read it says so, not what the heartbeat before it said.
+#[test]
+fn push_mode_is_read_for_each_heartbeat_and_never_carried_over() {
+    let c = Cell::start(Box::new(|_, _, _| ack(1, false, json!([]))));
+    let (_t, dir) = host_dir();
+    let origin = Origin::parse(&c.origin).unwrap();
+    enrol(&dir, &origin, NOW);
+    let clock = Fake {
+        now: StdCell::new(NOW),
+    };
+    let unreadable = json!({ "absent": "unreadable" });
+    let said = |mode: Value| Ok(json!({ "pushMode": mode }));
+    let steps = [
+        (said(json!("never")), json!("never")),
+        (Err("verb-refused"), unreadable.clone()),
+        (said(json!("always")), json!("always")),
+        (said(unreadable.clone()), unreadable.clone()),
+        (said(json!("auto")), json!("auto")),
+        (said(json!("loud")), unreadable.clone()),
+        (Ok(json!({})), unreadable),
+    ];
+    let (answers, want): (Vec<_>, Vec<_>) = steps.into_iter().unzip();
+    let stop = Worker {
+        dir: &dir,
+        http: &Http::new(),
+        origin: &origin,
+        host_id: HOST,
+        version: "0.1.0",
+        heartbeat_secs: 15,
+        clock: &clock,
+        // No project is read: the member is there all the same.
+        reader: &Choosing {
+            host: Scripted {
+                origin: c.origin.clone(),
+                fail: Some("project"),
+                head: None,
+            },
+            answers: RefCell::new(answers),
+        },
+        answerer: &RefuseAll,
+        updater: None,
+        cycles: Some(want.len() as u64),
+        stopper: &Stopper::default(),
+    }
+    .run()
+    .unwrap();
+    assert_eq!(stop, Stop::Bounded);
+    let sent: Vec<Value> = bodies(&c, "/heartbeat")
+        .iter()
+        .map(|b| b["hostState"]["pushMode"].clone())
+        .collect();
+    assert_eq!(sent, want);
 }

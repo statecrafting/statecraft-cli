@@ -1,5 +1,5 @@
 //! The host verbs of spec 121 section 3.2: `host login`, `host logout` and
-//! `host status`.
+//! `host status`; and spec 181's `host notify`.
 //!
 //! A host is not a project: none of these reads a project's `hosted.json`,
 //! and the client id and scope are `statecraft-hosted`'s host constants. The
@@ -10,13 +10,13 @@
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::{Enrolment, WorkerState, person_of};
-use statecraft_host::prototype;
 use statecraft_host::registration::Commands;
 use statecraft_host::service::installed_bundle;
 use statecraft_host::state::Reason;
 use statecraft_host::stop::{self, EndsOn, Signals, Sink, Stopper};
 use statecraft_host::worker::{self, Stop};
 use statecraft_host::{lock, pin};
+use statecraft_host::{notify as push, prototype};
 use statecraft_hosted::credential::{Credential, Store};
 use statecraft_hosted::discovery::discover;
 use statecraft_hosted::grant::{self, Revocation};
@@ -41,6 +41,8 @@ pub const LOGIN_USAGE: &str = "usage: host login --hub <origin> [--issuer-root <
 pub const LOGOUT_USAGE: &str = "usage: host logout";
 /// `host status`'s usage line.
 pub const STATUS_USAGE: &str = "usage: host status [--json]";
+/// `host notify`'s usage line.
+pub const NOTIFY_USAGE: &str = "usage: host notify <auto|always|never>";
 
 fn hosted(e: &HostedError) -> Answer<Value> {
     match e.exit_code() {
@@ -326,7 +328,7 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
     let root: &Path = dir.root();
     if std::fs::symlink_metadata(root).is_err() {
         return Answer::new(
-            json!({ "enrolled": false, "hub": "none", "hostId": "none" }),
+            json!({ "enrolled": false, "hub": "none", "hostId": "none", "pushMode": push::read(dir) }),
             Exit::Ok,
             "no host directory: this host is not logged in to a hub\n",
         );
@@ -366,12 +368,13 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
             "appliedGeneration": worker.applied_generation.map_or(json!("none"), |g| json!(g)),
             "update": statecraft_host::update::report(dir),
             "publisher": statecraft_host::publish::Report::status(dir, origin.as_ref()),
+            "pushMode": push::read(dir),
         }))
     };
     match read() {
         Ok(v) => {
             let text = format!(
-                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast stop {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\npublisher {}\n",
+                "hub {}\nperson {}\nhost id {}\nissuer root {}\nworker running {}\nlast stop {}\nlast contact {}\napplied generation {}\nstaged update {}\nlast update {}\npublisher {}\npush mode {}\n",
                 v["hub"].as_str().unwrap_or("none"),
                 v["person"].as_str().unwrap_or("none"),
                 v["hostId"].as_str().unwrap_or("none"),
@@ -383,12 +386,37 @@ fn status_in(dir: &HostDir) -> Answer<Value> {
                 staged_text(&v["update"]["staged"]),
                 last_text(&v["update"]["last"]),
                 publisher_text(&v["publisher"]),
+                v["pushMode"].as_str().unwrap_or("unreadable"),
             )
             .replace('"', "");
             Answer::new(v, Exit::Ok, text)
         }
         Err(why) => refused(ErrorKind::Config, why, Value::Null),
     }
+}
+
+/// `host notify <auto|always|never>` (spec 181 section 3.1): store whether this
+/// host's items may buzz a phone. It needs no enrolment and sends nothing.
+pub fn notify(rest: &[String]) -> Outcome {
+    let [mode] = rest else {
+        return Err(NOTIFY_USAGE.into());
+    };
+    if !push::MODES.contains(&mode.as_str()) {
+        return Err(NOTIFY_USAGE.into());
+    }
+    let dir = match host_dir() {
+        Ok(d) => d,
+        Err(a) => return Ok(a),
+    };
+    if let Err(why) = dir.ensure() {
+        return Ok(refused(ErrorKind::Config, why, Value::Null));
+    }
+    if let Err(e) = push::write(&dir, mode) {
+        let why = format!("the choice was not stored: {}", e.kind());
+        return Ok(Answer::new(json!({}), Exit::Failed, why).with_kind(ErrorKind::Io));
+    }
+    let text = format!("push mode {mode}: a running worker sends it with its next heartbeat\n");
+    Ok(Answer::new(json!({ "pushMode": mode }), Exit::Ok, text))
 }
 
 /// The staged update in one line: its version and release, or the refusal.

@@ -306,6 +306,7 @@ impl Busy {
                 unapplied: Value::Null,
                 // Not read here: only questions and attempts are.
                 last_input_at: Value::Null,
+                push_mode: Value::Null,
             },
         ))
     }

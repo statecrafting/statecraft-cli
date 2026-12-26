@@ -10,8 +10,26 @@
       "006-command-surface",
       "121-host-mode-and-hub-login"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "181-host-reports-push-mode",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-member",
@@ -49,16 +67,16 @@
     ],
     "sectionDigests": {
       "1-purpose": "278d7681bb03237ebe2b030a8a8b51c95bb9060c97e6839288c1cca3fdb0857b",
-      "181-the-host-reports-its-push-mode": "2d2292209329a56f28c8bf5b9a03dff54b669db70ff6b78520d4a8031d2f3912",
-      "2-territory": "3d4301cc666ee436ce8affccb439112c2dc500318c12b5c7eb3953c2c0734bc2",
+      "181-the-host-reports-its-push-mode": "cc3d47996112bd8b6383f8dc08fe0823a551739979ff919e28f0aed020488d93",
+      "2-territory": "59286a491344aab7b6aa09703f3d708ebc5541235d00d35e1bf96fb16fc02d2f",
       "3-1-the-member": "7ae0f2c2bbd85dae47e8e81aaa4f377a251eb0954310a4f99c6e09bd6a6cd2c9",
       "3-2-what-the-reader-does": "a55687a8341e61bfe74a80981669ad96068a6899a8fd982471161863661fcd4f",
       "3-3-scenarios": "06a892c068a81497142536742df553cf4edad7a5856ac46387bc4a2dc8182e8b",
       "3-behavior": "fab341ec36822f0e68e4022d781ce7a4d10a2440edb3d0115636a8a6eff85753",
       "4-out-of-scope": "af2f4e95399d2d05ef431b1680d781fa41c7e4b84aed3b7a21dcd9a725fb0f25",
-      "5-resolved-decisions": "6d4af46e1ba8a780b927abe749fcbfa5cb93535703b5ceadb545790dcf4e15e1",
+      "5-resolved-decisions": "d684f84768c343514ee9a03c6d5089e06a620e7de6cf640f3a78d0eee59f7827",
       "6-open-for-the-owner": "2e0f3688f3d84cbebb4849cb5a129d6d5d8cba366641c7802c4f14519310a759",
-      "verification": "3a9c3f9d0f623921a464ef371e9669a76e402511804376de00d79eabd67d4740"
+      "verification": "1d1b31c1645820d9cfa53da16fae34a5b63694d06163ef15b1763356329629cd"
     },
     "sectionHeadings": [
       "181: The host reports its push mode",
@@ -78,6 +96,6 @@
     "summary": "Amends spec 121. A person can want one host's questions never to buzz the phone, or always to, whether or not someone is at that host. This spec adds one member, pushMode, to the host-state type: auto, always or never, auto when nothing was chosen, and absent with a reason when the stored choice cannot be read. It concerns notifications only, and has no effect until platform spec 010 reads it.\n",
     "title": "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
   },
-  "shardHash": "0837f8b5e816697694ffeeabff8584d7ae413148e270cad44bc9030667982ac4",
+  "shardHash": "3b907ccf4b91a296ff6fa6dd2c702c66fbe4a82ac09742e6a2bc089928d9e9e3",
   "specVersion": "1.11.0"
 }

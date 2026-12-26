@@ -233,6 +233,16 @@ fn touched(
     update: Update,
     idle: Result<Duration, Reason>,
 ) -> Value {
+    pushing(name, projects, update, idle, &json!("auto"))
+}
+
+fn pushing(
+    name: &str,
+    projects: Result<Vec<Project>, Reason>,
+    update: Update,
+    idle: Result<Duration, Reason>,
+    push_mode: &Value,
+) -> Value {
     let facts = Facts {
         label: "synthetic-host",
         version: "0.1.0",
@@ -242,6 +252,7 @@ fn touched(
         update: update_of(&update),
         unapplied: json!([]),
         last_input_at: state::last_input_at(idle, READ_AT, STARTED_AT),
+        push_mode: push_mode.clone(),
     };
     json!({ "name": name, "hostState": state::host_state(&Host(projects), ORIGIN, &facts) })
 }
@@ -317,6 +328,10 @@ fn cases() -> Vec<Value> {
             .map(finding)
             .collect(),
     );
+    let pushed = |name: &str, mode: Value| {
+        let idle = Ok(Duration::from_secs(30));
+        pushing(name, Ok(vec![one()]), Update::None, idle, &mode)
+    };
     let reviewed = |name: &str, review| {
         let projects = Ok(vec![one().reviewed(review)]);
         case(name, projects, Update::None)
@@ -372,6 +387,10 @@ fn cases() -> Vec<Value> {
             Update::None,
             Err("unreadable"),
         ),
+        // Spec 181: the two other choices, and the one absence.
+        pushed("push-mode-always", json!("always")),
+        pushed("push-mode-never", json!("never")),
+        pushed("push-mode-unreadable", json!({ "absent": "unreadable" })),
     ]
 }
 

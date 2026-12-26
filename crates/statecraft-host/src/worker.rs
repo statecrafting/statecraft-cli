@@ -259,6 +259,7 @@ impl Worker<'_> {
                 update: crate::update::report(self.dir),
                 unapplied: unapplied.clone(),
                 last_input_at: state::last_input_at(self.reader.idle(), self.clock.now(), started),
+                push_mode: state::push_mode(self.reader),
             };
             let body = state::heartbeat(self.reader, self.origin.as_str(), &facts);
             if let Some(stop) = self.stopper.requested() {

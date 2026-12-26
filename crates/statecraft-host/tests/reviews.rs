@@ -41,6 +41,7 @@ impl Host {
             update: json!("none"),
             unapplied: json!([]),
             last_input_at: Value::Null,
+            push_mode: Value::Null,
         };
         state::host_state(self, "https://cell.example", &facts)
     }

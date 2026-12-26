@@ -61,6 +61,7 @@ impl Host<'_> {
             update: json!("none"),
             unapplied: json!([]),
             last_input_at: Value::Null,
+            push_mode: Value::Null,
         };
         state::host_state(self, CELL, &facts)
     }
@@ -947,6 +948,7 @@ fn queued_stops_are_told_apart_by_the_end_of_their_reason() {
         update: json!("none"),
         unapplied: json!([]),
         last_input_at: Value::Null,
+        push_mode: Value::Null,
     };
     let attempts = || state::host_state(&live.host, CELL, &facts)["attempts"].clone();
     assert_eq!(attempts()[0]["stop"], "stop-requested");

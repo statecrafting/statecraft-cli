@@ -11,6 +11,7 @@
 //! | `issuer-root.json` | the pinned issuer root set (section 3.2 rule 7) |
 //! | `worker.lock` | the one-worker lock (section 3.4 rule 1) |
 //! | `worker.json` | the worker's last contact and applied generation |
+//! | `notify` | whether this host's items may buzz a phone (spec 181) |
 
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -27,6 +28,8 @@ pub const ENROLMENT: &str = "enrolment.json";
 pub const WORKER_LOCK: &str = "worker.lock";
 /// The worker's report of its last contact.
 pub const WORKER_STATE: &str = "worker.json";
+/// The person's choice of push mode.
+pub const NOTIFY: &str = "notify";
 
 /// A host directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
