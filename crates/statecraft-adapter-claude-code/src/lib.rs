@@ -61,6 +61,7 @@ pub mod execution;
 pub mod gateway;
 pub mod golden;
 pub mod outcome;
+pub mod pane;
 pub mod probe;
 pub mod qualification;
 pub mod spawn;

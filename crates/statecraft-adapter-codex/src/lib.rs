@@ -42,6 +42,7 @@ pub mod capabilities;
 pub mod execution;
 pub mod home;
 pub mod hooks;
+pub mod pane;
 pub mod qualification;
 pub mod spawn;
 pub mod stream;

@@ -2,7 +2,7 @@
 id: "194-interactive-panes"
 title: "Interactive panes: a person starts, lists, watches and stops an agent's terminal session at the desk, and the phone may answer its permission question or stop it, and nothing else"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-25"
 summary: >
   Spec 121 section 3.9 separates interactive panes from judged runs and leaves
@@ -19,6 +19,12 @@ amends:
   - "121-host-mode-and-hub-login"
   - "129-inbox-publisher"
   - "006-command-surface"
+extends:
+  # Section 3.3: the pane list and what starts and stops one.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Section 3.2: each tool's own arguments for ask mode and for --bypass.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
 depends_on:
   - "004-execution-adapter"
   - "006-command-surface"
@@ -288,6 +294,20 @@ every list; an allow from the phone needs a passkey each time; a pane that only
 waits alerts no phone; both tools start, and Codex's questions reach the phone
 once its hook is measured. Cost: a pane in bypass asks the phone nothing, and a
 person learns that an agent finished only by looking.
+
+**2026-12-25 (implementation): what `tmux` holds, and what it reads.** Built:
+starting, listing and stopping in `crates/statecraft-host/`, and each tool's
+mode arguments. No verb calls them yet, and nothing of sections 3.4 to 3.7 is
+built.
+
+- A pane id is a UUID, as a host id is.
+- A name another session has is refused, and nothing is started.
+- `tmux` runs `#(...)` in a start directory, so a project's path is written as
+  a format that says only itself.
+- Whether the tool runs is asked of the `tmux` pane it was started in, since a
+  person may split the window.
+- Ask mode is `--permission-mode manual` for Claude Code: 2.1.358 lists that
+  name, and still takes `default` without listing it.
 
 ## 6. Open for the owner
 
