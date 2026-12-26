@@ -40,6 +40,16 @@ fn main() -> std::process::ExitCode {
     if args.len() == 2 && args[0] == "__boundary_probe" {
         return std::process::ExitCode::from(statecraft_adapter::boundary::probe(&args[1]) as u8);
     }
+    // Spec 194 section 3.4: a tool in a pane starts this binary as its hook.
+    #[cfg(unix)]
+    if let [word, tool, pane] = &args[..]
+        && word == statecraft_cli::pane_hook::WORD
+    {
+        if let Some(said) = statecraft_cli::pane_hook::answer(tool, pane, std::io::stdin()) {
+            println!("{said}");
+        }
+        return std::process::ExitCode::SUCCESS;
+    }
     // Spec 127 section 3.3: every chain this process opens signs its appends
     // with the host key, when one is usable. Nothing is read here; the key is
     // loaded by the first append.

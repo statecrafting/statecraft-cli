@@ -348,6 +348,16 @@ gives no hooks.
 - *A prompt that offers choices* is `AskUserQuestion` or `ExitPlanMode`.
 - *A denied call* tells the agent that the person denied it, and no more.
 
+**2026-12-26 (implementation): the worker's socket and the hook itself.** `host
+run` makes the socket and removes it when it stops, and this binary can be run
+as a pane's hook. `pane start` still gives no hooks, for the reason the entry
+above gives.
+
+- *A socket that cannot be made* is said in the worker's log, and the worker
+  goes on: every pane's terminal then decides, and no run depends on it.
+- *The hook is no verb.* A tool starts it and takes any output for an answer, so
+  it prints a decision or nothing, and exits 0 either way.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
@@ -388,6 +398,7 @@ Written by the implementing change.
 ```verify:cli
 cargo test -p statecraft-cli --locked --test pane_verbs
 cargo test -p statecraft-host --locked pane_
+cargo test -p statecraft-cli --locked --test pane_hook
 cargo test -p statecraft-host --locked --test questions
 cargo test -p statecraft-adapter-claude-code --locked --test pane_hook
 ```

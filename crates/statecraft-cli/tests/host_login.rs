@@ -26,7 +26,7 @@ use statecraft_envelope::issuer::{
 };
 use statecraft_envelope::roots::RootStatus;
 use statecraft_envelope::sign::Signer;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -98,6 +98,10 @@ impl Host {
                     }
                     stack.push(path);
                 } else {
+                    // The panes' socket holds no bytes to read.
+                    if e.file_type().is_ok_and(|t| t.is_socket()) {
+                        continue;
+                    }
                     let bytes = match std::fs::read(&path) {
                         Ok(bytes) => bytes,
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
@@ -744,6 +748,31 @@ impl Running {
         let v = json_naming::from_output(&out).unwrap_or_else(|e| panic!("{e}: {out:?}"));
         (code, v["report"].clone())
     }
+}
+
+/// Spec 194 section 3.4: the worker makes the panes' socket and takes it away.
+#[test]
+fn a_pane_can_ask_while_the_worker_runs() {
+    use std::io::{Read, Write};
+    let c = cell(|_, _, _| beat(json!([])));
+    let h = Host::new();
+    h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    let socket = h.dir().join("panes.sock");
+    let worker = Running::start(&h, Path::new(env!("CARGO_BIN_EXE_statecraft-cli")));
+    until("the worker reports", || beats(&c) > 0);
+    assert_eq!(mode(&socket), 0o600);
+    let mut hook = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+    let ask = json!({
+        "pane": "01234567-89ab-4def-8123-456789abcdef", "tool": "Bash", "input": "ab".repeat(32),
+    });
+    writeln!(hook, "{ask}").unwrap();
+    worker.signal("TERM", false);
+    assert_eq!(worker.ended().0, Some(0));
+    let mut said = String::new();
+    // A close with bytes unread is a reset, which says as little.
+    let _ = hook.read_to_string(&mut said);
+    assert_eq!(said, "", "a worker that stops decides nothing");
+    assert!(!socket.exists());
 }
 
 fn last_stop(h: &Host) -> (Value, Value) {
