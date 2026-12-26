@@ -14,8 +14,12 @@ use std::time::{Duration, Instant};
 const PANE: &str = "01234567-89ab-4def-8123-456789abcdef";
 
 fn document(tool: &str) -> String {
+    event("PermissionRequest", tool)
+}
+
+fn event(name: &str, tool: &str) -> String {
     json!({
-        "hook_event_name": "PermissionRequest",
+        "hook_event_name": name,
         "tool_name": tool,
         "tool_input": { "command": "true" },
     })
@@ -118,4 +122,28 @@ fn a_hook_the_tool_ends_withdraws_its_question() {
     child.kill().unwrap();
     child.wait().unwrap();
     assert_eq!(questions.open(), []);
+}
+
+/// Spec 200 sections 3.1 and 3.2: each signal prints nothing and withdraws.
+#[test]
+fn signal_hooks_print_nothing_and_withdraw_the_question() {
+    let home = tempfile::tempdir().unwrap();
+    let claude = |document: &str| hook(home.path(), ["claude", PANE], document);
+    let signals = [
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Stop",
+        "UserPromptSubmit",
+    ];
+    for name in signals {
+        assert_eq!(said(claude(&event(name, "Bash"))), "", "no worker");
+    }
+    let questions = serve(home.path());
+    for name in signals {
+        let asking = claude(&document("Bash"));
+        asked(&questions);
+        assert_eq!(said(claude(&event(name, "Bash"))), "", "{name}");
+        assert_eq!(said(asking), "", "{name}");
+        assert_eq!(questions.open(), []);
+    }
 }

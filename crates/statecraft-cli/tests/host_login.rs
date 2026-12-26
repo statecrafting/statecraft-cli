@@ -762,9 +762,9 @@ fn a_pane_can_ask_while_the_worker_runs() {
     until("the worker reports", || beats(&c) > 0);
     assert_eq!(mode(&socket), 0o600);
     let mut hook = std::os::unix::net::UnixStream::connect(&socket).unwrap();
-    let ask = json!({
+    let ask = json!({ "ask": {
         "pane": "01234567-89ab-4def-8123-456789abcdef", "tool": "Bash", "input": "ab".repeat(32),
-    });
+    } });
     writeln!(hook, "{ask}").unwrap();
     worker.signal("TERM", false);
     assert_eq!(worker.ended().0, Some(0));

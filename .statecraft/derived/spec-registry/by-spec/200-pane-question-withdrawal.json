@@ -8,8 +8,34 @@
     "dependsOn": [
       "194-interactive-panes"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "200-pane-question-withdrawal",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-three-signals",
@@ -62,7 +88,7 @@
     "sectionDigests": {
       "1-purpose": "402bcfd9082f7714beca8a62f4bf598c4f3c9a6038f11b69ab2d4e9d1762c3d1",
       "2-territory": "df537a2c022df07aca20eef4c4c8000cdcc94b30926079d120c387196be8ff4a",
-      "200-withdrawing-a-pane-s-question": "6df6186eaacf98b47ce24c894afe170d87fe967d2b7154407c613f25828031fd",
+      "200-withdrawing-a-pane-s-question": "f8fefce682f90615c403ad18fd841b7c039ce2d31b3e64f26900cc73ce11d338",
       "3-1-three-signals": "ef6d8a8498d54b06b120cc5e124491e4b9f75ee23b22a0faa92acf3b51eacc54",
       "3-2-what-a-signal-withdraws": "0f21a961843e8156a64f4830699ca113bcc4ecf2d5900bfa7ddddc2f6a54b091",
       "3-3-what-is-measured": "25d94b4b598c09d6de700a2977ff54780c9947ddcbe34754b5e0459da8fd2934",
@@ -71,7 +97,7 @@
       "3-6-scenarios": "56a3911b5f0e05d0f502f479f0a1ca069d581eb279602932e9af6521df2a86ac",
       "3-behavior": "bed50b6175c66ff2e8105cd4141b743de729a17ed7301d62f01fa5c48a209a71",
       "4-out-of-scope": "78d83f104548e8e1aaab66dd637be6281da198b23ea5533438720ff1cac5e47b",
-      "5-resolved-decisions": "4a01e454db4be2a2715eaa546bc5fc2a2ae1978d96d14c2374ae51e09e868245",
+      "5-resolved-decisions": "fde3f79155892f0a276869ad851ad82bdcaf0ef0fdccbf52c3c182677081ce00",
       "6-open-for-the-owner": "274651e554c4318ece135bea7a302084671cd44be5c121bc37d5e478db714b1f",
       "verification": "ce3747a6f69be2e4ff1eaeaae9020e00009658265a1b9758ae45bcd7aae4579e"
     },
@@ -96,6 +122,6 @@
     "summary": "Amends spec 194. It trusts a tool's hook only if the hook ends when the person answers in the terminal. Claude Code ends it on a no and not on a yes, on every version measured, so no pane could offer a question to the phone. The pane now also reports when a tool call finishes, when a turn ends and when the next prompt is typed, and the question is withdrawn then. Until one of these arrives, an answer from the phone changes nothing, and nothing says that it did. A subagent's question is asked in the terminal alone.\n",
     "title": "A pane's question is withdrawn when the tool shows that the person answered in the terminal"
   },
-  "shardHash": "3df69cbccc6774f6b9f555b08359c546d81a4806e677684091f6daa1f8eb445c",
+  "shardHash": "e6b3cd855539fd534b2cda9be56494e89c56ffe8b6e1ecf90c6500489757b398",
   "specVersion": "1.11.0"
 }
