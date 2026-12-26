@@ -1,0 +1,101 @@
+{
+  "record": {
+    "amends": [
+      "194-interactive-panes"
+    ],
+    "created": "2026-12-26",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "194-interactive-panes"
+    ],
+    "id": "200-pane-question-withdrawal",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-three-signals",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A pane's hooks report to the worker that a tool call finished or failed, that a turn ended and that the person typed a prompt; a report is one bounded message, waits for no answer, prints nothing and exits 0 in every case."
+      },
+      {
+        "anchor": "3-2-what-a-signal-withdraws",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A report that a call finished withdraws the oldest open question of that pane with the same tool name and input digest, and no other; a report of a turn's end or of a typed prompt withdraws every open question of that pane; a withdrawn question gives its hook no decision."
+      },
+      {
+        "anchor": "3-3-what-is-measured",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A tool version is trusted with hooks only where all seven conditions of section 3.3 were measured on it; a version not measured, or failing one, gets a pane with no hooks, and pane start says so."
+      },
+      {
+        "anchor": "3-4-an-answer-that-comes-late",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Nothing this product writes about an answer to a pane's question says more than that the decision was handed over to the waiting hook."
+      },
+      {
+        "anchor": "3-5-questions-of-a-subagent",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A permission question of a subagent is not sent to the worker: its hook ends at once and prints nothing, so that the terminal asks it; and no signal is sent for a subagent's call."
+      },
+      {
+        "anchor": "3-2-what-a-signal-withdraws",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A signal only withdraws: no report opens a question, answers one, or carries a prompt's text, a path or a call's input to the worker."
+      },
+      {
+        "anchor": "3-6-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "specs/194-interactive-panes/spec.md",
+          "crates/statecraft-host/src/questions.rs",
+          "crates/statecraft-adapter-claude-code/testdata/pane-hook/measured.json"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.6 gives the result that row names, against a stand-in tool; and the measurement of section 3.3 is recorded for each version trusted."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "402bcfd9082f7714beca8a62f4bf598c4f3c9a6038f11b69ab2d4e9d1762c3d1",
+      "2-territory": "df537a2c022df07aca20eef4c4c8000cdcc94b30926079d120c387196be8ff4a",
+      "200-withdrawing-a-pane-s-question": "6df6186eaacf98b47ce24c894afe170d87fe967d2b7154407c613f25828031fd",
+      "3-1-three-signals": "ef6d8a8498d54b06b120cc5e124491e4b9f75ee23b22a0faa92acf3b51eacc54",
+      "3-2-what-a-signal-withdraws": "0f21a961843e8156a64f4830699ca113bcc4ecf2d5900bfa7ddddc2f6a54b091",
+      "3-3-what-is-measured": "25d94b4b598c09d6de700a2977ff54780c9947ddcbe34754b5e0459da8fd2934",
+      "3-4-an-answer-that-comes-late": "52f58a12fbd2ecaa1789ce7152eb095da76f3f7033d1f4588018ff3e045cb697",
+      "3-5-questions-of-a-subagent": "310de6e941e931528af9dd760a9ada28db2639f2e0cd702c520224ce6a489a90",
+      "3-6-scenarios": "56a3911b5f0e05d0f502f479f0a1ca069d581eb279602932e9af6521df2a86ac",
+      "3-behavior": "bed50b6175c66ff2e8105cd4141b743de729a17ed7301d62f01fa5c48a209a71",
+      "4-out-of-scope": "78d83f104548e8e1aaab66dd637be6281da198b23ea5533438720ff1cac5e47b",
+      "5-resolved-decisions": "4a01e454db4be2a2715eaa546bc5fc2a2ae1978d96d14c2374ae51e09e868245",
+      "6-open-for-the-owner": "274651e554c4318ece135bea7a302084671cd44be5c121bc37d5e478db714b1f",
+      "verification": "ce3747a6f69be2e4ff1eaeaae9020e00009658265a1b9758ae45bcd7aae4579e"
+    },
+    "sectionHeadings": [
+      "200: Withdrawing a pane's question",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 Three signals",
+      "3.2 What a signal withdraws",
+      "3.3 What is measured",
+      "3.4 An answer that comes late",
+      "3.5 Questions of a subagent",
+      "3.6 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/200-pane-question-withdrawal/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 194. It trusts a tool's hook only if the hook ends when the person answers in the terminal. Claude Code ends it on a no and not on a yes, on every version measured, so no pane could offer a question to the phone. The pane now also reports when a tool call finishes, when a turn ends and when the next prompt is typed, and the question is withdrawn then. Until one of these arrives, an answer from the phone changes nothing, and nothing says that it did. A subagent's question is asked in the terminal alone.\n",
+    "title": "A pane's question is withdrawn when the tool shows that the person answered in the terminal"
+  },
+  "shardHash": "3df69cbccc6774f6b9f555b08359c546d81a4806e677684091f6daa1f8eb445c",
+  "specVersion": "1.11.0"
+}
