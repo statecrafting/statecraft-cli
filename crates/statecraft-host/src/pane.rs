@@ -281,11 +281,16 @@ fn literal(text: &OsStr) -> OsString {
     OsString::from_vec(out)
 }
 
-/// The panes in `list-panes` output, newest first. A line that carries a pane
-/// id and does not parse makes the whole answer unreadable.
+/// How many fields a `list-panes` line has. The last is the session's name,
+/// which may hold spaces.
+const FIELDS: usize = 13;
+
+/// The panes in `list-panes` output, newest first. A whole line without one of
+/// this product's ids is another session's and is passed over. Any other line
+/// that does not parse makes the whole answer unreadable.
 fn parse(text: &str) -> Result<Vec<Pane>, String> {
     let mut panes: Vec<Pane> = Vec::new();
-    for line in text.lines().filter(|l| !l.starts_with(' ')) {
+    for line in text.lines().filter(|l| !is_anothers(l)) {
         let (pane, runs) =
             parse_line(line).ok_or("tmux list-panes: a pane's line was not understood")?;
         match panes.iter_mut().find(|p| p.session == pane.session) {
@@ -303,10 +308,16 @@ fn parse(text: &str) -> Result<Vec<Pane>, String> {
     Ok(panes)
 }
 
+/// Whether a line has every field and no id of this product's in the first: the
+/// option is unset, or something else set it.
+fn is_anothers(line: &str) -> bool {
+    line.splitn(FIELDS, ' ').count() == FIELDS && !line.split(' ').next().is_some_and(is_id)
+}
+
 /// The pane a line is of, and whether the line is of the `tmux` pane its tool
 /// was started in, with the tool running.
 fn parse_line(line: &str) -> Option<(Pane, bool)> {
-    let fields: Vec<&str> = line.splitn(13, ' ').collect();
+    let fields: Vec<&str> = line.splitn(FIELDS, ' ').collect();
     let [
         id,
         tool,
@@ -441,12 +452,21 @@ mod tests {
 
     #[test]
     fn pane_list_skips_other_sessions_and_never_guesses_at_a_broken_line() {
-        assert_eq!(parse(&line(|f| f[0] = "")), Ok(vec![]));
+        for id in [
+            "",
+            "0123",
+            "two words",
+            "01234567-89AB-4DEF-8123-456789ABCDEF",
+            "0123456789ab-4def-8123-456789abcdef-",
+        ] {
+            let other = line(|f| f[0] = id);
+            assert_eq!(parse(&other), Ok(vec![]), "{id}");
+            let both = format!("{}\n{}", other.trim_end(), line(|_| ()));
+            assert_eq!(parse(&both).unwrap().len(), 1, "{id}");
+        }
         assert_eq!(parse(""), Ok(vec![]));
+        assert!(parse("something else\n").is_err());
         for (at, wrong) in [
-            (0, "0123"),
-            (0, "01234567-89AB-4DEF-8123-456789ABCDEF"),
-            (0, "0123456789ab-4def-8123-456789abcdef-"),
             (1, ""),
             (2, "auto"),
             (3, "2f7"),

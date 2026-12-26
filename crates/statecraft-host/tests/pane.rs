@@ -129,6 +129,9 @@ fn pane_list_find_and_stop_touch_no_other_session() {
     desk.tmux(&["new-session", "-d", "-s", "sc-app-0", "sleep 600"]);
     desk.tmux(&["set-option", "-t", "=sc-app-0:", "@sc_tool", "claude"]);
     assert_eq!(desk.tmux.list(), Ok(vec![]));
+    // Nor does this product's option with a value that is no id of its own.
+    desk.tmux(&["set-option", "-t", "=sc-app-0:", "@statecraft_pane", "a b"]);
+    assert_eq!(desk.tmux.list(), Ok(vec![]));
     let long = desk.start(ONE, &root, "10").unwrap();
     let other = desk.start(TWO, &root, "1").unwrap();
     assert_eq!(desk.tmux.list().unwrap().len(), 2);
