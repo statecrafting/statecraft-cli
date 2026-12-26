@@ -328,6 +328,26 @@ since an empty list would say that none is open.
 - *The time in a name* is `HHMMSS` in UTC.
 - *Inside `tmux`* `pane attach` ends with `tmux`'s own refusal to nest.
 
+**2026-12-26 (implementation): the question socket and the hook's words.** Built,
+and joined to no verb and not to the worker yet: the worker's side of section
+3.5, and what Claude Code's permission hook reads and prints. `pane start` still
+gives no hooks.
+
+- *A measurement that section 3.4 does not pass.* On every version of Claude
+  Code measured, the last of them 2.1.358, a no in the terminal ends the waiting
+  hook and a yes does not: the call runs, and the hook waits until the session
+  ends. Its other two conditions hold on 2.1.358. Sections 3.4 and 3.5 are not
+  changed by this entry, so no version is trusted with hooks. What follows is
+  the owner's to decide.
+- *The socket* is `panes.sock`. A hook sends one line and is answered with one
+  word; every other end closes the connection.
+- *At most 64 hooks* are served at once. One more is closed, and its terminal
+  decides.
+- *A name the phone sees as `withheld`* is one that spec 188 section 3.3's rule
+  for a run's question withholds.
+- *A prompt that offers choices* is `AskUserQuestion` or `ExitPlanMode`.
+- *A denied call* tells the agent that the person denied it, and no more.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 4 are answered in section 5 and kept as written.
@@ -368,4 +388,6 @@ Written by the implementing change.
 ```verify:cli
 cargo test -p statecraft-cli --locked --test pane_verbs
 cargo test -p statecraft-host --locked pane_
+cargo test -p statecraft-host --locked --test questions
+cargo test -p statecraft-adapter-claude-code --locked --test pane_hook
 ```
