@@ -147,6 +147,16 @@ pub enum Verb {
     HostServiceStatus,
     /// `host service disable`
     HostServiceDisable,
+    /// `pane start <path> --tool <tool> [--name <suffix>] [--bypass]` (spec 194).
+    PaneStart,
+    /// `pane list`
+    PaneList,
+    /// `pane attach <pane>`
+    PaneAttach,
+    /// `pane show <pane> [--lines <n>]`
+    PaneShow,
+    /// `pane stop <pane>`
+    PaneStop,
     /// `provider account add` (spec 168).
     ProviderAccountAdd,
     /// `provider account list` (spec 168).
@@ -362,6 +372,11 @@ impl Verb {
             Verb::HostServiceEnable => "host service enable",
             Verb::HostServiceStatus => "host service status",
             Verb::HostServiceDisable => "host service disable",
+            Verb::PaneStart => "pane start",
+            Verb::PaneList => "pane list",
+            Verb::PaneAttach => "pane attach",
+            Verb::PaneShow => "pane show",
+            Verb::PaneStop => "pane stop",
             Verb::ProviderAccountAdd => "provider account add",
             Verb::ProviderAccountList => "provider account list",
             Verb::ProviderAccountSet => "provider account set",
@@ -514,6 +529,13 @@ impl Verb {
             Verb::HostServiceEnable | Verb::HostServiceStatus | Verb::HostServiceDisable => {
                 "175-distribution-and-host-service"
             }
+            // Spec 194 sections 3.2 and 3.3, reached through its edge on this
+            // crate.
+            Verb::PaneStart
+            | Verb::PaneList
+            | Verb::PaneAttach
+            | Verb::PaneShow
+            | Verb::PaneStop => "194-interactive-panes",
             // Spec 168 section 3.8: "Spec 006 section 3.1 gains five rows
             // owned by `002`". The account store is the home crate's, spec
             // 002's, and 168 reaches it through its edge on that crate.
@@ -670,6 +692,11 @@ impl Verb {
             Verb::HostServiceEnable,
             Verb::HostServiceStatus,
             Verb::HostServiceDisable,
+            Verb::PaneStart,
+            Verb::PaneList,
+            Verb::PaneAttach,
+            Verb::PaneShow,
+            Verb::PaneStop,
             Verb::ProviderAccountAdd,
             Verb::ProviderAccountList,
             Verb::ProviderAccountSet,
@@ -907,6 +934,11 @@ impl Verb {
                 Some("disable") => Some((Verb::HostServiceDisable, 3)),
                 _ => None,
             },
+            ("pane", Some("start")) => Some((Verb::PaneStart, 2)),
+            ("pane", Some("list")) => Some((Verb::PaneList, 2)),
+            ("pane", Some("attach")) => Some((Verb::PaneAttach, 2)),
+            ("pane", Some("show")) => Some((Verb::PaneShow, 2)),
+            ("pane", Some("stop")) => Some((Verb::PaneStop, 2)),
             // The first three-word group: `provider token <act>` (spec 042).
             ("provider", Some("account")) => match args.get(2).map(String::as_str) {
                 Some("add") => Some((Verb::ProviderAccountAdd, 3)),

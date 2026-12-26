@@ -504,7 +504,7 @@ fn sync_dir(path: &Path) -> std::io::Result<()> {
 }
 
 /// A new random UUID (version 4) in its canonical text form.
-fn new_host_id() -> Result<String, getrandom::Error> {
+pub(crate) fn new_uuid() -> Result<String, getrandom::Error> {
     let mut b = [0u8; 16];
     getrandom::getrandom(&mut b)?;
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -551,7 +551,7 @@ pub(crate) fn host_id_or_new(host: &Path) -> Result<String, Answer<Value>> {
     if let Some(id) = read_host_id(host)? {
         return Ok(id);
     }
-    let id = new_host_id().map_err(|e| {
+    let id = new_uuid().map_err(|e| {
         failed(
             format!("the operating system's random source is unavailable: {e}"),
             Value::Null,

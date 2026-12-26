@@ -58,6 +58,8 @@ pub struct Pane {
     pub attached: bool,
     /// `tmux`'s own id of the session, which no other session has.
     session: String,
+    /// `tmux`'s own id of the pane the tool was started in.
+    at: String,
 }
 
 /// What to start.
@@ -191,6 +193,30 @@ impl Tmux {
             }
         });
         listed.ok_or(NotStarted::Unknown(last))
+    }
+
+    /// The last `lines` lines of the pane's screen and what scrolled off it, as
+    /// plain text. Empty lines below the last text are not counted.
+    pub fn screen(&self, pane: &Pane, lines: usize) -> Result<Vec<String>, String> {
+        let from = format!("-{lines}");
+        let out = self.run(["capture-pane", "-p", "-J", "-t", &pane.at, "-S", &from])?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(format!("tmux capture-pane: {why}"));
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let all: Vec<String> = text
+            .trim_end()
+            .lines()
+            .map(|l| l.chars().filter(|c| !c.is_control()).collect())
+            .collect();
+        Ok(all[all.len().saturating_sub(lines)..].to_vec())
+    }
+
+    /// The command that shows the pane in this terminal, for a caller to
+    /// become.
+    pub fn attach(&self, pane: &Pane) -> Command {
+        self.command(["attach-session", "-t", &pane.session])
     }
 
     /// End the pane's session. `Ok(true)` once it is no longer listed.
@@ -366,6 +392,7 @@ fn parse_line(line: &str) -> Option<(Pane, bool)> {
         running: false,
         attached: attached.parse::<u64>().ok()? > 0,
         session: Some(session).filter(|s| s.starts_with('$'))?.into(),
+        at: at.into(),
     };
     Some((pane, at == here && dead != "1"))
 }
