@@ -2,7 +2,7 @@
 id: "147-launch-early-end"
 title: "A supervised child that ends before its first event leaves its exit and a bounded error tail, the version fact reports a provider that cannot start, and a loop stop for an attempt that did not complete names why and the next verb"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-11"
 summary: >
   Amends specs 002, 094 and 109. On 2026-12-11 a run's provider could not be
@@ -28,6 +28,9 @@ depends_on:
   - "094-run-dry-run-and-run-path-doctor"
   - "109-loop-stop-details"
   - "138-acceptance-suite-detail"
+extends:
+  # Sections 3.2 to 3.4: the version fact, `run`'s refusal and the loop's stop.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -210,6 +213,20 @@ suite output: bounded, digested in the record, never in the chain.
 of section 6 as recommended: `run` refuses, the tail is 4096 bytes, the
 existing version fact is repaired, and a dry run leaves the check to `doctor`.
 Cost: a provider whose version query fails for another reason is refused too.
+
+**2026-12-25 (built): sections 3.2 to 3.4.** Section 3.1 is owed, by a change
+of its own. What the text left open:
+
+- A query that starts no process at all is `refused` too. On Linux the
+  boundary's failed exec shows as that and not as an exit.
+- A program the boundary does not resolve is `unknown`, as the table says; it
+  read `refused` before.
+- The refusal word of section 3.4 is the guard the attempt's accounting names,
+  which is recorded with the outcome. Where a provider's denial of one call and
+  a guard that refused the attempt are both counted, the guard is named. The
+  failure word is the terminal reason the outcome records, or else the terminal
+  event's subtype. Only a single word is taken, never a sentence.
+- The dry run's step is `providerVersion`.
 
 ## 6. Open for the owner
 

@@ -532,6 +532,10 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         "it spawns a probe under the boundary; `doctor` runs it",
     );
     steps.deferred(
+        "providerVersion",
+        "it starts the provider under the boundary; `doctor` runs it",
+    );
+    steps.deferred(
         "startupAcknowledgment",
         "spec 002 section 3.32 reads it from the session itself",
     );

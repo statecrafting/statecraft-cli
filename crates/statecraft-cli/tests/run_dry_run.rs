@@ -121,7 +121,11 @@ fn would_launch_names_the_work_order_run_then_records_and_writes_nothing() {
         .filter(|s| s["verdict"] == "deferred-to-launch")
         .map(|s| s["step"].as_str().unwrap())
         .collect();
-    for step in ["boundarySelfTest", "startupAcknowledgment"] {
+    for step in [
+        "boundarySelfTest",
+        "providerVersion",
+        "startupAcknowledgment",
+    ] {
         assert!(deferred.contains(&step), "{deferred:?}");
     }
     // R-1: the five forms, from the entry points `run` uses.

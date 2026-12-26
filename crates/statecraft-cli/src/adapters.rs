@@ -218,7 +218,44 @@ pub fn probe_reporting_version(
             variables.get("PATH").map(String::as_str).unwrap_or(""),
         )
         .map_err(|error| error.to_string())?;
-    probe_confined(home, &program, workspace.path(), &variables, &admission)
+    let (probe, version) = probe_confined(home, &program, workspace.path(), &variables, &admission);
+    match version {
+        Ok(version) => Ok((probe, version)),
+        Err(NoAnswer::NotStarted(why)) => Err(why),
+        // The environment operations compare a version and start no session,
+        // so an answer that failed is no version to them.
+        Err(NoAnswer::Ended(_)) => Ok((probe, None)),
+    }
+}
+
+/// Why the confined version query gave no answer to read (spec 147 section
+/// 3.2). Either way the provider does not start inside the boundary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoAnswer {
+    /// No process was started.
+    NotStarted(String),
+    /// It started and did not exit 0 by itself.
+    Ended(String),
+}
+
+impl NoAnswer {
+    /// Why, in one line.
+    pub fn why(&self) -> &str {
+        match self {
+            NoAnswer::NotStarted(why) | NoAnswer::Ended(why) => why,
+        }
+    }
+}
+
+/// What the run-path section says of the version query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VersionQuery {
+    /// It exited 0, and named this version or none.
+    Answered(Option<String>),
+    /// The provider could not be started inside the boundary, and why.
+    Refused(String),
+    /// It was not asked, and why.
+    NotAsked(String),
 }
 
 /// What `doctor`'s run-path section reads of the adapter and the boundary
@@ -233,9 +270,8 @@ pub struct RunPathProbe {
     /// makes runs it before any version query, and here it is made whether
     /// or not an executable resolves.
     pub self_test: Result<(), String>,
-    /// The version query: `Ok(None)` when it ran and reported no version,
-    /// `Err` when it could not be asked, and why.
-    pub version: Result<Option<String>, String>,
+    /// The version query.
+    pub version: VersionQuery,
 }
 
 /// [`probe_reporting_version`] for `doctor`, keeping the self-test's verdict
@@ -288,7 +324,9 @@ pub fn run_path(home: &Path, target: &Path) -> RunPathProbe {
                 probe: unprobed,
                 executable,
                 self_test: Err(why),
-                version: Err("the boundary was not admitted, so the version was not asked".into()),
+                version: VersionQuery::NotAsked(
+                    "the boundary was not admitted, so the version was not asked".into(),
+                ),
             };
         }
     };
@@ -297,7 +335,9 @@ pub fn run_path(home: &Path, target: &Path) -> RunPathProbe {
             probe: unprobed,
             executable,
             self_test: Ok(()),
-            version: Err("no executable resolves on the constructed PATH".into()),
+            version: VersionQuery::NotAsked(
+                "no executable resolves on the constructed PATH".into(),
+            ),
         };
     };
     let mut variables = environment.variables;
@@ -309,22 +349,17 @@ pub fn run_path(home: &Path, target: &Path) -> RunPathProbe {
             variables.get("PATH").map(String::as_str).unwrap_or(""),
         )
         .map_err(|error| error.to_string())
-        .and_then(|program| {
-            probe_confined(home, &program, workspace.path(), &variables, &admission)
-        });
-    match observed {
-        Ok((probe, version)) => RunPathProbe {
-            probe,
-            executable,
-            self_test: Ok(()),
-            version: Ok(version),
-        },
-        Err(why) => RunPathProbe {
-            probe: unprobed,
-            executable,
-            self_test: Ok(()),
-            version: Err(why),
-        },
+        .map(|program| probe_confined(home, &program, workspace.path(), &variables, &admission));
+    let (probe, version) = match observed {
+        Ok((probe, Ok(version))) => (probe, VersionQuery::Answered(version)),
+        Ok((probe, Err(no))) => (probe, VersionQuery::Refused(no.why().to_string())),
+        Err(why) => (unprobed, VersionQuery::NotAsked(why)),
+    };
+    RunPathProbe {
+        probe,
+        executable,
+        self_test: Ok(()),
+        version,
     }
 }
 
@@ -364,36 +399,85 @@ pub fn observed(root: &Path) -> statecraft_environment::doctor::Observed {
     }
 }
 
-/// Observe the provider version under the exact admitted launch policy.
+/// How long the version query may take.
+const VERSION_SECONDS: u64 = 10;
+
+/// The longest first line of an error output that is quoted, in characters.
+const QUOTED: usize = 300;
+
+/// Observe the provider version under the exact admitted launch policy, or
+/// say how the query ended when it did not exit 0 by itself.
 pub fn probe_confined(
     home: &Path,
     program: &Path,
     workspace: &Path,
     variables: &std::collections::BTreeMap<String, String>,
     admission: &statecraft_home::confinement::Admission,
-) -> Result<(provider::ConstructedEnvironmentProbe, Option<String>), String> {
-    let mut probe = provider::ConstructedEnvironmentProbe::from_child_environment(variables);
+) -> (
+    provider::ConstructedEnvironmentProbe,
+    Result<Option<String>, NoAnswer>,
+) {
+    let probe = provider::ConstructedEnvironmentProbe::from_child_environment(variables)
+        .with_records(records(home));
     let observed = statecraft_adapter::supervisor::capture_confined(
         program,
         &["--version"],
         workspace,
         variables,
         b"",
-        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(VERSION_SECONDS),
         &admission.boundary,
     )
-    .map_err(|error| format!("{} boundary version-launch: {error}", std::env::consts::OS))?;
-    let observed = Some(observed)
-        .filter(|output| {
-            output.code == Some(0) && !output.timed_out && output.surviving_processes.is_none()
-        })
-        .and_then(|output| {
-            statecraft_home::capture::version_of(&String::from_utf8_lossy(&output.stdout))
-        });
-    if let Some(version) = &observed {
-        probe = probe.observing_provider_version(version);
+    .map_err(|error| {
+        NoAnswer::NotStarted(format!(
+            "{} boundary version-launch: {error}",
+            std::env::consts::OS
+        ))
+    })
+    .and_then(|output| match unfinished(&output) {
+        Some(how) => Err(NoAnswer::Ended(format!(
+            "`{} --version` inside the boundary {how}",
+            program.display()
+        ))),
+        None => Ok(statecraft_home::capture::version_of(
+            &String::from_utf8_lossy(&output.stdout),
+        )),
+    });
+    match &observed {
+        Ok(Some(version)) => (probe.observing_provider_version(version), observed),
+        _ => (probe, observed),
     }
-    Ok((probe.with_records(records(home)), observed))
+}
+
+/// How a query that did not exit 0 by itself ended, with the first line of
+/// its error output; `None` for one that did.
+fn unfinished(output: &statecraft_adapter::supervisor::Captured) -> Option<String> {
+    let how = if output.timed_out {
+        format!("did not end within {VERSION_SECONDS} seconds")
+    } else if let Some(left) = &output.surviving_processes {
+        format!("left a process running: {left}")
+    } else {
+        match (output.code, output.signal) {
+            (Some(0), _) => return None,
+            (Some(code), _) => format!("exited {code}"),
+            (None, Some(signal)) => format!("was ended by signal {signal}"),
+            (None, None) => "ended without an exit status".to_string(),
+        }
+    };
+    let said: String = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(QUOTED)
+        .collect();
+    Some(if said.is_empty() {
+        how
+    } else {
+        format!("{how}: {said}")
+    })
 }
 
 #[cfg(test)]

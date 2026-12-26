@@ -4,7 +4,7 @@
 //! and repairs nothing; the bind, the home probe and the self-test are
 //! undone before the report is rendered.
 
-use crate::adapters::RunPathProbe;
+use crate::adapters::{RunPathProbe, VersionQuery};
 use statecraft_adapter::manifest::Qualification;
 use statecraft_environment::doctor::{FactState, RunPath, RunPathFact};
 use std::path::Path;
@@ -32,20 +32,19 @@ pub fn facts(home: &Path, probed: &RunPathProbe) -> RunPath {
             format!("the {adapter} adapter's executable does not resolve on the constructed PATH"),
         ),
     };
-    let version = match (&probed.version, &probed.executable, &probed.self_test) {
-        (Ok(Some(v)), _, _) => fact("adapterVersion", FactState::Present, v.clone()),
-        (Ok(None), _, _) => fact(
+    // Spec 147 section 3.2: `refused` says the provider did not start.
+    let version = match &probed.version {
+        VersionQuery::Answered(Some(v)) => fact("adapterVersion", FactState::Present, v.clone()),
+        VersionQuery::Answered(None) => fact(
             "adapterVersion",
             FactState::Absent,
             "the version query answered and reported no version",
         ),
-        (Err(why), None, _) | (Err(why), _, Err(_)) => {
-            fact("adapterVersion", FactState::Unknown, why.clone())
-        }
-        (Err(why), Some(_), Ok(())) => fact("adapterVersion", FactState::Refused, why.clone()),
+        VersionQuery::Refused(why) => fact("adapterVersion", FactState::Refused, why.clone()),
+        VersionQuery::NotAsked(why) => fact("adapterVersion", FactState::Unknown, why.clone()),
     };
     let qualification = match &probed.version {
-        Ok(Some(v)) => match probed.probe.qualification() {
+        VersionQuery::Answered(Some(v)) => match probed.probe.qualification() {
             Qualification::Qualified => fact(
                 "qualification",
                 FactState::Present,

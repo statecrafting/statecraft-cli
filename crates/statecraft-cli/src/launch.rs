@@ -368,6 +368,19 @@ pub fn hook_failure_refused(
     .with_kind(crate::render::ErrorKind::Refused)
 }
 
+/// `run`'s reason for a provider that does not start inside the boundary.
+pub const PROVIDER_NOT_EXECUTABLE: &str = "provider-not-executable";
+
+/// Spec 147 section 3.3: the version query inside the boundary did not exit 0,
+/// so no session would start either. No attempt was spent.
+pub fn provider_not_executable(why: &str) -> Response {
+    Answer::new(
+        serde_json::json!({ "outcome": "refused", "reason": PROVIDER_NOT_EXECUTABLE, "detail": why }),
+        Exit::Refused,
+        format!("statecraft: the provider does not start inside the boundary: {why}"),
+    )
+}
+
 /// The confinement could not be established: nothing was launched.
 pub fn boundary_refused(detail: &str) -> Response {
     Answer::new(
@@ -602,6 +615,7 @@ pub fn launch_attempt(
     // Spec 080 section 3.6: the expiry rule for the version the confined
     // probe reports, compared before the attempt's intent.
     let mut hold_compared: Option<statecraft_home::question::HoldComparison> = None;
+    let mut not_executable: Option<String> = None;
     let mut hook_failure_unmeasured: Option<
         statecraft_adapter::capabilities::HookFailureUnmeasured,
     > = None;
@@ -749,13 +763,18 @@ pub fn launch_attempt(
             let mut variables = initial_environment.variables.clone();
             variables.extend(admitted.variables.clone());
             variables.extend(git_variables.clone());
-            confined_probe = Some(adapters::probe_confined(
-                home,
-                &program,
-                &workspace.path,
-                &variables,
-                &admitted,
-            )?);
+            let (probe, version) =
+                adapters::probe_confined(home, &program, &workspace.path, &variables, &admitted);
+            // Read by the `refuse` closure below, as `hook_failure_unmeasured`
+            // is: a provider that does not start is not a missing boundary.
+            let version = match version {
+                Ok(version) => version,
+                Err(no) => {
+                    not_executable = Some(no.why().to_string());
+                    return Err(no.why().to_string());
+                }
+            };
+            confined_probe = Some((probe, version));
             if let Some(expiry) = question_expiry {
                 let probed = confined_probe.as_ref().and_then(|(_, v)| v.as_deref());
                 let compared = statecraft_home::question::compare_hold(expiry, probed);
@@ -828,6 +847,14 @@ pub fn launch_attempt(
                 // An expiry the probed version was not measured holding is
                 // refused as the work order's, naming what was compared.
                 let refuse = |suffix: String| match (&hold_compared, &startup_refusal) {
+                    _ if not_executable.is_some() => {
+                        let why = not_executable.as_deref().unwrap_or_default();
+                        let mut refused = provider_not_executable(why);
+                        if !suffix.is_empty() {
+                            refused.value["preparation"] = suffix.trim_start_matches("; ").into();
+                        }
+                        refused
+                    }
                     // Set inside the `admission` closure before it
                     // returned the `Err` that brought the launch here.
                     _ if hook_failure_unmeasured.is_some() => {
