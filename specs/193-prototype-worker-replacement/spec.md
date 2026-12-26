@@ -344,6 +344,10 @@ written. Item 7 is open, and is for the change that builds macOS registration.
 Each condition of section 3.4 other than C-5 is verified by the spec named
 beside it. The test is written by the implementing change.
 
+In that test, the case that closes a listener and the one that starts the
+binary take turns: on macOS a child started while a socket is being made can
+inherit it and keep it answering.
+
 ```verify:cli
 cargo test -p statecraft-cli --locked --test host_prototype_worker
 ```

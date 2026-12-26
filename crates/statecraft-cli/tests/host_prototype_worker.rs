@@ -21,9 +21,21 @@ use statecraft_host::registration::{Ran, Runner};
 use statecraft_host::service::Platform;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 const LABEL: &str = "ing.statecraft.app.worker";
 const OLD_LABEL: &str = "ing.statecraft.seat-worker";
+
+/// Held while a test needs its closed listener gone, and while one starts a
+/// child. macOS makes a socket and marks it close-on-exec in two steps, so a
+/// child started between them inherits it and keeps it listening.
+static LISTENER_OR_CHILD: Mutex<()> = Mutex::new(());
+
+fn listener_or_child() -> MutexGuard<'static, ()> {
+    LISTENER_OR_CHILD
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
 
 fn ran(code: i32, stdout: &str, stderr: &str) -> Result<Ran, String> {
     Ok(Ran {
@@ -137,6 +149,7 @@ fn a_mac_without_the_prototype_goes_on() {
 /// is the prototype, and one left behind by an ended worker is not.
 #[test]
 fn a_socket_that_takes_a_connection_is_refused_and_receives_no_byte() {
+    let _alone = listener_or_child();
     for dir in [".statecraft-host", ".statecraft-seat"] {
         let mac = Mac::new();
         std::fs::create_dir_all(mac.at(dir)).unwrap();
@@ -322,6 +335,7 @@ fn host_service_enable_refuses_and_changes_nothing() {
 #[cfg(target_os = "macos")]
 #[test]
 fn host_run_refuses_before_it_takes_the_lock() {
+    let _alone = listener_or_child();
     let mac = Mac::new();
     enrol(&mac);
     let id = mac.at(".statecraft-host/host-id");
