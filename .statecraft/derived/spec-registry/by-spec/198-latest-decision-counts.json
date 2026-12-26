@@ -18,8 +18,26 @@
       "184-delegated-decision-names-delegate",
       "190-delegated-bundle-reader"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "198-latest-decision-counts",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-rule",
@@ -70,7 +88,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "f42fe122890e85264c43c2ccad13d620707eaccd275aff7a8fc5ca9394f206fe",
-      "198-the-latest-decision-counts": "9abf717bea62f7ec41d5f68564d050cdc0e64d8638d98615b4736dd87c97db94",
+      "198-the-latest-decision-counts": "ccd4ae1d7c95b5394ded1647f1ae6c8a1a021d4d161e895455e0d929efdedcaf",
       "2-territory": "4e2279f60ba9253d806c4947a91dea8013bf69b3a2e6168b07bc802d3c26bbd8",
       "3-1-the-rule": "a0c7724d3b51b590aea06f0d3ab17f5c37e360cb601674dd8865f258bea5ecbf",
       "3-2-the-order": "71043f9c840c1d6601c808230230f1afd3f5ea8c5894ed840e7a960bf57f31dc",
@@ -81,7 +99,7 @@
       "3-7-the-person-s-own-change-request": "3a5f0db28d80226d790edca1413f0463f5d590bdc39bd51c0a122113a52998e3",
       "3-behavior": "bbf2e2b1a5a9249838451996148dfc21813c5e4c951d75607b3d97850883904c",
       "4-out-of-scope": "d96d7ba8a58a00fdbca2977f1867848a7c11988c2d99576f71f5ce89fc54fc61",
-      "5-resolved-decisions": "8af868dd7d3bfae5eb5dabb902361445243cb0ffa297288959b331c6e4cab6f5",
+      "5-resolved-decisions": "e8b354376e91e36a46d9a63bd7bc84038f24c7a4ee39833f6eaa8550b55df6ba",
       "6-open-for-the-owner": "843db229e14acc58fe775e2f2206fba40a46dcaf3dbe9d6997e820681cb11a8e",
       "verification": "fa2ed3d13ca4dd1890957dfa52254f1a56b596f9838fa785ccf67bc94c39fca9"
     },
@@ -107,6 +125,6 @@
     "summary": "Amends specs 037, 161, 170 and 190. The admission evaluator counts every approval it is given, also one whose reviewer asked for changes afterwards. The owner decided that the latest decision counts. This spec gives the shared evaluator that rule, in the order the scope recorded the decisions, and has the offline bundle reader refuse a bundle that leaves a decision out, since leaving out a change request would now turn a refusal into an admission.\n",
     "title": "An approval stops counting when the same reviewer asks for changes after it"
   },
-  "shardHash": "563c4a2e6ca575d381276bd47da7dc787e567cf5127915d2d1f530f6408feafb",
+  "shardHash": "f11c1f27d8e509937942e7510c2d3b2d9af32eba90ddff848f297729547bac7f",
   "specVersion": "1.11.0"
 }

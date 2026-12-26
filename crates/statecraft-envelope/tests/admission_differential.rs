@@ -122,6 +122,9 @@ fn kind(r: &RefusalCode) -> &'static str {
 #[derive(Default)]
 struct Seen {
     cases: usize,
+    /// Inputs with an approval spec 198 cancels, and without one.
+    cancelled: usize,
+    uncancelled: usize,
     admits: usize,
     alone: BTreeMap<&'static str, usize>,
     among: BTreeMap<&'static str, usize>,
@@ -167,7 +170,27 @@ fn agree_with(
         registration: Hash::of(b"registration"),
         prescreen,
     };
-    let old = admission_oracle::evaluate(policy, &input);
+    // Spec 198: an approval its reviewer followed with a change request is no
+    // approval, so the oracle, which predates the rule, is given the input
+    // without it. Where there is none, both see the same input.
+    let standing: Vec<Decision> = decisions
+        .iter()
+        .enumerate()
+        .filter(|(n, d)| {
+            let follows = |l: &Decision| !l.approves && l.reviewer == d.reviewer;
+            !(d.approves && decisions[n + 1..].iter().any(follows))
+        })
+        .map(|(_, d)| d.clone())
+        .collect();
+    seen.cancelled += usize::from(standing.len() < decisions.len());
+    seen.uncancelled += usize::from(standing.len() == decisions.len());
+    let old = admission_oracle::evaluate(
+        policy,
+        &AdmissionInput {
+            decisions: &standing,
+            ..input.clone()
+        },
+    );
     let new = evaluate(policy, &input);
     assert_eq!(new, old, "policy {policy:?}, input {input:?}");
     assert_eq!(
@@ -702,6 +725,7 @@ fn seeded_mixed_inputs_agree() {
 /// The seven codes the evaluator can produce, each seen alone and in company,
 /// and admissions seen too.
 fn assert_covered(seen: &Seen) {
+    assert!(seen.cancelled > 0 && seen.uncancelled > 0);
     assert!(seen.admits > 0, "no admission was generated");
     for code in [
         "missing-required-artifact",

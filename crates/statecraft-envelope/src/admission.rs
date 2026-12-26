@@ -112,6 +112,10 @@ pub struct Decision {
     /// The delegation the decision was made under, when it was (rule 3).
     /// Such a decision is never counted under versions 1 and 2.
     pub delegation: Option<Via>,
+    /// Whether the claim is erased, and the reviewer with it (spec 198
+    /// section 3.3). Such an approval never counts, and such a change request
+    /// may have been anyone's.
+    pub erased: bool,
 }
 
 impl Decision {
@@ -125,7 +129,22 @@ impl Decision {
             assurance: None,
             submission: None,
             delegation: None,
+            erased: false,
         }
+    }
+
+    /// A change request whose claim is erased: it names no reviewer.
+    pub fn erased_change_request(id: AttestationId) -> Self {
+        Decision {
+            erased: true,
+            ..Decision::new(id, false, Principal::new(PrincipalKind::Human, ""))
+        }
+    }
+
+    /// Whether this is a change request `who` made or, its claim erased, may
+    /// have made.
+    fn asks_changes_of(&self, who: &Principal) -> bool {
+        !self.approves && (self.erased || self.reviewer == *who)
     }
 
     /// Whether a version 2 policy counts this decision on `registration`
@@ -385,7 +404,8 @@ pub struct DelegatedEvidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Uncounted {
     /// `policy`, `inputs`, `act`, `authoring-attempt`, `not-self-made`,
-    /// `chain`, `human-root`, `unexpired-unrevoked` or `evidence`.
+    /// `chain`, `human-root`, `unexpired-unrevoked`, `evidence` or
+    /// `latest-decision`.
     pub condition: &'static str,
     /// The reason within it, one kebab-case word.
     pub reason: &'static str,
@@ -563,6 +583,10 @@ fn conditions(
     if let Err(reason) = check_chain_root(evidence.owner_keys.as_ref(), &chain.root) {
         return uncounted("chain", reason);
     }
+    // Spec 198: nor has a change request taken it away.
+    if !stands(input, evidence, decision) {
+        return uncounted("latest-decision", "changes-requested");
+    }
     DelegatedCount {
         counted: true,
         failed: None,
@@ -575,6 +599,38 @@ fn conditions(
 fn grantor<'a>(evidence: &'a DelegatedEvidence, decision: &Decision) -> Option<&'a Principal> {
     let grant = evidence.decisions.get(&decision.id)?.grant.as_ref()?;
     Some(&grant.act.as_ref()?.actor)
+}
+
+/// Whether no change request stops `decision`, an approval, from counting
+/// (spec 198): none by its reviewer follows it and, under a delegation, none by
+/// the person who made the grant follows it or stood when it was given. It
+/// says nothing of what else an approval needs.
+fn stands(input: &AdmissionInput<'_>, evidence: &DelegatedEvidence, decision: &Decision) -> bool {
+    let Some(at) = input.decisions.iter().position(|d| d.id == decision.id) else {
+        return false;
+    };
+    let (before, after) = (&input.decisions[..at], &input.decisions[at + 1..]);
+    if decision.erased || after.iter().any(|d| d.asks_changes_of(&decision.reviewer)) {
+        return false;
+    }
+    if decision.delegation.is_none() {
+        return true;
+    }
+    // A delegated approval whose grant cannot be read counts as none already.
+    let Some(person) = grantor(evidence, decision) else {
+        return false;
+    };
+    // The person's last word before it: a change request stands until an
+    // approval of their own that counts.
+    let stood = before
+        .iter()
+        .rev()
+        .find(|d| {
+            d.asks_changes_of(person)
+                || (d.approves && d.reviewer == *person && d.counts_under_v2(input.registration))
+        })
+        .is_some_and(|d| !d.approves);
+    !stood && !after.iter().any(|d| d.asks_changes_of(person))
 }
 
 /// Spec 170 section 3.4: whether the evidence for the candidate is
@@ -800,7 +856,9 @@ impl Prescreen {
 pub struct AdmissionInput<'a> {
     /// Every artifact verdict for the revision, with its attestation id.
     pub verdicts: &'a [(AttestationId, EvidenceVerdict)],
-    /// Every decision recorded for the revision.
+    /// Every decision recorded for the revision, in scope order: the order of
+    /// the entries that issued them (spec 198 section 3.2). The caller puts
+    /// them there, a change request whose claim is erased included.
     pub decisions: &'a [Decision],
     /// The submitting party, `{ sub, delegation? }` (spec 161 section 3.3):
     /// its principal, and the spec 151 `via` when a delegation was the means.
@@ -1103,6 +1161,9 @@ fn checks(
                 PolicyVersion::V1 => d.delegation.is_none(),
                 PolicyVersion::V2 | PolicyVersion::V3 => d.counts_under_v2(input.registration),
             })
+            // Spec 198: under every version, unless a change request by the
+            // same reviewer follows.
+            .filter(|d| stands(input, evidence, d))
             .map(|d| d.reviewer.clone())
             .collect(),
     );
@@ -1553,6 +1614,152 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         }
+    }
+
+    /// The approvals that count after `steps`, in scope order: a name and `+`
+    /// for an approval or `-` for a change request, `?-` for one whose claim
+    /// is erased. `bot` and `bot-2` act under rae's grants, `kit` under lee's;
+    /// every other name is a person. A trailing `!` leaves the act out.
+    fn after(steps: &[&str], edit: impl Fn(&mut Counting)) -> u32 {
+        let mut c = Counting::new();
+        for (n, step) in steps.iter().enumerate() {
+            let id = AttestationId(Hash::of(format!("step {n}").as_bytes()));
+            let (step, bare) = match step.strip_suffix('!') {
+                Some(s) => (s, true),
+                None => (*step, false),
+            };
+            let (who, word) = step.split_at(step.len() - 1);
+            if who == "?" {
+                c.decisions.push(Decision::erased_change_request(id));
+                continue;
+            }
+            c = match who {
+                "bot" | "bot-2" => c.delegated(who, "rae"),
+                "kit" => c.delegated(who, "lee"),
+                _ => c.own(who),
+            };
+            let d = c.decisions.last_mut().unwrap();
+            d.approves = word == "+";
+            if bare {
+                (d.assurance, d.submission) = (None, None);
+            }
+            if let Some(own) = c.evidence.decisions.remove(&d.id) {
+                c.evidence.decisions.insert(id, own);
+            }
+            d.id = id;
+        }
+        edit(&mut c);
+        c.have()
+    }
+
+    /// Spec 198 sections 3.1 and 3.3, for people's own decisions.
+    #[test]
+    fn latest_decision_of_a_person_counts() {
+        for (steps, have) in [
+            (&["rae+"][..], 1),
+            (&["rae+", "rae-"], 0),
+            (&["rae-", "rae+"], 1),
+            // The earlier approval does not come back with the later one.
+            (&["rae+", "rae-", "rae+"], 1),
+            (&["rae+", "rae+"], 2),
+            (&["rae+", "lee+", "rae-"], 1),
+            // A change request that carries no act cancels; an approval that
+            // carries none restores nothing.
+            (&["rae+", "rae-!"], 0),
+            (&["rae+", "rae-", "rae+!"], 0),
+            // An erased change request may have been anyone's.
+            (&["rae+", "lee+", "?-"], 0),
+            (&["rae+", "?-", "lee+"], 1),
+        ] {
+            assert_eq!(after(steps, |_| {}), have, "{steps:?}");
+        }
+    }
+
+    /// Spec 198 section 3.7, under grants by rae and by lee.
+    #[test]
+    fn latest_decision_of_the_grantor_outranks_their_delegates() {
+        let cases = [
+            (&["bot+"][..], 1),
+            (&["bot+", "bot-"], 0),
+            (&["bot+", "rae-"], 0),
+            // While it stands, no approval under the grant counts.
+            (&["rae-", "bot+"], 0),
+            (&["rae-", "bot+", "bot-2+"], 0),
+            (&["rae-", "rae+", "bot+"], 2),
+            // One given before it, or while it stood, does not come back.
+            (&["bot+", "rae-", "rae+"], 1),
+            (&["rae-", "bot+", "rae+"], 1),
+            // Only an approval that counts ends it.
+            (&["rae-", "rae+!", "bot+"], 0),
+            // Another person's grant, and the delegate's own change request.
+            (&["kit+", "rae-", "kit+"], 2),
+            (&["bot-", "rae+", "bot-2+"], 2),
+            (&["rae+", "bot-2+", "bot-"], 2),
+            // The erased one may have been the grantor's.
+            (&["bot+", "?-"], 0),
+            (&["?-", "bot+"], 0),
+            (&["?-", "lee+", "bot+"], 1),
+            (&["?-", "rae+", "bot+"], 2),
+            (&["?-", "bot+", "rae+"], 1),
+        ];
+        for (steps, have) in cases {
+            assert_eq!(after(steps, |_| {}), have, "{steps:?}");
+        }
+        // A delegate's change request cancels its approval though the
+        // delegation was revoked since or the policy counts none.
+        for (steps, have) in [(&["rae+", "bot+", "rae-"][..], 0), (&["rae+", "bot-"], 1)] {
+            let revoke = |c: &mut Counting| {
+                for own in c.evidence.decisions.values_mut() {
+                    own.revoked = true;
+                }
+            };
+            assert_eq!(after(steps, revoke), have, "revoked: {steps:?}");
+            let off = |c: &mut Counting| c.policy.count_delegated_decisions = false;
+            assert_eq!(after(steps, off), have, "not counted: {steps:?}");
+        }
+    }
+
+    /// Spec 198 section 3.1 rule 5: the submitter who approves and then asks
+    /// for changes is no approver at all.
+    #[test]
+    fn latest_decision_cancels_an_approval_for_every_check() {
+        let mut c = Counting::new().own("sam").own("rae");
+        assert_eq!(c.refusals(conditions), [RefusalCode::ApproverIsSubmitter]);
+        let mut change = Decision::new(AttestationId(Hash::of(b"change")), false, human("sam"));
+        c.decisions.push(change.clone());
+        assert_eq!(c.refusals(conditions), []);
+        // Under version 1 as well, for a decision with no act.
+        c.policy = AdmissionPolicy {
+            min_approvals: 1,
+            ..AdmissionPolicy::default()
+        };
+        assert_eq!(c.refusals(conditions), []);
+        change.id = AttestationId(Hash::of(b"another"));
+        change.reviewer = human("rae");
+        c.decisions.push(change);
+        assert_eq!(
+            c.refusals(conditions),
+            [RefusalCode::ApprovalsInsufficient { have: 0, need: 1 }]
+        );
+    }
+
+    /// The cancelled delegated approval says so, after every other condition.
+    #[test]
+    fn latest_decision_is_the_last_condition_of_a_delegated_approval() {
+        let mut c = Counting::new().delegated("bot", "rae");
+        let change = AttestationId(Hash::of(b"change"));
+        c.decisions.push(Decision::new(change, false, human("rae")));
+        let input = AdmissionInput {
+            verdicts: &[],
+            decisions: &c.decisions,
+            submitter: &c.submitter,
+            registration: Hash::of(b"registration"),
+            prescreen: Prescreen::Missing,
+        };
+        assert_eq!(
+            conditions(&c.policy, &input, &c.evidence, &c.decisions[0]),
+            uncounted("latest-decision", "changes-requested")
+        );
     }
 
     #[test]

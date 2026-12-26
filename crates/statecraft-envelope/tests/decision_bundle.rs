@@ -12,9 +12,9 @@ use statecraft_envelope::attestation::{
     UnsignedAttestation,
 };
 use statecraft_envelope::bundle::{
-    AI_PRESCREEN, APPROVAL, AdmissionCheck, DELEGATION_VERIFIED, DecisionBundle, EVIDENCE_VERDICT,
-    HUMAN_ACT, NamedPrescreen, POLICY_CHANGED, POLICY_EVAL, Superseded, admission_inputs,
-    policy_digest, verify,
+    AI_PRESCREEN, APPROVAL, AdmissionCheck, CHANGE_REQUEST, DELEGATION_VERIFIED, DecisionBundle,
+    EVIDENCE_VERDICT, HUMAN_ACT, NamedPrescreen, POLICY_CHANGED, POLICY_EVAL, Superseded,
+    admission_inputs, policy_digest, verify,
 };
 use statecraft_envelope::cbor::{cid_of, encode};
 use statecraft_envelope::dimensions::{Admission, AdmissionPolicy, RefusalCode};
@@ -416,7 +416,7 @@ fn none_is_not_success_and_an_unreproducible_admission_says_why() {
     let policy = AdmissionPolicy::permissive();
     let (s, set, approval, eval) = decided(&policy);
     let v = verify(
-        &s.bundle(set.digest, None, vec![]),
+        &s.bundle(set.digest, None, vec![approval]),
         &set,
         SCOPE,
         Some(&policy),
@@ -988,7 +988,6 @@ fn an_act_that_is_not_the_decisions_own_is_no_act() {
 // ---------------------------------------------------------------------------
 
 use delegated_bundle::{Delegated, PLATFORM, Platform, Repo};
-use statecraft_envelope::bundle::CHANGE_REQUEST;
 use statecraft_envelope::fact::FactVerdict;
 use statecraft_envelope::issuer::RootSetV2 as SetV2;
 
@@ -1089,7 +1088,9 @@ fn via_on_a_decision_or_under_a_non_human_actor_diverges() {
         );
     }
 
-    // A human-act record, and an approval no decision names.
+    // A human-act record, and an approval no decision names: one about this
+    // revision is a decision left out (spec 198), and one about another is held
+    // to the same rule.
     let mut r = fresh();
     let act = Value::map()
         .with("assurance", Value::text("passkey"))
@@ -1104,7 +1105,14 @@ fn via_on_a_decision_or_under_a_non_human_actor_diverges() {
     );
     let mut r = fresh();
     let claim = r.approval_claim("rae").with("via", via.to_value()).unwrap();
-    let id = r.attest(APPROVAL, claim);
+    r.attest(APPROVAL, claim.clone());
+    let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
+    assert!(
+        why.ends_with("that the bundle's decisions do not name"),
+        "{why}"
+    );
+    let mut r = fresh();
+    let id = r.attest_about(Hash::of(b"another revision"), APPROVAL, claim);
     let why = first_divergence(&r.bundle(digest, None, vec![], None), &set);
     assert!(
         why.contains(&id.to_hex()) && why.ends_with("a decision never does"),
@@ -1999,6 +2007,156 @@ fn a_delegated_decision_is_read_only_under_a_policy_that_counts_one() {
 fn erase_claim(s: &mut Scope, attestation: Hash) {
     let bytes = &s.objects[&format!("dag-cbor:{}", attestation.to_hex())];
     let target = Attestation::decode(bytes).unwrap().body.claim;
+    s.objects.remove(&target.to_string_key());
+    let tombstone = Tombstone {
+        target,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Object,
+    }
+    .to_fact();
+    s.tombstones.push(tombstone.canonical_bytes());
+    s.append(&tombstone);
+}
+
+/// A scope of `steps` by people, a name and `+` for an approval or `-` for a
+/// change request, that ends in the cell's `admit` under one approval needed;
+/// the decisions in scope order.
+fn reviewed(steps: &[&str]) -> (Scope, VerifiedRootSet, Vec<Hash>, Hash, AdmissionPolicy) {
+    let policy = AdmissionPolicy {
+        min_approvals: 1,
+        ..AdmissionPolicy::permissive()
+    };
+    let owner = signer("statecraft TEST-ONLY bundle owner root: public, never production");
+    let issuer = signer("statecraft TEST-ONLY bundle platform issuer: public, never production");
+    let set = pinned(&owner, &issuer, SCOPE);
+    let mut s = Scope::new(issuer);
+    let decisions = steps
+        .iter()
+        .map(|step| {
+            let (who, word) = step.split_at(step.len() - 1);
+            let claim = approval_claim(&s.revision, who);
+            s.attest(
+                if word == "+" {
+                    APPROVAL
+                } else {
+                    CHANGE_REQUEST
+                },
+                claim,
+            )
+        })
+        .collect();
+    let admit = policy_eval_claim(policy_digest(&policy), &[], &Admission::Admit, None);
+    let eval = s.attest(POLICY_EVAL, admit);
+    (s, set, decisions, eval, policy)
+}
+
+/// Spec 198 sections 3.1, 3.2 and 3.6: the order of the entries decides, and an
+/// `admit` recorded over a cancelled approval diverges.
+#[test]
+fn latest_decision_is_the_last_one_the_scope_recorded() {
+    for (steps, word) in [
+        (&["rae+"][..], "admit"),
+        (&["rae+", "rae-"], "refuse"),
+        (&["rae-", "rae+"], "admit"),
+        (&["rae+", "lee-"], "admit"),
+        (&["rae+", "rae-", "rae+"], "admit"),
+    ] {
+        let (s, set, decisions, eval, policy) = reviewed(steps);
+        let mut backwards = decisions.clone();
+        backwards.reverse();
+        for named in [decisions.clone(), backwards] {
+            let b = s.bundle(set.digest, Some(eval), named);
+            let v = verify(&b, &set, SCOPE, Some(&policy));
+            assert_eq!(v.divergence, None, "{steps:?}");
+            let read: Vec<Hash> = v.decisions.iter().map(|d| d.id).collect();
+            assert_eq!(read, decisions, "{steps:?}");
+            let expected = if word == "admit" {
+                AdmissionCheck::Reproduced {
+                    decision: word.into(),
+                }
+            } else {
+                AdmissionCheck::Diverged {
+                    recorded: "admit".into(),
+                    reproduced: word.into(),
+                }
+            };
+            assert_eq!(v.admission, expected, "{steps:?}");
+        }
+    }
+}
+
+/// Spec 198 section 3.3: an erased change request keeps its place, under every
+/// policy, and is reported beside the decisions.
+#[test]
+fn latest_decision_erased_cancels_every_earlier_approval() {
+    for (steps, erased, word) in [
+        (&["rae+", "lee-"][..], 1, "refuse"),
+        (&["lee-", "rae+"], 0, "admit"),
+        (&["rae+", "lee-", "kim+"], 1, "admit"),
+    ] {
+        let (mut s, set, decisions, eval, policy) = reviewed(steps);
+        erase_claim(&mut s, decisions[erased]);
+        let b = s.bundle(set.digest, Some(eval), decisions.clone());
+        let v = verify(&b, &set, SCOPE, Some(&policy));
+        assert_eq!(v.divergence, None, "{steps:?}");
+        assert_eq!(v.erased_decisions, [decisions[erased]], "{steps:?}");
+        assert_eq!(v.decisions.len(), steps.len() - 1, "{steps:?}");
+        assert_eq!(v.passes(), word == "admit", "{steps:?}");
+        // The dry-run's reading holds it in its place too.
+        let read = admission_inputs(&b).unwrap().evaluated;
+        let ids: Vec<Hash> = read.iter().map(|d| d.id.0).collect();
+        assert_eq!(ids, decisions, "{steps:?}");
+        assert!(read[erased].erased && !read[erased].approves);
+    }
+}
+
+/// Spec 198 section 3.4: a decision the scope issued about the revision and the
+/// bundle does not name fails it whole, whatever of it is erased.
+#[test]
+fn latest_decision_left_out_fails_the_bundle_whole() {
+    let (s, set, decisions, eval, policy) = reviewed(&["rae+", "rae-"]);
+    let why = |s: &Scope, admission, named| {
+        let b = s.bundle(set.digest, admission, named);
+        let v = verify(&b, &set, SCOPE, Some(&policy));
+        assert!(!v.passes());
+        assert_eq!(admission_inputs(&b).err().is_some(), v.divergence.is_some());
+        v.divergence.unwrap_or_default()
+    };
+    for (n, predicate) in [(0, APPROVAL), (1, CHANGE_REQUEST)] {
+        let expected = format!(
+            "entry {}: it issues a {predicate} about this revision that the bundle's decisions do not name",
+            n + 1
+        );
+        for admission in [None, Some(eval)] {
+            assert_eq!(why(&s, admission, vec![decisions[1 - n]]), expected);
+        }
+        let (mut erased, ..) = reviewed(&["rae+", "rae-"]);
+        erase_claim(&mut erased, decisions[n]);
+        assert_eq!(why(&erased, None, vec![decisions[1 - n]]), expected);
+        // Its own bytes erased: the fact that issued it still says what it was.
+        let (mut erased, ..) = reviewed(&["rae+", "rae-"]);
+        erase_attestation(&mut erased, decisions[n]);
+        assert_eq!(why(&erased, None, vec![decisions[1 - n]]), expected);
+        assert_eq!(why(&erased, None, decisions.clone()), expected);
+    }
+    // One about another subject is not this revision's.
+    let (mut s, set, decisions, _, policy) = reviewed(&["rae+"]);
+    let other = Hash::of(b"another revision");
+    s.attest_about(other, CHANGE_REQUEST, approval_claim(&other, "rae"));
+    let v = verify(
+        &s.bundle(set.digest, None, decisions),
+        &set,
+        SCOPE,
+        Some(&policy),
+    );
+    assert_eq!(v.divergence, None);
+}
+
+/// Erase `attestation`'s own bytes and record the tombstone in the scope.
+fn erase_attestation(s: &mut Scope, attestation: Hash) {
+    let target = Attestation::decode(&s.objects[&format!("dag-cbor:{}", attestation.to_hex())])
+        .unwrap()
+        .object_cid();
     s.objects.remove(&target.to_string_key());
     let tombstone = Tombstone {
         target,

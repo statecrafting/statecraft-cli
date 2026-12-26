@@ -12,9 +12,9 @@
 //! so no signature is verified here; `hosted decision` is the verification.
 
 use serde_json::{Value, json};
-use statecraft_envelope::admission::{AdmissionInput, Decision, evaluate_traced};
+use statecraft_envelope::admission::{AdmissionInput, evaluate_traced};
 use statecraft_envelope::attestation::{Principal, PrincipalKind};
-use statecraft_envelope::bundle::{DecisionBundle, NamedDecision, admission_inputs, policy_digest};
+use statecraft_envelope::bundle::{DecisionBundle, admission_inputs, policy_digest};
 use statecraft_envelope::dimensions::AdmissionPolicy;
 use statecraft_envelope::via::Submitter;
 use std::path::Path;
@@ -96,18 +96,13 @@ pub fn dry_run(rest: &[String]) -> Outcome {
             ));
         }
     };
-    let counted: Vec<Decision> = inputs
-        .decisions
-        .iter()
-        .map(NamedDecision::decision)
-        .collect();
     // Spec 161: the revision id is the hash of its `revision.registered`
     // fact, so it is the registration digest a version 2 decision binds to.
     let traced = evaluate_traced(
         &policy,
         &AdmissionInput {
             verdicts: &inputs.verdicts,
-            decisions: &counted,
+            decisions: &inputs.evaluated,
             submitter: &submitter,
             registration: bundle.revision,
             prescreen: inputs.prescreen.clone(),
@@ -150,7 +145,7 @@ pub fn dry_run(rest: &[String]) -> Outcome {
         "inputs": {
             "submitter": submitter.principal().id,
             "verdicts": inputs.verdicts.len(),
-            "decisions": inputs.decisions.len(),
+            "decisions": inputs.evaluated.len(),
         },
         "decision": decision,
         "reasons": &reasons,
