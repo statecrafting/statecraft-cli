@@ -62,6 +62,7 @@ pub mod gateway;
 pub mod golden;
 pub mod outcome;
 pub mod pane;
+pub mod pane_hook;
 pub mod probe;
 pub mod qualification;
 pub mod spawn;

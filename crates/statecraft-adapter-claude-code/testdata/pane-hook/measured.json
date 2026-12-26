@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "platform": "darwin",
+  "measured": "2026-12-26",
+  "versions": {
+    "2.1.339": {
+      "terminalYes": "hook-keeps-waiting"
+    },
+    "2.1.341": {
+      "terminalYes": "hook-keeps-waiting"
+    },
+    "2.1.345": {
+      "terminalYes": "hook-keeps-waiting"
+    },
+    "2.1.355": {
+      "terminalYes": "hook-keeps-waiting"
+    },
+    "2.1.356": {
+      "terminalYes": "hook-keeps-waiting"
+    },
+    "2.1.358": {
+      "hookAllow": "call-runs",
+      "hookDeny": "call-denied",
+      "hookPrintsNothing": "prompt-stays-usable",
+      "terminalNo": "hook-ended-by-sigterm",
+      "sessionEnded": "hook-ended-by-sigterm",
+      "lateDecision": "ignored",
+      "terminalYes": "hook-keeps-waiting"
+    }
+  }
+}
