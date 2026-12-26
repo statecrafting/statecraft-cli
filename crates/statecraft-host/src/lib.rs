@@ -16,6 +16,7 @@
 //! - [`lock`]: the one-worker-per-user lock (section 3.4 rule 1);
 //! - [`notify`]: whether this host's items may buzz a phone (spec 181);
 //! - [`pane`]: the `tmux` sessions a person starts (spec 194);
+//! - [`pane_settings`]: the settings file each of those sessions starts with (spec 194);
 //! - [`questions`]: the permission questions of those sessions (spec 194);
 //! - [`publish`]: the inbox publisher's derivation and ledger (spec 129);
 //! - [`reviews`]: the reviews that wait for a person (spec 183);
@@ -34,6 +35,7 @@ pub mod lock;
 pub mod notify;
 pub mod owed;
 pub mod pane;
+pub mod pane_settings;
 pub mod pin;
 pub mod prototype;
 pub mod publish;

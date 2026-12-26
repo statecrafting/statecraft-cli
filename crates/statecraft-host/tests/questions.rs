@@ -327,3 +327,16 @@ fn signal_that_is_malformed_or_has_no_worker_changes_nothing() {
     host.questions = None;
     questions::signal(&host.dir, &Message::Over(PANE.into()));
 }
+
+#[test]
+fn the_list_is_what_the_worker_holds() {
+    let mut host = Host::new(LIMIT);
+    assert_eq!(questions::list(&host.dir), Some(Vec::new()));
+    // More than a socket's buffer holds.
+    let long = asking(PANE, &"x".repeat(800));
+    let _hooks: Vec<_> = (0..40).map(|_| host.hook(long.clone())).collect();
+    host.wait_for(40);
+    assert_eq!(questions::list(&host.dir), Some(host.questions().open()));
+    host.questions = None;
+    assert_eq!(questions::list(&host.dir), None, "no worker");
+}

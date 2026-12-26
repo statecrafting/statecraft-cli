@@ -88,7 +88,7 @@
     "sectionDigests": {
       "1-purpose": "402bcfd9082f7714beca8a62f4bf598c4f3c9a6038f11b69ab2d4e9d1762c3d1",
       "2-territory": "df537a2c022df07aca20eef4c4c8000cdcc94b30926079d120c387196be8ff4a",
-      "200-withdrawing-a-pane-s-question": "f8fefce682f90615c403ad18fd841b7c039ce2d31b3e64f26900cc73ce11d338",
+      "200-withdrawing-a-pane-s-question": "47de7a81305d48429ad497d022b553d7a9cfef441c87303b70728c43a90d1d79",
       "3-1-three-signals": "ef6d8a8498d54b06b120cc5e124491e4b9f75ee23b22a0faa92acf3b51eacc54",
       "3-2-what-a-signal-withdraws": "0f21a961843e8156a64f4830699ca113bcc4ecf2d5900bfa7ddddc2f6a54b091",
       "3-3-what-is-measured": "25d94b4b598c09d6de700a2977ff54780c9947ddcbe34754b5e0459da8fd2934",
@@ -97,9 +97,9 @@
       "3-6-scenarios": "56a3911b5f0e05d0f502f479f0a1ca069d581eb279602932e9af6521df2a86ac",
       "3-behavior": "bed50b6175c66ff2e8105cd4141b743de729a17ed7301d62f01fa5c48a209a71",
       "4-out-of-scope": "78d83f104548e8e1aaab66dd637be6281da198b23ea5533438720ff1cac5e47b",
-      "5-resolved-decisions": "fde3f79155892f0a276869ad851ad82bdcaf0ef0fdccbf52c3c182677081ce00",
+      "5-resolved-decisions": "4d57687606f216ffa22541d94b4ab30c6064e79bf392e9dc415bfeed39e27338",
       "6-open-for-the-owner": "274651e554c4318ece135bea7a302084671cd44be5c121bc37d5e478db714b1f",
-      "verification": "ce3747a6f69be2e4ff1eaeaae9020e00009658265a1b9758ae45bcd7aae4579e"
+      "verification": "8b0fbac38d437e69da622d4403e10c2d298d5a40ea5a1ce736372eb59dffd8a1"
     },
     "sectionHeadings": [
       "200: Withdrawing a pane's question",
@@ -122,6 +122,6 @@
     "summary": "Amends spec 194. It trusts a tool's hook only if the hook ends when the person answers in the terminal. Claude Code ends it on a no and not on a yes, on every version measured, so no pane could offer a question to the phone. The pane now also reports when a tool call finishes, when a turn ends and when the next prompt is typed, and the question is withdrawn then. Until one of these arrives, an answer from the phone changes nothing, and nothing says that it did. A subagent's question is asked in the terminal alone.\n",
     "title": "A pane's question is withdrawn when the tool shows that the person answered in the terminal"
   },
-  "shardHash": "e6b3cd855539fd534b2cda9be56494e89c56ffe8b6e1ecf90c6500489757b398",
+  "shardHash": "0159df5f9cb685c83a282b8abec0fc60dd9a1590b953d889854ad3cd8d03561b",
   "specVersion": "1.11.0"
 }

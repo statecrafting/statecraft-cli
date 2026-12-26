@@ -8,6 +8,8 @@
 mod json_naming;
 
 use serde_json::{Value, json};
+use statecraft_host::dir::HostDir;
+use statecraft_host::questions::{self, Ask, LIMIT, Questions};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
@@ -33,11 +35,16 @@ impl Desk {
             .find(|p| p.is_file())
             .expect("tmux is not on PATH");
         std::os::unix::fs::symlink(tmux, desk.at("bin/tmux")).unwrap();
+        desk.version("2.1.357 (Claude Code)\n");
         desk.program(
             "claude",
-            "#!/bin/sh\necho \"$*\" > \"${0%/*}/../args\"\nseq 1 60\necho ready\nexec sleep 600\n",
+            "#!/bin/sh\n[ \"$1\" = --version ] && { cat \"${0%/*}/../version\"; exit; }\necho \"$*\" > \"${0%/*}/../args\"\nseq 1 60\necho ready\nexec sleep 600\n",
         );
         desk
+    }
+
+    fn version(&self, text: &str) {
+        std::fs::write(self.at("version"), text).unwrap();
     }
 
     fn at(&self, path: &str) -> PathBuf {
@@ -363,4 +370,104 @@ fn pane_attach_is_tmux_on_that_pane() {
         assert_eq!(p["attached"], p["name"] == "sc-app-1", "{p}");
     }
     desk.tmux(&["-L", "outer", "kill-server"]);
+}
+
+/// Spec 200 section 3.3: a measured version gets its hooks by a file of this
+/// product's, and any other starts without and says so.
+#[test]
+fn pane_start_gives_hooks_to_a_measured_version_alone() {
+    let desk = Desk::new();
+    let root = desk.project("app");
+    let start = |extra: &[&str]| {
+        let (code, v) = desk.json(&[&["pane", "start", &root, "--tool", "claude"], extra].concat());
+        assert_eq!(code, Some(0), "{v}");
+        let args = desk.args();
+        std::fs::remove_file(desk.at("args")).unwrap();
+        (v, args)
+    };
+    for (version, reason) in [
+        ("2.1.357 (Claude Code)\n", "version-not-measured"),
+        ("", "version-unreadable"),
+    ] {
+        desk.version(version);
+        let (v, args) = start(&["--name", reason]);
+        assert_eq!(v["hooks"], json!({ "absent": reason }));
+        assert_eq!(args, "--permission-mode manual\n");
+    }
+    desk.version("2.1.358 (Claude Code)\n");
+    let (v, args) = start(&["--name", "bypass", "--bypass"]);
+    assert_eq!(v["hooks"], json!({ "absent": "bypass" }));
+    assert!(!args.contains("--settings"), "{args}");
+
+    let (v, args) = start(&["--name", "1"]);
+    assert_eq!(v["hooks"], "registered");
+    let id = v["id"].as_str().unwrap();
+    let file = desk.at(&format!(".statecraft-host/pane-{id}.json"));
+    let expected = format!("--permission-mode manual --settings {}\n", file.display());
+    assert_eq!(args, expected);
+    let settings: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let hook = &settings["hooks"]["PermissionRequest"][0]["hooks"][0];
+    let command = hook["command"].as_str().unwrap();
+    assert!(
+        command.ends_with(&format!(" __pane_hook claude {id}")),
+        "{command}"
+    );
+    assert_eq!(hook["timeout"], 1860);
+
+    // A name that is taken leaves no file, and an ended pane's goes.
+    let files = || {
+        let entries = std::fs::read_dir(desk.at(".statecraft-host")).unwrap();
+        let paths = entries.map(|e| e.unwrap().path());
+        paths.filter(|p| p.is_file()).collect::<Vec<_>>()
+    };
+    let taken = ["pane", "start", &root, "--tool", "claude", "--name", "1"];
+    assert_eq!(desk.reason(&taken), "name-taken");
+    assert_eq!(files(), std::slice::from_ref(&file));
+    assert_eq!(desk.json(&["pane", "stop", id]).0, Some(0));
+    let old = std::time::SystemTime::now() - Duration::from_secs(120);
+    let stale = std::fs::File::options().write(true).open(&file).unwrap();
+    stale.set_modified(old).unwrap();
+    let (v, _) = start(&["--name", "2"]);
+    let id = v["id"].as_str().unwrap();
+    let kept = desk.at(&format!(".statecraft-host/pane-{id}.json"));
+    assert_eq!(files(), [kept]);
+}
+
+#[test]
+fn pane_list_shows_what_a_pane_asks_while_the_worker_runs() {
+    let desk = Desk::new();
+    let root = desk.project("app");
+    let mut ids = Vec::new();
+    for name in ["1", "2"] {
+        let (_, v) = desk.json(&["pane", "start", &root, "--tool", "claude", "--name", name]);
+        ids.push(v["id"].as_str().unwrap().to_string());
+    }
+    let open = |id: &str| {
+        let (_, v) = desk.json(&["pane", "list"]);
+        let panes = v["panes"].as_array().unwrap();
+        let pane = panes.iter().find(|p| p["id"] == id).unwrap();
+        pane["openQuestions"].clone()
+    };
+    assert_eq!(open(&ids[0]), json!({ "absent": "no-worker" }));
+
+    let dir = HostDir::new(desk.at(".statecraft-host"));
+    dir.ensure().unwrap();
+    let worker = Questions::serve(&dir, LIMIT, Box::new(|| Some("q-1".into()))).unwrap();
+    let ask = Ask {
+        pane: ids[0].clone(),
+        tool: "Bash".into(),
+        input: "ab".repeat(32),
+    };
+    let asking = std::thread::spawn({
+        let dir = dir.clone();
+        move || questions::ask(&dir, ask, LIMIT)
+    });
+    let asked = Desk::until(|| open(&ids[0]), |q| q[0].is_object());
+    assert_eq!(
+        (&asked[0]["id"], &asked[0]["tool"]),
+        (&json!("q-1"), &json!("Bash"))
+    );
+    assert_eq!(open(&ids[1]), json!([]));
+    drop(worker);
+    assert_eq!(asking.join().unwrap(), None);
 }
