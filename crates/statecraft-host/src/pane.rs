@@ -4,8 +4,8 @@
 //! an id is not a pane.
 //!
 //! Every value is one element of an argument vector. `tmux` itself reads
-//! three things out of an argument: a last `;` ends the command, a start
-//! directory is a format in which `#(...)` runs a program, and an option set
+//! three things out of an argument: a last `;` ends the command, a name or a
+//! start directory is a format in which `#(...)` runs a program, and an option set
 //! with `-F` is one too. [`argument`] and [`literal`] keep the first two off
 //! what a person gave, and only this module's own text takes the third.
 
@@ -230,9 +230,9 @@ fn no_session(why: &str) -> bool {
 }
 
 fn start_args(start: &Start<'_>) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["new-session", "-d", "-s", start.name, "-c"]
-        .map(OsString::from)
-        .into();
+    let mut args: Vec<OsString> = ["new-session", "-d", "-s"].map(OsString::from).into();
+    args.push(argument(&literal(OsStr::new(start.name))));
+    args.push("-c".into());
     args.push(argument(&literal(start.root.as_os_str())));
     args.push("--".into());
     args.push(argument(start.shell.as_os_str()));

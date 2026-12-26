@@ -149,6 +149,30 @@ fn pane_list_find_and_stop_touch_no_other_session() {
     assert_eq!(desk.tmux.stop(&other), Ok(true));
 }
 
+/// [`pane::name`] gives no such name; a caller that skips it still runs nothing.
+#[test]
+fn pane_start_reads_no_command_or_format_out_of_a_name() {
+    let desk = Desk::new();
+    let root = desk.project("app");
+    for (id, name) in [(ONE, "one#(touch ran);"), (TWO, "two;")] {
+        let started = desk.tmux.start(&Start {
+            id,
+            name,
+            root: &root,
+            shell: Path::new("/bin/sh"),
+            tool: "stand-in",
+            program: &desk.tool(),
+            args: &[],
+            bypass: false,
+        });
+        assert_eq!(started.unwrap().name, name);
+    }
+    assert_eq!(desk.tmux.list().unwrap().len(), 2);
+    for dir in [root.as_path(), desk.home.path()] {
+        assert!(!dir.join("ran").exists(), "a given value was run");
+    }
+}
+
 #[test]
 fn pane_start_under_a_taken_name_starts_nothing() {
     let desk = Desk::new();
