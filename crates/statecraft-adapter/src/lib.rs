@@ -67,6 +67,7 @@ pub mod capability;
 pub mod context;
 pub mod coverage;
 pub mod documentation;
+pub mod early_end;
 pub mod environment;
 pub mod fixed_export;
 pub mod fixture;

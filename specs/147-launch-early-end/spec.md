@@ -29,7 +29,14 @@ depends_on:
   - "109-loop-stop-details"
   - "138-acceptance-suite-detail"
 extends:
+  # Section 3.1: the supervisor keeps the exit and the error stream's end.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
+  # Section 3.1: the launch record's `earlyEnd`, the tail file and its reading.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
   # Sections 3.2 to 3.4: the version fact, `run`'s refusal and the loop's stop.
+  # Section 3.1: `startup show --output stderr`.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
@@ -214,8 +221,8 @@ of section 6 as recommended: `run` refuses, the tail is 4096 bytes, the
 existing version fact is repaired, and a dry run leaves the check to `doctor`.
 Cost: a provider whose version query fails for another reason is refused too.
 
-**2026-12-25 (built): sections 3.2 to 3.4.** Section 3.1 is owed, by a change
-of its own. What the text left open:
+**2026-12-25 (built): sections 3.2 to 3.4.** Section 3.1 came with a
+change of its own. What the text left open:
 
 - A query that starts no process at all is `refused` too. On Linux the
   boundary's failed exec shows as that and not as an exit.
@@ -227,6 +234,21 @@ of its own. What the text left open:
   failure word is the terminal reason the outcome records, or else the terminal
   event's subtype. Only a single word is taken, never a sentence.
 - The dry run's step is `providerVersion`.
+
+**2026-12-26 (built): section 3.1.** What the text left open:
+
+- A stream that ends after output no event could be read from is an early end
+  too. One the deadline or this product stopped is not: it did not end by
+  itself.
+- The error stream is read until it closes. A process that left the child's
+  group can hold it open, so the wait for it is bounded, and the record then
+  counts what was read by that time.
+- A tail that cannot be written leaves no launch record, as spec 138 has it for
+  a suite check, and `run` reports that its evidence was not stored.
+- `startup show --output stderr` answers as `review show --output` does: exit 0
+  with the bytes, `no-output` where nothing was kept, a finding where the file
+  is missing or is not the recorded one, and with `--json` the record alone.
+- A project with no manifest has no launch record, so nothing is kept for it.
 
 ## 6. Open for the owner
 

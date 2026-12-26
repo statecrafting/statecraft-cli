@@ -444,10 +444,49 @@ pub fn usage(verb: crate::commands::Verb) -> &'static str {
         Verb::InitApply => {
             " <path> [--profile <id>] [--setup-input <file>] [--spine =X.Y.Z] [--plan <identity>] [--verify-local] (--setup-input needs --plan)"
         }
-        Verb::StartupShow => " <path> <run-id> [--attempt <n>]",
+        Verb::StartupShow => " <path> <run-id> [--attempt <n>] [--output stderr]",
         Verb::StartupTrial => " <path> (--provider-session | --synthetic) [--deadline <seconds>]",
         _ => " <path>",
     }
+}
+
+/// `startup show --output stderr` (spec 147 section 3.1): the kept end of an
+/// early end's error stream, and only bytes whose digest is the recorded one.
+/// With `json` it prints nothing more than the record, as `review show
+/// --output` does.
+pub fn error_tail(shown: Answer<service::Answer>, json: bool) -> Answer<serde_json::Value> {
+    use crate::decision::refused;
+    let service::Answer::StartupAttempt(attempt) = &shown.value else {
+        return shown.erase();
+    };
+    let Some(tail) = &attempt.error_tail else {
+        return refused(
+            "no-output",
+            "the attempt kept no error output: its child produced an event, wrote none, or the \
+             attempt has no record of its end",
+        );
+    };
+    let Some(bytes) = &tail.bytes else {
+        let detail = match tail.state {
+            "missing" => format!("the stderr tail {} is missing", tail.path),
+            _ => format!("the stderr tail {} does not match the record", tail.path),
+        };
+        return Answer::new(
+            serde_json::json!({
+                "outcome": "finding", "reason": "tail-unreadable", "detail": detail
+            }),
+            Exit::Finding,
+            format!("{detail}\n"),
+        );
+    };
+    if json {
+        return shown.erase();
+    }
+    let mut text = String::from_utf8_lossy(bytes).into_owned();
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    Answer::new(serde_json::json!({ "output": "stderr" }), Exit::Ok, text)
 }
 
 #[cfg(test)]

@@ -1025,6 +1025,98 @@ fn with_no_acknowledgment_nothing_is_resolved_and_work_is_withheld() {
     );
 }
 
+/// Spec 147 section 3.1: a provider that ends before its first event leaves
+/// its exit in the record and the refusal, and the end of its error output in
+/// a file that is printed on request and only while it is the recorded one.
+#[test]
+fn a_provider_that_ends_before_its_first_event_leaves_its_exit_and_its_error_output() {
+    use std::os::unix::fs::PermissionsExt;
+    const SAID: &str = "cannot start: no licence\n";
+    let f = Fixture::new();
+    executable(
+        &f.bin().join("claude"),
+        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.267 (Claude Code)'; exit 0; fi\n\
+         echo 'cannot start: no licence' >&2\nexit 71\n",
+    );
+    let out = f.run();
+    assert_eq!(code(&out), 1, "{}", text(&out));
+    const EXIT: &str = "the child exited 71 before its first event";
+    assert!(text(&out).contains(EXIT), "{}", text(&out));
+
+    let shown = value(&f.show(None));
+    assert_eq!(shown["verdict"], "not-admitted");
+    let reason = shown["admission"]["reason"].as_str().unwrap();
+    assert!(reason.ends_with(EXIT), "{reason}");
+    let early = &shown["record"]["launch"]["earlyEnd"];
+    assert_eq!(early["exit"], serde_json::json!({"code": 71}));
+    let file = f.attempt_dir(1).join("stderr.tail");
+    assert_eq!(std::fs::read(&file).unwrap(), SAID.as_bytes());
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    assert_eq!(
+        early["stderr"],
+        serde_json::json!({
+            "bytes": SAID.len(), "kept": SAID.len(),
+            "sha256": statecraft_environment::digest::digest_bytes(SAID.as_bytes()),
+        })
+    );
+    // The bytes are in that file alone: not in a record, the chain or what
+    // either verb answers without being asked for them.
+    let records = std::fs::read_to_string(f.attempt_dir(1).join("record.json")).unwrap();
+    for held in [
+        text(&out),
+        records,
+        shown.to_string(),
+        String::from_utf8_lossy(&chain_bytes(&f)).into_owned(),
+    ] {
+        assert!(!held.contains("no licence"), "{held}");
+    }
+
+    let root = f.root();
+    let human = f.cli(&["startup", "show", &root, RUN]);
+    assert!(text(&human).contains(EXIT), "{}", text(&human));
+    assert!(
+        text(&human).contains(&file.display().to_string()),
+        "{}",
+        text(&human)
+    );
+    let asked = ["startup", "show", &root, RUN, "--output", "stderr"];
+    let printed = f.cli(&asked);
+    assert_eq!(code(&printed), 0, "{}", text(&printed));
+    assert_eq!(String::from_utf8_lossy(&printed.stdout), SAID);
+    assert_eq!(
+        code(&f.cli(&["startup", "show", &root, RUN, "--output", "stdout"])),
+        3
+    );
+
+    // Another file is reported and never printed, and so is none.
+    std::fs::write(&file, "something else\n").unwrap();
+    let altered = f.cli(&asked);
+    assert_eq!(code(&altered), 1, "{}", text(&altered));
+    assert!(text(&altered).contains("does not match the record"));
+    assert!(!text(&altered).contains("something else"));
+    std::fs::remove_file(&file).unwrap();
+    let missing = f.cli(&asked);
+    assert_eq!(code(&missing), 1, "{}", text(&missing));
+    assert!(text(&missing).contains("is missing"), "{}", text(&missing));
+}
+
+/// A provider that produced events keeps no error output.
+#[test]
+fn a_provider_that_produced_an_event_leaves_no_early_end() {
+    let f = Fixture::new();
+    assert_eq!(code(&f.run()), 0);
+    let shown = value(&f.show(None));
+    assert_eq!(
+        shown["record"]["launch"]["earlyEnd"],
+        serde_json::Value::Null
+    );
+    assert!(!f.attempt_dir(1).join("stderr.tail").exists());
+    let asked = f.cli(&["startup", "show", &f.root(), RUN, "--output", "stderr"]);
+    assert_eq!(code(&asked), 2, "{}", text(&asked));
+    assert!(text(&asked).contains("no-output"), "{}", text(&asked));
+}
+
 /// An acknowledgment replayed from an earlier attempt does not become this
 /// attempt's, and releases nothing.
 #[test]

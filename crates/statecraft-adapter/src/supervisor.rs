@@ -13,6 +13,7 @@
 //! session runs in it, and the spawn is where that holds or does not.
 
 use crate::capability::{Negotiation, Requested, negotiate};
+use crate::early_end::{EarlyEnd, ErrorReader, Exit};
 use crate::environment::{ChildEnvironment, EnvironmentState};
 use crate::manifest::Manifest;
 use crate::protocol::{Event, Request, StreamError, parse_event};
@@ -81,6 +82,11 @@ pub struct Supervised<E = Event> {
     /// supervision this module returns carries one; `None` is a value built
     /// without a supervision, as a test's fixture is.
     pub census: Option<Census>,
+    /// How the child ended and the end of its error stream, where its event
+    /// stream reached its end with no event read (spec 147 section 3.1).
+    /// `None` for every other supervision, one the deadline or the caller
+    /// stopped included.
+    pub early_end: Option<EarlyEnd>,
 }
 
 /// The bytes of a child's standard output, kept as read (spec 102 section
@@ -332,6 +338,7 @@ pub fn supervise_watched<E: Send + 'static>(
                 timed_out: false,
                 raw: RawStream::default(),
                 census: Some(census),
+                early_end: None,
             });
         }
     };
@@ -395,7 +402,7 @@ fn spawn_supervised(
         .envs(&environment.variables)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
 
     #[cfg(unix)]
     {
@@ -478,6 +485,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
     watch: &mut dyn Watch<E>,
     take_census: TakeCensus,
 ) -> std::io::Result<Supervised<E>> {
+    let errors = child.stderr.take().map(ErrorReader::start);
     let (tx, rx) = mpsc::sync_channel(16);
     let raw = std::sync::Arc::new(std::sync::Mutex::new(RawStream {
         read: true,
@@ -627,6 +635,15 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         }
     }
 
+    // Spec 147 section 3.1: only a stream read to its end, with no event on
+    // it, makes an early end. The status is the one the loop above reaped.
+    let ended_early =
+        if events.is_empty() && read_failure.is_none() && !timed_out && stopped.is_none() {
+            child.try_wait()?.and_then(Exit::of)
+        } else {
+            None
+        };
+
     let (surviving, census) = if timed_out || stopped.is_some() {
         // Spec 096 section 3.1: the census is taken before the first signal;
         // after the kill the sockets are closed and there is nothing left to
@@ -665,6 +682,11 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         let (residual, census) = end_group(&mut child, take_census);
         (residual, Some(census))
     };
+    // The group has ended, so what it wrote to its error stream is all there.
+    let early_end = ended_early.map(|exit| EarlyEnd {
+        exit,
+        stderr: errors.map(ErrorReader::finish).unwrap_or_default(),
+    });
 
     // Diagnostic precedence, where more than one is observed: a malformed line
     // is a judgement about bytes that arrived and is the most specific, so it
@@ -709,6 +731,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         timed_out,
         raw,
         census,
+        early_end,
     })
 }
 
