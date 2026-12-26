@@ -2,7 +2,7 @@
 id: "196-review-bump-labels"
 title: "On a version bump, the AI review may leave out the files a declared comparison tool shows to differ only in the version and its digests"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-25"
 summary: >
   Amends spec 088. A version bump of a project that records digests changes
@@ -14,6 +14,9 @@ summary: >
   can be left out, and the verdict says what was. Off by default.
 amends:
   - "088-review-names-what-it-excludes"
+extends:
+  # The parameter, the review's step and script, and the authority set.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "024-review-budget-and-ratification"
@@ -209,6 +212,24 @@ project that does not set the parameter sees no other change in its review.
    it. Not chosen: any note leaves out nothing, which makes an ordinary bump
    with one expected note oversized again; or notes that are never a finding,
    where a digest that points at the wrong file could pass unremarked.
+
+**2026-12-25: choices the implementing change made where this spec is silent.**
+
+- The policy's member is `bumpLabels`, by spec 006's naming of JSON keys, and
+  the evidence record's member has the same name.
+- `[workspace.package]` is read by a TOML parser that Python has from 3.11. With
+  an older one the version cannot be read, and nothing is left out.
+- The one JSON object has exactly the members of section 3.3's table, and each
+  entry of `files` exactly `path` and `label`.
+- A mechanical label inside the derived directory refuses nothing: spec 145
+  section 3.2 keeps that directory out of its protected area, and section 3.3's
+  last rule leaves such a file with the source that already excludes it.
+- The version bump has 50 names of its own in SUBJECT, whatever the prefixes
+  before it list. The count of labels, the notes and the single-file digests
+  stand in a section of their own right after SUBJECT, one JSON value a line,
+  cut at 20,000 characters.
+- The step is rendered only where the parameter is set. What it wrote is checked
+  in the step that calls the reviewer.
 
 ## 6. Open for the owner
 

@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 50;
+pub const REVISION: u32 = 51;
 /// The revisions this binary renders: a closed list, which always holds the
 /// newest (spec 143 section 3.2). A revision joins it only by a change that
 /// carries that revision's templates and every rule whose outcome depends on
@@ -396,6 +396,9 @@ pub const BASE_TOOLS_SINCE: u32 = 49;
 /// run on the head or from a comment, and whose gate job reads checks (spec
 /// 169).
 pub const OWNER_ACT_V2_SINCE: u32 = 50;
+/// The revision whose AI review may leave out the files a declared comparison
+/// tool labels mechanical on a version bump (spec 196).
+pub const BUMP_LABELS_SINCE: u32 = 51;
 /// The most ports `ci.code.environment` may declare (spec 159 section 5).
 pub const MAX_ENVIRONMENT_PORTS: usize = 16;
 /// The most entries `governance.extra_checks` may hold (spec 144 section
@@ -832,11 +835,12 @@ pub fn authority_rule() -> serde_json::Value {
             "scripts/statecraft/*",
             "the declared governance.authored_content script",
             "the declared ci.code.script",
+            "the declared review.bump_labels tool",
         ],
         "compared": "the candidate's own changes, base...head",
         "requires": "the owner exception approved for the run; in the merge queue, for the run recorded for the entry's pull request",
         "exception_environment": EXCEPTION_ENVIRONMENT,
-        "read_at_the_base": ["gate.sh", "install-spec-spine.sh", "ci-gate.sh", "ai-review.sh", "the declared authored-content script"],
+        "read_at_the_base": ["gate.sh", "install-spec-spine.sh", "ci-gate.sh", "ai-review.sh", "the declared authored-content script", "the declared review.bump_labels tool"],
     })
 }
 
@@ -896,6 +900,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision {UNREAD_REVIEW_SINCE}: on every pull request a review result of skipped:oversized or skipped:transient requires the owner exception approved for the run and the owner signature, with a block naming the class and for transient a re-run of the review job as the first remedy; in the merge queue either recorded class requires the recorded owner exception to have ended success, verified again; skipped:draft, skipped:fork and skipped:dependabot and the release-candidate rule for every skip are unchanged; ci-gate.sh is the only template whose text changes, and no required check and no branch-protection expectation changes (spec 173)"),
         format!("revision {BASE_TOOLS_SINCE}: a job that gives a verdict takes its tools and their configuration from the base or from a verified release, treats the candidate's tree as data, and gives every verdict before anything of the candidate's runs: the pinned spec-spine is a release binary whose build attestation names a commit on that repository's main, installed in each job, never restored from a cache and never a tracked file, and a pin below the base's is refused; the Rust toolchain is the released one the candidate names, with no path, and the format check reads no candidate alias; the secret scan, the workflow lint and the review read their configuration and Git attributes from the base; the changed paths are listed without rename detection or quoting, and a spec whose front matter is not in the plain form, or that reads otherwise to spec-spine, is refused by governance and counts as a ratification; a derived directory declared in another form is refused; a waiver in the pull request's body needs the owner exception, on a pull request and in the merge queue, unless every path it covers is a dependency manifest or a lock file; ci-gate reads a run's own status and not GitHub's status filter when it looks for the recorded run; the reviewer is installed for its run alone; a spent account limit or any other 429 blocks the review and is never a skip; actions/checkout is 7.0.1 and actions/upload-artifact 7.0.2; ai-review.sh, ci-gate.sh, gate.sh, install-spec-spine.sh, statecraft-ai-review.yml and statecraft-ci.yml are the only templates whose text changes, and no required check and no branch-protection expectation changes"),
         format!("revision {OWNER_ACT_V2_SINCE}: wherever ci-gate requires the owner's signature (specs 119, 133, 134 and 141), it admits a version 1 signature for the head as before, or a version 2 signature over the five-line statement `statecraft reserved act v2`, `repository: <owner>/<name>`, `pull-request: <number>`, `base: <base branch name>`, `content: sha256:<digest>` that the gate builds itself, the digest being SHA-256 over the -U0 diff from the merge base of the head and the base, without spec 145's derived prefixes read at the base, with index lines dropped, hunk headers reduced to @@, file sections sorted bytewise and no whitespace normalised; the signature is read from a statecraft-owner-act check run's output on the head or from a comment, newest first and at most one hundred, verified against governance.owner_signers as spec 141 verifies, flags byte included, and the record's own statement, digest, conclusion, title and source are never read; in the merge queue the statement names the queued pull request and its base branch and the digest is the group's change; the gate job of statecraft-ci.yml gains checks: read; every diff the scripts and the workflow take of a change reads its submodule entries whatever .gitmodules says of them; ci-gate.sh, gate.sh, ai-review.sh, guard-policy-files.sh and statecraft-ci.yml are the only templates whose text changes; the optional governance.approval_app adds the second required check statecraft-owner-act from that App id, and a project that declares none keeps exactly one required check (spec 169)"),
+        format!("revision {BUMP_LABELS_SINCE}: the setup parameter review.bump_labels, absent by default, is the path of one comparison tool the project keeps, a tracked Python 3 script; where the base's policy names it and a pull request changes the workspace version, a step of the review job that holds no credential runs it as the base has it, for at most five minutes, behind a git that passes on rev-parse, ls-tree and cat-file --batch alone; the review checks its file, of the form rustev/bump-labels/v1, against its own listing of the change and leaves out exactly the files labelled mechanical, all or none, each a regular, non-executable file at both commits and no protected path; SUBJECT names them, and the evidence record says what the comparison found or why it left nothing out; the tool's path joins the authority set, and without the parameter the review is revision 50's (spec 196)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -910,6 +915,11 @@ pub struct Parameters {
     /// section 3.3), in the policy's form.
     #[serde(rename = "cellActs", skip_serializing_if = "Option::is_none")]
     pub cell_acts: Option<CellActs>,
+    /// `review.bump_labels`: the comparison tool that says which files of a
+    /// version bump the AI review may leave out (revision 51, spec 196).
+    /// Absent from the policy when none is declared.
+    #[serde(rename = "bumpLabels", skip_serializing_if = "Option::is_none")]
+    pub bump_labels: Option<String>,
     /// Project-owned code selection, required locally and in CI (spec 032).
     pub code: Code,
     /// `ci.supply_chain`: what the required supply-chain job runs (revision
@@ -1633,6 +1643,7 @@ impl Parameters {
             owner_signers: Vec::new(),
             approval_app: None,
             cell_acts: None,
+            bump_labels: None,
             free_disk: false,
             code_environment: Vec::new(),
             runner: Runner::Name(DEFAULT_RUNNER.to_string()),
@@ -2075,6 +2086,13 @@ pub fn parameters(
             }
             "remote.custom_properties" => {
                 p.remote.custom_properties = Some(crate::remote_state::custom_properties(value)?)
+            }
+            "review.bump_labels" => {
+                let v = value
+                    .as_str()
+                    .filter(|v| plain_path(v))
+                    .ok_or("review.bump_labels must be the repository-relative path of one file")?;
+                p.bump_labels = Some(v.to_string());
             }
             "governance.authored_content" => {
                 let v = value
@@ -2897,6 +2915,7 @@ fn owned_paths(profile: &Profile, params: &Parameters) -> Vec<String> {
     if let Some(workflow) = params.supply_chain.workflow() {
         owned.push(workflow.to_string());
     }
+    owned.extend(params.bump_labels.clone());
     owned
 }
 
@@ -3010,6 +3029,17 @@ fn template_values(
         let declared = params.cell_acts.is_some();
         values.insert(name, if declared { text } else { "" }.to_string());
     }
+    // Revision 51 (spec 196): the comparison's step and where it says what it
+    // wrote, or nothing.
+    let (step, env) = match params.bump_labels {
+        Some(_) => (
+            include_str!("../profiles/github-actions-rust/workflows/bump-labels.yml"),
+            "          BUMP_LABELS: ${{ steps.bump.outputs.record }}\n",
+        ),
+        None => ("", ""),
+    };
+    values.insert("review.bump_step", step.to_string());
+    values.insert("review.bump_env", env.to_string());
     // Revision 30 (spec 076): the one download function, in each step that
     // downloads a pinned archive.
     values.insert("ci.fetch", PINNED_FETCH.to_string());

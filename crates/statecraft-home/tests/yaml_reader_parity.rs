@@ -179,6 +179,11 @@ fn render(body: &str, extras: bool) -> String {
             "cell_acts.verifier" => {
                 include_str!("../profiles/github-actions-rust/workflows/cell-acts-verifier.yml")
             }
+            // Revision 51 (spec 196): the same for the bump labels.
+            "review.bump_step" => {
+                include_str!("../profiles/github-actions-rust/workflows/bump-labels.yml")
+            }
+            "review.bump_env" => "          BUMP_LABELS: ${{ steps.bump.outputs.record }}\n",
             // Revision 33 (spec 086): the runner an absent parameter renders.
             "ci.runner" => statecraft_home::setup::DEFAULT_RUNNER,
             // Revision 30 (spec 076): the one download function.

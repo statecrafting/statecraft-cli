@@ -12,8 +12,18 @@
       "145-review-derived-exclusions",
       "191-the-gate-takes-its-tools-from-the-base"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "196-review-bump-labels",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-parameter",
@@ -70,7 +80,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "aaa6d34806eb67184254dda2643f8a187e454401f2944af94bcd01345d55e15e",
-      "196-the-ai-review-leaves-out-the-mechanical-files-of-a-version-bump": "95e934c258dc93dd8ed3b016aab9b894a09f65807449be128aca0b40918042d1",
+      "196-the-ai-review-leaves-out-the-mechanical-files-of-a-version-bump": "0289e9f2a027f39e5699b820e956b8538601783523aadc8d8bb9edcca59fb27f",
       "2-territory": "e3f533a77d6a00c5a23daa5a23c926d61e2cc9083b156b3ff3d0e15063a3a46a",
       "3-1-the-parameter": "21d987a12a43bac41ec67c4c2bd17b34097137e4c0ccdc0c5780638519343e2f",
       "3-2-when-and-how-the-tool-runs": "1c5179f4f1f10da4e5e22117767b6bc227946962c9fcd16f1789a2063b53df1c",
@@ -81,7 +91,7 @@
       "3-7-the-revision": "ab816aa074c50b719ee4163c46d7c6ff65171812e1217141ab9c24a120b37450",
       "3-behavior": "a4fa222d7ccf59c4cd108520b417a898456b250d423cad88f758bec22112454b",
       "4-out-of-scope": "d7e037e7692cd70fe951828b7d0ec0f21a5d7a07e94ba7fc3b90ddcdf9a38ee7",
-      "5-resolved-decisions": "e1f2115f0fc76b302a8999c1b47706c2121162ce6ed5c1eb11758511b8acdb7f",
+      "5-resolved-decisions": "9deace8274312736acce7286e034e222643cfcfe7e110bb8eab3f5b15c37e4b5",
       "6-open-for-the-owner": "c0fd04196137008529bb1125bfa6032486d5ee6cc900c1be2ba872ec906784ba",
       "verification": "a595790cb2919e8c8a2818ab16889f61a9f4db11328f27fb1d975ccbeafbf550"
     },
@@ -107,6 +117,6 @@
     "summary": "Amends spec 088. A version bump of a project that records digests changes hundreds of generated files and is larger than the AI review reads, so it is reviewed by hand or not at all. An optional parameter names a comparison tool the project keeps. On a change of the workspace version alone, the review job runs that tool as it is at the base and leaves out exactly the files it labels mechanical, all or nothing. The tool joins the authority set, no protected path can be left out, and the verdict says what was. Off by default.\n",
     "title": "On a version bump, the AI review may leave out the files a declared comparison tool shows to differ only in the version and its digests"
   },
-  "shardHash": "3453c5b2d5fe8abc12ca5ce25f11665eba25bb1d0e7007ea49d7d25768a39fef",
+  "shardHash": "e5bb55daf7601008bb507972f156d7de4a275089368ed5c7aece1d8c083b81b3",
   "specVersion": "1.11.0"
 }

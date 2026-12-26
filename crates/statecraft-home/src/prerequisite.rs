@@ -80,6 +80,14 @@ pub fn observe(root: &Path, pin: &Pin<'_>, params: &Parameters) -> Vec<Prerequis
     if let Some(rel) = &params.authored_content {
         out.push(checker(root, rel));
     }
+    // Spec 196 section 3.1: the comparison tool is the project's own.
+    if let Some(rel) = &params.bump_labels {
+        out.push(tracked_file(
+            root,
+            rel,
+            "commit the comparison tool review.bump_labels names, or leave the parameter unset",
+        ));
+    }
     let work_tree = root.join(".git").exists();
     out.push(prerequisite(
         "a git work tree",
@@ -110,6 +118,7 @@ pub fn observed_paths(params: &Parameters, revision: u32) -> Vec<String> {
     if let Some(rel) = &params.authored_content {
         out.push(rel.clone());
     }
+    out.extend(params.bump_labels.clone());
     if revision >= crate::setup::SUPPLY_CHAIN_SINCE {
         out.push("deny.toml".to_string());
     }
