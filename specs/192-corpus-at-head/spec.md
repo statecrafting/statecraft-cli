@@ -189,8 +189,7 @@ publish holds the open `ratify` items, and only it resolves or withdraws them.
 **2026-12-25 (implementation): a lifecycle line sent again** names the commit it
 was first read at.
 
-**2026-12-25 (owner's decision, "open decisions: recommendations"): a repository
-no checkout names any more.** Its open `ratify` items stay open until a person
+**2026-12-25 (implementation): a repository no checkout names any more.** Its open `ratify` items stay open until a person
 acts: no corpus is left to say what became of them. Not chosen: closing them
 when a checkout's declaration changes, since the drafts may still wait.
 
