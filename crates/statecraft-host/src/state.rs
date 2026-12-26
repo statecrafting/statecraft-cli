@@ -9,6 +9,7 @@
 //! project is named by its directory name, and a string that would read as
 //! an absolute path is replaced by `absent` before it leaves the host.
 
+use crate::notify;
 use crate::reviews::{self, Latest};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
@@ -115,6 +116,8 @@ pub struct Facts<'a> {
     /// When a person last gave the host input, as [`last_input_at`] states
     /// it.
     pub last_input_at: Value,
+    /// Whether this host's items may buzz a phone, as [`push_mode`] states it.
+    pub push_mode: Value,
 }
 
 /// `lastInputAt` (spec 171 section 3.1): the last input at the host as a
@@ -127,6 +130,20 @@ pub fn last_input_at(idle: Result<Duration, Reason>, now: u64, started: u64) -> 
         Ok(idle) if idle > Duration::from_secs(now.saturating_sub(started)) => Value::Null,
         Ok(idle) => json!(utc(Duration::from_secs(now).saturating_sub(idle).as_secs())),
     }
+}
+
+/// `pushMode` (spec 181 section 3.1), as `host status` answers it now. A verb
+/// that does not answer leaves the stored choice unread, which is no choice.
+pub fn push_mode(reader: &dyn Reader) -> Value {
+    reader
+        .report(&["host", "status"])
+        .ok()
+        .and_then(|status| status.get("pushMode").cloned())
+        .filter(|mode| {
+            mode.as_str()
+                .is_some_and(|word| notify::MODES.contains(&word))
+        })
+        .unwrap_or_else(notify::unreadable)
 }
 
 /// Unix seconds in RFC 3339's UTC form with whole seconds and the suffix `Z`.
@@ -288,6 +305,7 @@ fn finish(mut state: Map<String, Value>, facts: &Facts<'_>) -> Value {
     state.insert("providers".into(), absent("no-verb"));
     state.insert("directives".into(), facts.unapplied.clone());
     state.insert("lastInputAt".into(), facts.last_input_at.clone());
+    state.insert("pushMode".into(), facts.push_mode.clone());
     let mut v = Value::Object(state);
     scrub(&mut v);
     v

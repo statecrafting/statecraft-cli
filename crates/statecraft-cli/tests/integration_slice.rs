@@ -519,6 +519,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // and one more with spec 192's `project specs`, which reads the project's
     // Git repository and its corpus and writes nothing;
     // and one more with spec 172's `act verify`, which reads the two files it
-    // is given and writes nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 122);
+    // is given and writes nothing;
+    // and one more with spec 181's `host notify`, which writes one word in the
+    // host directory and sends nothing.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 123);
 }

@@ -264,6 +264,7 @@ fn status_reads_the_host_directory_and_sends_nothing() {
             "lastStop",
             "person",
             "publisher",
+            "pushMode",
             "update",
             "workerPid",
             "workerRunning"
@@ -316,7 +317,7 @@ fn status_on_a_host_never_logged_in_says_so() {
     assert_eq!(code, Some(0));
     assert_eq!(
         v["report"],
-        json!({ "enrolled": false, "hub": "none", "hostId": "none" })
+        json!({ "enrolled": false, "hub": "none", "hostId": "none", "pushMode": "auto" })
     );
 }
 
@@ -556,6 +557,76 @@ fn host_run_last_input_is_read_on_macos_and_unsupported_elsewhere() {
     } else {
         assert_eq!(*said, json!({ "absent": "unsupported" }));
     }
+}
+
+/// Spec 181 section 3.3: the choice needs no enrolment, and what is stored is
+/// answered or said to be unreadable, never read as another choice.
+#[test]
+fn push_mode_is_what_host_notify_stored() {
+    let h = Host::new();
+    let status = || h.report(&["host", "status", "--json"]);
+    let said = || {
+        let (code, v) = status();
+        assert_eq!(code, Some(0), "{v}");
+        v["report"]["pushMode"].clone()
+    };
+    assert_eq!(said(), "auto");
+    assert!(!h.dir().exists(), "a read makes nothing");
+    let file = h.dir().join("notify");
+    for word in ["never", "always", "auto"] {
+        let (code, v) = h.report(&["host", "notify", word, "--json"]);
+        assert_eq!(
+            (code, &v["report"]),
+            (Some(0), &json!({ "pushMode": word }))
+        );
+        assert_eq!(said(), word);
+        assert_eq!((mode(&file), mode(&h.dir())), (0o600, 0o700));
+    }
+    // A word that is no choice changes nothing.
+    h.report(&["host", "notify", "never", "--json"]);
+    for wrong in [&["Never"][..], &["loud"], &[], &["never", "auto"]] {
+        let out = h.run(&[&["host", "notify"], wrong].concat());
+        assert_eq!(out.status.code(), Some(3), "{out:?}");
+        assert_eq!(said(), "never");
+    }
+    let unreadable = json!({ "absent": "unreadable" });
+    for stored in [
+        "loud\n",
+        "Never\n",
+        "",
+        "never\nnever\n",
+        &"never".repeat(20),
+    ] {
+        std::fs::write(&file, stored).unwrap();
+        assert_eq!(said(), unreadable, "{stored:?}");
+    }
+    let text = h.run(&["host", "status"]).stdout;
+    assert!(String::from_utf8_lossy(&text).ends_with("\npush mode unreadable\n"));
+    // A choice others could have written is not taken as the person's.
+    std::fs::write(&file, "never\n").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o620)).unwrap();
+    assert_eq!(said(), unreadable);
+    h.report(&["host", "notify", "always", "--json"]);
+    assert_eq!((said(), mode(&file)), (json!("always"), 0o600));
+}
+
+/// Through the worker's own child: a choice made before the login is in the
+/// heartbeat.
+#[test]
+fn push_mode_reaches_the_heartbeat() {
+    let c = cell(|_, _, _| answer(401, json!({})));
+    let h = Host::new();
+    h.report(&["host", "notify", "never", "--json"]);
+    let (code, v) = h.report(&["host", "login", "--hub", &c.origin, "--json"]);
+    assert_eq!(code, Some(0), "{v}");
+    h.report(&["host", "run", "--json"]);
+    let beat = c
+        .requests()
+        .into_iter()
+        .find(|r| r.path.ends_with("/heartbeat"))
+        .unwrap();
+    let body: Value = serde_json::from_slice(&beat.body).unwrap();
+    assert_eq!(body["hostState"]["pushMode"], "never");
 }
 
 #[test]

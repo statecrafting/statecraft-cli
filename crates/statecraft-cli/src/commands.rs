@@ -137,6 +137,8 @@ pub enum Verb {
     HostLogout,
     /// `host status`
     HostStatus,
+    /// `host notify <auto|always|never>` (spec 181).
+    HostNotify,
     /// `host run` (spec 121 section 3.4).
     HostRun,
     /// `host service enable` (spec 175 section 3.4).
@@ -355,6 +357,7 @@ impl Verb {
             Verb::HostLogin => "host login",
             Verb::HostLogout => "host logout",
             Verb::HostStatus => "host status",
+            Verb::HostNotify => "host notify",
             Verb::HostRun => "host run",
             Verb::HostServiceEnable => "host service enable",
             Verb::HostServiceStatus => "host service status",
@@ -503,6 +506,9 @@ impl Verb {
             Verb::HostLogin | Verb::HostLogout | Verb::HostStatus | Verb::HostRun => {
                 "121-host-mode-and-hub-login"
             },
+            // Spec 181 section 3.1: the host's push mode, reached through 181's
+            // edge on this crate.
+            Verb::HostNotify => "181-host-reports-push-mode",
             // Spec 175 section 3.4: the worker as the person's own service,
             // reached through 175's edge on this crate.
             Verb::HostServiceEnable | Verb::HostServiceStatus | Verb::HostServiceDisable => {
@@ -659,6 +665,7 @@ impl Verb {
             Verb::HostLogin,
             Verb::HostLogout,
             Verb::HostStatus,
+            Verb::HostNotify,
             Verb::HostRun,
             Verb::HostServiceEnable,
             Verb::HostServiceStatus,
@@ -891,6 +898,7 @@ impl Verb {
             ("host", Some("login")) => Some((Verb::HostLogin, 2)),
             ("host", Some("logout")) => Some((Verb::HostLogout, 2)),
             ("host", Some("status")) => Some((Verb::HostStatus, 2)),
+            ("host", Some("notify")) => Some((Verb::HostNotify, 2)),
             ("host", Some("run")) => Some((Verb::HostRun, 2)),
             // `host service <act>` (spec 175).
             ("host", Some("service")) => match args.get(2).map(String::as_str) {

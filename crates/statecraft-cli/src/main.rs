@@ -213,6 +213,7 @@ fn dispatch(invocation: &Invocation) -> i32 {
         Verb::HostLogin
             | Verb::HostLogout
             | Verb::HostStatus
+            | Verb::HostNotify
             | Verb::HostRun
             | Verb::HostServiceEnable
             | Verb::HostServiceStatus
@@ -874,6 +875,7 @@ fn dispatch(invocation: &Invocation) -> i32 {
         Verb::HostLogin
         | Verb::HostLogout
         | Verb::HostStatus
+        | Verb::HostNotify
         | Verb::HostRun
         | Verb::HostServiceEnable
         | Verb::HostServiceStatus
@@ -1002,6 +1004,7 @@ fn host_mode_verb(verb: Verb, rest: &[String], format: Format) -> i32 {
         Verb::HostLogin => host_mode::login(rest, &product_home()),
         Verb::HostLogout => host_mode::logout(rest),
         Verb::HostStatus => host_mode::status(rest),
+        Verb::HostNotify => host_mode::notify(rest),
         Verb::HostRun => host_mode::run(
             rest,
             &host_mode::System {
