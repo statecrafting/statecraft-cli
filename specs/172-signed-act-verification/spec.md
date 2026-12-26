@@ -603,6 +603,13 @@ leave a false citation in the spec. It does not compare the ratification record
 the entry names: that is the host's own record (spec 130 section 3.5), which the
 repository does not hold.
 
+**2026-12-26: the delegated path is built in parts, and the first admits
+nothing.** The first part reads one policy link and rebuilds the record of
+section 3.6.1 from the links in force where it lands. Which links those are, by
+rule 6, who confirmed them, and every other check of section 3.6 come in later
+parts. No verb and no gate reads a link until all of them are built, so a
+delegated act stays refused, `delegated` declared or not.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5 and kept as written.
