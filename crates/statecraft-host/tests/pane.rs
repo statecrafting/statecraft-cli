@@ -152,28 +152,37 @@ fn pane_list_find_and_stop_touch_no_other_session() {
     assert_eq!(desk.tmux.stop(&other), Ok(true));
 }
 
-/// [`pane::name`] gives no such name; a caller that skips it still runs nothing.
+/// The verb gives none of these; a caller that does starts nothing.
 #[test]
-fn pane_start_reads_no_command_or_format_out_of_a_name() {
+fn pane_start_refuses_what_a_list_could_not_give_back() {
     let desk = Desk::new();
     let root = desk.project("app");
-    for (id, name) in [(ONE, "one#(touch ran);"), (TWO, "two;")] {
+    desk.tmux(&["new-session", "-d", "-s", "mine", "sleep 600"]);
+    for (id, name, tool, wrong) in [
+        ("", "sc-app-1", "stand-in", "id"),
+        ("one;", "sc-app-1", "stand-in", "id"),
+        (ONE, "", "stand-in", "name"),
+        (ONE, "one;", "stand-in", "name"),
+        (ONE, "one#(touch ran)", "stand-in", "name"),
+        (ONE, "a:b", "stand-in", "name"),
+        (ONE, "sc-app-1", "", "tool"),
+        (ONE, "sc-app-1", "stand-in;", "tool"),
+        (ONE, "sc-app-1", "stand in", "tool"),
+    ] {
         let started = desk.tmux.start(&Start {
             id,
             name,
             root: &root,
             shell: Path::new("/bin/sh"),
-            tool: "stand-in",
+            tool,
             program: &desk.tool(),
             args: &[],
             bypass: false,
         });
-        assert_eq!(started.unwrap().name, name);
+        assert_eq!(started, Err(NotStarted::Invalid(wrong)));
     }
-    assert_eq!(desk.tmux.list().unwrap().len(), 2);
-    for dir in [root.as_path(), desk.home.path()] {
-        assert!(!dir.join("ran").exists(), "a given value was run");
-    }
+    let sessions = desk.tmux(&["list-sessions", "-F", "#{session_name}"]);
+    assert_eq!(sessions, "mine\n");
 }
 
 #[test]

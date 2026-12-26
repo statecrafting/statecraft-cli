@@ -65,13 +65,13 @@ pub struct Pane {
 pub struct Start<'a> {
     /// A new id, [`is_id`].
     pub id: &'a str,
-    /// The session's name, from [`name`].
+    /// The session's name, from [`name`]: letters, digits, `-` and `_`.
     pub name: &'a str,
     /// The registered project.
     pub root: &'a Path,
     /// The person's shell, from [`shell`].
     pub shell: &'a Path,
-    /// The tool's word.
+    /// The tool's word, of the same characters.
     pub tool: &'a str,
     /// Where the tool was found.
     pub program: &'a Path,
@@ -84,6 +84,9 @@ pub struct Start<'a> {
 /// Why nothing was started, or why that is not known.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotStarted {
+    /// The id, the name or the tool, as the text says, is none this module
+    /// can read back. `tmux` was not asked.
+    Invalid(&'static str),
     /// Another session has the name. Nothing was started.
     NameTaken,
     /// It was not listed in time, or `tmux` failed, as the text says.
@@ -161,6 +164,15 @@ impl Tmux {
 
     /// Start one, and wait until it is listed under its id.
     pub fn start(&self, start: &Start<'_>) -> Result<Pane, NotStarted> {
+        for (what, holds) in [
+            ("id", is_id(start.id)),
+            ("name", is_plain(start.name)),
+            ("tool", is_plain(start.tool)),
+        ] {
+            if !holds {
+                return Err(NotStarted::Invalid(what));
+            }
+        }
         let out = self.run(start_args(start)).map_err(NotStarted::Unknown)?;
         if !out.status.success() {
             let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
@@ -254,7 +266,8 @@ fn start_args(start: &Start<'_>) -> Vec<OsString> {
         // Last: a session with an id has the rest.
         ("-t", "@statecraft_pane", start.id),
     ] {
-        args.extend([";", "set-option", flag, &target, option, value].map(OsString::from));
+        args.extend([";", "set-option", flag, &target, option].map(OsString::from));
+        args.push(argument(OsStr::new(value)));
     }
     args
 }
@@ -377,11 +390,16 @@ pub fn name(root: &Path, suffix: &str) -> String {
 fn reduced(text: &str) -> String {
     text.chars()
         .take(40)
-        .map(|c| match c {
-            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' => c,
-            _ => '-',
-        })
+        .map(|c| if plain(c) { c } else { '-' })
         .collect()
+}
+
+fn plain(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
+}
+
+fn is_plain(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(plain)
 }
 
 /// The shell a pane starts: the person's `SHELL` where it reads [`EXEC`] as a
