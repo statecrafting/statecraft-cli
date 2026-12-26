@@ -2,7 +2,7 @@
 id: "200-pane-question-withdrawal"
 title: "A pane's question is withdrawn when the tool shows that the person answered in the terminal"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-26"
 summary: >
   Amends spec 194. It trusts a tool's hook only if the hook ends when the person
