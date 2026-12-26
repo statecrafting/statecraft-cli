@@ -10,6 +10,7 @@
 use serde_json::{Value, json};
 use statecraft_host::dir::HostDir;
 use statecraft_host::enrolment::{Enrolment, WorkerState, person_of};
+use statecraft_host::questions::{self, Questions};
 use statecraft_host::registration::Commands;
 use statecraft_host::service::installed_bundle;
 use statecraft_host::state::Reason;
@@ -730,6 +731,13 @@ pub fn run(rest: &[String], system: &System) -> Outcome {
         }
         Err(worker::Refusal::Directory(e)) => return Ok(no("host-directory", &e)),
     };
+    // Spec 194 section 3.4. Without the socket every pane's terminal decides,
+    // and the runs this worker reports are not affected.
+    let new_id = Box::new(|| host_key::new_uuid().ok());
+    let questions = Questions::serve(&dir, questions::LIMIT, new_id);
+    if let Err(e) = &questions {
+        eprintln!("host run: no pane can ask: {e}");
+    }
     eprintln!("host run: reporting to {origin} as host {host_id}; interrupt to stop");
     let stopper = Arc::new(Stopper::default());
     let idle = system.idle;

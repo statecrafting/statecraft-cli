@@ -93,6 +93,8 @@ pub mod manage;
 pub mod observe;
 #[cfg(unix)]
 pub mod pane;
+#[cfg(unix)]
+pub mod pane_hook;
 pub mod pre_hook_capture;
 pub mod project_specs;
 pub mod provider;
