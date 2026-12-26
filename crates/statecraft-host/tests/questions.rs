@@ -4,7 +4,9 @@
 #![cfg(unix)]
 
 use statecraft_host::dir::HostDir;
-use statecraft_host::questions::{self, Ask, Decision, LIMIT, MAX_MESSAGE, MAX_OPEN, Questions};
+use statecraft_host::questions::{
+    self, Ask, Decision, LIMIT, MAX_MESSAGE, MAX_OPEN, Message, Questions,
+};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -51,7 +53,7 @@ impl Host {
     /// A hook that asks and waits, as a process of its own would.
     fn hook(&self, ask: Ask) -> JoinHandle<Option<Decision>> {
         let dir = self.dir.clone();
-        std::thread::spawn(move || questions::ask(&dir, &ask, LONG))
+        std::thread::spawn(move || questions::ask(&dir, ask, LONG))
     }
 
     fn connect(&self) -> UnixStream {
@@ -82,7 +84,7 @@ fn asking(pane: &str, tool: &str) -> Ask {
 }
 
 fn line(ask: &Ask) -> Vec<u8> {
-    let mut line = serde_json::to_vec(ask).unwrap();
+    let mut line = serde_json::to_vec(&Message::Ask(ask.clone())).unwrap();
     line.push(b'\n');
     line
 }
@@ -169,11 +171,13 @@ fn a_message_of_another_form_opens_nothing() {
         edit(&mut ask);
         line(&ask)
     };
-    let extra = br#"{"pane":"","tool":"","input":"","allow":true}"#;
+    let extra = serde_json::json!({
+        "ask": { "pane": PANE, "tool": "Bash", "input": good.input, "allow": true },
+    });
     let cases = [
         b"\n".to_vec(),
         b"allow\n".to_vec(),
-        [extra.as_slice(), b"\n"].concat(),
+        format!("{extra}\n").into_bytes(),
         with(|a| a.pane = "sc-w-1".into()),
         with(|a| a.input = "AB".repeat(32)),
         with(|a| a.tool = String::new()),
@@ -239,7 +243,9 @@ fn one_hook_too_many_is_closed_at_once() {
         hooks.push(hook);
     }
     host.wait_for(MAX_OPEN);
-    nothing(host.connect());
+    let mut more = host.connect();
+    more.write_all(&sent).unwrap();
+    nothing(more);
     hooks.pop();
     host.wait_for(MAX_OPEN - 1);
 }
@@ -257,4 +263,67 @@ fn only_a_socket_left_behind_is_replaced() {
     std::fs::write(&path, "a person's").unwrap();
     assert!(Questions::serve(&host.dir, LIMIT, Box::new(|| None)).is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "a person's");
+}
+
+// Spec 200 section 3.2: the signals.
+
+#[test]
+fn signal_of_a_finished_call_withdraws_its_oldest_question_alone() {
+    let host = Host::new(LIMIT);
+    let call = asking(PANE, "Bash");
+    let mut hooks = Vec::new();
+    for (open, ask) in [&call, &call, &asking(PANE, "Write"), &asking(OTHER, "Bash")]
+        .into_iter()
+        .enumerate()
+    {
+        hooks.push(host.hook(ask.clone()));
+        host.wait_for(open + 1);
+    }
+    let before = host.questions().open();
+    let finished = |ask: Ask| questions::signal(&host.dir, &Message::Finished(ask));
+    // A call that asked nothing.
+    finished(asking(PANE, "Read"));
+    finished(call);
+    host.wait_for(3);
+    assert_eq!(host.questions().open(), before[1..]);
+    let late = host
+        .questions()
+        .decide(PANE, &before[0].id, Decision::Deny, None);
+    assert_eq!(late, Err("question-not-open"));
+    assert_eq!(hooks.remove(0).join().unwrap(), None);
+}
+
+#[test]
+fn signal_of_a_turns_end_withdraws_every_question_of_its_pane() {
+    let host = Host::new(LIMIT);
+    let other = asking(OTHER, "Bash");
+    let hooks = [asking(PANE, "Bash"), asking(PANE, "Write"), other.clone()];
+    let mut hooks = hooks.map(|ask| host.hook(ask)).into_iter();
+    host.wait_for(3);
+    questions::signal(&host.dir, &Message::Over(PANE.into()));
+    host.wait_for(1);
+    assert_eq!(host.questions().open()[0].ask, other);
+    for _ in 0..2 {
+        assert_eq!(hooks.next().unwrap().join().unwrap(), None);
+    }
+}
+
+#[test]
+fn signal_that_is_malformed_or_has_no_worker_changes_nothing() {
+    let mut host = Host::new(LIMIT);
+    let _hook = host.hook(asking(PANE, "Bash"));
+    host.wait_for(1);
+    for sent in [
+        r#"{"over":"sc-w-1"}"#,
+        r#"{"over":null}"#,
+        r#"{"finished":{}}"#,
+        r#""over""#,
+    ] {
+        let mut hook = host.connect();
+        writeln!(hook, "{sent}").unwrap();
+        nothing(hook);
+    }
+    assert_eq!(host.questions().open().len(), 1);
+    host.questions = None;
+    questions::signal(&host.dir, &Message::Over(PANE.into()));
 }

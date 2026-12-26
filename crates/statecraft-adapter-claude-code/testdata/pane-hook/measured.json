@@ -25,7 +25,12 @@
       "terminalNo": "hook-ended-by-sigterm",
       "sessionEnded": "hook-ended-by-sigterm",
       "lateDecision": "ignored",
-      "terminalYes": "hook-keeps-waiting"
+      "terminalYes": "hook-keeps-waiting",
+      "afterTerminalYes": "post-tool-use-follows",
+      "afterFailedCall": "post-tool-use-failure-follows",
+      "withdrawnAfterYes": "nothing-disturbed",
+      "subagent": "marked-by-agent-id",
+      "subagentPrompt": "hidden-while-the-hook-waits"
     }
   }
 }

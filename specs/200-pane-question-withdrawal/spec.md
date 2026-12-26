@@ -2,7 +2,7 @@
 id: "200-pane-question-withdrawal"
 title: "A pane's question is withdrawn when the tool shows that the person answered in the terminal"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-26"
 summary: >
   Amends spec 194. It trusts a tool's hook only if the hook ends when the person
@@ -14,6 +14,13 @@ summary: >
   did. A subagent's question is asked in the terminal alone.
 amends:
   - "194-interactive-panes"
+extends:
+  # Section 3.2: the signals and what each withdraws.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # Sections 3.1, 3.3 and 3.5: the tool's hooks and what was measured.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
+  # Section 3.1: this binary as the hook.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "194-interactive-panes"
 obligations:
@@ -189,6 +196,15 @@ stop it.
 - *A subagent's question stays at the desk* (section 3.5). Cost: the phone cannot
   answer it. Sending it would let the phone answer, and hide the question from
   the person at the desk until it is answered or its 30 minutes end.
+
+**2026-12-26 (implementation): the signals.** The worker withdraws on each of
+them, and the hook sends them. `pane start` still registers no hook.
+
+- *What is measured.* Claude Code 2.1.358 meets all seven conditions of section
+  3.3. On the older versions only the yes and what follows it was looked at, not
+  the rest, so none of them is trusted.
+- *Questions and lines are bounded apart*, 64 each: a full list of questions
+  must not keep out the signal that would shorten it.
 
 ## 6. Open for the owner
 

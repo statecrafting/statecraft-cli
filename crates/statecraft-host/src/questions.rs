@@ -1,7 +1,9 @@
 //! The open permission questions of the panes (spec 194 section 3.5): a unix
-//! socket in the host directory, where a pane's hook asks and waits.
+//! socket in the host directory, where a pane's hook asks and waits, and where
+//! its other hooks say that a question is over (spec 200 section 3.1).
 //!
-//! A hook sends one line, [`Ask`], and reads one word back. It is answered
+//! A hook sends one line, [`Message`]. One that asks reads one word back, and
+//! one that signals reads nothing. A question is answered
 //! only through [`Questions::decide`], once. Everything else ends in a closed
 //! connection, on which the hook prints nothing and the tool's own prompt
 //! decides: a message that does not parse, one over its bound, a hook that
@@ -29,8 +31,8 @@ pub const LIMIT: Duration = Duration::from_secs(30 * 60);
 /// The longest message, its newline included.
 pub const MAX_MESSAGE: usize = 1024;
 
-/// The most hooks served at once. One more is closed at once, and its
-/// terminal decides.
+/// The most questions open at once, and the most lines read at once. One more
+/// is closed at once, and its terminal decides.
 pub const MAX_OPEN: usize = 64;
 
 /// How long a hook may take to send its line.
@@ -39,7 +41,7 @@ const SENDING: Duration = Duration::from_secs(5);
 /// Between one look at the connections and the next.
 const AGAIN: Duration = Duration::from_millis(50);
 
-/// What a hook sends.
+/// A tool call, as a hook states it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ask {
@@ -52,11 +54,35 @@ pub struct Ask {
 }
 
 impl Ask {
-    fn read(line: &[u8]) -> Option<Ask> {
-        serde_json::from_slice(line)
-            .ok()
-            .filter(|a: &Ask| pane::is_id(&a.pane) && state::is_hex64(&a.input))
-            .filter(|a| !a.tool.is_empty())
+    fn is_whole(&self) -> bool {
+        pane::is_id(&self.pane) && state::is_hex64(&self.input) && !self.tool.is_empty()
+    }
+}
+
+/// What a hook sends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Message {
+    /// The tool asks permission for a call, and the hook waits.
+    Ask(Ask),
+    /// A call ended, whether it succeeded or failed.
+    Finished(Ask),
+    /// The turn of the pane named ended, or the person typed the next prompt.
+    Over(String),
+}
+
+impl Message {
+    fn read(line: &[u8]) -> Option<Message> {
+        serde_json::from_slice(line).ok().filter(|m| match m {
+            Message::Ask(call) | Message::Finished(call) => call.is_whole(),
+            Message::Over(pane) => pane::is_id(pane),
+        })
+    }
+
+    fn line(&self) -> Option<Vec<u8>> {
+        let mut line = serde_json::to_vec(self).ok()?;
+        line.push(b'\n');
+        Some(line)
     }
 }
 
@@ -253,8 +279,7 @@ impl Server {
     fn look(&mut self) {
         lock(&self.open).retain_mut(Held::waits);
         while let Ok((hook, _)) = self.listener.accept() {
-            let served = self.sending.len() + lock(&self.open).len();
-            if served < MAX_OPEN && hook.set_nonblocking(true).is_ok() {
+            if self.sending.len() < MAX_OPEN && hook.set_nonblocking(true).is_ok() {
                 self.sending.push(Sending {
                     hook,
                     line: Vec::new(),
@@ -264,23 +289,34 @@ impl Server {
         }
         for mut sending in std::mem::take(&mut self.sending) {
             match sending.read() {
-                Some(true) => self.hold(sending),
+                Some(true) => self.take(sending),
                 Some(false) => self.sending.push(sending),
                 None => {}
             }
         }
     }
 
-    /// Open the question a whole line asks, or close the connection.
-    fn hold(&self, sent: Sending) {
-        let Some(ask) = Ask::read(&sent.line) else {
-            return;
+    /// Do what a whole line says, or close the connection. Dropping a question
+    /// closes its hook's.
+    fn take(&self, sent: Sending) {
+        let mut open = lock(&self.open);
+        let ask = match Message::read(&sent.line) {
+            Some(Message::Ask(ask)) if open.len() < MAX_OPEN => ask,
+            Some(Message::Finished(call)) => {
+                // The oldest: one report is one call.
+                if let Some(at) = open.iter().position(|h| h.question.ask == call) {
+                    open.remove(at);
+                }
+                return;
+            }
+            Some(Message::Over(pane)) => return open.retain(|h| h.question.ask.pane != pane),
+            _ => return,
         };
         let Some(id) = (self.new_id)() else {
             return;
         };
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        lock(&self.open).push(Held {
+        open.push(Held {
             question: Question {
                 id,
                 ask,
@@ -320,16 +356,24 @@ impl Sending {
 /// Ask from a hook, and wait for the decision for at most `wait`. `None`, on
 /// which the hook prints nothing, is every other end: no worker, a closed
 /// connection, or any answer but the two.
-pub fn ask(dir: &HostDir, ask: &Ask, wait: Duration) -> Option<Decision> {
-    let mut hook = UnixStream::connect(dir.file(SOCKET)).ok()?;
-    let mut line = serde_json::to_vec(ask).ok()?;
-    line.push(b'\n');
-    hook.set_write_timeout(Some(SENDING)).ok()?;
-    hook.write_all(&line).ok()?;
+pub fn ask(dir: &HostDir, ask: Ask, wait: Duration) -> Option<Decision> {
+    let hook = send(dir, &Message::Ask(ask))?;
     hook.set_read_timeout(Some(wait)).ok()?;
     let mut said = Vec::new();
     hook.take(16).read_to_end(&mut said).ok()?;
     [Decision::Allow, Decision::Deny]
         .into_iter()
         .find(|d| d.line() == said)
+}
+
+/// Send a signal, and wait for nothing. A worker that is not there needs none.
+pub fn signal(dir: &HostDir, message: &Message) {
+    let _ = send(dir, message);
+}
+
+fn send(dir: &HostDir, message: &Message) -> Option<UnixStream> {
+    let mut hook = UnixStream::connect(dir.file(SOCKET)).ok()?;
+    hook.set_write_timeout(Some(SENDING)).ok()?;
+    hook.write_all(&message.line()?).ok()?;
+    Some(hook)
 }
