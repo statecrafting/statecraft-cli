@@ -25,6 +25,7 @@ use statecraft_hosted::declaration::Declaration;
 use statecraft_hosted::discovery::discover;
 use statecraft_hosted::grant::{self, Revocation};
 use statecraft_hosted::http::Http;
+use statecraft_hosted::registration::Unregistered;
 use statecraft_hosted::{Clock, Error as HostedError, Origin, SystemClock};
 use std::path::{Path, PathBuf};
 
@@ -73,10 +74,28 @@ fn options(
 
 /// A hosted refusal or failure, as an answer.
 fn hosted(e: &HostedError) -> Answer<Value> {
+    let details = match e {
+        HostedError::Unregistered(answer) => unregistered(answer),
+        _ => json!({}),
+    };
     match e.exit_code() {
-        4 => Answer::new(json!({}), Exit::Failed, e.to_string()).with_kind(ErrorKind::Io),
-        _ => Answer::new(json!({}), Exit::Refused, e.to_string()).with_kind(ErrorKind::Refused),
+        4 => Answer::new(details, Exit::Failed, e.to_string()).with_kind(ErrorKind::Io),
+        _ => Answer::new(details, Exit::Refused, e.to_string()).with_kind(ErrorKind::Refused),
     }
+}
+
+/// The details of a refused or failed registration (spec 155 section 3.2):
+/// its status, and the cell's word and class where the word is a listed one.
+fn unregistered(answer: &Unregistered) -> Value {
+    let mut details = json!({ "status": answer.status });
+    if let Some(reason) = &answer.reason {
+        details["reason"] = json!(reason.word);
+        details["class"] = json!(reason.class.as_str());
+        if let Some(detail) = &reason.detail {
+            details["detail"] = json!(detail);
+        }
+    }
+    details
 }
 
 /// The project's declaration, with `--cell` replacing the origin only.

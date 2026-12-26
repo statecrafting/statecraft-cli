@@ -85,7 +85,8 @@ pub struct Subject<'a> {
 }
 
 /// Register `subject` under `repository` (section 3.5 rule 3). A repeat
-/// returns the existing `RevisionId`, which is success.
+/// returns the existing `RevisionId`, which is success. Any other answer is
+/// [`Error::Unregistered`], with the cell's word where it is a listed one.
 pub fn register_revision(
     http: &Http,
     origin: &Origin,
@@ -115,7 +116,7 @@ pub fn register_revision(
             bytes: &bytes,
         },
     )?;
-    let reply = classify(origin, REGISTER, reply)?;
+    let reply = crate::registration::classify(origin, REGISTER, reply)?;
     let parsed: RegisteredBody = serde_json::from_slice(&reply.body)
         .map_err(|_| Error::Refused("the registration answer names no revision".to_string()))?;
     if !is_hex64(&parsed.revision) {

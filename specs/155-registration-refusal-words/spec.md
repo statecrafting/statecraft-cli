@@ -2,7 +2,7 @@
 id: "155-registration-refusal-words"
 title: "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-12"
 summary: >
   Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157,
@@ -22,6 +22,11 @@ depends_on:
   - "007-family-envelope"
   - "038-hosted-client"
   - "123-run-record-submission"
+extends:
+  # The registration answer's status, word and class, in the client's error.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # The same in the `hosted` verbs' answers.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -234,6 +239,12 @@ of section 6 as recommended. The three issuer words name no verb, a `404` keeps
 bytes, the issuer's judgement is opaque, and the words of other platform specs
 stay plain answers until the platform admits a delegation. Cost: until then a
 suspended or revoked person's refusal carries no word.
+
+**2026-12-25 (built): what the messages say.** All of section 3 is built. The
+human output says that the cell's operator must act for `issuer-not-enrolled`,
+`signing-unavailable` and `issuer-refused`, and also that the same request may
+succeed later, as for every `unavailable` word. A `401` or `403` carries its
+status in `error.details` too, since section 3.3 excepts neither.
 
 ## 6. Open for the owner
 
