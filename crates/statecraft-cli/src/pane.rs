@@ -10,12 +10,17 @@ use crate::exit::Exit;
 use crate::render::{Answer, ErrorKind};
 use crate::trust::{failed, refused};
 use serde_json::{Value, json};
-use statecraft_adapter_claude_code::pane as claude_code;
+use statecraft_adapter_claude_code::{pane as claude_code, pane_hook as claude_hook};
 use statecraft_environment::time::rfc3339_utc;
+use statecraft_host::dir::HostDir;
 use statecraft_host::pane::{self, NotStarted, Pane, Start, Tmux};
+use statecraft_host::questions::{self, LIMIT, Question};
+use statecraft_host::{pane_settings, state};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const START: &str =
     "usage: pane start <path> --tool <claude> [--name <suffix>] [--bypass] [--json]";
@@ -33,12 +38,26 @@ const MOST_LINES: usize = 200;
 struct Tool {
     word: &'static str,
     args: fn(bool) -> &'static [&'static str],
+    /// The versions trusted with hooks (spec 200 section 3.3).
+    measured: &'static [&'static str],
+    /// The settings that register a command as its hooks, where a question may
+    /// wait for some seconds.
+    settings: fn(&str, u64) -> Value,
 }
 
 const TOOLS: [Tool; 1] = [Tool {
     word: claude_code::TOOL,
     args: claude_code::args,
+    measured: &claude_hook::MEASURED,
+    settings: claude_hook::settings,
 }];
+
+/// How long a tool may take to say its version.
+const VERSION_WITHIN: Duration = Duration::from_secs(10);
+
+/// How much longer than a question's limit the tool lets its hook run, so that
+/// the hook ends by itself.
+const HOOK_MARGIN: u64 = 60;
 
 /// Run one verb. `registered` gives a typed path's registered project, or the
 /// refusal every project verb has.
@@ -163,6 +182,55 @@ fn time(seconds: u64) -> String {
     rfc3339_utc(i64::try_from(seconds).unwrap_or(i64::MAX))
 }
 
+fn host_dir() -> Option<HostDir> {
+    crate::host_key::the_host_dir().ok().map(HostDir::new)
+}
+
+/// The version `program` states, as the first word of its output.
+fn version(program: &Path) -> Option<String> {
+    let mut child = Command::new(program)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let began = Instant::now();
+    while child.try_wait().ok()?.is_none() {
+        if began.elapsed() > VERSION_WITHIN {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let out = child.wait_with_output().ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let word = text.split_whitespace().next().map(str::to_owned);
+    word.filter(|_| out.status.success())
+}
+
+/// The settings file that gives pane `id` its hooks, or why it gets none.
+fn hooks(tool: &Tool, program: &Path, id: &str) -> Result<PathBuf, (&'static str, String)> {
+    let version = version(program)
+        .ok_or_else(|| ("version-unreadable", "its version could not be read".into()))?;
+    if !tool.measured.contains(&version.as_str()) {
+        let why = format!("version {version} was not measured");
+        return Err(("version-not-measured", why));
+    }
+    let directory = |why: String| ("host-directory", why);
+    let own = std::env::current_exe().map_err(|e| directory(e.to_string()))?;
+    let command = format!(
+        "{} {} {} {id}",
+        crate::hook_hold::quoted(&own),
+        crate::pane_hook::WORD,
+        tool.word
+    );
+    let settings = (tool.settings)(&command, LIMIT.as_secs() + HOOK_MARGIN);
+    let dir = host_dir().ok_or_else(|| directory("HOME is not set".into()))?;
+    pane_settings::write(&dir, id, settings.to_string().as_bytes()).map_err(directory)
+}
+
 fn told(pane: &Pane) -> Value {
     json!({
         "id": pane.id,
@@ -194,6 +262,16 @@ fn start(
     // `HH:MM:SS` of the time in UTC, without its colons.
     let clock = time(now)[11..19].replace(':', "");
     let name = pane::name(&root, asked.suffix.unwrap_or(&clock));
+    // A pane in bypass asks nothing.
+    let hooks = (!asked.bypass).then(|| hooks(asked.tool, &program, &id));
+    let mut args = (asked.tool.args)(asked.bypass).to_vec();
+    let settings = match &hooks {
+        Some(Ok(path)) => path.to_str(),
+        _ => None,
+    };
+    if let Some(path) = settings {
+        args.extend(["--settings", path]);
+    }
     let started = tmux.start(&Start {
         id: &id,
         name: &name,
@@ -201,19 +279,39 @@ fn start(
         shell: &pane::shell(std::env::var_os("SHELL").as_deref()),
         tool: word,
         program: &program,
-        args: (asked.tool.args)(asked.bypass),
+        args: &args,
         bypass: asked.bypass,
     });
+    if let Some(dir) = host_dir() {
+        if matches!(started, Err(NotStarted::NameTaken | NotStarted::Invalid(_))) {
+            pane_settings::remove(&dir, &id);
+        }
+        if let Ok(listed) = tmux.list() {
+            pane_settings::sweep(&dir, &listed);
+        }
+    }
     match started {
         Ok(pane) => {
-            let text = format!(
+            let mut report = told(&pane);
+            let mut text = format!(
                 "started {} in {} mode as {}\nwatch it: statecraft-cli pane attach {}\n",
                 pane.tool,
                 mode(&pane),
                 pane.name,
                 pane.name,
             );
-            Ok(Answer::new(told(&pane), Exit::Ok, text))
+            report["hooks"] = json!("registered");
+            match hooks {
+                None => report["hooks"] = state::absent("bypass"),
+                Some(Err((reason, why))) => {
+                    report["hooks"] = state::absent(reason);
+                    text.push_str(&format!(
+                        "it has no hooks: {why}; its questions are asked in the terminal alone\n"
+                    ));
+                }
+                Some(Ok(_)) => {}
+            }
+            Ok(Answer::new(report, Exit::Ok, text))
         }
         Err(NotStarted::NameTaken) => Err(no(
             "name-taken",
@@ -233,6 +331,11 @@ fn start(
 
 fn list() -> Result<Response, Response> {
     let panes = tmux()?.list().map_err(|e| unreadable(&e))?;
+    let open = host_dir().and_then(|dir| questions::list(&dir));
+    let of = |p: &Pane| -> Vec<&Question> {
+        let open = open.iter().flatten();
+        open.filter(|q| q.ask.pane == p.id).collect()
+    };
     let mut text = String::new();
     for p in &panes {
         let runs = if p.running { "running" } else { "ended" };
@@ -246,12 +349,37 @@ fn list() -> Result<Response, Response> {
             p.id,
             p.root.display(),
         ));
+        for q in of(p) {
+            let tool: String = q.ask.tool.chars().filter(|c| !c.is_control()).collect();
+            text.push_str(&format!("  asks to use {tool}\n"));
+        }
     }
     if panes.is_empty() {
         text.push_str("no panes\n");
+    } else if open.is_none() {
+        text.push_str("no worker answers, so open questions are not known\n");
     }
-    let panes: Vec<Value> = panes.iter().map(told).collect();
+    let panes: Vec<Value> = panes
+        .iter()
+        .map(|p| {
+            let mut told = told(p);
+            told["openQuestions"] = match &open {
+                None => state::absent("no-worker"),
+                Some(_) => of(p).into_iter().map(question).collect(),
+            };
+            told
+        })
+        .collect();
     Ok(Answer::new(json!({ "panes": panes }), Exit::Ok, text))
+}
+
+fn question(q: &Question) -> Value {
+    json!({
+        "id": q.id,
+        "tool": q.ask.tool,
+        "input": q.ask.input,
+        "expires": time(q.expires),
+    })
 }
 
 /// Become `tmux`, attached to the pane. It returns only when that failed.

@@ -206,6 +206,16 @@ them, and the hook sends them. `pane start` still registers no hook.
 - *Questions and lines are bounded apart*, 64 each: a full list of questions
   must not keep out the signal that would shorten it.
 
+**2026-12-26 (implementation): `pane start` registers the hooks.** A measured
+version of Claude Code gets them, and `pane list` shows each pane's open
+questions, as spec 194 section 3.3 asks.
+
+- *The settings file* is one for each pane, in the host directory. A start
+  removes those of panes that are no longer listed.
+- *A pane in bypass* gets no hooks, since it asks nothing.
+- *With no worker* the list says that open questions are not known, and shows
+  no empty list for them.
+
 ## 6. Open for the owner
 
 Nothing is open.
@@ -218,4 +228,5 @@ The tests are written by the implementing change.
 cargo test -p statecraft-host --locked --test questions signal_
 cargo test -p statecraft-adapter-claude-code --locked --test pane_hook
 cargo test -p statecraft-cli --locked --test pane_hook signal_
+cargo test -p statecraft-cli --locked --test pane_verbs
 ```

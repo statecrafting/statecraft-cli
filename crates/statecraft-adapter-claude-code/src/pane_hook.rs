@@ -9,6 +9,9 @@
 use serde_json::{Value, json};
 use statecraft_environment::digest::digest_bytes;
 
+/// The versions that meet every condition of spec 200 section 3.3.
+pub const MEASURED: [&str; 1] = ["2.1.358"];
+
 /// The event a permission prompt raises.
 const EVENT: &str = "PermissionRequest";
 

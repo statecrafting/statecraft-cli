@@ -3,7 +3,8 @@
 //! its other hooks say that a question is over (spec 200 section 3.1).
 //!
 //! A hook sends one line, [`Message`]. One that asks reads one word back, and
-//! one that signals reads nothing. A question is answered
+//! one that signals reads nothing. `pane list` asks what is open. A question is
+//! answered
 //! only through [`Questions::decide`], once. Everything else ends in a closed
 //! connection, on which the hook prints nothing and the tool's own prompt
 //! decides: a message that does not parse, one over its bound, a hook that
@@ -38,6 +39,9 @@ pub const MAX_OPEN: usize = 64;
 /// How long a hook may take to send its line.
 const SENDING: Duration = Duration::from_secs(5);
 
+/// How long the list of open questions may take to be read.
+const TELLING: Duration = Duration::from_secs(1);
+
 /// Between one look at the connections and the next.
 const AGAIN: Duration = Duration::from_millis(50);
 
@@ -69,6 +73,8 @@ pub enum Message {
     Finished(Ask),
     /// The turn of the pane named ended, or the person typed the next prompt.
     Over(String),
+    /// What is open, for the person at the desk.
+    List,
 }
 
 impl Message {
@@ -76,6 +82,7 @@ impl Message {
         serde_json::from_slice(line).ok().filter(|m| match m {
             Message::Ask(call) | Message::Finished(call) => call.is_whole(),
             Message::Over(pane) => pane::is_id(pane),
+            Message::List => true,
         })
     }
 
@@ -105,7 +112,7 @@ impl Decision {
 }
 
 /// An open question.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Question {
     /// Its id, which no other question has.
     pub id: String,
@@ -309,6 +316,11 @@ impl Server {
                 }
                 return;
             }
+            Some(Message::List) => {
+                let told: Vec<_> = open.iter().map(|h| h.question.clone()).collect();
+                drop(open);
+                return tell(sent.hook, &told);
+            }
             Some(Message::Over(pane)) => return open.retain(|h| h.question.ask.pane != pane),
             _ => return,
         };
@@ -353,6 +365,21 @@ impl Sending {
     }
 }
 
+/// Answer [`Message::List`]. It may be more than the socket's buffer
+/// holds, so this writes and waits, for no longer than [`TELLING`].
+fn tell(mut hook: UnixStream, open: &[Question]) {
+    let began = Instant::now();
+    let bytes = serde_json::to_vec(open).unwrap_or_default();
+    let mut rest = &bytes[..];
+    while !rest.is_empty() && began.elapsed() < TELLING {
+        match hook.write(rest) {
+            Ok(n) => rest = &rest[n..],
+            Err(e) if later(e.kind()) => std::thread::sleep(Duration::from_millis(1)),
+            Err(_) => return,
+        }
+    }
+}
+
 /// Ask from a hook, and wait for the decision for at most `wait`. `None`, on
 /// which the hook prints nothing, is every other end: no worker, a closed
 /// connection, or any answer but the two.
@@ -364,6 +391,16 @@ pub fn ask(dir: &HostDir, ask: Ask, wait: Duration) -> Option<Decision> {
     [Decision::Allow, Decision::Deny]
         .into_iter()
         .find(|d| d.line() == said)
+}
+
+/// The open questions of every pane, oldest first, as the worker holds them.
+/// `None` when no worker answers.
+pub fn list(dir: &HostDir) -> Option<Vec<Question>> {
+    let mut hook = send(dir, &Message::List)?;
+    hook.set_read_timeout(Some(SENDING)).ok()?;
+    let mut said = Vec::new();
+    hook.read_to_end(&mut said).ok()?;
+    serde_json::from_slice(&said).ok()
 }
 
 /// Send a signal, and wait for nothing. A worker that is not there needs none.

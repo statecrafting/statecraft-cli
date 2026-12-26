@@ -2,7 +2,7 @@
 //! print, over an input that a live session sent.
 
 use serde_json::{Value, json};
-use statecraft_adapter_claude_code::pane_hook::{Event, answer, event, settings};
+use statecraft_adapter_claude_code::pane_hook::{Event, MEASURED, answer, event, settings};
 use statecraft_environment::digest::digest_bytes;
 
 fn recorded() -> Value {
@@ -122,4 +122,29 @@ fn no_measured_version_ends_the_hook_on_a_yes_in_the_terminal() {
     for (version, found) in versions {
         assert_eq!(found["terminalYes"], "hook-keeps-waiting", "{version}");
     }
+}
+
+/// Spec 200 section 3.3: a version is trusted when every condition has its
+/// word, and no other version is.
+#[test]
+fn a_trusted_version_is_one_whose_every_condition_was_measured() {
+    let measured: Value =
+        serde_json::from_str(include_str!("../testdata/pane-hook/measured.json")).unwrap();
+    let conditions = [
+        ("hookPrintsNothing", "prompt-stays-usable"),
+        ("terminalNo", "hook-ended-by-sigterm"),
+        ("afterTerminalYes", "post-tool-use-follows"),
+        ("afterFailedCall", "post-tool-use-failure-follows"),
+        ("lateDecision", "ignored"),
+        ("withdrawnAfterYes", "nothing-disturbed"),
+        ("subagent", "marked-by-agent-id"),
+    ];
+    let trusted: Vec<&str> = measured["versions"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, found)| conditions.iter().all(|(c, word)| found[c] == *word))
+        .map(|(version, _)| version.as_str())
+        .collect();
+    assert_eq!(trusted, MEASURED);
 }
