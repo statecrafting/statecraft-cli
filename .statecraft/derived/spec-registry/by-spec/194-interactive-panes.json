@@ -41,6 +41,14 @@
           "kind": "directory",
           "path": "crates/statecraft-adapter-codex/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
       }
     ],
     "id": "194-interactive-panes",
@@ -101,7 +109,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6f590c053620f9044b207f9e1c88041593c3fb7badd8bd03ba736d708161e2b2",
-      "194-interactive-panes": "d6afaee3010f8bc5722b34dd56f90b370374307bb807410c5da9812a69aad403",
+      "194-interactive-panes": "0212f74cb764768d455fc4948f797466c31da114329010b5546288244b05f8ca",
       "2-territory": "ca359742354f62cf32a68f87be2559e0e415cb3726344364c29418009f3d3927",
       "3-1-a-pane-is-not-a-run": "fedf948c19f8722d960d5bfc6dfb9953d19aaf7afd19b1d26ab146bf7b550785",
       "3-2-starting": "06abb0804a99d0e2f36eebcedd914ca925faf5012c094873189154026015088f",
@@ -114,7 +122,7 @@
       "3-9-scenarios": "af6f6fd45c486bb311d3931e0d47843a3a15bb227de0fe0db8843f6130a2c0fd",
       "3-behavior": "4e1a5a7b9cd96e03dcfb792ee23755d66fe99467db81886bb6af8c40593891cb",
       "4-out-of-scope": "100a32b86fe04ebd2230adc23e6d5120de7a13857d8ddfefa03de273b5a28ad5",
-      "5-resolved-decisions": "abba4da7233e7c218f4a5371a2ec93202898e346bf6be3d22499fd204ddeef02",
+      "5-resolved-decisions": "d6ffe5c578e41024453331e5e5a00e984d3a674af821216487943e7612357016",
       "6-open-for-the-owner": "37d9ca9780d4099a88cf625b993eb3bedffbb41f99776d930363a11da5be9df4",
       "verification": "7c51a8ada72bce577cf8e6a064a53e94596aa4b1aed8eca03ae362df62d4065f"
     },
@@ -142,6 +150,6 @@
     "summary": "Spec 121 section 3.9 separates interactive panes from judged runs and leaves panes to a later spec, and spec 193 makes them a condition before the prototype's worker is removed. This spec adds a pane verb group over tmux: a person starts Claude Code or Codex in a registered project, lists the panes, attaches to one and stops it. While the worker runs, a pane's permission question may also be allowed once or denied from the phone, and a pane may be stopped from it. The phone starts nothing and types nothing, and no screen text leaves the host. A pane is never a run: it has no record, acceptance or review.\n",
     "title": "Interactive panes: a person starts, lists, watches and stops an agent's terminal session at the desk, and the phone may answer its permission question or stop it, and nothing else"
   },
-  "shardHash": "6d8cb4e076e8e505faf9824193b557ca79ce62f7df3e777578e1c1712ab79f59",
+  "shardHash": "e2ee725cfd194be9cf56561cb262c817cf5d4d4bde7995d0e33d7167774f0957",
   "specVersion": "1.11.0"
 }

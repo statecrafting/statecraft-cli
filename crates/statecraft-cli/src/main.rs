@@ -157,6 +157,18 @@ fn dispatch(invocation: &Invocation) -> i32 {
         return emit(&answer, format);
     }
 
+    // Spec 194 section 5: a pane is a person's, so a run attempt reaches none.
+    // It may read the list.
+    #[cfg(unix)]
+    if matches!(
+        invocation.verb,
+        Verb::PaneStart | Verb::PaneAttach | Verb::PaneShow | Verb::PaneStop
+    ) && let Some(answer) =
+        statecraft_cli::spec_ratify::inside_run_attempt(invocation.verb.spelling())
+    {
+        return emit(&answer, format);
+    }
+
     if !matches!(invocation.verb, Verb::InitPlan | Verb::InitApply)
         && invocation
             .rest
@@ -806,6 +818,10 @@ fn dispatch(invocation: &Invocation) -> i32 {
         // spec 040's callable operation. The CLI's operator is the local
         // user, so no control grant is asked of it.
         Verb::RunAnswer => answer_verb(&invocation.rest, &registry, &home, format),
+        // Spec 194: a tool in the person's own terminal session.
+        Verb::PaneStart | Verb::PaneList | Verb::PaneAttach | Verb::PaneShow | Verb::PaneStop => {
+            pane_verb(invocation.verb, &invocation.rest, &registry, format)
+        }
         // Spec 164: cost and outcome per landed change, read only.
         Verb::RunReport => {
             let operands = match statecraft_cli::run_report::parse(&invocation.rest, absolute) {
@@ -1000,6 +1016,23 @@ fn dispatch(invocation: &Invocation) -> i32 {
             }
         }
     }
+}
+
+/// One spec 194 verb: a tool in the person's own `tmux` session.
+#[cfg(unix)]
+fn pane_verb(verb: Verb, rest: &[String], registry: &Registry, format: Format) -> i32 {
+    let project = |path: &str| registered(registry, &absolute(path)).map_err(|a| a.erase());
+    let json = matches!(format, Format::Json(_));
+    match statecraft_cli::pane::run(verb, rest, json, &project) {
+        Ok(answer) => emit(&answer, format),
+        Err(message) => usage(format, message),
+    }
+}
+
+/// `tmux` runs on unix only, so each pane verb refuses elsewhere.
+#[cfg(not(unix))]
+fn pane_verb(_verb: Verb, _rest: &[String], _registry: &Registry, format: Format) -> i32 {
+    emit(&statecraft_cli::host_key::refuse_unsupported(), format)
 }
 
 /// One spec 121 or spec 175 host verb, which reads the host directory and no product

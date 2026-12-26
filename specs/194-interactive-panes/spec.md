@@ -25,6 +25,8 @@ extends:
   # Section 3.2: each tool's own arguments for ask mode and for --bypass.
   - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-claude-code/" }, nature: additive }
   - { spec: "055-codex-adapter", unit: { kind: directory, path: "crates/statecraft-adapter-codex/" }, nature: additive }
+  # Sections 3.2 and 3.3: the pane verbs.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "004-execution-adapter"
   - "006-command-surface"
@@ -297,8 +299,7 @@ person learns that an agent finished only by looking.
 
 **2026-12-25 (implementation): what `tmux` holds, and what it reads.** Built:
 starting, listing and stopping in `crates/statecraft-host/`, and each tool's
-mode arguments. No verb calls them yet, and nothing of sections 3.4 to 3.7 is
-built.
+mode arguments. Nothing of sections 3.4 to 3.7 is built.
 
 - A pane id is a UUID, as a host id is.
 - A name another session has is refused, and nothing is started.
@@ -308,6 +309,24 @@ built.
   person may split the window.
 - Ask mode is `--permission-mode manual` for Claude Code: 2.1.358 lists that
   name, and still takes `default` without listing it.
+
+**2026-12-26 (implementation): the verbs.** Section 3.3's five verbs are built,
+for Claude Code: `pane start --tool codex` waits for the binary to link that
+adapter. `pane list` leaves out open questions until section 3.5 is built,
+since an empty list would say that none is open.
+
+- *Inside a run attempt* every verb but `pane list` is refused
+  `inside-run-attempt`, exit 2, before anything else is read. A pane is a
+  person's: an agent that starts or attaches to one could act outside its run,
+  under the person's own sign-in, `--bypass` included; `show` would give it the
+  person's screen, and `stop` would end the person's work. As with the other
+  verbs that check it, this is no containment.
+- *What `bypass` means* differs by tool. Claude Code's `bypassPermissions` asks
+  nothing and sets no sandbox. Codex's `--ask-for-approval never` asks nothing
+  and keeps its `workspace-write` sandbox. `pane list` shows the same word for
+  both.
+- *The time in a name* is `HHMMSS` in UTC.
+- *Inside `tmux`* `pane attach` ends with `tmux`'s own refusal to nest.
 
 ## 6. Open for the owner
 

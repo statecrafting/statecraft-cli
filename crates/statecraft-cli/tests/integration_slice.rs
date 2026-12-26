@@ -521,6 +521,9 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // and one more with spec 172's `act verify`, which reads the two files it
     // is given and writes nothing;
     // and one more with spec 181's `host notify`, which writes one word in the
-    // host directory and sends nothing.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 123);
+    // host directory and sends nothing;
+    // and five more with spec 194's `pane` verbs: start and stop make and end
+    // one tmux session of the person's own, list, attach and show change no
+    // file, and none of them sends or publishes anything.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 128);
 }
