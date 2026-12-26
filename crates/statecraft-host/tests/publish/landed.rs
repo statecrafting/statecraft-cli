@@ -57,7 +57,7 @@ fn a_run_that_landed_is_sent_once_with_its_two_records() {
     };
     let step = w.step();
     assert!(step.refusals.is_empty(), "{:?}", step.refusals);
-    assert_eq!((step.acknowledged, step.unacknowledged), (3, 0));
+    assert_eq!((step.acknowledged, step.unacknowledged), (4, 0));
     let sent = w.sent();
     assert_eq!(sent[0]["kind"], "loop-stopped");
     assert_eq!(

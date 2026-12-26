@@ -86,7 +86,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "2564c46f2fe60dcf309c0b1dd1529593a1579c99303137491c4fa7d8f7880442",
-      "192-the-corpus-at-a-checkout-s-head": "f31e082598f3bcd4dc9809c3fc2b50be55f3ab3730aefa61dd81d03c15799fc9",
+      "192-the-corpus-at-a-checkout-s-head": "0c49d27c274caba1b04df256bda730abf294a049d84847aa13eac03c1fdf7d38",
       "2-territory": "217e435d8a4d6579c3d88ec205117a73c4234f0e8b7876a17f4d4760a60d9578",
       "3-1-the-verb": "eefa288434a9b92fb9599ebaafe45b3228fa442f810c5c6db3e7eb24c8474408",
       "3-2-one-commit-or-none": "529fd1eba5db87a72ef6aa5c8a02b661eddc3b8bd76316c4292d76ae14dbb707",
@@ -94,9 +94,9 @@
       "3-4-scenarios": "da8277b725757dd9c264c587cfbd1876cdb75f8c77497a2ad344eab0c0451663",
       "3-behavior": "fe7d53532e0f06233a87b5def58117807031bdcbf0d6ce4771904915c6bbc50d",
       "4-out-of-scope": "f5e453137732817e291c9ef1044c6d567b0843f3e65709f08da1db615fc6d363",
-      "5-resolved-decisions": "28c1a1c309d6d8b7ccb7755db51ab3053c203e9395b06cc048ce8cacd40c5069",
+      "5-resolved-decisions": "300000f34448f4afd643c51da97a97a924884fb2630d9f23cf245c896e7d4930",
       "6-open-for-the-owner": "d07f6b433b2aa2651d4c042940cfb8a5c6dbaab2666afea825d5c7aff8b37470",
-      "verification": "b9aaa29958f25343c816c138dab2a351e0e17f3dbe511e04096b5a41355a8973"
+      "verification": "b7f3a1576b9069aca81ce9222b029457fd8cd27dbec64b59626b7288dd7a5ee5"
     },
     "sectionHeadings": [
       "192: The corpus at a checkout's head",
@@ -117,6 +117,6 @@
     "summary": "Spec 129's ratify items and its two repository snapshots need two reads that no verb gives: where a checkout stands against its default branch, and every spec of its corpus with its lifecycle and the digest of its file. This spec adds one read-only verb, project specs, that answers both at one commit, and says how spec 129 reads it.\n",
     "title": "project specs answers a checkout's state and every spec at its head commit, each with its status and its file's digest"
   },
-  "shardHash": "360f9c23a32f6d30e95668637628d8ee3b0e4d97d0e8039d1de18131db7fffe6",
+  "shardHash": "c3da6ba29ec7737b33fca08fa4da6fb8715eb41b509427bc7eafe0f19bf132b5",
   "specVersion": "1.11.0"
 }

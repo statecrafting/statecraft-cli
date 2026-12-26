@@ -360,6 +360,12 @@ impl Hub {
 
     fn take(&mut self, body: &Value) -> Value {
         self.taken.push(body.clone());
+        if ["ready-set", "lifecycle"]
+            .iter()
+            .any(|m| body["move"] == *m)
+        {
+            return json!({ "added": 0 });
+        }
         if body["move"] == "landed" {
             let line = json!([body["repository"], body["run"], body["loop"]["id"]]);
             let added = self.moves.insert(line.to_string());
@@ -509,8 +515,15 @@ impl World {
         Ledger::read(&self.ledger_path()).unwrap()
     }
 
-    /// Every entry the hub was sent, taken or not.
+    /// Every entry the hub was sent, taken or not, but the corpus's lines.
     fn sent(&self) -> Vec<Value> {
+        let mut sent = self.posted();
+        sent.retain(|b| b["move"] != "ready-set" && b["move"] != "lifecycle");
+        sent
+    }
+
+    /// Every entry the hub was sent.
+    fn posted(&self) -> Vec<Value> {
         self.cell
             .requests()
             .iter()
@@ -593,10 +606,11 @@ fn a_question_opens_then_resolves_expires_or_is_withdrawn_by_its_record() {
         c.ask("r1", 6, "Bash");
         c.answer("r1", 6);
     }
+    // The ready set is the sixth.
     let step = w.step();
     assert_eq!(
         (step.open, step.acknowledged, step.unacknowledged),
-        (5, 5, 0)
+        (5, 6, 0)
     );
     assert_eq!(
         w.ops(),
