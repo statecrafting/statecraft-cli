@@ -1,0 +1,25 @@
+{
+  "mapping": {
+    "amends": [
+      "038-hosted-client",
+      "049-admission-dry-run",
+      "190-delegated-bundle-reader"
+    ],
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "037-closed-admission-gate",
+      "038-hosted-client",
+      "049-admission-dry-run",
+      "161-admission-policy-v2",
+      "170-admission-policy-v3",
+      "184-delegated-decision-names-delegate",
+      "190-delegated-bundle-reader",
+      "198-latest-decision-counts"
+    ],
+    "implementingPaths": [],
+    "specId": "199-erased-evidence-in-the-reader",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "83e448eea71a35b3822f2457b02d4b4294029261bcb472c9e1cea2c687c1d424"
+}

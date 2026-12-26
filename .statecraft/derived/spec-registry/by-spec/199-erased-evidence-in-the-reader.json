@@ -1,0 +1,113 @@
+{
+  "record": {
+    "amends": [
+      "038-hosted-client",
+      "049-admission-dry-run",
+      "190-delegated-bundle-reader"
+    ],
+    "created": "2026-12-26",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "037-closed-admission-gate",
+      "038-hosted-client",
+      "049-admission-dry-run",
+      "161-admission-policy-v2",
+      "170-admission-policy-v3",
+      "184-delegated-decision-names-delegate",
+      "190-delegated-bundle-reader",
+      "198-latest-decision-counts"
+    ],
+    "id": "199-erased-evidence-in-the-reader",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-erased-evidence-refuses",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "An artifact of the revision whose kept bytes, whose claim or whose verdict's claim is erased before the evaluation point supplies no verdict and no artifact type to the evaluation, and unless it is replaced the evaluation refuses with one incomplete-evidence reason, last, whose missing member names each such artifact in scope order as its evidence type followed by ': erased', or as 'evidence of unknown type: erased'."
+      },
+      {
+        "anchor": "3-3-what-replaces-it",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Erased evidence is replaced only by an artifact of the same, known evidence type for the same revision whose entry comes after the first erasure of that evidence and before the evaluation point; the replacement is judged as any other artifact."
+      },
+      {
+        "anchor": "3-4-an-approval-on-an-erased-basis",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Under every policy version an approval whose basis names an artifact attestation of the revision or a verdict on one, where that evidence is erased, or a policy evaluation of the revision whose claim is erased, before the evaluation point counts for nothing, direct or delegated, and ends no change request; a change request on such a basis cancels as before."
+      },
+      {
+        "anchor": "3-1-the-evaluation-point",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The evaluation point is the entry that issued the admission the bundle names, or the end of the bundle's entries where it names none; an erasure recorded after it changes nothing in sections 3.2 to 3.4."
+      },
+      {
+        "anchor": "3-5-an-admission-recorded-without-the-rules",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "Where the recorded decision and reasons are not those the rules give, but are exactly those given without sections 3.2 and 3.4, or with section 3.2 and without section 3.4, the admission is reported as not reproduced, naming the erased records; every other difference is a divergence."
+      },
+      {
+        "anchor": "3-6-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Where nothing the revision's evidence or an approval's basis rests on is erased before the evaluation point, every answer of the reader and of the dry-run is that of today; no refusal code, policy member, digest or signed layout changes; and neither rule turns a refusal into an admission."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/src/bundle.rs",
+          "crates/statecraft-cli/src/hosted.rs"
+        ],
+        "kind": "verification",
+        "text": "An erased passing artifact and an erased failing one, each alone, beside a passing artifact of its type received before the erasure, and beside one received after it; one of another type received after it; the bytes, the claim and the verdict's claim erased, each alone, and both claims together with and without the type in the signed attestation; a replacement that fails, and one that is itself erased; an approval on an erased verdict, on erased bytes, on the artifact attestation itself and on an erased evaluation, and one on another revision's erased evaluation, each with another approval remaining and with none; a person's approval on an erased basis between their change request and their delegate's approval; a change request on an erased basis; an erasure after the admission; an admission recorded without either rule, one recorded with section 3.2 only, and one that differs in another way too; and the platform's shared vectors."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "95aa9049e474ce2d04a0a8e7bb33dd80c70777afdac53577cbc525eeff04c3d9",
+      "199-the-bundle-reader-judges-erased-evidence-as-the-cell-does": "dd1532a9a2cc30686f6209cb7dd8d68dd8c6311d2959d49189e9d6f6db72b3c8",
+      "2-territory": "2421b072b7c67304e8fc771416a0da65251eae4e8eca83548a694a6a321ef599",
+      "3-1-the-evaluation-point": "7f04ca32ede024c3c499382869ae1a19d49d5e6433362258eb5a5f7afca747b4",
+      "3-2-erased-evidence-refuses": "41319cef7942b3a316f27ede2de7d25187afe3fe34878aab487f731feef61294",
+      "3-3-what-replaces-it": "0fb631aa8249993b3a1bf63e159500d1f8a02e9b2756e6580f3d0990769abb9a",
+      "3-4-an-approval-on-an-erased-basis": "d21aa7896618ecac1c8becadec9e1ea0e6e299ea2eb2f74154958f69be46942c",
+      "3-5-an-admission-recorded-without-the-rules": "7841094d81ad38a16fe52b8383d622946005c84682818455780ebabcac80ab04",
+      "3-6-what-does-not-change": "3852055d904bd4671170c27884f4c6ef0800ab3ecc4ca1cc8a3b453cc2d1f354",
+      "3-7-the-dry-run": "9fc13940866e413e79e7f363327cfea9e437793c63ffbfd6ad5041e41426bc4f",
+      "3-behavior": "4fe479ff27dfc417b73885175e5bbeb65e07a20204881d62afccf6a983a4c51f",
+      "4-out-of-scope": "333aafaef8de97214138925cd2bad6857f71e435829ddb5268736eca81a075d4",
+      "5-resolved-decisions": "999dfa9f12a0cfb5aa60f455c67bf4399d9b0a4754505d1c6803bad6be4b4771",
+      "6-open-for-the-owner": "433899bd357b00058dd2044d4280501b246b1d7101f050121604ef996a5e5f59",
+      "verification": "92dc7925c10bd0da8d99127faa33560a1c65732b891f6bdb051c8998424758de"
+    },
+    "sectionHeadings": [
+      "199: The bundle reader judges erased evidence as the cell does",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The evaluation point",
+      "3.2 Erased evidence refuses",
+      "3.3 What replaces it",
+      "3.4 An approval on an erased basis",
+      "3.5 An admission recorded without the rules",
+      "3.6 What does not change",
+      "3.7 The dry-run",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/199-erased-evidence-in-the-reader/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 038, 049 and 190. A hosted cell may erase the bytes or the claim of a revision's evidence. The cell then refuses the revision until the evidence is replaced, and no longer counts an approval that cited what was erased. The offline bundle reader knows neither rule, so it calls such an honest record diverged, or says it cannot reproduce it. This spec gives the reader and the dry-run both rules, for what was erased before the admission was recorded, and says how an admission recorded without them is reported.\n",
+    "title": "The bundle reader judges erased evidence as the cell does"
+  },
+  "shardHash": "83e448eea71a35b3822f2457b02d4b4294029261bcb472c9e1cea2c687c1d424",
+  "specVersion": "1.11.0"
+}
