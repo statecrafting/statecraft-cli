@@ -12,6 +12,9 @@
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/hermetic_git.rs"]
+mod hermetic_git;
+
 #[path = "support/human_act_fixture.rs"]
 mod human_act_fixture;
 
@@ -703,4 +706,227 @@ fn operands_that_name_no_question_are_a_usage_error() {
         let run = verify_under(&record, &cell_acts(), &ops);
         assert_eq!(run.code, 3, "{case}: {}", run.answer);
     }
+}
+
+/// `gh`, for the four reads the gate makes here; `STATE` holds the answers.
+const GH: &str = r#"#!/usr/bin/env bash
+case "$*" in
+  api\ repos/*/check-runs*) echo '{"check_runs": []}' ;;
+  "api --paginate repos/"*/comments*) cat "$STATE/comments" ;;
+  "run download"*) while [ "$1" != --dir ]; do shift; done; cp "$STATE/review" "$2/ai-review-evidence.json" ;;
+  *) echo "unsupported: $*" >&2; exit 98 ;;
+esac
+"#;
+
+/// A repository whose base holds the rendered gate and policy with these
+/// credentials pinned, and whose head changes a gate file and answers no
+/// finding.
+struct Gated {
+    dir: tempfile::TempDir,
+    base: String,
+    head: String,
+}
+
+impl Gated {
+    fn new() -> Gated {
+        use statecraft_home::{setup, setup_input};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("repo");
+        std::fs::create_dir(&root).unwrap();
+        let toml = "[meta]\nrequired_version = \"=0.26.0\"\n";
+        for (rel, text) in [
+            ("rust-toolchain.toml", "[toolchain]\nchannel = \"1.96.0\"\n"),
+            ("Cargo.lock", "version = 4\n"),
+            ("deny.toml", "[advisories]\n"),
+            ("spec-spine.toml", toml),
+        ] {
+            std::fs::write(root.join(rel), text).unwrap();
+        }
+        let git = |args: &[&str]| git(&root, args);
+        git(&["init", "--quiet", "--initial-branch=main"]);
+        git(&["config", "user.email", "fixture@example.invalid"]);
+        git(&["config", "user.name", "fixture"]);
+        git(&["config", "commit.gpgsign", "false"]);
+        git(&["add", "."]);
+        let signer = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureOwnerKey";
+        let block = [
+            ("default_branch", json!("main")),
+            ("governance.owner_signers", json!([signer])),
+            ("governance.cell_acts", cell_acts()),
+        ]
+        .map(|(k, v)| (k.to_string(), v))
+        .into();
+        let mut manifest = statecraft_environment::manifest::Manifest::new(
+            statecraft_environment::manifest::Pins {
+                product: "test".into(),
+                spec_spine: "unpinned".into(),
+                adapters: Default::default(),
+                producer: None,
+            },
+        );
+        let plan = setup::plan(&setup::Inputs {
+            root: &root,
+            profile: &setup::Profile::registered(),
+            block: &block,
+            manifest: &manifest,
+            spec_spine_toml: Some(toml),
+            bound: &setup_input::Bound::with_producer("0.26.0"),
+        })
+        .unwrap();
+        assert!(plan.withheld.is_none(), "{:?}", plan.withheld);
+        let at = "2026-12-25T00:00:00Z";
+        setup::apply(&root, &plan, &mut manifest, at, &mut |p, b| {
+            std::fs::create_dir_all(p.parent().unwrap())?;
+            std::fs::write(p, b)
+        })
+        .unwrap();
+        setup::finish(&root).unwrap();
+        git(&["add", "--force", "."]);
+        git(&["commit", "--quiet", "-m", "base"]);
+        let base = git(&["rev-parse", "HEAD"]);
+        std::fs::write(root.join("scripts/statecraft/helper.sh"), "#!/bin/sh\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "--quiet", "-m", "head"]);
+        let head = git(&["rev-parse", "HEAD"]);
+        Gated { dir, base, head }
+    }
+
+    fn root(&self) -> std::path::PathBuf {
+        self.dir.path().join("repo")
+    }
+
+    /// The head's tree, as an act names it.
+    fn tree(&self) -> Cbor {
+        let tree = format!("{}^{{tree}}", self.head);
+        let oid = git(&self.root(), &["rev-parse", &tree]);
+        map(&[("format", t("sha1")), ("oid", t(oid))])
+    }
+
+    fn review(&self) -> String {
+        let record = json!({
+            "subject": {"pullRequest": 7, "head": self.head},
+            "result": "findings",
+            "findings": [{"path": "scripts/statecraft/helper.sh", "line": 1}],
+        });
+        format!("{}\n", serde_json::to_string_pretty(&record).unwrap())
+    }
+
+    /// The gate's exit and output over a pull request whose owner exception is
+    /// approved, whose review has findings and whose comments carry `acts`.
+    fn run(&self, acts: &[&Act]) -> (Option<i32>, String) {
+        use std::os::unix::fs::PermissionsExt;
+        let state = tempfile::tempdir().unwrap();
+        let at = |rel: &str| state.path().join(rel);
+        std::fs::create_dir_all(at("temp/statecraft-act-verify")).unwrap();
+        std::os::unix::fs::symlink(
+            env!("CARGO_BIN_EXE_statecraft-cli"),
+            at("temp/statecraft-act-verify/statecraft-cli"),
+        )
+        .unwrap();
+        std::fs::create_dir(at("bin")).unwrap();
+        std::fs::write(at("bin/gh"), GH).unwrap();
+        let executable = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(at("bin/gh"), executable).unwrap();
+        let armored: String = acts
+            .iter()
+            .map(|a| {
+                let bytes = serde_json::to_vec(&a.record()).unwrap();
+                let text = base64::engine::general_purpose::STANDARD.encode(bytes);
+                format!(
+                    "-----BEGIN STATECRAFT ACT RECORD-----\n{text}\n-----END STATECRAFT ACT RECORD-----\n"
+                )
+            })
+            .collect();
+        std::fs::write(at("comments"), armored).unwrap();
+        std::fs::write(at("review"), self.review()).unwrap();
+        let gate = self.root().join("scripts/statecraft/ci-gate.sh");
+        let policy = self
+            .root()
+            .join(".statecraft/setup/github-actions-rust.json");
+        let policy: Value = serde_json::from_slice(&std::fs::read(policy).unwrap()).unwrap();
+        let mut needs = serde_json::Map::new();
+        for job in policy["jobs"].as_object().unwrap().keys() {
+            needs.insert(job.clone(), json!({"result": "success", "outputs": {}}));
+        }
+        needs["ai-review"]["outputs"]["result"] = json!("findings");
+        let path = std::env::var("PATH").unwrap_or_default();
+        let out = Command::new("bash")
+            .arg(gate)
+            .current_dir(self.root())
+            .env_clear()
+            .env("PATH", format!("{}:{path}", at("bin").display()))
+            .env("HOME", state.path())
+            .env("STATE", state.path())
+            .env("RUNNER_TEMP", at("temp"))
+            .env("NEEDS_JSON", Value::Object(needs).to_string())
+            .env("EVENT_NAME", "pull_request")
+            .env("BASE_SHA", &self.base)
+            .env("HEAD_SHA", &self.head)
+            .env("HEAD_REF", "topic")
+            .env("REPO", "owner/fixture")
+            .env("GITHUB_REF", "refs/pull/7/merge")
+            .env("GITHUB_BASE_REF", "main")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        (out.status.code(), text)
+    }
+}
+
+fn git(root: &std::path::Path, args: &[&str]) -> String {
+    let out = hermetic_git::command()
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// Spec 172 V-1: the rendered gate, this verifier and signed records. The
+/// change is an authority change with unanswered findings, so it takes both
+/// acts, each over the values the gate computes itself.
+#[test]
+fn the_rendered_gate_admits_signed_acts_and_refuses_one_over_another_tree() {
+    let sha = |bytes: &[u8]| statecraft_environment::digest::digest_bytes(bytes);
+    let gated = Gated::new();
+    let review = gated.review();
+    let from = review.find("\"findings\": [").unwrap() + "\"findings\": ".len();
+    let to = from + review[from..].find("\n  ]").unwrap() + "\n  ]".len();
+    let authority = authority().with("tree", gated.tree());
+    let exception = exception()
+        .with("tree", gated.tree())
+        .with("verdict", t(sha(review.as_bytes())))
+        .with("findings", t(sha(&review.as_bytes()[from..to])));
+
+    // The content digest the gate prints for its own version 2 statement.
+    let (code, text) = gated.run(&[]);
+    assert_eq!(code, Some(1), "{text}");
+    let printed = "owner act v2: content sha256:";
+    let content = text.lines().find_map(|l| l.strip_prefix(printed)).unwrap();
+    let content = content.split(' ').next().unwrap().to_string();
+    let exception = exception.with(
+        "content",
+        map(&[("base", t("main")), ("digest", t(content))]),
+    );
+
+    let (code, text) = gated.run(&[&authority, &exception]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("owner act: verified for #7 at "), "{text}");
+
+    let (code, text) = gated.run(&[&exception]);
+    assert_eq!(code, Some(1), "{text}");
+    assert!(
+        text.contains("no act in the cell admits authority-change (")
+            && text.contains("is refused: act-not-binding"),
+        "{text}"
+    );
+    let moved = authority.with("tree", oid("1a"));
+    let (code, text) = gated.run(&[&exception, &moved]);
+    assert_eq!(code, Some(1), "{text}");
+    let mut elsewhere = authority.clone();
+    elsewhere.cell = "https://other.example.test";
+    let (code, text) = gated.run(&[&exception, &elsewhere]);
+    assert_eq!(code, Some(1), "{text}");
 }

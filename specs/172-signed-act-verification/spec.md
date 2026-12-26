@@ -576,6 +576,33 @@ verifier could never admit an act under it. The parameter alone admits nothing:
 the gate reads the policy's `cellActs` only once its own part of this spec is
 rendered.
 
+**2026-12-25: choices the gate's part made where this spec is silent.**
+
+- The gate looks for an act in the cell only where it has found no owner's SSH
+  signature, and names both when it blocks.
+- It reads the act records of the head's `statecraft-owner-act` check runs
+  first, then those of the comments, the newest first in each, and tries at most
+  one hundred for a reason. An older record that does not answer a reason does
+  not stop a later one.
+- Three changes have no act besides the skipped review of a release candidate,
+  and need the SSH signature: one that carries a waiver, one whose review was
+  skipped as oversized or transient, since no verdict exists to name, and a
+  change of the completion policy, which moves no spec.
+- Findings that review notes answer (spec 068) need no act. In the merge queue
+  the notes are read again, by the review script at the base.
+- In the merge queue `tree` is the queued pull request's own, and `content` is
+  computed over the entry's own change, as spec 169 has it.
+- The verifier is installed by a step of its own that never fails the job. When
+  the asset is missing, its provenance does not verify, or the commit it was
+  built from is not on that repository's `main`, no act in the cell is admitted,
+  and the SSH path stands. The gate runs it with none of the job's environment.
+
+**2026-12-25: a ratification's entry names the commit of its act.** Section 3.5
+did not say so. The gate refuses one that names another commit, which would
+leave a false citation in the spec. It does not compare the ratification record
+the entry names: that is the host's own record (spec 130 section 3.5), which the
+repository does not hold.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5 and kept as written.
