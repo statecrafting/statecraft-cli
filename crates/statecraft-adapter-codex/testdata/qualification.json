@@ -2,9 +2,9 @@
   {
     "adapter": {
       "adapter": "codex",
-      "binary_version": "0.3.1",
+      "binary_version": "0.4.0",
       "suite_version": "025.3.5",
-      "date": "2026-12-25T00:00:00Z"
+      "date": "2026-12-26T00:00:00Z"
     },
     "providerVersion": "0.166.0"
   }

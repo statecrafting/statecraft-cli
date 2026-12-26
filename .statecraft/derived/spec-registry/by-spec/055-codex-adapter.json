@@ -65,7 +65,7 @@
       }
     ],
     "sectionDigests": {
-      "055-codex-adapter": "b81303c75a6df7a324a25b617f97d2f4fb53bb56993dc3f469bc77438c256319",
+      "055-codex-adapter": "76b33ee24c28cdf75031540c1d67d2539800ae028f35da29c3d60bb3955df1eb",
       "1-purpose": "6a4f005f9808852cca4ba75fbafa0e740eba3bc704fd2d777dfa22c7ded386d7",
       "2-territory": "8276594af303e1f3bef47e9eaed0929e79045f764644c9a9fc6bfbcfd0c804ba",
       "3-1-what-is-spawned": "fe1c7b63244076dddd9756078170566b5d598ead08ce7c5cb5fde45ec24c39d1",
@@ -76,7 +76,7 @@
       "3-6-declared-capabilities": "15048d90ead9ee81d0d9ef2e230f57f83403729aff871bb52c8f4310685b0474",
       "3-behavior": "a1190ad613e5133fab9574d6e66938f5acd50fae6211e5018d3c239a31ae667c",
       "4-out-of-scope": "c3555e5aa9d1b68a154974a682f95c496c6322ab491a2c8b6b9930b0712c2087",
-      "5-resolved-decisions": "b5051a1c1da0ebb5ca3503f79aadc8adcdd7e81e8f776a4fcfc10ae154ac46b7",
+      "5-resolved-decisions": "232f2f17f767d0b0ad7960224b8dcfd2be3b3bc11151faf577a7691b342ea40d",
       "appendix-a-other-harnesses-reference-only": "a39b9295d2aa85a10216b7807fc641cc76bacf038e9964811db5976c981057e7",
       "verification": "2679579f4d94ff6fbb6705d74fb0134d082a56a7af4c34cbaea70a847e05135f"
     },
@@ -101,6 +101,6 @@
     "summary": "Proposes statecraft-adapter-codex, the second provider adapter under the conditional F-07 lift of 2026-10-20. It mirrors the Claude Code adapter's shape: codex exec's JSONL stream mapped to spec 003's closed outcomes, a constructed environment, a per-run CODEX_HOME in the spirit of spec 042, and harness delivery under spec 008 without touching the user's own Codex configuration. It declares its capabilities through the seam proposed as spec 047 and is built only after that seam merges. It is qualified only by its own pass of spec 004's negative suite on fixtures recorded from a named Codex version. An appendix records preloop's facts on other harnesses as reference for later adapters; no code.\n",
     "title": "A Codex adapter, built on the capability seam and admitted only by its own pass of spec 004's suite"
   },
-  "shardHash": "cdde3a0f65416b297606a466069978ddb828e09937637e3a763361fc2fb86ab3",
+  "shardHash": "b6646b0d7258b0067501b66593b1a8db992af5a92e0611d1eff03d63d6524ecb",
   "specVersion": "1.11.0"
 }
