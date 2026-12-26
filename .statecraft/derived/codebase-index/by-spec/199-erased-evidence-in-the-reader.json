@@ -3,7 +3,8 @@
     "amends": [
       "038-hosted-client",
       "049-admission-dry-run",
-      "190-delegated-bundle-reader"
+      "190-delegated-bundle-reader",
+      "198-latest-decision-counts"
     ],
     "dependsOn": [
       "005-acceptance-and-evidence",
@@ -21,5 +22,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "83e448eea71a35b3822f2457b02d4b4294029261bcb472c9e1cea2c687c1d424"
+  "shardHash": "052e0747f8a077ae60ce47a248a8f8806be2cdd74e9b428a827feb36b35b6101"
 }

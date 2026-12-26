@@ -5,17 +5,20 @@ status: draft
 implementation: pending
 created: "2026-12-26"
 summary: >
-  Amends specs 038, 049 and 190. A hosted cell may erase the bytes or the claim
+  Amends specs 038, 049, 190 and 198. A hosted cell may erase the bytes or the claim
   of a revision's evidence. The cell then refuses the revision until the
   evidence is replaced, and no longer counts an approval that cited what was
   erased. The offline bundle reader knows neither rule, so it calls such an
   honest record diverged, or says it cannot reproduce it. This spec gives the
   reader and the dry-run both rules, for what was erased before the admission
-  was recorded, and says how an admission recorded without them is reported.
+  was recorded, and says how an admission recorded without them is reported. An
+  admission that a later erased change request puts in doubt is reported as not
+  reproduced, and no longer as diverged.
 amends:
   - "038-hosted-client"
   - "049-admission-dry-run"
   - "190-delegated-bundle-reader"
+  - "198-latest-decision-counts"
 depends_on:
   - "005-acceptance-and-evidence"
   - "037-closed-admission-gate"
@@ -45,15 +48,19 @@ obligations:
     anchor: "3-1-the-evaluation-point"
   - id: "R-5"
     kind: requirement
-    text: "Where the recorded decision and reasons are not those the rules give, but are exactly those given without sections 3.2 and 3.4, or with section 3.2 and without section 3.4, the admission is reported as not reproduced, naming the erased records; every other difference is a divergence."
+    text: "Where the recorded decision and reasons are not those the rules give, but are exactly those given without sections 3.2 and 3.4, or with section 3.2 and without section 3.4, the admission is reported as not reproduced, naming the erased records; every other difference but that of R-6 is a divergence."
     anchor: "3-5-an-admission-recorded-without-the-rules"
+  - id: "R-6"
+    kind: requirement
+    text: "Where a change request's claim is first erased after the evaluation point and the recorded decision and reasons are not those the rules give, but are exactly those given for some choice of who made each such change request, the admission is reported as not reproduced, naming each such change request; where no choice gives them it is a divergence."
+    anchor: "3-6-a-change-request-erased-afterwards"
   - id: "I-1"
     kind: invariant
-    text: "Where nothing the revision's evidence or an approval's basis rests on is erased before the evaluation point, every answer of the reader and of the dry-run is that of today; no refusal code, policy member, digest or signed layout changes; and neither rule turns a refusal into an admission."
-    anchor: "3-6-what-does-not-change"
+    text: "Where nothing the revision's evidence or an approval's basis rests on is erased before the evaluation point, and no change request is erased after it, every answer of the reader and of the dry-run is that of today; no refusal code, policy member, digest or signed layout changes; and no rule here turns a refusal into an admission."
+    anchor: "3-7-what-does-not-change"
   - id: "V-1"
     kind: verification
-    text: "An erased passing artifact and an erased failing one, each alone, beside a passing artifact of its type received before the erasure, and beside one received after it; one of another type received after it; the bytes, the claim and the verdict's claim erased, each alone, and both claims together with and without the type in the signed attestation; a replacement that fails, and one that is itself erased; an approval on an erased verdict, on erased bytes, on the artifact attestation itself and on an erased evaluation, and one on another revision's erased evaluation, each with another approval remaining and with none; a person's approval on an erased basis between their change request and their delegate's approval; a change request on an erased basis; an erasure after the admission; an admission recorded without either rule, one recorded with section 3.2 only, and one that differs in another way too; and the platform's shared vectors."
+    text: "An erased passing artifact and an erased failing one, each alone, beside a passing artifact of its type received before the erasure, and beside one received after it; one of another type received after it; the bytes, the claim and the verdict's claim erased, each alone, and both claims together with and without the type in the signed attestation; a replacement that fails, and one that is itself erased; an approval on an erased verdict, on erased bytes, on the artifact attestation itself and on an erased evaluation, and one on another revision's erased evaluation, each with another approval remaining and with none; a person's approval on an erased basis between their change request and their delegate's approval; a change request on an erased basis; an erasure after the admission; an admission recorded without either rule, one recorded with section 3.2 only, and one that differs in another way too; a change request erased after an admission that counted another reviewer's approval, after a refusal, and after an admission no choice of its maker explains, and one erased before the admission; and the platform's shared vectors."
     anchor: "verification"
     inputs:
       - "crates/statecraft-envelope/src/admission.rs"
@@ -175,22 +182,45 @@ them in that order.
 - If the recorded decision and reasons are exactly those of one of the two, the
   admission is **not reproduced**. The reason names the erased records and
   says that the admission was recorded without the rule for them.
-- Otherwise it is a divergence.
+- Otherwise it is a divergence, unless section 3.6 explains it.
 
 "Not reproduced" is a finding with the exit it has today. It never reads as an
 admission and does not say that the recorded one is sound: a cell that has the
 rules and ignores them gets the same word, and gains nothing by it.
 
-### 3.6 What does not change
+### 3.6 A change request erased afterwards
+
+An erased change request cancels every earlier approval of the revision, since
+nobody can tell who made it (spec 198 section 3.3). An admission recorded while
+its claim could still be read cancelled only what its maker had approved or
+granted. So an erasure after an honest `admit` that counted another reviewer's
+approval makes the reader's answer a refusal.
+
+This section applies where the first tombstone of a change request's claim is
+recorded after the evaluation point, and the recorded answer is not the one the
+rules give. Each such change request was made by someone: a reviewer or a
+grantor of an earlier approval, or a person who had approved nothing.
+
+- If the recorded decision and reasons are exactly those the rules give for some
+  choice of who made each of them, the admission is **not reproduced**. The
+  reason names each erased change request. Section 3.5's two further evaluations
+  are tried with each choice too.
+- Otherwise it is a divergence.
+
+A recorded answer that is the one the rules give is reproduced, as today. A
+change request erased before the point still cancels every earlier approval, and
+an `admit` over one is a divergence.
+
+### 3.7 What does not change
 
 - Every answer where nothing named in sections 3.2 and 3.4 is erased before the
-  evaluation point.
+  evaluation point and no change request is erased after it.
 - An approval whose own claim is erased: spec 190 section 3.4 stands. An erased
-  change request: spec 198 section 3.3 stands.
+  change request: spec 198 section 3.3 stands but for section 3.6.
 - The policies, their digests, the refusal codes and every signed layout.
   `incomplete-evidence` exists.
 
-### 3.7 The dry-run
+### 3.8 The dry-run
 
 `admission dry-run` takes the same inputs under the policy it is given, with the
 same evaluation point, so a change of policy is the only difference between its
@@ -224,15 +254,20 @@ recorded answer itself (section 3.5), since no signed member names a release. A
 cell between the platform's two changes has section 3.2 and not section 3.4, so
 that answer is tried too; the opposite never exists.
 
+**2026-12-26 (owner's decision, "Not reproduced"): a change request erased after
+the admission.** Such an admission reads "not reproduced" and not diverged
+(section 3.6), because the reviewer who asked for changes can no longer be told.
+This amends spec 198 section 3.3 for that case alone. Cost: the reader calls an
+`admit` that no honest cell recorded "not reproduced" too, where a choice of the
+change request's maker would explain it. It never reads as an admission.
+
+**2026-12-26 (drafting): a recorded refusal is read the same way.** A refusal
+states how many approvals it had, and the erasure lowers that number, so an
+honest one would read as diverged for the same reason.
+
 ## 6. Open for the owner
 
-1. **A change request erased after the admission.** Spec 198 section 3.3 lets an
-   erased change request cancel every earlier approval, whenever it was erased.
-   If it is erased after an admission that counted another reviewer's approval,
-   that honest `admit` reads as diverged. Recommended: such an admission reads
-   "not reproduced", as in section 3.5, because the reviewer who asked for
-   changes can no longer be told. Cost: the reader stops confirming an admission
-   it confirmed before the erasure. This would amend spec 198 as well.
+Nothing is open.
 
 ## Verification
 
@@ -241,6 +276,7 @@ The tests are written by the implementing change.
 ```verify:cli
 cargo test -p statecraft-envelope --locked --test decision_bundle erased_evidence_
 cargo test -p statecraft-envelope --locked --test decision_bundle erased_basis_
+cargo test -p statecraft-envelope --locked --test decision_bundle erased_later_
 cargo test -p statecraft-envelope --locked --test admission_differential
 cargo test -p statecraft-cli --locked --test admission_dry_run erased_
 ```
