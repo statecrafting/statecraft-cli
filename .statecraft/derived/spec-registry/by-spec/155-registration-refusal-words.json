@@ -30,7 +30,7 @@
       }
     ],
     "id": "155-registration-refusal-words",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-closed-list",
@@ -103,6 +103,6 @@
     "summary": "Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157, squash c2e9da4), which amends its spec 005 B-1, and #158 (squash 2996c92) made its two registration routes answer a refusal as a status and one closed word: 422 for the caller's input, 404 not found, 503 for a state of the cell, 500 internal. Spec 038 section 3.4 classifies by status alone and never reads the body. This spec has the client recognise the closed list per status on the registration answer it reads, pass the word through with its class in the family envelope, and keep every other answer a plain refusal or failure with its status, never a guessed word. A cell before 2996c92 answers otherwise, so both answers are read.\n",
     "title": "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
   },
-  "shardHash": "7f7678f681e563a44469500bee94dc50b3948691352de11db04c910b0cf49d63",
+  "shardHash": "5734a8f152e28c7c2454643b20ffe3bab12a20d6d664992a80e44ae47aa23e70",
   "specVersion": "1.11.0"
 }

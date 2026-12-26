@@ -2,7 +2,7 @@
 id: "147-launch-early-end"
 title: "A supervised child that ends before its first event leaves its exit and a bounded error tail, the version fact reports a provider that cannot start, and a loop stop for an attempt that did not complete names why and the next verb"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-11"
 summary: >
   Amends specs 002, 094 and 109. On 2026-12-11 a run's provider could not be

@@ -2,7 +2,7 @@
 id: "155-registration-refusal-words"
 title: "The hosted client reads the platform's closed refusal word on a revision registration, passes it through with its class, and never invents one"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-12"
 summary: >
   Amends spec 038. The platform adopted P-32 (statecrafting/statecraft #157,

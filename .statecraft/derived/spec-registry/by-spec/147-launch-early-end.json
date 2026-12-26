@@ -58,7 +58,7 @@
       }
     ],
     "id": "147-launch-early-end",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-early-end",
@@ -138,6 +138,6 @@
     "summary": "Amends specs 002, 094 and 109. On 2026-12-11 a run's provider could not be executed inside the macOS boundary, because the path it resolved through lay in the protected product home. The attempt was refused startup-admission with one fact: the event stream ended after 0 events. The child's exit status and its error stream, which named the failed exec, were discarded; doctor had reported the boundary self-test as passed, because it runs a fixed probe and never the provider; and a later loop run stopped attempt-not-completed without saying why or what to do. This spec keeps the exit and a bounded tail of the error stream of a child that ends before its first event, makes the run-path version fact report a provider that could not start inside the boundary, has run refuse before an attempt is spent in that case, and gives the loop stop a detail and a next verb.\n",
     "title": "A supervised child that ends before its first event leaves its exit and a bounded error tail, the version fact reports a provider that cannot start, and a loop stop for an attempt that did not complete names why and the next verb"
   },
-  "shardHash": "c1b3ac2413dfd9973ac885a299e2d8c1611681dcc7bdb723f2c8db9607effb69",
+  "shardHash": "15d373fcbcceddb425bd08d53f25e2f998969345d446327bc4a941cd8696ea58",
   "specVersion": "1.11.0"
 }

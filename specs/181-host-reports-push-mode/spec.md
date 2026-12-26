@@ -2,7 +2,7 @@
 id: "181-host-reports-push-mode"
 title: "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-22"
 summary: >
   Amends spec 121. A person can want one host's questions never to buzz the

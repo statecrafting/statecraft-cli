@@ -29,7 +29,7 @@
       }
     ],
     "id": "181-host-reports-push-mode",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-member",
@@ -96,6 +96,6 @@
     "summary": "Amends spec 121. A person can want one host's questions never to buzz the phone, or always to, whether or not someone is at that host. This spec adds one member, pushMode, to the host-state type: auto, always or never, auto when nothing was chosen, and absent with a reason when the stored choice cannot be read. It concerns notifications only, and has no effect until platform spec 010 reads it.\n",
     "title": "A host reports whether its items may buzz a phone, as pushMode in statecraft-cli/host-state/v1"
   },
-  "shardHash": "3b907ccf4b91a296ff6fa6dd2c702c66fbe4a82ac09742e6a2bc089928d9e9e3",
+  "shardHash": "26a526703adb433e878fba31d4f068a994aa1cbd5daa2a823f0ad626e51c7dff",
   "specVersion": "1.11.0"
 }
