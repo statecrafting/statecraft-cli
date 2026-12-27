@@ -19,8 +19,8 @@
     ],
     "implementingPaths": [],
     "specId": "199-erased-evidence-in-the-reader",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "052e0747f8a077ae60ce47a248a8f8806be2cdd74e9b428a827feb36b35b6101"
+  "shardHash": "06825fb2688bd5e164929e6115234abbb566ce6351e0d644b0400d1217f2988c"
 }
