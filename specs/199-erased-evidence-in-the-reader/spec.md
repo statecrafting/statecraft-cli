@@ -52,11 +52,11 @@ obligations:
     anchor: "3-5-an-admission-recorded-without-the-rules"
   - id: "R-6"
     kind: requirement
-    text: "Where a change request's claim is first erased after the evaluation point and the recorded decision and reasons are not those the rules give, but are exactly those given for some choice of who made each such change request, the admission is reported as not reproduced, naming each such change request; where no choice gives them it is a divergence."
+    text: "Where a change request's claim is first erased after the evaluation point and the recorded decision and reasons are not those the rules give, but are exactly those given for some choice of who made each such change request, the admission is reported as not reproduced, naming each such change request; where no choice gives them it is a divergence, unless there are more choices than the reader tries (section 3.6), which it reports as not reproduced."
     anchor: "3-6-a-change-request-erased-afterwards"
   - id: "I-1"
     kind: invariant
-    text: "Where nothing the revision's evidence or an approval's basis rests on is erased before the evaluation point, and no change request is erased after it, every answer of the reader and of the dry-run is that of today; no refusal code, policy member, digest or signed layout changes; and no rule here turns a refusal into an admission."
+    text: "Where nothing the revision's evidence or an approval's basis rests on is erased before the evaluation point, and no change request is erased after it, every answer of the reader and of the dry-run is that of today; no refusal code, policy member, digest or signed layout changes; and these rules end a refusal only where evidence that refused is erased and then replaced (section 3.3), or where an approval that itself refused rests on an erased basis (section 3.4)."
     anchor: "3-7-what-does-not-change"
   - id: "V-1"
     kind: verification
@@ -111,6 +111,15 @@ bytes were erased, the evaluation is repeated as if they were there: it never
 read them. Where a verdict's claim was erased, it cannot be repeated, and the
 admission is not reproduced, as today.
 
+The same holds where an erasure after the point took away what the rules below
+need to read:
+
+- what stated the type of erased evidence, or of an artifact that may have
+  replaced it;
+- the claim that alone named an artifact's kept bytes, while kept bytes that no
+  record in the bundle still names were erased before the point. They may be
+  that artifact's or another's.
+
 ### 3.2 Erased evidence refuses
 
 The revision's evidence is each artifact attestation about it with the verdicts
@@ -152,6 +161,10 @@ is erased too, it is erased evidence of its own. Where the type is unknown,
 nothing replaces it: whether another artifact is of the same type cannot be
 told, and a guess would lift a refusal.
 
+So evidence that refused can be erased and then replaced, and the refusal ends,
+as it does in the cell. It stays visible: the attestation and the tombstone
+remain in the bundle.
+
 ### 3.4 An approval on an erased basis
 
 An approval's `basis` names the verdicts and the evaluation the reviewer saw.
@@ -167,8 +180,9 @@ erased basis.
 
 It is no approval for any other check either. It ends no change request: a
 person's approval on an erased basis does not free their delegates' approvals
-(spec 198 section 3.7). A change request on an erased basis cancels as before,
-since it only takes away.
+(spec 198 section 3.7). Nor does it refuse: the submitter's own approval, where
+the policy forbids one, no longer refuses once its basis is erased. A change
+request on an erased basis cancels as before, since it only takes away.
 
 A basis that names a record of another revision, or one the bundle does not
 hold, is read as today.
@@ -208,6 +222,10 @@ grantor of an earlier approval, or a person who had approved nothing.
   reason names each erased change request. Section 3.5's two further evaluations
   are tried with each choice too.
 - Otherwise it is a divergence.
+
+The choices multiply with the change requests and the reviewers. A reader may
+stop after a fixed number, no lower than 20,000 for each evaluation. It then
+reports the admission as not reproduced and says that there were too many.
 
 A recorded answer that is the one the rules give is reproduced, as today. A
 change request erased before the point still cancels every earlier approval, and
@@ -293,6 +311,22 @@ evidence type of a new artifact. Its recorded answers, in the first file of
 section 3.9, agree with sections 3.1 to 3.4. No cell records a delegate's
 approval yet, so that file has none, and section 3.4's rule for one is tested
 here alone.
+
+**2026-12-27 (building): four corrections, before any code of this spec is
+merged.** They take effect with the owner's signature on the change that makes
+them.
+
+- Invariant I-1 ended with "no rule here turns a refusal into an admission".
+  Sections 3.3 and 3.4 contradict that in two cases, and the cell answers as they
+  do, so the invariant now names the two. No rule changes.
+- Section 3.1 says what the reader answers when a later erasure took away the
+  type or the name of the kept bytes. The text was silent. Any other answer would
+  be a guess: an honest refusal would read as diverged, or a wrong `admit` as
+  reproduced. An artifact whose signed attestation names its kept bytes is not
+  affected.
+- Section 3.6 and R-6 bound the search. Cost: a revision with that many erased change
+  requests and reviewers reads "not reproduced" where it may be a divergence.
+- Sections 3.3 and 3.4 state the consequence for a refusal in words.
 
 ## 6. Open for the owner
 
