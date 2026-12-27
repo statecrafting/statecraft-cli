@@ -200,6 +200,7 @@ impl Fixture {
 
     fn input<'a>(&'a self, decisions: &'a [Decision]) -> AdmissionInput<'a> {
         AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions,
             submitter: &self.submitter,
@@ -439,6 +440,7 @@ fn switched_off_v3_matches_v2_admission_and_checks() {
                             ..v2.clone()
                         };
                         let input = AdmissionInput {
+                            erased_evidence: &[],
                             submitter: &submitter,
                             ..fixture.input(decisions)
                         };

@@ -242,6 +242,7 @@ fn decided(policy: &AdmissionPolicy) -> (Scope, VerifiedRootSet, Hash, Hash) {
     let admission = statecraft_envelope::admission::evaluate(
         policy,
         &statecraft_envelope::admission::AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[(
                 AttestationId(verdict),
                 serde_json::from_value(verdict_claim().to_json()).unwrap(),
@@ -898,6 +899,7 @@ fn a_decisions_human_act_is_read_and_counted_only_under_its_binding() {
         let admission = evaluate(
             &v2,
             &AdmissionInput {
+                erased_evidence: &[],
                 verdicts: &[],
                 decisions: &[decided],
                 submitter: &submitter,
@@ -1314,6 +1316,7 @@ fn via_a_delegated_submission_is_never_reevaluated_as_direct() {
         evaluate(
             policy,
             &AdmissionInput {
+                erased_evidence: &[],
                 verdicts: &[],
                 decisions: &decisions,
                 submitter,
@@ -1763,31 +1766,40 @@ fn policies_the_cells_own_member_names_are_read_and_registered() {
 
 // ------------------------------------------------------------- spec 190
 
-/// The platform's two vector files at the commit spec 190 section 3.1 pins,
-/// copied unchanged.
-const VECTORS: [(&str, &str); 2] = [
+/// The platform's vector files at the commit spec 199 section 3.9 pins, copied
+/// unchanged.
+const VECTORS: [(&str, &str); 3] = [
     (
         include_str!("vectors/delegated-bundle-v1.json"),
-        "3ef0ca39e146e7d29f0bd753610784574d5e06dbae4da078c42a28f61da4b2ba",
+        "bc9f8a2b3b7a9bf2cbe642ffd06d42c9535c79082a74354aeabf407914a3a28a",
     ),
     (
-        include_str!("vectors/delegated-bundle-v1-divergences.json"),
-        "ed7315f4c97f27e799b8959af3cd2306d8d94c5c91e718a90f4b5d436fa89610",
+        include_str!("vectors/delegated-bundle-v1-divergences-1.json"),
+        "45bf4a92eeac00dbc18bb21ab052b95399c195e981ab70ae561049df0455f5bd",
+    ),
+    (
+        include_str!("vectors/delegated-bundle-v1-divergences-2.json"),
+        "822597c3e79436de904ed11dfd94007c26fe9bbaf6105ebd4dca34561b978f06",
     ),
 ];
 
-fn vectors() -> (serde_json::Value, serde_json::Value) {
+fn vector(i: usize) -> serde_json::Value {
     use sha2::{Digest, Sha256};
-    let read = |i: usize| {
-        let (text, digest) = VECTORS[i];
-        let got: String = Sha256::digest(text.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(got, digest);
-        serde_json::from_str(text).unwrap()
-    };
-    (read(0), read(1))
+    let (text, digest) = VECTORS[i];
+    let got: String = Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(got, digest);
+    serde_json::from_str(text).unwrap()
+}
+
+/// The delegated bundle, and every case that diverges from it.
+fn vectors() -> (serde_json::Value, serde_json::Value) {
+    let (mut all, more) = (vector(1), vector(2));
+    let cases = all["cases"].as_array_mut().unwrap();
+    cases.extend(more["cases"].as_array().unwrap().iter().cloned());
+    (vector(0), all)
 }
 
 /// RFC 7396.

@@ -201,6 +201,7 @@ impl NamedDecision {
             submission: self.submission,
             delegation: self.delegation.clone(),
             erased: false,
+            basis_erased: false,
         }
     }
 }
@@ -1497,6 +1498,7 @@ fn admit(
     let reproduced = evaluate(
         policy,
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts: &verdicts,
             decisions: &resolved.evaluated,
             submitter: &submitter,

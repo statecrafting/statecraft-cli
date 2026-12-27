@@ -2,7 +2,7 @@
 id: "199-erased-evidence-in-the-reader"
 title: "The bundle reader judges erased evidence as the cell does"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-26"
 summary: >
   Amends specs 038, 049, 190 and 198. A hosted cell may erase the bytes or the claim
@@ -29,6 +29,12 @@ depends_on:
   - "184-delegated-decision-names-delegate"
   - "190-delegated-bundle-reader"
   - "198-latest-decision-counts"
+extends:
+  # The evaluator's input and the bundle reader. Spec 005 establishes this crate;
+  # spec 007 establishes one document and no crate.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # The dry-run and what `hosted decision` prints.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement

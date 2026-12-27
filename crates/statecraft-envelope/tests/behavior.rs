@@ -208,6 +208,7 @@ fn unsigned_receipt_under_two_policies_admits_or_refuses_and_is_never_trusted() 
     let submitter = Principal::new(PrincipalKind::Human, "sam");
     let verdicts = vec![(AttestationId(Hash::of(b"a")), v.clone())];
     let input = AdmissionInput {
+        erased_evidence: &[],
         verdicts: &verdicts,
         decisions: &[],
         submitter: &statecraft_envelope::via::Submitter::new(submitter.clone(), None).unwrap(),
@@ -555,6 +556,7 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
         ..AdmissionPolicy::default()
     };
     let input = AdmissionInput {
+        erased_evidence: &[],
         verdicts: &[],
         decisions: &[],
         submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
@@ -574,6 +576,7 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
         sam.clone(),
     )];
     let input = AdmissionInput {
+        erased_evidence: &[],
         verdicts: &[],
         decisions: &by_sam,
         submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
@@ -592,6 +595,7 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
         Decision::new(AttestationId(Hash::of(b"3")), false, dana.clone()),
     ];
     let input = AdmissionInput {
+        erased_evidence: &[],
         verdicts: &[],
         decisions: &by_dana,
         submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
@@ -611,6 +615,7 @@ fn admission_counts_approvals_by_predicate_and_refuses_the_submitter() {
         evaluate(
             &policy,
             &AdmissionInput {
+                erased_evidence: &[],
                 decisions: &approved_last,
                 ..input.clone()
             }

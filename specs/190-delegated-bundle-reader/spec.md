@@ -236,6 +236,10 @@ own approvals in it included, until the cell serves a correct one.
   no chain record. It refuses a `via` on a decision under every policy, as
   spec 153 has it.
 
+**2026-12-27: the vectors of section 3.1 are the files that spec 199 section 3.9
+pins.** The two digests in section 3.1 name no file here any more. The successors
+hold the same cases, and this reader's answer to each is the same.
+
 ## 6. Open for the owner
 
 Nothing is open. Item 1 is answered in section 5 and kept as written.

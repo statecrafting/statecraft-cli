@@ -116,6 +116,10 @@ pub struct Decision {
     /// section 3.3). Such an approval never counts, and such a change request
     /// may have been anyone's.
     pub erased: bool,
+    /// Whether an approval's basis names a record that was erased before the
+    /// admission (spec 199 section 3.4). It counts for nothing and ends no
+    /// change request.
+    pub basis_erased: bool,
 }
 
 impl Decision {
@@ -130,6 +134,7 @@ impl Decision {
             submission: None,
             delegation: None,
             erased: false,
+            basis_erased: false,
         }
     }
 
@@ -404,7 +409,7 @@ pub struct DelegatedEvidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Uncounted {
     /// `policy`, `inputs`, `act`, `authoring-attempt`, `not-self-made`,
-    /// `chain`, `human-root`, `unexpired-unrevoked`, `evidence` or
+    /// `chain`, `human-root`, `unexpired-unrevoked`, `evidence`, `basis` or
     /// `latest-decision`.
     pub condition: &'static str,
     /// The reason within it, one kebab-case word.
@@ -583,6 +588,10 @@ fn conditions(
     if let Err(reason) = check_chain_root(evidence.owner_keys.as_ref(), &chain.root) {
         return uncounted("chain", reason);
     }
+    // Spec 199: what it rested on is not erased.
+    if decision.basis_erased {
+        return uncounted("basis", "erased");
+    }
     // Spec 198: nor has a change request taken it away.
     if !stands(input, evidence, decision) {
         return uncounted("latest-decision", "changes-requested");
@@ -603,14 +612,19 @@ fn grantor<'a>(evidence: &'a DelegatedEvidence, decision: &Decision) -> Option<&
 
 /// Whether no change request stops `decision`, an approval, from counting
 /// (spec 198): none by its reviewer follows it and, under a delegation, none by
-/// the person who made the grant follows it or stood when it was given. It
-/// says nothing of what else an approval needs.
+/// the person who made the grant follows it or stood when it was given. Nor
+/// does one on an erased basis stand (spec 199): `checks` asks this alone of a
+/// person's own approval, and `conditions` names that reason for a delegated
+/// one before it asks. It says nothing of what else an approval needs.
 fn stands(input: &AdmissionInput<'_>, evidence: &DelegatedEvidence, decision: &Decision) -> bool {
     let Some(at) = input.decisions.iter().position(|d| d.id == decision.id) else {
         return false;
     };
     let (before, after) = (&input.decisions[..at], &input.decisions[at + 1..]);
-    if decision.erased || after.iter().any(|d| d.asks_changes_of(&decision.reviewer)) {
+    if decision.erased
+        || decision.basis_erased
+        || after.iter().any(|d| d.asks_changes_of(&decision.reviewer))
+    {
         return false;
     }
     if decision.delegation.is_none() {
@@ -627,7 +641,10 @@ fn stands(input: &AdmissionInput<'_>, evidence: &DelegatedEvidence, decision: &D
         .rev()
         .find(|d| {
             d.asks_changes_of(person)
-                || (d.approves && d.reviewer == *person && d.counts_under_v2(input.registration))
+                || (d.approves
+                    && !d.basis_erased
+                    && d.reviewer == *person
+                    && d.counts_under_v2(input.registration))
         })
         .is_some_and(|d| !d.approves);
     !stood && !after.iter().any(|d| d.asks_changes_of(person))
@@ -869,6 +886,10 @@ pub struct AdmissionInput<'a> {
     /// The AI pre-screen (spec 054). Advisory: read by exactly one check, and
     /// that check only under `refuse_on_prescreen_findings`.
     pub prescreen: Prescreen,
+    /// The erased evidence nothing replaced, one text for each artifact in
+    /// scope order (spec 199 section 3.2). Under every policy any of it
+    /// refuses, last. The caller leaves its verdicts out of `verdicts`.
+    pub erased_evidence: &'a [String],
 }
 
 /// What a policy requires of a signature, from the CLI booleans plus the extension.
@@ -944,6 +965,9 @@ enum Requirement {
     /// about this revision. It never admits: a satisfied check is one deny
     /// fewer, and the approval checks still stand.
     Prescreen { state: &'static str },
+    /// Evidence that was erased and not replaced (spec 199): registered only
+    /// when there is any, and never satisfied.
+    ErasedEvidence { missing: Vec<String> },
 }
 
 fn not_passed(dimension: &str, value: &str) -> Option<RefusalCode> {
@@ -1048,6 +1072,9 @@ impl Requirement {
                     prescreen: (*state).into(),
                 })
             }
+            Requirement::ErasedEvidence { missing } => Some(RefusalCode::IncompleteEvidence {
+                missing: missing.clone(),
+            }),
         }
     }
 }
@@ -1219,6 +1246,14 @@ fn checks(
             "prescreen".into(),
             Requirement::Prescreen {
                 state: input.prescreen.state(),
+            },
+        );
+    }
+    if !input.erased_evidence.is_empty() {
+        add(
+            "erased-evidence".into(),
+            Requirement::ErasedEvidence {
+                missing: input.erased_evidence.to_vec(),
             },
         );
     }
@@ -1594,6 +1629,7 @@ mod tests {
         /// The refusals under `count`.
         fn refusals(&self, count: Count) -> Vec<RefusalCode> {
             let input = AdmissionInput {
+                erased_evidence: &[],
                 verdicts: &[],
                 decisions: &self.decisions,
                 submitter: &self.submitter,
@@ -1750,6 +1786,7 @@ mod tests {
         let change = AttestationId(Hash::of(b"change"));
         c.decisions.push(Decision::new(change, false, human("rae")));
         let input = AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions: &c.decisions,
             submitter: &c.submitter,
@@ -1836,6 +1873,7 @@ mod tests {
             (AttestationId(Hash::of(b"v1")), verdict),
         ];
         let input = AdmissionInput {
+            erased_evidence: &[],
             verdicts: &verdicts,
             decisions: &[],
             submitter: &sam,
@@ -1873,6 +1911,7 @@ mod tests {
     fn the_prescreen_check_is_registered_only_under_the_option() {
         let sam = Submitter::new(Principal::new(PrincipalKind::Human, "sam"), None).unwrap();
         let input = AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions: &[],
             submitter: &sam,

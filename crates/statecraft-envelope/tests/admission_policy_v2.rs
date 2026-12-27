@@ -83,6 +83,7 @@ fn run(policy: &AdmissionPolicy, submitter: &Submitter, decisions: &[Decision]) 
     evaluate(
         policy,
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions,
             submitter,
@@ -215,6 +216,7 @@ fn a_version_1_policy_is_evaluated_with_delegator_may_approve_false() {
         ];
         for submitter in [direct("sam"), delegated("sam")] {
             let input = AdmissionInput {
+                erased_evidence: &[],
                 verdicts: &[],
                 decisions: &other,
                 submitter: &submitter,
@@ -222,6 +224,7 @@ fn a_version_1_policy_is_evaluated_with_delegator_may_approve_false() {
                 prescreen: Prescreen::Missing,
             };
             let plain = AdmissionInput {
+                erased_evidence: &[],
                 decisions: &other[..1],
                 ..input.clone()
             };
@@ -296,6 +299,7 @@ fn the_four_rows_of_the_truth_table() {
     let traced = evaluate_traced(
         &v2(1, true, true),
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions: &own,
             submitter: &delegated("sam"),
