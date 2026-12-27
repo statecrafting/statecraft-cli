@@ -12,6 +12,16 @@
       "010-profile-unresolved-claims",
       "029-one-resolved-judge"
     ],
+    "extends": [
+      {
+        "nature": "corrective",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "202-hooks-follow-the-gate",
     "implementation": "pending",
     "obligations": [
@@ -42,7 +52,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "e05bfa121b01e8b8c5cdce807c5ad83db23803c21e130d35f15cf5d29e3a9ce5",
-      "2-territory": "7255284e669d908f53c235c270c3ac4876f0f916acf64b6c78ee7e7fe415c602",
+      "2-territory": "9062503465c9922398809daa848ebc05cc5add2e5299918442a06678f1cdebd6",
       "3-1-the-setting": "04e99dec1b7d1ebb5d8f18bff29463f2889486a9c904c81590988237da0f48be",
       "3-2-where-it-is-read": "399e1796f7cfc823535c9802063214d8ffa3921d641b4eb0df146edd667dd0e8",
       "3-3-what-false-changes": "e52d0f14b55ea2d74c993e723b67b47a33e42a60f0ae9b6b868fd961eba2af63",
@@ -52,7 +62,7 @@
       "4-out-of-scope": "f7b8eb8ed185d4d842a579252859fafda5601989bd988f95da7a998f94f9ed6a",
       "5-resolved-decisions": "6c44f9db7b195f30ae8b4c3a850e04b71af11ca9702235c1ed4e45ad187a7a43",
       "6-open-for-the-owner": "2548196dce95775458ce9f5d0f15a83d4c9173af8d251697b46b0cc8be830070",
-      "the-delivered-hooks-refuse-an-unresolved-claim-only-where-the-project-s-gate-does": "c8bdb4c298975ad1c6c9619808fa5c55804c7acf9b2a424699008031461d8a1f",
+      "the-delivered-hooks-refuse-an-unresolved-claim-only-where-the-project-s-gate-does": "28311c339d428eaccc51f56957b2ed91d1ff8daac73addf53a5b3b6f35ada953",
       "verification": "88aa905d735fced1fb60a0df9c8693fd5b99cbe25a585d0e47732fa1872c306e"
     },
     "sectionHeadings": [
@@ -75,6 +85,6 @@
     "summary": "A project may set `governance.fail_on_unresolved` to false (spec 010): its CI gate then reports a claim whose unit does not exist yet and does not refuse it. The hooks this product delivers ignore that setting, so in such a project they refuse every pull request that CI would accept, and they say that the corpus does not validate. This spec makes the hooks follow the setting the gate runs with, read from the project's default branch and never from the working tree, and makes the refusal name the unresolved claims and their count. Where the setting cannot be read, the hooks stay strict.\n",
     "title": "The delivered hooks refuse an unresolved claim only where the project's gate does"
   },
-  "shardHash": "29321a336258fed4f8828e1c388ceed85142f3a9e2e9f70bcd2e8eddb495f993",
+  "shardHash": "d86306368b45b21da803e5111fe20fe4697f9eeba7c9ec838ee1e3be8da5e4a9",
   "specVersion": "1.11.0"
 }

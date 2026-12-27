@@ -24,6 +24,9 @@ depends_on:
   - "008-harness-delivery"
   - "010-profile-unresolved-claims"
   - "029-one-resolved-judge"
+extends:
+  # The hooks and their tests. Spec 002 establishes this crate.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: corrective }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -62,8 +65,8 @@ corpus that does not validate.
 
 This spec establishes no file. It changes the hooks under
 `crates/statecraft-home/harness/hooks/` that run `check`, and their tests in
-the same crate, which spec 002 establishes. The implementing change declares
-the corrective `extends` edge there.
+the same crate, which spec 002 establishes, through the corrective `extends`
+edge.
 
 ## 3. Behavior
 

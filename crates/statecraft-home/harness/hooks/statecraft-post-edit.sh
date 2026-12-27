@@ -195,6 +195,66 @@ spec_spine_resolve() {
   fi
   return 2
 }
+# Spec 202: whether an unresolved claim is refused is the project's setting, the
+# one line `FAIL_ON_UNRESOLVED=true|false` of its scripts/statecraft/gate.sh.
+# It is read as text at the tip of the remote's default branch, as last
+# fetched, because CI takes the gate from the base and never from the
+# candidate. The working tree, the index, local commits, the command and the
+# environment do not select it. Sets sc_flag (the flag, or empty), sc_from (the
+# commit it was read from) and sc_strict (why the default was used, if it was).
+spec_spine_git() {
+  (unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG \
+     GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+     GIT_REPLACE_REF_BASE GIT_GRAFT_FILE GIT_SHALLOW_FILE
+   git -C "$1" --no-replace-objects "$2" "$3" "$4" 2>/dev/null)
+}
+spec_spine_setting() {
+  sc_flag=--fail-on-unresolved; sc_from=''; sc_strict=''; sc_n=0; sc_held=''; sc_many=''
+  st_ref=$(spec_spine_git "$1" symbolic-ref --quiet refs/remotes/origin/HEAD)
+  case "$st_ref" in refs/remotes/origin/?*) ;; *) st_ref=refs/remotes/origin/main ;; esac
+  st_name=${st_ref#refs/remotes/}
+  if ! st_at=$(spec_spine_git "$1" rev-parse --verify "$st_ref^{commit}"); then
+    sc_strict="the remote's default branch ($st_name) was never fetched here"; return 0
+  fi
+  sc_from="$(printf '%s' "$st_at" | cut -c1-12) ($st_name)"
+  if ! st_gate=$(spec_spine_git "$1" cat-file blob "$st_at:scripts/statecraft/gate.sh"); then
+    sc_strict="scripts/statecraft/gate.sh could not be read at $sc_from"; return 0
+  fi
+  st_lines=$(printf '%s\n' "$st_gate" | grep -F 'FAIL_ON_UNRESOLVED=')
+  case "$st_lines" in
+    FAIL_ON_UNRESOLVED=true) ;;
+    FAIL_ON_UNRESOLVED=false) sc_flag='' ;;
+    '') sc_strict="scripts/statecraft/gate.sh at $sc_from has no FAIL_ON_UNRESOLVED line" ;;
+    *) sc_strict="scripts/statecraft/gate.sh at $sc_from does not set FAIL_ON_UNRESOLVED once, to true or false" ;;
+  esac
+  return 0
+}
+# How many units do not resolve: from the envelope's index half ($1), where the
+# engine counts them as errors or as W-001 and W-002, or from the report's own
+# words ($2). Sets sc_n (empty where the engine gives no count), sc_many, and
+# sc_held where the engine refuses some of them whatever the setting says.
+spec_spine_count() {
+  sc_n=''; sc_held=''
+  case "$2" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*) sc_held=1 ;; esac
+  if [ -n "$1" ]; then
+    printf '%s' "$1" | grep -Eq '"errors": *[1-9]' && sc_held=1
+    sc_n=$(printf '%s' "$1" | grep -Eo '"(errors|W-001|W-002)": *[0-9]+' | awk -F: '{ n += $2 } END { print n + 0 }')
+  else
+    sc_n=$(printf '%s\n' "$2" | sed -n -e 's/^codebase-index: fresh, but REFUSED: \([0-9][0-9]*\) .*/\1/p' -e 's/^codebase-index: UNRESOLVED CLAIM: \([0-9][0-9]*\) .*/\1/p' | head -1)
+    case "$2" in *'codebase-index: '*) ;; *) sc_n=0 ;; esac
+  fi
+  if [ -n "$sc_n" ]; then sc_many="$sc_n unresolved claim(s)"; else sc_many='unresolved claims, whose number the engine does not give'; fi
+}
+# What a refusal over unresolved claims adds where strict was only the default.
+spec_spine_default() {
+  if [ -n "$sc_strict" ]; then printf ' The setting was not read: %s. Strict is the default.' "$sc_strict"; fi
+}
+# What a check says where the project's gate reports the claims.
+spec_spine_reported() {
+  if [ -n "$sc_flag$sc_held" ] || [ "$sc_n" = 0 ]; then return 0; fi
+  if [ -n "$sc_n" ]; then st_say=$sc_many; else st_say='any unresolved claim (the engine gives no number here)'; fi
+  echo "$1 $st_say: this project's gate reports them and does not refuse them (FAIL_ON_UNRESOLVED=false, read at $sc_from). Run spec-spine index diagnostics for the list"
+}
 # The judge, for every line that reports a verdict: path, version, rule, pin.
 spec_spine_judge() {
   j="judged by $sc (${sc_ver:-no version}, $sc_rule; $sc_pinned"
@@ -209,6 +269,7 @@ spec_spine_resolve "$root"; rrc=$?
 [ "$rrc" = 2 ] && { echo '[hook] spec-spine absent, staleness check skipped (run /setup)'; exit 0; }
 [ "$rrc" = 0 ] || { echo "[hook] staleness check NOT PERFORMED: $sc_why"; exit 0; }
 judge=$(spec_spine_judge)
+spec_spine_setting "$root"
 case "$fp" in
   */specs/*/spec.md)
     # The one sanctioned write in these hooks: the session is live and can
@@ -226,11 +287,26 @@ case "$fp" in
 esac
 case "$fp" in
   */specs/*/spec.md|*/spec-spine.toml|*/.claude/settings.json|*/.mcp.json|*/.claude/agents/*.md|*/.claude/skills/*/*.md|*/.github/workflows/*.yml|*/standards/*|*/AGENTS.md|*/CLAUDE.md|*/Makefile|*/docs/*)
-    # Contract 4 as amended (H-4): the gate's unresolved-claim flag, once the
-    # binary's own help establishes that it carries it (contract 5).
+    # Contract 4 as amended (H-4, spec 202): the unresolved-claim flag where the
+    # project's gate passes it, once the binary's own help establishes that it
+    # carries it (contract 5).
     if "$sc" check --help 2>/dev/null | grep -q -- '--fail-on-unresolved'; then
-      echo "[spec-registry] check --fail-on-unresolved $judge:"
-      "$sc" --repo "$root" check --fail-on-unresolved 2>&1 | tail -6
+      echo "[spec-registry] check${sc_flag:+ $sc_flag} $judge:"
+      out=$("$sc" --repo "$root" check $sc_flag 2>&1)
+      printf '%s\n' "$out" | tail -6
+      sc_ih=''
+      if [ -z "$sc_flag" ]; then
+        # Only the envelope counts the claims a check without the flag found.
+        case "$("$sc" check --help 2>/dev/null)" in *--json*)
+          sc_ih=$("$sc" --repo "$root" check --json 2>/dev/null | tr -d '\n')
+          case "$sc_ih" in *'"index":'*) sc_ih=${sc_ih%%\"registry\":*} ;; *) sc_ih='' ;; esac ;;
+        esac
+      fi
+      spec_spine_count "$sc_ih" "$out"
+      spec_spine_reported '[spec-registry]'
+      case "$out" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*)
+        echo "[spec-registry] $sc_many: this project's gate refuses them.$(spec_spine_default)" ;;
+      esac
     else
       echo "[spec-registry] check NOT READ: $sc does not carry check --fail-on-unresolved, so the tree was not judged as the gate judges it (run /setup) $judge"
     fi ;;

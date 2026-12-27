@@ -292,6 +292,66 @@ spec_spine_resolve() {
   fi
   return 2
 }
+# Spec 202: whether an unresolved claim is refused is the project's setting, the
+# one line `FAIL_ON_UNRESOLVED=true|false` of its scripts/statecraft/gate.sh.
+# It is read as text at the tip of the remote's default branch, as last
+# fetched, because CI takes the gate from the base and never from the
+# candidate. The working tree, the index, local commits, the command and the
+# environment do not select it. Sets sc_flag (the flag, or empty), sc_from (the
+# commit it was read from) and sc_strict (why the default was used, if it was).
+spec_spine_git() {
+  (unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG \
+     GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+     GIT_REPLACE_REF_BASE GIT_GRAFT_FILE GIT_SHALLOW_FILE
+   git -C "$1" --no-replace-objects "$2" "$3" "$4" 2>/dev/null)
+}
+spec_spine_setting() {
+  sc_flag=--fail-on-unresolved; sc_from=''; sc_strict=''; sc_n=0; sc_held=''; sc_many=''
+  st_ref=$(spec_spine_git "$1" symbolic-ref --quiet refs/remotes/origin/HEAD)
+  case "$st_ref" in refs/remotes/origin/?*) ;; *) st_ref=refs/remotes/origin/main ;; esac
+  st_name=${st_ref#refs/remotes/}
+  if ! st_at=$(spec_spine_git "$1" rev-parse --verify "$st_ref^{commit}"); then
+    sc_strict="the remote's default branch ($st_name) was never fetched here"; return 0
+  fi
+  sc_from="$(printf '%s' "$st_at" | cut -c1-12) ($st_name)"
+  if ! st_gate=$(spec_spine_git "$1" cat-file blob "$st_at:scripts/statecraft/gate.sh"); then
+    sc_strict="scripts/statecraft/gate.sh could not be read at $sc_from"; return 0
+  fi
+  st_lines=$(printf '%s\n' "$st_gate" | grep -F 'FAIL_ON_UNRESOLVED=')
+  case "$st_lines" in
+    FAIL_ON_UNRESOLVED=true) ;;
+    FAIL_ON_UNRESOLVED=false) sc_flag='' ;;
+    '') sc_strict="scripts/statecraft/gate.sh at $sc_from has no FAIL_ON_UNRESOLVED line" ;;
+    *) sc_strict="scripts/statecraft/gate.sh at $sc_from does not set FAIL_ON_UNRESOLVED once, to true or false" ;;
+  esac
+  return 0
+}
+# How many units do not resolve: from the envelope's index half ($1), where the
+# engine counts them as errors or as W-001 and W-002, or from the report's own
+# words ($2). Sets sc_n (empty where the engine gives no count), sc_many, and
+# sc_held where the engine refuses some of them whatever the setting says.
+spec_spine_count() {
+  sc_n=''; sc_held=''
+  case "$2" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*) sc_held=1 ;; esac
+  if [ -n "$1" ]; then
+    printf '%s' "$1" | grep -Eq '"errors": *[1-9]' && sc_held=1
+    sc_n=$(printf '%s' "$1" | grep -Eo '"(errors|W-001|W-002)": *[0-9]+' | awk -F: '{ n += $2 } END { print n + 0 }')
+  else
+    sc_n=$(printf '%s\n' "$2" | sed -n -e 's/^codebase-index: fresh, but REFUSED: \([0-9][0-9]*\) .*/\1/p' -e 's/^codebase-index: UNRESOLVED CLAIM: \([0-9][0-9]*\) .*/\1/p' | head -1)
+    case "$2" in *'codebase-index: '*) ;; *) sc_n=0 ;; esac
+  fi
+  if [ -n "$sc_n" ]; then sc_many="$sc_n unresolved claim(s)"; else sc_many='unresolved claims, whose number the engine does not give'; fi
+}
+# What a refusal over unresolved claims adds where strict was only the default.
+spec_spine_default() {
+  if [ -n "$sc_strict" ]; then printf ' The setting was not read: %s. Strict is the default.' "$sc_strict"; fi
+}
+# What a check says where the project's gate reports the claims.
+spec_spine_reported() {
+  if [ -n "$sc_flag$sc_held" ] || [ "$sc_n" = 0 ]; then return 0; fi
+  if [ -n "$sc_n" ]; then st_say=$sc_many; else st_say='any unresolved claim (the engine gives no number here)'; fi
+  echo "$1 $st_say: this project's gate reports them and does not refuse them (FAIL_ON_UNRESOLVED=false, read at $sc_from). Run spec-spine index diagnostics for the list"
+}
 # The judge, for every line that reports a verdict: path, version, rule, pin.
 spec_spine_judge() {
   j="judged by $sc (${sc_ver:-no version}, $sc_rule; $sc_pinned"
@@ -313,7 +373,7 @@ spec_spine_check_json() {
   sc_help=$("$sc" check --help 2>/dev/null)
   case "$sc_help" in *--json*) ;; *) return 1 ;; esac
   case "$sc_help" in *--fail-on-unresolved*) ;; *) return 1 ;; esac
-  sc_j=$(cd "$1" && "$sc" check --fail-on-unresolved --json 2>/dev/null); sc_jc=$?
+  sc_j=$(cd "$1" && "$sc" check $sc_flag --json 2>/dev/null); sc_jc=$?
   sc_one=$(printf '%s' "$sc_j" | tr -d '\n')
   sc_class=not-read; sc_reg=fresh; sc_idx=fresh
   if ! printf '%s' "$sc_one" | grep -Eq '"tool": *"spec-spine"' || ! printf '%s' "$sc_one" | grep -Eq '"verb": *"check"'; then
@@ -325,17 +385,20 @@ spec_spine_check_json() {
   fi
   sc_detail=$(printf '%s' "$sc_one" | grep -Eo '"summary": *"([^"\\]|\\.)*"' | head -1 | sed 's/^"summary": *"//; s/"$//; s/\\n.*//')
   sc_outcome=$(printf '%s' "$sc_one" | grep -Eo '"outcome": *"[a-z]+"' | head -1 | sed 's/.*"\([a-z]*\)"$/\1/')
+  sc_ih=${sc_one%%\"registry\":*}
+  spec_spine_count "$sc_ih" ''
   case "$sc_outcome" in
     ok) sc_class=fresh; return 0 ;;
     finding) ;;
     *) sc_m=$(printf '%s' "$sc_one" | grep -Eo '"message": *"([^"\\]|\\.)*"' | head -1 | sed 's/^"message": *"//; s/"$//; s/\\n.*//')
        sc_detail="check --json answered ${sc_outcome:-no outcome} (exit $sc_jc): ${sc_m:-$sc_detail}"; return 0 ;;
   esac
-  sc_ih=${sc_one%%\"registry\":*}
   sc_rh=${sc_one#*\"registry\":}; sc_rh=${sc_rh%%\"summary\":*}
   if printf '%s' "$sc_rh" | grep -Eq '"validationPassed": *false'; then sc_reg=invalid
   elif printf '%s' "$sc_rh" | grep -Eq '"fresh": *false'; then sc_reg=stale; fi
+  # Spec 202 section 3.4: under the flag, a warning is an unresolved claim too.
   sc_u=0; printf '%s' "$sc_ih" | grep -Eq '"errors": *[1-9]' && sc_u=1
+  [ -n "$sc_flag" ] && [ "$sc_n" != 0 ] && sc_u=1
   if printf '%s' "$sc_ih" | grep -Eq '"fresh": *false'; then
     if [ "$sc_u" = 1 ]; then sc_idx=stale+unresolved; else sc_idx=stale; fi
   elif [ "$sc_u" = 1 ]; then sc_idx=unresolved; fi
@@ -365,6 +428,7 @@ if [ "$rrc" != 0 ]; then
   exit 2
 fi
 judge=$(spec_spine_judge)
+spec_spine_setting "$root"
 
 # Read-only. The gate must never write into the repo it is judging: `index`
 # rewrites committed shards, a hook cannot commit them, and doing it from here
@@ -375,8 +439,8 @@ judge=$(spec_spine_judge)
 # release before 0.18.0), and calling that "stale" sent adopters to regenerate
 # shards that were already correct. Every non-zero code still refuses: a gate
 # whose check did not run is not green (spec 052 3.2, the same reasoning).
-# Contract 4 as amended (H-4): the gate's unresolved-claim flag, so this gate
-# refuses what the merge gate refuses. Exit 1 then carries two readings and
+# Contract 4 as amended (H-4, spec 202): the unresolved-claim flag where the
+# project's gate passes it, so this gate refuses what the merge gate refuses. Exit 1 then carries two readings and
 # the report text says which; exit 2 is stale and nothing else.
 # Spec 029 section 3.4: an engine that carries `check --json` is read from its
 # envelope, and every class but fresh refuses; the wording reader below
@@ -387,11 +451,11 @@ if spec_spine_check_json "$root"; then
     stale)
       { echo "[pr-gate] BLOCKED: a committed shard tree is stale in $root."
         echo '[pr-gate] Run: spec-spine compile and index, whichever tree it named, then commit the shards, push, and retry.'
-        [ "$sc_idx" = stale+unresolved ] && echo '[pr-gate] The index also records an unresolved claim, which regenerating does not clear: run spec-spine index diagnostics.'
+        [ "$sc_idx" = stale+unresolved ] && echo "[pr-gate] The index also records $sc_many, which regenerating does not clear: run spec-spine index diagnostics.$(spec_spine_default)"
         echo "[pr-gate] $judge"; } >&2
       exit 2 ;;
     unresolved)
-      { echo "[pr-gate] BLOCKED: the index in $root records an unresolved claim, which the gate refuses (spec-spine check --fail-on-unresolved)."
+      { echo "[pr-gate] BLOCKED: the index in $root records $sc_many, which this project's gate refuses.$(spec_spine_default)"
         echo '[pr-gate] Run: spec-spine index diagnostics, then fix the spec or write the unit it claims. Regenerating does not clear it: the diagnostic is recomputed from the corpus on every run.'
         echo "[pr-gate] $judge"; } >&2
       exit 2 ;;
@@ -408,7 +472,8 @@ if spec_spine_check_json "$root"; then
   esac
   cec=0
 else
-cout=$("$sc" --repo "$root" check --fail-on-unresolved 2>&1); cec=$?
+cout=$("$sc" --repo "$root" check $sc_flag 2>&1); cec=$?
+spec_spine_count '' "$cout"
 # spec-spine has two exit tables (spec 002 section 5, 2026-09-25, "both exit
 # tables"). From 0.26.0 a stale tree exits 1 and 2 is a refusal to judge, which
 # names itself; below it stale is 2 and a refusal 3. A refusal is read first,
@@ -421,6 +486,13 @@ if [ "$cec" != 0 ]; then
       echo '[pr-gate] The tree has NOT been judged and is not known to be stale; regenerating repairs nothing here.'
       echo "[pr-gate] $judge"; } >&2
     exit 2 ;;
+  esac
+fi
+# Below spec-spine 0.26.0 an unresolved claim is exit 2 as well. The report names
+# it, and where no tree is stale beside it, it is read as exit 1 is.
+if [ "$cec" = 2 ]; then
+  case "$cout" in *'spec-registry: STALE'*|*'codebase-index: STALE'*) ;;
+    *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*) cec=1 ;;
   esac
 fi
 case "$cec" in
@@ -446,7 +518,7 @@ case "$cec" in
      exit 2 ;;
   1) named=0
      case "$cout" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*)
-       { echo "[pr-gate] BLOCKED: the index in $root records an unresolved claim, which the gate refuses (spec-spine check --fail-on-unresolved exit 1)."
+       { echo "[pr-gate] BLOCKED: the index in $root records $sc_many, which this project's gate refuses (spec-spine check exit 1).$(spec_spine_default)"
          echo '[pr-gate] Run: spec-spine index diagnostics, then fix the spec or write the unit it claims. Regenerating does not clear it: the diagnostic is recomputed from the corpus on every run.'; } >&2
        named=1 ;;
      esac
@@ -487,6 +559,7 @@ case "$cec" in
      exit 2 ;;
 esac
 fi
+spec_spine_reported '[pr-gate]'
 # Spec 093 3.13: the derived tree is asked about in all three states git
 # distinguishes, and each is read on its own. `git diff` alone compares the
 # index to the working tree, so a staged shard and an untracked one both

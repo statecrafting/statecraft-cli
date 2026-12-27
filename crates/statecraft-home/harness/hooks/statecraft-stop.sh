@@ -191,6 +191,66 @@ spec_spine_resolve() {
   fi
   return 2
 }
+# Spec 202: whether an unresolved claim is refused is the project's setting, the
+# one line `FAIL_ON_UNRESOLVED=true|false` of its scripts/statecraft/gate.sh.
+# It is read as text at the tip of the remote's default branch, as last
+# fetched, because CI takes the gate from the base and never from the
+# candidate. The working tree, the index, local commits, the command and the
+# environment do not select it. Sets sc_flag (the flag, or empty), sc_from (the
+# commit it was read from) and sc_strict (why the default was used, if it was).
+spec_spine_git() {
+  (unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_NAMESPACE GIT_CONFIG \
+     GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+     GIT_REPLACE_REF_BASE GIT_GRAFT_FILE GIT_SHALLOW_FILE
+   git -C "$1" --no-replace-objects "$2" "$3" "$4" 2>/dev/null)
+}
+spec_spine_setting() {
+  sc_flag=--fail-on-unresolved; sc_from=''; sc_strict=''; sc_n=0; sc_held=''; sc_many=''
+  st_ref=$(spec_spine_git "$1" symbolic-ref --quiet refs/remotes/origin/HEAD)
+  case "$st_ref" in refs/remotes/origin/?*) ;; *) st_ref=refs/remotes/origin/main ;; esac
+  st_name=${st_ref#refs/remotes/}
+  if ! st_at=$(spec_spine_git "$1" rev-parse --verify "$st_ref^{commit}"); then
+    sc_strict="the remote's default branch ($st_name) was never fetched here"; return 0
+  fi
+  sc_from="$(printf '%s' "$st_at" | cut -c1-12) ($st_name)"
+  if ! st_gate=$(spec_spine_git "$1" cat-file blob "$st_at:scripts/statecraft/gate.sh"); then
+    sc_strict="scripts/statecraft/gate.sh could not be read at $sc_from"; return 0
+  fi
+  st_lines=$(printf '%s\n' "$st_gate" | grep -F 'FAIL_ON_UNRESOLVED=')
+  case "$st_lines" in
+    FAIL_ON_UNRESOLVED=true) ;;
+    FAIL_ON_UNRESOLVED=false) sc_flag='' ;;
+    '') sc_strict="scripts/statecraft/gate.sh at $sc_from has no FAIL_ON_UNRESOLVED line" ;;
+    *) sc_strict="scripts/statecraft/gate.sh at $sc_from does not set FAIL_ON_UNRESOLVED once, to true or false" ;;
+  esac
+  return 0
+}
+# How many units do not resolve: from the envelope's index half ($1), where the
+# engine counts them as errors or as W-001 and W-002, or from the report's own
+# words ($2). Sets sc_n (empty where the engine gives no count), sc_many, and
+# sc_held where the engine refuses some of them whatever the setting says.
+spec_spine_count() {
+  sc_n=''; sc_held=''
+  case "$2" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*) sc_held=1 ;; esac
+  if [ -n "$1" ]; then
+    printf '%s' "$1" | grep -Eq '"errors": *[1-9]' && sc_held=1
+    sc_n=$(printf '%s' "$1" | grep -Eo '"(errors|W-001|W-002)": *[0-9]+' | awk -F: '{ n += $2 } END { print n + 0 }')
+  else
+    sc_n=$(printf '%s\n' "$2" | sed -n -e 's/^codebase-index: fresh, but REFUSED: \([0-9][0-9]*\) .*/\1/p' -e 's/^codebase-index: UNRESOLVED CLAIM: \([0-9][0-9]*\) .*/\1/p' | head -1)
+    case "$2" in *'codebase-index: '*) ;; *) sc_n=0 ;; esac
+  fi
+  if [ -n "$sc_n" ]; then sc_many="$sc_n unresolved claim(s)"; else sc_many='unresolved claims, whose number the engine does not give'; fi
+}
+# What a refusal over unresolved claims adds where strict was only the default.
+spec_spine_default() {
+  if [ -n "$sc_strict" ]; then printf ' The setting was not read: %s. Strict is the default.' "$sc_strict"; fi
+}
+# What a check says where the project's gate reports the claims.
+spec_spine_reported() {
+  if [ -n "$sc_flag$sc_held" ] || [ "$sc_n" = 0 ]; then return 0; fi
+  if [ -n "$sc_n" ]; then st_say=$sc_many; else st_say='any unresolved claim (the engine gives no number here)'; fi
+  echo "$1 $st_say: this project's gate reports them and does not refuse them (FAIL_ON_UNRESOLVED=false, read at $sc_from). Run spec-spine index diagnostics for the list"
+}
 # The judge, for every line that reports a verdict: path, version, rule, pin.
 spec_spine_judge() {
   j="judged by $sc (${sc_ver:-no version}, $sc_rule; $sc_pinned"
@@ -212,7 +272,7 @@ spec_spine_check_json() {
   sc_help=$("$sc" check --help 2>/dev/null)
   case "$sc_help" in *--json*) ;; *) return 1 ;; esac
   case "$sc_help" in *--fail-on-unresolved*) ;; *) return 1 ;; esac
-  sc_j=$(cd "$1" && "$sc" check --fail-on-unresolved --json 2>/dev/null); sc_jc=$?
+  sc_j=$(cd "$1" && "$sc" check $sc_flag --json 2>/dev/null); sc_jc=$?
   sc_one=$(printf '%s' "$sc_j" | tr -d '\n')
   sc_class=not-read; sc_reg=fresh; sc_idx=fresh
   if ! printf '%s' "$sc_one" | grep -Eq '"tool": *"spec-spine"' || ! printf '%s' "$sc_one" | grep -Eq '"verb": *"check"'; then
@@ -224,17 +284,20 @@ spec_spine_check_json() {
   fi
   sc_detail=$(printf '%s' "$sc_one" | grep -Eo '"summary": *"([^"\\]|\\.)*"' | head -1 | sed 's/^"summary": *"//; s/"$//; s/\\n.*//')
   sc_outcome=$(printf '%s' "$sc_one" | grep -Eo '"outcome": *"[a-z]+"' | head -1 | sed 's/.*"\([a-z]*\)"$/\1/')
+  sc_ih=${sc_one%%\"registry\":*}
+  spec_spine_count "$sc_ih" ''
   case "$sc_outcome" in
     ok) sc_class=fresh; return 0 ;;
     finding) ;;
     *) sc_m=$(printf '%s' "$sc_one" | grep -Eo '"message": *"([^"\\]|\\.)*"' | head -1 | sed 's/^"message": *"//; s/"$//; s/\\n.*//')
        sc_detail="check --json answered ${sc_outcome:-no outcome} (exit $sc_jc): ${sc_m:-$sc_detail}"; return 0 ;;
   esac
-  sc_ih=${sc_one%%\"registry\":*}
   sc_rh=${sc_one#*\"registry\":}; sc_rh=${sc_rh%%\"summary\":*}
   if printf '%s' "$sc_rh" | grep -Eq '"validationPassed": *false'; then sc_reg=invalid
   elif printf '%s' "$sc_rh" | grep -Eq '"fresh": *false'; then sc_reg=stale; fi
+  # Spec 202 section 3.4: under the flag, a warning is an unresolved claim too.
   sc_u=0; printf '%s' "$sc_ih" | grep -Eq '"errors": *[1-9]' && sc_u=1
+  [ -n "$sc_flag" ] && [ "$sc_n" != 0 ] && sc_u=1
   if printf '%s' "$sc_ih" | grep -Eq '"fresh": *false'; then
     if [ "$sc_u" = 1 ]; then sc_idx=stale+unresolved; else sc_idx=stale; fi
   elif [ "$sc_u" = 1 ]; then sc_idx=unresolved; fi
@@ -252,6 +315,7 @@ spec_spine_resolve "${CLAUDE_PROJECT_DIR:-.}"; rrc=$?
 # admit is reported as a check not performed, never converted into a block.
 [ "$rrc" = 0 ] || { echo "[freshness] NOT PERFORMED: $sc_why"; exit 0; }
 judge=$(spec_spine_judge)
+spec_spine_setting "${CLAUDE_PROJECT_DIR:-.}"
 # Every verdict line names its judge (contract 2 rule 6).
 say() { echo "$1 $judge"; }
 # Read-only by design. A session that has ended cannot commit a regenerated
@@ -271,14 +335,15 @@ if ! "$sc" check --help 2>/dev/null | grep -q -- '--fail-on-unresolved'; then
   exit 0
 fi
 if spec_spine_check_json "${CLAUDE_PROJECT_DIR:-.}"; then
+  spec_spine_reported '[freshness]'
   case "$sc_class" in
     fresh) exit 0 ;;
     stale)
       say '[freshness] STALE: run `spec-spine compile` and `index` and commit the regenerated shards with the change that made them stale.'
       echo '[freshness] Not regenerated here: a write at session end leaves .statecraft/derived/ uncommitted, and the next run refuses a dirty tree.'
-      [ "$sc_idx" = stale+unresolved ] && say '[freshness] UNRESOLVED CLAIM as well: regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run; `spec-spine index diagnostics` lists them.' ;;
+      [ "$sc_idx" = stale+unresolved ] && say "[freshness] UNRESOLVED CLAIM as well: $sc_many. Regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run; \`spec-spine index diagnostics\` lists them.$(spec_spine_default)" ;;
     unresolved)
-      say '[freshness] UNRESOLVED CLAIM: a spec claims a unit that does not resolve, and the gate refuses it. That is not staleness and regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run. Fix the spec or the tree; `spec-spine index diagnostics` lists them.' ;;
+      say "[freshness] UNRESOLVED CLAIM: $sc_many, which this project's gate refuses. That is not staleness and regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run. Fix the spec or the tree; \`spec-spine index diagnostics\` lists them.$(spec_spine_default)" ;;
     invalid)
       say "[freshness] INVALID: the corpus does not validate, which is not staleness and regenerating does not clear it. Run \`spec-spine check\` and fix the violations it names. ($sc_detail)"
       { [ "$sc_idx" != fresh ] || [ "$sc_reg" = stale ]; } && say '[freshness] STALE as well: `spec-spine compile` and `index` clear that part only; commit the regenerated shards with the fix.' ;;
@@ -294,8 +359,9 @@ fi
 # none of them: exit 1 is a corpus that does not validate, exit 3 is a read
 # that was not performed, and since spec 079 exit 2 itself carries an
 # unresolved claim whose diagnostic is recomputed from the corpus every run.
-out=$("$sc" check --fail-on-unresolved 2>&1); c=$?
-[ "$c" = 0 ] && exit 0
+out=$("$sc" check $sc_flag 2>&1); c=$?
+spec_spine_count '' "$out"
+[ "$c" = 0 ] && { spec_spine_reported '[freshness]'; exit 0; }
 # spec-spine has two exit tables (spec 002 section 5, 2026-09-25, "both exit
 # tables"). From 0.26.0 a stale tree exits 1 and 2 is a refusal to judge, which
 # names itself; below it stale is 2 and a refusal 3. The report lines are the
@@ -317,7 +383,7 @@ case "$c" in
       named=1 ;;
     esac
     case "$out" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*)
-      say '[freshness] UNRESOLVED CLAIM: a spec claims a unit that does not resolve. That is not staleness and regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run. Fix the spec or the tree; `spec-spine index diagnostics` lists them.'
+      say "[freshness] UNRESOLVED CLAIM: $sc_many, which this project's gate refuses. That is not staleness and regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run. Fix the spec or the tree; \`spec-spine index diagnostics\` lists them.$(spec_spine_default)"
       named=1 ;;
     esac
     [ "$named" = 1 ] || say "[freshness] REFUSED: spec-spine check exited 2 with a report this hook does not recognise; it is not reported as fresh, and no remedy is guessed for it."
@@ -327,7 +393,7 @@ case "$c" in
     # amended), and a stale tree can ride along with either; each is named.
     named=0
     case "$out" in *'codebase-index: UNRESOLVED CLAIM'*|*'codebase-index: fresh, but REFUSED'*)
-      say '[freshness] UNRESOLVED CLAIM: a spec claims a unit that does not resolve, and the gate refuses it. That is not staleness and regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run. Fix the spec or the tree; `spec-spine index diagnostics` lists them.'
+      say "[freshness] UNRESOLVED CLAIM: $sc_many, which this project's gate refuses. That is not staleness and regenerating does not clear it, because the diagnostic is recomputed from the corpus on every run. Fix the spec or the tree; \`spec-spine index diagnostics\` lists them.$(spec_spine_default)"
       named=1 ;;
     esac
     case "$out" in *'spec-registry: INVALID'*|*'spec-registry: REFUSED'*)

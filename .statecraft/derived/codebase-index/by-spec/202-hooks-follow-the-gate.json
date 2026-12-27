@@ -10,10 +10,30 @@
       "010-profile-unresolved-claims",
       "029-one-resolved-judge"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-home/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-home/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "specId": "202-hooks-follow-the-gate",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "29321a336258fed4f8828e1c388ceed85142f3a9e2e9f70bcd2e8eddb495f993"
+  "shardHash": "d86306368b45b21da803e5111fe20fe4697f9eeba7c9ec838ee1e3be8da5e4a9"
 }
