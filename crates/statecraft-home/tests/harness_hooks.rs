@@ -2756,3 +2756,351 @@ fn contract_4_the_pull_request_gate_reads_the_envelope_and_refuses_all_but_fresh
         assert!(seen.contains(expect), "expected {expect}: {seen}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// Spec 202: the hooks refuse an unresolved claim only where the project's gate
+// does. The setting is the gate's own line on the remote's default branch.
+// ---------------------------------------------------------------------------
+
+const GATE: &str = "scripts/statecraft/gate.sh";
+const CREATE: &str = "gh pr create --title x --body y";
+
+/// How the stub engine of these tests finds the corpus.
+#[derive(Clone, Copy, PartialEq)]
+enum Corpus {
+    /// Fresh and valid, with this many claims counted as warnings.
+    Claims(u32),
+    /// One claim, and a stale index.
+    Stale,
+    /// One claim, and a corpus that does not validate.
+    Invalid,
+}
+
+/// The envelope spec-spine 0.33.0 prints: an unresolved claim is a warning
+/// under `W-001`, never an error.
+fn claims_envelope(corpus: Corpus, flagged: bool) -> (String, i32) {
+    let claims = match corpus {
+        Corpus::Claims(n) => n,
+        _ => 1,
+    };
+    let finding = !matches!(corpus, Corpus::Claims(_)) || (flagged && claims > 0);
+    let (outcome, exit) = if finding { ("finding", 1) } else { ("ok", 0) };
+    let codes = if claims == 0 {
+        String::new()
+    } else {
+        format!("\"W-001\": {claims}")
+    };
+    let envelope = check_envelope(
+        outcome,
+        exit,
+        (true, corpus != Corpus::Invalid),
+        corpus != Corpus::Stale,
+        0,
+    )
+    .replace("\"byCode\": {}", &format!("\"byCode\": {{ {codes} }}"))
+    .replace(
+        "\"warnings\": 0\n      },",
+        &format!("\"warnings\": {claims}\n      }},"),
+    );
+    (envelope, exit)
+}
+
+impl Fixture {
+    /// An engine whose `check` answers as spec-spine does with and without
+    /// `--fail-on-unresolved`. Without `json` it is one whose `check` has no
+    /// envelope.
+    fn stub_claims(&self, corpus: Corpus, json: bool) {
+        let (flagged, flagged_exit) = claims_envelope(corpus, true);
+        let (plain, plain_exit) = claims_envelope(corpus, false);
+        let Corpus::Claims(claims) = corpus else {
+            assert!(json, "the wording stub states only a fresh corpus");
+            return self.write_claims(&flagged, flagged_exit, &plain, plain_exit, 1, true);
+        };
+        self.write_claims(&flagged, flagged_exit, &plain, plain_exit, claims, json);
+    }
+
+    fn write_claims(
+        &self,
+        flagged: &str,
+        flagged_exit: i32,
+        plain: &str,
+        plain_exit: i32,
+        claims: u32,
+        json: bool,
+    ) {
+        let body = format!(
+            "#!/bin/sh\ncase \"$1\" in launcher) exit 3 ;; --version) echo 'spec-spine 9.9.9'; exit 0 ;; esac\n\
+             printf '%s\\n' \"$*\" >> '{argv}'\n\
+             case \"$1 $2\" in 'check --help') echo '      --fail-on-unresolved'; {json_help}; exit 0 ;; esac\n\
+             flag=; json=; verb=\n\
+             for a in \"$@\"; do case \"$a\" in --fail-on-unresolved) flag=1 ;; --json) json=1 ;; config|check|couple) verb=$a ;; esac; done\n\
+             if [ \"$verb\" = config ]; then {config}; fi\n\
+             [ \"$verb\" = check ] || exit 0\n\
+             if [ -n \"$json\" ] && [ -n \"$flag\" ]; then cat <<'ENVELOPE'\n{flagged}\nENVELOPE\nexit {flagged_exit}; fi\n\
+             if [ -n \"$json\" ]; then cat <<'ENVELOPE'\n{plain}\nENVELOPE\nexit {plain_exit}; fi\n\
+             echo 'spec-registry: fresh'\n\
+             if [ -n \"$flag\" ] && [ {claims} != 0 ]; then echo 'codebase-index: fresh, but REFUSED: {claims} unresolved unit diagnostic(s) (--fail-on-unresolved)'; exit 1; fi\n\
+             echo 'codebase-index: fresh'; exit 0\n",
+            argv = self.root.join("argv").display(),
+            json_help = if json { "echo '      --json'" } else { "true" },
+            config = ConfigAnswer::Reports(DERIVED_DIR).shell(),
+        );
+        executable(&self.on_path(), &body);
+    }
+
+    fn write_gate(&self, setting: &str) {
+        let path = self.root.join(GATE);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, format!("#!/bin/sh\n{setting}\nexit 0\n")).unwrap();
+    }
+
+    /// Commit a gate with these lines and make it the tip of the remote's
+    /// branch `name`, as a fetch would. The local branch then moves on.
+    fn fetched(&self, name: &str, setting: &str) -> String {
+        self.write_gate(setting);
+        self.commit_everything("the gate");
+        self.git(&["update-ref", &format!("refs/remotes/origin/{name}"), "HEAD"]);
+        self.git(&["rev-parse", "HEAD"]).trim()[..12].to_string()
+    }
+
+    fn create_pr(&self, command: &str, env: &[(&str, &str)]) -> (Option<i32>, String) {
+        let out = self.run_payload(PRE_BASH, &bash_payload(command, &self.root), env);
+        (out.status.code(), text(&out))
+    }
+}
+
+fn refused_for_the_claim(name: &str, (code, seen): &(Option<i32>, String), claims: u32) {
+    assert_eq!(*code, Some(2), "{name}: {seen}");
+    assert!(
+        seen.contains(&format!("{claims} unresolved claim(s)")),
+        "{name}: {seen}"
+    );
+    for wrong in ["does not validate", "is stale", "does not refuse"] {
+        assert!(!seen.contains(wrong), "{name} says {wrong:?}: {seen}");
+    }
+}
+
+/// `true` refuses, `false` reports, and any other form is strict and says why.
+#[test]
+fn unresolved_setting_decides_the_pull_request_gate() {
+    for json in [true, false] {
+        let fixture = Fixture::new();
+        fixture.stub_claims(Corpus::Claims(1), json);
+        fixture.fetched("main", "FAIL_ON_UNRESOLVED=true");
+        let answer = fixture.create_pr(CREATE, &[]);
+        refused_for_the_claim("true", &answer, 1);
+        assert!(!answer.1.contains("Strict is the default"), "{}", answer.1);
+
+        let fixture = Fixture::new();
+        fixture.stub_claims(Corpus::Claims(1), json);
+        let at = fixture.fetched("main", "FAIL_ON_UNRESOLVED=false");
+        let (code, seen) = fixture.create_pr(CREATE, &[]);
+        assert_eq!(code, Some(0), "{seen}");
+        assert!(seen.contains("does not refuse them"), "{seen}");
+        assert!(seen.contains(&at), "the commit is not named: {seen}");
+        assert_eq!(seen.contains("1 unresolved claim(s)"), json, "{seen}");
+        assert!(!fixture.argv().contains("check --fail-on-unresolved"));
+    }
+
+    for malformed in [
+        "",
+        "FAIL_ON_UNRESOLVED=",
+        "FAIL_ON_UNRESOLVED=no",
+        "FAIL_ON_UNRESOLVED='false'",
+        " FAIL_ON_UNRESOLVED=false",
+        "FAIL_ON_UNRESOLVED=false # why",
+        "FAIL_ON_UNRESOLVED=false\r",
+        "FAIL_ON_UNRESOLVED=false\nFAIL_ON_UNRESOLVED=false",
+        "FAIL_ON_UNRESOLVED=false\nFAIL_ON_UNRESOLVED=true",
+    ] {
+        let fixture = Fixture::new();
+        fixture.stub_claims(Corpus::Claims(3), true);
+        fixture.fetched("main", malformed);
+        let answer = fixture.create_pr(CREATE, &[]);
+        refused_for_the_claim(malformed, &answer, 3);
+        let why = if malformed.is_empty() {
+            "has no FAIL_ON_UNRESOLVED line"
+        } else {
+            "does not set FAIL_ON_UNRESOLVED once, to true or false"
+        };
+        assert!(answer.1.contains(why), "{malformed:?}: {}", answer.1);
+        assert!(answer.1.contains("Strict is the default"), "{}", answer.1);
+    }
+}
+
+/// Below spec-spine 0.26.0 an unresolved claim is exit 2, the staleness code.
+#[test]
+fn unresolved_setting_names_the_claim_under_the_older_exit_table() {
+    let fixture = Fixture::new();
+    fixture.stub_saying(&fixture.on_path(), "old", 2, true, REFUSED_UNRESOLVED);
+    fixture.fetched("main", "FAIL_ON_UNRESOLVED=true");
+    refused_for_the_claim("exit 2", &fixture.create_pr(CREATE, &[]), 1);
+}
+
+/// No gate on the default branch, and no fetched default branch at all.
+#[test]
+fn unresolved_setting_that_cannot_be_read_is_strict() {
+    let fixture = Fixture::new();
+    fixture.stub_claims(Corpus::Claims(1), true);
+    fixture.write_gate("FAIL_ON_UNRESOLVED=false");
+    fixture.commit_everything("never pushed");
+    let answer = fixture.create_pr(CREATE, &[]);
+    refused_for_the_claim("never fetched", &answer, 1);
+    assert!(answer.1.contains("was never fetched here"), "{}", answer.1);
+
+    let fixture = Fixture::new();
+    fixture.stub_claims(Corpus::Claims(1), true);
+    fixture.commit_everything("no gate");
+    fixture.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    fixture.write_gate("FAIL_ON_UNRESOLVED=false");
+    let answer = fixture.create_pr(CREATE, &[]);
+    refused_for_the_claim("no gate", &answer, 1);
+    assert!(answer.1.contains("could not be read at"), "{}", answer.1);
+}
+
+/// Nothing local, no argument and no variable selects another setting.
+#[test]
+fn unresolved_setting_ignores_everything_but_the_fetched_default_branch() {
+    for place in ["working tree", "index", "local commit"] {
+        let fixture = Fixture::new();
+        fixture.stub_claims(Corpus::Claims(1), true);
+        fixture.fetched("main", "FAIL_ON_UNRESOLVED=true");
+        fixture.write_gate("FAIL_ON_UNRESOLVED=false");
+        match place {
+            "index" => drop(fixture.git(&["add", "-A"])),
+            "local commit" => fixture.commit_everything("loosen"),
+            _ => {}
+        }
+        refused_for_the_claim(place, &fixture.create_pr(CREATE, &[]), 1);
+    }
+
+    // Another repository, and another branch of this one, carry `false`.
+    let other = Fixture::new();
+    other.fetched("main", "FAIL_ON_UNRESOLVED=false");
+    let other_git = other.root.join(".git").display().to_string();
+    let fixture = Fixture::new();
+    fixture.stub_claims(Corpus::Claims(1), true);
+    let loose = fixture.fetched("loose", "FAIL_ON_UNRESOLVED=false");
+    let strict = fixture.fetched("main", "FAIL_ON_UNRESOLVED=true");
+    let based = format!("{CREATE} --base loose");
+    let runs: [(&str, &[(&str, &str)]); 4] = [
+        (CREATE, &[("SPEC_SPINE_DEFAULT_BRANCH", "loose")]),
+        (CREATE, &[("FAIL_ON_UNRESOLVED", "false")]),
+        (&based, &[]),
+        (CREATE, &[("GIT_OBJECT_DIRECTORY", "/nonexistent")]),
+    ];
+    for (command, env) in runs {
+        refused_for_the_claim(command, &fixture.create_pr(command, env), 1);
+    }
+    let seen = text(&fixture.run_project(SESSION_START, &[("GIT_DIR", &other_git)]));
+    assert!(seen.contains("UNRESOLVED CLAIM"), "{seen}");
+    assert!(!seen.contains("Strict is the default"), "{seen}");
+
+    // A local replacement object does not stand in for the fetched commit.
+    fixture.git(&["replace", &strict, &loose]);
+    refused_for_the_claim("replace", &fixture.create_pr(CREATE, &[]), 1);
+}
+
+/// The default branch is the one the remote's own HEAD names.
+#[test]
+fn unresolved_setting_follows_the_remotes_head() {
+    let fixture = Fixture::new();
+    fixture.stub_claims(Corpus::Claims(1), true);
+    fixture.fetched("main", "FAIL_ON_UNRESOLVED=true");
+    fixture.fetched("trunk", "FAIL_ON_UNRESOLVED=false");
+    refused_for_the_claim("no remote HEAD", &fixture.create_pr(CREATE, &[]), 1);
+    fixture.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/trunk",
+    ]);
+    let (code, seen) = fixture.create_pr(CREATE, &[]);
+    assert_eq!(code, Some(0), "{seen}");
+    assert!(seen.contains("(origin/trunk)"), "{seen}");
+}
+
+/// Under `false` every other refusal stays, with its own reason.
+#[test]
+fn unresolved_setting_false_loosens_nothing_else() {
+    for (corpus, why) in [
+        (Corpus::Stale, "shard tree is stale"),
+        (Corpus::Invalid, "does not validate"),
+    ] {
+        let fixture = Fixture::new();
+        fixture.stub_claims(corpus, true);
+        fixture.fetched("main", "FAIL_ON_UNRESOLVED=false");
+        let (code, seen) = fixture.create_pr(CREATE, &[]);
+        assert_eq!(code, Some(2), "{seen}");
+        assert!(seen.contains(why), "{seen}");
+        assert!(!seen.contains("unresolved claim"), "{seen}");
+    }
+
+    let fixture = Fixture::pinned(Some("=1.2.3"));
+    fixture.stub_claims(Corpus::Claims(1), true);
+    fixture.fetched("main", "FAIL_ON_UNRESOLVED=false");
+    let (code, seen) = fixture.create_pr(CREATE, &[]);
+    assert_eq!(code, Some(2), "{seen}");
+    assert!(seen.contains("NOT PERFORMED"), "{seen}");
+    assert!(
+        seen.contains("reports 9.9.9") && seen.contains("=1.2.3"),
+        "{seen}"
+    );
+    assert!(!seen.contains("does not validate"), "{seen}");
+
+    // A claim the engine itself refuses, as an error, is refused as before.
+    let fixture = Fixture::new();
+    fixture.stub_envelope(
+        &fixture.on_path(),
+        &check_envelope("finding", 1, (true, true), true, 1),
+        1,
+    );
+    fixture.fetched("main", "FAIL_ON_UNRESOLVED=false");
+    refused_for_the_claim("an error", &fixture.create_pr(CREATE, &[]), 1);
+}
+
+/// The hooks that only report follow the same setting and say the same.
+#[test]
+fn unresolved_setting_is_what_the_reporting_hooks_say() {
+    for file in [SESSION_START, STOP, POST_EDIT] {
+        let run = |setting: &str, claims: u32| {
+            let fixture = Fixture::new();
+            fixture.stub_claims(Corpus::Claims(claims), true);
+            let at = fixture.fetched("main", setting);
+            let out = if file == POST_EDIT {
+                let edit = edit_payload(&fixture.root.join("specs/000-x/spec.md"));
+                fixture.run_payload(file, &edit, &[])
+            } else {
+                fixture.run_project(file, &[])
+            };
+            assert!(out.status.success(), "{file} blocked: {}", text(&out));
+            (at, text(&out))
+        };
+        let (_, seen) = run("FAIL_ON_UNRESOLVED=true", 2);
+        assert!(seen.contains("2 unresolved claim(s)"), "{file}: {seen}");
+        assert!(!seen.contains("does not refuse"), "{file}: {seen}");
+        assert!(!seen.contains("INVALID"), "{file}: {seen}");
+
+        let (at, seen) = run("FAIL_ON_UNRESOLVED=false", 2);
+        assert!(seen.contains("2 unresolved claim(s)"), "{file}: {seen}");
+        assert!(seen.contains("does not refuse them"), "{file}: {seen}");
+        assert!(seen.contains(&at), "{file}: {seen}");
+        assert!(!seen.contains("UNRESOLVED CLAIM"), "{file}: {seen}");
+
+        let (_, seen) = run("FAIL_ON_UNRESOLVED=false", 0);
+        assert!(!seen.contains("does not refuse"), "{file}: {seen}");
+    }
+}
+
+/// One reading, in four hooks: the block is the same text in each.
+#[test]
+fn unresolved_setting_is_read_by_the_same_code_in_every_hook() {
+    let block = |file: &str| {
+        let body = hook_body(file);
+        let from = body.find("# Spec 202: whether").expect("the block's start");
+        let to = body.find("# The judge, for every line").expect("its end");
+        body[from..to].to_string()
+    };
+    for file in ALL {
+        assert_eq!(block(file), block(PRE_BASH), "{file}");
+    }
+}
