@@ -35,7 +35,7 @@
       }
     ],
     "id": "200-pane-question-withdrawal",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-three-signals",
@@ -122,6 +122,6 @@
     "summary": "Amends spec 194. It trusts a tool's hook only if the hook ends when the person answers in the terminal. Claude Code ends it on a no and not on a yes, on every version measured, so no pane could offer a question to the phone. The pane now also reports when a tool call finishes, when a turn ends and when the next prompt is typed, and the question is withdrawn then. Until one of these arrives, an answer from the phone changes nothing, and nothing says that it did. A subagent's question is asked in the terminal alone.\n",
     "title": "A pane's question is withdrawn when the tool shows that the person answered in the terminal"
   },
-  "shardHash": "0159df5f9cb685c83a282b8abec0fc60dd9a1590b953d889854ad3cd8d03561b",
+  "shardHash": "0fe90dda190f188a3df4c52f44f4c7b6d6739d014bf8ddd2dd196ffbc68edce6",
   "specVersion": "1.11.0"
 }
