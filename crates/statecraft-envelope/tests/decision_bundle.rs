@@ -33,6 +33,8 @@ use statecraft_envelope::via::Submitter;
 
 #[path = "support/delegated_bundle.rs"]
 mod delegated_bundle;
+#[path = "support/erased.rs"]
+mod erased;
 
 fn signer(label: &str) -> Signer {
     Signer::from_seed(blake3::hash(label.as_bytes()).as_bytes())
@@ -155,6 +157,18 @@ impl Scope {
         predicate: &str,
         claim: Value,
     ) -> Hash {
+        self.attest_with(signer, subject, predicate, claim, BTreeMap::new())
+    }
+
+    /// The same, with `extra` in the attestation's signed map.
+    fn attest_with(
+        &mut self,
+        signer: Option<&Signer>,
+        subject: Hash,
+        predicate: &str,
+        claim: Value,
+        extra: BTreeMap<String, Value>,
+    ) -> Hash {
         let claim_bytes = encode(&claim);
         let claim_cid = cid_of(&claim);
         self.put(claim_cid, claim_bytes);
@@ -165,7 +179,7 @@ impl Scope {
             issuer: Principal::new(PrincipalKind::Service, "platform"),
             claim: claim_cid,
             at: at(10 + n),
-            extra: BTreeMap::new(),
+            extra,
         }
         .issue(signer.unwrap_or(&self.issuer))
         .unwrap();
@@ -1768,7 +1782,7 @@ fn policies_the_cells_own_member_names_are_read_and_registered() {
 
 /// The platform's vector files at the commit spec 199 section 3.9 pins, copied
 /// unchanged.
-const VECTORS: [(&str, &str); 3] = [
+const VECTORS: [(&str, &str); 4] = [
     (
         include_str!("vectors/delegated-bundle-v1.json"),
         "bc9f8a2b3b7a9bf2cbe642ffd06d42c9535c79082a74354aeabf407914a3a28a",
@@ -1780,6 +1794,10 @@ const VECTORS: [(&str, &str); 3] = [
     (
         include_str!("vectors/delegated-bundle-v1-divergences-2.json"),
         "822597c3e79436de904ed11dfd94007c26fe9bbaf6105ebd4dca34561b978f06",
+    ),
+    (
+        include_str!("vectors/erased-evidence-bundles-v1.json"),
+        "1098c6f5445d21cef1d81507ba106deb5dda15266ea1d0b389510bdd45f88b97",
     ),
 ];
 
@@ -2019,6 +2037,11 @@ fn a_delegated_decision_is_read_only_under_a_policy_that_counts_one() {
 fn erase_claim(s: &mut Scope, attestation: Hash) {
     let bytes = &s.objects[&format!("dag-cbor:{}", attestation.to_hex())];
     let target = Attestation::decode(bytes).unwrap().body.claim;
+    erase(s, target);
+}
+
+/// Erase `target` and record the tombstone in the scope.
+fn erase(s: &mut Scope, target: Cid) {
     s.objects.remove(&target.to_string_key());
     let tombstone = Tombstone {
         target,

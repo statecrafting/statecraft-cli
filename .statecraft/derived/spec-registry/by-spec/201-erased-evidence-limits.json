@@ -8,8 +8,18 @@
     "dependsOn": [
       "199-erased-evidence-in-the-reader"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "id": "201-erased-evidence-limits",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-what-ends-a-refusal",
@@ -67,6 +77,6 @@
     "summary": "Amends spec 199, before its code is merged. Its invariant I-1 says that no rule there turns a refusal into an admission, but its sections 3.3 and 3.4 do so in two cases, as the hosted cell does; the invariant now names them. The spec is silent where a later erasure removed what its rules need to read, and sets no bound on a search that multiplies. In both the reader answers \"not reproduced\" instead of guessing.\n",
     "title": "What ends a refusal over erased evidence, and what the reader cannot tell"
   },
-  "shardHash": "610a2a759fa0a18835ff086debf1945928bf303c2640d683c9fa17167427f919",
+  "shardHash": "9b82428b43c5c6cc1b21424b9a60508fc4aea05048c694569dc865c2f138af9e",
   "specVersion": "1.11.0"
 }

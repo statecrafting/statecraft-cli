@@ -613,3 +613,85 @@ fn hosted_decision_via_an_unreferenced_platform_fact_diverges() {
     );
     assert_eq!(v["report"]["delegated"], json!([]));
 }
+
+/// Spec 199 section 3.4 through the binary, on the platform's recorded answer:
+/// an approval that rests on erased evidence stays in the report, marked, and
+/// the refusal is reproduced.
+#[test]
+fn hosted_decision_marks_an_approval_on_an_erased_basis() {
+    let file: Value = serde_json::from_str(include_str!(
+        "../../statecraft-envelope/tests/vectors/erased-evidence-bundles-v1.json"
+    ))
+    .unwrap();
+    let bytes = |hash: &str| {
+        let hex = file["bytes"][hash].as_str().unwrap();
+        (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect::<Vec<u8>>()
+    };
+    let case = file["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "approval-on-an-erased-verdict")
+        .unwrap();
+    let mut served = case["bundle"].clone();
+    for list in ["entries", "tombstones"] {
+        for item in served[list].as_array_mut().unwrap() {
+            *item = json!(bytes(item.as_str().unwrap()));
+        }
+    }
+    let objects: serde_json::Map<String, Value> = served["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| {
+            let key = k.as_str().unwrap();
+            let hash = key.split_once(':').unwrap().1;
+            (key.to_string(), json!(bytes(hash)))
+        })
+        .collect();
+    served["objects"] = json!(objects);
+    let revision = served["revision"].as_str().unwrap().to_string();
+    let path = format!("{revision}/decision");
+    let c = cell(move |_, req, _| {
+        if req.path.ends_with(&path) {
+            answer(200, served.clone())
+        } else {
+            answer(404, json!({}))
+        }
+    });
+    let p = Project::new(&c.origin);
+    assert_eq!(p.run(&["hosted", "login", p.path()]).status.code(), Some(0));
+    let set = p.home.path().join("pinned-199.json");
+    let root = serde_json::to_vec(&file["root_set"]).unwrap();
+    std::fs::write(&set, &root).unwrap();
+    let digest = statecraft_envelope::issuer::RootSetV2::parse(&root)
+        .unwrap()
+        .verify()
+        .unwrap()
+        .digest
+        .to_hex();
+    let policy = p.home.path().join("policy-199.json");
+    std::fs::write(&policy, serde_json::to_vec(&file["policy"]).unwrap()).unwrap();
+    let decide = |last: &[&str]| {
+        let mut args = vec!["hosted", "decision", p.path(), "--revision", &revision];
+        args.extend(["--root-set", set.to_str().unwrap(), "--pin-version", "1"]);
+        args.extend(["--pin-digest", &digest]);
+        args.extend(["--policy", policy.to_str().unwrap()]);
+        args.extend(last);
+        p.run(&args)
+    };
+    let out = decide(&["--json"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let report = json_naming::from_output(&out.stdout).unwrap()["report"].clone();
+    assert_eq!(report["divergence"], Value::Null, "{report}");
+    assert_eq!(report["admission"]["state"], "reproduced", "{report}");
+    let decisions = report["decisions"].as_array().unwrap();
+    assert_eq!(decisions.len(), 1, "{report}");
+    assert_eq!(decisions[0]["basisErased"], true);
+    let text = decide(&[]);
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(text.contains("approve, on an erased basis; it counts for nothing"));
+}

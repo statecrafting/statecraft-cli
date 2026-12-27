@@ -300,6 +300,12 @@ section 3.9, agree with sections 3.1 to 3.4. No cell records a delegate's
 approval yet, so that file has none, and section 3.4's rule for one is tested
 here alone.
 
+**2026-12-27 (building): what the two commands print.** `hosted decision` says
+of an approval on an erased basis that it counts for nothing, in a member
+`basisErased` that no other decision carries. `admission dry-run` lists the
+erased evidence that refuses in `inputs.erasedEvidence`, only where there is any.
+A bundle with nothing erased is reported byte for byte as before.
+
 ## 6. Open for the owner
 
 Nothing is open.
