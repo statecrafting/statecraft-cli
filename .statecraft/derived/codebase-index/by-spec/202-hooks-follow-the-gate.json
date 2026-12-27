@@ -12,8 +12,8 @@
     ],
     "implementingPaths": [],
     "specId": "202-hooks-follow-the-gate",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "51ce22a5ebf78ae694bc44dd12d291c281e29a033e328655d647aaee345c8ad5"
+  "shardHash": "29321a336258fed4f8828e1c388ceed85142f3a9e2e9f70bcd2e8eddb495f993"
 }

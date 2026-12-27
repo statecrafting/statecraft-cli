@@ -1,7 +1,7 @@
 ---
 id: "202-hooks-follow-the-gate"
 title: "The delivered hooks refuse an unresolved claim only where the project's gate does"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-27"
 summary: >
@@ -112,8 +112,8 @@ and the coupling gate refuse as before. The engine must still be one whose
 
 ### 3.4 What the hooks say
 
-1. **The class.** This replaces one sentence of spec 029 section 3.4. A
-   `finding` whose registry half validates, whose two halves are fresh and
+1. **The class.** This replaces one sentence of spec 029 section 3.4 for a
+   check that was run with `--fail-on-unresolved`. A `finding` whose registry half validates, whose two halves are fresh and
    whose index half counts at least one unresolved unit is an unresolved
    claim, whether the engine counts it as an error or as a warning. The
    precedence of the other classes stays.
@@ -163,9 +163,14 @@ cannot make a hook judge otherwise than CI.
 tip of the base branch. The merge base would keep an old value on a long-lived
 branch after the project changed it.
 
+**2026-12-27 (drafting): no acceptance is replaced.** The acceptance commands of
+specs 008, 010 and 029 stay as they are and must still pass, so this spec
+declares no `amends_verification`. Their fixtures have no fetched default
+branch, where section 3.2 keeps the hooks strict.
+
 ## 6. Open for the owner
 
-Nothing beyond the approval of this spec.
+Nothing is open.
 
 ## Verification
 
