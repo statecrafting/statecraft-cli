@@ -43,7 +43,7 @@
       "contentHash": "0ee637834a5c349f77c61309af601c36b06720284c06b7ab184f0c3e030a025c"
     },
     "docs/adoption/spec-spine.md": {
-      "contentHash": "73dc135f0177acc1e9ea4cb0dc3587630cbc4441d13dbca6b4efd355880e384f"
+      "contentHash": "d489da5fc17266c96e3076477a6baf54622b0fb476b19a7fbac419880605bf79"
     },
     "docs/decisions/00-founding-decisions.md": {
       "contentHash": "edfd851fb2f60e712cad42b3360c975e77f3ad555eb9dd47b9d6c3a6b897a9d2"
@@ -130,7 +130,7 @@
       "contentHash": "60a1604a3047589b4f6b9f3ebe2d9ac34ae7851e951a789d6b88e757cd4f2122"
     },
     "spec-spine.toml": {
-      "contentHash": "1ceca8321cfbf36ecfe66352805f5079689dec234e98ceffe12cfc49157d5393"
+      "contentHash": "e0b4052a9caf29c2bdf36120541258adf1f051db2396694b02e700314ff5f7c4"
     },
     "standards/spec/constitution.md": {
       "contentHash": "27d45bf3ade1274e0469c340aa8f3988ab537c5c4b1f24345cd1fb473c365bb0"

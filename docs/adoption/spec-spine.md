@@ -937,3 +937,83 @@ no product code or test changes.
 **Consequence if rejected.** Both pins return to `=0.32.0` through the same
 consented route with a build linking 0.32.0, the lockfile is restored, and
 0.32.0 regenerates the index.
+
+### 2026-12-26: 0.34.0
+
+The next release of this product is built with 0.34.0, so that it can upgrade a
+repository pinned to 0.34.0. `env upgrade` withholds the setup profile when a
+repository's exact pin differs from the linked `spec-spine-core`, and release
+0.4.0 links 0.33.0. The CLI pin and the linked core move together as one producer
+identity. The owner decides this adoption by signing its pull request.
+
+The pin moved through spec `033`'s consented route: `init plan . --spine
+'=0.34.0'` reported one authored value edit (bytes 1282 to 1289 of
+`spec-spine.toml`) and every rendered file unchanged, under plan identity
+`spine-init:e768de66…ea69`, and `init apply` with that identity wrote it and
+recorded it in `.statecraft/environment.json`'s `spinePin`. The binary for that
+step was v0.3.1's source with its linked core moved to 0.34.0, because this
+repository recorded setup profile revision 49 on that day and this change's own
+build renders only revision 51. The repository has recorded revision 51 since;
+the pin edit is the same.
+
+*Identity.* Tag `v0.34.0` is annotated and signed. `git tag -v` reports a good
+ED25519 signature from the producer owner's key (`SHA256:h51+SsiQ…jEg`). It
+targets `653c4735c2e1eef7f92f02986894723a0bae79c1`.
+
+| Crate | Registry checksum (= downloaded `.crate`, = index, = `Cargo.lock`) |
+|---|---|
+| `spec-spine-cli` | `275cdf31…052e` (not in `Cargo.lock`; installed only) |
+| `spec-spine-core` | `50ca3d2a…9a74` |
+| `spec-spine-types` | `a773ba1d…fc94` |
+
+Each crate records `653c4735` in `.cargo_vcs_info.json` with no `dirty` flag.
+Each unpacked source equals `git archive v0.34.0`'s `crates/<crate>`, and its
+`Cargo.toml.orig` equals the tree's. The binary used here is the one from the
+producer's attested release for macOS on arm64, `d7e74b6f…9a70`.
+
+*The floor.* `DEFAULT_BYPASS_PREFIXES` and `cmd_config.rs`, the other file that
+names it, are unchanged since `v0.33.0`. `couple.rs`, which defines it, changes
+in how it finds a path's owners, measured next.
+
+*Coupling.* `couple` gives the same exit code, 0, under 0.33.0 and 0.34.0 over
+the twelve most recent merged ranges ending at `11ecabbe`. Each version ran in
+its own clone, with shards written by that version. Repeated over the fourteen
+most recent merged changes ending at `1c229459`, the exit codes are again equal.
+
+*A claim on part of a file owns that part (spine 246).* Before, a spec that
+claims a section or a symbol also counted as an owner of the whole file. Now it
+owns a change only where the change meets its claim, or where no other spec owns
+the change. With one line added to every source, script and document file and no spec
+edited, both versions refuse the same 756 paths. In two of them, `launch.rs` and
+`confinement.rs` of `statecraft-home`, 0.34.0 no longer names spec `040`, which
+claims symbols there; the owners of the whole file are still named. So a change to
+those files outside `040`'s symbols is no longer satisfied by an edit to `040`.
+
+*Exit codes.* The eight other repositories of the family, each with `check`,
+`check --fail-on-unresolved` and `lint`, give the same output and exit codes
+under both versions, apart from the version string.
+
+*What else 0.34.0 changes that a reader here may meet.*
+
+- **`registry plan` marks a ready spec that is still a draft (spine 240)** in its
+  text form.
+- **A refusal names shared owners once (spine 242)**, at most eight of them. The
+  `--json` form still lists every owner of every path.
+- **A stale verdict names an unfinished merge** behind it (spine 241).
+- **A hashed input that is not text** now counts through the digest of its
+  bytes; before, it was left out.
+- **A tool pin passes as dependency-only only when it moves forward** (spine
+  239), which is the narrowing the 0.33.0 entry waited for. The rule acts only where `auto_waive_dependency_only` is `true`; it is `false` here.
+
+*The re-index.* No registry shard changes. The codebase index changes the
+content hashes in its `inputs.json` and nothing else.
+
+*The library.* The lockfile moves the two spine crates and nothing else. The
+declared toolchain floor stays 1.90, which 0.34.0 declares.
+
+*What this does not do.* It adopts none of 0.34.0's optional capabilities, and
+no product code or test changes.
+
+**Consequence if rejected.** Both pins return to `=0.33.0` through the same
+consented route with a build linking 0.33.0, the lockfile is restored, and
+0.33.0 regenerates the index.
