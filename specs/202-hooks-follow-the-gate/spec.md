@@ -2,7 +2,7 @@
 id: "202-hooks-follow-the-gate"
 title: "The delivered hooks refuse an unresolved claim only where the project's gate does"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-27"
 summary: >
   A project may set `governance.fail_on_unresolved` to false (spec 010): its CI

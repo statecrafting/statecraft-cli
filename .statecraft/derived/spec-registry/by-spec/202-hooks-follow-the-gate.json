@@ -23,7 +23,7 @@
       }
     ],
     "id": "202-hooks-follow-the-gate",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-setting",
@@ -85,6 +85,6 @@
     "summary": "A project may set `governance.fail_on_unresolved` to false (spec 010): its CI gate then reports a claim whose unit does not exist yet and does not refuse it. The hooks this product delivers ignore that setting, so in such a project they refuse every pull request that CI would accept, and they say that the corpus does not validate. This spec makes the hooks follow the setting the gate runs with, read from the project's default branch and never from the working tree, and makes the refusal name the unresolved claims and their count. Where the setting cannot be read, the hooks stay strict.\n",
     "title": "The delivered hooks refuse an unresolved claim only where the project's gate does"
   },
-  "shardHash": "d86306368b45b21da803e5111fe20fe4697f9eeba7c9ec838ee1e3be8da5e4a9",
+  "shardHash": "c46fc206d15030a988e4a5088040849c94e74ee9e4e98f2920cd792543b7752b",
   "specVersion": "1.11.0"
 }
