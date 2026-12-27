@@ -569,11 +569,19 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
         "entries": v.entries,
         "divergence": v.divergence,
         "tombstoned": v.tombstoned,
-        "decisions": v.decisions.iter().map(|x| json!({
-            "id": x.id.to_hex(),
-            "approves": x.approves,
-            "reviewer": x.reviewer.id,
-        })).collect::<Vec<_>>(),
+        "decisions": v.decisions.iter().map(|x| {
+            let mut row = json!({
+                "id": x.id.to_hex(),
+                "approves": x.approves,
+                "reviewer": x.reviewer.id,
+            });
+            // Spec 199 section 3.4: said only of an approval that rests on an
+            // erased record, which counts for nothing.
+            if x.basis_erased {
+                row["basisErased"] = json!(true);
+            }
+            row
+        }).collect::<Vec<_>>(),
         // Spec 054 section 3.3: beside the decisions, advisory, never one.
         "prescreen": v.prescreen.as_ref().map(|p| json!({
             "id": p.id.to_hex(),
@@ -633,7 +641,9 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
             "decision {} by {}: {}\n",
             x.id.to_hex(),
             x.reviewer.id,
-            if x.approves {
+            if x.basis_erased {
+                "approve, on an erased basis; it counts for nothing"
+            } else if x.approves {
                 "approve"
             } else {
                 "request changes"

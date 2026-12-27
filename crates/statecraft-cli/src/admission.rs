@@ -101,12 +101,12 @@ pub fn dry_run(rest: &[String]) -> Outcome {
     let traced = evaluate_traced(
         &policy,
         &AdmissionInput {
-            erased_evidence: &[],
             verdicts: &inputs.verdicts,
             decisions: &inputs.evaluated,
             submitter: &submitter,
             registration: bundle.revision,
             prescreen: inputs.prescreen.clone(),
+            erased_evidence: &inputs.erased_evidence,
         },
     );
 
@@ -136,7 +136,7 @@ pub fn dry_run(rest: &[String]) -> Outcome {
             )
         })
         .count();
-    let report = json!({
+    let mut report = json!({
         "revision": bundle.revision.to_hex(),
         "policy": {
             "digest": digest,
@@ -152,6 +152,10 @@ pub fn dry_run(rest: &[String]) -> Outcome {
         "reasons": &reasons,
         "checks": &traced.checks,
     });
+    // Spec 199 section 3.8: said only where evidence is erased.
+    if !inputs.erased_evidence.is_empty() {
+        report["inputs"]["erasedEvidence"] = json!(&inputs.erased_evidence);
+    }
     let mut summary = format!(
         "dry-run: {decision} under policy {digest} ({relation}); {} checks, {} denied, {overruled} overruled; nothing was written\n",
         check_count,

@@ -63,8 +63,10 @@
 //! bundle, so its parent link cannot be checked from the bundle alone.
 
 mod carriage;
+mod erasure;
 
 pub use carriage::DELEGATION_VERIFIED;
+use erasure::{Erasure, Unreadable};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,7 +83,7 @@ use crate::dimensions::{Admission, AdmissionPolicy, PolicyVersion};
 /// The fact recording a repository's policy change (platform spec 004 B-13).
 pub const POLICY_CHANGED: &str = "repository.policy-changed";
 use crate::entry::Entry;
-use crate::fact::{FactEnvelope, Tombstone, TombstoneSet};
+use crate::fact::{FactEnvelope, Tombstone, TombstoneScope, TombstoneSet};
 use crate::hash::{Cid, Codec, Hash};
 use crate::issuer::{IssuerEligibility, VerifiedRootSet};
 use crate::value::Value;
@@ -188,6 +190,9 @@ pub struct NamedDecision {
     /// `count_delegated_decisions` (spec 190); under any other a decision
     /// claim carrying one is a divergence (spec 153 section 3.2).
     pub delegation: Option<Via>,
+    /// Whether it is an approval on an erased basis, which counts for nothing
+    /// (spec 199 section 3.4).
+    pub basis_erased: bool,
 }
 
 impl NamedDecision {
@@ -201,7 +206,7 @@ impl NamedDecision {
             submission: self.submission,
             delegation: self.delegation.clone(),
             erased: false,
-            basis_erased: false,
+            basis_erased: self.basis_erased,
         }
     }
 }
@@ -460,8 +465,11 @@ pub struct AdmissionInputs {
     /// is erased in its place (spec 198 section 3.3).
     pub evaluated: Vec<Decision>,
     /// Every evidence verdict about the revision or one of its artifacts, in
-    /// the scope's order, with its attestation id.
+    /// the scope's order, with its attestation id; none on erased evidence.
     pub verdicts: Vec<(AttestationId, EvidenceVerdict)>,
+    /// The erased evidence nothing replaced, as the evaluator takes it (spec
+    /// 199 section 3.2).
+    pub erased_evidence: Vec<String>,
     /// The admission the bundle names, when it names one.
     pub recorded: Option<RecordedAdmission>,
     /// The AI pre-screen the bundle carries (spec 054), read as [`verify`]
@@ -480,7 +488,8 @@ pub struct RecordedAdmission {
 }
 
 /// Collect `bundle`'s admission inputs without a pinned root set. The first
-/// thing that does not resolve is the error; a tombstoned verdict is one.
+/// thing that does not resolve is the error; a tombstoned verdict is one, but
+/// on evidence erased before the admission (spec 199).
 pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, String> {
     let mut r = Reader {
         bundle,
@@ -489,23 +498,23 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
         tombstones: TombstoneSet::default(),
         tombstoned: BTreeSet::new(),
     };
-    let resolved = resolve(&mut r, false)?;
+    let mut resolved = resolve(&mut r, false)?;
     delegated(&mut r, &resolved)?;
     let prescreen = prescreen_of(&mut r, &resolved.attestations)?;
     let recorded = admission_claim(&mut r, &resolved)?.map(|rm| RecordedAdmission {
         policy: text(&rm, "policy").map(str::to_string),
         decision: text(&rm, "decision").unwrap_or("").to_string(),
     });
-    let verdicts = match verdicts(&mut r, &resolved)? {
-        Verdicts::Collected(v) => v,
-        Verdicts::Tombstoned(what) => return Err(format!("{what} is tombstoned")),
-    };
+    let erasure = Erasure::read(&mut r, &resolved);
+    erasure.mark(&mut resolved);
+    let (verdicts, erased_evidence) = erasure.counted(&mut r, &resolved)?.map_err(|why| why.0)?;
     Ok(AdmissionInputs {
         submitter: resolved.submitter,
         via: resolved.via,
         decisions: resolved.decisions,
         evaluated: resolved.evaluated,
         verdicts,
+        erased_evidence,
         recorded,
         prescreen,
     })
@@ -533,6 +542,13 @@ struct Resolved {
     attestations: BTreeMap<Hash, Attestation>,
     /// The entry each attestation was issued at, to name it.
     entry_of: BTreeMap<Hash, usize>,
+    /// The entry that first issued each attestation: the scope's order of the
+    /// decisions (spec 198 section 3.2).
+    issued_at: BTreeMap<Hash, usize>,
+    /// The entry of each erased object's first tombstone.
+    erased_at: BTreeMap<Cid, usize>,
+    /// The records each named decision's `basis` names.
+    bases: BTreeMap<Hash, Vec<Hash>>,
     submitter: Option<String>,
     via: Option<Via>,
     /// The decisions named, in scope order.
@@ -597,24 +613,30 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     }
     // A tombstone is trusted only when a verified entry commits to it: one the
     // bundle merely carries could hide a missing object.
-    let committed: BTreeSet<Cid> = entries.iter().map(|e| e.body.payload).collect();
+    let mut committed: BTreeMap<Cid, usize> = BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        committed.entry(e.body.payload).or_insert(i);
+    }
+    let mut erased_at: BTreeMap<Cid, usize> = BTreeMap::new();
     let mut targets: BTreeSet<Cid> = BTreeSet::new();
     for (i, bytes) in r.bundle.tombstones.iter().enumerate() {
         let fact = FactEnvelope::decode(bytes)
             .map_err(|e| format!("tombstone {i} does not decode: {e}"))?;
-        if !committed.contains(&fact.cid()) {
+        let Some(at) = committed.get(&fact.cid()).copied() else {
             return Err(format!(
                 "tombstone {i} is not recorded by any entry in the bundle"
             ));
-        }
+        };
         let t = Tombstone::from_fact(&fact).map_err(|e| format!("tombstone {i}: {e}"))?;
         targets.insert(t.target);
+        if t.scope == TombstoneScope::Object {
+            let first = erased_at.entry(t.target).or_insert(at);
+            *first = at.min(*first);
+        }
         r.tombstones.add(t);
     }
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
     let mut entry_of: BTreeMap<Hash, usize> = BTreeMap::new();
-    // The entry that first issued each attestation: the scope's order of the
-    // decisions (spec 198 section 3.2).
     let mut issued_at: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut submitter: Option<String> = None;
     let mut via: Option<Via> = None;
@@ -714,6 +736,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     let mut decisions = Vec::new();
     let mut evaluated = Vec::new();
     let mut erased_decisions = Vec::new();
+    let mut bases = BTreeMap::new();
     let mut named = BTreeSet::new();
     for id in &r.bundle.decisions {
         // A decision is counted once: a repeated id would count it twice.
@@ -794,6 +817,14 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             ));
         }
         let act = human_act(r, &attestations, m, &reviewer, approves);
+        let basis = m.get("basis").and_then(Value::as_array).unwrap_or_default();
+        bases.insert(
+            *id,
+            basis
+                .iter()
+                .filter_map(|b| Hash::from_hex(b.as_text()?).ok())
+                .collect(),
+        );
         decisions.push(NamedDecision {
             id: *id,
             approves,
@@ -801,6 +832,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             assurance: act.map(|(a, _)| a),
             submission: act.and_then(|(_, s)| s),
             delegation,
+            basis_erased: false,
         });
     }
     evaluated.extend(decisions.iter().map(NamedDecision::decision));
@@ -811,6 +843,9 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     Ok(Resolved {
         attestations,
         entry_of,
+        issued_at,
+        erased_at,
+        bases,
         submitter,
         via,
         decisions,
@@ -1294,46 +1329,6 @@ fn admission_claim(
     Ok(Some(rm.clone()))
 }
 
-/// The evidence verdicts about the revision, or the first one that is
-/// tombstoned, which is not a divergence.
-enum Verdicts {
-    Collected(Vec<(AttestationId, EvidenceVerdict)>),
-    Tombstoned(String),
-}
-
-/// The verdicts an admission of the revision is evaluated over, in the order
-/// the scope recorded them, which is the order of its reasons. A verdict is
-/// about the revision when it names it, or when it judges an artifact
-/// attestation in the bundle that does. One that judges another revision's
-/// artifact, or an attestation the bundle does not hold, is not counted.
-fn verdicts(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Verdicts, String> {
-    let mut verdicts: Vec<(AttestationId, EvidenceVerdict)> = Vec::new();
-    let revision = r.bundle.revision;
-    let about = |subject: &Hash| {
-        *subject == revision
-            || resolved
-                .attestations
-                .get(subject)
-                .is_some_and(|a| a.body.predicate.0 == ARTIFACT && a.body.subject == revision)
-    };
-    let mut recorded: Vec<_> = resolved
-        .attestations
-        .iter()
-        .filter(|(_, a)| a.body.predicate.0 == EVIDENCE_VERDICT && about(&a.body.subject))
-        .collect();
-    recorded.sort_by_key(|(id, _)| resolved.entry_of.get(*id));
-    for (id, att) in recorded {
-        let what = format!("verdict {}", id.to_hex());
-        let Some(claim) = r.claim_of(att, &what)? else {
-            return Ok(Verdicts::Tombstoned(what));
-        };
-        let verdict: EvidenceVerdict = serde_json::from_value(claim.to_json())
-            .map_err(|e| format!("{what}: the claim is not a verdict: {e}"))?;
-        verdicts.push((AttestationId(*id), verdict));
-    }
-    Ok(Verdicts::Collected(verdicts))
-}
-
 /// The pre-screen the scope carries (spec 054 section 3.3). One about the
 /// revision wins over one about another; among several the latest by the
 /// issuer's clock is the record. Its claim is read, never trusted: a
@@ -1406,7 +1401,9 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
     }
     let superseded = supersession(r, &resolved)?;
     let erased = std::mem::take(&mut resolved.erased_decisions);
-    let (decisions, shown, admission) = admit(r, resolved, policy)?;
+    let erasure = Erasure::read(r, &resolved);
+    erasure.mark(&mut resolved);
+    let (decisions, shown, admission) = admit(r, resolved, policy, &erasure)?;
     Ok((decisions, erased, shown, admission, entries, superseded))
 }
 
@@ -1415,6 +1412,7 @@ fn admit(
     r: &mut Reader<'_>,
     resolved: Resolved,
     policy: Option<&AdmissionPolicy>,
+    erasure: &Erasure,
 ) -> Result<(Vec<NamedDecision>, Option<NamedPrescreen>, AdmissionCheck), String> {
     // The pre-screen (spec 054): read before the admission so it is listed
     // beside the decisions whether or not an admission was recorded.
@@ -1482,54 +1480,146 @@ fn admit(
             ));
         }
     };
-    let verdicts = match verdicts(r, &resolved)? {
-        Verdicts::Collected(v) => v,
-        Verdicts::Tombstoned(what) => {
+    let (verdicts, missing) = match erasure.counted(r, &resolved)? {
+        Ok(counted) => counted,
+        Err(Unreadable(why)) => {
             return Ok((
                 resolved.decisions,
                 shown,
-                AdmissionCheck::NotReproduced(format!("{what} is tombstoned")),
+                AdmissionCheck::NotReproduced(why),
             ));
         }
     };
-    let decisions = resolved.decisions;
     // The revision id is the hash of its `revision.registered` fact, checked
     // in `resolve`: it is the registration digest a decision binds to.
-    let reproduced = evaluate(
-        policy,
-        &AdmissionInput {
-            erased_evidence: &[],
-            verdicts: &verdicts,
-            decisions: &resolved.evaluated,
-            submitter: &submitter,
-            registration: r.bundle.revision,
-            prescreen,
-        },
-    );
-    let expected = policy_eval_claim(policy_digest, &[], &reproduced, None);
-    let em = expected.as_map().expect("the claim is a map");
-    let reproduced_word = match reproduced {
+    let revision = r.bundle.revision;
+    let evaluated = |given: &Given, decisions: &[Decision]| {
+        evaluate(
+            policy,
+            &AdmissionInput {
+                verdicts: &given.verdicts,
+                decisions,
+                submitter: &submitter,
+                registration: revision,
+                prescreen: prescreen.clone(),
+                erased_evidence: &given.missing,
+            },
+        )
+    };
+    let recorded = |a: &Admission| {
+        let expected = policy_eval_claim(policy_digest, &[], a, None);
+        let em = expected.as_map().expect("the claim is a map");
+        rm.get("decision") == em.get("decision") && rm.get("reasons") == em.get("reasons")
+    };
+    let mut rules = vec![Given {
+        verdicts,
+        missing,
+        decisions: resolved.evaluated.clone(),
+        without: "",
+    }];
+    let reproduced = evaluated(&rules[0], &rules[0].decisions);
+    let word = match reproduced {
         Admission::Admit => "admit",
         Admission::Refuse { .. } => "refuse",
-    }
-    .to_string();
-    if rm.get("decision") != em.get("decision") || rm.get("reasons") != em.get("reasons") {
-        return Ok((
-            decisions,
-            shown,
-            AdmissionCheck::Diverged {
-                recorded: recorded_decision,
-                reproduced: reproduced_word,
-            },
-        ));
-    }
-    Ok((
-        decisions,
-        shown,
+    };
+    let check = if recorded(&reproduced) {
         AdmissionCheck::Reproduced {
-            decision: reproduced_word,
-        },
-    ))
+            decision: word.into(),
+        }
+    } else {
+        rules.extend(earlier_rules(r, &resolved, erasure, &rules[0])?);
+        let late = erasure::erased_afterwards(r, &resolved);
+        match explained(&rules, &late, erasure, |g, d| recorded(&evaluated(g, d))) {
+            Some(why) => AdmissionCheck::NotReproduced(why),
+            None => AdmissionCheck::Diverged {
+                recorded: recorded_decision,
+                reproduced: word.into(),
+            },
+        }
+    };
+    Ok((resolved.decisions, shown, check))
+}
+
+/// The evaluator's inputs under one set of rules.
+struct Given {
+    verdicts: Vec<(AttestationId, EvidenceVerdict)>,
+    missing: Vec<String>,
+    decisions: Vec<Decision>,
+    /// What an admission that only these inputs give was recorded without.
+    without: &'static str,
+}
+
+/// The inputs of a cell that had no rule for an approval on an erased basis,
+/// and of one that had none for erased evidence either (spec 199 section 3.5).
+/// With nothing erased before the admission there are none.
+fn earlier_rules(
+    r: &mut Reader<'_>,
+    resolved: &Resolved,
+    erasure: &Erasure,
+    now: &Given,
+) -> Result<Vec<Given>, String> {
+    if erasure.records.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut decisions = now.decisions.clone();
+    for d in &mut decisions {
+        d.basis_erased = false;
+    }
+    let mut out = vec![Given {
+        verdicts: now.verdicts.clone(),
+        missing: now.missing.clone(),
+        decisions: decisions.clone(),
+        without: "the rule for an approval on an erased basis",
+    }];
+    // A cell without the rule for erased evidence read every verdict, so where
+    // one is erased it recorded no such admission.
+    if let Ok(verdicts) = erasure::verdicts(r, resolved, &BTreeSet::new())? {
+        out.push(Given {
+            verdicts,
+            missing: Vec::new(),
+            decisions,
+            without: "the rules for erased evidence and for an approval on an erased basis",
+        });
+    }
+    Ok(out)
+}
+
+/// Why a recorded answer the rules do not give is not a divergence (spec 199
+/// sections 3.5 and 3.6), if it is not. `gives` is whether the inputs give the
+/// recorded decision and reasons.
+fn explained(
+    rules: &[Given],
+    late: &[usize],
+    erasure: &Erasure,
+    gives: impl Fn(&Given, &[Decision]) -> bool,
+) -> Option<String> {
+    let without = |g: &Given| match g.without {
+        "" => String::new(),
+        rule => format!(
+            "it was recorded without {rule}; erased before it: {}",
+            erasure::hex(erasure.records.iter())
+        ),
+    };
+    if let Some(g) = rules[1..].iter().find(|g| gives(g, &g.decisions)) {
+        return Some(without(g));
+    }
+    if late.is_empty() {
+        return None;
+    }
+    let ids = erasure::hex(late.iter().map(|i| &rules[0].decisions[*i].id.0));
+    for g in rules {
+        let what = match erasure::some_maker(&g.decisions, late, &mut |d| gives(g, d)) {
+            Some(false) => continue,
+            Some(true) => "who made it can no longer be read",
+            None => "who made it can no longer be read, and there are too many who may have",
+        };
+        let mut why = format!("a change request was erased after the admission, and {what}: {ids}");
+        if !g.without.is_empty() {
+            why = format!("{why}; {}", without(g));
+        }
+        return Some(why);
+    }
+    None
 }
 
 /// Why a delegated submission cannot be re-evaluated under the pinned

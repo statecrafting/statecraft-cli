@@ -26,7 +26,7 @@ use statecraft_envelope::bundle::{APPROVAL, EVIDENCE_VERDICT, POLICY_EVAL, polic
 use statecraft_envelope::cbor::{cid_of, encode};
 use statecraft_envelope::dimensions::{Admission, AdmissionPolicy};
 use statecraft_envelope::entry::{Entry, EntryHash, UnsignedEntry};
-use statecraft_envelope::fact::FactEnvelope;
+use statecraft_envelope::fact::{EraseReason, FactEnvelope, Tombstone, TombstoneScope};
 use statecraft_envelope::hash::{Cid, Hash};
 use statecraft_envelope::hlc::Hlc;
 use statecraft_envelope::sign::Signer;
@@ -38,6 +38,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 const T0: u64 = 1_790_000_000_000;
+const ARTIFACT: &str = "statecraft/artifact/v1";
 
 fn at(ms: u64) -> Hlc {
     Hlc::new(T0 + ms, 0)
@@ -54,6 +55,7 @@ struct Scope {
     issuer: Signer,
     entries: Vec<Entry>,
     objects: BTreeMap<String, Vec<u8>>,
+    tombstones: Vec<Vec<u8>>,
     revision: Hash,
 }
 
@@ -70,6 +72,7 @@ impl Scope {
             issuer: issuer(),
             entries: Vec::new(),
             objects: BTreeMap::new(),
+            tombstones: Vec::new(),
             revision: Hash::of(&fact.canonical_bytes()),
         };
         s.append(&fact);
@@ -102,11 +105,16 @@ impl Scope {
 
     /// Issue an attestation about the revision and record it.
     fn attest(&mut self, predicate: &str, claim: Portable) -> Hash {
+        self.attest_about(self.revision, predicate, claim)
+    }
+
+    /// Issue an attestation about `subject` and record it.
+    fn attest_about(&mut self, subject: Hash, predicate: &str, claim: Portable) -> Hash {
         let claim_cid = cid_of(&claim);
         self.put(claim_cid, encode(&claim));
         let n = self.entries.len() as u64;
         let a: Attestation = UnsignedAttestation {
-            subject: self.revision,
+            subject,
             predicate: PredicateType::new(predicate).unwrap(),
             issuer: Principal::new(PrincipalKind::Service, "platform"),
             claim: claim_cid,
@@ -118,7 +126,7 @@ impl Scope {
         self.put(a.object_cid(), a.canonical_bytes());
         let mut body = BTreeMap::new();
         body.insert("attestation".into(), Portable::Link(a.object_cid()));
-        body.insert("subject".into(), Portable::Bytes(self.revision.0.to_vec()));
+        body.insert("subject".into(), Portable::Bytes(subject.0.to_vec()));
         body.insert("predicate".into(), Portable::text(predicate));
         body.insert(
             "issuer".into(),
@@ -128,6 +136,20 @@ impl Scope {
         a.id().0
     }
 
+    /// Erase a claim and record the tombstone.
+    fn erase(&mut self, claim: &Portable) {
+        let target = cid_of(claim);
+        self.objects.remove(&target.to_string_key());
+        let tombstone = Tombstone {
+            target,
+            reason: EraseReason::Erasure,
+            scope: TombstoneScope::Object,
+        }
+        .to_fact();
+        self.tombstones.push(tombstone.canonical_bytes());
+        self.append(&tombstone);
+    }
+
     /// The bundle as the cell would send it.
     fn bundle_json(&self, admission: Option<Hash>, decisions: Vec<Hash>) -> Value {
         let entries: Vec<Vec<u8>> = self.entries.iter().map(Entry::canonical_bytes).collect();
@@ -135,7 +157,7 @@ impl Scope {
             "revision": self.revision,
             "entries": entries,
             "objects": self.objects,
-            "tombstones": Vec::<Vec<u8>>::new(),
+            "tombstones": self.tombstones,
             "root_set": Hash::of(b"root set"),
             "admission": admission,
             "decisions": decisions,
@@ -439,6 +461,80 @@ fn a_bundle_without_an_admission_says_none_and_still_answers() {
 }
 
 /// Every regular file under `dir`, with its bytes.
+/// Spec 199 section 3.8: the dry-run judges by what was erased when the
+/// admission was recorded, or by everything where none is.
+#[test]
+fn erased_evidence_refuses_by_the_recorded_admission() {
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let policy = AdmissionPolicy {
+        min_approvals: 1,
+        ..AdmissionPolicy::permissive()
+    };
+    let p = write(
+        target.path(),
+        "policy.json",
+        &serde_json::to_value(&policy).unwrap(),
+    );
+    // What is erased, whether before the admission, and whether one is named.
+    for (what, before, named) in [
+        ("verdict", true, true),
+        ("verdict", true, false),
+        ("artifact", true, true),
+        ("artifact", false, true),
+        ("verdict", false, true),
+    ] {
+        let mut s = Scope::new();
+        let received = Portable::map()
+            .with("received", Portable::text("receipt"))
+            .unwrap();
+        let artifact = s.attest(ARTIFACT, received.clone());
+        s.attest_about(artifact, EVIDENCE_VERDICT, verdict_claim());
+        let approval = approval_claim(&s.revision, "rae");
+        let approval = s.attest(APPROVAL, approval);
+        let claim = if what == "verdict" {
+            verdict_claim()
+        } else {
+            received
+        };
+        if before {
+            s.erase(&claim);
+        }
+        let recorded = policy_eval_claim(policy_digest(&policy), &[], &Admission::Admit, None);
+        let admission = s.attest(POLICY_EVAL, recorded);
+        if !before {
+            s.erase(&claim);
+        }
+        let bundle = s.bundle_json(named.then_some(admission), vec![approval]);
+        let b = write(target.path(), "bundle.json", &bundle);
+        let (out, v) = dry_run(home.path(), target.path(), &b, &p);
+        let case = format!("{what} {before} {named}: {v}");
+        let r = &v["report"];
+        if before {
+            // Nothing names the type once the verdict's claim is gone.
+            let text = if what == "verdict" {
+                "evidence of unknown type: erased"
+            } else {
+                "receipt: erased"
+            };
+            let code = json!({"incomplete-evidence": {"missing": [text]}});
+            assert_eq!(out.status.code(), Some(1), "{case}");
+            assert_eq!(r["reasons"], json!([code]), "{case}");
+            assert_eq!(denied(r), [code], "{case}");
+            assert_eq!(r["inputs"]["erasedEvidence"], json!([text]), "{case}");
+            assert_eq!(r["inputs"]["verdicts"], 0, "{case}");
+        } else if what == "artifact" {
+            assert_eq!(out.status.code(), Some(0), "{case}");
+            assert_eq!(r["decision"], "admit", "{case}");
+            assert_eq!(r["inputs"]["verdicts"], 1, "{case}");
+            assert_eq!(r["inputs"].get("erasedEvidence"), None, "{case}");
+        } else {
+            assert!(!out.status.success(), "{case}");
+            assert!(v.to_string().contains("is tombstoned"), "{case}");
+        }
+    }
+}
+
 fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut out = BTreeMap::new();
     let mut stack = vec![dir.to_path_buf()];

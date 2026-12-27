@@ -2,7 +2,7 @@
 id: "201-erased-evidence-limits"
 title: "What ends a refusal over erased evidence, and what the reader cannot tell"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-27"
 summary: >
   Amends spec 199, before its code is merged. Its invariant I-1 says that no rule
@@ -15,6 +15,10 @@ amends:
   - "199-erased-evidence-in-the-reader"
 depends_on:
   - "199-erased-evidence-in-the-reader"
+extends:
+  # The bundle reader. Spec 005 establishes this crate; spec 007 establishes one
+  # document and no crate.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 obligations:
   - id: "I-1"
     kind: invariant
