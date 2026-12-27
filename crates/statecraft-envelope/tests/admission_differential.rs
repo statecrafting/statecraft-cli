@@ -164,6 +164,7 @@ fn agree_with(
     );
     let submitter = statecraft_envelope::via::Submitter::new(submitter.clone(), None).unwrap();
     let input = AdmissionInput {
+        erased_evidence: &[],
         verdicts,
         decisions,
         submitter: &submitter,
@@ -187,6 +188,7 @@ fn agree_with(
     let old = admission_oracle::evaluate(
         policy,
         &AdmissionInput {
+            erased_evidence: &[],
             decisions: &standing,
             ..input.clone()
         },
@@ -240,6 +242,8 @@ fn agree_with(
         }
     }
 
+    erasure_only_refuses(policy, &input);
+
     seen.cases += 1;
     let reasons = new.reasons();
     match reasons.len() {
@@ -252,6 +256,39 @@ fn agree_with(
         }
     }
     new
+}
+
+/// Spec 199 (R-1, R-3): erased evidence adds its one reason, last, to whatever
+/// the rest of the input gives, and an approval on an erased basis answers as
+/// if it had never been given.
+fn erasure_only_refuses(policy: &AdmissionPolicy, input: &AdmissionInput<'_>) {
+    let mut marked = input.decisions.to_vec();
+    for (nth, d) in marked.iter_mut().filter(|d| d.approves).enumerate() {
+        d.basis_erased = nth % 2 == 0;
+    }
+    let without: Vec<Decision> = marked.iter().filter(|d| !d.basis_erased).cloned().collect();
+    let left = evaluate(
+        policy,
+        &AdmissionInput {
+            decisions: &without,
+            ..input.clone()
+        },
+    );
+    let names = ["a: erased".to_string()];
+    let got = evaluate(
+        policy,
+        &AdmissionInput {
+            decisions: &marked,
+            erased_evidence: &names,
+            ..input.clone()
+        },
+    );
+    let last = RefusalCode::IncompleteEvidence {
+        missing: names.to_vec(),
+    };
+    let mut want = left.reasons();
+    want.push(&last);
+    assert_eq!(got.reasons(), want, "policy {policy:?}, input {input:?}");
 }
 
 fn ids(n: usize) -> impl Iterator<Item = AttestationId> {
@@ -280,6 +317,7 @@ fn the_trace_names_each_check_in_order_with_its_own_result() {
         ),
     )];
     let input = AdmissionInput {
+        erased_evidence: &[],
         verdicts: &verdicts,
         decisions: &[],
         submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),
@@ -327,6 +365,7 @@ fn the_trace_names_each_check_in_order_with_its_own_result() {
     let admitted = evaluate_traced(
         &policy,
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts: &verdicts,
             decisions: &d,
             submitter: &statecraft_envelope::via::Submitter::new(sam.clone(), None).unwrap(),

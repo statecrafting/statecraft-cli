@@ -17,10 +17,47 @@
       "190-delegated-bundle-reader",
       "198-latest-decision-counts"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-envelope/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-envelope/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      }
+    ],
     "specId": "199-erased-evidence-in-the-reader",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "06825fb2688bd5e164929e6115234abbb566ce6351e0d644b0400d1217f2988c"
+  "shardHash": "ec1fb913fd2726fc89af52c9bdb8e96c34738c2725589012c28dc52b94fed8fd"
 }

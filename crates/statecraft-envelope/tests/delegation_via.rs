@@ -425,6 +425,7 @@ fn admission_is_unchanged_when_only_claimed_or_branch_differs() {
     };
     for policy in [AdmissionPolicy::permissive(), AdmissionPolicy::strict()] {
         let input = AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions: &[],
             submitter: &statecraft_envelope::via::Submitter::new(dana.clone(), None).unwrap(),

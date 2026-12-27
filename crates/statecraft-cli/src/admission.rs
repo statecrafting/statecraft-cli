@@ -101,6 +101,7 @@ pub fn dry_run(rest: &[String]) -> Outcome {
     let traced = evaluate_traced(
         &policy,
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts: &inputs.verdicts,
             decisions: &inputs.evaluated,
             submitter: &submitter,

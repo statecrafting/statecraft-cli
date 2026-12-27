@@ -66,6 +66,7 @@ fn admit(policy: &AdmissionPolicy, decisions: &[Decision], prescreen: Prescreen)
     evaluate(
         policy,
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts: &[],
             decisions,
             submitter: &statecraft_envelope::via::Submitter::new(sam(), None).unwrap(),

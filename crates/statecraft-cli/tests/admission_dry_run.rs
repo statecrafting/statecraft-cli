@@ -192,6 +192,7 @@ fn fixture(
         let a = evaluate(
             policy,
             &AdmissionInput {
+                erased_evidence: &[],
                 verdicts: &verdicts,
                 decisions: &decisions,
                 submitter: &statecraft_envelope::via::Submitter::new(
@@ -228,6 +229,7 @@ fn expected(
     evaluate(
         policy,
         &AdmissionInput {
+            erased_evidence: &[],
             verdicts,
             decisions,
             submitter: &statecraft_envelope::via::Submitter::new(
