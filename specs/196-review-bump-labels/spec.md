@@ -2,7 +2,7 @@
 id: "196-review-bump-labels"
 title: "On a version bump, the AI review may leave out the files a declared comparison tool shows to differ only in the version and its digests"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-25"
 summary: >
   Amends spec 088. A version bump of a project that records digests changes

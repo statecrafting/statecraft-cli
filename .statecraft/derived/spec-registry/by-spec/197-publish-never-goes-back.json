@@ -31,7 +31,7 @@
       }
     ],
     "id": "197-publish-never-goes-back",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-operand",
@@ -99,6 +99,6 @@
     "summary": "Spec 129 says the publisher never publishes a commit that is an ancestor of the one it last published for a repository. It reads only this binary's --json answers, and none says how two commits stand. This spec gives project specs one optional operand that does, says which answers publish, and lets the verb leave the corpus unread when the head is the commit named.\n",
     "title": "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
   },
-  "shardHash": "1ee633ab74fd5066429966453840f205bbfe718e20eb3ab8bb8b16f2851056ff",
+  "shardHash": "ac1e415b56e83285f70048e74167904834e4ef6400298d6857475cd030683bda",
   "specVersion": "1.11.0"
 }

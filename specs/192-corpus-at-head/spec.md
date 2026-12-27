@@ -2,7 +2,7 @@
 id: "192-corpus-at-head"
 title: "project specs answers a checkout's state and every spec at its head commit, each with its status and its file's digest"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-23"
 summary: >
   Spec 129's ratify items and its two repository snapshots need two reads

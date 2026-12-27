@@ -48,7 +48,7 @@
       }
     ],
     "id": "192-corpus-at-head",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-verb",
@@ -117,6 +117,6 @@
     "summary": "Spec 129's ratify items and its two repository snapshots need two reads that no verb gives: where a checkout stands against its default branch, and every spec of its corpus with its lifecycle and the digest of its file. This spec adds one read-only verb, project specs, that answers both at one commit, and says how spec 129 reads it.\n",
     "title": "project specs answers a checkout's state and every spec at its head commit, each with its status and its file's digest"
   },
-  "shardHash": "c3da6ba29ec7737b33fca08fa4da6fb8715eb41b509427bc7eafe0f19bf132b5",
+  "shardHash": "a83aa3d73e937504d9fa41581f9709deda98bc0b572a44ce2be219ca4cb72645",
   "specVersion": "1.11.0"
 }

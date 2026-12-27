@@ -2,7 +2,7 @@
 id: "188-relayed-act-binds-signed-state"
 title: "A relayed act is held to what the person signed: an allow to the call, a halt or resume to the signed head"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-22"
 summary: >
   Amends specs 080, 121 and 126. A relayed allow signs the attempt, the held

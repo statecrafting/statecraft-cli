@@ -2,7 +2,7 @@
 id: "125-desk-aggregate-reads"
 title: "The reads the Desk lacks, each a --json answer of a verb that writes nothing: every run's review summary, attempt times, a repository-wide record cursor, live-attempt supervision, and land status for a named repository"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 003, 006, 048, 063 and 082. Draft 122 (shared shell and desk)

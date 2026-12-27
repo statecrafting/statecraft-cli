@@ -2,7 +2,7 @@
 id: "195-bootstrap-spec-created-date"
 title: "init writes the day it ran as the created date of the bootstrap spec it writes"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-25"
 summary: >
   Amends spec 011. The governance producer returns the bootstrap spec with the

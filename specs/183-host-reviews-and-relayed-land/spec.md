@@ -2,7 +2,7 @@
 id: "183-host-reviews-and-relayed-land"
 title: "A host reports each review that waits for a person, and executes a relayed land only for the exact head, acceptance and decision the person was shown, and only over a clear review"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-22"
 summary: >
   Amends specs 082, 121 and 126. The phone's judgement card needs what review

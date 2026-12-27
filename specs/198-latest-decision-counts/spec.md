@@ -2,7 +2,7 @@
 id: "198-latest-decision-counts"
 title: "An approval stops counting when the same reviewer asks for changes after it"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-25"
 summary: >
   Amends specs 037, 161, 170 and 190. The admission evaluator counts every

@@ -2,7 +2,7 @@
 id: "190-delegated-bundle-reader"
 title: "The bundle reader reads a delegated decision's carriage as the platform's own check does: what fails a bundle whole, what counts the decision as none, and the vectors both are held to"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-23"
 summary: >
   Amends specs 170, 153 and 179. Spec 170 left to the platform how a decision

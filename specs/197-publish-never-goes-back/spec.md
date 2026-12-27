@@ -2,7 +2,7 @@
 id: "197-publish-never-goes-back"
 title: "project specs answers how a checkout's head stands to a commit, so that the publisher never publishes an older one and reads the corpus only when it moved"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-25"
 summary: >
   Spec 129 says the publisher never publishes a commit that is an ancestor of

@@ -37,7 +37,7 @@
       }
     ],
     "id": "198-latest-decision-counts",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-rule",
@@ -125,6 +125,6 @@
     "summary": "Amends specs 037, 161, 170 and 190. The admission evaluator counts every approval it is given, also one whose reviewer asked for changes afterwards. The owner decided that the latest decision counts. This spec gives the shared evaluator that rule, in the order the scope recorded the decisions, and has the offline bundle reader refuse a bundle that leaves a decision out, since leaving out a change request would now turn a refusal into an admission.\n",
     "title": "An approval stops counting when the same reviewer asks for changes after it"
   },
-  "shardHash": "f11c1f27d8e509937942e7510c2d3b2d9af32eba90ddff848f297729547bac7f",
+  "shardHash": "fb1d7e8bb3694215e9273250952200ce1dd03d8cfe685c31abd8f723d2ba87bb",
   "specVersion": "1.11.0"
 }
