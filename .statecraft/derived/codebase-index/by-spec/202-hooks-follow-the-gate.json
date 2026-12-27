@@ -1,0 +1,19 @@
+{
+  "mapping": {
+    "amends": [
+      "008-harness-delivery",
+      "010-profile-unresolved-claims",
+      "029-one-resolved-judge"
+    ],
+    "dependsOn": [
+      "008-harness-delivery",
+      "010-profile-unresolved-claims",
+      "029-one-resolved-judge"
+    ],
+    "implementingPaths": [],
+    "specId": "202-hooks-follow-the-gate",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "51ce22a5ebf78ae694bc44dd12d291c281e29a033e328655d647aaee345c8ad5"
+}

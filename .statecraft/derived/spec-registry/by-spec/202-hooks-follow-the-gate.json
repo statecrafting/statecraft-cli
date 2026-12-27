@@ -1,0 +1,80 @@
+{
+  "record": {
+    "amends": [
+      "008-harness-delivery",
+      "010-profile-unresolved-claims",
+      "029-one-resolved-judge"
+    ],
+    "created": "2026-12-27",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "008-harness-delivery",
+      "010-profile-unresolved-claims",
+      "029-one-resolved-judge"
+    ],
+    "id": "202-hooks-follow-the-gate",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-setting",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A delivered hook refuses, or reports as refused, an unresolved claim unless the project's gate at the tip of the remote's default branch, as last fetched, sets FAIL_ON_UNRESOLVED to false."
+      },
+      {
+        "anchor": "3-2-where-it-is-read",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No uncommitted edit, local commit, branch, command argument or environment variable changes which setting a hook reads, and a setting that is absent, unreadable or malformed is read as true."
+      },
+      {
+        "anchor": "3-3-what-false-changes",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every other refusal of the hooks stays as it is under either value."
+      },
+      {
+        "anchor": "3-4-what-the-hooks-say",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A refusal over unresolved claims names them as that, with their count; it never says that the corpus does not validate or that a tree is stale."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "e05bfa121b01e8b8c5cdce807c5ad83db23803c21e130d35f15cf5d29e3a9ce5",
+      "2-territory": "7255284e669d908f53c235c270c3ac4876f0f916acf64b6c78ee7e7fe415c602",
+      "3-1-the-setting": "04e99dec1b7d1ebb5d8f18bff29463f2889486a9c904c81590988237da0f48be",
+      "3-2-where-it-is-read": "399e1796f7cfc823535c9802063214d8ffa3921d641b4eb0df146edd667dd0e8",
+      "3-3-what-false-changes": "e52d0f14b55ea2d74c993e723b67b47a33e42a60f0ae9b6b868fd961eba2af63",
+      "3-4-what-the-hooks-say": "7d2276230ad3914dfd781d648ff778f6a84cec571115735aca52dbfbac7a85b4",
+      "3-5-observable-negative-cases": "7a061e0b77f708b2398eb99aff6ae84333703af18b18a8dc0855a0ccd9724e3c",
+      "3-behavior": "2940a9460b98ed62ab5d3ff2502bbfef84592a1c33b4c28be789a0f4cca026e5",
+      "4-out-of-scope": "f7b8eb8ed185d4d842a579252859fafda5601989bd988f95da7a998f94f9ed6a",
+      "5-resolved-decisions": "ab825ee8f24060e59728ecce1655fe38f9009ff05b8c60f6cdbdc101167e2845",
+      "6-open-for-the-owner": "a4ca414bec9f235563f4cf0c30f0b6083c022f04716e66d62a02829c1dd905c2",
+      "the-delivered-hooks-refuse-an-unresolved-claim-only-where-the-project-s-gate-does": "9e83ac998bd6f6e7af3de9cb092d47e07b42d0569b2eed13e02ceb0262dcd18a",
+      "verification": "88aa905d735fced1fb60a0df9c8693fd5b99cbe25a585d0e47732fa1872c306e"
+    },
+    "sectionHeadings": [
+      "The delivered hooks refuse an unresolved claim only where the project's gate does",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The setting",
+      "3.2 Where it is read",
+      "3.3 What `false` changes",
+      "3.4 What the hooks say",
+      "3.5 Observable negative cases",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/202-hooks-follow-the-gate/spec.md",
+    "status": "draft",
+    "summary": "A project may set `governance.fail_on_unresolved` to false (spec 010): its CI gate then reports a claim whose unit does not exist yet and does not refuse it. The hooks this product delivers ignore that setting, so in such a project they refuse every pull request that CI would accept, and they say that the corpus does not validate. This spec makes the hooks follow the setting the gate runs with, read from the project's default branch and never from the working tree, and makes the refusal name the unresolved claims and their count. Where the setting cannot be read, the hooks stay strict.\n",
+    "title": "The delivered hooks refuse an unresolved claim only where the project's gate does"
+  },
+  "shardHash": "51ce22a5ebf78ae694bc44dd12d291c281e29a033e328655d647aaee345c8ad5",
+  "specVersion": "1.11.0"
+}
