@@ -1,0 +1,15 @@
+{
+  "mapping": {
+    "amends": [
+      "199-erased-evidence-in-the-reader"
+    ],
+    "dependsOn": [
+      "199-erased-evidence-in-the-reader"
+    ],
+    "implementingPaths": [],
+    "specId": "201-erased-evidence-limits",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "610a2a759fa0a18835ff086debf1945928bf303c2640d683c9fa17167427f919"
+}
