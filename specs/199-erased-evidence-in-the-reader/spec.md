@@ -1,7 +1,7 @@
 ---
 id: "199-erased-evidence-in-the-reader"
 title: "The bundle reader judges erased evidence as the cell does"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-26"
 summary: >
@@ -132,9 +132,11 @@ Then:
    `evidence of unknown type: erased`.
 
 The type is read from the first of these that still states it: the artifact's
-claim, its signed attestation, a verdict's claim. An attestation states it only
-where the cell recorded it there, which it does not do for every artifact. The words are compared byte for byte with
-the recorded admission, so they are fixed here and in the platform's text.
+claim, its signed attestation, a verdict's claim. The attestation states it in
+the text member `statecraft_evidence_type` of its signed `extra` map, and only
+where the cell recorded it there, which it does not do for every artifact. The
+words are compared byte for byte with the recorded admission, so they are fixed
+here and in the platform's text.
 
 A verdict about the revision itself, on no artifact, whose claim is erased
 before the point leaves the admission not reproduced, as today.
@@ -227,6 +229,26 @@ same evaluation point, so a change of policy is the only difference between its
 answer and the recorded one. A verdict's erased claim no longer stops it where
 section 3.2 covers that evidence.
 
+### 3.9 The vectors
+
+These four files are read from `crates/statecraft-review/tests/vectors/` at
+platform commit `59c79875ac141e8041c10858103a5aa26eacebe4` and copied unchanged:
+
+| File | SHA-256 | Cases |
+|---|---|---|
+| `erased-evidence-bundles-v1.json` | `1098c6f5445d21cef1d81507ba106deb5dda15266ea1d0b389510bdd45f88b97` | 12 |
+| `delegated-bundle-v1.json` | `bc9f8a2b3b7a9bf2cbe642ffd06d42c9535c79082a74354aeabf407914a3a28a` | 6 agree |
+| `delegated-bundle-v1-divergences-1.json` | `45bf4a92eeac00dbc18bb21ab052b95399c195e981ab70ae561049df0455f5bd` | 18 diverge |
+| `delegated-bundle-v1-divergences-2.json` | `822597c3e79436de904ed11dfd94007c26fe9bbaf6105ebd4dca34561b978f06` | 14 diverge |
+
+The last three replace the two files that spec 190 section 3.1 pins. They hold
+the same cases, and their artifact attestations now sign the evidence type. As
+there, a later platform change to any of the four is a change to this spec.
+
+The first states what the cell recorded, not what this reader must reproduce. It
+reproduces every case but `verdict-claim-erased-after-the-admission`, which is
+not reproduced by section 3.1.
+
 ## 4. Out of scope
 
 - Who may erase, when, and the tombstone's shape. They are the platform's.
@@ -264,6 +286,13 @@ change request's maker would explain it. It never reads as an admission.
 **2026-12-26 (drafting): a recorded refusal is read the same way.** A refusal
 states how many approvals it had, and the erasure lowers that number, so an
 honest one would read as diverged for the same reason.
+
+**2026-12-26 (drafting): the platform's part is on its main branch.** It refuses
+on erased evidence, leaves out an approval on an erased basis, and signs the
+evidence type of a new artifact. Its recorded answers, in the first file of
+section 3.9, agree with sections 3.1 to 3.4. No cell records a delegate's
+approval yet, so that file has none, and section 3.4's rule for one is tested
+here alone.
 
 ## 6. Open for the owner
 
