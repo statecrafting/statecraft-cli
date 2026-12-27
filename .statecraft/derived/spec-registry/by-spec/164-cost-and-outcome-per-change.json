@@ -35,7 +35,7 @@
       }
     ],
     "id": "164-cost-and-outcome-per-change",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-verb-and-its-dimensions",
@@ -117,6 +117,6 @@
     "summary": "Amends spec 006. Spec 095's gateway usage and priced cost, spec 082's acceptance, decision and delivery records, spec 087's outer results and redeliveries and the rework intent are recorded, and nothing folds them. This spec adds one read-only verb that folds them into cost per landed change, rework rate, acceptance rate and tokens on attempts that never landed, by repository, spec, adapter, provider and provider account. An API-key account's line is priced cost; a subscription's is utilisation and headroom, never a per-token price. It writes no record and feeds no decision. It states what is not recorded: no account identity or credential type, no gateway usage for judge sessions, no usage on witnessed, Codex, pre-095 or reconciled attempts, and no link for a change merged outside land open.\n",
     "title": "A read-only report states, per repository, spec, adapter and provider, the cost of each landed change, the rework and acceptance rates, and the tokens spent on attempts that never landed"
   },
-  "shardHash": "cdc46ea5465e490c866e301651aa36afadf9e2be87541cbc432ac2ae7ddb7372",
+  "shardHash": "14f3e1ba8957aee3761fbe704827d0ccb4e6f78e1edf1b4088e86221021b2fcb",
   "specVersion": "1.11.0"
 }

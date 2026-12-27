@@ -2,7 +2,7 @@
 id: "177-unread-review-lands-first"
 title: "The unread-review rule is setup profile revision 48 and the content-bound owner act is revision 49, so the rule that needs no measurement lands first"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-22"
 summary: >
   Amends specs 169 and 173. Spec 169 names its profile revision 48 and spec

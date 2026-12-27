@@ -11,7 +11,7 @@
       "166-review-completion-value"
     ],
     "id": "177-unread-review-lands-first",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-numbers",
@@ -65,6 +65,6 @@
     "summary": "Amends specs 169 and 173. Spec 169 names its profile revision 48 and spec 173 names its own 49, after 169's. 169's implementation waits on an owner-run GitHub App measurement; 173 waits on nothing but that order, and it closes a gap in which ci-gate is green on a change the AI review never read. This spec swaps the two numbers: 173's rule is revision 48, after 47, and 169's is revision 49, after 48. Neither rule changes.\n",
     "title": "The unread-review rule is setup profile revision 48 and the content-bound owner act is revision 49, so the rule that needs no measurement lands first"
   },
-  "shardHash": "cf60c10f4741733e7b9c080b9d6694331291ed1a649d9e1bc7730d6f8e625ae6",
+  "shardHash": "0cb9fe440fcbdd9c7b4a207e829199aae2841197f2a09368ee4eddce2a0355ea",
   "specVersion": "1.11.0"
 }

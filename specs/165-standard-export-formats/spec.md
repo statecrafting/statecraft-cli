@@ -2,7 +2,7 @@
 id: "165-standard-export-formats"
 title: "An attempt's evidence is exported as in-toto statements and SLSA provenance a buyer verifies with standard tools, a projection that is never read back"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-18"
 summary: >
   Amends specs 006 and 102. The run record is hash-chained and is the one
