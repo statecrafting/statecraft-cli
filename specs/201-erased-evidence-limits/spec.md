@@ -2,7 +2,7 @@
 id: "201-erased-evidence-limits"
 title: "What ends a refusal over erased evidence, and what the reader cannot tell"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-27"
 summary: >
   Amends spec 199, before its code is merged. Its invariant I-1 says that no rule

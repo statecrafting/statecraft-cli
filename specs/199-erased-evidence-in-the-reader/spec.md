@@ -2,7 +2,7 @@
 id: "199-erased-evidence-in-the-reader"
 title: "The bundle reader judges erased evidence as the cell does"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-26"
 summary: >
   Amends specs 038, 049, 190 and 198. A hosted cell may erase the bytes or the claim

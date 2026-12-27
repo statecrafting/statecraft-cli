@@ -38,7 +38,7 @@
       }
     ],
     "id": "199-erased-evidence-in-the-reader",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-erased-evidence-refuses",
@@ -137,6 +137,6 @@
     "summary": "Amends specs 038, 049, 190 and 198. A hosted cell may erase the bytes or the claim of a revision's evidence. The cell then refuses the revision until the evidence is replaced, and no longer counts an approval that cited what was erased. The offline bundle reader knows neither rule, so it calls such an honest record diverged, or says it cannot reproduce it. This spec gives the reader and the dry-run both rules, for what was erased before the admission was recorded, and says how an admission recorded without them is reported. An admission that a later erased change request puts in doubt is reported as not reproduced, and no longer as diverged.\n",
     "title": "The bundle reader judges erased evidence as the cell does"
   },
-  "shardHash": "060cb6a6ad259ad391766dd756477ea49467e8751925d0eb6a95246a3fffb9ea",
+  "shardHash": "fe522d35e7038e1ee63181f4cfb594e7a0b2a2f891ea760f59be1582b12232fc",
   "specVersion": "1.11.0"
 }
