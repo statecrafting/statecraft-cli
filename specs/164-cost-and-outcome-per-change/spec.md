@@ -2,7 +2,7 @@
 id: "164-cost-and-outcome-per-change"
 title: "A read-only report states, per repository, spec, adapter and provider, the cost of each landed change, the rework and acceptance rates, and the tokens spent on attempts that never landed"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-18"
 summary: >
   Amends spec 006. Spec 095's gateway usage and priced cost, spec 082's

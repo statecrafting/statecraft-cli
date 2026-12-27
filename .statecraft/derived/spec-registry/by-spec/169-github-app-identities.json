@@ -29,7 +29,7 @@
       }
     ],
     "id": "169-github-app-identities",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-5-the-setup-profile-and-the-revision",
@@ -125,6 +125,6 @@
     "summary": "Amends specs 002, 012, 119 and 141. Revision 48 adds a content-bound owner act (a signed statement over the repository, pull request, base branch and a digest of the change), carried from the cell's ledger to the pull request by an approval GitHub App as a check run that is required with the App as its expected source. ci-gate verifies the record itself, so neither the App's key nor a workflow edit alone admits an act. Hosts author as GitHub Apps. Needs required checks only: Free public, Pro or Team private.\n",
     "title": "Setup profile revision 48: agents author as GitHub App identities, and an approval App carries the owner's act record to the pull request as a required check that ci-gate still verifies itself"
   },
-  "shardHash": "9658cff42ba24a5a0bdf93193d2ba4b22cb0d6faf9d174c96b757de27d2174b2",
+  "shardHash": "27a90539e8da7bec7630623fccdf752bfc35eab9bafb67e516f45adc0b330cf0",
   "specVersion": "1.11.0"
 }

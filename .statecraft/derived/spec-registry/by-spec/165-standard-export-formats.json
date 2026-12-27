@@ -42,7 +42,7 @@
       }
     ],
     "id": "165-standard-export-formats",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-projection",
@@ -125,6 +125,6 @@
     "summary": "Amends specs 006 and 102. The run record is hash-chained and is the one authority on what an attempt built, how acceptance judged it, what the judges said and whether it landed, but only this product reads it. This spec adds a one-way projection of one attempt's committed records into in-toto Statement v1 documents: SLSA provenance v1 for the attempt as a build, and statecraft predicates for the acceptance, the judge verdicts and the decision, each with the candidate commit and tree as its subject. It states which claims map cleanly, which map with loss and which do not map, including the owner's SSH reserved-act signature, which is not a Sigstore signature. The export carries only identifiers, digests, counts, times and closed words, is never read back by any verb, decision or gate, and leaves the signing route, the predicate names and any transparency log to the owner.\n",
     "title": "An attempt's evidence is exported as in-toto statements and SLSA provenance a buyer verifies with standard tools, a projection that is never read back"
   },
-  "shardHash": "26e6dd19cd64c4c58ed7510203c1e4066f3d8b7b3b3fe9c308ba07d185614984",
+  "shardHash": "26d3a383d947d6ef953d0c7fccda0204ac1781eedb08946df1d6b93342e2f423",
   "specVersion": "1.11.0"
 }

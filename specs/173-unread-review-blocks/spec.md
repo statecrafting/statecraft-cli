@@ -2,7 +2,7 @@
 id: "173-unread-review-blocks"
 title: "Setup profile revision 49: a pull request the AI review never read, oversized or transient, blocks ci-gate unless the owner's signed exception admits it"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-19"
 summary: >
   Amends specs 002, 017 and 061. Under revision 47 ci-gate's required-review

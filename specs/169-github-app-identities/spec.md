@@ -2,7 +2,7 @@
 id: "169-github-app-identities"
 title: "Setup profile revision 48: agents author as GitHub App identities, and an approval App carries the owner's act record to the pull request as a required check that ci-gate still verifies itself"
 status: approved
-implementation: pending
+implementation: complete
 created: "2026-12-18"
 summary: >
   Amends specs 002, 012, 119 and 141. Revision 48 adds a content-bound owner
