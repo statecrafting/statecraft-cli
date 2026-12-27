@@ -1,0 +1,72 @@
+{
+  "record": {
+    "amends": [
+      "199-erased-evidence-in-the-reader"
+    ],
+    "created": "2026-12-27",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "199-erased-evidence-in-the-reader"
+    ],
+    "id": "201-erased-evidence-limits",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-ends-a-refusal",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The rules of spec 199 end a refusal only where evidence that refused is erased and then replaced (its section 3.3), or where an approval that itself refused rests on an erased basis (its section 3.4)."
+      },
+      {
+        "anchor": "3-2-what-a-later-erasure-removed",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Where an erasure after the evaluation point removed what stated the evidence type of erased evidence, or of an artifact that may have replaced it, the admission is reported as not reproduced and the dry-run refuses the bundle."
+      },
+      {
+        "anchor": "3-2-what-a-later-erasure-removed",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Where the claim of an artifact of the revision is erased after the evaluation point, its signed attestation does not name its kept bytes, and kept bytes that no record in the bundle still names were erased before that point, the admission is reported as not reproduced and the dry-run refuses the bundle."
+      },
+      {
+        "anchor": "3-3-the-bound-of-the-search",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The search of spec 199 section 3.6 may stop after a fixed number of choices, no lower than 20,000 for each evaluation; the admission is then reported as not reproduced, saying that there were too many."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "fbf855f2b6cf50851b44cf6a65ff078c11c0bd6b3b3db58d3859885ed5974194",
+      "2-territory": "ba7d5c997e20b69112d4a6cc9c7de62bfad4c86c15253ec039487464fb961651",
+      "3-1-what-ends-a-refusal": "1a42037c2a8fb763c378f5c63de8f9b4c636abc5fcfbb12c7b179da53a9c6e56",
+      "3-2-what-a-later-erasure-removed": "4d73f9cc483714d2a76abb56a2ed454ab5968133e1b4f5cf2324a79a1cb21c13",
+      "3-3-the-bound-of-the-search": "35f06a9c36eabb846b0ba9a48b5905bb7cba9c49cec1ac4cb1823f3c472c478b",
+      "3-behavior": "e57287f15602f55342379445298204606a200995e3751e5beb79007bfe54c427",
+      "4-out-of-scope": "6a8ae7ebb6dc79526d15bb052de715e59fb1bbfb08a42db53167838ef7caf26f",
+      "5-resolved-decisions": "0a85e1e8f499be9aadb432660976c3cd712bdf8af61910212792a4941cab6aeb",
+      "6-open-for-the-owner": "74211a457f6d8e157d071389eaeb2da94f05f081d8f3fb897a16ae6908f90403",
+      "verification": "764c107ae2147728f98be3b0f9f29e9f02b3581c039803c179e300f8f397ff6a",
+      "what-ends-a-refusal-over-erased-evidence-and-what-the-reader-cannot-tell": "8e0bae107954a8a5ef44a6a6cbbf93c8cd0a250d0d5acaf2c30f325666fbcf0a"
+    },
+    "sectionHeadings": [
+      "What ends a refusal over erased evidence, and what the reader cannot tell",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What ends a refusal",
+      "3.2 What a later erasure removed",
+      "3.3 The bound of the search",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/201-erased-evidence-limits/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 199, before its code is merged. Its invariant I-1 says that no rule there turns a refusal into an admission, but its sections 3.3 and 3.4 do so in two cases, as the hosted cell does; the invariant now names them. The spec is silent where a later erasure removed what its rules need to read, and sets no bound on a search that multiplies. In both the reader answers \"not reproduced\" instead of guessing.\n",
+    "title": "What ends a refusal over erased evidence, and what the reader cannot tell"
+  },
+  "shardHash": "610a2a759fa0a18835ff086debf1945928bf303c2640d683c9fa17167427f919",
+  "specVersion": "1.11.0"
+}
