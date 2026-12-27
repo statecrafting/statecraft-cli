@@ -45,7 +45,7 @@
       }
     ],
     "id": "128-scope-held",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-3-owners-at-the-base",
@@ -139,6 +139,6 @@
     "summary": "Amends specs 005 and 082, in the manner of spec 105, and covers the canvas Review row \"Scope held\". At acceptance every path the candidate adds, modifies or removes is classed against the ownership the base's committed index records, in draft 120's words: own, shared-output, other-spec or unclaimed. An other-spec path, and an unclaimed path the candidate's own spec does not claim, is an authority change: acceptance withholds the receipt, the path is listed in authorityPaths, no policy lands it, and a person decides. Ownership that cannot be read is never reported as held. The acceptance record carries the classification as a new scope member, and review show passes it through.\n",
     "title": "A candidate that changes a path outside its spec's territory goes to a person"
   },
-  "shardHash": "6ea2a12e5526f7e1758dff27906f3aed8c38974b48e82e6219ab0721fcb2fb47",
+  "shardHash": "191e42229b1bea10724a32919bade8f54e229b400f376117aa60d86a49b26942",
   "specVersion": "1.11.0"
 }

@@ -2,7 +2,7 @@
 id: "128-scope-held"
 title: "A candidate that changes a path outside its spec's territory goes to a person"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-05"
 summary: >
   Amends specs 005 and 082, in the manner of spec 105, and covers the canvas

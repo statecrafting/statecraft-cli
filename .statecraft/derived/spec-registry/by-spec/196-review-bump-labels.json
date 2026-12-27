@@ -23,7 +23,7 @@
       }
     ],
     "id": "196-review-bump-labels",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-parameter",
@@ -117,6 +117,6 @@
     "summary": "Amends spec 088. A version bump of a project that records digests changes hundreds of generated files and is larger than the AI review reads, so it is reviewed by hand or not at all. An optional parameter names a comparison tool the project keeps. On a change of the workspace version alone, the review job runs that tool as it is at the base and leaves out exactly the files it labels mechanical, all or nothing. The tool joins the authority set, no protected path can be left out, and the verdict says what was. Off by default.\n",
     "title": "On a version bump, the AI review may leave out the files a declared comparison tool shows to differ only in the version and its digests"
   },
-  "shardHash": "e5bb55daf7601008bb507972f156d7de4a275089368ed5c7aece1d8c083b81b3",
+  "shardHash": "9cd27a11b33582bc51ae84bac86d405191ee0d1ea52bc8370aefd333ea074c37",
   "specVersion": "1.11.0"
 }

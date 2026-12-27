@@ -48,7 +48,7 @@
       }
     ],
     "id": "125-desk-aggregate-reads",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-rules-every-read-here-keeps",
@@ -143,6 +143,6 @@
     "summary": "Amends specs 003, 006, 048, 063 and 082. Draft 122 (shared shell and desk) names five reads no verb answers (its section 3.11, M-1 to M-5) and a possible sixth. M-1, a lifecycle census, is already answered by spec-spine's own registry report and is dropped. The rest become verbs or members a script, a host's reporter and the cockpit can call without a server: `review list`, one row per run with what `review show` answers; `startedAt` and `endedAt` on every `run list` attempt; `record events`, the repository's whole chain after a cursor of position and record hash; `run supervision`, whether a live attempt's supervising process still holds a per-attempt lock, distinct from its having no outcome; and `land status <path>`. Each is a query: it appends no record and creates or changes no file.\n",
     "title": "The reads the Desk lacks, each a --json answer of a verb that writes nothing: every run's review summary, attempt times, a repository-wide record cursor, live-attempt supervision, and land status for a named repository"
   },
-  "shardHash": "ba659563313fadfc3039d27b6cbc82699576d1edf0ca1fc59253b659bb60728b",
+  "shardHash": "ff21cda620f85223c8f9e03e70ae296e1dccb5a3189e27fd3f270657a332a770",
   "specVersion": "1.11.0"
 }

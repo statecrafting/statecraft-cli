@@ -20,7 +20,7 @@
       }
     ],
     "id": "195-bootstrap-spec-created-date",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-behavior",
@@ -67,6 +67,6 @@
     "summary": "Amends spec 011. The governance producer returns the bootstrap spec with the text REPLACE-WITH-DATE as its created date, because the library reads no clock, and init writes that text into the project. spec-spine will warn about a created value that is no date, so a project set up by init would fail its own gate. This spec has init put the day of the run there.\n",
     "title": "init writes the day it ran as the created date of the bootstrap spec it writes"
   },
-  "shardHash": "ae76a72d7a07928323b32ebaede53a673b58285950e88c3a9e0c1e57adf34042",
+  "shardHash": "469e8fdcb218e2c7b960e7a4dcac5ff93856241d70e451a0e3a616f1825fdcee",
   "specVersion": "1.11.0"
 }
