@@ -499,7 +499,8 @@ impl Link {
             && self.modes.values().all(|m| *m == Mode::Owner)
     }
 
-    fn over(&self) -> Option<&Hash> {
+    /// The tenant link an override was confirmed over.
+    pub fn over(&self) -> Option<&Hash> {
         match &self.scope {
             Scope::Tenant => None,
             Scope::Repository { over, .. } => Some(over),
