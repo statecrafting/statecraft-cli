@@ -145,8 +145,8 @@ All of these must hold:
 2. The act's kind is `host.key-enrol`, and its tenant, host, public key,
    `not_before` and `not_after` are the fact's.
 3. Its assurance is `passkey` or `idp`. A session confirms no enrolment.
-4. The tenant is the one the caller names. The caller must name it, because no
-   signed entry of a repository's scope says which tenant owns it.
+4. The tenant is the one the caller names. The caller must name it, because a
+   bundle does not state which tenant owns its repository (section 6 item 1).
 5. The pinned root set does not name the key, for a host or for anything else. A
    key it names is judged by the root set alone.
 6. It is the key's first enrolment in the run. A key is enrolled once, ever.
@@ -245,8 +245,16 @@ None yet.
 ## 6. Open for the owner
 
 1. **The tenant is an option the caller gives** (section 3.3 rule 4).
-   Recommended. Without it the reader could only repeat the tenant the cell
-   states, and a key enrolled by another tenant would pass.
+   Recommended. A bundle does not state the tenant of its repository. Without the
+   option the reader could only repeat the tenant the host-key facts state, and a
+   key enrolled by another tenant would pass.
+
+   The alternative is that the caller gives the signed fact that registered the
+   repository, and the reader checks it against the repository the bundle names.
+   The answer would then rest on a signed statement and not on what the caller
+   typed. It is not chosen: the caller knows their own tenant, and no verb here
+   gives them that fact. A name that is not the enrolling tenant's only makes the
+   key read `unknown`. The alternative can be added later beside the option.
 2. **Only bytes the bundle carries are read** (section 3.6). Recommended. An
    ordinary bundle then says `bytes-not-carried` for each host record. An option
    that supplies the bytes can be added when somebody needs it.

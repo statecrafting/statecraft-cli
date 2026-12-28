@@ -71,18 +71,18 @@
     "sectionDigests": {
       "1-purpose": "e595fd75cea4de509b22cc27090642cfd495c793068b10a6aee10616cfd9fec9",
       "2-territory": "32bbf2ab703855de8130d51b07a3770c20d7de4a850f7925c543d400d6b53b16",
-      "204-a-host-key-enrolled-by-an-act": "27e924c38f6e3cc19a28c2870953fcb01a40603a2a52d03be47b4f39456111ef",
+      "204-a-host-key-enrolled-by-an-act": "ad4eebc3fb652262ea3e34543897bc2e7857aef264376916b1e95a00c57a4627",
       "3-1-the-text-and-the-vector": "8375c7d40792b97bb6d143897ed78ebe3dea2a83107bf784a52de7cac487f943",
       "3-2-what-fails-the-bundle-whole": "c0140ab7e5ab0e2a3b92bbe2c2d7303903ca6fadbf116d6b238b88eb4d310a05",
-      "3-3-when-an-enrolment-counts": "22375bf45f1137c8d52327f7f1cb9b6b650ff0786ca69f5c46326ec61f9a8178",
+      "3-3-when-an-enrolment-counts": "85ce9a64e0d8af1c1b8b78df705d9e8d0f6f269b37109ee718f6d98df25b0616",
       "3-4-how-a-record-is-judged": "65d24ed794d2596762bc93efea6f7958b3d1e4709adf20de034484e0664ef946",
       "3-5-evidence-for-a-delegated-decision": "27534dbb9f2327389f89ec8ac9705fbafcd8f8b552e4d5ca87f6e56ac2b7bb7e",
       "3-6-what-hosted-decision-reports": "3fa3844859c6352499f2419a004749044d00fc8605efb11d0c4cf1063626758c",
       "3-7-what-does-not-change": "96d7370104dc85bacf670837a47d52cc7321a8d3861be5b13f7ab16e966ec2fd",
-      "3-behavior": "03cdf4b9173f5df9b2310aee392dc0f5df6873f67fe3d11c5a52ab854c9ada64",
+      "3-behavior": "8fe2dd4287849203f747925602e0fc7cfed19ac75172b32d1fdc2e26410e8ddd",
       "4-out-of-scope": "d848e2c01811c50c17b6893fe7b53257ee4482df09496093e82606308e75e698",
       "5-resolved-decisions": "279c46a786bd5aebd1aced398ee396a013f56014562536fea6fa9ad39de7aaab",
-      "6-open-for-the-owner": "198a3f7624bb40ff7d498db2aa2ac465c769628c12cb5e811588f1bc93b32388",
+      "6-open-for-the-owner": "658868c44adac8d3f78c42a815f2afba434d48c833bb2c128b2b0ea9d6b1de5f",
       "verification": "79eaae4dda547759f7bcf6e9cb2ed1c19659a5b38732316c90f567b1a0a18f4b"
     },
     "sectionHeadings": [
@@ -107,6 +107,6 @@
     "summary": "Amends specs 038, 127 and 170. Spec 127 trusts a host key only when an owner root enrols it in a root set. The platform now also lets an owner of a tenant enrol one by a confirmed act, and a decision bundle carries the proof in a member named host_keys. The reader ignores that member. This spec makes it check the member, judge the host records the bundle carries under both kinds of enrolment, and report each one. What the reader cannot show reads unknown and never pass.\n",
     "title": "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
   },
-  "shardHash": "604a81560d19765463ee9cc16949f7543e6b26248c50dcc7861a6a7c6342d4bf",
+  "shardHash": "743fa05580498918b10d247c360f6abec03cb54e739bff468ecc8bdb1b0c5e99",
   "specVersion": "1.11.0"
 }
