@@ -1,7 +1,7 @@
 ---
 id: "203-tombstone-decides-erasure"
 title: "A recorded tombstone decides what is erased"
-status: draft
+status: approved
 implementation: in-progress
 created: "2026-12-28"
 summary: >
