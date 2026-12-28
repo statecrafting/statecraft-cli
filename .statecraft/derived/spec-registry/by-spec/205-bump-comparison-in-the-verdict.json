@@ -1,0 +1,92 @@
+{
+  "record": {
+    "amends": [
+      "196-review-bump-labels"
+    ],
+    "created": "2026-12-28",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "024-review-budget-and-ratification",
+      "068-finding-severity",
+      "196-review-bump-labels"
+    ],
+    "id": "205-bump-comparison-in-the-verdict",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-notes-in-the-record",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Where the tool's output passes every check of spec 196 section 3.3, the review record's bumpLabels holds notes with exactly the members count, the exact number of the tool's notes; listed, the first of them, whole, each as one string of compact ASCII JSON, while their total length as the record writes them is at most 4,000 characters; and cut, true exactly when listed holds fewer than count."
+      },
+      {
+        "anchor": "3-2-the-line",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The review's comment, the notice of a review skipped after the comparison, and the summary of the statecraft-ai-review check each carry the same one line made from the record's bumpLabels: the two versions, the tool and its blob, the four counts and the number of notes, or why no file was left out."
+      },
+      {
+        "anchor": "3-2-the-line",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Every value in the line that the tool or the change can choose stands in a code span its content cannot close, with each run of control characters and line separators written as one space, each backtick as an apostrophe, and the value cut to 300 characters with the cut named, so no line is over 1,500 characters, and the text of no note is in the line."
+      },
+      {
+        "anchor": "3-3-where-no-line-stands",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The record's bumpLabels holds bump, false exactly when the workspace version does not change and else true; a line is written only where bump is true, and never decided from the words of why."
+      },
+      {
+        "anchor": "3-3-where-no-line-stands",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "A record made before this revision, which has no bump, publishes byte for byte as it did."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh"
+        ],
+        "kind": "verification",
+        "text": "With a stand-in tool at the base: no note; notes over the limit; one note longer than the limit; a deeply nested note; notes of quotes, control characters and characters outside ASCII, each published within the check's limit; a tool error; a why with backticks and a line break in a path; a why of several thousand characters, and one of backticks alone; a review skipped as oversized; a record of the revision before; and, byte for byte as in the revision before, the parameter unset and an unchanged workspace version."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "c744b1ac8ce5bc9573ebb91878865b7bb8461c2858c225389d766dfc529ab7ba",
+      "2-territory": "73f81090abf6c4d8f17a547967af9ec232d3fc5ae343ab88f0b3ce9ba033062e",
+      "205-the-verdict-says-what-the-version-bump-comparison-left-out": "84a51892c8eeb2985c0b550bbae64342feaee25d61e3325093fc2f7ff717e37e",
+      "3-1-the-notes-in-the-record": "7295916846c13222fb7278dad0f20148cf6ae498f40a641196bd53af2a824589",
+      "3-2-the-line": "bdd621d452f37c8d30d8f973f1bfb0e0efb1429d7c57ef7a7cd06d9488fdbad4",
+      "3-3-where-no-line-stands": "1b230c8dc04a5febf6a563be96c484f555c1dfe14e35416e815ff5e30b7500f4",
+      "3-4-the-revision": "d039e2491685a0d49f40d9233b5bdf1733beee5796cf4379953dec78789efe64",
+      "3-behavior": "9967619c91f433fd7384717048a7edc7b8665aafd5995e2ff1c44bde75bfdf4c",
+      "4-out-of-scope": "09df42c91c5dab30fd1b51ab0e821b8851d9d154ae3ff3e4575ef27758650873",
+      "5-resolved-decisions": "3441b0fa9ae815e28f59ac80b80dab30c0d68c7413059aa23ccd9e171de12a8c",
+      "6-open-for-the-owner": "a09c9d40e64758bc0f8bea7f73f6abfc6256072e10d37cd0baff49d31f91456b",
+      "verification": "78738157dddc1c28dbbaf34422956b467a274b404a1594d82cbfd0b4ee552924"
+    },
+    "sectionHeadings": [
+      "205: The verdict says what the version bump comparison left out",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The notes in the record",
+      "3.2 The line",
+      "3.3 Where no line stands",
+      "3.4 The revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/205-bump-comparison-in-the-verdict/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 196. On a version bump the AI review may leave out the files a project's comparison tool labels mechanical. The published record keeps the counts but not the tool's notes, and neither the comment nor the check's summary mentions the comparison. This spec records the notes, bounded and with their exact number, and adds one line to the comment, the skip notice and the summary. A project that does not set the parameter sees no change.\n",
+    "title": "The AI review's record keeps the comparison tool's notes, and its comment and check say what a version bump left out"
+  },
+  "shardHash": "933d39aaf3f0a893bf22d135e18462dedd4c068fd35d32ce3a033a6ebe87d6e9",
+  "specVersion": "1.11.0"
+}
