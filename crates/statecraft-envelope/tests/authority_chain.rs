@@ -156,18 +156,20 @@ fn an_override_is_in_force_only_for_its_own_repository() {
     assert!(chain.in_force_at(at, None).unwrap().over.is_none());
 }
 
+type Change<'a> = &'a dyn Fn(&mut Json);
+
 #[test]
 fn a_bundle_outside_the_form_is_refused() {
     let v = vector();
     let pins = pins(&v);
     let whole = bundle(&v, case(&v, "override-left-behind"));
-    let with = |change: &dyn Fn(&mut Json)| {
+    let with = |change: Change<'_>| {
         let mut b = whole.clone();
         change(&mut b);
         read(&b, &pins)
     };
     let upper = whole["links"][0]["link"].as_str().unwrap().to_uppercase();
-    let changes: [(&str, &dyn Fn(&mut Json)); 7] = [
+    let changes: [(&str, Change<'_>); 7] = [
         ("another form", &|b| {
             b["format"] = json!("statecraft/authority-chain/v2")
         }),
