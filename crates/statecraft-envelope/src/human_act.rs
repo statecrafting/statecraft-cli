@@ -58,6 +58,8 @@ pub struct Act {
     pub decision: Value,
     /// The person's reason, when given.
     pub note: Option<String>,
+    /// The `disclosure` member as carried: what a policy change gives up.
+    pub disclosure: Option<Value>,
     /// When the cell issued the challenge, Unix milliseconds.
     pub issued_at: u64,
     /// `issued_at` plus the act's window, Unix milliseconds.
@@ -113,6 +115,7 @@ impl Act {
                 .cloned()
                 .ok_or("the act has no decision")?,
             note,
+            disclosure: m.get("disclosure").cloned(),
             issued_at: millis(m, "issued_at")?,
             not_after: millis(m, "not_after")?,
         })

@@ -610,6 +610,25 @@ rule 6, who confirmed them, and every other check of section 3.6 come in later
 parts. No verb and no gate reads a link until all of them are built, so a
 delegated act stays refused, `delegated` declared or not.
 
+**2026-12-28: the second part reads the chain, and still admits nothing.** It
+reads the platform's bundle `statecraft/authority-chain/v1`: who confirmed each
+link, under the pinned credentials (section 3.6 item 1), whether that act names
+the link and what it gives up (item 2, at the position rule 6 states), and which
+links are in force at a time. It is held to the platform's
+`authority-chain-v1.json`, copied byte for byte from statecrafting/statecraft at
+ee085904f4a1b14cc76d6aa62429bff30db345d5, file SHA-256
+`d339fa99a7a758812d4c8ba95f96ff1ad1c3d397e6d15b5bace225a38d82e394`: 37 cases, each
+with its reading or its refusal word. Three choices where this spec is silent:
+
+- A bundle is accepted whole or refused whole, with one word.
+- A confirming act must have every member spec 130's reader asks of an act; one
+  that lacks any is `act-malformed`.
+- `rehearsal`, which a `policy.set` may cite, is accepted in its form and not
+  followed: no link names it.
+
+Items 3 to 10 come in later parts, and no verb and no gate reads a chain until
+then.
+
 ## 6. Open for the owner
 
 Nothing is open: items 1 to 8 are answered in section 5 and kept as written.
