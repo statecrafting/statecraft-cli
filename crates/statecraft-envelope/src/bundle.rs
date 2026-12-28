@@ -338,14 +338,30 @@ struct Reader<'a> {
     pinned: Option<&'a VerifiedRootSet>,
     scope: &'a str,
     tombstones: TombstoneSet,
+    /// The tombstoned objects that were recorded again after their last
+    /// tombstone. A bundle holds their bytes by right.
+    again: BTreeSet<Cid>,
     tombstoned: BTreeSet<String>,
 }
 
 impl Reader<'_> {
+    /// Whether the object is erased. The entries decide it and not what the
+    /// bundle carries, so bytes a bundle carries anyway change nothing. An
+    /// object recorded again after its last tombstone is erased only when its
+    /// bytes are absent.
+    fn erased(&self, cid: &Cid, carried: bool) -> bool {
+        self.tombstones.covering(cid, None).is_some() && !(carried && self.again.contains(cid))
+    }
+
     /// An object's bytes, checked against its identifier. `Ok(None)` is a
-    /// tombstoned object; a missing one that no tombstone covers diverges.
+    /// tombstoned object, whether or not the bundle still carries its bytes; a
+    /// missing one that no tombstone covers diverges.
     fn object(&mut self, cid: &Cid, what: &str) -> Result<Option<&[u8]>, String> {
         let key = cid.to_string_key();
+        if self.erased(cid, self.bundle.objects.contains_key(&key)) {
+            self.tombstoned.insert(key);
+            return Ok(None);
+        }
         match self.bundle.objects.get(&key) {
             Some(bytes) => {
                 if Hash::of(bytes) != cid.hash {
@@ -354,10 +370,6 @@ impl Reader<'_> {
                     ));
                 }
                 Ok(Some(bytes.as_slice()))
-            }
-            None if self.tombstones.covering(cid, None).is_some() => {
-                self.tombstoned.insert(key);
-                Ok(None)
             }
             None => Err(format!(
                 "{what} {key} is missing and no tombstone covers it"
@@ -432,6 +444,7 @@ pub fn verify(
         pinned: Some(pinned),
         scope,
         tombstones: TombstoneSet::default(),
+        again: BTreeSet::new(),
         tombstoned: BTreeSet::new(),
     };
     match walk(&mut reader, policy) {
@@ -496,6 +509,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
         pinned: None,
         scope: "",
         tombstones: TombstoneSet::default(),
+        again: BTreeSet::new(),
         tombstoned: BTreeSet::new(),
     };
     let mut resolved = resolve(&mut r, false)?;
@@ -618,6 +632,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         committed.entry(e.body.payload).or_insert(i);
     }
     let mut erased_at: BTreeMap<Cid, usize> = BTreeMap::new();
+    let mut last_erased: BTreeMap<Cid, usize> = BTreeMap::new();
     let mut targets: BTreeSet<Cid> = BTreeSet::new();
     for (i, bytes) in r.bundle.tombstones.iter().enumerate() {
         let fact = FactEnvelope::decode(bytes)
@@ -632,9 +647,14 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         if t.scope == TombstoneScope::Object {
             let first = erased_at.entry(t.target).or_insert(at);
             *first = at.min(*first);
+            // The same tombstone can be recorded more than once.
+            let recorded = entries.iter().rposition(|e| e.body.payload == fact.cid());
+            let last = last_erased.entry(t.target).or_insert(at);
+            *last = recorded.unwrap_or(at).max(*last);
         }
         r.tombstones.add(t);
     }
+    r.again = erasure::recorded_again(r.bundle, &entries, &last_erased);
     let mut attestations: BTreeMap<Hash, Attestation> = BTreeMap::new();
     let mut entry_of: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut issued_at: BTreeMap<Hash, usize> = BTreeMap::new();
@@ -650,6 +670,16 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         .map(|(i, _)| i)
         .collect();
     for (i, entry) in entries.iter().enumerate() {
+        // A tombstone for this entry's payload alone is refused, whether or not
+        // the bytes are there: every erasure this reader follows is of an object.
+        let payload = &entry.body.payload;
+        if r.tombstones.covering(payload, None).is_none()
+            && r.tombstones.covering(payload, Some(entry.hash())).is_some()
+        {
+            return Err(format!(
+                "entry {i}: a tombstone erases the payload of this entry alone, which this reader does not follow"
+            ));
+        }
         let Some(payload) = r.object(&entry.body.payload, &format!("entry {i} payload"))? else {
             // The revision is identified by its first fact; erased, it cannot
             // be checked, and nothing after it can be bound to it.

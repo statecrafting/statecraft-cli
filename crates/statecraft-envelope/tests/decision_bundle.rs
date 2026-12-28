@@ -48,7 +48,7 @@ fn at(ms: u64) -> Hlc {
 }
 
 /// A pinned set enrolling `issuer` in `scope`, authorized by `owner`.
-fn pinned(owner: &Signer, issuer: &Signer, scope: &str) -> VerifiedRootSet {
+fn root_set(owner: &Signer, issuer: &Signer, scope: &str) -> RootSetV2 {
     let fact = identity_created_fact(&issuer.public(), at(0));
     let identity = IssuerIdentity::decode(&fact.canonical_bytes()).unwrap();
     let payload = IssuerPayload::Enrolment(Enrolment {
@@ -76,8 +76,10 @@ fn pinned(owner: &Signer, issuer: &Signer, scope: &str) -> VerifiedRootSet {
         rotations: vec![],
         revocations: vec![],
     }
-    .verify()
-    .unwrap()
+}
+
+fn pinned(owner: &Signer, issuer: &Signer, scope: &str) -> VerifiedRootSet {
+    root_set(owner, issuer, scope).verify().unwrap()
 }
 
 /// A scope written by the platform issuer: the bundle and its parts.

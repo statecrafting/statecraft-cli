@@ -1,0 +1,75 @@
+{
+  "record": {
+    "amends": [
+      "199-erased-evidence-in-the-reader"
+    ],
+    "created": "2026-12-28",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "199-erased-evidence-in-the-reader",
+      "201-erased-evidence-limits"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "005-acceptance-and-evidence",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-envelope/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "203-tombstone-decides-erasure",
+    "implementation": "in-progress",
+    "obligations": [
+      {
+        "anchor": "3-1-what-is-erased",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "An object that a recorded tombstone names is erased for the bundle reader, whether or not the bundle carries its bytes, unless an entry after its last recorded tombstone records the object again."
+      },
+      {
+        "anchor": "3-2-a-tombstone-for-one-payload",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A bundle whose entries record a tombstone for one entry's payload alone is a divergence that names the entry, whether or not the bundle carries the bytes."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "0845f49ae1b024cd37feb8b586486c12597dac46fb05b0d6c19c1095d3b974b4",
+      "2-territory": "3f0419f94556593f7df050158bb18bce00a3fff4be3116752885b112fbbd724f",
+      "3-1-what-is-erased": "72010852bc5fc1733d11c0b44f0209621ed1ea53347d9ab7609920b924a88edf",
+      "3-2-a-tombstone-for-one-payload": "11e9d136ecc0bfe950a2b601a56f4636be67b824060ea55ef7ed1e41c735b72b",
+      "3-behavior": "8238c3fa57e41bb42588354977cbf2893ffc821afd01638d3d0485a18e62717f",
+      "4-out-of-scope": "9ea3cff86d0e5c12edbf3d65e51ba54c85502d0826f5703878bec7bbcc3be6ed",
+      "5-resolved-decisions": "d5fde5b836b94769c16050d74462590697fc1e4f344a100e9b4cf2042abfe651",
+      "6-verification": "29c19b1f182c6a7a6f819c50c4b0048c7bbf653a0a2d44b5d1ab99559324237d",
+      "a-recorded-tombstone-decides-what-is-erased": "16b48e942ca87df8be92b9945fdc8c6e2b418ea49995c6100f28bed7201d4f18"
+    },
+    "sectionHeadings": [
+      "A recorded tombstone decides what is erased",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What is erased",
+      "3.2 A tombstone for one payload",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Verification"
+    ],
+    "specPath": "specs/203-tombstone-decides-erasure/spec.md",
+    "status": "approved",
+    "summary": "Amends spec 199. The bundle reader takes an object as erased when the entries record a tombstone for it and no later entry records the object again. The bytes a bundle carries do not decide it.\n",
+    "title": "A recorded tombstone decides what is erased"
+  },
+  "shardHash": "c6897ee78ffc55cb70bac1fb40fb1085102acfc8b24aedbf734755ecd2f493ff",
+  "specVersion": "1.11.0"
+}

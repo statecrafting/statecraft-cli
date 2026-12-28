@@ -680,3 +680,24 @@ fn both_options_are_required_and_nothing_else_is_accepted() {
         "the help names the verb and its owning spec"
     );
 }
+
+/// Spec 203 section 3.1: the entries decide what is erased, and not the bytes a
+/// bundle carries.
+#[test]
+fn the_dry_run_reads_no_erased_object_a_bundle_carries() {
+    let file: Value = serde_json::from_str(include_str!(
+        "../../statecraft-envelope/tests/vectors/erased-bytes-carried-v1.json"
+    ))
+    .unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let p = write(target.path(), "policy.json", &file["policy"]);
+    let read = |name: &str| {
+        let b = write(target.path(), "bundle.json", &file[name]);
+        let (out, v) = dry_run(home.path(), target.path(), &b, &p);
+        assert_eq!(out.status.code(), Some(1), "{name}: {v}");
+        assert_eq!(v["report"]["decision"], "refuse", "{name}");
+        v["report"].clone()
+    };
+    assert_eq!(read("erased"), read("carried"));
+}
