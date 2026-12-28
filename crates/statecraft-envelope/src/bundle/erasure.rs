@@ -9,9 +9,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{ARTIFACT, EVIDENCE_VERDICT, POLICY_EVAL, Reader, Resolved, parse_object_key, text};
+use super::{
+    ARTIFACT, DecisionBundle, EVIDENCE_VERDICT, POLICY_EVAL, Reader, Resolved, parse_object_key,
+    text,
+};
 use crate::admission::Decision;
 use crate::attestation::{Attestation, AttestationId, Principal, PrincipalKind};
+use crate::entry::Entry;
+use crate::fact::FactEnvelope;
 use crate::hash::{Cid, Codec, Hash};
 use crate::value::Value;
 use crate::verdict::EvidenceVerdict;
@@ -66,6 +71,83 @@ pub(super) struct Erasure {
     pub records: Vec<Hash>,
     /// Every record that is an erased basis for an approval.
     basis: BTreeSet<Hash>,
+}
+
+/// The erased objects an entry after their last tombstone records again: as its
+/// payload, as the attestation it issues, or as that attestation's claim or
+/// kept bytes. The same content has the same identifier, so an evaluation that
+/// gives the same answer again records the object that was erased.
+///
+/// Only what is not itself erased is followed, so erased bytes a bundle carries
+/// add nothing here. What does not decode is left to the walk, which reports it.
+pub(super) fn recorded_again(
+    bundle: &DecisionBundle,
+    entries: &[Entry],
+    last: &BTreeMap<Cid, usize>,
+) -> BTreeSet<Cid> {
+    let mut again = BTreeSet::new();
+    if last.is_empty() {
+        return again;
+    }
+    // Each object an entry records, with the entry, one step at a time: what a
+    // step names is known to be erased or not before its bytes are followed.
+    let mut step: Vec<(usize, Cid)> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (i, e.body.payload))
+        .collect();
+    for follow in [attestation_of, claim_of, kept_of] {
+        again.extend(step.iter().filter_map(|(i, cid)| {
+            let at = last.get(cid)?;
+            (i > at).then_some(*cid)
+        }));
+        step = step
+            .iter()
+            .filter(|(_, cid)| !last.contains_key(cid) || again.contains(cid))
+            .filter_map(|(i, cid)| Some((*i, bundle.objects.get(&cid.to_string_key())?)))
+            .flat_map(|(i, bytes)| follow(bytes).into_iter().map(move |cid| (i, cid)))
+            .collect();
+    }
+    again.extend(step.iter().filter_map(|(i, cid)| {
+        let at = last.get(cid)?;
+        (i > at).then_some(*cid)
+    }));
+    again
+}
+
+/// The attestation an `attestation.issued` fact names.
+fn attestation_of(bytes: &[u8]) -> Vec<Cid> {
+    match FactEnvelope::decode(bytes) {
+        Ok(f) if f.kind == "attestation.issued" => match f.body.get("attestation") {
+            Some(Value::Link(cid)) => vec![*cid],
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// An attestation's claim, and the kept bytes its signed `extra` names.
+fn claim_of(bytes: &[u8]) -> Vec<Cid> {
+    let Ok(a) = Attestation::decode(bytes) else {
+        return Vec::new();
+    };
+    let mut out = vec![a.body.claim];
+    if let Some(Value::Link(cid)) = a.body.extra.get(KEPT) {
+        out.push(*cid);
+    }
+    out
+}
+
+/// The kept bytes an artifact's claim names.
+fn kept_of(bytes: &[u8]) -> Vec<Cid> {
+    crate::cbor::decode(bytes)
+        .ok()
+        .and_then(|c| reference(ARTIFACT, &c))
+        .as_ref()
+        .and_then(|m| m.get("native")?.as_map())
+        .and_then(|m| parse_object_key(text(m, "cid")?))
+        .into_iter()
+        .collect()
 }
 
 /// The entry that issued the admission the bundle names, or the end of the

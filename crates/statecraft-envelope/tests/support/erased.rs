@@ -90,14 +90,17 @@ impl Story {
         }
         let id = self.s.attest_with(None, subject, ARTIFACT, claim, extra);
         let read: &[u8] = if intact { &bytes } else { b"other bytes" };
-        let verdict = statecraft_envelope::verdict::verify_artifact(
+        let mut verdict = statecraft_envelope::verdict::verify_artifact(
             &statecraft_envelope::reference::Reference::over_file_bytes(kind, "1", &bytes),
             Some(read),
             None,
             &statecraft_envelope::roots::RootSet::empty(),
-        )
-        .to_claim();
-        let verdict = self.s.attest_about(id, EVIDENCE_VERDICT, verdict);
+        );
+        // Not this build's version: a recorded vector must outlive a release.
+        verdict.verifier.version = "1".into();
+        let verdict = self
+            .s
+            .attest_about(id, EVIDENCE_VERDICT, verdict.to_claim());
         Artifact { id, verdict, kept }
     }
 
@@ -722,4 +725,247 @@ fn erased_evidence_the_platform_recorded_is_reproduced() {
             "{name}"
         );
     }
+}
+
+/// Spec 203 section 3.1: a bundle that carries erased objects gives the answer
+/// of the same bundle without them.
+#[test]
+fn erased_objects_a_bundle_carries_change_no_answer() {
+    let show = |v: &statecraft_envelope::bundle::Verification| {
+        format!(
+            "passes={} divergence={:?} admission={:?}",
+            v.passes(),
+            v.divergence,
+            v.admission
+        )
+    };
+    let dry = |t: &Story, b: &DecisionBundle| match admission_inputs(b) {
+        Err(e) => format!("does not resolve: {e}"),
+        Ok(read) => format!(
+            "{:?}",
+            statecraft_envelope::admission::evaluate(
+                &t.policy,
+                &statecraft_envelope::admission::AdmissionInput {
+                    verdicts: &read.verdicts,
+                    decisions: &read.evaluated,
+                    submitter: &statecraft_envelope::via::Submitter::new(
+                        Principal::new(PrincipalKind::Human, "sam"),
+                        None,
+                    )
+                    .unwrap(),
+                    registration: t.s.revision,
+                    prescreen: read.prescreen.clone(),
+                    erased_evidence: &read.erased_evidence,
+                },
+            )
+        ),
+    };
+    type Case = fn(&mut Story) -> (BTreeMap<String, Vec<u8>>, Hash);
+    let cases: [(&str, Case); 9] = [
+        ("change request erased BEFORE, cell admits", |t| {
+            t.receive("receipt");
+            t.approve("rae", &[]);
+            let l = t.request("lee", &[]);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, l);
+            (kept, t.record(&Admission::Admit))
+        }),
+        ("change request erased BEFORE, cell refuses", |t| {
+            t.receive("receipt");
+            t.approve("rae", &[]);
+            let l = t.request("lee", &[]);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, l);
+            (kept, t.record(&refuse(&[NO_APPROVAL])))
+        }),
+        ("change request erased AFTER, cell admits", |t| {
+            t.receive("receipt");
+            t.approve("rae", &[]);
+            let l = t.request("lee", &[]);
+            let id = t.record(&Admission::Admit);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, l);
+            (kept, id)
+        }),
+        ("approval erased BEFORE, cell admits", |t| {
+            t.receive("receipt");
+            let l = t.approve("rae", &[]);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, l);
+            (kept, t.record(&Admission::Admit))
+        }),
+        ("approval erased AFTER, cell admits", |t| {
+            t.receive("receipt");
+            let l = t.approve("rae", &[]);
+            let id = t.record(&Admission::Admit);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, l);
+            (kept, id)
+        }),
+        ("verdict erased BEFORE, cell admits", |t| {
+            let a = t.receive("receipt");
+            t.approve("rae", &[]);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, a.verdict);
+            (kept, t.record(&Admission::Admit))
+        }),
+        ("verdict erased AFTER, cell admits", |t| {
+            let a = t.receive("receipt");
+            t.approve("rae", &[]);
+            let id = t.record(&Admission::Admit);
+            let kept = t.s.objects.clone();
+            erase_claim(&mut t.s, a.verdict);
+            (kept, id)
+        }),
+        ("registration erased AFTER, cell admits", |t| {
+            t.receive("receipt");
+            t.approve("rae", &[]);
+            let id = t.record(&Admission::Admit);
+            let kept = t.s.objects.clone();
+            erase_entry_payload(&mut t.s, 0);
+            (kept, id)
+        }),
+        ("approval attestation erased AFTER, cell admits", |t| {
+            t.receive("receipt");
+            let l = t.approve("rae", &[]);
+            let id = t.record(&Admission::Admit);
+            let kept = t.s.objects.clone();
+            erase_attestation(&mut t.s, l);
+            (kept, id)
+        }),
+    ];
+    for (name, case) in cases {
+        let mut t = Story::new();
+        let (kept, id) = case(&mut t);
+        let mut b = t.bundle(Some(id));
+        let read = |b: &DecisionBundle| {
+            let v = verify(b, &t.set, SCOPE, Some(&t.policy));
+            (show(&v), v.tombstoned.clone(), dry(&t, b))
+        };
+        let gone = read(&b);
+        for (k, v) in kept {
+            b.objects.entry(k).or_insert(v);
+        }
+        let back = read(&b);
+        assert_eq!(gone, back, "{name}");
+    }
+}
+
+/// Spec 203 section 3.1: the same for the platform's own delegated bundles,
+/// whose erased bytes are kept evidence and a decision's claim.
+#[test]
+fn erased_kept_bytes_a_bundle_carries_change_no_answer() {
+    let (valid, _) = vectors();
+    let policy = policy_v3(true);
+    for (name, member) in [
+        ("evidence-tombstoned", "artifacts"),
+        ("decision-claim-tombstoned", "objects"),
+    ] {
+        let mut patch = case(&valid, name).clone();
+        let gone = read_case(&valid, &patch, Some(&policy));
+        let mut back = 0;
+        for key in &gone.tombstoned {
+            if let Some(bytes) = valid["valid"][member].get(key) {
+                patch[member][key] = bytes.clone();
+                back += 1;
+            }
+        }
+        assert!(back > 0, "{name}: the bundle carries nothing erased");
+        let v = read_case(&valid, &patch, Some(&policy));
+        assert_eq!(format!("{v:?}"), format!("{gone:?}"), "{name}");
+    }
+}
+
+/// Spec 203 section 3.1: content recorded again after its tombstone is read,
+/// and erased again it is not, though the tombstone is the same fact.
+#[test]
+fn an_object_recorded_again_after_its_tombstone_is_read() {
+    let mut t = Story::new();
+    t.receive("receipt");
+    t.approve("rae", &[]);
+    let first = t.record(&Admission::Admit);
+    let kept = t.s.objects.clone();
+    erase_claim(&mut t.s, first);
+    let again = t.record(&Admission::Admit);
+    assert!(t.read(again).passes());
+    erase_claim(&mut t.s, again);
+    let mut b = t.bundle(Some(again));
+    let gone = verify(&b, &t.set, SCOPE, Some(&t.policy));
+    assert!(!gone.passes());
+    for (k, v) in kept {
+        b.objects.entry(k).or_insert(v);
+    }
+    let back = verify(&b, &t.set, SCOPE, Some(&t.policy));
+    assert_eq!(format!("{back:?}"), format!("{gone:?}"));
+}
+
+/// Spec 203 section 3.2: a tombstone for one entry's payload alone gives one
+/// answer, with the bytes and without them.
+#[test]
+fn a_tombstone_for_one_payload_is_a_divergence() {
+    let mut t = Story::new();
+    t.receive("receipt");
+    t.approve("rae", &[]);
+    let id = t.record(&Admission::Admit);
+    let (entry, payload) = {
+        let e = &t.s.entries[2];
+        (e.hash(), e.body.payload)
+    };
+    let tombstone = Tombstone {
+        target: payload,
+        reason: EraseReason::Erasure,
+        scope: TombstoneScope::Payload(entry),
+    }
+    .to_fact();
+    t.s.tombstones.push(tombstone.canonical_bytes());
+    t.s.append(&tombstone);
+    let with = t.bundle(Some(id));
+    let mut without = with.clone();
+    without.objects.remove(&payload.to_string_key()).unwrap();
+    for b in [&with, &without] {
+        let v = verify(b, &t.set, SCOPE, Some(&t.policy));
+        let why = v.divergence.unwrap();
+        assert!(why.starts_with("entry 2: a tombstone erases"), "{why}");
+        assert_eq!(admission_inputs(b).unwrap_err(), why);
+    }
+}
+
+/// The vector the two commands are tested on: a change request erased before
+/// the admission, in a bundle without its bytes and in one with them.
+#[test]
+fn the_vector_of_carried_erased_bytes_is_current() {
+    let mut t = Story::new();
+    t.receive("receipt");
+    t.approve("rae", &[]);
+    let change = t.request("lee", &[]);
+    let kept = t.s.objects.clone();
+    erase_claim(&mut t.s, change);
+    let id = t.record(&Admission::Admit);
+    let erased = t.bundle(Some(id));
+    let mut carried = erased.clone();
+    for (k, v) in kept {
+        carried.objects.entry(k).or_insert(v);
+    }
+    assert_eq!(carried.objects.len(), erased.objects.len() + 1);
+    let set = root_set(
+        &signer("statecraft TEST-ONLY bundle owner root: public, never production"),
+        &signer("statecraft TEST-ONLY bundle platform issuer: public, never production"),
+        SCOPE,
+    );
+    let vector = serde_json::json!({
+        "root_set": serde_json::from_slice::<serde_json::Value>(&set.to_bytes()).unwrap(),
+        "policy": t.policy,
+        "erased": delegated_bundle::to_json(&erased),
+        "carried": delegated_bundle::to_json(&carried),
+    });
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/vectors/erased-bytes-carried-v1.json"
+    );
+    if std::env::var("STATECRAFT_MINT_VECTORS").is_ok() {
+        std::fs::write(path, serde_json::to_string(&vector).unwrap() + "\n").unwrap();
+    }
+    let recorded: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert_eq!(recorded, vector);
 }

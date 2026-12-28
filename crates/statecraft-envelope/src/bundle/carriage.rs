@@ -358,11 +358,12 @@ fn artifacts(r: &mut Reader<'_>, resolved: &Resolved) -> Result<(), String> {
             .and_then(|m| text(m, "cid"))
             .and_then(parse_object_key)
             .ok_or_else(|| format!("{what}: its reference names no kept bytes"))?;
+        // Erased, whether or not the bundle still carries the bytes.
+        if r.erased(&cid, carried.contains_key(&cid)) {
+            r.tombstoned.insert(cid.to_string_key());
+            continue;
+        }
         let Some(bytes) = carried.get(&cid) else {
-            if r.tombstones.covering(&cid, None).is_some() {
-                r.tombstoned.insert(cid.to_string_key());
-                continue;
-            }
             return Err(format!(
                 "{what}: its kept bytes are absent and no tombstone names them"
             ));
