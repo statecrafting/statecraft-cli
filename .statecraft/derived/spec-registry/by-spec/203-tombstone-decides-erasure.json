@@ -28,7 +28,7 @@
       }
     ],
     "id": "203-tombstone-decides-erasure",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-is-erased",
@@ -70,6 +70,6 @@
     "summary": "Amends spec 199. The bundle reader takes an object as erased when the entries record a tombstone for it and no later entry records the object again. The bytes a bundle carries do not decide it.\n",
     "title": "A recorded tombstone decides what is erased"
   },
-  "shardHash": "c6897ee78ffc55cb70bac1fb40fb1085102acfc8b24aedbf734755ecd2f493ff",
+  "shardHash": "7f666c6da750674903caa667d18cc82c6281cc2292c555f4f4700fc5f8c3c5cf",
   "specVersion": "1.11.0"
 }

@@ -2,7 +2,7 @@
 id: "203-tombstone-decides-erasure"
 title: "A recorded tombstone decides what is erased"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-28"
 summary: >
   Amends spec 199. The bundle reader takes an object as erased when the entries
