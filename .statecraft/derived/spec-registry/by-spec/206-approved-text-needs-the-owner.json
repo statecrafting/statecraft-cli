@@ -28,7 +28,7 @@
       }
     ],
     "id": "206-approved-text-needs-the-owner",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-which-files-are-read",
@@ -125,6 +125,6 @@
     "summary": "Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when a spec becomes approved and when it becomes complete, and asks nothing when the text of an approved spec changes afterwards. AGENTS.md says such a change is a new spec, and nothing holds a pull request to it. A new profile revision has ci-gate read each changed spec.md that the base approves. It asks the owner's act when text outside a short exempt list changes, and when an existing command of the Verification section is changed or removed. What a build writes as its ordinary work stays free. That leaves one hole, which this spec names: the decisions section can say anything.\n",
     "title": "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
   },
-  "shardHash": "d186f3e4ae774e911a3810563d1ab5809782ad031c58172bfbf032a98f2596b4",
+  "shardHash": "9aed8b63f1e2e026117eac27c4794bf490ecf80694a1178954b7fe83fb5517d6",
   "specVersion": "1.11.0"
 }

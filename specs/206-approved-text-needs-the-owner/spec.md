@@ -2,7 +2,7 @@
 id: "206-approved-text-needs-the-owner"
 title: "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-29"
 summary: >
   Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when
