@@ -23,6 +23,12 @@ that project's own policy.
 
 ## Supported versions
 
-Nothing is released yet (decision `F-02` in
-`docs/decisions/00-founding-decisions.md` defers publication), so reports are
-judged against the current `main`.
+This repository releases its own binaries and lists them under **Releases**
+(spec `057`; decision `F-02` was narrowed on 2026-10-20 to allow it).
+
+Before 1.0, only the latest released minor line gets security fixes. A minor
+line is every release with the same first two version numbers. When a new minor
+version is released, the line before it gets no more fixes: update to the newest
+release.
+
+A report is welcome for any version, and for the current `main`.

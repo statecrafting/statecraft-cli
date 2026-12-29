@@ -6,7 +6,7 @@ result independently, and keep a reviewable account of what happened.
 
 It runs on one machine, on one repository, with no account and no hosted service.
 
-## Status: specified, implemented and tested, not released
+## Status: specified, implemented, tested and released, before 1.0
 
 Every verb the specs name is bound, and `cargo run -p statecraft-cli -- --help`
 prints each one beside the spec it answers to. That list is generated from the
@@ -30,16 +30,19 @@ match, and a crate still has exactly one owning spec.
 constitution's product principles VI to XIII were ratified on 2026-09-16, three
 of them frozen as spec `000` anchors.
 
-Nothing is installed or released: the workspace is at version `0.0.0` with
-`publish = false`, and `F-02` defers every product verb that publishes
-(narrowed on 2026-10-20 so that releasing this repository's own binaries is
-repository delivery; see the founding decisions, section 5). The way to run it
-is from a checkout.
+Releases of the `statecraft-cli` binary are on the
+[Releases page](https://github.com/statecrafting/statecraft-cli/releases), for
+macOS and Linux, each with a shell installer, checksums and a build attestation
+(spec `057`). No crate is published to crates.io. `F-02` still defers every
+product verb that publishes and that it does not name as lifted; it was narrowed
+on 2026-10-20 so that releasing this repository's own binaries is repository
+delivery (see the founding decisions, section 5). Which versions get security
+fixes is in [SECURITY.md](SECURITY.md).
 
 The language and the layout are decided: Rust, one Cargo workspace, one owning
-spec per crate. The packaging, the distribution and the binary's
-name are still **recommendations awaiting the owner's decision**, recorded with
-what has been adopted in
+spec per crate. Spec `057` settles the archives and the shell installer. The
+binary's final name (`D-08`), a Homebrew tap and crates.io are still open,
+recorded with what has been adopted in
 [docs/decisions/00-founding-decisions.md](docs/decisions/00-founding-decisions.md).
 
 This repository distinguishes four claims and makes them separately: *specified*,
@@ -52,7 +55,8 @@ observable-negative-cases table are carried by tests named after them; the rows
 those tables state as refused in review are review obligations, and no test is
 claimed for them. **No managed session has been live-qualified**: every
 qualification path is exercised against local fakes, which the records mark
-synthetic. **Nothing is released**, and `F-02` defers publication.
+synthetic. *Released* is what the Releases page lists; `registry list` does not
+say which release carries a spec.
 
 ## The idea
 
@@ -96,7 +100,7 @@ dispositions are in
 [spec 001](specs/001-boundaries-and-authority/spec.md), sections 3.8 to 3.12.
 
 Deliberately deferred, by name rather than by omission: hosted platform
-selection, publication of any kind, signing and key custody, any user interface,
+selection, publication by a product verb beyond what `F-02` names as lifted, signing and key custody, any user interface,
 adaptive autonomy, cost and quota control, breadth across providers, and
 scheduling across repositories.
 
@@ -106,7 +110,8 @@ One repository, one work item, one adapter, one workspace, one independent
 inspection, one reviewable outcome. Publication is not part of it (`F-02`).
 
 Every verb below takes the **target path** as its first argument, and every verb
-accepts `--json`. Run from a checkout, because nothing is installed:
+accepts `--json`. From a checkout (with a release installed, `statecraft-cli`
+stands for `cargo run -p statecraft-cli --`):
 
 ```sh
 cargo run -p statecraft-cli -- project register <path>   # a verdict with reasons; nothing written inside
