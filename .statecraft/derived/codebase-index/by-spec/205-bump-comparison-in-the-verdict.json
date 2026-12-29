@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "205-bump-comparison-in-the-verdict",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "933d39aaf3f0a893bf22d135e18462dedd4c068fd35d32ce3a033a6ebe87d6e9"
+  "shardHash": "50287cd98ea87e0b636f7133149b1eb742269556c5fffb5b6ef51973a19796a8"
 }

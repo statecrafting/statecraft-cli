@@ -1,7 +1,7 @@
 ---
 id: "205-bump-comparison-in-the-verdict"
 title: "The AI review's record keeps the comparison tool's notes, and its comment and check say what a version bump left out"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-28"
 summary: >
@@ -164,14 +164,15 @@ parameter, the tool's form, what is left out and the authority set stay as spec
 
 ## 5. Resolved decisions
 
-Nothing yet.
+**2026-12-28 (the owner): this is built as the next profile revision, together
+with the next profile change that is ready.** It was the draft's one open
+question, and the owner took its recommendation. Every adopter takes one
+more revision, though only a project that sets `review.bump_labels` sees a
+change, so a profile change that is ready then shares the revision.
 
 ## 6. Open for the owner
 
-1. **Whether to build this as the next profile revision.** Every adopter then
-   takes one more revision, though only a project that sets
-   `review.bump_labels` sees a change. **Recommendation:** yes, together with
-   the next profile change that is ready, if there is one.
+Nothing is open.
 
 ## Verification
 
