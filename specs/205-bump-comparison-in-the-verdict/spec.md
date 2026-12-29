@@ -2,7 +2,7 @@
 id: "205-bump-comparison-in-the-verdict"
 title: "The AI review's record keeps the comparison tool's notes, and its comment and check say what a version bump left out"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-28"
 summary: >
   Amends spec 196. On a version bump the AI review may leave out the files a
