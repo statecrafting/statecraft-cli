@@ -36,7 +36,7 @@ use std::path::Path;
 /// The one registered profile.
 pub const PROFILE_ID: &str = "github-actions-rust";
 /// Its revision.
-pub const REVISION: u32 = 52;
+pub const REVISION: u32 = 53;
 /// The revisions this binary renders: a closed list, which always holds the
 /// newest (spec 143 section 3.2). A revision joins it only by a change that
 /// carries that revision's templates and every rule whose outcome depends on
@@ -402,6 +402,13 @@ pub const BUMP_LABELS_SINCE: u32 = 51;
 /// The revision whose review keeps that tool's notes in its record and says in
 /// its comment and its check what a version bump left out (spec 205).
 pub const BUMP_VERDICT_SINCE: u32 = 52;
+/// The revision whose aggregate gate asks the owner exception for a change to
+/// an approved spec's text (spec 206).
+pub const APPROVED_TEXT_SINCE: u32 = 53;
+/// The most sections `governance.spec_records` may name (spec 206 section 3.4).
+pub const MAX_SPEC_RECORDS: usize = 8;
+/// The longest name `governance.spec_records` admits, in characters.
+pub const MAX_SPEC_RECORD: usize = 80;
 /// The most ports `ci.code.environment` may declare (spec 159 section 5).
 pub const MAX_ENVIRONMENT_PORTS: usize = 16;
 /// The most entries `governance.extra_checks` may hold (spec 144 section
@@ -905,6 +912,7 @@ pub fn remote_obligations() -> Vec<String> {
         format!("revision {OWNER_ACT_V2_SINCE}: wherever ci-gate requires the owner's signature (specs 119, 133, 134 and 141), it admits a version 1 signature for the head as before, or a version 2 signature over the five-line statement `statecraft reserved act v2`, `repository: <owner>/<name>`, `pull-request: <number>`, `base: <base branch name>`, `content: sha256:<digest>` that the gate builds itself, the digest being SHA-256 over the -U0 diff from the merge base of the head and the base, without spec 145's derived prefixes read at the base, with index lines dropped, hunk headers reduced to @@, file sections sorted bytewise and no whitespace normalised; the signature is read from a statecraft-owner-act check run's output on the head or from a comment, newest first and at most one hundred, verified against governance.owner_signers as spec 141 verifies, flags byte included, and the record's own statement, digest, conclusion, title and source are never read; in the merge queue the statement names the queued pull request and its base branch and the digest is the group's change; the gate job of statecraft-ci.yml gains checks: read; every diff the scripts and the workflow take of a change reads its submodule entries whatever .gitmodules says of them; ci-gate.sh, gate.sh, ai-review.sh, guard-policy-files.sh and statecraft-ci.yml are the only templates whose text changes; the optional governance.approval_app adds the second required check statecraft-owner-act from that App id, and a project that declares none keeps exactly one required check (spec 169)"),
         format!("revision {BUMP_LABELS_SINCE}: the setup parameter review.bump_labels, absent by default, is the path of one comparison tool the project keeps, a tracked Python 3 script; where the base's policy names it and a pull request changes the workspace version, a step of the review job that holds no credential runs it as the base has it, for at most five minutes, behind a git that passes on rev-parse, ls-tree and cat-file --batch alone; the review checks its file, of the form rustev/bump-labels/v1, against its own listing of the change and leaves out exactly the files labelled mechanical, all or none, each a regular, non-executable file at both commits and no protected path; SUBJECT names them, and the evidence record says what the comparison found or why it left nothing out; the tool's path joins the authority set, and without the parameter the review is revision 50's (spec 196)"),
         format!("revision {BUMP_VERDICT_SINCE}: where review.bump_labels is set and a pull request changes the workspace version, the review's comment, the notice of a review skipped after the comparison and the summary of the statecraft-ai-review check each carry one line that names the two versions, the tool and its blob, the counts of labels and of notes, or why no file was left out; each value in it stands in a code span it cannot close; the evidence record keeps the tool's notes, each as one string of compact ASCII JSON, whole ones up to 4,000 characters, with their exact number; what is left out and what the reviewer is shown are unchanged; without the parameter, and where the version does not change, the comment, the notice and the summary are revision 51's; ai-review.sh is the only template whose text changes, and no required check and no branch-protection expectation changes (spec 205)"),
+        format!("revision {APPROVED_TEXT_SINCE}: ci-gate reads each changed spec.md whose status at the base is approved, at the base and at the head, and requires the owner exception and the owner's signature, as for a ratification, when anything differs outside the front matter keys extends, establishes, depends_on and implementation, the front matter's comments and blank lines, the record sections and Verification, when the file is gone or does not read plainly, and when a command inside a verify block of Verification does not stand at the head in its order in a block of the same label; the gate names each file and what changed; no act taken in the cell admits it; the setup parameter governance.spec_records lists 1 to {MAX_SPEC_RECORDS} record sections, is read from the policy at the base, and unset is the one section Resolved decisions, so a project whose record section has another name sets it when it upgrades, or its builds ask for a signature each time (spec 206)"),
         "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)".to_string(),
     ]
 }
@@ -993,6 +1001,12 @@ pub struct Parameters {
     /// asks of a new key.
     #[serde(rename = "ownerSigners", skip_serializing_if = "Vec::is_empty")]
     pub owner_signers: Vec<String>,
+    /// `governance.spec_records`: the sections of an approved spec that record
+    /// what a build chose, whose text ci-gate leaves free (revision 53, spec
+    /// 206). Empty when the project names none: then the one section
+    /// `Resolved decisions` is free, and the policy has no such member.
+    #[serde(rename = "specRecords", skip_serializing_if = "Vec::is_empty")]
+    pub spec_records: Vec<String>,
     /// `ci.code.free_disk`: the managed code job frees runner disk before it
     /// builds (revision 25, spec 069). Named in camelCase in JSON, as spec
     /// 006's convention asks of a new key.
@@ -1645,6 +1659,7 @@ impl Parameters {
             fail_on_unresolved: true,
             require_ratified: true,
             owner_signers: Vec::new(),
+            spec_records: Vec::new(),
             approval_app: None,
             cell_acts: None,
             bump_labels: None,
@@ -1972,6 +1987,49 @@ fn cell_acts(value: &serde_json::Value) -> Result<CellActs, String> {
     Ok(CellActs(policy))
 }
 
+/// `governance.spec_records` (spec 206 section 3.4): one to
+/// [`MAX_SPEC_RECORDS`] section names as ci-gate reads them, each once. A name
+/// ci-gate can never read, with space around it or its heading's number before
+/// it, is refused rather than left without effect.
+fn spec_records(value: &serde_json::Value) -> Result<Vec<String>, String> {
+    const KEY: &str = "governance.spec_records";
+    let list = value
+        .as_array()
+        .filter(|l| (1..=MAX_SPEC_RECORDS).contains(&l.len()))
+        .ok_or_else(|| format!("{KEY} must be a list of 1 to {MAX_SPEC_RECORDS} section names"))?;
+    let mut names: Vec<String> = Vec::new();
+    for v in list {
+        let name = v
+            .as_str()
+            .filter(|n| (1..=MAX_SPEC_RECORD).contains(&n.chars().count()))
+            .filter(|n| {
+                !n.chars()
+                    .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+            })
+            .ok_or_else(|| {
+                format!("{KEY} entries must each be 1 to {MAX_SPEC_RECORD} characters on one line")
+            })?;
+        let number = name.split_once(". ").map(|(n, _)| n);
+        if name.trim() != name
+            || number.is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        {
+            return Err(format!(
+                "{KEY} names `{name}`; a section is named without its number and without space around it"
+            ));
+        }
+        if name == "Verification" {
+            return Err(format!(
+                "{KEY} names Verification, whose commands ci-gate holds"
+            ));
+        }
+        if names.iter().any(|n| n == name) {
+            return Err(format!("{KEY} names `{name}` twice"));
+        }
+        names.push(name.to_string());
+    }
+    Ok(names)
+}
+
 /// `governance.owner_signers` (spec 119 section 3.1): one to
 /// [`MAX_OWNER_SIGNERS`] SSH public keys, each exactly a key type from
 /// [`OWNER_SIGNER_TYPES`], one space and the key's base64. An option, a
@@ -2064,6 +2122,7 @@ pub fn parameters(
             "governance.fail_on_unresolved" => p.fail_on_unresolved = flag(key, value)?,
             "governance.require_ratified" => p.require_ratified = flag(key, value)?,
             "governance.owner_signers" => p.owner_signers = owner_signers(value)?,
+            "governance.spec_records" => p.spec_records = spec_records(value)?,
             "governance.approval_app" => p.approval_app = Some(approval_app(value)?),
             "governance.cell_acts" => p.cell_acts = Some(cell_acts(value)?),
             "remote.authoring_apps" => {
@@ -4543,6 +4602,60 @@ mod tests {
                 id.map(|id| serde_json::json!({"id": id}))
             );
         }
+    }
+
+    /// Spec 206 R-4: `governance.spec_records` is one to eight section names,
+    /// carried in the policy as `specRecords`, and refused in every other form.
+    #[test]
+    fn spec_records_are_section_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = |v: serde_json::Value| {
+            parameters(
+                dir.path(),
+                &BTreeMap::from([("governance.spec_records".to_string(), v)]),
+                ".statecraft/derived",
+            )
+        };
+        let long = "\u{e9}".repeat(MAX_SPEC_RECORD);
+        for good in [
+            serde_json::json!(["Decisions"]),
+            serde_json::json!(["Resolved decisions", "No. 5", "Build log", long]),
+            serde_json::json!(
+                (0..MAX_SPEC_RECORDS)
+                    .map(|n| format!("S{n}"))
+                    .collect::<Vec<_>>()
+            ),
+        ] {
+            let p = one(good.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&p).unwrap()["specRecords"], good);
+        }
+        for bad in [
+            serde_json::json!("Decisions"),
+            serde_json::json!([]),
+            serde_json::json!(null),
+            serde_json::json!(
+                (0..=MAX_SPEC_RECORDS)
+                    .map(|n| format!("S{n}"))
+                    .collect::<Vec<_>>()
+            ),
+            serde_json::json!([1]),
+            serde_json::json!([""]),
+            serde_json::json!([format!("{long}x")]),
+            serde_json::json!(["a\nb"]),
+            serde_json::json!(["a\u{2028}b"]),
+            serde_json::json!([" Decisions"]),
+            serde_json::json!(["5. Decisions"]),
+            serde_json::json!(["Verification"]),
+            serde_json::json!(["Decisions", "Decisions"]),
+        ] {
+            let why = one(bad.clone()).unwrap_err();
+            assert!(why.contains("governance.spec_records"), "{bad}: {why}");
+        }
+        let none = serde_json::to_value(
+            parameters(dir.path(), &BTreeMap::new(), ".statecraft/derived").unwrap(),
+        )
+        .unwrap();
+        assert!(none.get("specRecords").is_none(), "{none}");
     }
 
     /// Spec 119 R-1: `governance.owner_signers` is one to eight bare SSH

@@ -64,6 +64,8 @@ mod profile_r49;
 mod profile_r50;
 #[path = "support/profile_r51.rs"]
 mod profile_r51;
+#[path = "support/profile_r52.rs"]
+mod profile_r52;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -1868,6 +1870,22 @@ fn inverting_a_blocking_branch_of_ci_gate_is_noticed() {
                 ),
                 1,
                 "the queued group's waiver covers more",
+            )
+        };
+        // Revision 53 (spec 206): two branches need a change to an approved
+        // spec's text, on a pull request and in the queue.
+        let noticed = noticed || {
+            let mut text = spec_repo_at(&[POLICY], APPROVED_SPEC);
+            text.commit(SPEC_PATH, &format!("{APPROVED_SPEC}\nMore.\n"));
+            std::fs::write(text.root().join(CI_GATE), &mutated).unwrap();
+            differs(
+                &run_gate(&text, "pull_request", &unreviewed(), "topic"),
+                1,
+                TEXT_BLOCKS,
+            ) || differs(
+                &run_queue(&text, &queue("queue, approved text", 1)),
+                1,
+                "the queued group changes the text of an approved spec",
             )
         };
         // Revision 38 (spec 133): two branches need a move to complete under
@@ -5327,16 +5345,18 @@ fn a_draft_owner_refuses_and_a_ratification_needs_the_owner_exception() {
         ran.text
     );
 
-    // Not a ratification: an approved spec edited, and a draft that stays
-    // draft.
-    for (base, head) in [
+    // Not a ratification: an approved spec edited, which revision 53 asks the
+    // owner about by itself (spec 206), and a draft that stays draft.
+    for (base, head, want) in [
         (
             APPROVED_SPEC,
             "---\nid: \"007-x\"\nstatus: approved\n---\n\n# 007, edited\n",
+            1,
         ),
         (
             DRAFT_SPEC,
             "---\nid: \"007-x\"\nstatus: draft\n---\n\n# 007, edited\n",
+            0,
         ),
     ] {
         let mut repo = spec_repo(base);
@@ -5347,7 +5367,8 @@ fn a_draft_owner_refuses_and_a_ratification_needs_the_owner_exception() {
             &needs(&ALL_OK, Some("no-findings"), false),
             "topic",
         );
-        assert_eq!(ran.exit, 0, "{}", ran.text);
+        assert_eq!(ran.exit, want, "{}", ran.text);
+        assert_eq!(ran.text.contains(TEXT_BLOCKS), want == 1, "{}", ran.text);
         assert!(!ran.text.contains("ratification"), "{}", ran.text);
     }
 
@@ -6589,7 +6610,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 52, "the registered profile is revision 52");
+    assert_eq!(p.revision, 53, "the registered profile is revision 53");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10965,11 +10986,24 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 51 of the registered profile: the template revision 52 changed
+/// Revision 52 of the registered profile: the templates revision 53 changed
+/// (spec 206) as revision 52 held them, byte for byte (`profile_r52`).
+fn revision_fifty_two() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 53, "the registered profile is revision 53");
+    p.revision = 52;
+    for (path, _) in profile_r52::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r52::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 51: the template revision 52 changed
 /// (spec 205) as revision 51 held it, byte for byte (`profile_r51`).
 fn revision_fifty_one() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 52, "the registered profile is revision 52");
+    let mut p = revision_fifty_two();
+    assert_eq!(p.revision, 52);
     p.revision = 51;
     for (path, _) in profile_r51::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -13560,14 +13594,16 @@ fn a_move_to_complete_needs_the_owner_exception_under_the_owner_policy() {
 
     // Not a move to complete: a complete spec edited, a spec that moves
     // short of complete, the word outside the front matter, a complete spec
-    // deleted, and a file that is not a spec.md.
-    for (rel, base, head) in [
+    // deleted, and a file that is not a spec.md. Revision 53 asks the owner
+    // about the text of three of them by itself (spec 206).
+    for (rel, base, head, names) in [
         (
             SPEC_PATH,
             COMPLETE_SPEC,
             Some(
                 "---\nid: \"007-x\"\nstatus: approved\nimplementation: complete\n---\n\n# 007, edited\n",
             ),
+            Some("the text before the first section"),
         ),
         (
             SPEC_PATH,
@@ -13575,6 +13611,7 @@ fn a_move_to_complete_needs_the_owner_exception_under_the_owner_policy() {
             Some(
                 "---\nid: \"007-x\"\nstatus: approved\nimplementation: in-progress\n---\n\n# 007\n",
             ),
+            None,
         ),
         (
             SPEC_PATH,
@@ -13582,9 +13619,15 @@ fn a_move_to_complete_needs_the_owner_exception_under_the_owner_policy() {
             Some(
                 "---\nid: \"007-x\"\nstatus: approved\nimplementation: pending\n---\n\nimplementation: complete\n",
             ),
+            Some("the text before the first section"),
         ),
-        (SPEC_PATH, COMPLETE_SPEC, None),
-        ("specs/007-x/notes.md", PENDING_SPEC, Some(COMPLETE_SPEC)),
+        (SPEC_PATH, COMPLETE_SPEC, None, Some("the file is gone")),
+        (
+            "specs/007-x/notes.md",
+            PENDING_SPEC,
+            Some(COMPLETE_SPEC),
+            None,
+        ),
     ] {
         let mut repo = repo_with_base(&[(rel, base)]);
         match head {
@@ -13596,9 +13639,33 @@ fn a_move_to_complete_needs_the_owner_exception_under_the_owner_policy() {
             }
         }
         let ran = run_gate(&repo, "pull_request", &unreviewed(), "topic");
-        assert_eq!(ran.exit, 0, "{rel} {head:?}:\n{}", ran.text);
+        assert_eq!(
+            ran.exit,
+            i32::from(names.is_some()),
+            "{rel} {head:?}:\n{}",
+            ran.text
+        );
+        assert_eq!(
+            ran.text.contains(TEXT_BLOCKS),
+            names.is_some(),
+            "{rel}: {}",
+            ran.text
+        );
+        if let Some(part) = names {
+            assert!(
+                ran.text.contains(&format!("- {rel}: {part}\n")),
+                "{part}: {}",
+                ran.text
+            );
+        }
         assert!(!ran.text.contains("completion"), "{rel}: {}", ran.text);
-        assert_eq!(ran.stub_file("gh-calls"), None, "{}", ran.text);
+        // The gate reads nothing to judge; a blocked one may list this run's
+        // failed jobs, which it can where the runner names its run.
+        let calls = ran.stub_file("gh-calls").unwrap_or_default();
+        assert!(
+            calls.is_empty() || (names.is_some() && calls.lines().all(|c| c.contains("/jobs?"))),
+            "{rel}: {calls}"
+        );
         let out = authority_output(&repo);
         assert_eq!(out.output("completion"), "false", "{rel}: {}", out.text);
     }
@@ -14858,7 +14925,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 52"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 53"
             ),
             "{value}: {err}"
         );
@@ -18237,7 +18304,7 @@ fn every_rendered_diff_reads_submodule_entries() {
             read += 1;
         }
     }
-    assert_eq!(read, 15);
+    assert_eq!(read, 17);
 }
 
 /// Spec 169 V-1: exclusions are the base's declared outputs, never the head's.
@@ -19609,4 +19676,667 @@ fn review_bump_verdict_changes_nothing_else() {
         std::fs::write(&at, &script).unwrap();
         assert_eq!(published(repo, &was), before, "{what}");
     }
+}
+
+// ------------------------------------------------------------ revision 53
+
+/// An approved spec with every part the rule tells apart.
+const TEXT_SPEC: &str = r##"---
+id: "007-x"
+title: "A thing # with a mark"
+status: approved
+implementation: pending
+summary: >
+  What it does,
+  # and a line of the summary that begins with a mark.
+amends:
+  - "001-a"
+depends_on:
+  - "001-a"
+obligations:
+  - id: "R-1"
+    # what a reader skips
+    text: "It must hold."
+---
+
+# 007
+
+Before the first section.
+
+## 1. Purpose
+
+It holds.
+
+```text
+## Not a heading
+```
+
+## 3. Behavior
+
+It must do one thing.
+
+## 5. Resolved decisions
+
+**2026-01-01:** none.
+
+## Verification
+
+Pending implementation.
+
+```verify:cli
+cargo test one
+cargo test two
+
+cargo test three
+```
+
+```verify:hand
+look at it
+```
+"##;
+
+const TEXT_BLOCKS: &str = "changes the text of an approved spec and the owner exception 'review-exception' was not approved for this run (it ended 'skipped')";
+
+/// A repository whose base approves [`TEXT_SPEC`] and whose head has `text`.
+fn text_repo(text: &str) -> Repo {
+    let mut repo = repo_with_base(&[(SPEC_PATH, TEXT_SPEC)]);
+    repo.commit(SPEC_PATH, text);
+    repo
+}
+
+/// [`TEXT_SPEC`] with `from`, which it holds once, replaced.
+fn text_with(from: &str, to: &str) -> String {
+    assert_eq!(TEXT_SPEC.matches(from).count(), 1, "{from}");
+    TEXT_SPEC.replace(from, to)
+}
+
+/// The gate on a pull request whose review reported nothing, first without the
+/// owner exception and then with it and the signature.
+fn text_asks(repo: &Repo, what: &str, says: &str) {
+    let ran = run_gate(repo, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 1, "{what}: {}", ran.text);
+    // Front matter that does not read plainly at the head asks as a
+    // ratification first (revision 49).
+    let blocks = if ran.text.contains("ratifies a spec") {
+        "this candidate ratifies a spec and the owner exception"
+    } else {
+        TEXT_BLOCKS
+    };
+    assert!(ran.text.contains(blocks), "{what}: {}", ran.text);
+    assert!(ran.text.contains(says), "{what}: {says}: {}", ran.text);
+    let ran = run_gate(
+        repo,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+    );
+    assert_eq!(ran.exit, 0, "{what}: {}", ran.text);
+    assert!(
+        ran.text.contains("owner signature: verified for #7"),
+        "{what}: {}",
+        ran.text
+    );
+}
+
+/// The gate asks nothing for `repo`, and neither does the workflow.
+fn text_free(repo: &Repo, what: &str) {
+    let ran = run_gate(repo, "pull_request", &unreviewed(), "topic");
+    assert_eq!(ran.exit, 0, "{what}: {}", ran.text);
+    assert!(!ran.text.contains("approved text"), "{what}: {}", ran.text);
+    let ran = authority_output(repo);
+    assert_eq!(ran.exit, 0, "{what}: {}", ran.text);
+    assert_eq!(ran.output("approved_text"), "false", "{what}: {}", ran.text);
+}
+
+/// Spec 206 R-1, R-2, R-3 and R-6: each part of an approved spec's text that
+/// needs the owner, by the name the gate gives it.
+#[test]
+fn approved_text_changes_need_the_owner() {
+    let commands = "cargo test one\ncargo test two\n";
+    let moved = "It must do one thing.\n";
+    for (what, text, says) in [
+        (
+            "a requirement",
+            text_with("must do one", "may do one"),
+            "- specs/007-x/spec.md: the section Behavior",
+        ),
+        (
+            "an obligation",
+            text_with("It must hold.", "It may hold."),
+            "the front matter key obligations",
+        ),
+        (
+            "the title",
+            text_with("# with a mark", "# with another"),
+            "the front matter key title",
+        ),
+        (
+            "a line of the summary that begins with a mark",
+            text_with("  # and a line", "  # and no line"),
+            "the front matter key summary",
+        ),
+        (
+            "the amends list",
+            text_with("amends:\n  - \"001-a\"", "amends:\n  - \"002-b\""),
+            "the front matter key amends",
+        ),
+        (
+            "an unknown key",
+            text_with("depends_on:", "waives: all\ndepends_on:"),
+            "the front matter key waives",
+        ),
+        (
+            "the status, which the base decides",
+            text_with("status: approved", "status: draft"),
+            "the front matter key status",
+        ),
+        (
+            "the text before the first section",
+            text_with("Before the first", "Above the first"),
+            "the text before the first section",
+        ),
+        (
+            "a new section",
+            text_with(
+                "## 5. Resolved",
+                "## 4. More\n\nAnd this.\n\n## 5. Resolved",
+            ),
+            "the section More",
+        ),
+        (
+            "an indented heading of a record section",
+            text_with(
+                "## Verification",
+                " ## Resolved decisions\n\nIt may.\n\n## Verification",
+            ),
+            "the section Resolved decisions",
+        ),
+        (
+            "a requirement moved into the record section",
+            text_with(moved, "").replace("none.\n", &format!("none.\n\n{moved}")),
+            "the section Behavior",
+        ),
+        (
+            "two sections that change places",
+            text_with(
+                "## 1. Purpose\n\nIt holds.\n\n```text\n## Not a heading\n```\n\n",
+                "",
+            )
+            .replace(
+                "## 5. Resolved",
+                "## 1. Purpose\n\nIt holds.\n\n```text\n## Not a heading\n```\n\n## 5. Resolved",
+            ),
+            "the order of the sections",
+        ),
+        (
+            "a heading in a code block",
+            text_with("## Not a heading", "## Not a title"),
+            "the section Purpose",
+        ),
+        (
+            "a changed command",
+            text_with("cargo test two", "cargo test two -- --skip x"),
+            "a Verification command changed, removed or moved: cargo test two",
+        ),
+        (
+            "a removed command",
+            text_with("cargo test three\n", ""),
+            "removed or moved: cargo test three",
+        ),
+        (
+            "two commands in another order",
+            text_with(commands, "cargo test two\ncargo test one\n"),
+            "removed or moved: cargo test two",
+        ),
+        (
+            "a command put outside its block",
+            text_with(
+                commands,
+                "```\ncargo test one\ncargo test two\n```verify:cli\n",
+            ),
+            "removed or moved: cargo test one",
+        ),
+        (
+            "a block of another label",
+            text_with("```verify:cli", "```verify:off"),
+            "removed or moved: cargo test one",
+        ),
+        (
+            "a command of another label",
+            text_with("look at it", "look past it"),
+            "removed or moved: look at it",
+        ),
+        // spec-spine ends the section at any line that begins `## `.
+        (
+            "a comment that cuts the block off",
+            text_with(commands, "## cut\ncargo test one\ncargo test two\n"),
+            "removed or moved: cargo test one",
+        ),
+        // spec-spine reads the first Verification section alone.
+        (
+            "a second Verification section",
+            text_with(
+                "## Verification\n",
+                "## Verification\n\n## 5. Resolved decisions\n\n## Verification\n",
+            ),
+            "removed or moved: cargo test one",
+        ),
+        // spec-spine takes this space for white space, and so for a fence.
+        (
+            "a fence behind a wide space",
+            text_with(commands, "\u{a0}```\ncargo test one\ncargo test two\n"),
+            "a code fence in Verification beside a character outside ASCII",
+        ),
+        (
+            "no plain front matter",
+            text_with("status: approved", "\"status\": approved"),
+            "not in the plain form",
+        ),
+        (
+            "a NUL byte",
+            text_with("must do one", "must do\0 one"),
+            "its text holds a NUL byte",
+        ),
+    ] {
+        text_asks(&text_repo(&text), what, says);
+    }
+
+    // Front matter that did not read plainly at the base, and now does.
+    let odd = text_with("amends:", "Amends: all\namends:");
+    let mut repo = repo_with_base(&[(SPEC_PATH, &odd)]);
+    repo.commit(SPEC_PATH, TEXT_SPEC);
+    text_asks(&repo, "no plain base", "not in the plain form");
+
+    // Gone, moved, and no file at all.
+    for what in ["deleted", "renamed", "a link"] {
+        let mut repo = repo_with_base(&[(SPEC_PATH, TEXT_SPEC)]);
+        let root = repo.root().to_path_buf();
+        match what {
+            "renamed" => {
+                std::fs::create_dir_all(root.join("specs/008-x")).unwrap();
+                git(&root, &["mv", SPEC_PATH, "specs/008-x/spec.md"]);
+            }
+            _ => {
+                git(&root, &["rm", "--quiet", SPEC_PATH]);
+            }
+        }
+        if what == "a link" {
+            std::fs::create_dir_all(root.join("specs/007-x")).unwrap();
+            std::os::unix::fs::symlink("../../README.md", root.join(SPEC_PATH)).unwrap();
+            git(&root, &["add", SPEC_PATH]);
+        }
+        git(&root, &["commit", "--quiet", "-m", what]);
+        repo.head = git(&root, &["rev-parse", "HEAD"]);
+        let says = if what == "a link" {
+            "it is no regular file"
+        } else {
+            "specs/007-x/spec.md: the file is gone"
+        };
+        text_asks(&repo, what, says);
+        assert_eq!(
+            authority_output(&repo).output("approved_text"),
+            "true",
+            "{what}"
+        );
+    }
+}
+
+/// Spec 206 R-2, R-3 and I-1: what a build writes as its ordinary work.
+#[test]
+fn approved_text_leaves_a_builds_work_free() {
+    for (what, text) in [
+        (
+            "a front matter comment",
+            text_with("amends:", "# a note\namends:"),
+        ),
+        (
+            "a comment inside a key",
+            text_with("# what a reader skips", "# what nobody reads"),
+        ),
+        (
+            "depends_on",
+            text_with("depends_on:\n", "depends_on:\n  - \"002-b\"\n"),
+        ),
+        (
+            "extends and establishes",
+            text_with(
+                "depends_on:",
+                "extends:\n  # why\n  - { spec: \"002-b\" }\nestablishes:\n  - \"src/x.rs\"\ndepends_on:",
+            ),
+        ),
+        (
+            "implementation",
+            text_with("implementation: pending", "implementation: in-progress"),
+        ),
+        (
+            "an entry added to the record section",
+            text_with("none.\n", "none.\n\n**2026-01-02:** some.\n"),
+        ),
+        (
+            "an entry of the record section changed",
+            text_with("**2026-01-01:** none.", "**2026-01-01:** some."),
+        ),
+        (
+            "a heading inside a code block of the record section",
+            text_with("none.\n", "none.\n\n```text\n## Shown\n```\n"),
+        ),
+        (
+            "commands added",
+            text_with("cargo test two\n", "cargo test between\ncargo test two\n").replace(
+                "```verify:hand",
+                "```verify:cli\ncargo test four\n```\n\n```verify:hand",
+            ),
+        ),
+        (
+            "a sentence of Verification changed",
+            text_with("Pending implementation.", "The tests are in `tests/`."),
+        ),
+        (
+            "a sentence of Verification removed",
+            text_with("Pending implementation.\n\n", ""),
+        ),
+        (
+            "blank lines that end a section",
+            text_with("one thing.\n", "one thing.\n\n\n"),
+        ),
+    ] {
+        text_free(&text_repo(&text), what);
+    }
+
+    // A draft and a new spec are not read here.
+    let draft = text_with("status: approved", "status: draft");
+    let mut repo = repo_with_base(&[(SPEC_PATH, &draft)]);
+    repo.commit(SPEC_PATH, &draft.replace("must do one", "may do one"));
+    text_free(&repo, "a draft");
+    let mut repo = repo_with_base(&[]);
+    repo.commit(SPEC_PATH, &draft);
+    text_free(&repo, "a new spec");
+}
+
+/// Spec 206 R-5: the queue reads the exception recorded for the entry's pull
+/// request, a push reports, a stranger's signature admits nothing, and one
+/// signature serves every reason of a pull request.
+#[test]
+fn approved_text_is_judged_in_the_queue_and_reported_on_a_push() {
+    let repo = text_repo(&text_with("must do one", "may do one"));
+    let ran = run_queue(&repo, &queue("queue, approved text, no exception", 1));
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("the queued group changes the text of an approved spec"),
+        "{}",
+        ran.text
+    );
+    let ran = run_queue(
+        &repo,
+        &Queue {
+            exception: "success",
+            ..queue("queue, approved text, exception approved", 0)
+        },
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("approved text: admitted by the owner exception recorded for #7"),
+        "{}",
+        ran.text
+    );
+    let ran = run_gate_signed(
+        &repo,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+        Signed::Stranger,
+    );
+    assert_eq!(ran.exit, 1, "{}", ran.text);
+    assert!(
+        ran.text.contains("no owner signature admits #7"),
+        "{}",
+        ran.text
+    );
+    let push = needs(
+        &[
+            ("governance", "success"),
+            ("preflight", "success"),
+            ("code", "success"),
+            ("supply-chain", "success"),
+            ("workflow-lint", "success"),
+            ("sg-scan", "success"),
+            ("secret-scan", "success"),
+            ("ai-review", "skipped"),
+            ("review-exception", "skipped"),
+        ],
+        None,
+        false,
+    );
+    let ran = run_gate(&repo, "push", &push, "");
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("approved text: reported on push; it was approved on its pull request"),
+        "{}",
+        ran.text
+    );
+
+    // With a move to complete and a ratification beside it.
+    let draft = DRAFT_SPEC.replace("007-x", "008-y");
+    let mut repo = repo_with_base(&[(SPEC_PATH, TEXT_SPEC), ("specs/008-y/spec.md", &draft)]);
+    repo.commit(
+        SPEC_PATH,
+        &text_with("must do one", "may do one").replace("pending", "complete"),
+    );
+    repo.commit(
+        "specs/008-y/spec.md",
+        &draft.replace("status: draft", "status: approved"),
+    );
+    let ran = run_gate(
+        &repo,
+        "pull_request",
+        &approved("no-findings", false),
+        "topic",
+    );
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    for named in ["approved text: this", "ratification: this", "completion: "] {
+        assert!(ran.text.contains(named), "{named}: {}", ran.text);
+    }
+    assert_eq!(
+        ran.text.matches("owner signature: verified for #7").count(),
+        1,
+        "{}",
+        ran.text
+    );
+}
+
+/// Spec 206 R-1: a changed path with a space, a quote, a line break or a
+/// letter outside ASCII is read as itself, and cannot start a line of the log.
+#[test]
+fn approved_text_reads_every_path_as_it_is() {
+    for (dir, shown) in [
+        ("specs/a b", "- specs/a b/spec.md: the section Behavior"),
+        ("specs/caf\u{e9}", "- specs/caf\u{e9}/spec.md: the section"),
+        ("specs/a\"b\\c", "- specs/a\"b\\c/spec.md: the section"),
+        (
+            "specs/a\n::error::b",
+            "- specs/a?::error::b/spec.md: the section",
+        ),
+        ("specs/[a]*", "- specs/[a]*/spec.md: the section Behavior"),
+    ] {
+        let path = format!("{dir}/spec.md");
+        let mut repo = repo_with_base(&[(SPEC_PATH, TEXT_SPEC), (&path, TEXT_SPEC)]);
+        let root = repo.root().to_path_buf();
+        write(&root, &path, &text_with("must do one", "may do one"));
+        git(&root, &["add", "--all", "specs"]);
+        git(&root, &["commit", "--quiet", "-m", "change"]);
+        repo.head = git(&root, &["rev-parse", "HEAD"]);
+        let ran = run_gate(&repo, "pull_request", &unreviewed(), "topic");
+        assert_eq!(ran.exit, 1, "{path}: {}", ran.text);
+        assert!(ran.text.contains(shown), "{path}: {}", ran.text);
+        let ran = authority_output(&repo);
+        assert_eq!(ran.exit, 0, "{path}: {}", ran.text);
+        assert_eq!(ran.output("approved_text"), "true", "{path}: {}", ran.text);
+        assert!(ran.text.contains(shown), "{path}: {}", ran.text);
+    }
+}
+
+/// Spec 206 R-1 and R-5: the governance job asks the gate at the base, and
+/// runs nothing of the candidate. Where the base's gate has no answer, a
+/// changed spec.md asks for the exception and no other change does.
+#[test]
+fn approved_text_is_asked_of_the_gate_at_the_base() {
+    // A candidate that rewrites the gate: its copy would say nothing.
+    let mut repo = text_repo(&text_with("must do one", "may do one"));
+    repo.commit(CI_GATE, "#!/bin/sh\ntouch candidate-ran\nexit 0\n");
+    let ran = authority_output(&repo);
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    assert_eq!(ran.output("approved_text"), "true", "{}", ran.text);
+    assert!(
+        ran.text
+            .contains("- specs/007-x/spec.md: the section Behavior"),
+        "{}",
+        ran.text
+    );
+    assert!(!repo.root().join("candidate-ran").exists());
+    // Its copy would ask for everything: the base's still answers.
+    let mut repo = text_repo(&text_with("Pending implementation.", "Written."));
+    repo.commit(CI_GATE, "#!/bin/sh\ntouch candidate-ran\necho - all\n");
+    let ran = authority_output(&repo);
+    assert_eq!(ran.output("approved_text"), "false", "{}", ran.text);
+    assert!(!repo.root().join("candidate-ran").exists());
+
+    // The first pull request after an upgrade meets revision 52's gate.
+    let old = revision_fifty_two();
+    let old = &old.templates.iter().find(|t| t.path == CI_GATE).unwrap();
+    for at_base in [Some(old.body.as_str()), None] {
+        let mut repo = repo_with_base(&[(SPEC_PATH, TEXT_SPEC)]);
+        let root = repo.root().to_path_buf();
+        git(&root, &["checkout", "--quiet", "main"]);
+        match at_base {
+            Some(body) => {
+                write(&root, CI_GATE, body);
+                git(&root, &["add", CI_GATE]);
+            }
+            None => {
+                git(&root, &["rm", "--quiet", CI_GATE]);
+            }
+        }
+        git(&root, &["commit", "--quiet", "-m", "another gate"]);
+        repo.base = git(&root, &["rev-parse", "HEAD"]);
+        git(&root, &["checkout", "--quiet", "-B", "topic", "main"]);
+        repo.commit("README.md", "# edited\n");
+        let ran = authority_output(&repo);
+        assert_eq!(ran.exit, 0, "{}", ran.text);
+        assert_eq!(ran.output("approved_text"), "false", "{}", ran.text);
+        repo.commit(SPEC_PATH, &text_with("Pending implementation.", "Written."));
+        let ran = authority_output(&repo);
+        assert_eq!(ran.exit, 0, "{}", ran.text);
+        assert_eq!(ran.output("approved_text"), "true", "{}", ran.text);
+        assert!(
+            ran.text
+                .contains("the ci-gate.sh at the base does not say whether"),
+            "{}",
+            ran.text
+        );
+    }
+
+    // The answer starts the exception job, and ci-gate never reads it.
+    let wf = workflow(repo.root(), "statecraft-ci.yml");
+    let exception_if = wf["jobs"]["review-exception"]["if"].as_str().unwrap();
+    assert!(
+        exception_if.contains("needs.governance.outputs.approved_text == 'true'"),
+        "{exception_if}"
+    );
+    let gate = std::fs::read_to_string(repo.root().join(CI_GATE)).unwrap();
+    assert!(!gate.contains("outputs.approved_text"));
+}
+
+/// Spec 206 R-4: the record sections are those the base's policy names.
+#[test]
+fn approved_text_takes_the_record_sections_from_the_base() {
+    let named = |names: Option<serde_json::Value>, head: Option<serde_json::Value>| {
+        let mut repo = Repo::new(&[POLICY, CI_GATE], &[]);
+        let root = repo.root().to_path_buf();
+        let with = |names: &serde_json::Value| {
+            let text = std::fs::read_to_string(root.join(POLICY)).unwrap();
+            let mut policy: serde_json::Value = serde_json::from_str(&text).unwrap();
+            policy["parameters"]["specRecords"] = names.clone();
+            format!("{}\n", serde_json::to_string_pretty(&policy).unwrap())
+        };
+        git(&root, &["checkout", "--quiet", "main"]);
+        if let Some(names) = &names {
+            write(&root, POLICY, &with(names));
+        }
+        let spec = TEXT_SPEC.replace("## 1. Purpose", "## Decisions\n\nOne.\n\n## 1. Purpose");
+        write(&root, SPEC_PATH, &spec);
+        git(&root, &["add", POLICY, SPEC_PATH]);
+        git(&root, &["commit", "--quiet", "-m", "the base"]);
+        repo.base = git(&root, &["rev-parse", "HEAD"]);
+        git(&root, &["checkout", "--quiet", "-B", "topic", "main"]);
+        repo.commit(SPEC_PATH, &spec.replace("One.", "Two."));
+        if let Some(names) = &head {
+            repo.commit(POLICY, &with(names));
+        }
+        run_gate(&repo, "pull_request", &unreviewed(), "topic")
+    };
+    let decisions = serde_json::json!(["Resolved decisions", "Decisions"]);
+    let ran = named(Some(decisions.clone()), None);
+    assert_eq!(ran.exit, 0, "{}", ran.text);
+    for (names, head) in [
+        (None, None),
+        (None, Some(decisions.clone())),
+        (
+            Some(serde_json::json!(["Resolved decisions"])),
+            Some(decisions),
+        ),
+        // A policy written by hand: no list of names exempts nothing.
+        (Some(serde_json::json!("Decisions")), None),
+    ] {
+        let ran = named(names, head);
+        assert_eq!(ran.exit, 1, "{}", ran.text);
+        assert!(
+            ran.text
+                .contains("- specs/007-x/spec.md: the section Decisions"),
+            "{}",
+            ran.text
+        );
+    }
+}
+
+/// Spec 206 R-5: no act taken in the cell admits a change to approved text,
+/// beside a reason that has its own act or alone.
+#[test]
+fn approved_text_is_admitted_by_no_cell_act() {
+    let complete = |text: &str| text.replace("implementation: pending", "implementation: complete");
+    for (what, text) in [
+        ("alone", text_with("must do one", "may do one")),
+        (
+            "beside a move to complete",
+            complete(&text_with("must do one", "may do one")),
+        ),
+    ] {
+        let repo = cell_repo(&[(SPEC_PATH, TEXT_SPEC)], &[(SPEC_PATH, &text)]);
+        let digest = sha256(&text);
+        let act = act_block(
+            &["completion", "--spec", "007-x", "--digest", &digest],
+            &repo.head,
+        );
+        let ran = run_cell_act(&repo, "no-findings", "", &act, |_| {});
+        refused(
+            &ran,
+            "a change to an approved spec's text has no act in the cell",
+            what,
+        );
+    }
+    // The same act admits the move alone.
+    let text = complete(TEXT_SPEC);
+    let repo = cell_repo(&[(SPEC_PATH, TEXT_SPEC)], &[(SPEC_PATH, &text)]);
+    let digest = sha256(&text);
+    let act = act_block(
+        &["completion", "--spec", "007-x", "--digest", &digest],
+        &repo.head,
+    );
+    act_admits(
+        &run_cell_act(&repo, "no-findings", "", &act, |_| {}),
+        "completion by abcd",
+        "the move alone",
+    );
 }
