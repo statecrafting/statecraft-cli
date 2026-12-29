@@ -77,15 +77,15 @@
       "1-1-what-the-rule-would-have-caught-here": "df78573fcd7317cacf01df9923299bb2dfbe13b59b0f70193a695857f49bbc9b",
       "1-purpose": "ee8b96c339979978a81753cd1a6957f428457774d59f1c3c09c24d462f3b1aa6",
       "2-territory": "7dac3a58e533f5097f30c4239fda5e2347fc35cfe0328a210a4fc305b9d84d22",
-      "206-a-change-to-an-approved-spec-s-text-needs-the-owner": "1bb4010883c3067eab08193d356da9933c29057594c2c65e885c22211166cef5",
+      "206-a-change-to-an-approved-spec-s-text-needs-the-owner": "2a77d6c65f513e59386e1e108508ee94c09d44238bb720f2ebc1dc7078dc07e9",
       "3-1-which-files-are-read": "874e3f33bfe823bde523b1f279d9ff7f169cc34795132d45d384c48ec897d573",
-      "3-2-text-outside-the-exempt-parts": "6b4ce95b126b483b9a6e65750b976186015366ebe682e8efcaba06af7bd26024",
+      "3-2-text-outside-the-exempt-parts": "e430005143dded753e004a57389f31be81e6a2f56388972341e536dec1629825",
       "3-3-an-existing-verification-line": "ccd70e0714126b798d7dda943a569b54a6ffb9a3577c7a09e4277fea7beaaa42",
       "3-4-the-names-of-the-record-sections": "6807af0a5e35ca16c8453a97d9b157882528ef5a7c1dba293b23e38fd9e1cb1a",
       "3-5-what-the-gate-asks": "fc4aac4f05b35812338ce7d33fa0d1e304de506157821cff6127fb030a7c858d",
       "3-6-what-this-rule-does-not-see": "9c7cd2f0e036da6e02e581805f6f3f8eb2702634d75803e978927c6a94b85725",
       "3-7-the-revision": "32a58a7d3ed014e13d44d4934ccd642491c8ddfe602ff8fedf42612dad0648eb",
-      "3-behavior": "3fe7419083cb5da18ef9475d6e83455767ab37a80d1ecaae84fac42d5a61b7dd",
+      "3-behavior": "38b9baecd11bb16daf18c99d9738af9a7777df425f9cf463a38df9b776a420bf",
       "4-out-of-scope": "0d6cfc582107cd31b214c8608cfeabb3fd319be12943a996c7f10faa6c2fb329",
       "5-resolved-decisions": "be42f2a7dd0d4fde26adaa1d3de9f428be328d843409aa4461bc89ea08088e00",
       "6-open-for-the-owner": "fbc473b0c285f6b8280d648b0f877bfadb19d1786777195d195a05e640e25ea7",
@@ -114,6 +114,6 @@
     "summary": "Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when a spec becomes approved and when it becomes complete, and asks nothing when the text of an approved spec changes afterwards. AGENTS.md says such a change is a new spec, and nothing holds a pull request to it. A new profile revision has ci-gate read each changed spec.md that the base approves. It asks the owner's act when text outside a short exempt list changes, and when an existing line of the Verification section is changed or removed. What a build writes as its ordinary work stays free. That leaves one hole, which this spec names: the decisions section can say anything.\n",
     "title": "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
   },
-  "shardHash": "2a76b9215ee6f7b7d1947159abf70fa3e9f86c0d86379e615891dd8f7e4d0255",
+  "shardHash": "1ba957a954b7a713b5ee14972e0dd705a904335db3714996cad715ff5eb76bd1",
   "specVersion": "1.11.0"
 }

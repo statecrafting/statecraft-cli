@@ -139,7 +139,8 @@ The file changes approved text when anything outside these parts differs:
 
 The list says what is exempt and never what counts. A key or a section nobody
 thought of therefore asks for the owner. `status`, `title`, `summary`, `amends`
-and `obligations` count, and so do the text before the first section and every
+and `obligations` (a key spec-spine reads itself, and 183 specs here carry)
+count, and so do the text before the first section and every
 other section.
 
 A section starts at a level 2 heading outside a code block and ends at the next
