@@ -2,7 +2,7 @@
 id: "204-host-key-enrolled-by-act"
 title: "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-28"
 summary: >
   Amends specs 038, 127 and 170. Spec 127 trusts a host key only when an owner
