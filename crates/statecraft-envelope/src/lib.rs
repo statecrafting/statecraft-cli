@@ -27,6 +27,7 @@ pub mod authority_chain;
 pub mod bundle;
 pub mod cbor;
 pub mod cell_act;
+pub mod delegated_act;
 pub mod delegation;
 pub mod dimensions;
 pub mod entry;
