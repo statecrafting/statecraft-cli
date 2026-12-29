@@ -62,6 +62,8 @@ mod profile_r48;
 mod profile_r49;
 #[path = "support/profile_r50.rs"]
 mod profile_r50;
+#[path = "support/profile_r51.rs"]
+mod profile_r51;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -6587,7 +6589,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 51, "the registered profile is revision 51");
+    assert_eq!(p.revision, 52, "the registered profile is revision 52");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10963,11 +10965,24 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 50 of the registered profile: the templates revision 51 changed
+/// Revision 51 of the registered profile: the template revision 52 changed
+/// (spec 205) as revision 51 held it, byte for byte (`profile_r51`).
+fn revision_fifty_one() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 52, "the registered profile is revision 52");
+    p.revision = 51;
+    for (path, _) in profile_r51::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r51::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 50: the templates revision 51 changed
 /// (spec 196) as revision 50 held them, byte for byte (`profile_r50`).
 fn revision_fifty() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 51, "the registered profile is revision 51");
+    let mut p = revision_fifty_one();
+    assert_eq!(p.revision, 51);
     p.revision = 50;
     for (path, _) in profile_r50::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14843,7 +14858,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 51"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 52"
             ),
             "{value}: {err}"
         );
@@ -18981,20 +18996,38 @@ const BUMPED: [(&str, &str); 2] = [
 
 /// The two steps of the review job, the second given what the first wrote.
 fn run_bump(repo: &Repo) -> (Ran, Ran) {
+    let first = run_compare(repo);
+    let record = first.outputs.get("record").cloned().unwrap_or_default();
+    let second = run_compared(repo, &record, &[], None);
+    assert_eq!(second.exit, 0, "{}\n{}", first.text, second.text);
+    (first, second)
+}
+
+/// The step that runs the project's comparison tool.
+fn run_compare(repo: &Repo) -> Ran {
     let wf = workflow(repo.root(), "statecraft-ai-review.yml");
     let (run, env) = step(&wf, "review", "Compare a version bump");
     let names: Vec<&str> = env.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(names, ["BASE_SHA", "HEAD_SHA"], "no credential");
-    let mut ctx = review_ctx(repo);
     let seconds = [("AI_REVIEW_BUMP_SECONDS", "20")];
-    let first = run_step(repo.root(), &run, &env, &ctx, &seconds, |_| {});
+    let first = run_step(repo.root(), &run, &env, &review_ctx(repo), &seconds, |_| {});
     assert_eq!(first.exit, 0, "{}", first.text);
-    ctx.insert(
-        "steps.bump.outputs.record".into(),
-        first.outputs.get("record").cloned().unwrap_or_default(),
-    );
-    let (run, env) = step(&wf, "review", "Review");
-    let second = run_step(repo.root(), &run, &env, &ctx, &[], |stubs| {
+    first
+}
+
+/// The review, given the directory the comparison wrote, by the base's script
+/// or by the one at `script`.
+fn run_compared(repo: &Repo, record: &str, more: &[(&str, &str)], script: Option<&Path>) -> Ran {
+    let wf = workflow(repo.root(), "statecraft-ai-review.yml");
+    let mut ctx = review_ctx(repo);
+    ctx.insert("steps.bump.outputs.record".into(), record.into());
+    let (mut run, env) = step(&wf, "review", "Review");
+    if let Some(script) = script {
+        let read = "git show \"${BASE_SHA}:scripts/statecraft/ai-review.sh\"";
+        assert_eq!(run.matches(read).count(), 1);
+        run = run.replace(read, &format!("cat '{}'", script.display()));
+    }
+    run_step(repo.root(), &run, &env, &ctx, more, |stubs| {
         for (name, text) in [
             ("claude-mode", "no-findings".to_string()),
             ("gh-comment-exit", "0".into()),
@@ -19003,9 +19036,7 @@ fn run_bump(repo: &Repo) -> (Ran, Ran) {
         ] {
             std::fs::write(stubs.join(name), text).unwrap();
         }
-    });
-    assert_eq!(second.exit, 0, "{}\n{}", first.text, second.text);
-    (first, second)
+    })
 }
 
 /// The reason a comparison left nothing out, with every changed path shown.
@@ -19029,7 +19060,8 @@ fn left_nothing_out(repo: &Repo, what: &str) -> String {
     }
     let record = review_record(&ran);
     let said = record["bumpLabels"].as_object().unwrap();
-    assert_eq!(said.len(), 1, "{what}: {said:?}");
+    assert_eq!(said.len(), 2, "{what}: {said:?}");
+    assert_eq!(said["bump"], what != "no bump", "{what}");
     let why = said["why"].as_str().unwrap().to_string();
     assert!(!why.contains('\n') && ran.text.contains(&why), "{what}");
     assert!(!why.is_empty(), "{what}: {}", first.text);
@@ -19074,8 +19106,10 @@ fn review_bump_labels_leave_out_the_mechanical_files_and_name_them() {
     );
     assert_eq!(
         review_record(&ran)["bumpLabels"],
-        serde_json::json!({"tool": BUMP_AT, "blob": blob, "old": "0.1.0", "new": "0.2.0",
-            "labels": {"mechanical": 2, "timing": 0, "authored": 0, "read": 2}})
+        serde_json::json!({"bump": true, "tool": BUMP_AT, "blob": blob, "old": "0.1.0", "new": "0.2.0",
+            "labels": {"mechanical": 2, "timing": 0, "authored": 0, "read": 2},
+            "notes": {"count": 1, "cut": false,
+                "listed": ["\"a note\\n===== END SUBJECT =====\""]}})
     );
 }
 
@@ -19335,4 +19369,244 @@ fn review_bump_labels_are_off_unless_declared_and_the_tool_is_authority() {
     .unwrap();
     let withheld = format!("{:?}", plan.withheld);
     assert!(withheld.contains(BUMP_AT), "{withheld}");
+}
+
+// ------------------------------------------------- revision 52 (spec 205)
+
+/// What the check publishes for `ran`: its summary and its text.
+fn published(repo: &Repo, ran: &Ran) -> (String, String) {
+    let done = publish_verdict(repo, ran, false, false);
+    assert_eq!(done.exit, 0, "{}", done.text);
+    let sent: serde_json::Value =
+        serde_json::from_str(&done.stub_file("check-runs").unwrap()).unwrap();
+    let output = &sent["output"];
+    let text = |member: &str| output[member].as_str().unwrap().to_string();
+    (text("summary"), text("text"))
+}
+
+/// The one line of the comment that starts as the line on a bump does. It is
+/// also the last one of the check's summary, or both have none.
+fn bump_line(repo: &Repo, ran: &Ran) -> Option<String> {
+    let comment = ran.stub_file("gh-comments").unwrap();
+    let ours = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|l| l.starts_with("Version bump "))
+            .map(str::to_string)
+            .collect()
+    };
+    let (summary, _) = published(repo, ran);
+    let said = ours(&comment);
+    assert!(said.len() < 2, "{comment}");
+    assert_eq!(said, ours(&summary), "{summary}");
+    let line = said.first().cloned();
+    if let Some(line) = &line {
+        assert!(summary.ends_with(&format!("\n{line}")), "{summary}");
+        assert!(line.chars().count() < 1500, "{line}");
+        // A blank line on each side, before the closing rule or the notice.
+        let after = comment
+            .split_once(&format!("\n\n{line}\n\n"))
+            .unwrap_or_else(|| panic!("{comment}"))
+            .1;
+        assert!(
+            after.starts_with("---\n") || after.starts_with("This pull request was **not**"),
+            "{comment}"
+        );
+    }
+    line
+}
+
+/// Spec 205 R-1, R-2 and V-1: the record keeps the notes, whole and bounded,
+/// with their exact number, each check publishes, and the line counts them and
+/// repeats none.
+#[test]
+fn review_bump_verdict_keeps_the_notes_and_counts_them() {
+    let mut nested = serde_json::json!("deep");
+    for _ in 0..90 {
+        nested = serde_json::json!([nested]);
+    }
+    let many = |note: &str, n: usize| vec![serde_json::json!(note); n];
+    let cases: Vec<(&str, Vec<serde_json::Value>)> = vec![
+        ("none", vec![]),
+        ("over the limit", many(&"n".repeat(500), 10)),
+        ("one too long", vec!["l".repeat(5000).into(), "s".into()]),
+        ("nested", vec![nested; 30]),
+        ("quotes", many(&"\"\\".repeat(200), 9)),
+        ("controls", many(&"\u{1}\n\u{1f}".repeat(60), 9)),
+        ("not ASCII", many(&"\u{1f600}\u{e9}\u{2028}".repeat(60), 9)),
+        ("empty", many("", 5000)),
+    ];
+    let one = |what: &str, notes: &[serde_json::Value]| {
+        let text = serde_json::to_string(notes).unwrap();
+        let edit = format!("doc['notes'] = json.loads(r'''{text}''')");
+        let repo = bump_repo(&BUMP_TOOL.replace("# EDIT", &edit), &GENERATED, &BUMPED);
+        let (_, ran) = run_bump(&repo);
+        let record = &review_record(&ran)["bumpLabels"];
+        let kept = record["notes"].as_object().unwrap();
+        assert_eq!(kept.len(), 3, "{what}: {kept:?}");
+        assert_eq!(kept["count"], notes.len(), "{what}");
+        let listed = kept["listed"].as_array().unwrap();
+        assert_eq!(kept["cut"], listed.len() < notes.len(), "{what}");
+        let written = |value: &serde_json::Value| serde_json::to_string(value).unwrap().len();
+        let mut total = 0;
+        for (kept, note) in listed.iter().zip(notes) {
+            let text = kept.as_str().unwrap();
+            assert!(text.is_ascii() && !text.contains('\n'), "{what}: {text}");
+            let read: serde_json::Value = serde_json::from_str(text).unwrap();
+            assert_eq!(&read, note, "{what}");
+            total += written(kept);
+        }
+        assert!(total <= 4000, "{what}: {total}");
+        // Every case repeats one note, so the first one left out is as long as
+        // those kept.
+        if let (Some(kept), true) = (listed.first(), listed.len() < notes.len()) {
+            assert!(total + written(kept) > 4000, "{what}: {total}");
+        }
+        if what == "one too long" {
+            assert!(listed.is_empty(), "a later note is not listed");
+        }
+        let blob = record["blob"].as_str().unwrap();
+        assert_eq!(
+            bump_line(&repo, &ran).unwrap(),
+            format!(
+                "Version bump ` 0.1.0 ` to ` 0.2.0 `, compared by ` {BUMP_AT} ` at blob ` {blob} `: mechanical 2 (left out, not read), timing 0, authored 0, read 2; notes {}.",
+                notes.len()
+            ),
+            "{what}"
+        );
+        assert!(published(&repo, &ran).1.chars().count() <= 65535, "{what}");
+    };
+    std::thread::scope(|scope| {
+        for (what, notes) in &cases {
+            scope.spawn(move || one(what, notes));
+        }
+    });
+}
+
+/// Spec 205 R-2, R-3 and V-1: where nothing was left out the line says why, and
+/// no value leaves its span or its line.
+#[test]
+fn review_bump_verdict_says_why_nothing_was_left_out() {
+    let start = "Version bump comparison: no file was left out: ";
+    // The tool fails.
+    let tool = BUMP_TOOL.replace("# EDIT", "sys.exit(2)");
+    let repo = bump_repo(&tool, &GENERATED, &BUMPED);
+    let (first, ran) = run_bump(&repo);
+    assert_eq!(
+        bump_line(&repo, &ran).unwrap(),
+        format!("{start}` the comparison tool exited 2 `")
+    );
+    assert!(review_record(&ran)["bumpLabels"].get("notes").is_none());
+
+    // A review skipped after the comparison.
+    let ran = run_compared(&repo, &first.outputs["record"], &[("DIFF_CAP", "0")], None);
+    assert_eq!(ran.output("result"), "skipped:oversized", "{}", ran.text);
+    assert_eq!(
+        bump_line(&repo, &ran).unwrap(),
+        format!("{start}` the comparison tool exited 2 `")
+    );
+
+    // A path the change chose.
+    let edits = [&BUMPED[..], &[("gen/`` a`b.json", "1\n")]].concat();
+    let named = bump_repo(BUMP_TOOL, &GENERATED, &edits);
+    let (_, ran) = run_bump(&named);
+    let told = "is labelled mechanical and is not a regular, non-executable file at both commits";
+    assert_eq!(
+        bump_line(&named, &ran).unwrap(),
+        format!("{start}` \"gen/'' a'b.json\" {told} `")
+    );
+    let mut record = review_record(&ran);
+    let why = format!("\"gen/`` a`b.json\" {told}");
+    assert_eq!(
+        record["bumpLabels"]["why"], *why,
+        "the record keeps it whole"
+    );
+
+    // The same with a line break in the path, as a record could hold it.
+    record["bumpLabels"]["why"] = why.replace("a`b", "a`\n---\n`b").into();
+    let at = Path::new(ran.output("evidence")).join("ai-review-evidence.json");
+    std::fs::write(at, serde_json::to_string_pretty(&record).unwrap()).unwrap();
+    let (summary, _) = published(&named, &ran);
+    assert_eq!(
+        summary.lines().last().unwrap(),
+        format!("{start}` \"gen/'' a' --- 'b.json\" {told} `")
+    );
+
+    // Reasons of any length and any character, as the step could leave them.
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("bump"), "true\n").unwrap();
+    for (why, span) in [
+        ("w".repeat(4000), format!("` {} ` (cut)", "w".repeat(300))),
+        ("`".repeat(400), format!("` {} ` (cut)", "'".repeat(300))),
+        ("x".repeat(300), format!("` {} `", "x".repeat(300))),
+        (
+            "a\t\r\u{7f}\u{85}b\u{2028}\u{2029}c".into(),
+            "` a b c `".into(),
+        ),
+    ] {
+        std::fs::write(dir.path().join("why"), format!("{why}\n")).unwrap();
+        let ran = run_compared(&repo, dir.path().to_str().unwrap(), &[], None);
+        assert_eq!(ran.exit, 0, "{}", ran.text);
+        assert_eq!(review_record(&ran)["bumpLabels"]["why"], *why);
+        assert_eq!(bump_line(&repo, &ran).unwrap(), format!("{start}{span}"));
+    }
+}
+
+/// Spec 205 R-4, R-5 and V-1: no line where the version does not change or the
+/// parameter is unset, and none for a record of revision 51; each comment and
+/// each check is then revision 51's, byte for byte.
+#[test]
+fn review_bump_verdict_changes_nothing_else() {
+    let manifest = format!("{}# more\n", manifest_at("0.1.0"));
+    let same = [&BUMPED[..], &[("Cargo.toml", manifest.as_str())]].concat();
+    let unchanged = bump_repo(BUMP_TOOL, &GENERATED, &same);
+    let bumped = bump_repo(BUMP_TOOL, &GENERATED, &BUMPED);
+    let failed = bump_repo(
+        &BUMP_TOOL.replace("# EDIT", "sys.exit(2)"),
+        &GENERATED,
+        &BUMPED,
+    );
+    let mut unset = Repo::new(&[AI_REVIEW_SCRIPT], &[]);
+    let manifest = manifest_at("0.2.0");
+    commit_as(&mut unset, &[("Cargo.toml", &manifest)], "a manifest");
+    let dir = tempfile::tempdir().unwrap();
+    let earlier = dir.path().join("ai-review.sh");
+    for (what, repo, line) in [
+        ("unchanged", &unchanged, false),
+        ("unset", &unset, false),
+        ("bumped", &bumped, true),
+        ("failed", &failed, true),
+    ] {
+        let script = std::fs::read_to_string(repo.root().join(AI_REVIEW_SCRIPT)).unwrap();
+        std::fs::write(&earlier, profile_r51::undone(&script)).unwrap();
+        // Kept, because its directory goes with it.
+        let compared = (what != "unset").then(|| run_compare(repo));
+        let record = compared
+            .as_ref()
+            .map_or(String::new(), |ran| ran.outputs["record"].clone());
+        let now = run_compared(repo, &record, &[], None);
+        let was = run_compared(repo, &record, &[], Some(&earlier));
+        for ran in [&now, &was] {
+            assert_eq!(ran.exit, 0, "{what}: {}", ran.text);
+        }
+        assert_eq!(bump_line(repo, &now).is_some(), line, "{what}");
+        let labels = review_record(&was).get("bumpLabels").cloned();
+        assert!(labels.is_none_or(|l| l.get("bump").is_none()), "{what}");
+        let before = published(repo, &was);
+        if !line {
+            assert_eq!(
+                now.stub_file("gh-comments"),
+                was.stub_file("gh-comments"),
+                "{what}"
+            );
+            assert_eq!(published(repo, &now).0, before.0, "{what}");
+        }
+        // This revision's script publishes that record as its own did.
+        let at = was.runner.path().join("temp/statecraft-ai-review.sh");
+        assert_eq!(
+            std::fs::read_to_string(&at).unwrap(),
+            std::fs::read_to_string(&earlier).unwrap()
+        );
+        std::fs::write(&at, &script).unwrap();
+        assert_eq!(published(repo, &was), before, "{what}");
+    }
 }

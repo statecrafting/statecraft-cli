@@ -2,7 +2,7 @@
 id: "205-bump-comparison-in-the-verdict"
 title: "The AI review's record keeps the comparison tool's notes, and its comment and check say what a version bump left out"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-28"
 summary: >
   Amends spec 196. On a version bump the AI review may leave out the files a
@@ -13,6 +13,9 @@ summary: >
   summary. A project that does not set the parameter sees no change.
 amends:
   - "196-review-bump-labels"
+extends:
+  # The review's script, the profile's revision and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "024-review-budget-and-ratification"
@@ -169,6 +172,14 @@ with the next profile change that is ready.** It was the draft's one open
 question, and the owner took its recommendation. Every adopter takes one
 more revision, though only a project that sets `review.bump_labels` sees a
 change, so a profile change that is ready then shares the revision.
+
+**2026-12-28: choices the implementing change made where this spec is silent.**
+
+- It is revision 52, and alone in it: no other profile change was ready.
+- The step's file is `bump`. It holds `true` or `false` beside every `why`
+  the step writes.
+- In the skip notice the line stands between the reason and the sentence that
+  says the pull request was not reviewed.
 
 ## 6. Open for the owner
 
