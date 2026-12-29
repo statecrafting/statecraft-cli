@@ -12,10 +12,13 @@
 
 use serde_json::{Value, json};
 use statecraft_envelope::bundle::{
-    AdmissionCheck, DecisionBundle, DelegatedEntry, POLICY_SUPERSEDED, verify,
+    AdmissionCheck, DecisionBundle, DelegatedEntry, HostAnchor, HostReading, HostRecord,
+    POLICY_SUPERSEDED, verify_with,
 };
 use statecraft_envelope::dimensions::AdmissionPolicy;
-use statecraft_envelope::issuer::{RootSetPin, RootSetV2, admit_pinned, strict_hash};
+use statecraft_envelope::issuer::{
+    RootSetDocument, RootSetPin, RootSetV2, admit_pinned, strict_hash,
+};
 use statecraft_envelope::reference::Reference;
 use statecraft_envelope::value::PORTABLE_MAX;
 use statecraft_environment::registry::Registry;
@@ -46,8 +49,8 @@ pub const SUBMIT_USAGE: &str =
     "usage: hosted submit <path> --receipt <accept-answer.json> [--plan]";
 /// `hosted decision`'s usage line.
 pub const DECISION_USAGE: &str = "usage: hosted decision <path> --revision <revision-id> \
-     --root-set <pinned-v2.json> --pin-version <n> --pin-digest <hex> \
-     [--policy <admission-policy.json>] [--scope <scope>]";
+     --root-set <pinned.json> --pin-version <n> --pin-digest <hex> \
+     [--policy <admission-policy.json>] [--scope <scope>] [--tenant <tenant>]";
 
 /// The evidence type a receipt is submitted under.
 pub const RECEIPT_TYPE: &str = "statecraft-cli/receipt";
@@ -392,6 +395,64 @@ const NOT_ESTABLISHED: [&str; 2] = [
     "that the delegation chain the digest names was valid: the reader checked no chain",
 ];
 
+/// What is not read of `host_keys` without `--tenant` (spec 204 section 3.6).
+const NO_TENANT: &str = "that a tenant's owner enrolled any host key by an act: the bundle carries \
+     such enrolments and does not say which tenant owns its repository, so none was read; \
+     give --tenant <tenant>";
+/// What a reading under such an enrolment cannot show.
+const UNSEEN_REVOCATION: &str = "that a host key enrolled by an act is not revoked: a revocation \
+     the cell left out of the bundle cannot be seen in it";
+
+/// One host record, as judged (spec 204 section 3.6).
+fn host_record_json(r: &HostRecord) -> Value {
+    json!({
+        "attestation": r.attestation.to_hex(),
+        "evidenceType": r.evidence_type,
+        "signature": r.signature,
+        "issuerTrust": r.issuer_trust,
+        "reason": r.reason,
+        "anchor": r.anchor.as_ref().map(|a| match a {
+            HostAnchor::RootSet(digest) => json!({"kind": "root-set", "digest": digest.to_hex()}),
+            HostAnchor::TenantAct { fact, assurance } => json!({
+                "kind": "tenant-act",
+                "fact": fact.to_hex(),
+                "assurance": assurance.as_str(),
+            }),
+        }),
+        "forDelegate": r.for_delegate,
+    })
+}
+
+fn host_record_text(r: &HostRecord) -> String {
+    let word = |v: Value| v.as_str().unwrap_or_default().to_string();
+    let mut out = format!(
+        "host record {} ({}): signature {}, issuer trust {}",
+        r.attestation.to_hex(),
+        r.evidence_type,
+        word(json!(r.signature)),
+        word(json!(r.issuer_trust)),
+    );
+    if let Some(why) = r.reason {
+        out.push_str(&format!(", {why}"));
+    }
+    match &r.anchor {
+        Some(HostAnchor::RootSet(_)) => out.push_str("; key enrolled by the pinned root set"),
+        Some(HostAnchor::TenantAct { fact, assurance }) => out.push_str(&format!(
+            "; key enrolled by an act ({}), fact {}",
+            assurance.as_str(),
+            fact.to_hex()
+        )),
+        None => {}
+    }
+    match r.for_delegate {
+        Some("counts") => out.push_str("; may be evidence for a delegated decision"),
+        Some(why) => out.push_str(&format!("; no evidence for a delegated decision: {why}")),
+        None => {}
+    }
+    out.push('\n');
+    out
+}
+
 /// One record carrying `via`, as recorded; `provider`, `account`, `model`
 /// and a registration's `branch` only under `claimed` (spec 153 section 3.4).
 fn delegated_json(e: &DelegatedEntry) -> Value {
@@ -456,8 +517,9 @@ fn delegated_text(e: &DelegatedEntry) -> String {
     out
 }
 
-/// `hosted decision <path> --revision <id> --root-set <pinned-v2.json>
-/// --pin-version <n> --pin-digest <hex> [--policy <file>] [--scope <scope>]`.
+/// `hosted decision <path> --revision <id> --root-set <pinned.json>
+/// --pin-version <n> --pin-digest <hex> [--policy <file>] [--scope <scope>]
+/// [--tenant <tenant>]`.
 pub fn decision(home: &Path, rest: &[String]) -> Outcome {
     let (root, o) = options(
         rest,
@@ -469,6 +531,7 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
             "policy",
             "scope",
             "cell",
+            "tenant",
         ],
         &[],
         DECISION_USAGE,
@@ -494,9 +557,14 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
         Err(a) => return Ok(a),
     };
     let set = match read_input(&o.path("root-set").expect("given"), "--root-set").and_then(|b| {
-        let set = RootSetV2::parse(&b)
-            .and_then(|s| s.verify())
-            .map_err(|e| envelope_refusal("--root-set", &e))?;
+        // Version 3 also enrols host keys, which judge the bundle's host records
+        // (spec 204).
+        let set = match RootSetDocument::parse(&b) {
+            Ok(RootSetDocument::V3(s)) => s.verify(),
+            Ok(_) => RootSetV2::parse(&b).and_then(|s| s.verify()),
+            Err(e) => Err(e),
+        }
+        .map_err(|e| envelope_refusal("--root-set", &e))?;
         admit_pinned(None, &pin, &set).map_err(|e| envelope_refusal("--root-set", &e))?;
         Ok(set)
     }) {
@@ -544,7 +612,23 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
         }
     };
     let scope = o.get("scope").unwrap_or("platform");
-    let v = verify(&bundle, &set, scope, policy.as_ref());
+    // Only record bytes the bundle carries are read (spec 204 section 3.6).
+    let reading = HostReading {
+        tenant: o.get("tenant"),
+        kept: None,
+    };
+    let v = verify_with(&bundle, &set, scope, policy.as_ref(), reading);
+    let mut not_established: Vec<&str> = Vec::new();
+    if !v.delegated.is_empty() {
+        not_established.extend(NOT_ESTABLISHED);
+    }
+    if v.divergence.is_none() && bundle.host_keys.is_some() && reading.tenant.is_none() {
+        not_established.push(NO_TENANT);
+    }
+    let by_act = |r: &HostRecord| matches!(r.anchor, Some(HostAnchor::TenantAct { .. }));
+    if v.host_records.iter().any(by_act) {
+        not_established.push(UNSEEN_REVOCATION);
+    }
     let admission = match &v.admission {
         AdmissionCheck::None => json!({"state": "none"}),
         AdmissionCheck::Reproduced { decision } => {
@@ -603,11 +687,9 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
         // Spec 153 section 3.4: each record carrying `via`, as recorded, and
         // what the reader does not establish about it.
         "delegated": v.delegated.iter().map(delegated_json).collect::<Vec<_>>(),
-        "notEstablished": if v.delegated.is_empty() {
-            Vec::new()
-        } else {
-            NOT_ESTABLISHED.to_vec()
-        },
+        // Spec 204 section 3.6: no item changes the exit code.
+        "hostRecords": v.host_records.iter().map(host_record_json).collect::<Vec<_>>(),
+        "notEstablished": not_established,
     });
     let mut summary = String::new();
     if !v.root_set_matches() {
@@ -660,9 +742,12 @@ pub fn decision(home: &Path, rest: &[String]) -> Outcome {
     for e in &v.delegated {
         summary.push_str(&delegated_text(e));
     }
-    if !v.delegated.is_empty() {
+    for r in &v.host_records {
+        summary.push_str(&host_record_text(r));
+    }
+    if !not_established.is_empty() {
         summary.push_str("not established:\n");
-        for line in NOT_ESTABLISHED {
+        for line in &not_established {
             summary.push_str(&format!("  {line}\n"));
         }
     }

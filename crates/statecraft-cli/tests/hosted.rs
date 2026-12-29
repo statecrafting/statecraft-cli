@@ -743,3 +743,162 @@ fn hosted_decision_reads_no_erased_object_a_bundle_carries() {
     };
     assert_eq!(read("erased"), read("carried"));
 }
+
+/// Spec 204 section 3.6 through the binary, on the platform's bundle whose
+/// record a host key enrolled by an act signed.
+#[test]
+fn hosted_decision_reports_the_host_records_under_an_enrolment_by_act() {
+    use statecraft_envelope::issuer::{Authorization, Enrolment, IssuerPayload};
+    let file: Value = serde_json::from_str(include_str!(
+        "../../statecraft-envelope/tests/vectors/host-keys-bundles-v1.json"
+    ))
+    .unwrap();
+    let case = file["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "delegated-decision")
+        .unwrap();
+    let mut whole = file["valid"].clone();
+    merge(&mut whole, &case["patch"]);
+    // The same revision in a bundle that carries no record bytes.
+    let plain = file["valid"].clone();
+    // The root set that enrols the file's issuer: its identity opens the run.
+    let first: Vec<u8> = serde_json::from_value(whole["host_keys"]["entries"][0].clone()).unwrap();
+    let first = statecraft_envelope::entry::Entry::decode(&first).unwrap();
+    let key = file["root_set"]["roots"][0]["public_key"].as_str().unwrap();
+    let owner = delegated_bundle::owner();
+    let mut set = delegated_bundle::root_set(&owner, &delegated_bundle::issuer());
+    let payload = IssuerPayload::Enrolment(Enrolment {
+        issuer_id: first.body.payload.hash,
+        public_key: statecraft_envelope::sign::PublicKey::from_hex(key).unwrap(),
+        scope: "platform".into(),
+        not_before: Some(first.body.hlc),
+        not_after: None,
+    });
+    set.enrolments = vec![Authorization {
+        root_key_id: owner.public().id(),
+        signature: owner.sign(payload.kind().domain(), &payload.canonical_bytes()),
+        payload,
+    }];
+    // As version 3, which could also enrol a host.
+    let set = statecraft_envelope::host::RootSetV3 {
+        base: set,
+        host_enrolments: vec![],
+        host_revocations: vec![],
+        commit_key_enrolments: None,
+        commit_key_revocations: None,
+    };
+    let policy = json!({
+        "policy_version": 3, "require_integrity": true, "require_signature": false,
+        "require_issuer_trust": false, "require_claim": false, "min_approvals": 1,
+        "approver_may_not_be_submitter": true, "count_delegated_decisions": true,
+    });
+    let digest = set.verify().unwrap().digest.to_hex();
+    let decide = |served: &Value, last: &[&str]| {
+        let revision = served["revision"].as_str().unwrap().to_string();
+        let served = served.clone();
+        let c = cell(move |_, _, _| answer(200, served.clone()));
+        let p = Project::new(&c.origin);
+        assert_eq!(p.run(&["hosted", "login", p.path()]).status.code(), Some(0));
+        let pinned = p.home.path().join("pinned-204.json");
+        std::fs::write(&pinned, set.to_bytes()).unwrap();
+        let file = p.home.path().join("policy-204.json");
+        std::fs::write(&file, policy.to_string()).unwrap();
+        let mut args = vec!["hosted", "decision", p.path(), "--revision", &revision];
+        args.extend(["--root-set", pinned.to_str().unwrap(), "--pin-version", "1"]);
+        args.extend(["--pin-digest", &digest, "--policy", file.to_str().unwrap()]);
+        args.extend(last);
+        let out = p.run(&args);
+        // No admission is recorded: a finding, whatever the records read.
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        out.stdout
+    };
+    let report = |served: &Value, last: &[&str]| {
+        let args = [last, &["--json"]].concat();
+        let report = json_naming::from_output(&decide(served, &args)).unwrap()["report"].clone();
+        assert_eq!(report["divergence"], Value::Null, "{report}");
+        assert_eq!(
+            report["hostRecords"].as_array().unwrap().len(),
+            1,
+            "{report}"
+        );
+        report
+    };
+    let says = |report: &Value, what: &str| {
+        let lines = report["notEstablished"].as_array().unwrap();
+        lines.iter().any(|l| l.as_str().unwrap().contains(what))
+    };
+
+    let tenant = file["tenant"].as_str().unwrap();
+    let r = report(&whole, &["--tenant", tenant]);
+    let item = &r["hostRecords"][0];
+    assert_eq!(item["evidenceType"], "statecraft-cli/run-record");
+    assert_eq!(
+        (&item["signature"], &item["issuerTrust"]),
+        (&json!("pass"), &json!("pass"))
+    );
+    assert_eq!(item["reason"], Value::Null);
+    let anchor = &case["reading"]["anchor"];
+    assert_eq!(
+        item["anchor"],
+        json!({"kind": "tenant-act", "fact": anchor["fact"], "assurance": "passkey"})
+    );
+    assert_eq!(item["forDelegate"], "counts");
+    assert!(
+        says(&r, "left out of the bundle") && !says(&r, "--tenant"),
+        "{r}"
+    );
+
+    let r = report(&whole, &[]);
+    let item = &r["hostRecords"][0];
+    assert_eq!(
+        (&item["issuerTrust"], &item["reason"]),
+        (&json!("unknown"), &json!("self-anchored"))
+    );
+    assert_eq!(
+        (&item["anchor"], &item["forDelegate"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert!(
+        says(&r, "--tenant") && !says(&r, "left out of the bundle"),
+        "{r}"
+    );
+
+    let r = report(&plain, &["--tenant", tenant]);
+    let item = &r["hostRecords"][0];
+    assert_eq!(
+        (&item["signature"], &item["reason"]),
+        (&json!("unknown"), &json!("bytes-not-carried"))
+    );
+
+    let text = decide(&whole, &["--tenant", tenant]);
+    let text = String::from_utf8_lossy(&text);
+    assert!(
+        text.contains("signature pass, issuer trust pass; key enrolled by an act (passkey)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("may be evidence for a delegated decision"),
+        "{text}"
+    );
+}
+
+/// RFC 7396.
+fn merge(target: &mut Value, patch: &Value) {
+    let Some(patch) = patch.as_object() else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = json!({});
+    }
+    let target = target.as_object_mut().unwrap();
+    for (k, v) in patch {
+        if v.is_null() {
+            target.remove(k);
+        } else {
+            merge(target.entry(k.clone()).or_insert(Value::Null), v);
+        }
+    }
+}
