@@ -22,7 +22,7 @@
       }
     ],
     "id": "205-bump-comparison-in-the-verdict",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-notes-in-the-record",
@@ -97,6 +97,6 @@
     "summary": "Amends spec 196. On a version bump the AI review may leave out the files a project's comparison tool labels mechanical. The published record keeps the counts but not the tool's notes, and neither the comment nor the check's summary mentions the comparison. This spec records the notes, bounded and with their exact number, and adds one line to the comment, the skip notice and the summary. A project that does not set the parameter sees no change.\n",
     "title": "The AI review's record keeps the comparison tool's notes, and its comment and check say what a version bump left out"
   },
-  "shardHash": "19f6f61351713f8c6b979600d9934d342107c43eb1d4d944423bbf9092717742",
+  "shardHash": "8f2ecf3a5ebe69c74c5d91e283368dac00badf0ab156e1422deaed3c11ef7b3a",
   "specVersion": "1.11.0"
 }
