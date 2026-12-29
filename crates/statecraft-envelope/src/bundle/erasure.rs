@@ -23,9 +23,9 @@ use crate::verdict::EvidenceVerdict;
 
 /// The member of an artifact attestation's signed `extra` map that names the
 /// evidence type.
-const TYPE: &str = "statecraft_evidence_type";
+pub(super) const TYPE: &str = "statecraft_evidence_type";
 /// The member that names the artifact's kept bytes.
-const KEPT: &str = "statecraft_retained_artifact";
+pub(super) const KEPT: &str = "statecraft_retained_artifact";
 
 /// How many choices of who made the erased change requests are tried.
 const CHOICES: usize = 20_000;
@@ -160,7 +160,7 @@ fn point(r: &Reader<'_>, resolved: &Resolved) -> usize {
 }
 
 /// The evidence reference an artifact's claim or a verdict's claim holds.
-fn reference(predicate: &str, claim: &Value) -> Option<BTreeMap<String, Value>> {
+pub(super) fn reference(predicate: &str, claim: &Value) -> Option<BTreeMap<String, Value>> {
     let m = claim.as_map()?;
     let holder = if predicate == ARTIFACT {
         m

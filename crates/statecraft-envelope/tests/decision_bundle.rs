@@ -35,6 +35,8 @@ use statecraft_envelope::via::Submitter;
 mod delegated_bundle;
 #[path = "support/erased.rs"]
 mod erased;
+#[path = "support/host_keys.rs"]
+mod host_keys;
 
 fn signer(label: &str) -> Signer {
     Signer::from_seed(blake3::hash(label.as_bytes()).as_bytes())
@@ -216,6 +218,7 @@ impl Scope {
             delegations: None,
             policies: BTreeMap::new(),
             artifacts: None,
+            host_keys: None,
         }
     }
 }

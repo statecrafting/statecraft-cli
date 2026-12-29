@@ -24,7 +24,7 @@ pub const DELEGATION_VERIFIED: &str = "statecraft/delegation-verified/v1";
 /// The evidence types whose kept bytes a bundle carries.
 const KEPT: [&str; 2] = ["statecraft-cli/run-record", "statecraft-cli/host-signature"];
 /// The one construction those types' digests are written under.
-const FILE_BYTES: &str = "file-bytes-sha256";
+pub(super) const FILE_BYTES: &str = "file-bytes-sha256";
 
 /// A chain record's claim.
 struct ChainClaim {
@@ -205,7 +205,7 @@ fn chain_claim(v: &Value) -> Result<(String, ChainClaim), String> {
 }
 
 /// A keyed member's objects, each checked against its key.
-fn keyed<'b>(
+pub(super) fn keyed<'b>(
     objects: &'b BTreeMap<String, Vec<u8>>,
     member: &str,
 ) -> Result<BTreeMap<Cid, &'b [u8]>, String> {
