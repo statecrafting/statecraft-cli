@@ -17,8 +17,8 @@
     ],
     "implementingPaths": [],
     "specId": "206-approved-text-needs-the-owner",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "1ba957a954b7a713b5ee14972e0dd705a904335db3714996cad715ff5eb76bd1"
+  "shardHash": "6282bb4e93435f60d9ed440a84a13851f42e07afcf044f68281cb8e3bb0555ed"
 }
