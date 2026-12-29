@@ -323,6 +323,9 @@ fn refused(word: &'static str, detail: impl Into<String>) -> Refused {
 /// The word for an act that verifies and is not for this reason.
 pub const NOT_BINDING: &str = "act-not-binding";
 
+/// The word for a delegated act whose rules are not all built.
+pub const NOT_ADMITTED: &str = "delegation-not-admitted";
+
 /// Whether `record` holds an owner act that admits `reason` under `pins`.
 ///
 /// # Errors
@@ -340,7 +343,7 @@ pub fn verify(
         Some("passkey") => {}
         Some("delegate") => {
             return Err(refused(
-                "delegation-not-admitted",
+                NOT_ADMITTED,
                 "a delegate took this act, and no delegated act is admitted",
             ));
         }

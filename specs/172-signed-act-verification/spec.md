@@ -568,20 +568,23 @@ form of the bundle that carries a delegated act (section 3.9 Q-4), and the
 record of a chain's root is not pinned here (spec 179 section 3.2). Until they
 are built, no delegated act is admitted, `delegated` declared or not.
 
-**2026-12-28: the bundle of a delegated act is read, and it still admits
-nothing.** The platform stated the form `statecraft/delegated-act/v1` (its spec
-021, section 3.7 and the entries of 2026-12-25 and 2026-12-29 in its section 5)
-and gave a vector of a `spec.ratify` at its commit
-`2e280e55ef81db70456461c7c8556d9d7f4635ce`. The envelope crate reads that form
-and answers each condition of section 3.6 by itself; the vector's 38 cases give
-the same answers here. What the change chose where this spec is silent:
-- `root_set` pins the SHA-256 of the root set's bytes exactly as the bundle
-  carries them, a trailing newline included. It is not the BLAKE3 digest that
-  spec 035's operator pin takes.
-- No record of item 8 is read yet. A `spec.ratify` asks for none, and an act of
+**2026-12-29 (the owner): a delegated act is refused when the policy link in
+force sets `cap`, `distinct` or `critical` on its kind,** until the platform
+settles how each is checked: the bundle does not show whether such a limit is
+kept. The word is `delegation-not-admitted` (platform spec 021 section 3.7), an
+answer to item 3; a link that does not name the delegate stays `role-not-held`.
+
+**2026-12-28, updated 2026-12-29: the bundle of a delegated act is read, and it
+still admits nothing.** The envelope crate reads the platform's form
+`statecraft/delegated-act/v1` (its spec 021 section 3.7) and answers each
+condition of section 3.6 by itself, for a `spec.ratify`. It gives the answers of
+the platform's vector at `a02462064a51df36bb8de4fde49bb574a33b8fc3`: 47 cases, 19
+refused whole, one of them a claim whose `delegate.sub` is not the act's actor.
+What it chose where this spec is silent:
+- `root_set` pins the SHA-256 of the root set's bytes exactly as carried, a
+  trailing newline included, not the BLAKE3 digest of spec 035's operator pin.
+- No record of item 8 is read yet: a `spec.ratify` asks for none, and an act of
   another kind is refused `delegate-is-author`.
-- The terms a policy puts on a delegate (`cap`, `distinct`, `critical`) are not
-  judged: the bundle carries nothing that shows whether they hold.
 - Nothing calls the reader. `act verify` answers a delegate's record
   `delegation-not-admitted` as before, until items 8 and 10 are built. The
   platform also lets no grant name an act on a pull request yet.
