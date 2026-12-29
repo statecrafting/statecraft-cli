@@ -28,6 +28,8 @@ depends_on:
 extends:
   # The bundle reader, the judgement, the vector and their tests.
   - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # The option, the report and their tests.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -273,6 +275,9 @@ Spec 179's hold on counting such a decision stays (section 3.7).
 - The work is two changes: first the reader and its judgement in
   `crates/statecraft-envelope/`, then the option and the report in
   `crates/statecraft-cli/`, which declares its own `extends` edge.
+- `hosted decision` also takes a version 3 root set in `--root-set`. It read
+  version 2 only, which enrols no host, so no answer could have named a
+  `root-set` anchor.
 - `verify` keeps its arguments. `verify_with` also takes the tenant and, for the
   platform's vector, record bytes the caller kept. `hosted decision` gives no
   such bytes.

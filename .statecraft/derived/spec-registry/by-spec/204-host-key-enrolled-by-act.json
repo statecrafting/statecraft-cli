@@ -25,6 +25,14 @@
           "kind": "directory",
           "path": "crates/statecraft-envelope/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
       }
     ],
     "id": "204-host-key-enrolled-by-act",
@@ -81,7 +89,7 @@
     "sectionDigests": {
       "1-purpose": "e595fd75cea4de509b22cc27090642cfd495c793068b10a6aee10616cfd9fec9",
       "2-territory": "32bbf2ab703855de8130d51b07a3770c20d7de4a850f7925c543d400d6b53b16",
-      "204-a-host-key-enrolled-by-an-act": "d3f2b6ea9be5c9264551af947999f8a6f33b4a893820ab43eaeb713f9fb372ed",
+      "204-a-host-key-enrolled-by-an-act": "834364cd296e81c476cc8b407be4bae565428f1bc2c74b956ef27aaf8309b64a",
       "3-1-the-text-and-the-vector": "8375c7d40792b97bb6d143897ed78ebe3dea2a83107bf784a52de7cac487f943",
       "3-2-what-fails-the-bundle-whole": "c0140ab7e5ab0e2a3b92bbe2c2d7303903ca6fadbf116d6b238b88eb4d310a05",
       "3-3-when-an-enrolment-counts": "edf685aa71ebd79adc1c532784688f4bb0778b513cc03d1c863007779152e287",
@@ -91,7 +99,7 @@
       "3-7-what-does-not-change": "96d7370104dc85bacf670837a47d52cc7321a8d3861be5b13f7ab16e966ec2fd",
       "3-behavior": "cfbe08a8c1da06fcf111e7ff921fdb7186abfc3b068c5a8d6a28520c01e4c02c",
       "4-out-of-scope": "d848e2c01811c50c17b6893fe7b53257ee4482df09496093e82606308e75e698",
-      "5-resolved-decisions": "0d934d7e166c5ddbd863ac9d0737714145bd2be482efbc83288626df5ed13655",
+      "5-resolved-decisions": "dbeea2d78b2676a2740dff584ed1665e1f06d0a73117feee8cc5699d1e26be47",
       "6-open-for-the-owner": "24ce100b2e4c62c96767fc7774894925acb7d28562433559b411bfc4dc5822e5",
       "verification": "79eaae4dda547759f7bcf6e9cb2ed1c19659a5b38732316c90f567b1a0a18f4b"
     },
@@ -117,6 +125,6 @@
     "summary": "Amends specs 038, 127 and 170. Spec 127 trusts a host key only when an owner root enrols it in a root set. The platform now also lets an owner of a tenant enrol one by a confirmed act, and a decision bundle carries the proof in a member named host_keys. The reader ignores that member. This spec makes it check the member, judge the host records the bundle carries under both kinds of enrolment, and report each one. What the reader cannot show reads unknown and never pass.\n",
     "title": "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
   },
-  "shardHash": "92a397d67bec91c92d88414901c595e621d86c932a67836678ebfabbadcb57ef",
+  "shardHash": "c729eaeeb66342287c8e2390d7827ede6adbba280b08fb65050a834b1d10e05c",
   "specVersion": "1.11.0"
 }
