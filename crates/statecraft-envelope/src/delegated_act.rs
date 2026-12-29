@@ -23,7 +23,7 @@ use serde::Deserialize;
 use crate::attestation::Attestation;
 use crate::authority_chain::{Chain, ChainRefusal, Hex, InForce, RawAssertion, RawBundle};
 use crate::bundle::HUMAN_ACT;
-use crate::cell_act::{NOT_BINDING, Pins};
+use crate::cell_act::{NOT_ADMITTED, NOT_BINDING, Pins};
 use crate::delegation::{DelegationRevoked, PLATFORM_SCOPE};
 use crate::entry::Entry;
 use crate::fact::FactEnvelope;
@@ -47,6 +47,8 @@ pub const FRESHNESS_MS: u64 = 24 * 60 * 60 * 1000;
 pub const MALFORMED: &str = "bundle-malformed";
 /// The word for a root set other than the pinned one.
 pub const ROOT_SET_NOT_PINNED: &str = "root-set-not-pinned";
+/// The word for a policy that does not name the delegate for the kind.
+const NOT_HELD: &str = "role-not-held";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,10 +94,10 @@ struct Raw {
     root_set: Hex,
 }
 
-/// What a claim says of the delegate that signed the act.
+/// What a claim says of the delegate that signed the act. Its `sub` is the act's
+/// actor, or the bundle is not one record.
 struct Delegate {
     key: String,
-    sub: String,
     signature: Signature,
 }
 
@@ -138,8 +140,9 @@ pub struct Judged {
     /// Item 3: the links the act names are those in force at its time; `None`
     /// where the chain does not verify.
     pub policy: Option<Answer>,
-    /// Item 3: those in force name this delegate for the kind; `None` where the
-    /// chain does not verify.
+    /// Item 3: those in force name this delegate for the kind, and set no limit
+    /// on it that the bundle cannot show to be kept; `None` where the chain does
+    /// not verify.
     pub mode: Option<Answer>,
     /// Items 4 and 6: a pinned owner's assertion over the grant, which is the
     /// one grant of the delegation's chain.
@@ -221,19 +224,19 @@ fn committed(entry: &Hex, fact: &Hex) -> Option<(Entry, FactEnvelope)> {
     (entry.body.payload == cid(Codec::DagCbor, &fact.0)).then_some((entry, read))
 }
 
-/// The claim's `delegate`, when it is exactly the four members, and the
-/// delegation it names.
-fn delegate_of(claim: &BTreeMap<String, Value>) -> Option<(Delegate, &str)> {
+/// The claim's `delegate`, when it is exactly the four members and names `actor`,
+/// and the delegation it names.
+fn delegate_of<'c>(claim: &'c BTreeMap<String, Value>, actor: &str) -> Option<(Delegate, &'c str)> {
     let m = claim.get("delegate")?.as_map()?;
     let Value::Bytes(signature) = m.get("signature")? else {
         return None;
     };
     let read = Delegate {
         key: text(m, "key")?.to_string(),
-        sub: text(m, "sub")?.to_string(),
         signature: Signature(signature.as_slice().try_into().ok()?),
     };
-    (m.len() == 4).then_some((read, text(m, "delegation")?))
+    let whole = m.len() == 4 && text(m, "sub") == Some(actor);
+    whole.then_some((read, text(m, "delegation")?))
 }
 
 impl Grant {
@@ -322,7 +325,7 @@ impl DelegatedAct {
         let attestation = Attestation::decode(&r.attestation.0).ok()?;
         let claim = crate::cbor::decode(&r.claim.0).ok()?;
         let claim = claim.as_map()?;
-        let (delegate, delegation) = delegate_of(claim)?;
+        let (delegate, delegation) = delegate_of(claim, &act.sub)?;
         let one_record = fact.kind == "attestation.issued"
             && fact.body.get("attestation")
                 == Some(&Value::Link(cid(Codec::DagCbor, &r.attestation.0)))
@@ -395,7 +398,7 @@ impl DelegatedAct {
         let age = self.act.issued_at.saturating_sub(self.checkpoint.physical);
         Judged {
             policy: in_force.map(|f| ensure(self.names(f), "policy-not-in-force")),
-            mode: in_force.map(|f| ensure(self.delegated(f), "role-not-held")),
+            mode: in_force.map(|f| self.delegated(f)),
             chain: chain.map(|_| ()).map_err(ChainRefusal::word),
             grant_assertion: crate::authority_chain::owner_signed(
                 &grant.act,
@@ -405,9 +408,7 @@ impl DelegatedAct {
             .map(|_| ())
             .map_err(ChainRefusal::word),
             grant_delegate: ensure(
-                self.act.sub == grant.delegate
-                    && self.delegate.sub == grant.delegate
-                    && self.act.tenant == grant.act.tenant,
+                self.act.sub == grant.delegate && self.act.tenant == grant.act.tenant,
                 "delegation-invalid",
             ),
             grant_scope: ensure(grant.reaches(&self.act), "delegation-scope"),
@@ -454,15 +455,20 @@ impl DelegatedAct {
     }
 
     /// Whether the links in force name this delegate, under this delegation, for
-    /// the act's kind. An override decides the kinds it names.
-    fn delegated(&self, in_force: Option<InForce<'_>>) -> bool {
-        let Some(f) = in_force else { return false };
+    /// the act's kind, and without a limit: the bundle does not show whether a
+    /// `cap`, `distinct` or `critical` is kept, so an act under one is refused. An
+    /// override decides the kinds it names.
+    fn delegated(&self, in_force: Option<InForce<'_>>) -> Answer {
+        let f = in_force.ok_or(NOT_HELD)?;
         let of = |l: &crate::authority_chain::ChainLink| l.link.modes.get(&self.act.kind).cloned();
         match f.over.and_then(of).or_else(|| of(f.tenant)) {
-            Some(Mode::Delegate(d)) => {
-                d.principal == self.act.sub && d.delegation == self.grant.act.id
+            Some(Mode::Delegate(d))
+                if d.principal == self.act.sub && d.delegation == self.grant.act.id =>
+            {
+                let limited = d.cap.is_some() || d.distinct || d.critical;
+                ensure(!limited, NOT_ADMITTED)
             }
-            _ => false,
+            _ => Err(NOT_HELD),
         }
     }
 

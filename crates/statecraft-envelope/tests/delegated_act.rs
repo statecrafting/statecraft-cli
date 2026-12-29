@@ -1,6 +1,6 @@
 //! Statecraft-cli spec 172 section 3.6 for a `spec.ratify`, against the
 //! platform's vector, copied byte for byte from statecrafting/statecraft at
-//! 2e280e55ef81db70456461c7c8556d9d7f4635ce,
+//! a02462064a51df36bb8de4fde49bb574a33b8fc3,
 //! `crates/statecraft-trust/tests/vectors/delegated-act-v1.json` (test keys
 //! only). The vector exercises no evidence reader, and this crate has none.
 
@@ -13,7 +13,7 @@ use statecraft_envelope::hash::sha256_hex;
 use statecraft_envelope::passkey::Credential;
 
 const VECTOR: &str = include_str!("vectors/delegated-act-v1.json");
-const VECTOR_SHA256: &str = "54fc3a1548d07e03fc3519ee84d4a8ff2a78165a00ef5b5211b98726268e02d1";
+const VECTOR_SHA256: &str = "ad4a125eaf203a85830bfbd7d8dda9674e6fb02f4ede60f00dd4daeec56118d2";
 
 fn vector() -> Json {
     assert_eq!(sha256_hex(VECTOR.as_bytes()), VECTOR_SHA256);
@@ -119,7 +119,7 @@ fn every_case_is_refused_as_the_platform_says() {
         }
     }
     assert!(differ.is_empty(), "{differ:#?}");
-    assert_eq!(seen, (22, 16));
+    assert_eq!(seen, (28, 19));
 }
 
 /// The root set is pinned by the SHA-256 of its bytes, and by nothing else.
