@@ -2,7 +2,7 @@
 id: "204-host-key-enrolled-by-act"
 title: "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-28"
 summary: >
   Amends specs 038, 127 and 170. Spec 127 trusts a host key only when an owner
@@ -25,6 +25,9 @@ depends_on:
   - "179-delegation-chain-root"
   - "190-delegated-bundle-reader"
   - "203-tombstone-decides-erasure"
+extends:
+  # The bundle reader, the judgement, the vector and their tests.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 obligations:
   - id: "R-1"
     kind: requirement
@@ -264,6 +267,22 @@ record. An option that supplies the bytes can be added when somebody needs it.
 a delegated decision** (section 3.5). The cell and the platform's gate apply the
 same rules, and a reader that did not would call an honest admission diverged.
 Spec 179's hold on counting such a decision stays (section 3.7).
+
+**2026-12-28: choices the implementing change made where this spec is silent.**
+
+- The work is two changes: first the reader and its judgement in
+  `crates/statecraft-envelope/`, then the option and the report in
+  `crates/statecraft-cli/`, which declares its own `extends` edge.
+- `verify` keeps its arguments. `verify_with` also takes the tenant and, for the
+  platform's vector, record bytes the caller kept. `hosted decision` gives no
+  such bytes.
+- Where a part of an act's record is erased and nothing carried still names it,
+  one carried tombstone that serves no other part accounts for it.
+- A record that no readable line signs, in a bundle with a signature line that
+  cannot be read, is not called `unsigned`: that line may have signed it. It
+  reads `signature` `unknown` with the reason `signature-erased`, or
+  `signature-not-carried` where no such line is erased.
+- A signature line that does not parse names no record, so it signs none.
 
 ## 6. Open for the owner
 

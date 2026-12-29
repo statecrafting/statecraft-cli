@@ -348,6 +348,7 @@ impl Repo {
             delegations,
             policies: BTreeMap::new(),
             artifacts: None,
+            host_keys: None,
         }
     }
 }

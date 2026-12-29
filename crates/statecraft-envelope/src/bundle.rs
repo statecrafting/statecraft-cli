@@ -59,14 +59,22 @@
 //! superseded. Without an admission there is nothing to supersede and
 //! neither is checked.
 //!
+//! **Host keys enrolled by an act** (spec 204). `host_keys` proves that a
+//! tenant's owner enrolled a host key; [`host_keys`] checks it whole and judges
+//! the bundle's host records under it. No judgement is a divergence.
+//!
 //! One limit is the format's: the first entry's parent lies outside the
 //! bundle, so its parent link cannot be checked from the bundle alone.
 
 mod carriage;
 mod erasure;
+mod host_keys;
 
 pub use carriage::DELEGATION_VERIFIED;
 use erasure::{Erasure, Unreadable};
+pub use host_keys::{
+    HOST_KEY_ENROLLED, HOST_KEY_REVOKED, HostAnchor, HostKeyFacts, HostReading, HostRecord,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -140,6 +148,10 @@ pub struct DecisionBundle {
     /// bundle with a delegated decision, and by no other.
     #[serde(default)]
     pub artifacts: Option<BTreeMap<String, Vec<u8>>>,
+    /// The enrolments by act of the keys that signed the bundle's host records
+    /// (platform spec 025 B-11). Absent when no such key signed one.
+    #[serde(default)]
+    pub host_keys: Option<HostKeyFacts>,
 }
 
 /// The delegation facts a bundle carries (platform spec 019 B-6, spec 153
@@ -312,6 +324,9 @@ pub struct Verification {
     /// The supersession the bundle's policy changes derive; none when the
     /// revision is not superseded or the bundle did not verify.
     pub superseded: Option<Superseded>,
+    /// Every host record of the bundle, as judged (spec 204), in scope order;
+    /// empty when the bundle did not verify.
+    pub host_records: Vec<HostRecord>,
 }
 
 impl Verification {
@@ -426,6 +441,18 @@ pub fn verify(
     scope: &str,
     policy: Option<&AdmissionPolicy>,
 ) -> Verification {
+    verify_with(bundle, pinned, scope, policy, HostReading::default())
+}
+
+/// [`verify`], with what the caller supplies to judge host records (spec 204).
+/// `reading` changes nothing but [`Verification::host_records`].
+pub fn verify_with(
+    bundle: &DecisionBundle,
+    pinned: &VerifiedRootSet,
+    scope: &str,
+    policy: Option<&AdmissionPolicy>,
+    reading: HostReading<'_>,
+) -> Verification {
     let mut out = Verification {
         pinned_root_set: pinned.digest,
         bundle_root_set: bundle.root_set,
@@ -438,6 +465,7 @@ pub fn verify(
         admission: AdmissionCheck::NotReproduced("the bundle did not verify".into()),
         delegated: Vec::new(),
         superseded: None,
+        host_records: Vec::new(),
     };
     let mut reader = Reader {
         bundle,
@@ -447,14 +475,15 @@ pub fn verify(
         again: BTreeSet::new(),
         tombstoned: BTreeSet::new(),
     };
-    match walk(&mut reader, policy) {
-        Ok((decisions, erased, prescreen, admission, delegated, superseded)) => {
+    match walk(&mut reader, policy, reading) {
+        Ok((decisions, erased, prescreen, admission, delegated, superseded, records)) => {
             out.decisions = decisions;
             out.erased_decisions = erased;
             out.prescreen = prescreen;
             out.admission = admission;
             out.delegated = delegated;
             out.superseded = superseded;
+            out.host_records = records;
         }
         Err(why) => out.divergence = Some(why),
     }
@@ -514,6 +543,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
     };
     let mut resolved = resolve(&mut r, false)?;
     delegated(&mut r, &resolved)?;
+    host_keys::read(bundle, None)?;
     let prescreen = prescreen_of(&mut r, &resolved.attestations)?;
     let recorded = admission_claim(&mut r, &resolved)?.map(|rm| RecordedAdmission {
         policy: text(&rm, "policy").map(str::to_string),
@@ -541,6 +571,7 @@ type Walked = (
     AdmissionCheck,
     Vec<DelegatedEntry>,
     Option<Superseded>,
+    Vec<HostRecord>,
 );
 
 /// A `repository.policy-changed` fact as recorded: the digests it names, in
@@ -1195,6 +1226,74 @@ struct PlatformRun {
     grants: BTreeMap<String, DelegationGranted>,
 }
 
+/// The entries of a carried run of the `platform` scope, once it verifies: it
+/// starts at a parentless entry whose payload is the identity of an issuer the
+/// pinned set enrols in that scope, each entry follows the one before it with a
+/// later clock, and each is signed by a key eligible in that scope at its time.
+/// With no pinned set the order alone is checked. `member` opens each error.
+fn platform_run(
+    member: &str,
+    run: &[Vec<u8>],
+    pinned: Option<&VerifiedRootSet>,
+) -> Result<Vec<Entry>, String> {
+    let mut entries: Vec<Entry> = Vec::new();
+    for (i, bytes) in run.iter().enumerate() {
+        let previous = entries.last();
+        let what = format!("{member}platform entry {i}");
+        let entry = Entry::decode(bytes).map_err(|e| format!("{what} does not decode: {e}"))?;
+        match previous {
+            None if !entry.body.parents.is_empty() => {
+                return Err(format!(
+                    "{what} is not the first entry of the platform scope"
+                ));
+            }
+            Some(p) if entry.body.parents.len() != 1 || entry.body.parents[0] != p.hash() => {
+                return Err(format!("{what}: its parent is not the previous entry"));
+            }
+            Some(p) if entry.body.hlc <= p.body.hlc => {
+                return Err(format!("{what}: its clock is not after its parent's"));
+            }
+            _ => {}
+        }
+        if let Some(pinned) = pinned {
+            let identity =
+                match pinned.eligibility(&entry.body.issuer, entry.body.hlc, PLATFORM_SCOPE) {
+                    IssuerEligibility::Eligible { identity } => identity,
+                    IssuerEligibility::Refused(why) => {
+                        return Err(format!(
+                            "{what}: the signing key is refused by the pinned root set: {why}"
+                        ));
+                    }
+                    IssuerEligibility::Unknown => {
+                        return Err(format!(
+                            "{what}: the signing key is unknown to the pinned root set"
+                        ));
+                    }
+                };
+            let key = pinned
+                .issuer_public_key(&entry.body.issuer)
+                .ok_or_else(|| {
+                    format!("{what}: the pinned root set holds no key for its issuer")
+                })?;
+            entry
+                .verify_signature(&key)
+                .map_err(|_| format!("{what}: the signature does not recompute"))?;
+            // Entry one anchors the run to the scope: no entry names its scope,
+            // and the first is the identity the pinned set enrols.
+            if previous.is_none()
+                && (entry.body.payload.codec != Codec::DagCbor
+                    || entry.body.payload.hash != identity)
+            {
+                return Err(format!(
+                    "{what} is not the identity of the issuer the pinned root set enrols in the platform scope"
+                ));
+            }
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
 /// Verify the `delegation.*` facts the bundle carries against its `via`s
 /// under the pinned set (spec 153 section 3.5), and set each delegated
 /// entry's verified revocation.
@@ -1227,57 +1326,10 @@ fn delegation_facts(
             )),
         };
     };
-    let mut payloads: BTreeSet<Cid> = BTreeSet::new();
-    let mut previous: Option<Entry> = None;
-    for (i, bytes) in d.entries.iter().enumerate() {
-        let what = format!("platform entry {i}");
-        let entry = Entry::decode(bytes).map_err(|e| format!("{what} does not decode: {e}"))?;
-        match &previous {
-            None if !entry.body.parents.is_empty() => {
-                return Err(format!(
-                    "{what} is not the first entry of the platform scope"
-                ));
-            }
-            Some(p) if entry.body.parents.len() != 1 || entry.body.parents[0] != p.hash() => {
-                return Err(format!("{what}: its parent is not the previous entry"));
-            }
-            Some(p) if entry.body.hlc <= p.body.hlc => {
-                return Err(format!("{what}: its clock is not after its parent's"));
-            }
-            _ => {}
-        }
-        let identity = match pinned.eligibility(&entry.body.issuer, entry.body.hlc, PLATFORM_SCOPE)
-        {
-            IssuerEligibility::Eligible { identity } => identity,
-            IssuerEligibility::Refused(why) => {
-                return Err(format!(
-                    "{what}: the signing key is refused by the pinned root set: {why}"
-                ));
-            }
-            IssuerEligibility::Unknown => {
-                return Err(format!(
-                    "{what}: the signing key is unknown to the pinned root set"
-                ));
-            }
-        };
-        let key = pinned
-            .issuer_public_key(&entry.body.issuer)
-            .ok_or_else(|| format!("{what}: the pinned root set holds no key for its issuer"))?;
-        entry
-            .verify_signature(&key)
-            .map_err(|_| format!("{what}: the signature does not recompute"))?;
-        // Entry one anchors the run to the scope: no entry names its scope,
-        // and the first is the identity the pinned set enrols.
-        if previous.is_none()
-            && (entry.body.payload.codec != Codec::DagCbor || entry.body.payload.hash != identity)
-        {
-            return Err(format!(
-                "{what} is not the identity of the issuer the pinned root set enrols in the platform scope"
-            ));
-        }
-        payloads.insert(entry.body.payload);
-        previous = Some(entry);
-    }
+    let payloads: BTreeSet<Cid> = platform_run("", &d.entries, Some(pinned))?
+        .iter()
+        .map(|e| e.body.payload)
+        .collect();
     let mut grants: BTreeMap<String, DelegationGranted> = BTreeMap::new();
     let mut revoked: BTreeMap<String, DelegationRevoked> = BTreeMap::new();
     for (key, bytes) in &d.facts {
@@ -1421,7 +1473,11 @@ fn named_prescreen(p: &Prescreen) -> Option<NamedPrescreen> {
     })
 }
 
-fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, String> {
+fn walk(
+    r: &mut Reader<'_>,
+    policy: Option<&AdmissionPolicy>,
+    reading: HostReading<'_>,
+) -> Result<Walked, String> {
     let counts = policy.is_some_and(AdmissionPolicy::counts_delegated);
     let mut resolved = resolve(r, counts)?;
     let mut entries = delegated(r, &resolved)?;
@@ -1429,12 +1485,22 @@ fn walk(r: &mut Reader<'_>, policy: Option<&AdmissionPolicy>) -> Result<Walked, 
         let run = delegation_facts(r, pinned, &mut entries)?;
         carriage::check(r, pinned, &resolved, run.as_ref(), counts)?;
     }
+    let keys = host_keys::read(r.bundle, r.pinned)?;
+    // What judging reads adds nothing to the objects reported as tombstoned.
+    let tombstoned = r.tombstoned.clone();
+    let records = match r.pinned {
+        Some(pinned) => host_keys::judge(r, pinned, &resolved, keys.as_ref(), reading),
+        None => Vec::new(),
+    };
+    r.tombstoned = tombstoned;
     let superseded = supersession(r, &resolved)?;
     let erased = std::mem::take(&mut resolved.erased_decisions);
     let erasure = Erasure::read(r, &resolved);
     erasure.mark(&mut resolved);
     let (decisions, shown, admission) = admit(r, resolved, policy, &erasure)?;
-    Ok((decisions, erased, shown, admission, entries, superseded))
+    Ok((
+        decisions, erased, shown, admission, entries, superseded, records,
+    ))
 }
 
 /// The pre-screen and the admission, re-evaluated under `policy`.
