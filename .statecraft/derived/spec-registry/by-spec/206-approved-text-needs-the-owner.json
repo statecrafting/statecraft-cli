@@ -32,10 +32,10 @@
         "text": "Such a file changes approved text when it is absent or not a regular file at the head, when its front matter at either commit is not in the plain form the ratification rule reads, or when anything differs outside the exempt parts: the front matter keys extends, establishes, depends_on and implementation, front matter comments and blank lines, the sections the policy names as records, and the Verification section."
       },
       {
-        "anchor": "3-3-an-existing-verification-line",
+        "anchor": "3-3-an-existing-verification-command",
         "id": "R-3",
         "kind": "requirement",
-        "text": "Such a file also changes approved text when the lines of its Verification section at the base that are not blank do not all stand in that section at the head, unchanged and in their order, or when the same is so of the lines inside its verify blocks."
+        "text": "Such a file also changes approved text when the lines inside the verify blocks of its Verification section at the base that are not blank do not all stand in that section at the head, inside verify blocks of the same label, unchanged and in their order; the lines outside those blocks are free."
       },
       {
         "anchor": "3-4-the-names-of-the-record-sections",
@@ -53,7 +53,7 @@
         "anchor": "3-5-what-the-gate-asks",
         "id": "R-6",
         "kind": "requirement",
-        "text": "The gate names each such file with the part that changed: the front matter key, the section, a changed or removed Verification line, the file gone, or front matter that does not read plainly."
+        "text": "The gate names each such file with the part that changed: the front matter key, the section, a changed or removed Verification command, the file gone, or front matter that does not read plainly."
       },
       {
         "anchor": "3-5-what-the-gate-asks",
@@ -70,26 +70,26 @@
           "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml"
         ],
         "kind": "verification",
-        "text": "With a review that reports nothing, the rendered gate blocks, and with the signed exception passes, an approved spec with a changed requirement, obligation, title, status or amends list; a deleted and a renamed one; a section moved into a record section; a changed, a removed and a reordered Verification command; a Verification command left in place and put outside its block; and front matter that does not read plainly. It asks nothing for a draft, a new spec, each exempt key, a front matter comment, an entry added to or changed in a record section, a Verification command added, and a heading inside a code block. The merge queue and a push judge the same. The parameter is refused in every other form, and one the candidate carries changes nothing."
+        "text": "With a review that reports nothing, the rendered gate blocks, and with the signed exception passes, an approved spec with a changed requirement, obligation, title, status or amends list; a deleted and a renamed one; a section moved into a record section; a changed, a removed and a reordered Verification command; a Verification command left in place and put outside its block, or in a block of another label; and front matter that does not read plainly. It asks nothing for a draft, a new spec, each exempt key, a front matter comment, an entry added to or changed in a record section, a Verification command added, a sentence of the Verification section changed or removed, and a heading inside a code block. The merge queue and a push judge the same. The parameter is refused in every other form, and one the candidate carries changes nothing."
       }
     ],
     "sectionDigests": {
-      "1-1-what-the-rule-would-have-caught-here": "df78573fcd7317cacf01df9923299bb2dfbe13b59b0f70193a695857f49bbc9b",
-      "1-purpose": "ee8b96c339979978a81753cd1a6957f428457774d59f1c3c09c24d462f3b1aa6",
+      "1-1-what-the-rule-would-have-caught-here": "9a7129395ca9895f0189b8a43cef0fab70d79a3f72a7ef7d7375d1b5e6858262",
+      "1-purpose": "316d11315634867b00a3d5702c18a5aeb521f278048c19521d3542691980f9a0",
       "2-territory": "7dac3a58e533f5097f30c4239fda5e2347fc35cfe0328a210a4fc305b9d84d22",
-      "206-a-change-to-an-approved-spec-s-text-needs-the-owner": "2a77d6c65f513e59386e1e108508ee94c09d44238bb720f2ebc1dc7078dc07e9",
+      "206-a-change-to-an-approved-spec-s-text-needs-the-owner": "7e8af03847b37fb18fd75a82d8613a6a4d4f18b12810dfab4da1021a54ea003c",
       "3-1-which-files-are-read": "874e3f33bfe823bde523b1f279d9ff7f169cc34795132d45d384c48ec897d573",
       "3-2-text-outside-the-exempt-parts": "e430005143dded753e004a57389f31be81e6a2f56388972341e536dec1629825",
-      "3-3-an-existing-verification-line": "ccd70e0714126b798d7dda943a569b54a6ffb9a3577c7a09e4277fea7beaaa42",
+      "3-3-an-existing-verification-command": "82bca620c359d8d347102e1638456a067dd8f7fda3017fcda5484b09b2fa10a8",
       "3-4-the-names-of-the-record-sections": "6807af0a5e35ca16c8453a97d9b157882528ef5a7c1dba293b23e38fd9e1cb1a",
       "3-5-what-the-gate-asks": "fc4aac4f05b35812338ce7d33fa0d1e304de506157821cff6127fb030a7c858d",
-      "3-6-what-this-rule-does-not-see": "9c7cd2f0e036da6e02e581805f6f3f8eb2702634d75803e978927c6a94b85725",
+      "3-6-what-this-rule-does-not-see": "0c5241d80e9fc1eb3374f3fafb4c58414d99e47cd8a0148cd5f67835233fb184",
       "3-7-the-revision": "32a58a7d3ed014e13d44d4934ccd642491c8ddfe602ff8fedf42612dad0648eb",
-      "3-behavior": "38b9baecd11bb16daf18c99d9738af9a7777df425f9cf463a38df9b776a420bf",
+      "3-behavior": "e9331e054c3e34a087505486850f082afa6769b0ff4e60cc0adf84fd29a59c81",
       "4-out-of-scope": "0d6cfc582107cd31b214c8608cfeabb3fd319be12943a996c7f10faa6c2fb329",
-      "5-resolved-decisions": "be42f2a7dd0d4fde26adaa1d3de9f428be328d843409aa4461bc89ea08088e00",
-      "6-open-for-the-owner": "fbc473b0c285f6b8280d648b0f877bfadb19d1786777195d195a05e640e25ea7",
-      "verification": "dc3c5f7145b1026ae617809f5347ee70fb7fd3fe99989cefc2e3698d89aeeec0"
+      "5-resolved-decisions": "af5cdc0def4cfac6aa90ae4e9e63c296a717f1a1510ba02f71ab8181a6755758",
+      "6-open-for-the-owner": "5bae34cc90448883e3fa7b27aa99db9c269e713689aa20e3497384e086ec334b",
+      "verification": "e76e914c5531d28e7c3aadea3ed9f6ba8970c33e3898576651fd2cb11f5ed889"
     },
     "sectionHeadings": [
       "206: A change to an approved spec's text needs the owner",
@@ -99,7 +99,7 @@
       "3. Behavior",
       "3.1 Which files are read",
       "3.2 Text outside the exempt parts",
-      "3.3 An existing Verification line",
+      "3.3 An existing Verification command",
       "3.4 The names of the record sections",
       "3.5 What the gate asks",
       "3.6 What this rule does not see",
@@ -110,10 +110,10 @@
       "Verification"
     ],
     "specPath": "specs/206-approved-text-needs-the-owner/spec.md",
-    "status": "draft",
-    "summary": "Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when a spec becomes approved and when it becomes complete, and asks nothing when the text of an approved spec changes afterwards. AGENTS.md says such a change is a new spec, and nothing holds a pull request to it. A new profile revision has ci-gate read each changed spec.md that the base approves. It asks the owner's act when text outside a short exempt list changes, and when an existing line of the Verification section is changed or removed. What a build writes as its ordinary work stays free. That leaves one hole, which this spec names: the decisions section can say anything.\n",
+    "status": "approved",
+    "summary": "Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when a spec becomes approved and when it becomes complete, and asks nothing when the text of an approved spec changes afterwards. AGENTS.md says such a change is a new spec, and nothing holds a pull request to it. A new profile revision has ci-gate read each changed spec.md that the base approves. It asks the owner's act when text outside a short exempt list changes, and when an existing command of the Verification section is changed or removed. What a build writes as its ordinary work stays free. That leaves one hole, which this spec names: the decisions section can say anything.\n",
     "title": "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
   },
-  "shardHash": "1ba957a954b7a713b5ee14972e0dd705a904335db3714996cad715ff5eb76bd1",
+  "shardHash": "6282bb4e93435f60d9ed440a84a13851f42e07afcf044f68281cb8e3bb0555ed",
   "specVersion": "1.11.0"
 }
