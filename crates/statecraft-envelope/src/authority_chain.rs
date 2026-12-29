@@ -85,7 +85,8 @@ impl ChainRefusal {
 }
 
 /// Bytes written as lowercase hex, and in no other spelling.
-struct Hex(Vec<u8>);
+#[derive(Clone)]
+pub(crate) struct Hex(pub(crate) Vec<u8>);
 
 impl<'de> Deserialize<'de> for Hex {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -97,16 +98,16 @@ impl<'de> Deserialize<'de> for Hex {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawAssertion {
+pub(crate) struct RawAssertion {
     credential_id: Hex,
     authenticator_data: Hex,
     client_data_json: Hex,
     signature: Hex,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawLink {
     link: Hex,
@@ -115,12 +116,19 @@ struct RawLink {
     assertion: Option<RawAssertion>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawBundle {
+pub(crate) struct RawBundle {
     format: String,
     tenant: String,
     links: Vec<RawLink>,
+}
+
+impl RawBundle {
+    /// Whether it says it is of the form this module reads.
+    pub(crate) fn is_form(&self) -> bool {
+        self.format == CHAIN_FORM
+    }
 }
 
 /// Who confirmed a link.
@@ -188,13 +196,18 @@ impl Chain {
     /// [`ChainRefusal`]; nothing of the bundle is accepted.
     pub fn read(bytes: &[u8], pins: &Pins) -> Result<Chain, ChainRefusal> {
         let raw: RawBundle = serde_json::from_slice(bytes).map_err(|_| ChainRefusal::Malformed)?;
-        if raw.format != CHAIN_FORM {
+        Self::read_raw(&raw, pins)
+    }
+
+    /// [`Chain::read`], of a bundle that another one carries.
+    pub(crate) fn read_raw(raw: &RawBundle, pins: &Pins) -> Result<Chain, ChainRefusal> {
+        if !raw.is_form() {
             return Err(ChainRefusal::Malformed);
         }
         let mut seen = BTreeSet::new();
         let mut tenant_links = Vec::new();
         let mut by_repository: BTreeMap<String, Vec<(Link, RawLink)>> = BTreeMap::new();
-        for r in raw.links {
+        for r in raw.links.iter().cloned() {
             let link = Link::decode(&r.link.0).map_err(ChainRefusal::Link)?;
             if link.tenant != raw.tenant {
                 return Err(ChainRefusal::TenantMismatch);
@@ -235,7 +248,7 @@ impl Chain {
         }
         let entries = |c: Vec<Walked>| c.into_iter().map(|w| w.entry).collect();
         Ok(Chain {
-            tenant: raw.tenant,
+            tenant: raw.tenant.clone(),
             links: entries(links),
             overrides: overrides
                 .into_iter()
@@ -302,7 +315,7 @@ fn confirm(link: Link, raw: RawLink, pins: &Pins) -> Result<Walked, ChainRefusal
     }
     let (id, at) = (act.id, act.issued_at);
     let (confirmed, signed) = match raw.assertion {
-        Some(a) => (owner_signed(&act, a, pins)?, Some(act)),
+        Some(a) => (owner_signed(&act, &a, pins)?, Some(act)),
         None if !link.is_strict_reset() => return Err(ChainRefusal::AssertionRequired),
         None if resets(&act, &link) => (Confirmed::Reset, None),
         None => return Err(ChainRefusal::NotBinding),
@@ -318,12 +331,17 @@ fn confirm(link: Link, raw: RawLink, pins: &Pins) -> Result<Walked, ChainRefusal
     })
 }
 
-fn owner_signed(act: &Act, a: RawAssertion, pins: &Pins) -> Result<Confirmed, ChainRefusal> {
+/// The pinned owner whose assertion `a` is over `act`.
+pub(crate) fn owner_signed(
+    act: &Act,
+    a: &RawAssertion,
+    pins: &Pins,
+) -> Result<Confirmed, ChainRefusal> {
     let assertion = passkey::Assertion {
-        credential_id: a.credential_id.0,
-        authenticator_data: a.authenticator_data.0,
-        client_data_json: a.client_data_json.0,
-        signature: a.signature.0,
+        credential_id: a.credential_id.0.clone(),
+        authenticator_data: a.authenticator_data.0.clone(),
+        client_data_json: a.client_data_json.0.clone(),
+        signature: a.signature.0.clone(),
     };
     let pinned = pins
         .credentials
