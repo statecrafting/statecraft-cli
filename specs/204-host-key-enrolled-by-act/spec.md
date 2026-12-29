@@ -1,7 +1,7 @@
 ---
 id: "204-host-key-enrolled-by-act"
 title: "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-28"
 summary: >
@@ -146,7 +146,7 @@ All of these must hold:
    `not_before` and `not_after` are the fact's.
 3. Its assurance is `passkey` or `idp`. A session confirms no enrolment.
 4. The tenant is the one the caller names. The caller must name it, because a
-   bundle does not state which tenant owns its repository (section 6 item 1).
+   bundle does not state which tenant owns its repository (section 5).
 5. The pinned root set does not name the key, for a host or for anything else. A
    key it names is judged by the root set alone.
 6. It is the key's first enrolment in the run. A key is enrolled once, ever.
@@ -240,27 +240,34 @@ the cell left out cannot be seen. No item changes the verb's exit code.
 
 ## 5. Resolved decisions
 
-None yet.
+The three entries below are the owner's decision of 2026-12-28. Each takes the
+recommendation of the draft.
+
+**2026-12-28 (the owner): the tenant is an option the caller gives** (section
+3.3 rule 4). `hosted decision` takes `--tenant`, and without it no enrolment by
+act is read. A bundle does not state the tenant of its repository. Without the
+option the reader could only repeat the tenant the host-key facts state, and a
+key enrolled by another tenant would pass.
+
+The alternative was that the caller gives the signed fact that registered the
+repository, and the reader checks it against the repository the bundle names.
+The answer would then rest on a signed statement and not on what the caller
+typed. It was not chosen: the caller knows their own tenant, and no verb here
+gives them that fact. A name that is not the enrolling tenant's only makes the
+key read `unknown`. The alternative can be added later beside the option.
+
+**2026-12-28 (the owner): only record bytes the bundle carries are read**
+(section 3.6). An ordinary bundle then says `bytes-not-carried` for each host
+record. An option that supplies the bytes can be added when somebody needs it.
+
+**2026-12-28 (the owner): a key enrolled by a passkey act may sign evidence for
+a delegated decision** (section 3.5). The cell and the platform's gate apply the
+same rules, and a reader that did not would call an honest admission diverged.
+Spec 179's hold on counting such a decision stays (section 3.7).
 
 ## 6. Open for the owner
 
-1. **The tenant is an option the caller gives** (section 3.3 rule 4).
-   Recommended. A bundle does not state the tenant of its repository. Without the
-   option the reader could only repeat the tenant the host-key facts state, and a
-   key enrolled by another tenant would pass.
-
-   The alternative is that the caller gives the signed fact that registered the
-   repository, and the reader checks it against the repository the bundle names.
-   The answer would then rest on a signed statement and not on what the caller
-   typed. It is not chosen: the caller knows their own tenant, and no verb here
-   gives them that fact. A name that is not the enrolling tenant's only makes the
-   key read `unknown`. The alternative can be added later beside the option.
-2. **Only bytes the bundle carries are read** (section 3.6). Recommended. An
-   ordinary bundle then says `bytes-not-carried` for each host record. An option
-   that supplies the bytes can be added when somebody needs it.
-3. **A key enrolled by a passkey act may sign evidence for a delegated decision**
-   (section 3.5). Recommended, because the cell and the platform's gate apply the
-   same rules, and a reader that did not would call an honest admission diverged.
+Nothing is open.
 
 ## Verification
 
