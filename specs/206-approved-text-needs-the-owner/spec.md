@@ -1,0 +1,254 @@
+---
+id: "206-approved-text-needs-the-owner"
+title: "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
+status: draft
+implementation: pending
+created: "2026-12-29"
+summary: >
+  Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when
+  a spec becomes approved and when it becomes complete, and asks nothing when
+  the text of an approved spec changes afterwards. AGENTS.md says such a change
+  is a new spec, and nothing holds a pull request to it. A new profile revision
+  has ci-gate read each changed spec.md that the base approves. It asks the
+  owner's act when text outside a short exempt list changes, and when an
+  existing line of the Verification section is changed or removed. What a build
+  writes as its ordinary work stays free. That leaves one hole, which this spec
+  names: the decisions section can say anything.
+amends:
+  - "024-review-budget-and-ratification"
+  - "119-signed-owner-exception"
+  - "133-mechanical-completion-rule"
+  - "172-signed-act-verification"
+depends_on:
+  - "001-boundaries-and-authority"
+  - "002-environment-lifecycle"
+  - "024-review-budget-and-ratification"
+  - "119-signed-owner-exception"
+  - "133-mechanical-completion-rule"
+  - "169-github-app-identities"
+  - "172-signed-act-verification"
+obligations:
+  - id: "R-1"
+    kind: requirement
+    text: "ci-gate reads the change from the base and the head alone, with no job's claim and without spec-spine: each path named spec.md among the candidate's changed paths, renames read as a deletion and an addition, whose status at the base is approved."
+    anchor: "3-1-which-files-are-read"
+  - id: "R-2"
+    kind: requirement
+    text: "Such a file changes approved text when it is absent or not a regular file at the head, when its front matter at either commit is not in the plain form the ratification rule reads, or when anything differs outside the exempt parts: the front matter keys extends, establishes, depends_on and implementation, front matter comments and blank lines, the sections the policy names as records, and the Verification section."
+    anchor: "3-2-text-outside-the-exempt-parts"
+  - id: "R-3"
+    kind: requirement
+    text: "Such a file also changes approved text when the lines of its Verification section at the base that are not blank do not all stand in that section at the head, unchanged and in their order, or when the same is so of the lines inside its verify blocks."
+    anchor: "3-3-an-existing-verification-line"
+  - id: "R-4"
+    kind: requirement
+    text: "The optional parameter governance.spec_records lists one to eight section names, each 1 to 80 characters on one line, none of them Verification; unset, it is the one name Resolved decisions; ci-gate reads it from the base's policy and never from the candidate."
+    anchor: "3-4-the-names-of-the-record-sections"
+  - id: "R-5"
+    kind: requirement
+    text: "A change to approved text requires the owner exception, and so the owner's signature, exactly where and as a ratification does: on a pull request, in the merge queue by the record of the entry's pull request, and reported on a push; one signature admits it together with every other reason the same pull request gives; no cell act admits it."
+    anchor: "3-5-what-the-gate-asks"
+  - id: "R-6"
+    kind: requirement
+    text: "The gate names each such file with the part that changed: the front matter key, the section, a changed or removed Verification line, the file gone, or front matter that does not read plainly."
+    anchor: "3-5-what-the-gate-asks"
+  - id: "I-1"
+    kind: invariant
+    text: "Every rule by which the gate required the owner exception before this revision is unchanged, the review's verdict is not consulted, and a pull request that changes no spec approved at the base is judged as before."
+    anchor: "3-5-what-the-gate-asks"
+  - id: "V-1"
+    kind: verification
+    text: "With a review that reports nothing, the rendered gate blocks, and with the signed exception passes, an approved spec with a changed requirement, obligation, title, status or amends list; a deleted and a renamed one; a section moved into a record section; a changed, a removed and a reordered Verification command; a Verification command left in place and put outside its block; and front matter that does not read plainly. It asks nothing for a draft, a new spec, each exempt key, a front matter comment, an entry added to or changed in a record section, a Verification command added, and a heading inside a code block. The merge queue and a push judge the same. The parameter is refused in every other form, and one the candidate carries changes nothing."
+    anchor: "verification"
+    inputs:
+      - "crates/statecraft-home/src/setup.rs"
+      - "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh"
+      - "crates/statecraft-home/profiles/github-actions-rust/workflows/statecraft-ci.yml"
+---
+
+# 206: A change to an approved spec's text needs the owner
+
+## 1. Purpose
+
+The owner approves a spec by a signed act over its text. After that, anyone
+whose pull request passes the review can change that text. The gate asks for
+the owner when `status` becomes `approved` (spec 024), when `implementation`
+becomes `complete` (spec 133), when the gate's own files change, and when a
+finding is not answered. It asks nothing when an approved requirement is
+reworded.
+
+`AGENTS.md`, "Amending an approved spec", says that such a change is a new spec
+with an `amends` edge. That is a rule for people and sessions. This spec gives
+the gate a rule it can compute.
+
+### 1.1 What the rule would have caught here
+
+Measured on this repository's `main` at `f2908e79`, for the commits since
+2026-12-01. 318 commits edit a spec that was approved before them.
+
+| Rule | Commits it asks about | Of these, a requirement changed |
+|---|---|---|
+| Text outside the exempt parts (section 3.2) | 27 | 10 |
+| An existing Verification line (section 3.3) | 33 | 1, also among the 10 |
+| Either | 53 | 10 |
+
+The first two columns are counted by a script that follows sections 3.2 and 3.3.
+The last is one reading of each commit's diff by the session that wrote this
+draft. "A requirement changed" means that a requirement, an obligation or what
+is accepted reads differently afterwards; whether the owner had agreed to the
+change at the time was not checked. The ten are `48b2c87c`, `097f8695`,
+`c8fd8b35`, `0aca4510`, `f019a6e3`, `c371ec8c`, `093d0db5`, `c9c66ec1`,
+`01f22e5e` and `7e5ffa84`.
+
+The other 17 of the first rule are pointers, territory notes, records under
+another heading, and open questions being answered. Most of the 33 replace a
+line such as "Pending implementation" with the commands the build wrote. None
+removes a command; one changes a command, to cover one more crate. Section 6
+item 1 asks about that.
+
+## 2. Territory
+
+This spec establishes no file. The implementing change edits `ci-gate.sh` and
+`statecraft-ci.yml` of the setup profile, the parameter and the revision in
+`crates/statecraft-home/`, and their tests, and declares its additive `extends`
+edge there. A draft declares none.
+
+## 3. Behavior
+
+### 3.1 Which files are read
+
+Of the paths the candidate changes from its fork point, the list the
+ratification rule reads, each `spec.md` is read at the base and at the head. The
+rule applies when `status` at the base is `approved`, read as the ratification
+rule reads it. The base decides, so moving a spec out of `approved` in the same
+change does not avoid the rule.
+
+A draft, a spec in any other status and a new spec are not read here.
+
+### 3.2 Text outside the exempt parts
+
+The file changes approved text when anything outside these parts differs:
+
+| Exempt | Why |
+|---|---|
+| Front matter `extends`, `establishes`, `depends_on` | A build declares what it touches. |
+| Front matter `implementation` | Spec 133 judges it. |
+| Front matter comments and blank lines | They state nothing to a reader of the front matter. |
+| The record sections (section 3.4) | A build records its choices there. |
+| The section `Verification` | Section 3.3 judges it. |
+
+The list says what is exempt and never what counts. A key or a section nobody
+thought of therefore asks for the owner. `status`, `title`, `summary`, `amends`
+and `obligations` (a key spec-spine reads itself, and 183 specs here carry)
+count, and so do the text before the first section and every
+other section.
+
+A section starts at a level 2 heading outside a code block and ends at the next
+one. Its name is the heading without a leading number. Sections of one name are
+read as one, in their order. Text moved from another section into an exempt one
+is missing where it stood, so it counts.
+
+A file that is gone at the head changes approved text, and so does a rename. So
+does a file whose front matter at either commit is not in the plain form of the
+ratification rule, because what it says cannot be read with certainty.
+
+### 3.3 An existing Verification line
+
+Adding a command is a build's work. Changing or removing one can weaken what is
+accepted. So the lines of the section at the base that are not blank must all
+stand in it at the head, unchanged and in their order. Lines may be added
+between them.
+
+The lines inside the section's `verify` blocks must do the same among
+themselves. Without this, an added fence could put a command outside its block,
+where nothing runs it, and leave every line in place.
+
+A paragraph wrapped anew counts as changed: the gate compares lines and does not
+judge meaning.
+
+### 3.4 The names of the record sections
+
+Projects name this section differently. `governance.spec_records` is an optional
+list of one to eight names. Unset, it is `Resolved decisions` alone. A longer
+list exempts more, so it is part of the policy: the gate reads the base's, and a
+change to it is an authority change, as every change to the policy is.
+
+`Verification` is not in the list and cannot be: section 3.3 holds it.
+
+### 3.5 What the gate asks
+
+A change to approved text requires the owner exception where a ratification
+does, and is admitted by the same signature. A pull request that is also a
+ratification, a move to complete or an authority change needs one signature for
+all of it.
+
+The gate names each file and what changed in it, so the owner sees where to
+look before signing.
+
+No act from the cell admits it. The table of spec 172 section 3.5 has no kind
+for this change, and a kind that means something else must not stand in for it.
+
+### 3.6 What this rule does not see
+
+**An entry in a record section can change what an approved requirement means,
+and the gate asks nothing.** This holds for an entry that is added, changed or
+removed. Almost every build adds one: asking for each would ask for the owner's
+signature on nearly every build. The review stays the only guard there, and
+the rule of `AGENTS.md` that a changed requirement is a new spec still binds.
+
+Three smaller limits:
+
+- An added Verification line can contradict one that stands.
+- An exempt front matter key can widen what a spec claims or extends. The
+  coupling gate judges that.
+- The gate asks who agreed. It does not say whether a new spec was the right
+  form for the change.
+
+### 3.7 The revision
+
+This is one profile revision, the next one free when it is built. No required
+check and no branch protection changes. A project that upgrades and sets no
+parameter has the rule, with the one default name.
+
+## 4. Out of scope
+
+- Judging what a change means.
+- Changes to documents other than `spec.md`.
+- A cell act for this reason, which needs a kind the platform defines.
+- Specs already changed. The rule applies from the revision on.
+
+## 5. Resolved decisions
+
+**2026-12-29 (the owner): draft a rule by which the gate asks his signed act for
+a change to an approved spec's text, with two narrow rules, and change nothing
+in the gate before he approves it.** The two are text outside the exempt parts,
+and an existing Verification line changed or removed. A third, an existing line
+of the decisions section changed or removed, was counted and not taken: it would
+have asked about 38 commits.
+
+## 6. Open for the owner
+
+1. **Whether section 3.3 holds the whole section or its commands alone.** As
+   drafted it holds the whole section, which is what was decided. The reading in
+   section 1.1 came after that decision.
+   (a) The whole section. (b) Only the lines inside `verify` blocks; the
+   sentences around them are free.
+   Recommendation: (b). It asks about 28 commits instead of 53, and still about
+   all ten that changed a requirement. With (a), most builds ask for a
+   signature because they replace a sentence that says the tests are not yet
+   written, and an unattended run stops there.
+   Consequence: with (b), a sentence that says what a manual check must show can
+   change unseen, unless the obligation that states it changes too.
+
+2. **Whether every adopter gets the rule by upgrading.**
+   (a) Yes, with no way to turn it off, as the ratification rule is. (b) Only a
+   project that sets a parameter.
+   Recommendation: (a). A rule that must be turned on protects least where it is
+   needed most.
+   Consequence: with (a), a project whose record section has another name must
+   set `governance.spec_records` when it upgrades, or its builds ask for a
+   signature each time.
+
+## Verification
+
+The tests are written by the implementing change. A draft names no command.
