@@ -1,0 +1,112 @@
+{
+  "record": {
+    "amends": [
+      "038-hosted-client",
+      "127-host-signing-key",
+      "170-admission-policy-v3"
+    ],
+    "created": "2026-12-28",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "038-hosted-client",
+      "121-host-mode-and-hub-login",
+      "127-host-signing-key",
+      "170-admission-policy-v3",
+      "179-delegation-chain-root",
+      "190-delegated-bundle-reader",
+      "203-tombstone-decides-erasure"
+    ],
+    "id": "204-host-key-enrolled-by-act",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-2-what-fails-the-bundle-whole",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "A bundle that carries host_keys fails whole unless the member's run of the platform scope verifies as the run of delegations does, each fact in it is a host-key fact of one tenant and the payload of an entry of the run, each revocation is of a key whose enrolment it carries, and each enrolment's act record is carried whole or has each missing part named by a carried tombstone of the run, with nothing else beside them."
+      },
+      {
+        "anchor": "3-3-when-an-enrolment-counts",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "An enrolment by act counts only when the record of its act verifies under the pinned root set by spec 121's check, the act is a host.key-enrol of the same tenant, host, key and window as the fact, its assurance is passkey or idp, its tenant is the one the caller names, and the pinned root set does not name the key; in every other case the key reads as if the act did not exist."
+      },
+      {
+        "anchor": "3-4-how-a-record-is-judged",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A host record signed by a key whose enrolment by act counts is judged by section 3.4's table, in its order, from the record's own time and from the two times the issuer signs, that of the revocation's entry and that of the record's artifact attestation."
+      },
+      {
+        "anchor": "3-5-evidence-for-a-delegated-decision",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "A record signed by a key enrolled by act is evidence for a delegated decision only when its judgement passes, the act's assurance is passkey, and no carried fact revokes the key, whatever that fact's since."
+      },
+      {
+        "anchor": "3-6-what-hosted-decision-reports",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "hosted decision reports each host record of the bundle with its signature, issuerTrust, reason, anchor and use as evidence, and says so where the bundle does not carry the record's bytes; no host record's judgement changes whether the bundle verifies."
+      },
+      {
+        "anchor": "3-7-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Without host_keys every existing member of the report is as before; a key a root set enrols is judged as spec 127 judges it; and no decision counts that did not count before this spec while spec 179's hold stands."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/bundle.rs",
+          "crates/statecraft-envelope/src/host.rs",
+          "crates/statecraft-cli/src/hosted.rs"
+        ],
+        "kind": "verification",
+        "text": "The platform's vector file, copied unchanged and checked against section 3.1's digest: each of its ten whole cases gives the reading it names, with section 3.1's one difference of a reason, and each of its ten other cases fails the bundle whole. Beside it: no tenant named, another tenant named, a key the pinned root set names, an act of another host, key or window, a signature line naming another host, idp assurance, a record before and after the window, a record with no readable time, and a record whose bytes are not carried."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "e595fd75cea4de509b22cc27090642cfd495c793068b10a6aee10616cfd9fec9",
+      "2-territory": "32bbf2ab703855de8130d51b07a3770c20d7de4a850f7925c543d400d6b53b16",
+      "204-a-host-key-enrolled-by-an-act": "ad4eebc3fb652262ea3e34543897bc2e7857aef264376916b1e95a00c57a4627",
+      "3-1-the-text-and-the-vector": "8375c7d40792b97bb6d143897ed78ebe3dea2a83107bf784a52de7cac487f943",
+      "3-2-what-fails-the-bundle-whole": "c0140ab7e5ab0e2a3b92bbe2c2d7303903ca6fadbf116d6b238b88eb4d310a05",
+      "3-3-when-an-enrolment-counts": "85ce9a64e0d8af1c1b8b78df705d9e8d0f6f269b37109ee718f6d98df25b0616",
+      "3-4-how-a-record-is-judged": "65d24ed794d2596762bc93efea6f7958b3d1e4709adf20de034484e0664ef946",
+      "3-5-evidence-for-a-delegated-decision": "27534dbb9f2327389f89ec8ac9705fbafcd8f8b552e4d5ca87f6e56ac2b7bb7e",
+      "3-6-what-hosted-decision-reports": "3fa3844859c6352499f2419a004749044d00fc8605efb11d0c4cf1063626758c",
+      "3-7-what-does-not-change": "96d7370104dc85bacf670837a47d52cc7321a8d3861be5b13f7ab16e966ec2fd",
+      "3-behavior": "8fe2dd4287849203f747925602e0fc7cfed19ac75172b32d1fdc2e26410e8ddd",
+      "4-out-of-scope": "d848e2c01811c50c17b6893fe7b53257ee4482df09496093e82606308e75e698",
+      "5-resolved-decisions": "279c46a786bd5aebd1aced398ee396a013f56014562536fea6fa9ad39de7aaab",
+      "6-open-for-the-owner": "658868c44adac8d3f78c42a815f2afba434d48c833bb2c128b2b0ea9d6b1de5f",
+      "verification": "79eaae4dda547759f7bcf6e9cb2ed1c19659a5b38732316c90f567b1a0a18f4b"
+    },
+    "sectionHeadings": [
+      "204: A host key enrolled by an act",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The text and the vector",
+      "3.2 What fails the bundle whole",
+      "3.3 When an enrolment counts",
+      "3.4 How a record is judged",
+      "3.5 Evidence for a delegated decision",
+      "3.6 What `hosted decision` reports",
+      "3.7 What does not change",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/204-host-key-enrolled-by-act/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 038, 127 and 170. Spec 127 trusts a host key only when an owner root enrols it in a root set. The platform now also lets an owner of a tenant enrol one by a confirmed act, and a decision bundle carries the proof in a member named host_keys. The reader ignores that member. This spec makes it check the member, judge the host records the bundle carries under both kinds of enrolment, and report each one. What the reader cannot show reads unknown and never pass.\n",
+    "title": "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
+  },
+  "shardHash": "743fa05580498918b10d247c360f6abec03cb54e739bff468ecc8bdb1b0c5e99",
+  "specVersion": "1.11.0"
+}
