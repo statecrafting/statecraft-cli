@@ -11,8 +11,18 @@
       "068-finding-severity",
       "196-review-bump-labels"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "205-bump-comparison-in-the-verdict",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-notes-in-the-record",
@@ -57,14 +67,14 @@
     "sectionDigests": {
       "1-purpose": "c744b1ac8ce5bc9573ebb91878865b7bb8461c2858c225389d766dfc529ab7ba",
       "2-territory": "73f81090abf6c4d8f17a547967af9ec232d3fc5ae343ab88f0b3ce9ba033062e",
-      "205-the-verdict-says-what-the-version-bump-comparison-left-out": "d9e9dde4275ddbe02cbf9266e8c45d5801607e4fbfea77a5f40a9eee7e0139c7",
+      "205-the-verdict-says-what-the-version-bump-comparison-left-out": "9188dae02d10370e6620a2336896f9fbe5445313f07aaa2f785eaf7de7bdc65c",
       "3-1-the-notes-in-the-record": "7295916846c13222fb7278dad0f20148cf6ae498f40a641196bd53af2a824589",
       "3-2-the-line": "bdd621d452f37c8d30d8f973f1bfb0e0efb1429d7c57ef7a7cd06d9488fdbad4",
       "3-3-where-no-line-stands": "1b230c8dc04a5febf6a563be96c484f555c1dfe14e35416e815ff5e30b7500f4",
       "3-4-the-revision": "d039e2491685a0d49f40d9233b5bdf1733beee5796cf4379953dec78789efe64",
       "3-behavior": "9967619c91f433fd7384717048a7edc7b8665aafd5995e2ff1c44bde75bfdf4c",
       "4-out-of-scope": "09df42c91c5dab30fd1b51ab0e821b8851d9d154ae3ff3e4575ef27758650873",
-      "5-resolved-decisions": "a7d59f9e05654a78d70fc80c687ed13b92876384eb79fa4be251025b16daea3c",
+      "5-resolved-decisions": "04ad20f06d0fb2c2222d2eb01103a6b35638e2197dfb27c05909eaeb665dd92f",
       "6-open-for-the-owner": "6023a4e186535d62f1a9d1fdbc241606e01cb2bfbdb995f17c0db4513006be4f",
       "verification": "78738157dddc1c28dbbaf34422956b467a274b404a1594d82cbfd0b4ee552924"
     },
@@ -87,6 +97,6 @@
     "summary": "Amends spec 196. On a version bump the AI review may leave out the files a project's comparison tool labels mechanical. The published record keeps the counts but not the tool's notes, and neither the comment nor the check's summary mentions the comparison. This spec records the notes, bounded and with their exact number, and adds one line to the comment, the skip notice and the summary. A project that does not set the parameter sees no change.\n",
     "title": "The AI review's record keeps the comparison tool's notes, and its comment and check say what a version bump left out"
   },
-  "shardHash": "50287cd98ea87e0b636f7133149b1eb742269556c5fffb5b6ef51973a19796a8",
+  "shardHash": "19f6f61351713f8c6b979600d9934d342107c43eb1d4d944423bbf9092717742",
   "specVersion": "1.11.0"
 }
