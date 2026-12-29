@@ -7,6 +7,7 @@
       "172-signed-act-verification"
     ],
     "created": "2026-12-29",
+    "declaresAcceptance": true,
     "dependsOn": [
       "001-boundaries-and-authority",
       "002-environment-lifecycle",
@@ -16,8 +17,18 @@
       "169-github-app-identities",
       "172-signed-act-verification"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "206-approved-text-needs-the-owner",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-which-files-are-read",
@@ -77,7 +88,7 @@
       "1-1-what-the-rule-would-have-caught-here": "9a7129395ca9895f0189b8a43cef0fab70d79a3f72a7ef7d7375d1b5e6858262",
       "1-purpose": "316d11315634867b00a3d5702c18a5aeb521f278048c19521d3542691980f9a0",
       "2-territory": "7dac3a58e533f5097f30c4239fda5e2347fc35cfe0328a210a4fc305b9d84d22",
-      "206-a-change-to-an-approved-spec-s-text-needs-the-owner": "7e8af03847b37fb18fd75a82d8613a6a4d4f18b12810dfab4da1021a54ea003c",
+      "206-a-change-to-an-approved-spec-s-text-needs-the-owner": "1bb1066027f1ac1cd0c657cd51dc28a7df02a3a6600e173ffd8ddee81960c598",
       "3-1-which-files-are-read": "874e3f33bfe823bde523b1f279d9ff7f169cc34795132d45d384c48ec897d573",
       "3-2-text-outside-the-exempt-parts": "e430005143dded753e004a57389f31be81e6a2f56388972341e536dec1629825",
       "3-3-an-existing-verification-command": "82bca620c359d8d347102e1638456a067dd8f7fda3017fcda5484b09b2fa10a8",
@@ -87,9 +98,9 @@
       "3-7-the-revision": "32a58a7d3ed014e13d44d4934ccd642491c8ddfe602ff8fedf42612dad0648eb",
       "3-behavior": "e9331e054c3e34a087505486850f082afa6769b0ff4e60cc0adf84fd29a59c81",
       "4-out-of-scope": "0d6cfc582107cd31b214c8608cfeabb3fd319be12943a996c7f10faa6c2fb329",
-      "5-resolved-decisions": "af5cdc0def4cfac6aa90ae4e9e63c296a717f1a1510ba02f71ab8181a6755758",
+      "5-resolved-decisions": "34bc0b1d8011ee32467f8de0df61e8fe886ccec55ccdd4a67fa0f4320a5d897b",
       "6-open-for-the-owner": "5bae34cc90448883e3fa7b27aa99db9c269e713689aa20e3497384e086ec334b",
-      "verification": "e76e914c5531d28e7c3aadea3ed9f6ba8970c33e3898576651fd2cb11f5ed889"
+      "verification": "c7480ce89e4d2cccdbefd656cfec71de41be4490148e89d23c7a349f1eccde50"
     },
     "sectionHeadings": [
       "206: A change to an approved spec's text needs the owner",
@@ -114,6 +125,6 @@
     "summary": "Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when a spec becomes approved and when it becomes complete, and asks nothing when the text of an approved spec changes afterwards. AGENTS.md says such a change is a new spec, and nothing holds a pull request to it. A new profile revision has ci-gate read each changed spec.md that the base approves. It asks the owner's act when text outside a short exempt list changes, and when an existing command of the Verification section is changed or removed. What a build writes as its ordinary work stays free. That leaves one hole, which this spec names: the decisions section can say anything.\n",
     "title": "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
   },
-  "shardHash": "6282bb4e93435f60d9ed440a84a13851f42e07afcf044f68281cb8e3bb0555ed",
+  "shardHash": "d186f3e4ae774e911a3810563d1ab5809782ad031c58172bfbf032a98f2596b4",
   "specVersion": "1.11.0"
 }

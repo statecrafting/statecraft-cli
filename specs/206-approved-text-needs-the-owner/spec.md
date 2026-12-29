@@ -2,7 +2,7 @@
 id: "206-approved-text-needs-the-owner"
 title: "The gate asks the owner's signed act for a change to an approved spec's text, read from the two trees"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-29"
 summary: >
   Amends specs 024, 119, 133 and 172. The gate asks the owner's signed act when
@@ -19,6 +19,9 @@ amends:
   - "119-signed-owner-exception"
   - "133-mechanical-completion-rule"
   - "172-signed-act-verification"
+extends:
+  # The gate, its workflow, the parameter, the profile's revision and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "001-boundaries-and-authority"
   - "002-environment-lifecycle"
@@ -249,10 +252,37 @@ have asked about 38 commits.
 With the sentences free, the line that opens a block is free too. Section 3.3
 therefore holds each command to the label of its block.
 
+**2026-12-29: choices the implementing change made where this spec is silent.**
+
+- It is revision 53, and alone in it.
+- A command is what spec-spine reads as one, because spec-spine runs it. So the
+  Verification section also ends at a line that begins `## ` inside a code block,
+  a second Verification section is not exempt, and any line that begins with
+  three backquotes opens or closes a block. Without this, one added line could
+  stop every command below it and leave each in place.
+- A code fence in Verification with a character outside ASCII on its line asks
+  for the owner, because readers differ on what counts as white space. So does a
+  file that holds a NUL byte.
+- Sections that change places count as a change. Blank lines that end a section
+  do not.
+- A `#` inside a quoted or a block text of the front matter is text and no
+  comment.
+- The governance job starts the exception job by asking the base's `ci-gate.sh`,
+  so the rule has one copy. Where that copy gives no answer, as on the first pull
+  request after an upgrade, a changed `spec.md` asks for the exception.
+- `governance.spec_records` refuses a name with a section number or with space
+  around it, and a name said twice: the first two could never match.
+
 ## 6. Open for the owner
 
 Nothing is open.
 
 ## Verification
 
-The tests are written by the implementing change, which adds their commands here.
+The implementing change wrote the tests.
+
+```verify:cli
+cargo test -p statecraft-home --locked --test setup_workflows approved_text_
+cargo test -p statecraft-home --locked --lib spec_records_
+cargo test -p statecraft-home --locked --test setup_upgrade a_revision_fifty_two_project_
+```

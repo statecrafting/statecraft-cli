@@ -243,6 +243,12 @@ pub fn keyed(p: &Parameters) -> BTreeMap<&'static str, serde_json::Value> {
             "governance.owner_signers",
             json!((!p.owner_signers.is_empty()).then_some(&p.owner_signers)),
         ),
+        // Unset when the project names none, for the same reason (spec 206
+        // section 3.4).
+        (
+            "governance.spec_records",
+            json!((!p.spec_records.is_empty()).then_some(&p.spec_records)),
+        ),
         ("ci.code.free_disk", json!(p.free_disk)),
         // Unset when the project declares none: an empty list is not a value
         // the validator accepts (spec 159 section 3.1).

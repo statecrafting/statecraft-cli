@@ -105,6 +105,11 @@ cell_reasons() {
     cell_why="a waiver has no act in the cell"
     return 1
   fi
+  # Revision 53 (spec 206): nor has this, whatever else the change needs.
+  if [ "$approved_text" = yes ]; then
+    cell_why="a change to an approved spec's text has no act in the cell"
+    return 1
+  fi
   case "$result" in
     skipped:oversized | skipped:transient)
       cell_why="a review that never read the change has no verdict an act could name"
