@@ -17,8 +17,8 @@
     ],
     "implementingPaths": [],
     "specId": "204-host-key-enrolled-by-act",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "743fa05580498918b10d247c360f6abec03cb54e739bff468ecc8bdb1b0c5e99"
+  "shardHash": "1e41586cea1d19029167a90a07ffae20455c599a2333099263aa60ab1c9f64fd"
 }
