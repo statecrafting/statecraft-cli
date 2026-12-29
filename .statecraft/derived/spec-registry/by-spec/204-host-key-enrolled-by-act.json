@@ -36,7 +36,7 @@
       }
     ],
     "id": "204-host-key-enrolled-by-act",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-2-what-fails-the-bundle-whole",
@@ -125,6 +125,6 @@
     "summary": "Amends specs 038, 127 and 170. Spec 127 trusts a host key only when an owner root enrols it in a root set. The platform now also lets an owner of a tenant enrol one by a confirmed act, and a decision bundle carries the proof in a member named host_keys. The reader ignores that member. This spec makes it check the member, judge the host records the bundle carries under both kinds of enrolment, and report each one. What the reader cannot show reads unknown and never pass.\n",
     "title": "The bundle reader judges a host record under a key that a tenant owner enrolled by an act"
   },
-  "shardHash": "c729eaeeb66342287c8e2390d7827ede6adbba280b08fb65050a834b1d10e05c",
+  "shardHash": "0c60813e65a45cf76815a07f5f05a79a0b720a4e9bbda9d3b643e8d035f03a2f",
   "specVersion": "1.11.0"
 }
