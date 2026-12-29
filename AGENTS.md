@@ -432,7 +432,9 @@ requirement is a new amending spec. Historical material worth retaining goes to
   never bundled with the work it would authorize.
 - **Publication is not authorized by default.** No push to `main`, pull request,
   merge, release or deploy happens without the owner asking for it in the request
-  at hand. Deferral `F-02` in the decision record holds until separately lifted.
+  at hand. Deferral `F-02` in the decision record, as narrowed there, holds until
+  separately lifted. It was narrowed on 2026-10-20 for releasing this
+  repository's own binaries (spec `057`), which the owner starts by pushing a tag.
   Publication here means an act outside this repository's own review flow;
   what an agent may do within an owner's standing authorization is in "Owner
   delegation" below, and nothing there overrides a rule of this section.
