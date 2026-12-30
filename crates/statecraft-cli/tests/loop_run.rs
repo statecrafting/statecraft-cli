@@ -33,6 +33,9 @@ mod delivery_gh;
 #[path = "support/otlp.rs"]
 mod otlp;
 
+#[path = "support/interrupt.rs"]
+mod interrupt;
+
 use serde_json::{Value, json};
 use statecraft_run::loop_record;
 use statecraft_run::record::{Chain, Entry, Identity, Kind};
@@ -79,6 +82,10 @@ done
 /bin/cat > /dev/null
 echo launched >> launches.txt
 printf work > session-work.txt
+if [ -f "$here/hold" ]; then
+  printf '%s' "$$" > provider.partial && /bin/mv provider.partial provider.pid
+  while :; do /bin/sleep 0.1; done
+fi
 mode="$(/usr/bin/sed -n 's/.*"defaultMode": *"\([^"]*\)".*/\1/p' "$settings" 2>/dev/null | /usr/bin/sed -n '1p')"
 case "$mode" in *[!A-Za-z]*) mode="" ;; esac
 if [ -n "$mode" ]; then
@@ -795,6 +802,61 @@ fn attempt_not_completed_stops_the_loop_before_accept() {
         "{again}"
     );
     assert_eq!(f.steps(), ["base", "run", "base"]);
+}
+
+/// Spec 004 section 5, 2026-12-30: a signal that ends `loop run` during a
+/// `run` step ends the step's provider first. The attempt is recorded
+/// `interrupted`, the step has its outcome, and the loop stops as it does for
+/// any attempt that did not complete: nothing further is started.
+#[test]
+fn a_signal_during_a_run_step_ends_its_provider_and_stops_the_loop() {
+    for signal in ["INT", "TERM", "HUP"] {
+        let f = Fixture::new();
+        std::fs::write(f.bin.path().join("hold"), "").unwrap();
+        let root = f.root();
+        let run = f
+            .command(&["loop", "run", &root, "bart", "--json"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let file = f
+            .target
+            .path()
+            .join(".statecraft/state/workspaces")
+            .join(RUN)
+            .join("provider.pid");
+        let started = std::time::Instant::now();
+        let group: u32 = loop {
+            if let Ok(pid) = std::fs::read_to_string(&file) {
+                break pid.parse().unwrap();
+            }
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(90),
+                "the provider never started"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        interrupt::send(run.id(), signal);
+        interrupt::try_send(run.id(), signal);
+        let out = interrupt::ended(run, group);
+        let lives = interrupt::group_lives(group);
+        interrupt::end_group(group);
+        assert!(!lives, "SIG{signal} left the provider running");
+        let answer = Fixture::json_of(&out);
+        assert_eq!(
+            (out.status.code(), stop(&answer)),
+            (Some(1), ("operator-required", Some("attempt-not-completed"))),
+            "SIG{signal}: {answer}"
+        );
+        let runs = statecraft_run::session::runs(&f.chain());
+        let run = runs.iter().find(|r| r.id == RUN).unwrap();
+        assert_eq!(
+            run.attempts.last().unwrap().outcome,
+            Some(statecraft_run::attempt::Outcome::Interrupted)
+        );
+        assert_eq!(f.steps(), ["base", "run"]);
+    }
 }
 
 impl Fixture {
