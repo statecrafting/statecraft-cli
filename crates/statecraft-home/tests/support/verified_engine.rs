@@ -346,3 +346,79 @@ fn every_commits_engine_is_verified_before_the_first_is_judged() {
     let cargo = ran.stub_file("cargo-calls").unwrap_or_default();
     assert!(!cargo.contains("install"), "{cargo}");
 }
+
+/// R-1 and R-3: every job that installs the engine gives that step its token,
+/// and on a runner its whole gate then passes with the verified release. The
+/// steps get what the workflow gives them and nothing else, so a step without
+/// `GH_TOKEN` stops its job before anything is judged.
+#[test]
+fn every_job_that_installs_the_engine_runs_its_gate_on_a_runner() {
+    const TOOLCHAIN: &str = "The candidate's toolchain is a released one";
+    let gov = Gov::new(&[("governance.gate_each_commit", serde_json::json!(true))]);
+    let head = gov.commit(&[("README.md", Some("# edited\n"))], "a change");
+    let mut installs = Vec::new();
+    for entry in std::fs::read_dir(gov.root().join(".github/workflows")).unwrap() {
+        let file = entry.unwrap().file_name().into_string().unwrap();
+        let wf = workflow(gov.root(), &file);
+        for (job, def) in wf["jobs"].as_mapping().unwrap() {
+            for s in def["steps"].as_sequence().into_iter().flatten() {
+                let run = s["run"].as_str().unwrap_or_default();
+                if run.contains("${STATECRAFT_INSTALL")
+                    || run.contains("sh scripts/statecraft/install")
+                {
+                    installs.push((
+                        job.as_str().unwrap().to_string(),
+                        s["name"].as_str().unwrap().to_string(),
+                    ));
+                }
+            }
+        }
+    }
+    let jobs: Vec<&str> = installs.iter().map(|(job, _)| job.as_str()).collect();
+    assert_eq!(jobs, ["governance", "preflight", "code"]);
+
+    let wf = workflow(gov.root(), "statecraft-ci.yml");
+    let path = runner_path();
+    for (job, install) in &installs {
+        let gates: &[&str] = match job.as_str() {
+            "governance" => &["Governance", "Every commit in the change"],
+            "preflight" => &["Preflight"],
+            _ => &["Build, test, clippy, fmt"],
+        };
+        let mut names = vec![READ_GATE, TOOLCHAIN, install.as_str()];
+        names.extend(gates);
+        let mut steps: Vec<_> = names.iter().map(|name| step(&wf, job, name)).collect();
+        let run = |steps: &[(String, Vec<(String, String)>)]| {
+            let _ = std::fs::remove_file(gov.root().join(ENGINE));
+            run_steps(
+                gov.root(),
+                steps,
+                &gov_ctx(&gov, &event("pull_request", &head)),
+                &[("PATH", path.as_str()), ("GITHUB_ACTIONS", "true")],
+                |_| {},
+            )
+        };
+
+        let ran = run(&steps);
+        assert_eq!(ran.exit, 0, "{job}: {}", ran.text);
+        let said = format!("spec-spine 0.26.0 installed: verified release, built from {BUILT}");
+        assert_eq!(ran.text.matches(&said).count(), 1, "{job}: {}", ran.text);
+        assert_eq!(ran.stub_file("late"), None, "{job}");
+        let cargo = ran.stub_file("cargo-calls").unwrap_or_default();
+        assert!(!cargo.contains("install"), "{job}: {cargo}");
+        let judged = ran.stub_file("spec-spine-calls").unwrap_or_default();
+        match job.as_str() {
+            "code" => assert!(cargo.contains("test"), "{cargo}"),
+            _ => assert!(judged.contains("check"), "{job}: {judged}"),
+        }
+
+        let token = steps[2].1.iter().position(|(k, _)| k == "GH_TOKEN");
+        steps[2]
+            .1
+            .remove(token.unwrap_or_else(|| panic!("{job} gives no GH_TOKEN")));
+        let ran = run(&steps);
+        assert_eq!(ran.exit, 2, "{job}: {}", ran.text);
+        assert!(ran.text.contains("GH_TOKEN is not set"), "{}", ran.text);
+        assert!(!gov.root().join(ENGINE).exists(), "{job}");
+    }
+}
