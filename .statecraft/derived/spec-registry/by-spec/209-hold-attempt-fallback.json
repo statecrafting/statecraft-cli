@@ -1,0 +1,91 @@
+{
+  "record": {
+    "amends": [
+      "129-inbox-publisher",
+      "186-smaller-relayed-hold"
+    ],
+    "created": "2026-12-30",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "121-host-mode-and-hub-login",
+      "129-inbox-publisher",
+      "186-smaller-relayed-hold"
+    ],
+    "id": "209-hold-attempt-fallback",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-what-is-sent",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Every candidate item the host opens carries detail.attempt, the number of the attempt whose acceptance the item cites, as text of 1 to 10 decimal digits with no leading zero; no other kind of item carries it, and a value in another form is refused by the host before anything is sent."
+      },
+      {
+        "anchor": "3-2-the-fallback",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Where the hub answers 422 with the member detail.attempt to a candidate item that carries it, the host sends that item once more without it, in the same cycle; any other refusal, and any refusal of the second entry, is treated as spec 129 section 3.8 has it."
+      },
+      {
+        "anchor": "3-3-what-an-operator-sees",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "Each item sent without its attempt under R-2 is recorded with the word attempt-not-admitted, the member and the acceptance record's identity, and host status shows it, in text and in --json, while that item is open on that acceptance."
+      },
+      {
+        "anchor": "3-4-items-already-open",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "An item the hub already holds for an acceptance is not changed to add an attempt: a replay sends it as the ledger holds it."
+      },
+      {
+        "anchor": "3-5-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-hosted/src/items.rs",
+          "crates/statecraft-host/src/publish.rs",
+          "crates/statecraft-host/src/publish/candidate.rs",
+          "crates/statecraft-host/tests/publish_cycle.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.5's table gives the result that row names, against a loopback test hub."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "563a5929f2efd660ed99c60614e8d7623a7155b54e11513caa512e29aab1718e",
+      "2-territory": "8a7fc0c000423af5c71f150d7b2a8794caed465268f42a69367467e9e88aeb0c",
+      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "3b6997a93dc129c8333834661074f0c62ae24e155fbb3ee89e3c0a71e694e76e",
+      "3-1-what-is-sent": "928698075ff916cfbe0cdbe77718a71be120b1977227e3405fcb9c0a8480eee5",
+      "3-2-the-fallback": "f54c11a05c0a868da0733246f5398837b2a29e798ceafc1163149655d8be1712",
+      "3-3-what-an-operator-sees": "8e727067f0f230561d31340cb6ab9f849b451e13dac8a37f6feff4e138b48a19",
+      "3-4-items-already-open": "46e15ff46cd5bd659b896f79724f33139dfbd05a91fdc5f8f77da518d8d0d2b4",
+      "3-5-scenarios": "de0fe1c93309d31e6981c74313ec6c945d1433922388332feb80825374b0cf60",
+      "3-behavior": "6e8a4243462729f1e8518276d885d7bc46716bba0ce0792d9d63f4ac906bd5e8",
+      "4-out-of-scope": "aab8efbd0d6f884fc2c5671b894538758a32165f93105cbb24ba7a23aca9f9b5",
+      "5-resolved-decisions": "55e9ae12db561bd5a8831eb4c7ce742fa0b98d58e409059cacfc339016b635cc",
+      "6-open-for-the-owner": "fe0ba3608068e641c23fd571d84cd3143bc76fd24d2ae71168bab97e162e9425",
+      "verification": "4cb1f39c40cd5b7fc964da8a2634f46260f58d0689baead9ab935b810c662cc4"
+    },
+    "sectionHeadings": [
+      "209: A candidate's attempt, and a hub that does not know it",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 What is sent",
+      "3.2 The fallback",
+      "3.3 What an operator sees",
+      "3.4 Items already open",
+      "3.5 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/209-hold-attempt-fallback/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 129 and 186. Spec 186 lets a host send a candidate item's attempt, which a phone needs to offer Hold, only to a hub that admits the member, and no hub says whether it does. By the owner's decision of 2026-12-30 the host sends it, and where the hub refuses the entry naming that member, sends the item once more without it. Each such fallback is shown in host status, because the same refusal could hide a mistake of the host's own. Items already open when a host is updated stay as they are.\n",
+    "title": "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
+  },
+  "shardHash": "0fe7d7e9e8492dc7460d1ecddb46e86f3b6e061c3542ae8d313a90e2164385f7",
+  "specVersion": "1.11.0"
+}
