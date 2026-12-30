@@ -1,0 +1,18 @@
+{
+  "mapping": {
+    "amends": [
+      "129-inbox-publisher",
+      "186-smaller-relayed-hold"
+    ],
+    "dependsOn": [
+      "121-host-mode-and-hub-login",
+      "129-inbox-publisher",
+      "186-smaller-relayed-hold"
+    ],
+    "implementingPaths": [],
+    "specId": "209-hold-attempt-fallback",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "05eaaf485991cb6a65c0f11f40e8c3cde7aed94ce377dbdf8fed336125cc68f4"
+}
