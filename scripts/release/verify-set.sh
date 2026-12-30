@@ -62,7 +62,7 @@ verify() {
   done
 
   if [ -s "$installer" ]; then
-    grep -F -q 'ensure install -m 755 ' "$installer" || fail "the installer is not hardened (no install -m 755)"
+    grep -F -q 'ensure command install -m 755 ' "$installer" || fail "the installer is not hardened (no command install -m 755)"
     if grep -F -q 'skipping sha256 checksum verification' "$installer"; then
       fail "the installer can skip SHA-256 verification"
     fi
@@ -97,7 +97,7 @@ STUB
   : > "$tmp/bad"
 
   set_dir="$tmp/set"
-  { echo '#!/bin/sh'; echo 'ensure install -m 755 "$_src_dir/$_bin_name" "$_install_temp/$_bin_name"'; } > "$set_dir/statecraft-cli-installer.sh"
+  { echo '#!/bin/sh'; echo 'ensure command install -m 755 "$_src_dir/$_bin_name" "$_install_temp/$_bin_name"'; } > "$set_dir/statecraft-cli-installer.sh"
   echo 'class StatecraftCli < Formula' > "$set_dir/statecraft-cli.rb"
   for t in $TARGETS; do
     a="$set_dir/statecraft-cli-$t.tar.xz"
@@ -128,6 +128,9 @@ STUB
   if run "$tmp/case"; then stfail "a set without the formula passed"; fi
   case_dir; grep -v 'install -m 755' "$set_dir/statecraft-cli-installer.sh" > "$tmp/case/statecraft-cli-installer.sh"
   if run "$tmp/case"; then stfail "an unhardened installer passed"; fi
+  case_dir; sed 's/ensure command install /ensure install /' "$set_dir/statecraft-cli-installer.sh" > "$tmp/case/statecraft-cli-installer.sh"
+  echo "$(sha256_of "$tmp/case/statecraft-cli-installer.sh")  statecraft-cli-installer.sh" > "$tmp/case/statecraft-cli-installer.sh.sha256"
+  if run "$tmp/case"; then stfail "an installer that calls its own install function passed"; fi
 
   echo "verify-set self-test: ok"
 }

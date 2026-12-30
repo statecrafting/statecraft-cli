@@ -10,7 +10,9 @@
 # file, in place:
 #
 #   1. the binary is written into the install directory's temporary
-#      directory by `install -m 755` (the final step stays cargo-dist's
+#      directory by `command install -m 755`, because the installer has a
+#      function named `install` that a bare `install` would call (the final
+#      step stays cargo-dist's
 #      same-filesystem `mv`, a rename that gives the path a new inode, which is
 #      the property the `cp` prohibition protects);
 #   2. SHA-256 falls back to `shasum -a 256`, and the installer refuses rather
@@ -38,7 +40,7 @@ harden() {
     BEGIN {
       n = 0
       from[++n] = "ensure mv \"$_src_dir/$_bin_name\" \"$_install_temp\""
-      to[n]     = "ensure install -m 755 \"$_src_dir/$_bin_name\" \"$_install_temp/$_bin_name\""
+      to[n]     = "ensure command install -m 755 \"$_src_dir/$_bin_name\" \"$_install_temp/$_bin_name\""
       from[++n] = "if ! check_cmd sha256sum; then"
       to[n]     = "if ! check_cmd sha256sum && ! check_cmd shasum; then"
       from[++n] = "say \"skipping sha256 checksum verification (it requires the '"'"'sha256sum'"'"' command)\""
@@ -72,7 +74,7 @@ harden() {
   ' "$file" > "$out" || { rm -f "$out"; return 1; }
 
   # The result must carry the hardened forms and none of the replaced ones.
-  for want in 'ensure install -m 755 ' 'shasum -a 256' 'refusing to install: the installer carries no checksum'; do
+  for want in 'ensure command install -m 755 ' 'shasum -a 256' 'refusing to install: the installer carries no checksum'; do
     grep -F -q "$want" "$out" || { echo "harden-installer: hardened installer lacks: $want" >&2; rm -f "$out"; return 1; }
   done
   if grep -E -q '(^|[;&|[:space:]])(ensure[[:space:]]+)?cp[[:space:]].*\$_bin_name' "$out"; then
@@ -88,22 +90,42 @@ harden() {
 
 # A fixture holding the lines this script rewrites, as cargo-dist 0.32.0's
 # templates/installer/installer.sh.j2 renders them, around enough of their
-# surroundings to run. It is not the installer; the release workflow runs this
+# surroundings to run: `set -u`, and the placing done by a function named
+# `install` with that template's five arguments. It is not the installer; the release workflow runs this
 # script on the real one and fails if any rewrite does not match.
 fixture() {
   cat <<'FIXTURE'
 #!/bin/sh
+set -u
 say() { echo "$1"; }
 err() { say "ERROR: $1" >&2; exit 1; }
 check_cmd() { command -v "$1" > /dev/null 2>&1; }
 ensure() { if ! "$@"; then err "command failed: $*"; fi; }
-place() {
+download_and_install() {
+    local _file="$1"
+    local _dir="$4"
+    fetch "$_file" "$2" "$3"
+    ensure tar xf "$_file" --strip-components 1 -C "$_dir"
+    install "$_dir" "tool" "" "" "any-arch"
+}
+install() {
+    _install_dir="$INSTALL_DIR"
+    ensure mkdir -p "$_install_dir"
+    _install_temp=$(mktemp -d "$_install_dir/tmp.XXXXXXXXXX")
     local _src_dir="$1"
-    local _install_temp="$2"
-    local _bin_name="$3"
+    local _bins="$2"
+    local _libs="$3"
+    local _staticlibs="$4"
+    local _arch="$5"
+    for _bin_name in $_bins; do
         ensure mv "$_src_dir/$_bin_name" "$_install_temp"
         # unzip seems to need this chmod
         ensure chmod +x "$_install_temp/$_bin_name"
+    done
+    for _bin_name in $_bins; do
+        ensure mv "$_install_temp/$_bin_name" "$_install_dir"
+    done
+    ensure rm -rf "$_install_temp"
 }
 fetch() {
     local _file="$1"
@@ -157,14 +179,31 @@ self_test() {
   harden "$tmp/installer.sh" || fail "the fixture did not harden"
   inst="$tmp/installer.sh"
 
-  # Placement goes through install -m 755 and yields an executable file.
-  mkdir -p "$tmp/src" "$tmp/dest"
-  printf 'bin' > "$tmp/src/tool"
-  chmod 600 "$tmp/src/tool"
-  sh "$inst" place "$tmp/src" "$tmp/dest" tool >/dev/null || fail "place failed"
-  [ -x "$tmp/dest/tool" ] || fail "placed binary is not executable"
+  # The hardened installer runs whole: it checks an archive, unpacks it and
+  # leaves a program of mode 755 that runs, and nothing else.
+  mkdir -p "$tmp/pack/tool-any" "$tmp/unpack" "$tmp/unpack-bare"
+  printf '#!/bin/sh\necho placed\n' > "$tmp/pack/tool-any/tool"
+  chmod 600 "$tmp/pack/tool-any/tool"
+  tar cf "$tmp/tool.tar" -C "$tmp/pack" tool-any
+  if command -v sha256sum >/dev/null 2>&1; then
+    sum=$(sha256sum -b "$tmp/tool.tar" | awk '{printf $1}')
+  else
+    sum=$(shasum -a 256 -b "$tmp/tool.tar" | awk '{printf $1}')
+  fi
+  INSTALL_DIR="$tmp/dest" sh "$inst" download_and_install "$tmp/tool.tar" sha256 "$sum" "$tmp/unpack" >/dev/null \
+    || fail "the hardened installer did not install"
+  [ "$(ls -A "$tmp/dest")" = tool ] || fail "the install directory holds something other than the binary"
   mode=$(ls -l "$tmp/dest/tool" | cut -c1-10)
   [ "$mode" = "-rwxr-xr-x" ] || fail "placed binary mode is $mode, not 755"
+  [ "$("$tmp/dest/tool")" = placed ] || fail "the placed binary does not run"
+
+  # Without `command`, the line calls the installer's own function and nothing
+  # is installed: the fault of every release up to v0.6.0.
+  sed 's/ensure command install /ensure install /' "$inst" > "$tmp/bare.sh"
+  if INSTALL_DIR="$tmp/dest-bare" sh "$tmp/bare.sh" download_and_install "$tmp/tool.tar" sha256 "$sum" "$tmp/unpack-bare" >/dev/null 2>&1; then
+    fail "an installer that calls its own install function passed"
+  fi
+  [ ! -e "$tmp/dest-bare/tool" ] || fail "the bare form placed a binary, so this fixture does not show the fault"
 
   # A matching SHA-256 passes, a wrong one refuses, a missing one refuses.
   printf 'archive' > "$tmp/a"

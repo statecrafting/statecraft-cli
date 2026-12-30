@@ -97,13 +97,13 @@
       "contentHash": "33d424cffff308d372519766d532dde1f236c621512f1f0df64787243fa3385a"
     },
     "scripts/release/harden-installer.sh": {
-      "contentHash": "52a94b448d0edfe99df98ebc8eb3b2b3c8dec15347a12b9bbbb22372dff63303"
+      "contentHash": "d7906a9f68b5565dae11fa85f579a9e8a24efada429a85ed35a47a8bc064d989"
     },
     "scripts/release/install-dist.sh": {
       "contentHash": "f3174cba20cb7c9b0b8731273b6b893ec83990c88973024666e2317c803fcc58"
     },
     "scripts/release/verify-set.sh": {
-      "contentHash": "9c2ff1c29c50fc75a816a17084936cc7bf1d077afcfbb39e73113fedf88e2a0a"
+      "contentHash": "04a8c0f8ac3c8bc6e468b6c39d64964b14501abb4760cea0a44fb246143d95cd"
     },
     "scripts/resolve-shard-conflicts.sh": {
       "contentHash": "50138ae38377c0ff14f4f37ecdeed3cfd6500b50f91e5f7019232a11883ffdc3"

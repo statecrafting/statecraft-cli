@@ -236,6 +236,15 @@ spec-spine spec 209). The archives here already carry build provenance
 standard. So 3.5 stays as written, and publishing to npm or crates.io is a
 new spec that amends it, decided by the owner, not a change to this one.
 
+**2026-12-30: the installer calls the system's `install`.** The rewrite of
+2026-11-01 wrote a bare `install -m 755`, and the generated installer has a
+function named `install`, so the line called that function and stopped. The
+shell installer of every release from v0.1.0 to v0.6.0 fails after its
+download and installs nothing; the archives are not affected. The line is now
+`command install -m 755`. The self-test missed it because its fixture named
+the function differently; the fixture now has that name and runs from archive
+to placed program.
+
 ## Verification
 
 Ratified by the owner on 2026-10-31. Acceptance is declared by the
