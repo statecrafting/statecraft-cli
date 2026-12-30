@@ -30,7 +30,7 @@
       }
     ],
     "id": "207-verified-engine-only",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-on-a-runner",
@@ -117,6 +117,6 @@
     "summary": "Amends spec 191. A judging job installs spec-spine from its released archive, accepted by build provenance, and spec 191 lets cargo build the published crate where no released archive exists for the runner. That build is checked by no provenance. A new profile revision removes it on a runner: the download is retried, and after that the job fails and says why. The engine of a commit that pins another version is installed by the same rule. A successful install names the version and the commit it was built from. A person's machine keeps cargo.\n",
     "title": "On a runner, the engine that judges is a verified release or the job fails"
   },
-  "shardHash": "7348f10614e84ac2f07d650e440cb0a1616ee836e632d7aebfaa8c378e630d3e",
+  "shardHash": "8d009e90a8ee140ff04466f509fb09b58579c88e13debd5112cc8a040e2cbf37",
   "specVersion": "1.11.0"
 }

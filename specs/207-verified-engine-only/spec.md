@@ -2,7 +2,7 @@
 id: "207-verified-engine-only"
 title: "On a runner, the engine that judges is a verified release or the job fails"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-29"
 summary: >
   Amends spec 191. A judging job installs spec-spine from its released archive,
