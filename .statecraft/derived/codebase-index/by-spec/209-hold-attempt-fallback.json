@@ -11,8 +11,8 @@
     ],
     "implementingPaths": [],
     "specId": "209-hold-attempt-fallback",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0fe7d7e9e8492dc7460d1ecddb46e86f3b6e061c3542ae8d313a90e2164385f7"
+  "shardHash": "69461b0fa7fbc344a9ec35e360854ca2a0aff13f6e60851e825e23513dffb250"
 }
