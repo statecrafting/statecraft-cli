@@ -54,13 +54,13 @@
     "sectionDigests": {
       "1-purpose": "563a5929f2efd660ed99c60614e8d7623a7155b54e11513caa512e29aab1718e",
       "2-territory": "8a7fc0c000423af5c71f150d7b2a8794caed465268f42a69367467e9e88aeb0c",
-      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "79ad7a2b7be978170ad9a89ee522d19e71fbc5a99802241acec342402ecd7f17",
-      "3-1-what-is-sent": "14d1780d7a143873b7ab09daf36d80228e4fa706f82bb62cbf22e609619d19a1",
+      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "3b6997a93dc129c8333834661074f0c62ae24e155fbb3ee89e3c0a71e694e76e",
+      "3-1-what-is-sent": "928698075ff916cfbe0cdbe77718a71be120b1977227e3405fcb9c0a8480eee5",
       "3-2-the-fallback": "f54c11a05c0a868da0733246f5398837b2a29e798ceafc1163149655d8be1712",
       "3-3-what-an-operator-sees": "8e727067f0f230561d31340cb6ab9f849b451e13dac8a37f6feff4e138b48a19",
       "3-4-items-already-open": "46e15ff46cd5bd659b896f79724f33139dfbd05a91fdc5f8f77da518d8d0d2b4",
       "3-5-scenarios": "de0fe1c93309d31e6981c74313ec6c945d1433922388332feb80825374b0cf60",
-      "3-behavior": "2d2383812cff5d0ebc227b70b9195c1cefe32cc0af64812137a9a2ea7235750d",
+      "3-behavior": "6e8a4243462729f1e8518276d885d7bc46716bba0ce0792d9d63f4ac906bd5e8",
       "4-out-of-scope": "aab8efbd0d6f884fc2c5671b894538758a32165f93105cbb24ba7a23aca9f9b5",
       "5-resolved-decisions": "55e9ae12db561bd5a8831eb4c7ce742fa0b98d58e409059cacfc339016b635cc",
       "6-open-for-the-owner": "fe0ba3608068e641c23fd571d84cd3143bc76fd24d2ae71168bab97e162e9425",
@@ -86,6 +86,6 @@
     "summary": "Amends specs 129 and 186. Spec 186 lets a host send a candidate item's attempt, which a phone needs to offer Hold, only to a hub that admits the member, and no hub says whether it does. By the owner's decision of 2026-12-30 the host sends it, and where the hub refuses the entry naming that member, sends the item once more without it. Each such fallback is shown in host status, because the same refusal could hide a mistake of the host's own. Items already open when a host is updated stay as they are.\n",
     "title": "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
   },
-  "shardHash": "f4e97a496d9367acc044012bbfb363beb536fb5d0ad9c445adaf540a9e3b4f7d",
+  "shardHash": "0fe7d7e9e8492dc7460d1ecddb46e86f3b6e061c3542ae8d313a90e2164385f7",
   "specVersion": "1.11.0"
 }

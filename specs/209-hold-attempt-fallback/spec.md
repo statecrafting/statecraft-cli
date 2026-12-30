@@ -78,6 +78,11 @@ In spec 186 R-2 and section 3.4, "only to a cell whose hub admits the member"
 is replaced by section 3.2 here. The rest stands: only a release that contains
 spec 186's relay change sends it, and in that form.
 
+No acceptance command of spec 129 or spec 186 is replaced, so this spec declares
+no `amends_verification`. Spec 186 is `pending`, its commands test the relay
+alone, and it says R-2 has nothing to test until a publisher sends the member
+(its section 5, 2026-12-23).
+
 ### 3.2 The fallback
 
 A hub that does not know the member answers `422` with `member`
