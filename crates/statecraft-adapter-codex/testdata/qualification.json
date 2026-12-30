@@ -2,7 +2,7 @@
   {
     "adapter": {
       "adapter": "codex",
-      "binary_version": "0.6.0",
+      "binary_version": "0.6.1",
       "suite_version": "025.3.5",
       "date": "2026-12-30T00:00:00Z"
     },
