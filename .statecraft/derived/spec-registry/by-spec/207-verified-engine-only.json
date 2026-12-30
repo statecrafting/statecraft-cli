@@ -4,14 +4,25 @@
       "191-the-gate-takes-its-tools-from-the-base"
     ],
     "created": "2026-12-29",
+    "declaresAcceptance": true,
     "dependsOn": [
       "002-environment-lifecycle",
       "076-pinned-download-retry",
       "110-profile-tool-arch",
       "191-the-gate-takes-its-tools-from-the-base"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "207-verified-engine-only",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-on-a-runner",
@@ -64,7 +75,7 @@
     "sectionDigests": {
       "1-purpose": "1133483182471af82170021b6ec3f52606765a4edba77681baf4b63f2e46a335",
       "2-territory": "cf583750d682829fc56e31305d9aa5c188509eebc82a69cbe222f4dd6b0e03f2",
-      "207-on-a-runner-the-engine-is-a-verified-release": "f66e1e1e820a0267395592be6cc8442f93132b552ca0c6b3b06d310d9f2df4cd",
+      "207-on-a-runner-the-engine-is-a-verified-release": "0fd9891b44af3a9ab814aff0dff242189e306c98b2bed546a103367250984487",
       "3-1-on-a-runner": "5c5ffd48dace2341cb12d39b720e72438e6c35f8236cef62a07abd6e5227e5f9",
       "3-2-what-is-retried": "715aa2eb995fa663e78e5623ac5ef84c5f48a113acd6126d4332f00cb1b92ab3",
       "3-3-a-plain-failure": "89d2f26dbb7906ba7e8cba608a12050b4d25e15e381dc7f3254c3a196f6c1db5",
@@ -73,9 +84,9 @@
       "3-6-what-does-not-change": "887d9cfdbc1e5c748aeb4e2ce5a63c49d04aa776cccdc184968c1c0ce27cb0e5",
       "3-behavior": "7fe96a3cc4c08fa5c77ea6da8728a3c67d03a77bdac0ebabdd817c783cff4edf",
       "4-out-of-scope": "808d2a731ce592676b7e2de7b284ab5e9ca9d0f7928c183344473c7f72e9f2c9",
-      "5-resolved-decisions": "a671bb0ce8baed3729a8dc5758da1a4a9a569a6d53ed41e9468e8add474bbf21",
+      "5-resolved-decisions": "8ccef1063e532360d4160809a8b874d41e6ef7d344fc74d9a7bbab490c018a62",
       "6-open-for-the-owner": "2730612fe53c5db2b42fb7b9570d5d271f9ca924c5fcdf9dd7b2f8894cabced7",
-      "verification": "0b5677aded615d0d08d531ea0b7b133a3be0e27b05eab63b66acd511f1c7fb42"
+      "verification": "a46b923f576c1b1916ed144bc294d605346c3c41f205bf12c09f4883b8d58e8f"
     },
     "sectionHeadings": [
       "207: On a runner, the engine is a verified release",
@@ -98,6 +109,6 @@
     "summary": "Amends spec 191. A judging job installs spec-spine from its released archive, accepted by build provenance, and spec 191 lets cargo build the published crate where no released archive exists for the runner. That build is checked by no provenance. A new profile revision removes it on a runner: the download is retried, and after that the job fails and says why. The engine of a commit that pins another version is installed by the same rule. A successful install names the version and the commit it was built from. A person's machine keeps cargo.\n",
     "title": "On a runner, the engine that judges is a verified release or the job fails"
   },
-  "shardHash": "34bbb67b3ef7d9857e50dd017915659d6b8bb8a04f530ebb096d00e249c16d17",
+  "shardHash": "aa6e1d143c6ed2ed3d5f08a017d75f4d2ba86a4029c3ec87cac921cc830385c3",
   "specVersion": "1.11.0"
 }

@@ -66,6 +66,8 @@ mod profile_r50;
 mod profile_r51;
 #[path = "support/profile_r52.rs"]
 mod profile_r52;
+#[path = "support/profile_r53.rs"]
+mod profile_r53;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -912,6 +914,8 @@ fn run_steps(
             .env_remove("AI_REVIEW_TMP")
             .env_remove("STATECRAFT_GATE")
             .env_remove("STATECRAFT_INSTALL")
+            // A test that means a runner says so (spec 207), whatever runs it.
+            .env_remove("GITHUB_ACTIONS")
             .env_remove("BASE_SHA")
             .env("PATH", &path)
             .env("STUB_STATE", &stubs_dir)
@@ -4437,6 +4441,7 @@ fn gate_sh(
     cmd.arg("scripts/statecraft/gate.sh")
         .args(args)
         .current_dir(root)
+        .env_remove("GITHUB_ACTIONS")
         .env_remove("BASE_SHA")
         .env_remove("HEAD_SHA")
         .env_remove("BASE_REF")
@@ -4626,6 +4631,7 @@ fn the_rendered_installer_exits_in_the_family_contract() {
         let out = Command::new("sh")
             .arg("scripts/statecraft/install-spec-spine.sh")
             .current_dir(root)
+            .env_remove("GITHUB_ACTIONS")
             .env(
                 "PATH",
                 format!(
@@ -6610,7 +6616,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 53, "the registered profile is revision 53");
+    assert_eq!(p.revision, 54, "the registered profile is revision 54");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10986,11 +10992,24 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 52 of the registered profile: the templates revision 53 changed
+/// Revision 53 of the registered profile: the scripts revision 54 changed
+/// (spec 207) as revision 53 held them, byte for byte (`profile_r53`).
+fn revision_fifty_three() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 54, "the registered profile is revision 54");
+    p.revision = 53;
+    for (path, _) in profile_r53::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r53::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 52: the templates revision 53 changed
 /// (spec 206) as revision 52 held them, byte for byte (`profile_r52`).
 fn revision_fifty_two() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 53, "the registered profile is revision 53");
+    let mut p = revision_fifty_three();
+    assert_eq!(p.revision, 53);
     p.revision = 52;
     for (path, _) in profile_r52::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14925,7 +14944,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 53"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 54"
             ),
             "{value}: {err}"
         );
@@ -17938,6 +17957,8 @@ fn an_unread_review_in_the_merge_queue_needs_the_recorded_exception() {
 
 #[path = "support/gate_trust.rs"]
 mod gate_trust;
+#[path = "support/verified_engine.rs"]
+mod verified_engine;
 
 // ------------------------------------------------- revision 50 (spec 169)
 
