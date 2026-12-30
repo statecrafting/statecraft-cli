@@ -2,7 +2,7 @@
 id: "207-verified-engine-only"
 title: "On a runner, the engine that judges is a verified release or the job fails"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-29"
 summary: >
   Amends spec 191. A judging job installs spec-spine from its released archive,
@@ -14,6 +14,11 @@ summary: >
   the version and the commit it was built from. A person's machine keeps cargo.
 amends:
   - "191-the-gate-takes-its-tools-from-the-base"
+extends:
+  # The installer, the gate script, the profile's revision and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # One test that runs the installer as a person does.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "076-pinned-download-retry"
@@ -189,10 +194,29 @@ revision than 53. Not chosen: to keep the fallback.
    profile's jobs already fail there, so no repository loses a runner that works
    today. Not chosen: a parameter that allows cargo's build on such a runner.
 
+**2026-12-30: choices the implementing change made where this spec is silent.**
+
+- It is revision 54, and alone in it.
+- On a runner the installer replaces an engine that is already in `.bin`. The
+  engine's own version says nothing of where it came from. A workflow of a
+  project's own that runs the installer on a runner therefore gives it `GH_TOKEN`.
+- `gh` exits 1 for every failed download. Its two sentences `release not found`
+  and `no assets match the file pattern`, each a whole line, are what section 3.2
+  does not retry. The line of a failed attempt quotes the first line of `gh`'s
+  answer.
+- An engine that could not be installed for a commit is named once at the install
+  and again with each commit that pins it.
+
 ## 6. Open for the owner
 
 Nothing is open.
 
 ## Verification
 
-The implementing change writes the tests and adds their commands here.
+The implementing change wrote the tests.
+
+```verify:cli
+cargo test -p statecraft-home --locked --test setup_workflows verified_engine
+cargo test -p statecraft-home --locked --test setup_workflows gate_trust
+cargo test -p statecraft-home --locked --test setup_upgrade a_revision_fifty_three_project_
+```

@@ -329,10 +329,13 @@ fn result<'a>(report: &'a serde_json::Value, name: &str) -> &'a str {
     report["setup"]["results"][name]["state"].as_str().unwrap()
 }
 
+/// `sh`, as a person runs it: on a runner the installer takes a verified
+/// release alone, whatever engine is already there (spec 207).
 fn sh(dir: &Path, args: &[&str]) -> Output {
     Command::new("sh")
         .args(args)
         .current_dir(dir)
+        .env_remove("GITHUB_ACTIONS")
         .output()
         .unwrap()
 }

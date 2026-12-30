@@ -658,6 +658,8 @@ fn rendered_installer_reads_supported_comment_crlf_forms_and_refuses_noncanonica
         let out = std::process::Command::new("sh")
             .arg(&script)
             .current_dir(s.project())
+            // As a person's machine, where the engine already there stays.
+            .env_remove("GITHUB_ACTIONS")
             .output()
             .unwrap();
         assert_eq!(
@@ -682,6 +684,7 @@ fn rendered_installer_reads_supported_comment_crlf_forms_and_refuses_noncanonica
         let out = std::process::Command::new("sh")
             .arg(&script)
             .current_dir(s.project())
+            .env_remove("GITHUB_ACTIONS")
             .output()
             .unwrap();
         assert_eq!(

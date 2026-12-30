@@ -21,6 +21,7 @@ fn sh(root: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, String, String)
         .env("PATH", path)
         .env("STUB_STATE", state.path())
         .env_remove("BASE_SHA")
+        .env_remove("GITHUB_ACTIONS")
         .envs(env.iter().copied())
         .output()
         .unwrap();
@@ -287,7 +288,7 @@ fn a_runner_takes_the_released_engine_only_with_its_provenance() {
         ),
         (
             "gh",
-            "#!/bin/sh\necho \"$*\" >> \"$STUB_STATE/cargo-calls\"\nif [ \"$1\" = attestation ]; then echo \"$BUILT\"; exit \"$VERIFIES\"; fi\nif [ \"$1\" = api ]; then echo \"$ON_MAIN\"; exit 0; fi\n[ \"$HAS_ASSET\" = 1 ] || exit 1\nprintf '#!/bin/sh\\necho spec-spine 0.26.0\\n' > spec-spine\nchmod 755 spec-spine\ntar -czf spec-spine-v0.26.0-x86_64-unknown-linux-gnu.tar.gz ./spec-spine\nrm spec-spine\n",
+            "#!/bin/sh\necho \"$*\" >> \"$STUB_STATE/cargo-calls\"\nif [ \"$1\" = attestation ]; then echo \"$BUILT\"; exit \"$VERIFIES\"; fi\nif [ \"$1\" = api ]; then echo \"$ON_MAIN\"; exit 0; fi\n[ \"$HAS_ASSET\" = 1 ] || { echo release not found >&2; exit 1; }\nprintf '#!/bin/sh\\necho spec-spine 0.26.0\\n' > spec-spine\nchmod 755 spec-spine\ntar -czf spec-spine-v0.26.0-x86_64-unknown-linux-gnu.tar.gz ./spec-spine\nrm spec-spine\n",
         ),
     ] {
         statecraft_adapter::fixture::install_script(&bin.path().join(name), body, 0o755).unwrap();
@@ -307,7 +308,7 @@ fn a_runner_takes_the_released_engine_only_with_its_provenance() {
         ("1", "0", sha, "", 4, false),
         ("1", "0", "", "behind", 4, false),
         ("1", "1", sha, "behind", 4, false),
-        ("0", "0", sha, "behind", 0, true),
+        ("0", "0", sha, "behind", 4, false),
     ] {
         let gov = Gov::new(&[]);
         std::fs::remove_file(gov.root().join(".bin/spec-spine")).unwrap();
