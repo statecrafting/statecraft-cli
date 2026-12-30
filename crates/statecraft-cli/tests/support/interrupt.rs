@@ -26,6 +26,11 @@ pub fn try_send(pid: u32, signal: &str) -> bool {
     kill(&["-s", signal, &pid.to_string()])
 }
 
+/// Send `signal` to every process of the group, as a terminal does.
+pub fn try_send_group(group: u32, signal: &str) -> bool {
+    kill(&["-s", signal, "--", &format!("-{group}")])
+}
+
 /// Whether any process of the group can be signalled.
 pub fn group_lives(group: u32) -> bool {
     kill(&["-s", "0", "--", &format!("-{group}")])

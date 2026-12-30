@@ -1052,6 +1052,24 @@ for no privilege. The check is unchanged, and an operator's launch runs in
 the operator's namespace as before. A case in `acceptance_script` holds port
 443 inside a namespace and requires the refusal at `listener-check`.
 
+**2026-12-30: a signal that ends the supervisor ends the provider first.**
+The decision of 2026-09-16 was not met when the supervisor itself was asked
+to end. A provider has its own process group, so SIGINT, SIGTERM, SIGHUP and
+a terminal's Control+C reached `run` and not the provider, which outlived it
+with its attempt unrecorded. From an attempt's intent to its outcome the verbs
+that launch one now hold those three signals. The supervisor reads the first at
+its next poll, stops the group as it does at any stop, and records the attempt
+`interrupted` (spec 003 section 3.4: a kill), its detail naming the signal
+under `interruption`; the exit code is that of any interrupted attempt. Later
+signals are ignored, by the helpers that conclude the attempt too: a terminal
+sends Control+C to them all, and one that died left a false record. A loop
+then stops as it does for any attempt that did not complete; one whose attempt
+had already ended when the signal came starts nothing more. A signal ignored when the process started stays ignored, and
+outside an attempt a signal has its default effect. SIGKILL and a crash cannot
+be handled, and the residual of spec 003 section 3.6.1 stands for them.
+This does not cover a provider process that no attempt holds: a review judge's
+and a capture's still outlive a verb that a signal ends.
+
 ## Verification
 
 Each line is one command. §3.5's suite is eight tests named `suite_1` to

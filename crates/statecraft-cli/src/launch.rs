@@ -814,6 +814,10 @@ pub fn launch_attempt(
     } else {
         (None, None)
     };
+    // Spec 004 section 5, 2026-12-30: from the intent to the outcome, a signal
+    // that asks this process to end is read by the supervisor's poll, which
+    // ends the provider's group first.
+    let _held_signals = crate::interrupt::hold();
     let session = match statecraft_run::session::begin_checked(
         &mut chain,
         root,
@@ -1929,6 +1933,8 @@ pub fn launch_attempt(
         // work was judged.
         termination.observed = statecraft_run::attempt::Outcome::Interrupted;
     }
+    // A signal needs no override: the supervisor records a stop it was asked
+    // for as interrupted.
     let mut detail = serde_json::json!({
             "requested": negotiation
                 .granted
@@ -1950,6 +1956,9 @@ pub fn launch_attempt(
     });
     if let Some(evidence) = halted.evidence() {
         detail["halt"] = evidence;
+    }
+    if let Some(signal) = halted.interruption {
+        detail["interruption"] = serde_json::json!({ "signal": signal.name() });
     }
     if question_expiry.is_some() {
         detail["questions"] = halted.question_evidence();
@@ -2358,6 +2367,8 @@ struct HaltPolled {
     waiting: std::time::Duration,
     /// Spec 095 section 3.4: the limit that stopped the attempt.
     spent: Option<SpendStop>,
+    /// Spec 004 section 5, 2026-12-30: the signal that stopped the attempt.
+    interruption: Option<crate::interrupt::Signal>,
 }
 
 impl HaltPolled {
@@ -2489,6 +2500,16 @@ impl<'c> HaltPoller<'c> {
     fn poll(&mut self) -> statecraft_adapter::supervisor::Control {
         use statecraft_adapter::supervisor::Control;
         use statecraft_run::halt;
+        // Read at every poll and before anything else: a record that changed
+        // ends what this poll appends, and not the operator's way out.
+        if let Some(signal) = crate::interrupt::received() {
+            self.done = true;
+            self.polled.interruption = Some(signal);
+            return Control::Stop(format!(
+                "{} asked this process to end; the attempt is interrupted",
+                signal.name()
+            ));
+        }
         if self.done {
             return Control::Continue;
         }

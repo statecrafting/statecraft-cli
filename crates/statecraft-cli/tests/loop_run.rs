@@ -846,7 +846,10 @@ fn a_signal_during_a_run_step_ends_its_provider_and_stops_the_loop() {
         let answer = Fixture::json_of(&out);
         assert_eq!(
             (out.status.code(), stop(&answer)),
-            (Some(1), ("operator-required", Some("attempt-not-completed"))),
+            (
+                Some(1),
+                ("operator-required", Some("attempt-not-completed"))
+            ),
             "SIG{signal}: {answer}"
         );
         let runs = statecraft_run::session::runs(&f.chain());

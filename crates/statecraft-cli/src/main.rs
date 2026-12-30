@@ -27,7 +27,8 @@ use std::path::PathBuf;
 #[cfg(unix)]
 #[allow(unsafe_code)]
 mod host_idle;
-/// Spec 176: the signals `host run` answers, set and sent through C calls.
+/// Spec 176: the signals `host run` answers, and spec 004's an attempt holds,
+/// set and sent through C calls.
 #[cfg(unix)]
 #[allow(unsafe_code)]
 mod host_signals;
@@ -282,6 +283,17 @@ fn dispatch(invocation: &Invocation) -> i32 {
         Err(e) => return fail(&e.to_string(), format),
     };
 
+    // Spec 004 section 5, 2026-12-30: the verbs that launch an attempt end its
+    // provider before a signal ends them.
+    #[cfg(unix)]
+    if matches!(
+        invocation.verb,
+        Verb::Run | Verb::LoopRun | Verb::StartupTrial | Verb::ProposalAdmit
+    ) && let Err(e) = host_signals::hold_for_attempts()
+    {
+        eprintln!("statecraft: signals cannot be handled: {}", e.kind());
+        return Exit::Failed.code();
+    }
     match invocation.verb {
         Verb::ProjectRegister => {
             let Some(path) = invocation.rest.first() else {
