@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "015-managed-session-evidence"
+    ],
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "015-managed-session-evidence",
+      "050-local-halt",
+      "080-work-order-and-questions"
+    ],
+    "implementingPaths": [],
+    "specId": "210-no-provider-without-its-supervisor",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "a13fa86e4bab26fe11385d5e78549aed98f5f6e05f6b087b9d93dbc0b698f118"
+}
