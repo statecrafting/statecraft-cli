@@ -604,6 +604,43 @@ fn run_159_calls_are_exempted_on_2_1_345_only() {
     }
 }
 
+/// Spec 208 V-1: the four calls 2.1.358 rejected before its hooks are
+/// exempted on 2.1.358 and recorded under its own capture; the `Bash` call
+/// and the `Monitor` call 2.1.345 rejected, which 2.1.358's capture does not
+/// show rejected, refuse on 2.1.358 as gate-bypassed.
+#[test]
+fn the_2_1_358_rejections_are_exempted_and_no_other_shape_is() {
+    const ON: &str = "2.1.358";
+    for name in [
+        "unknown-tool",
+        "invalid-input",
+        "case-hint",
+        "repeated-edit",
+    ] {
+        let calls = calls_of(&capture_on(ON, name));
+        let call = std::slice::from_ref(calls.last().unwrap());
+        let judged = judge_on(call, &["admitted".to_string()], Some(ON));
+        assert!(judged.bypassed.is_none(), "{name}");
+        let rejected = judged.rejected.expect(name);
+        assert_eq!(rejected.count, 1, "{name}");
+        assert_eq!(rejected.provider_version, ON);
+        assert_eq!(
+            rejected.capture,
+            "testdata/stream/captures/pre-hook/2.1.358/pre-hook.json"
+        );
+    }
+    for name in ["validation-blocked", "schema-invalid"] {
+        let calls = calls_of(&capture_on(SCHEMA_VERSION, name));
+        assert!(exempted_on_345(&calls), "{name}");
+        let judged = judge_on(&calls, &["admitted".to_string()], Some(ON));
+        assert!(judged.rejected.is_none(), "{name}");
+        assert!(
+            judged.bypassed.unwrap().reason().starts_with(GATE_BYPASSED),
+            "{name}"
+        );
+    }
+}
+
 /// Spec 163 V-1: a case-hint line naming a tool the session does not offer,
 /// or one not equal to the called name ignoring ASCII case, is refused.
 #[test]

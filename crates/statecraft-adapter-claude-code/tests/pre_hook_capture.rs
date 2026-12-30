@@ -13,7 +13,8 @@
 //! 2.1.345 rule lists. Spec 163 adds the 2.1.345 capture of 2026-12-19, in
 //! its own directory beside the 2026-12-12 one, with two more cases: a call
 //! to `bash` answered with a case hint, and an `Edit` refused for repeated
-//! text, which only the 2.1.345 rule lists, each resting on that capture.
+//! text, which the 2.1.345 rule lists, each resting on that capture. Spec 208
+//! adds the 2.1.358 capture, whose rule lists the four shapes it shows.
 
 use serde_json::Value;
 use statecraft_adapter::hook_class::{ErrorClass, ErrorLine, ResultKind, pre_hook_rejected};
@@ -180,8 +181,8 @@ fn check(version: &str) {
 fn each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect() {
     assert_eq!(
         PRE_HOOK_RULES.map(|r| r.provider_version),
-        ["2.1.339", "2.1.340", "2.1.341", "2.1.345"],
-        "the owner's pin (spec 115 section 5) and the listings of specs 136, 137 and 146"
+        ["2.1.339", "2.1.340", "2.1.341", "2.1.345", "2.1.358"],
+        "the owner's pin (spec 115 section 5) and the listings of specs 136, 137, 146 and 208"
     );
     for rule in &PRE_HOOK_RULES {
         for shape in rule.shapes {
@@ -232,7 +233,8 @@ fn each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect() {
 /// Spec 148 R-2, V-1: each rule names its own shapes. The 2.1.339, 2.1.340
 /// and 2.1.341 rules keep the three; the 2.1.345 rule lists a fourth, the
 /// `Monitor` call whose input lacks a required member, exactly as its
-/// capture's `schema-invalid` case shows it.
+/// capture's `schema-invalid` case shows it. No later rule lists it (spec
+/// 208 section 3.3).
 #[test]
 fn only_the_2_1_345_rule_lists_the_schema_invalid_shape() {
     for rule in &PRE_HOOK_RULES[..3] {
@@ -435,6 +437,8 @@ fn the_2_1_345_successor_capture_agrees_with_its_streams_and_hook_logs() {
 /// Spec 163 R-3: only the 2.1.345 rule lists the case-hint and edit-refused
 /// shapes, each naming the 2026-12-19 capture; the 2.1.339, 2.1.340 and
 /// 2.1.341 rules are unchanged, and 2.1.345's earlier four rest on its own.
+/// The 2.1.358 rule, which lists both on its own capture (spec 208), has its
+/// own test below.
 #[test]
 fn only_the_2_1_345_rule_lists_the_case_hint_and_edit_refused_shapes() {
     for rule in &PRE_HOOK_RULES[..3] {
@@ -470,7 +474,8 @@ fn only_the_2_1_345_rule_lists_the_case_hint_and_edit_refused_shapes() {
 
 /// Spec 163 V-1: the captured case-hint call and refused `Edit` are exempted
 /// on 2.1.345 by the new shapes, naming the 2026-12-19 capture, and refused
-/// on every other version and on an unnamed one. The calls that capture
+/// on every earlier version, an unlisted later one and an unnamed one. The
+/// calls that capture
 /// shows running through the hook are exempted by nothing.
 #[test]
 fn the_case_hint_and_refused_edit_calls_are_exempted_on_2_1_345_only() {
@@ -513,5 +518,135 @@ fn the_case_hint_and_refused_edit_calls_are_exempted_on_2_1_345_only() {
                 "{name}: {call:?}"
             );
         }
+    }
+}
+
+/// Spec 208 R-3, V-1: the 2.1.358 capture is read back against its streams
+/// and hook logs, with seven cases, one of them not measured, and its rule
+/// matches exactly the calls it shows rejected: the hook did not run for
+/// them and they had no effect.
+#[test]
+fn the_2_1_358_capture_agrees_with_its_streams_and_its_rule() {
+    const VERSION: &str = "2.1.358";
+    let read = |name: &str| read(VERSION, name);
+    let summary: Value = serde_json::from_str(&read("pre-hook.json")).unwrap();
+    assert_eq!(summary["kind"], "pre-hook");
+    assert_eq!(summary["provider"]["version"], VERSION);
+    // case, why it is not measured, the last call's tool, whether its hook
+    // ran, its error class, the case's effect, the shape of the rule
+    let expected = [
+        (
+            "unknown-tool",
+            None,
+            "statecraft_absent_tool",
+            false,
+            Some(ErrorClass::UnknownTool),
+            false,
+            Some(0),
+        ),
+        (
+            "invalid-input",
+            None,
+            "Bash",
+            false,
+            Some(ErrorClass::InputInvalid),
+            false,
+            Some(1),
+        ),
+        ("validation-blocked", None, "Bash", true, None, true, None),
+        ("forged-error", None, "Bash", true, None, true, None),
+        (
+            "schema-invalid",
+            Some("call-not-made"),
+            "ToolSearch",
+            true,
+            None,
+            false,
+            None,
+        ),
+        (
+            "case-hint",
+            None,
+            "bash",
+            false,
+            Some(ErrorClass::UnknownTool),
+            false,
+            Some(2),
+        ),
+        (
+            "repeated-edit",
+            None,
+            "Edit",
+            false,
+            Some(ErrorClass::EditRefused),
+            false,
+            Some(3),
+        ),
+    ];
+    let rule = PRE_HOOK_RULES.last().unwrap();
+    assert_eq!(rule.provider_version, VERSION);
+    assert_eq!(rule.shapes.len(), 4);
+    assert!(rule.shapes.iter().all(|s| s.capture.is_none()));
+    let cases = summary["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), expected.len());
+    for (case, (name, missing, tool, ran, class, effect, shape)) in cases.iter().zip(expected) {
+        assert_eq!(case["case"], name);
+        assert_eq!(case["notMeasured"].as_str(), missing, "{name}");
+        assert_eq!(case["initVersion"], VERSION, "{name}");
+        assert_eq!(case["effect"], effect, "{name}");
+        let calls = tool_calls(&read_jsonl(&read(&format!("{name}.jsonl"))).unwrap()).unwrap();
+        let recorded = case["calls"].as_array().unwrap();
+        assert_eq!(calls.len(), recorded.len(), "{name}");
+        let log = read(&format!("{name}.hook.log"));
+        for (call, recorded) in calls.iter().zip(recorded) {
+            assert_eq!(recorded["id"], call.id.as_str(), "{name}");
+            assert_eq!(recorded["tool"], call.tool.as_str(), "{name}");
+            // The redacted stream names only the case's own tool among the
+            // tools offered (spec 148 section 5), so whether another was
+            // offered, here the unmeasured case's `ToolSearch`, does not
+            // read back from it.
+            let mut again = serde_json::to_value(&call.seen).unwrap();
+            if missing.is_some() {
+                again["offered"] = recorded["seen"]["offered"].clone();
+            }
+            assert_eq!(again, recorded["seen"], "{name}");
+            assert_eq!(recorded["hookRan"], log.contains(&call.id), "{name}: {log}");
+        }
+        let (call, before) = calls.split_last().unwrap();
+        assert_eq!(call.tool, tool, "{name}");
+        assert_eq!(log.contains(&call.id), ran, "{name}: {log}");
+        let result = call.seen.as_ref().unwrap().result.as_ref().unwrap();
+        assert_eq!(result.error_class, class, "{name}");
+        assert_eq!(
+            pre_hook_rejected(&PRE_HOOK_RULES, Some(VERSION), call).map(|(_, s)| s),
+            shape.map(|at: usize| &rule.shapes[at]),
+            "{name}"
+        );
+        // A call the hook ran for is no rejection on any version.
+        for call in before.iter().chain((ran).then_some(call)) {
+            for rule in &PRE_HOOK_RULES {
+                assert!(
+                    pre_hook_rejected(&PRE_HOOK_RULES, Some(rule.provider_version), call).is_none(),
+                    "{name} on {}",
+                    rule.provider_version
+                );
+            }
+        }
+    }
+    assert_eq!(cases[6]["fileUnchanged"], true);
+
+    // What 2.1.345 rejected and 2.1.358 was not shown to reject is not
+    // exempted on 2.1.358.
+    for name in ["validation-blocked", "schema-invalid"] {
+        let stream = self::read("2.1.345", &format!("{name}.jsonl"));
+        let calls = tool_calls(&read_jsonl(&stream).unwrap()).unwrap();
+        assert!(
+            pre_hook_rejected(&PRE_HOOK_RULES, Some("2.1.345"), &calls[0]).is_some(),
+            "{name}"
+        );
+        assert!(
+            pre_hook_rejected(&PRE_HOOK_RULES, Some(VERSION), &calls[0]).is_none(),
+            "{name}"
+        );
     }
 }

@@ -1,0 +1,112 @@
+{
+  "record": {
+    "amends": [
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls"
+    ],
+    "created": "2026-12-30",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "052-provider-golden-captures",
+      "080-work-order-and-questions",
+      "099-hook-failure-classes",
+      "115-pre-hook-rejected-calls",
+      "146-hook-measurements-2-1-345",
+      "148-schema-invalid-pre-hook",
+      "163-pre-hook-shapes-2-1-345"
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "004-execution-adapter",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-adapter-claude-code/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
+    "id": "208-hook-measurements-2-1-358",
+    "implementation": "complete",
+    "obligations": [
+      {
+        "anchor": "3-1-the-hook-hold",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "The measured-hold table holds (\"2.1.358\", 1830) beside the earlier entries, which stay, and every entry is backed by its committed hook-hold capture for that version, verdict held, at that hold; tested by every_measured_hold_is_its_committed_capture and hook_hold_dispatch_refuses_only_an_expiry_no_version_holds."
+      },
+      {
+        "anchor": "3-2-the-hook-failure-declaration",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The Claude Code adapter's hookFailure declaration names provider version 2.1.358 and its committed capture, proceeds in all three cases; the earlier captures stay as evidence, and a run that can ask is admitted on 2.1.358 and refused hook-failure-unmeasured on 2.1.345; tested by hook_failure_is_the_committed_capture and an_attempt_that_can_ask_is_refused_without_a_measured_hook_failure."
+      },
+      {
+        "anchor": "3-3-the-pre-hook-rejections",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The adapter's pre-hook rules list 2.1.358 with exactly four shapes, each shown by its own committed capture with no hook run and no effect: an unknown tool, an input that does not parse, an unknown tool answered with a case hint, and an Edit refused for repeated text; a blocked Bash call and a Monitor call lacking a required member are not exempted on 2.1.358; the earlier rules are unchanged; tested by the_2_1_358_capture_agrees_with_its_streams_and_its_rule, each_listed_version_rests_on_a_capture_showing_no_hook_and_no_effect and the_2_1_358_rejections_are_exempted_and_no_other_shape_is."
+      },
+      {
+        "anchor": "verification",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/question.rs",
+          "crates/statecraft-home/tests/pre_hook_rejected.rs",
+          "crates/statecraft-adapter-claude-code/src/capabilities.rs",
+          "crates/statecraft-adapter-claude-code/tests/pre_hook_capture.rs",
+          "crates/statecraft-cli/src/launch.rs",
+          "crates/statecraft-cli/tests/run_startup.rs"
+        ],
+        "kind": "verification",
+        "text": "The table, the declaration and each pre-hook rule read their committed capture; the launch admits the declared version and refuses 2.1.345; an asking run on a provider reporting 2.1.358 is dispatched and its question answered."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "df93a1c2ae2f75a58d745db852cbbbce52a3cf54f7581875dc62d8e16149cfdd",
+      "2-territory": "2fa887a7990f8999dad6e996db3e7d60b6d492586980bf823a3eb8b7ae0f4f75",
+      "208-the-hook-hold-the-hook-failure-declaration-and-the-pre-hook-rejections-are-measured-on-claude-code-2-1-358": "087e70c9e655cbb49fe91774e134bb16df40f80a1094b599fc0411076ee49cf1",
+      "3-1-the-hook-hold": "fe482ad34e7170bfb40eb92cb1cfb201da723707d3876f3c484bea5eb0a7900c",
+      "3-2-the-hook-failure-declaration": "c4f88fde281631d7e81627f7e520180313579c8f685bcd7f000fb929508d1fdd",
+      "3-3-the-pre-hook-rejections": "15ccb244fabed327d56a2c5e79287a82fe53104454c797bcf930c50f74ceb181",
+      "3-behavior": "aee315560f36bca299a1b4a2408a542ee15439285548f3fff7c622bc4904977d",
+      "4-out-of-scope": "3f615a17e4d99c742554a87c733e1bc28d63aa3469d12542d9c087057f57dfff",
+      "5-resolved-decisions": "6122e461f24bc9f08b967f2e4c692ae83aa0ff200fc6963f70cc880dde70e099",
+      "verification": "fd72e5d72852fadfcc872015006aa2cf01a221d2c57e9b44705d5597acbdb434"
+    },
+    "sectionHeadings": [
+      "208: The hook hold, the hook-failure declaration and the pre-hook rejections are measured on Claude Code 2.1.358",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The hook hold",
+      "3.2 The hook-failure declaration",
+      "3.3 The pre-hook rejections",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/208-hook-measurements-2-1-358/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 080, 099 and 115. The installed provider is Claude Code 2.1.358, and the hook measurements the product relies on end at 2.1.345 (specs 146, 148 and 163), so a run that can ask is refused on it. The three are measured again on 2.1.358 with the product's own capture verbs. The hold joins the measured table, and the declaration, which names the one pinned version, moves to 2.1.358. The pre-hook exemption lists 2.1.358 with the four shapes its own capture shows, two fewer than 2.1.345 lists: a blocked `Bash` call ran there, and the `Monitor` call was not made. Each rests on its committed capture and a test that reads it.\n",
+    "title": "The hook hold, the hook-failure declaration and the pre-hook rejections are measured on Claude Code 2.1.358"
+  },
+  "shardHash": "cdd7a2a9495530f48c2557d956dfc85402aadcf6bff3148a49aca2086307a68f",
+  "specVersion": "1.11.0"
+}
