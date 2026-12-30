@@ -17,6 +17,8 @@ amends:
 extends:
   # The installer, the gate script, the profile's revision and their tests.
   - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # One test that runs the installer as a person does.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "076-pinned-download-retry"

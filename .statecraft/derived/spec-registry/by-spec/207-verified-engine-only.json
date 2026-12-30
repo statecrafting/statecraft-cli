@@ -19,6 +19,14 @@
           "kind": "directory",
           "path": "crates/statecraft-home/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
       }
     ],
     "id": "207-verified-engine-only",
@@ -109,6 +117,6 @@
     "summary": "Amends spec 191. A judging job installs spec-spine from its released archive, accepted by build provenance, and spec 191 lets cargo build the published crate where no released archive exists for the runner. That build is checked by no provenance. A new profile revision removes it on a runner: the download is retried, and after that the job fails and says why. The engine of a commit that pins another version is installed by the same rule. A successful install names the version and the commit it was built from. A person's machine keeps cargo.\n",
     "title": "On a runner, the engine that judges is a verified release or the job fails"
   },
-  "shardHash": "aa6e1d143c6ed2ed3d5f08a017d75f4d2ba86a4029c3ec87cac921cc830385c3",
+  "shardHash": "7348f10614e84ac2f07d650e440cb0a1616ee836e632d7aebfaa8c378e630d3e",
   "specVersion": "1.11.0"
 }
