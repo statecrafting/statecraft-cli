@@ -13,7 +13,7 @@
       "contentHash": "bc1c52409e2958785b357aac8b911f32875308d9ec1682cb0f1145b981e42180"
     },
     ".github/workflows/release.yml": {
-      "contentHash": "eafa127b7b1ceef24840bccaabf37089251f7a38ceb97bf66a97577df2144bdb"
+      "contentHash": "b9b0fdad59f8562154ed60b69762d5f8665bc59bda234dbaf188cf497ef6baec"
     },
     ".github/workflows/statecraft-ai-review.yml": {
       "contentHash": "8f13419455a002048c76f489fd8c5d8e7bf4da4417b6d67b2435d49f533cd2d4"
