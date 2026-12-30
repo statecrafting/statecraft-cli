@@ -304,6 +304,21 @@ jobs:
           name: installers
       - name: Verify every asset
         run: scripts/release/verify-set.sh release "$REPO"
+      # Reading the installer is not enough: up to v0.6.0 it carried the right
+      # line and installed nothing. It takes this runner's archive from the
+      # set, since nothing is published yet, and still checks its SHA-256.
+      - name: Run the installer on the archive it will download
+        run: |
+          set -euo pipefail
+          t=x86_64-unknown-linux-gnu
+          mkdir -p "$RUNNER_TEMP/home" "$RUNNER_TEMP/archive"
+          env -u GH_TOKEN HOME="$RUNNER_TEMP/home" \
+            STATECRAFT_CLI_DOWNLOAD_URL="file://$PWD/release" \
+            STATECRAFT_CLI_UNMANAGED_INSTALL="$RUNNER_TEMP/home/bin" \
+            sh release/statecraft-cli-installer.sh
+          tar -xJf "release/statecraft-cli-$t.tar.xz" -C "$RUNNER_TEMP/archive" --strip-components 1
+          [ -x "$RUNNER_TEMP/home/bin/statecraft-cli" ] || { echo "::error::the installer placed no program"; exit 1; }
+          cmp "$RUNNER_TEMP/home/bin/statecraft-cli" "$RUNNER_TEMP/archive/statecraft-cli"
 
   publish:
     name: publish the GitHub Release
