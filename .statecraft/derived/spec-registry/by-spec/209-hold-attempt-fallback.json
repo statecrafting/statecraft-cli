@@ -54,7 +54,7 @@
     "sectionDigests": {
       "1-purpose": "563a5929f2efd660ed99c60614e8d7623a7155b54e11513caa512e29aab1718e",
       "2-territory": "8a7fc0c000423af5c71f150d7b2a8794caed465268f42a69367467e9e88aeb0c",
-      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "7231ca070fdd67694c8a51c337891e3c31ba35127800e3be67e682b17ac7a34b",
+      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "79ad7a2b7be978170ad9a89ee522d19e71fbc5a99802241acec342402ecd7f17",
       "3-1-what-is-sent": "14d1780d7a143873b7ab09daf36d80228e4fa706f82bb62cbf22e609619d19a1",
       "3-2-the-fallback": "f54c11a05c0a868da0733246f5398837b2a29e798ceafc1163149655d8be1712",
       "3-3-what-an-operator-sees": "8e727067f0f230561d31340cb6ab9f849b451e13dac8a37f6feff4e138b48a19",
@@ -62,7 +62,7 @@
       "3-5-scenarios": "de0fe1c93309d31e6981c74313ec6c945d1433922388332feb80825374b0cf60",
       "3-behavior": "2d2383812cff5d0ebc227b70b9195c1cefe32cc0af64812137a9a2ea7235750d",
       "4-out-of-scope": "aab8efbd0d6f884fc2c5671b894538758a32165f93105cbb24ba7a23aca9f9b5",
-      "5-resolved-decisions": "95206e3c47b4a272adb10c2dd17d93a2117ffaf51a6d7610ac56ef4a5dd8e361",
+      "5-resolved-decisions": "55e9ae12db561bd5a8831eb4c7ce742fa0b98d58e409059cacfc339016b635cc",
       "6-open-for-the-owner": "fe0ba3608068e641c23fd571d84cd3143bc76fd24d2ae71168bab97e162e9425",
       "verification": "4cb1f39c40cd5b7fc964da8a2634f46260f58d0689baead9ab935b810c662cc4"
     },
@@ -86,6 +86,6 @@
     "summary": "Amends specs 129 and 186. Spec 186 lets a host send a candidate item's attempt, which a phone needs to offer Hold, only to a hub that admits the member, and no hub says whether it does. By the owner's decision of 2026-12-30 the host sends it, and where the hub refuses the entry naming that member, sends the item once more without it. Each such fallback is shown in host status, because the same refusal could hide a mistake of the host's own. Items already open when a host is updated stay as they are.\n",
     "title": "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
   },
-  "shardHash": "05eaaf485991cb6a65c0f11f40e8c3cde7aed94ce377dbdf8fed336125cc68f4",
+  "shardHash": "f4e97a496d9367acc044012bbfb363beb536fb5d0ad9c445adaf540a9e3b4f7d",
   "specVersion": "1.11.0"
 }

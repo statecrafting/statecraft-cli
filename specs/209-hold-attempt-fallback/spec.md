@@ -145,10 +145,9 @@ announces the member, which needs a change of the platform's contract first.
 chosen: a hub that fills in a missing attempt from a repeated `open`, which
 would change what a repeated `open` means.
 
-**2026-12-30: the answer's form.** The platform's session read it from the hub's
-code and did not run it: the member is `detail.` and the key, and the hub stops
-at the first member it refuses. So another fault may be named first, and the
-entry is then refused without a fallback.
+**2026-12-30: one member, matched exactly.** The hub stops at the first member it
+refuses, so another fault may be named first. The entry is then refused without a
+fallback, because going without the attempt would not cure that fault.
 
 ## 6. Open for the owner
 
