@@ -7,9 +7,9 @@ created: "2026-12-31"
 summary: >
   Amends spec 093. When a provider finishes its work and the product then
   refuses to take it over, no candidate holds that work and the run's workspace
-  is its only copy. Starting the run again removes the workspace, so the work is
-  gone. This makes such a start refuse, name the workspace, and go on only when
-  the person adds a flag that says to discard it.
+  is the only place with all its files. Starting the run again removes the
+  workspace. This makes such a start refuse, say how to keep the files, and go on
+  only when the person adds a flag that says to discard them.
 amends:
   - "093-workspace-follows-base"
 depends_on:
@@ -22,7 +22,7 @@ depends_on:
 obligations:
   - id: "R-1"
     kind: requirement
-    text: "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed; the refusal names that attempt, the workspace and the flag of R-2."
+    text: "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed; the refusal names that attempt and the workspace, says to copy the workspace first, and names the flag of R-2."
     anchor: "3-1-the-refusal"
   - id: "R-2"
     kind: requirement
@@ -53,7 +53,8 @@ obligations:
 A provider can finish its work and the product can still refuse to take it over:
 the check before the import fails, a call was refused during the attempt, or no
 candidate can be built from the workspace. The attempt then ends without a candidate, and the workspace is the
-only copy of what the provider made.
+only place with all the files the provider made. What it committed lies in the
+attempt's own object folder too; what it did not commit is nowhere else.
 
 The next start of that run follows spec 093 section 3.2. If the provider had
 committed, or the base has moved, it removes the workspace and prepares a new
@@ -78,9 +79,11 @@ claiming `completed`, the start is refused:
 
 - the word is `work-not-taken-over`, exit 2;
 - nothing is appended, removed or started;
-- the message names the attempt, says why its work was not taken over where the
-  record holds that, gives the workspace's full path, says that the workspace is
-  the only copy, and names the flag of section 3.2.
+- the message names the attempt and says why its work was not taken over, where
+  the record holds that;
+- it then gives the safe way on first: copy the workspace, by its full path, to
+  another place, for it is the only place with all the files;
+- it names the flag of section 3.2 last, as what discards them.
 
 Only the record is read. What the workspace holds is not looked at, since a
 confined process wrote it. So a start can be refused where the provider had
@@ -92,10 +95,16 @@ changed nothing; the flag then costs one more command.
 record gains `discardAsked: true`. Where section 3.1 would not refuse, the flag
 changes nothing and is not an error, so a repeated command stays valid.
 
-No other verb takes the flag. A retry (spec 048), a revision (spec 135), a start
-the host relays and `loop run` are refused with the same word. Discarding work is
+No other verb takes the flag. A retry (spec 048), a revision (spec 135) and a
+start the host relays are refused with the same word. Discarding work is
 done by a person at the machine that holds it. An unattended retry after such an
 attempt therefore waits for that person.
+
+For `loop run` this changes nothing. It starts no attempt again by itself: an
+attempt that did not complete is `next: operator` (spec 083 section 3.5), so the
+loop stops `operator-required` there today, and stops there again when it is
+started again. That holds for an attempt that is `refused` for one refused call
+as well. What a person then types is `run`, and only that meets this rule.
 
 ### 3.3 The dry run
 
@@ -123,7 +132,8 @@ attempt therefore waits for that person.
 | The provider was interrupted after a commit, `run` again | As spec 093: prepared afresh, no flag needed |
 | The provider committed nothing and the base is the same | As spec 093: the workspace is left alone |
 | A candidate is in force | As spec 093 |
-| A retry, a revision, a relayed start and `loop run`, in the first row's state | The same word; nothing removed |
+| A retry, a revision and a relayed start, in the first row's state | The same word; nothing removed |
+| `loop run`, in the first row's state | Stops `operator-required` before any start, as today; nothing removed |
 | The dry run in the first row's state, without and with the flag | `would-refuse` with that word; the workspace would be removed. Nothing is removed in either |
 
 ## 4. Out of scope

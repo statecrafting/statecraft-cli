@@ -20,7 +20,7 @@
         "anchor": "3-1-the-refusal",
         "id": "R-1",
         "kind": "requirement",
-        "text": "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed; the refusal names that attempt, the workspace and the flag of R-2."
+        "text": "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed; the refusal names that attempt and the workspace, says to copy the workspace first, and names the flag of R-2."
       },
       {
         "anchor": "3-2-discarding-it",
@@ -53,15 +53,15 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "bd11309c8a766a55c449c09204150df05691affbec1a067eda2be552d718399e",
+      "1-purpose": "e1849c03dc8fc451c3b7044c291329c8f539bc0f6f0f16ffbdb4e6aa4b3ed518",
       "2-territory": "bcdc9d8223582efb32874bb74bf9a4759a51bad4af29bb21a66fbb0202877470",
-      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "17e1818fcc908e1ad1f1d4b3c95341f283a78ae28be09ff22da7dbb4255bd5e2",
-      "3-1-the-refusal": "a4db24813b54296ed7ecd9bf5239adb19c6414c8bae8b6da2c4c209b89966ca3",
-      "3-2-discarding-it": "8f330cb3ddc824f2316a9d2dbc5d7e7dbde5a5045e3f004f3cb27061c869c99e",
+      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "d0d7a8968270d0e020f059eabe8dccfae528bd44015f18eecbd3784a8600a533",
+      "3-1-the-refusal": "57c9d580c8b1957c5ccd66c33b60e5323ee04e324768520e300ea10628a08ff4",
+      "3-2-discarding-it": "bd4a173a9a4a72f8b308b42721a79324b8bf7ed12c8ee89dc6a9bf3405badfde",
       "3-3-the-dry-run": "13e22538995c7b108ca3c877446de72ef6d12b8ccd177e6213fc7bff8762db1e",
       "3-4-what-does-not-change": "0c6c8289925cbc0b8d0c62d01c35dc60ebb442e692ab2170a0cbd3cc0023a6a2",
-      "3-5-scenarios": "0ec3eae7e802bea191dc7df8b5812f3322d659b11fa716543d2f1a87fcb8d0cd",
-      "3-behavior": "577b645ed1403198b0c3ce903fae5c8d757a828631a00c7c44fb3a2c2c2e5a27",
+      "3-5-scenarios": "0d416072a288cd02dda2b0dd05583c4b08350383e3fb1ae37f991cef08ba105d",
+      "3-behavior": "f3a73f4e0bb330ec87718fd0f09eeee4a546ea40cce05a6c6f7b0de55f4f27d0",
       "4-out-of-scope": "a13083988a4df3ef5f52c2f245110af8e41ad10eda8794c1aba6364842757a64",
       "5-resolved-decisions": "8f3176e1be4f8d44c0a36857e4cb66961a1879fe51a9566ba9c76c2affc477ba",
       "6-open-for-the-owner": "3636ec10142f0e8fe906061229cb0301ab04ef434b902cffef2c9732a33b1b76",
@@ -84,9 +84,9 @@
     ],
     "specPath": "specs/214-finished-work-is-kept/spec.md",
     "status": "draft",
-    "summary": "Amends spec 093. When a provider finishes its work and the product then refuses to take it over, no candidate holds that work and the run's workspace is its only copy. Starting the run again removes the workspace, so the work is gone. This makes such a start refuse, name the workspace, and go on only when the person adds a flag that says to discard it.\n",
+    "summary": "Amends spec 093. When a provider finishes its work and the product then refuses to take it over, no candidate holds that work and the run's workspace is the only place with all its files. Starting the run again removes the workspace. This makes such a start refuse, say how to keep the files, and go on only when the person adds a flag that says to discard them.\n",
     "title": "A new start keeps finished work that no candidate holds, until a person says to discard it"
   },
-  "shardHash": "6a93be8eb2b51f3877e7ac23bfbba291428da131c2e396617e102d0f3eafa23a",
+  "shardHash": "b37ea81ab22985706dba4156fe8ee6793641cf4d9e980eb24539c2024ec7b9ca",
   "specVersion": "1.11.0"
 }
