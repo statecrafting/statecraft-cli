@@ -10,8 +10,8 @@
     ],
     "implementingPaths": [],
     "specId": "211-version-answer",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "1bf84008b7e41f07dfeb50cfb54fc6b743564952486584c4d02ce2adeb7ac750"
+  "shardHash": "8bd3199987a6170d27148e4136c37bdf7684d4a210c023d82b72f53680baa94c"
 }
