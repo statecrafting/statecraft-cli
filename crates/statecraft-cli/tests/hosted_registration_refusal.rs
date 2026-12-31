@@ -147,6 +147,7 @@ impl Fixture {
         Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
             .args(args)
             .env_clear()
+            .envs(cell::DEAD_PROXY)
             .env("STATECRAFT_HOME", self.home.path())
             .env("HOME", self.home.path())
             .env("PATH", "/usr/bin:/bin")

@@ -10,6 +10,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
+/// A proxy nothing listens on, given to every command that talks to a cell: a
+/// cell on this computer is reached without it.
+pub const DEAD_PROXY: [(&str, &str); 1] = [("ALL_PROXY", "http://127.0.0.1:1")];
+
 /// One recorded request.
 #[derive(Debug, Clone)]
 pub struct Request {
@@ -81,8 +85,13 @@ impl Cell {
     /// origin, each request, and how many requests with the same method and
     /// path came before it.
     pub fn start(handler: Handler) -> Cell {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        Cell::start_on("127.0.0.1", handler)
+    }
+
+    /// [`Cell::start`] on another loopback address.
+    pub fn start_on(host: &str, handler: Handler) -> Cell {
+        let listener = TcpListener::bind(format!("{host}:0")).unwrap();
+        let origin = format!("http://{host}:{}", listener.local_addr().unwrap().port());
         let requests: Arc<Mutex<Vec<Request>>> = Arc::default();
         let seen = requests.clone();
         let own = origin.clone();

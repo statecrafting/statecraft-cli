@@ -3,9 +3,13 @@
 //!
 //! Redirects are not followed: a `3xx` is an answer like any other, so a
 //! bearer token is never carried to a location the cell's response chose.
+//! A plain `http` cell is reached on this computer directly (see
+//! [`crate::loopback`]), whatever proxy the environment names.
 
 use crate::Error;
+use crate::loopback::Loopback;
 use std::time::{Duration, Instant};
+use ureq::unversioned::transport::DefaultConnector;
 
 /// The largest response body read, in bytes.
 pub const MAX_BODY: u64 = 64 << 20;
@@ -59,7 +63,10 @@ pub enum Body<'a> {
 
 /// The client.
 pub struct Http {
+    /// For `https` cells.
     agent: ureq::Agent,
+    /// For plain `http` cells: this computer only, and no proxy.
+    direct: ureq::Agent,
     /// When every request must have ended, for a client made by
     /// [`Http::until`].
     deadline: Option<Instant>,
@@ -79,16 +86,21 @@ impl Http {
 
     /// A client whose every request, its answer included, ends within `limit`.
     pub fn within(limit: Duration) -> Http {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .save_redirect_history(false)
-            .timeout_global(Some(limit))
-            .user_agent(concat!("statecraft-cli/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .into();
+        let config = || {
+            ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .max_redirects(0)
+                .save_redirect_history(false)
+                .timeout_global(Some(limit))
+                .user_agent(concat!("statecraft-cli/", env!("CARGO_PKG_VERSION")))
+        };
         Http {
-            agent,
+            agent: config().https_only(true).build().into(),
+            direct: ureq::Agent::with_parts(
+                config().proxy(None).build(),
+                DefaultConnector::default(),
+                Loopback,
+            ),
             deadline: None,
         }
     }
@@ -136,10 +148,15 @@ impl Http {
                 _ => return Err(failed("timed out".to_string())),
             },
         };
+        let agent = if url.starts_with("http://") {
+            &self.direct
+        } else {
+            &self.agent
+        };
         let auth = bearer.map(|t| format!("Bearer {t}"));
         let result = match route.method {
             "GET" => {
-                let mut req = self.agent.get(url);
+                let mut req = agent.get(url);
                 if let Some(left) = left {
                     req = req.config().timeout_global(Some(left)).build();
                 }
@@ -152,7 +169,7 @@ impl Http {
                 req.call()
             }
             "POST" => {
-                let mut req = self.agent.post(url);
+                let mut req = agent.post(url);
                 if let Some(left) = left {
                     req = req.config().timeout_global(Some(left)).build();
                 }

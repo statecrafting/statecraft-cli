@@ -34,6 +34,12 @@ const REFRESH: &str = "refresh-secret-0182";
 const OPERATOR: &str = "operator-name-0182";
 const REASON: &str = "reason-text-0182";
 
+/// [`Fixture::cli`] with a proxy nothing listens on.
+fn sent(f: &Fixture, args: &[&str]) -> Output {
+    let mut command = f.command(args);
+    command.envs(cell::DEAD_PROXY).output().unwrap()
+}
+
 /// How the stand-in answers.
 struct Mode {
     /// An event's status; 200 stores it.
@@ -173,18 +179,18 @@ fn results(f: &Fixture) -> Vec<Value> {
 }
 
 fn hold(f: &Fixture) -> Output {
-    f.cli(&["review", "hold", &f.root(), RUN, OPERATOR, REASON])
+    sent(f, &["review", "hold", &f.root(), RUN, OPERATOR, REASON])
 }
 
 /// A verb that appends a record that is no event.
 fn halt(f: &Fixture) -> Output {
-    let out = f.cli(&["halt", &f.root(), OPERATOR, REASON]);
+    let out = sent(f, &["halt", &f.root(), OPERATOR, REASON]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     out
 }
 
 fn resume(f: &Fixture) -> Output {
-    let out = f.cli(&["resume", &f.root(), OPERATOR, REASON]);
+    let out = sent(f, &["resume", &f.root(), OPERATOR, REASON]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     out
 }
@@ -216,7 +222,7 @@ fn outcome(f: &Fixture, n: u32) {
 fn an_outcome_and_a_decision_are_one_event_each() {
     let a = Aicortex::start();
     let f = signed_in(&a);
-    let out = f.cli(&["run", &f.root(), RUN]);
+    let out = sent(&f, &["run", &f.root(), RUN]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(said(&out).len(), 1, "the log's beginning only: {out:?}");
     assert_eq!(a.sent().len(), 1);
@@ -536,14 +542,14 @@ fn a_login_that_is_not_for_writing_only_is_refused() {
     let credential = f.home.path().join("session-events/credential");
 
     a.set(|m| m.knows_client = false);
-    let out = f.cli(&["events", "login"]);
+    let out = sent(&f, &["events", "login"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("statecraft-cli"), "{text}");
     assert!(!credential.exists());
 
     a.set(|m| (m.knows_client, m.scope) = (true, "memory.write memory.read"));
-    let out = f.cli(&["events", "login"]);
+    let out = sent(&f, &["events", "login"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("memory.read"));
     assert!(!credential.exists());
