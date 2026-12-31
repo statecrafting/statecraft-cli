@@ -412,3 +412,24 @@ fn a_tampered_entry_attestation_or_object_is_invalid() {
     missing.objects.remove(&claim_key);
     assert!(invalid(check(&c.act, &missing, &c.set)).contains("no claim"));
 }
+
+/// The platform's pinned vector of a `run.decide` act, copied byte for byte
+/// from statecrafting/statecraft `main` at
+/// `3c5c3630c4ebce8a174846697485b66bfc606c47`,
+/// `crates/statecraft-trust/tests/vectors/run-decide-v1.json`: its act
+/// decodes, and its id and challenge are the ones it states.
+#[test]
+fn the_shared_run_decide_vector_is_the_platforms_and_its_act_reads() {
+    use sha2::{Digest, Sha256};
+    const VECTOR: &[u8] = include_bytes!("vectors/run-decide-v1.json");
+    const VECTOR_SHA256: &str = "2b0db28f3ef4c0b7d2543d2e030ee0ae900b239ea74e0d5b90aeef318c29a60a";
+    assert_eq!(hex::encode(Sha256::digest(VECTOR)), VECTOR_SHA256);
+    let v: serde_json::Value = serde_json::from_slice(VECTOR).unwrap();
+    let stated = |key: &str| v["act"][key].as_str().unwrap();
+    let bytes = hex::decode(stated("act_bytes")).unwrap();
+    let act = Act::parse(&bytes).unwrap();
+    assert_eq!(act.decision_word(), Some("land"));
+    assert_eq!(Hash::of(&bytes).to_hex(), stated("act_id"));
+    let challenge = statecraft_envelope::passkey::challenge(&bytes);
+    assert_eq!(hex::encode(challenge), stated("challenge"));
+}

@@ -23,6 +23,8 @@ amends:
 extends:
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
   - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # The shared vector of the act, beside the other shared vectors.
+  - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
 depends_on:
   - "082-judges-and-decision"
   - "121-host-mode-and-hub-login"
@@ -394,6 +396,11 @@ fifteen, so no slower period and no smaller limit is needed.
   `body-invalid`, and nothing is invoked.
 - The unsigned `expect` member of a relayed body is still required to be an
   object of strings, and no operand of any act is read from it.
+
+**2026-12-31 (implementation): the act's shared vector is pinned.** The platform
+publishes one `run.decide` act with the operands a host reads from it. The
+relay's test runs that act and compares all five, in order. The file is copied
+byte for byte and its digest is asserted. No requirement changes.
 
 ## 6. Open for the owner
 
