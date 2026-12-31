@@ -100,8 +100,10 @@ pub fn assert_ends_what_it_holds(mut run: Child, mark: &str, signal: &str, numbe
     use std::os::unix::process::ExitStatusExt;
     let group = group_of(&mut run, mark);
     send(run.id(), signal);
-    // One that follows it changes nothing, if it still finds the process.
-    try_send(run.id(), "TERM");
+    // One that follows it changes nothing, if it still finds the process. The
+    // same one: of two different signals that both wait for the process, the
+    // kernel may give it the later first, and then neither is the first.
+    try_send(run.id(), signal);
     // Until `run` has gone, and then its group: one that was killed is a
     // zombie until it is reaped. A process left behind can hold `run`'s own
     // standard error, so nothing is read before it is ended here.

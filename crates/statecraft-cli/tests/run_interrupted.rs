@@ -94,11 +94,11 @@ fn holding(f: &Fixture, before: &str) -> (Child, u32) {
 }
 
 /// After `run` ended: its provider's group is gone, the attempt is recorded
-/// `interrupted` and names the signal, and nothing is left live.
-fn assert_ended(f: &Fixture, out: &std::process::Output, group: u32, signal: &str) {
+/// `interrupted` and names a signal of `sent`, and nothing is left live.
+fn assert_ended(f: &Fixture, out: &std::process::Output, group: u32, sent: &[&str]) {
     let lives = group_lives(group);
     interrupt::end_group(group);
-    assert!(!lives, "SIG{signal} left the provider running");
+    assert!(!lives, "{sent:?} left the provider running");
     assert_eq!(out.status.code(), Some(1), "{}", text(out));
     let (chain, _) = statecraft_run::record::Chain::open(&f.home(), &f.project()).unwrap();
     let runs = statecraft_run::session::runs(&chain);
@@ -111,9 +111,10 @@ fn assert_ended(f: &Fixture, out: &std::process::Output, group: u32, signal: &st
         .rev()
         .find(|e| e.detail.get("interruption").is_some())
         .expect("the outcome names the interruption");
-    assert_eq!(
-        outcome.detail["interruption"]["signal"],
-        format!("SIG{signal}")
+    let named = &outcome.detail["interruption"]["signal"];
+    assert!(
+        sent.iter().any(|s| *named == format!("SIG{s}")),
+        "{named}, not one of {sent:?}"
     );
     // Each is read or written by a helper after the provider has gone.
     assert_eq!(outcome.detail["baseMoved"], false);
@@ -127,7 +128,7 @@ fn one_signal(signal: &str) {
     let (run, group) = holding(&f, "");
     send(run.id(), signal);
     let out = ended(run, group);
-    assert_ended(&f, &out, group, signal);
+    assert_ended(&f, &out, group, &[signal]);
 }
 
 #[test]
@@ -145,8 +146,9 @@ fn sighup_ends_the_provider_and_records_the_attempt() {
     one_signal("HUP");
 }
 
-/// Every signal after the first arrives while the first is acted on, until
-/// `run` has gone: the outcome is still recorded, and names the first.
+/// Other signals keep arriving while one is acted on, until `run` has gone:
+/// the outcome is still recorded, and names one of them. Which one is the
+/// kernel's choice where the first still waits when the next is sent.
 #[test]
 fn signals_that_follow_do_not_leave_the_attempt_half_done() {
     let f = Fixture::new();
@@ -163,7 +165,7 @@ fn signals_that_follow_do_not_leave_the_attempt_half_done() {
     });
     let out = ended(run, group);
     more.join().unwrap();
-    assert_ended(&f, &out, group, "TERM");
+    assert_ended(&f, &out, group, &["TERM", "INT", "HUP"]);
 }
 
 /// A terminal sends Control+C to `run`'s whole group, so to every helper it
@@ -187,7 +189,7 @@ fn control_c_repeated_to_the_whole_group_leaves_a_true_record() {
     let out = ended(run, group);
     stop.store(true, Ordering::SeqCst);
     pressed.join().unwrap();
-    assert_ended(&f, &out, group, "INT");
+    assert_ended(&f, &out, group, &["INT"]);
 }
 
 /// Before an attempt is held a signal ends `run` as it always did, each time:
@@ -245,5 +247,5 @@ fn a_hangup_ignored_at_the_start_stays_ignored() {
     send(run.id(), "TERM");
     let out = ended(run, group);
     assert!(went_on, "an ignored SIGHUP ended the run");
-    assert_ended(&f, &out, group, "TERM");
+    assert_ended(&f, &out, group, &["TERM"]);
 }
