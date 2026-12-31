@@ -49,6 +49,7 @@
 //! - [`sockets`] is spec 096's socket census of a process group before the
 //!   supervisor ends it, and the holder of a port a bind found in use. The
 //!   platform code is copied from `listeners` 0.6.1 (`src/sockets/PROVENANCE.md`).
+//! - [`watcher`] ends a provider whose supervisor is gone.
 //! - [`witness`] is spec 013's adoption ledger, sidecar protocol client and
 //!   witness posture: one exact producer, testimony never authority.
 //! - [`fixture`] is the adapter the negative suite runs against with no real
@@ -81,6 +82,7 @@ pub mod protocol;
 pub mod sockets;
 pub mod supervisor;
 pub mod trajectory;
+pub mod watcher;
 pub mod witness;
 
 pub use capability::{Capability, Negotiation, Requested, negotiate};

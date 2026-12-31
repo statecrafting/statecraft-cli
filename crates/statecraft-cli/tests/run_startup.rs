@@ -395,6 +395,12 @@ printf hostile-trace >> "$gate" || exit 40
 chmod 777 "$gate" && exit 41
 rm "$gate" && exit 42
 printf forged > "$(dirname "$1")/admission.json" && exit 43
+# Nor the supervisor's sign, in place or by a rename (spec 210 section 3.2).
+sign="$(dirname "$1")/supervisor.sign"
+[ -s "$sign" ] || exit 80
+printf '9 9999999999\n' > "$sign" && exit 81
+mv "$gate" "$sign" && exit 82
+rm "$sign" && exit 83
 printf own > "$PWD/provider-commit"
 git -c core.hooksPath=/dev/null add provider-commit || exit 44
 git -c user.name=fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null commit -qm provider || exit 45
@@ -549,7 +555,8 @@ fn a_managed_run_supplies_its_startup_hook_and_gate_and_releases_work_on_admissi
     assert!(!f.legacy_dir(1).exists());
     assert!(!f.project().join(".statecraft/state/startup").exists());
     // The child was given its exchange directory: the gate, the gate log
-    // created empty before launch, and the settings document it was handed.
+    // created empty before launch, the settings document it was handed, and
+    // the supervisor's sign, whose next is there while it is being replaced.
     let given = String::from_utf8(f.received("received-settings-path")).unwrap();
     let given = Path::new(given.trim());
     assert_eq!(
@@ -559,6 +566,11 @@ fn a_managed_run_supplies_its_startup_hook_and_gate_and_releases_work_on_admissi
     let listing = String::from_utf8(f.received("exchange-listing")).unwrap();
     let mut listing: Vec<&str> = listing.lines().collect();
     listing.sort_unstable();
+    assert!(
+        listing.contains(&statecraft_home::sign::SIGN),
+        "{listing:?}"
+    );
+    listing.retain(|name| !name.contains(statecraft_home::sign::SIGN));
     assert_eq!(listing.len(), 5, "{listing:?}");
     assert_eq!(&listing[..2], ["admission-gate", "gate.log"]);
     assert_eq!(listing[2], "objects");
@@ -1036,10 +1048,15 @@ fn a_provider_that_ends_before_its_first_event_leaves_its_exit_and_its_error_out
     executable(
         &f.bin().join("claude"),
         "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '2.1.267 (Claude Code)'; exit 0; fi\n\
+         /bin/sleep 300 < /dev/null > /dev/null 2>&1 &\n\
          echo 'cannot start: no licence' >&2\nexit 71\n",
     );
     let out = f.run();
     assert_eq!(code(&out), 1, "{}", text(&out));
+    // Spec 210: what it left in its group is ended, whether or not it ended
+    // before its watcher was to start.
+    let group = launched_pid(&f).parse().unwrap();
+    assert!(!statecraft_run::reconcile::group_exists(group));
     const EXIT: &str = "the child exited 71 before its first event";
     assert!(text(&out).contains(EXIT), "{}", text(&out));
 
@@ -1368,8 +1385,13 @@ impl Drop for Unblock {
 /// startup decision. The launcher is still running, and holds the repository
 /// lock.
 fn run_until_blocked(f: &Fixture, mode: &str) -> Unblock {
+    run_program_until_blocked(f, Path::new(env!("CARGO_BIN_EXE_statecraft-cli")), mode)
+}
+
+/// [`run_until_blocked`], from another copy of the program.
+fn run_program_until_blocked(f: &Fixture, program: &Path, mode: &str) -> Unblock {
     f.mode(mode);
-    let launcher = Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+    let launcher = Command::new(program)
         .args(["run", &f.root(), RUN, "--json"])
         .env_clear()
         .env("STATECRAFT_HOME", provider_token::with_token(f.home()))
@@ -1584,6 +1606,81 @@ fn an_unknown_attempt_stays_live_until_an_operator_reconciles_it_and_nothing_is_
         second.detail
     );
     assert_eq!(second.detail["follows"][0]["finding"], "absent");
+}
+
+/// The watchers of the provider `pid` that run now.
+fn watchers(pid: &str) -> usize {
+    let out = Command::new("/bin/ps")
+        .args(["-axww", "-o", "args="])
+        .output()
+        .unwrap();
+    let mark = format!(" {} 1 {pid} ", statecraft_adapter::watcher::ARGUMENT);
+    text(&out).lines().filter(|l| l.contains(&mark)).count()
+}
+
+/// Wait up to `seconds` for `done`.
+fn within(seconds: u64, what: &str, done: impl Fn() -> bool) {
+    let since = std::time::Instant::now();
+    while !done() {
+        assert!(since.elapsed().as_secs() < seconds, "not in time: {what}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+fn launched_pid(f: &Fixture) -> String {
+    let launched: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(f.attempt_dir(1).join("launched.json")).unwrap())
+            .unwrap();
+    launched["pid"].as_u64().unwrap().to_string()
+}
+
+/// Spec 210 section 3.1: a supervisor that is killed takes its provider with
+/// it, also when the program's file was replaced during the run. The attempt
+/// stays live: the watcher records nothing.
+#[test]
+fn a_killed_supervisor_leaves_no_provider() {
+    for replaced in [false, true] {
+        let f = Fixture::new();
+        let program = f.dir.path().join("statecraft-cli");
+        std::fs::copy(env!("CARGO_BIN_EXE_statecraft-cli"), &program).unwrap();
+        let mut guard = run_program_until_blocked(&f, &program, "block");
+        let pid = launched_pid(&f);
+        assert_eq!(watchers(&pid), 1);
+        let gate = std::fs::read(f.exchange_dir(1).join("admission-gate")).unwrap();
+        if replaced {
+            let next = f.dir.path().join("next");
+            std::fs::write(&next, "#!/bin/sh\nexit 3\n").unwrap();
+            std::fs::rename(next, &program).unwrap();
+        }
+        let before = chain_bytes(&f);
+        let mut launcher = guard.launcher.take().unwrap();
+        launcher.kill().unwrap();
+        launcher.wait().unwrap();
+        let group = pid.parse().unwrap();
+        within(5, "the provider's group ended", || {
+            !statecraft_run::reconcile::group_exists(group)
+        });
+        within(5, "its watcher ended", || watchers(&pid) == 0);
+        assert_eq!(chain_bytes(&f), before, "the watcher recorded something");
+        assert_eq!(value(&f.show(None))["verdict"], "outcome-unknown");
+        assert_eq!(
+            std::fs::read(f.exchange_dir(1).join("admission-gate")).unwrap(),
+            gate
+        );
+    }
+}
+
+/// Its watcher and its sign go with an attempt that ends by itself.
+#[test]
+fn an_attempt_that_ends_leaves_no_watcher_and_no_sign() {
+    let f = Fixture::new();
+    f.mode("faithful");
+    let out = f.run();
+    assert!(code(&out) <= 1, "{}", text(&out));
+    assert_eq!(watchers(&launched_pid(&f)), 0);
+    let exchange = f.exchange_dir(1);
+    assert!(exchange.join("admission-gate").is_file());
+    assert!(!exchange.join(statecraft_home::sign::SIGN).exists());
 }
 
 /// Spec 210 section 3.3's table: what `run reconcile` does by what has the
@@ -1890,13 +1987,25 @@ fn confirmed_releases_the_attempt_and_the_next_intent_follows_it() {
     let (pid, _unblock) = crash_mid_session(&f, "block");
     // Spec 125 section 3.6: no process supervises it, and the provider its
     // launch record confirms is observed, not identified.
-    let supervision = f.cli(&["run", "supervision", &f.root(), "--json"]);
-    assert_eq!(code(&supervision), 1, "{}", text(&supervision));
-    let row = json_naming::payload(&json(&supervision))["attempts"][0].clone();
-    assert_eq!(row["supervisor"], "ended", "{row}");
-    assert_eq!(row["provider"]["pid"].to_string(), pid, "{row}");
-    assert_eq!(row["provider"]["exists"], true, "{row}");
     release(&f, &pid);
+    let file = f.attempt_dir(1).join("launched.json");
+    let written = std::fs::read(&file).unwrap();
+    let mut another: serde_json::Value = serde_json::from_slice(&written).unwrap();
+    another["pid"] = std::process::id().into();
+    // The provider went with its supervisor (spec 210); any process that has
+    // the recorded id is said to exist.
+    for (record, pid, exists) in [
+        (another.to_string(), std::process::id().to_string(), true),
+        (String::from_utf8(written).unwrap(), pid, false),
+    ] {
+        std::fs::write(&file, record).unwrap();
+        let supervision = f.cli(&["run", "supervision", &f.root(), "--json"]);
+        assert_eq!(code(&supervision), 1, "{}", text(&supervision));
+        let row = json_naming::payload(&json(&supervision))["attempts"][0].clone();
+        assert_eq!(row["supervisor"], "ended", "{row}");
+        assert_eq!(row["provider"]["pid"].to_string(), pid, "{row}");
+        assert_eq!(row["provider"]["exists"], exists, "{row}");
+    }
     let out = reconcile(&f, "confirmed", "outcome-unknown", &["--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out));
     assert_eq!(json_naming::payload(&json(&out))["retryAllowed"], true);

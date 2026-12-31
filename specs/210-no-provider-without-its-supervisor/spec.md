@@ -249,14 +249,35 @@ The record says `notTheProvider` only where the flag answered a doubt: given
 where nothing was in doubt, it is accepted and not recorded. A refusal carries
 its word as `reason`, and `pid`, `confirmedAt` and `command`, beside `refused`.
 
+**2026-12-31: how the build reads sections 3.1 and 3.2.** The watcher is started
+right after the spawn confirmation is on disk, and its answer is waited for up to
+10 seconds. Where the system does not say when the provider started, no watcher
+could ever act, so the launch is refused as for one that cannot be started. A
+provider that has ended by then needs none: no watcher signals for an ended
+leader. The supervisor learns this by a wait on its own child that does not reap
+it, never from an absent id. Supervision then goes on as for any other provider
+that ends: it records how, and ends or names what is left in the group. The
+sign is replaced every second on a thread of its own, so a supervisor that waits
+for something else is still seen. Whether the sign is fresh is asked once: asked
+again, a sign from the future would become fresh while nobody replaces it. In an
+attempt that asks, the supervisor is looked for before the answer is recorded as
+delivered. The watcher signals by the system call, so no `kill` program has to be
+there. The sign is removed when supervision ends.
+
 ## Verification
 
-Section 3.3's rows are `a_reconciliation_asks_for_the_recorded_provider_first`
+Section 3.1's rows are `a_killed_supervisor_leaves_no_provider` and
+`an_attempt_that_ends_leaves_no_watcher_and_no_sign` in the CLI's `run_startup`
+suite, `r2_a_provider_without_a_watcher_is_refused` in its unit tests, and the
+adapter crate's `watcher` module. Section 3.2's are the home crate's
+`supervisor_sign` suite; that the child cannot write the sign is a case of
+`run_startup`'s hostile provider. Section 3.3's rows are `a_reconciliation_asks_for_the_recorded_provider_first`
 in the CLI's `run_startup` suite, and the unit tests of the adapter crate's
 `identity` module.
 
 ```verify:cli
 cargo test -p statecraft-adapter --locked
 cargo test -p statecraft-run --locked
+cargo test -p statecraft-home --locked --test supervisor_sign
 cargo test -p statecraft-cli --locked --test run_startup
 ```

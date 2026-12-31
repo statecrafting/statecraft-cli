@@ -38,6 +38,19 @@ pub fn spawn(command: &mut Command) -> Result<Child> {
     Ok(child)
 }
 
+/// Start `command` in a process group of its own and do not list it: a watcher
+/// outlives this process on purpose. The lock keeps a group that is started at
+/// the same time from inheriting an end of its pipes.
+pub fn spawn_apart(command: &mut Command) -> Result<Child> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let _groups = started();
+    command.spawn()
+}
+
 /// [`Child::try_wait`]; a child that was reaped is off the list.
 pub fn try_wait(child: &mut Child) -> Result<Option<ExitStatus>> {
     let mut groups = started();

@@ -1578,6 +1578,15 @@ pub fn launch_attempt(
         questions,
     );
     poller.meter.clone_from(&provider_usage);
+    poller.beside = Some(Beside {
+        program: probe_executable.clone(),
+        signed: prepared
+            .as_ref()
+            .is_some_and(|p| p.intent.gated())
+            .then(|| exchange.clone()),
+        sign: None,
+        watcher: None,
+    });
     let supervision_began_unix = clock.now_unix();
     let supervised = match (watch.as_mut(), &sentinel) {
         // Spec 002 section 3.33 rule 34: the trial keeps a timeline beside
@@ -1641,6 +1650,9 @@ pub fn launch_attempt(
     // reads zero.
     let supervision_used_seconds =
         u64::try_from(clock.now_unix().saturating_sub(supervision_began_unix)).unwrap_or(0);
+    if let Some(mut beside) = poller.beside.take() {
+        beside.end(supervised.is_ok());
+    }
     let model = poller.model.take();
     let halted = poller.finish();
     let watched = watch.map(|w| w.watched()).unwrap_or_default();
@@ -2522,6 +2534,64 @@ struct HaltPoller<'c> {
     /// Spec 095: the attempt's usage meter, where its provider requests
     /// pass through the gateway.
     meter: Option<std::sync::Arc<statecraft_home::provider_token::gateway::Meter>>,
+    /// Spec 210: what stands beside the provider while it runs. The run path
+    /// always sets it.
+    beside: Option<Beside>,
+}
+
+/// What stands beside a provider from its spawn until its group has ended
+/// (spec 210 sections 3.1 and 3.2): the sign its gate asks for, where it has a
+/// gate, and the watcher that ends it when this process is gone.
+struct Beside {
+    program: std::path::PathBuf,
+    /// Where the sign is kept, for an attempt whose calls are gated.
+    signed: Option<std::path::PathBuf>,
+    sign: Option<statecraft_home::sign::Sign>,
+    watcher: Option<statecraft_adapter::watcher::Watcher>,
+}
+
+impl Beside {
+    /// The provider `pid` exists and has no prompt yet; `Err` refuses it one.
+    fn start(&mut self, pid: u32) -> Result<(), String> {
+        if let Some(exchange) = &self.signed {
+            self.sign = Some(
+                statecraft_home::sign::Sign::keep(exchange)
+                    .map_err(|e| format!("the supervisor's sign could not be written: {e}"))?,
+            );
+        }
+        let identity = statecraft_adapter::identity::of(pid);
+        // This process's own child, which has ended and is not reaped: no
+        // watcher could signal for it. Supervision goes on, records how it
+        // ended and ends what it left in its group.
+        if identity.is_none() && statecraft_run::reconcile::own_child_ended(pid) {
+            return Ok(());
+        }
+        self.watcher = Some(
+            identity
+                .ok_or_else(|| format!("the system does not say when process {pid} started"))
+                .and_then(|identity| {
+                    statecraft_adapter::watcher::start(&self.program, pid, &identity)
+                })
+                .map_err(|e| {
+                    format!(
+                        "the watcher that ends the provider if this process is gone could not be \
+                         started, so the provider was stopped before its prompt: {e}"
+                    )
+                })?,
+        );
+        Ok(())
+    }
+
+    /// Supervision returned. Where it says how the provider ended, its group
+    /// has ended; otherwise the watcher ends what is left.
+    fn end(&mut self, group_ended: bool) {
+        if let Some(watcher) = self.watcher.take()
+            && group_ended
+        {
+            watcher.ended();
+        }
+        self.sign = None;
+    }
 }
 
 impl<'c> HaltPoller<'c> {
@@ -2554,6 +2624,7 @@ impl<'c> HaltPoller<'c> {
             model: None,
             questions,
             meter: None,
+            beside: None,
         }
     }
 
@@ -2965,7 +3036,11 @@ impl
     )> for Polled<'_, '_>
 {
     fn spawned(&mut self, pid: u32) -> Result<(), String> {
-        self.inner.spawned(pid)
+        self.inner.spawned(pid)?;
+        match &mut self.poller.beside {
+            Some(beside) => beside.start(pid),
+            None => Ok(()),
+        }
     }
 
     fn event(
@@ -3001,6 +3076,58 @@ mod tests {
 
     fn payload(response: &Response) -> serde_json::Value {
         response.value.clone()
+    }
+
+    /// Spec 210 R-2: a watcher that cannot be started, or whose program is
+    /// another by now, refuses the spawn. What a refused spawn means, no
+    /// prompt and the group ended, is the supervisor's own test
+    /// (`a_refused_confirmation_kills_the_process_and_delivers_no_prompt`).
+    #[test]
+    fn r2_a_provider_without_a_watcher_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let replaced = dir.path().join("replaced");
+        statecraft_adapter::fixture::install_script(&replaced, "#!/bin/sh\nexit 3\n", 0o755)
+            .unwrap();
+        for program in [dir.path().join("absent"), replaced] {
+            let mut beside = Beside {
+                program,
+                signed: Some(dir.path().to_path_buf()),
+                sign: None,
+                watcher: None,
+            };
+            let why = beside.start(std::process::id()).unwrap_err();
+            assert!(why.contains("before its prompt"), "{why}");
+            assert!(beside.watcher.is_none());
+            beside.end(true);
+            assert!(!dir.path().join(statecraft_home::sign::SIGN).exists());
+        }
+    }
+
+    /// A provider that ended at once needs no watcher, and is not refused: how
+    /// it ended stays what the attempt records.
+    #[test]
+    fn a_provider_that_ended_already_needs_no_watcher() {
+        let mut provider = std::process::Command::new("/bin/sh")
+            .args(["-c", "exit 71"])
+            .spawn()
+            .unwrap();
+        let since = std::time::Instant::now();
+        while !statecraft_run::reconcile::own_child_ended(provider.id()) {
+            assert!(since.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let mut beside = Beside {
+            program: "/nonexistent".into(),
+            signed: None,
+            sign: None,
+            watcher: None,
+        };
+        beside.start(provider.id()).unwrap();
+        assert!(beside.watcher.is_none());
+        assert_eq!(provider.wait().unwrap().code(), Some(71), "not reaped");
+        // Reaped, so nobody's child: absence is not an end that was seen.
+        assert!(!statecraft_run::reconcile::own_child_ended(provider.id()));
+        assert!(beside.start(provider.id()).is_err());
     }
 
     /// Spec 102 R-1: a stream that cannot be written, or is over the bound,

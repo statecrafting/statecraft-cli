@@ -63,6 +63,8 @@ impl Fixture {
         std::fs::write(&gate, GATE_SCRIPT).unwrap();
         std::fs::set_permissions(&gate, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::write(f.exchange.path().join("gate.log"), b"").unwrap();
+        // Its supervisor is this test, for as long as it runs.
+        std::mem::forget(statecraft_home::sign::Sign::keep(f.exchange.path()).unwrap());
         std::fs::write(
             f.exchange.path().join("admission.json"),
             b"{\"decision\":\"admitted\"}\n",

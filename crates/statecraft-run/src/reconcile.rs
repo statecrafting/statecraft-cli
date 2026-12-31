@@ -496,6 +496,36 @@ pub fn process_exists(pid: u32) -> bool {
     }
 }
 
+/// Whether `pid` is a child of this process that has ended. It is asked by a
+/// wait that does not reap it, so its number stays its own; a process that is
+/// absent or is another's child is not one that ended.
+pub fn own_child_ended(pid: u32) -> bool {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return false;
+    };
+    let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+    waitid(WaitId::Pid(pid), options)
+        .is_ok_and(|s| s.is_some_and(|s| s.exited() || s.killed() || s.dumped()))
+}
+
+/// Send SIGKILL to every process of the group `group`, by the system call, so
+/// no program has to be there to do it. The caller has established whose group
+/// it is. 0 and 1 name no group of a provider and are refused.
+///
+/// # Errors
+///
+/// What the system answered.
+pub fn kill_group(group: u32) -> std::io::Result<()> {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let leader = i32::try_from(group)
+        .ok()
+        .filter(|g| *g > 1)
+        .and_then(Pid::from_raw)
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    Ok(kill_process_group(leader, Signal::KILL)?)
+}
+
 /// Whether any process of the group `group` exists now.
 pub fn group_exists(group: u32) -> bool {
     let Some(group) = i32::try_from(group)
@@ -515,6 +545,14 @@ mod tests {
     use super::*;
     use crate::record::Chain;
     use statecraft_environment::time::FixedClock;
+
+    #[test]
+    fn a_kill_reaches_no_group_but_a_providers() {
+        for group in [0, 1, u32::MAX] {
+            let refused = kill_group(group).unwrap_err();
+            assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        }
+    }
 
     fn observed(state: LaunchState) -> Observation {
         Observation {

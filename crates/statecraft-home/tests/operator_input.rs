@@ -21,6 +21,8 @@ fn exchange() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(files::GATE), GATE_SCRIPT).unwrap();
     std::fs::write(dir.path().join(files::GATE_LOG), "").unwrap();
+    // Its supervisor is this test, for as long as it runs.
+    std::mem::forget(statecraft_home::sign::Sign::keep(dir.path()).unwrap());
     std::fs::write(
         dir.path().join(files::ADMISSION),
         "{\"decision\":\"admitted\"}\n",

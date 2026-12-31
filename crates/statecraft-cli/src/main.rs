@@ -42,6 +42,13 @@ fn main() -> std::process::ExitCode {
     if args.len() == 2 && args[0] == "__boundary_probe" {
         return std::process::ExitCode::from(statecraft_adapter::boundary::probe(&args[1]) as u8);
     }
+    // Spec 210 section 3.1: a supervisor starts this binary to end its provider
+    // if the supervisor goes first. It reads no record and no credential.
+    if let [word, rest @ ..] = &args[..]
+        && word == statecraft_adapter::watcher::ARGUMENT
+    {
+        return std::process::ExitCode::from(statecraft_adapter::watcher::watch(rest) as u8);
+    }
     // Spec 194 section 3.4: a tool in a pane starts this binary as its hook.
     #[cfg(unix)]
     if let [word, tool, pane] = &args[..]
