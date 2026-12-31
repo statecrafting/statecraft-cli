@@ -1,0 +1,103 @@
+{
+  "record": {
+    "amends": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "015-managed-session-evidence"
+    ],
+    "created": "2026-12-30",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "004-execution-adapter",
+      "015-managed-session-evidence",
+      "050-local-halt",
+      "080-work-order-and-questions"
+    ],
+    "id": "210-no-provider-without-its-supervisor",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-watcher",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Before a provider is given its prompt, a watcher that the supervisor started outside the confinement holds the read end of a pipe whose write end only the supervisor holds; when the pipe closes without the supervisor's word that the group has ended, the watcher ends the provider's process group and exits, and signals nothing when it cannot tell that the group is the provider's."
+      },
+      {
+        "anchor": "3-1-the-watcher",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A watcher that cannot be started refuses the launch before the provider is given its prompt."
+      },
+      {
+        "anchor": "3-2-the-gate",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "The admission gate admits a call only when the supervisor's sign in the exchange directory is fresh, or its count changes within the bounded wait; with neither it refuses the call, in every mode, and logs that no supervisor was seen."
+      },
+      {
+        "anchor": "3-3-reconciling",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "run reconcile refuses while the process the launch records name still runs, by its recorded identity, or while the records cannot tell, writes nothing, and names the process and how to end it; where the records cannot tell, an operator who has checked says so in the same command, and the record keeps that."
+      },
+      {
+        "anchor": "3-4-what-stays",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "Neither the watcher nor the gate writes a run record or decides an outcome: an attempt whose supervisor was killed stays live until an operator reconciles it."
+      },
+      {
+        "anchor": "3-2-the-gate",
+        "id": "I-2",
+        "kind": "invariant",
+        "text": "The gate's longest total wait is shorter than the time limit its hook is registered with, in every mode."
+      },
+      {
+        "anchor": "3-5-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-adapter/src/supervisor.rs",
+          "crates/statecraft-home/src/launch.rs",
+          "crates/statecraft-run/src/recovery.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.5's table gives the result that row names, with a stand-in provider."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "3dfb0503e9cb55cb7e75560cf4cd106118d2a4b96c9acd161dc943de47b1d03f",
+      "2-territory": "b871a194bfade8a6cf22b4dfe07a578b7342e58dbd98f6b59d1fbaf290700d8e",
+      "210-no-provider-without-its-supervisor": "37fa188095a08e756a5ff85ed2ac3ecb18010f4e875bdcb45a204bdd4ba53cdd",
+      "3-1-the-watcher": "990fca1a3ef19dbd00220c2fcb50845a8e9ecffc0da8f8e2900568e39bbbad46",
+      "3-2-the-gate": "811263fdb53ae5e96cb20df4620e7da0a73ecb55cfea678ad44cf71a5425abd4",
+      "3-3-reconciling": "a12af2f2baef78bbee4c7e10bb7d83ed2fd634884e6781c408e2774ff1853a69",
+      "3-4-what-stays": "5c6d1b5e0aa2fedb96fd2828dc277519009c4fbfdc14842b7284bf1d8f771024",
+      "3-5-scenarios": "6fd98aaca8e523de4ec9e707da17745e91496532b0bcbf9b0f4d7c58d432f845",
+      "3-behavior": "7f75771910ac1aa22e897ef57fe7c417d597f4eae545fe1236c948f6ba98fbc5",
+      "4-out-of-scope": "729652ac076550df8843a8c6cb721992e2561c0cb9cd593e0044f72d7d81cbdc",
+      "5-resolved-decisions": "b2ec426ee3f95c68b1e0ffe55be45453e28823e37dd49776e962871b36c6f8b7",
+      "verification": "27f3889521b518ec8bf07774f426552d6960bf47d7a56d5b548a97a94a8ea870"
+    },
+    "sectionHeadings": [
+      "210: No provider without its supervisor",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The watcher",
+      "3.2 The gate",
+      "3.3 Reconciling",
+      "3.4 What stays",
+      "3.5 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/210-no-provider-without-its-supervisor/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 003, 004 and 015. A supervisor that is killed or crashes can handle nothing, so its provider goes on without a deadline, a halt or a record, and the admission gate goes on admitting its calls. A watcher outside the confinement ends the provider's group when the supervisor's pipe closes, the gate refuses a call when no supervisor has been seen for a bounded time, and run reconcile refuses while the recorded provider may still run.\n",
+    "title": "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
+  },
+  "shardHash": "a13fa86e4bab26fe11385d5e78549aed98f5f6e05f6b087b9d93dbc0b698f118",
+  "specVersion": "1.11.0"
+}
