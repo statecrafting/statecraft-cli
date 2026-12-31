@@ -165,6 +165,17 @@ fn b64(b: &[u8]) -> String {
 /// The relayed body of `bytes`, its record signed by `signer` at
 /// `assurance`; at `passkey-bare`, a passkey record with no assertion.
 fn body(bytes: &[u8], signer: &Signer, assurance: &str, expect: Json) -> Json {
+    body_of((CELL, T0 + 110), bytes, signer, assurance, expect)
+}
+
+/// [`body`], for an act confirmed at a cell at a time.
+fn body_of(
+    (cell, verified_at): (&str, u64),
+    bytes: &[u8],
+    signer: &Signer,
+    assurance: &str,
+    expect: Json,
+) -> Json {
     let act_id = Hash::of(bytes);
     let mut objects = BTreeMap::new();
     let claim = Value::map()
@@ -181,10 +192,10 @@ fn body(bytes: &[u8], signer: &Signer, assurance: &str, expect: Json) -> Json {
             Value::text(assurance.strip_suffix("-bare").unwrap_or(assurance)),
         )
         .unwrap()
-        .with("verified_at", Value::int((T0 + 110) as i64).unwrap())
+        .with("verified_at", Value::int(verified_at as i64).unwrap())
         .unwrap();
     let claim = if assurance == "passkey" {
-        passkey::members(bytes, CELL)
+        passkey::members(bytes, cell)
             .into_iter()
             .fold(claim, |c, (k, v)| c.with(k, v).unwrap())
     } else {
@@ -306,7 +317,7 @@ impl Reader for Fake {
     fn report(&self, args: &[&str]) -> Result<Json, Reason> {
         match args {
             ["run", "show", "/work/alpha", _] => self.show.clone(),
-            ["review", "show", "/work/alpha", "run-1"] => self.review.clone(),
+            ["review", "show", "/work/alpha", "run-1" | "run-7"] => self.review.clone(),
             ["record", "events", "/work/alpha", "--limit", "1"] => Ok(json!({
                 "head": { "position": 7, "recordHash": record_hash() },
             })),
@@ -861,6 +872,57 @@ fn relayed_land_carries_all_five_signed_operands() {
             ]
         );
     }
+}
+
+/// The platform's shared vector of a `run.decide` act, whose bytes the envelope
+/// crate's `human_act` suite pins: the operands this host reads from its signed
+/// subject are the ones the vector names, in its order.
+#[test]
+fn relayed_land_reads_the_shared_vectors_operands() {
+    let vector: Json = serde_json::from_slice(include_bytes!(
+        "../../statecraft-envelope/tests/vectors/run-decide-v1.json"
+    ))
+    .unwrap();
+    let hex = vector["act"]["act_bytes"].as_str().unwrap();
+    let bytes: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect();
+    let cell = vector["cell"].as_str().unwrap();
+    let h = host(true);
+    let fake = Fake::ok();
+    let cx = Context {
+        dir: &h.dir,
+        origin: cell,
+        projects: &h.projects,
+        invoke: &fake,
+        reader: &fake,
+        update: None,
+    };
+    // The issuer verified it while it was open, at the time the act states.
+    let issued_at = vector["act"]["issued_at"].as_u64().unwrap();
+    let d = delivery(body_of(
+        (cell, issued_at),
+        &bytes,
+        &issuer(),
+        "passkey",
+        json!({}),
+    ));
+    match relay::answer(&cx, &d) {
+        Reply::Known(a) => assert_eq!((a.outcome(), a.reason()), (Outcome::Ok, None)),
+        other => panic!("no answer: {other:?}"),
+    }
+    let operands: Vec<String> = vector["operands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|pair| pair.as_array().unwrap())
+        .map(|word| word.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(operands.len(), 10);
+    let calls = fake.calls.borrow();
+    assert_eq!(calls[0][..4], ["review", "land", "/work/alpha", "run-7"]);
+    assert_eq!(calls[0][6..], operands);
 }
 
 /// Spec 183 section 3.4 rule 1: a member the subject lacks is never taken from
