@@ -32,7 +32,7 @@
       }
     ],
     "id": "186-smaller-relayed-hold",
-    "implementation": "pending",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-relayed-hold",
@@ -98,6 +98,6 @@
     "summary": "Amends specs 121, 126 and 129. By the owner's decision of 2026-12-22 review.hold names repository, run and attempt only, so a phone can hold a run whose review is unknown. The worker, which would refuse that act today, passes the attempt from the signed act and the other two operands only when it carries them. The desk's hold and a relayed land do not change.\n",
     "title": "A relayed hold is bound to the attempt its signed act names, and to nothing the review record holds"
   },
-  "shardHash": "dfebe79b112512e0d0a4c6d2ab2a5634aecb78501213d022da63aa494ce0c80d",
+  "shardHash": "f8802cd0f1cabe8704505aa75f619ebb9284f7a0cc0430f98a2829f3cf3f60ad",
   "specVersion": "1.11.0"
 }

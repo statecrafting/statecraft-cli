@@ -38,7 +38,7 @@
       }
     ],
     "id": "209-hold-attempt-fallback",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-what-is-sent",
@@ -112,6 +112,6 @@
     "summary": "Amends specs 129 and 186. Spec 186 lets a host send a candidate item's attempt, which a phone needs to offer Hold, only to a hub that admits the member, and no hub says whether it does. By the owner's decision of 2026-12-30 the host sends it, and where the hub refuses the entry naming that member, sends the item once more without it. Each such fallback is shown in host status, because the same refusal could hide a mistake of the host's own. Items already open when a host is updated stay as they are.\n",
     "title": "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
   },
-  "shardHash": "23092d7551757c1500f38e0531f968fcc56a84adc5bf7cdd7f5e809d5c140118",
+  "shardHash": "c6bfdb8bcc786c1db43f9235ce09abfc14a88772d23aef1374a51b748e3f0d04",
   "specVersion": "1.11.0"
 }
