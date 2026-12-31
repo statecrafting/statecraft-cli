@@ -1,0 +1,79 @@
+{
+  "record": {
+    "amends": [
+      "006-command-surface"
+    ],
+    "created": "2026-12-30",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "006-command-surface",
+      "007-family-envelope",
+      "057-release-delivery"
+    ],
+    "id": "211-version-answer",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-answer",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "`version`, and `--version` as the first argument, answer with exit 0 and the same bytes: the version of the package, the version of spec-spine-core the build links, and the commit or its absence; in text, and with --json in the shared envelope."
+      },
+      {
+        "anchor": "3-2-the-commit",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The commit is the one a tag build of the repository statecrafting/statecraft-cli was made from, fixed when the program is built; every other build, a tag build of another repository among them, answers that it has none, and none is guessed from a checkout."
+      },
+      {
+        "anchor": "3-3-what-it-needs",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The verb opens no file, starts no process and uses no network, and answers the same with no HOME, an unreadable home and any working directory."
+      },
+      {
+        "anchor": "3-4-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-cli/src/commands.rs",
+          "crates/statecraft-cli/src/main.rs",
+          "crates/statecraft-home/src/producer.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.4's table gives the result that row names."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "af3bca1f13342bbd97b16187776e06a7adedb44c4194f8282a46073efd70a0bd",
+      "2-territory": "2e6dde90388d8f2b69e1df1a4fa31c490390322f508876c6517b13e2b966ad1a",
+      "211-the-program-says-which-release-it-is": "a13507b79e0d10105ea9f670240f898ccd35d1a3aed919b7fb3ed8e2052852e7",
+      "3-1-the-answer": "19667333ed98733a9ef9ac0046ba57fd55e8ec75ff409ecbd9a3354a09c41950",
+      "3-2-the-commit": "88f28096c655b9c60a9f5ed20e352b21b5a02976904def5366391cd979ea52cc",
+      "3-3-what-it-needs": "cbfd51c4f4fc8456fc0d09a97b1ef1da5b0f05c498c7293ee664d6dfb815c10c",
+      "3-4-scenarios": "d5b680e903b10d441e6e320aed3ac414f926dc578106a8a18a066a5960b61cc7",
+      "3-behavior": "5611f9c839c8db057912223f1cd811f5eaef3cf71c28d4811e4c85a53e378b49",
+      "4-out-of-scope": "b904acf1215cab377543e0152c0e475745a2acda7802f3494f7aff2aa8b04f32",
+      "5-resolved-decisions": "33baeb0f1ad133002cdb23009a7fbb7276c77d2a626b3d5b74813ed885136c71",
+      "verification": "4b1f401e59a4262e09d43fcf8e5e62337aa667acc6d47c565d45be903abdff98"
+    },
+    "sectionHeadings": [
+      "211: The program says which release it is",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The answer",
+      "3.2 The commit",
+      "3.3 What it needs",
+      "3.4 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/211-version-answer/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 006. No verb states which release of statecraft-cli is installed, so a person, and the release's own installer step, can only compare files. This adds `version`, also spelled `--version`: the release version, the spec-spine version the build links and the commit a release was built from, in text and with --json. It reads nothing outside the program, so it needs no project and no home. A build that this project's release did not make says so instead of naming a commit.\n",
+    "title": "The program says which release it is"
+  },
+  "shardHash": "1bf84008b7e41f07dfeb50cfb54fc6b743564952486584c4d02ce2adeb7ac750",
+  "specVersion": "1.11.0"
+}
