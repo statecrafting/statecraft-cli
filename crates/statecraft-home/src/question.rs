@@ -1260,6 +1260,7 @@ pub const MEASURED_HOOK_HOLDS: &[(&str, u64)] = &[
     ("2.1.340", 1830),
     ("2.1.341", 1830),
     ("2.1.345", 1830),
+    ("2.1.358", 1830),
 ];
 
 /// The measured hold for a provider version, as its version line or its init
@@ -1721,8 +1722,8 @@ mod tests {
             none.contains("for 0 seconds") && !none.contains("  "),
             "{none}"
         );
-        // The committed table: 2.1.337, 2.1.339, 2.1.340, 2.1.341 and
-        // 2.1.345 were each measured holding 1830 seconds, so the default
+        // The committed table: 2.1.337, 2.1.339, 2.1.340, 2.1.341, 2.1.345
+        // and 2.1.358 were each measured holding 1830 seconds, so the default
         // expiry of 1800 passes this first step and a longer one than any
         // measurement does not.
         assert_eq!(refuses_every_version(1800), None);
@@ -1732,6 +1733,8 @@ mod tests {
         assert_eq!(measured_hold("2.1.340 (Claude Code)"), Some(1830));
         assert_eq!(measured_hold("2.1.341 (Claude Code)"), Some(1830));
         assert_eq!(measured_hold("2.1.345 (Claude Code)"), Some(1830));
+        assert_eq!(measured_hold("2.1.358 (Claude Code)"), Some(1830));
+        assert_eq!(measured_hold("2.1.356"), None);
         assert_eq!(measured_hold("2.1.344"), None);
         assert_eq!(measured_hold("2.1.336"), None);
         assert_eq!(measured_hold("2.1.338"), None);

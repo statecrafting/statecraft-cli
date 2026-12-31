@@ -101,14 +101,14 @@ pub fn declared() -> AdapterCapabilities {
 }
 
 /// The provider version spec 099 section 3.3's capture was taken on: the
-/// pinned one, so one version (the 2.1.337, 2.1.339, 2.1.340 and 2.1.341
-/// captures stay as evidence). Moved to 2.1.340 by spec 136, to 2.1.341 by
-/// spec 137 and to 2.1.345 by spec 146.
-pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.345";
+/// pinned one, so one version (the 2.1.337, 2.1.339, 2.1.340, 2.1.341 and
+/// 2.1.345 captures stay as evidence). Moved to 2.1.340 by spec 136, to
+/// 2.1.341 by spec 137, to 2.1.345 by spec 146 and to 2.1.358 by spec 208.
+pub const HOOK_FAILURE_MEASURED_VERSION: &str = "2.1.358";
 
 /// The committed capture, relative to this crate's directory.
 pub const HOOK_FAILURE_CAPTURE: &str =
-    "testdata/stream/captures/hook-failure/2.1.345/hook-failure.json";
+    "testdata/stream/captures/hook-failure/2.1.358/hook-failure.json";
 
 /// What `provider capture --hook-failure` measured on
 /// [`HOOK_FAILURE_MEASURED_VERSION`]: a `PreToolUse` gate hook that exits 1,
@@ -136,7 +136,10 @@ pub fn hook_failure() -> statecraft_adapter::capabilities::HookFailure {
 /// call whose input lacks a required member, and only its rule lists it.
 /// Spec 163 section 3.3 adds two more to 2.1.345's rule alone: an unknown
 /// tool answered with a case hint, and an `Edit` refused for repeated text.
-pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 4] = {
+/// 2.1.358 (spec 208) lists the four shapes its own capture shows and no
+/// other: not a blocked `Bash` call, which ran there, nor the `Monitor` one,
+/// which it did not measure.
+pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 5] = {
     use statecraft_adapter::hook_class::PreHookRule;
     [
         PreHookRule {
@@ -158,6 +161,11 @@ pub const PRE_HOOK_RULES: [statecraft_adapter::hook_class::PreHookRule; 4] = {
             provider_version: "2.1.345",
             capture: "testdata/stream/captures/pre-hook/2.1.345/pre-hook.json",
             shapes: PRE_HOOK_SHAPES_2_1_345,
+        },
+        PreHookRule {
+            provider_version: "2.1.358",
+            capture: "testdata/stream/captures/pre-hook/2.1.358/pre-hook.json",
+            shapes: PRE_HOOK_SHAPES_2_1_358,
         },
     ]
 };
@@ -211,6 +219,30 @@ const PRE_HOOK_SHAPES_2_1_345: &[statecraft_adapter::hook_class::PreHookShape] =
         tool: Some("Edit"),
         line: statecraft_adapter::hook_class::ErrorLine::EditRefused,
         capture: Some(PRE_HOOK_CAPTURE_2_1_345_SUCCESSOR),
+    },
+];
+
+/// The shapes 2.1.358 lists (spec 208 section 3.3), each shown by the rule's
+/// own capture: an unknown tool, an input that does not parse, an unknown
+/// tool answered with a case hint, and an `Edit` refused for repeated text.
+const PRE_HOOK_SHAPES_2_1_358: &[statecraft_adapter::hook_class::PreHookShape] = &[
+    UNKNOWN_TOOL_SHAPE,
+    INPUT_INVALID_SHAPE,
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::UnknownTool,
+        offered: false,
+        notes: &["call_ended=target_unavailable"],
+        tool: None,
+        line: statecraft_adapter::hook_class::ErrorLine::CaseHint,
+        capture: None,
+    },
+    statecraft_adapter::hook_class::PreHookShape {
+        error_class: statecraft_adapter::hook_class::ErrorClass::EditRefused,
+        offered: true,
+        notes: &["file_refusal"],
+        tool: Some("Edit"),
+        line: statecraft_adapter::hook_class::ErrorLine::EditRefused,
+        capture: None,
     },
 ];
 
