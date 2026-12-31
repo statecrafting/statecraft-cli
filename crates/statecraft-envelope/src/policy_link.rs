@@ -449,7 +449,9 @@ impl Link {
             None => None,
             p => {
                 let p = exact(p, &["name", "version"], &[])?;
-                if p.get("version") != Some(&Value::Int(1)) {
+                // A label: what a link enforces is its own modes and limits, so
+                // the version is checked and not kept.
+                if !matches!(p.get("version"), Some(Value::Int(1 | 2))) {
                     return Err(BAD);
                 }
                 let word = p.get("name").and_then(Value::as_text).ok_or(BAD)?;
