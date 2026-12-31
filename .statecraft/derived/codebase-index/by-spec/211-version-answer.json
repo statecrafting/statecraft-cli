@@ -1,0 +1,17 @@
+{
+  "mapping": {
+    "amends": [
+      "006-command-surface"
+    ],
+    "dependsOn": [
+      "006-command-surface",
+      "007-family-envelope",
+      "057-release-delivery"
+    ],
+    "implementingPaths": [],
+    "specId": "211-version-answer",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "1bf84008b7e41f07dfeb50cfb54fc6b743564952486584c4d02ce2adeb7ac750"
+}
