@@ -8,7 +8,7 @@
 
 use super::{Cite, End, Fold, Need, text};
 use serde_json::Value;
-use statecraft_hosted::items::{self, Kind, Op, Publish};
+use statecraft_hosted::items::{self, ATTEMPT, Kind, Op, Publish};
 use std::collections::BTreeMap;
 
 /// A `hold` in force, which resolves the item once `next` leaves the row.
@@ -97,7 +97,7 @@ impl Fold {
                 }
                 let again = latest.filter(|n| self.candidates.needs[*n].head == candidate);
                 let need = Need {
-                    open: self.accepted(repository, run, candidate, &at.1),
+                    open: self.accepted(repository, (run, attempt), candidate, &at.1),
                     position: at.0,
                     record: at.1.clone(),
                     run: run.to_string(),
@@ -173,7 +173,7 @@ impl Fold {
     fn accepted(
         &self,
         repository: &str,
-        run: &str,
+        (run, attempt): (&str, u64),
         candidate: &str,
         record: &Cite,
     ) -> Result<Publish, &'static str> {
@@ -193,7 +193,7 @@ impl Fold {
             assignee: None,
             expires: None,
             recorded_at: None,
-            detail: BTreeMap::new(),
+            detail: BTreeMap::from([(ATTEMPT.to_string(), attempt.to_string())]),
             record: None,
             closes: None,
         };

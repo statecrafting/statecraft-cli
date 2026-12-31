@@ -427,7 +427,8 @@ fn a_loop_stop_has_its_own_closed_words() {
     }
 }
 
-/// A candidate carries `next` and the five reasons the platform admits.
+/// A candidate carries `next`, the five reasons the platform admits, and its
+/// attempt (spec 209 R-1).
 #[test]
 fn a_candidate_has_its_own_closed_words() {
     let with = |k: &str, v: &str| {
@@ -448,6 +449,8 @@ fn a_candidate_has_its_own_closed_words() {
         ("nextReason", "rework-bound"),
         ("nextReason", "authority-change"),
         ("nextReason", "not-accepted"),
+        ("attempt", "1"),
+        ("attempt", "4294967295"),
     ] {
         assert_eq!(with(k, v), Ok(()), "{k} {v}");
     }
@@ -458,6 +461,12 @@ fn a_candidate_has_its_own_closed_words() {
         ("nextReason", "withheld"),
         ("result", "failed"),
         ("word", "accepted"),
+        ("attempt", ""),
+        ("attempt", "0"),
+        ("attempt", "01"),
+        ("attempt", "+1"),
+        ("attempt", "1 "),
+        ("attempt", "42949672950"),
     ] {
         assert_eq!(with(k, v), Err("detail"), "{k} {v}");
     }

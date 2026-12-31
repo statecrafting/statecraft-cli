@@ -441,7 +441,8 @@ fn last_text(v: &Value) -> String {
     }
 }
 
-/// The publisher in one line: its last cycle, and what its projects hold.
+/// The publisher in one line: its last cycle, what its projects hold, and each
+/// item sent without its attempt (spec 209 R-3).
 fn publisher_text(v: &Value) -> String {
     let Some(projects) = v["projects"].as_array() else {
         return v["absent"].as_str().unwrap_or("none").to_string();
@@ -453,8 +454,19 @@ fn publisher_text(v: &Value) -> String {
         .chain(v["unregistered"].as_array())
         .map(Vec::len)
         .sum();
+    let word = statecraft_host::publish::ATTEMPT_NOT_ADMITTED;
+    let said: String = projects
+        .iter()
+        .filter_map(|p| p["refusals"].as_array())
+        .flatten()
+        .filter(|r| r["word"] == word)
+        .map(|r| {
+            let of = |member: &str| r[member].as_str().unwrap_or("none").to_string();
+            format!(", {word} {} {}", of("member"), of("record"))
+        })
+        .collect();
     format!(
-        "at {}, stopped {}, open {}, unacknowledged {}, refusals {refusals}",
+        "at {}, stopped {}, open {}, unacknowledged {}, refusals {refusals}{said}",
         v["at"],
         v["stopped"].as_str().unwrap_or("none"),
         sum("open"),
@@ -782,4 +794,27 @@ pub fn run(rest: &[String], system: &System) -> Outcome {
         exit,
         format!("host run stopped: {word}{why}\n"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec 209 R-3: the text names each item sent without its attempt, by
+    /// its member and its acceptance.
+    #[test]
+    fn the_publishers_line_names_an_item_sent_without_its_attempt() {
+        let refusal = json!({ "word": "attempt-not-admitted", "member": "detail.attempt",
+            "record": "r1/evidence/4" });
+        let project = |refusals: Value| {
+            json!({ "at": 5, "stopped": "none", "unregistered": [],
+                "projects": [{ "open": 1, "unacknowledged": 0, "refusals": refusals }] })
+        };
+        let line = "at 5, stopped none, open 1, unacknowledged 0, refusals";
+        assert_eq!(
+            publisher_text(&project(json!([refusal, { "word": "undecodable" }]))),
+            format!("{line} 2, attempt-not-admitted detail.attempt r1/evidence/4")
+        );
+        assert_eq!(publisher_text(&project(json!([]))), format!("{line} 0"));
+    }
 }

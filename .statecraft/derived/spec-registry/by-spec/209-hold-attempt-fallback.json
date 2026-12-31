@@ -11,8 +11,34 @@
       "129-inbox-publisher",
       "186-smaller-relayed-hold"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "121-host-mode-and-hub-login",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "038-hosted-client",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-hosted/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "006-command-surface",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "id": "209-hold-attempt-fallback",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-what-is-sent",
@@ -54,7 +80,7 @@
     "sectionDigests": {
       "1-purpose": "563a5929f2efd660ed99c60614e8d7623a7155b54e11513caa512e29aab1718e",
       "2-territory": "8a7fc0c000423af5c71f150d7b2a8794caed465268f42a69367467e9e88aeb0c",
-      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "786fb48a8d50aee0052a7cb05d59c04c285150c422f77c5ff142e35eadf2abb0",
+      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "9deef4b463902c529fb0cc35c575826efcb741e1e59adbc2b235c73dbcb14aa9",
       "3-1-what-is-sent": "928698075ff916cfbe0cdbe77718a71be120b1977227e3405fcb9c0a8480eee5",
       "3-2-the-fallback": "f54c11a05c0a868da0733246f5398837b2a29e798ceafc1163149655d8be1712",
       "3-3-what-an-operator-sees": "8e727067f0f230561d31340cb6ab9f849b451e13dac8a37f6feff4e138b48a19",
@@ -62,9 +88,9 @@
       "3-5-scenarios": "de0fe1c93309d31e6981c74313ec6c945d1433922388332feb80825374b0cf60",
       "3-behavior": "6e8a4243462729f1e8518276d885d7bc46716bba0ce0792d9d63f4ac906bd5e8",
       "4-out-of-scope": "aab8efbd0d6f884fc2c5671b894538758a32165f93105cbb24ba7a23aca9f9b5",
-      "5-resolved-decisions": "51b395a5d30b1d8d1893e1ce0905c13aea4ad593ed1604c1a3ac3e08f374db86",
+      "5-resolved-decisions": "ff02811c099500f708db5c466120ac6c53d0017605845186bcdad6c22b720707",
       "6-open-for-the-owner": "fe0ba3608068e641c23fd571d84cd3143bc76fd24d2ae71168bab97e162e9425",
-      "verification": "4cb1f39c40cd5b7fc964da8a2634f46260f58d0689baead9ab935b810c662cc4"
+      "verification": "4b6f8cf36f00f15b30cd041403efc58509c0bd6e28679f7178f8e6e4686ca791"
     },
     "sectionHeadings": [
       "209: A candidate's attempt, and a hub that does not know it",
@@ -86,6 +112,6 @@
     "summary": "Amends specs 129 and 186. Spec 186 lets a host send a candidate item's attempt, which a phone needs to offer Hold, only to a hub that admits the member, and no hub says whether it does. By the owner's decision of 2026-12-30 the host sends it, and where the hub refuses the entry naming that member, sends the item once more without it. Each such fallback is shown in host status, because the same refusal could hide a mistake of the host's own. Items already open when a host is updated stay as they are.\n",
     "title": "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
   },
-  "shardHash": "69461b0fa7fbc344a9ec35e360854ca2a0aff13f6e60851e825e23513dffb250",
+  "shardHash": "23092d7551757c1500f38e0531f968fcc56a84adc5bf7cdd7f5e809d5c140118",
   "specVersion": "1.11.0"
 }

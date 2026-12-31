@@ -48,6 +48,12 @@ pub const WITHHELD: &str = "withheld";
 /// this name (platform spec 011 section 5).
 pub const RECORDED_AT: &str = "recordedAt";
 
+/// The `detail` member of a candidate that names the attempt whose acceptance
+/// the item cites (spec 209 R-1).
+pub const ATTEMPT: &str = "attempt";
+/// What a hub that does not know [`ATTEMPT`] refuses it by (spec 209 R-2).
+pub const DETAIL_ATTEMPT: &str = "detail.attempt";
+
 /// The three publish operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -234,6 +240,7 @@ impl Publish {
                     }
                     (Kind::DeliveryFailed, "nextReason") => is_word(v),
                     (Kind::Candidate, "nextReason") => CANDIDATE_REASONS.contains(&v.as_str()),
+                    (Kind::Candidate, ATTEMPT) => is_attempt(v),
                     (Kind::LoopStopped, "stop") => matches!(
                         v.as_str(),
                         "waiting"
@@ -329,6 +336,12 @@ pub fn is_question_id(s: &str) -> bool {
     is_ident(s)
         && s.strip_prefix("question-")
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+}
+
+/// An attempt's number as it may be sent: 1 to 10 decimal digits, no leading
+/// zero (spec 186 section 3.4).
+pub fn is_attempt(s: &str) -> bool {
+    (1..=10).contains(&s.len()) && !s.starts_with('0') && s.bytes().all(|c| c.is_ascii_digit())
 }
 
 /// A tool's name as it may be sent: spec 129 section 3.4's pattern, starting

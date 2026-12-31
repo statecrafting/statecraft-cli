@@ -9,10 +9,64 @@
       "129-inbox-publisher",
       "186-smaller-relayed-hold"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-host/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-hosted/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-host/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-host/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-hosted/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-hosted/"
+        }
+      }
+    ],
     "specId": "209-hold-attempt-fallback",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "69461b0fa7fbc344a9ec35e360854ca2a0aff13f6e60851e825e23513dffb250"
+  "shardHash": "23092d7551757c1500f38e0531f968fcc56a84adc5bf7cdd7f5e809d5c140118"
 }

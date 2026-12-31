@@ -433,7 +433,7 @@ fn the_publisher_opens_and_resolves_the_products_own_candidate() {
         (&json!("candidate"), &source)
     );
     assert_eq!(sent[0]["subject"], cite(accepted));
-    let detail = json!({ "next": "operator", "nextReason": "mode-operator" });
+    let detail = json!({ "attempt": "1", "next": "operator", "nextReason": "mode-operator" });
     assert_eq!(sent[0]["detail"], detail);
     let end = (&sent[1]["op"], &sent[1]["record"]);
     assert_eq!(end, (&json!("resolve"), &cite(chain.records().len() - 1)));
