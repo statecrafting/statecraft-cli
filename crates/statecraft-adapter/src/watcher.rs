@@ -30,8 +30,12 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 /// How long a watcher tries to end the group.
 const END_WITHIN: Duration = Duration::from_secs(5);
 
+/// How long the supervisor waits for its watcher to exit: longer than a watcher
+/// that works can take.
+const EXIT_WITHIN: Duration = Duration::from_secs(7);
+
 /// The supervisor's side. Dropped without [`Watcher::ended`], it has the
-/// provider ended.
+/// provider ended. Either way the watcher has exited and is reaped after it.
 #[derive(Debug)]
 pub struct Watcher {
     child: Child,
@@ -92,10 +96,36 @@ impl Watcher {
     /// The supervisor has seen the provider's group end. The watcher exits and
     /// signals nothing.
     pub fn ended(mut self) {
-        if let Some(mut line) = self.line.take() {
+        if let Some(line) = &mut self.line {
             let _ = line.write_all(b".");
         }
-        let _ = self.child.wait();
+    }
+
+    /// The watcher's process id.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Close the line and reap the watcher. One that does not exit `within`
+    /// this time is killed, so it cannot hold the supervisor.
+    fn release(&mut self, within: Duration) {
+        drop(self.line.take());
+        let since = Instant::now();
+        while let Ok(None) = self.child.try_wait() {
+            if since.elapsed() > within {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        self.release(EXIT_WITHIN);
     }
 }
 
@@ -205,6 +235,19 @@ mod tests {
         }
         let absent = start(&dir.path().join("absent"), child.id(), &own).unwrap_err();
         assert!(absent.contains("could not be started"), "{absent}");
+        end_it(child);
+    }
+
+    #[test]
+    fn a_watcher_that_does_not_exit_is_killed_and_reaped() {
+        let dir = tempfile::tempdir().unwrap();
+        let (child, own) = provider();
+        let program = dir.path().join("stuck");
+        let script = "#!/bin/sh\necho 'watching v1.'\nexec /bin/sleep 300\n";
+        crate::fixture::install_script(&program, script, 0o755).unwrap();
+        let mut watcher = start(&program, child.id(), &own).unwrap();
+        watcher.release(Duration::from_millis(100));
+        assert!(!statecraft_run::reconcile::process_exists(watcher.id()));
         end_it(child);
     }
 

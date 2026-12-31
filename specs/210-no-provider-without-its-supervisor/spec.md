@@ -262,7 +262,8 @@ for something else is still seen. Whether the sign is fresh is asked once: asked
 again, a sign from the future would become fresh while nobody replaces it. In an
 attempt that asks, the supervisor is looked for before the answer is recorded as
 delivered. The watcher signals by the system call, so no `kill` program has to be
-there. The sign is removed when supervision ends.
+there. The supervisor reaps its watcher however supervision ends, and kills one
+that has not exited after 7 seconds. The sign is removed when supervision ends.
 
 ## Verification
 

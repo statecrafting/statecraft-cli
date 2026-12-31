@@ -1670,6 +1670,39 @@ fn a_killed_supervisor_leaves_no_provider() {
     }
 }
 
+/// A supervision that failed drops its watcher: the provider's group ends, and
+/// the watcher is reaped too, so a long loop collects none.
+#[test]
+fn a_dropped_watcher_ends_the_group_and_leaves_no_process() {
+    use statecraft_run::reconcile::process_exists;
+    use std::os::unix::process::CommandExt;
+    let program = Path::new(env!("CARGO_BIN_EXE_statecraft-cli"));
+    for ended in [false, true] {
+        let mut provider = Command::new("/bin/sleep")
+            .arg("300")
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = provider.id();
+        let own = statecraft_adapter::identity::of(pid).unwrap();
+        let watcher = statecraft_adapter::watcher::start(program, pid, &own).unwrap();
+        let id = watcher.id();
+        assert!(process_exists(id));
+        if ended {
+            watcher.ended();
+            // Told that the group ended, it signals nothing.
+            assert!(provider.try_wait().unwrap().is_none());
+            provider.kill().unwrap();
+        } else {
+            drop(watcher);
+            assert!(statecraft_run::reconcile::own_child_ended(pid));
+        }
+        // An unreaped process would still be there.
+        assert!(!process_exists(id), "the watcher was left");
+        provider.wait().unwrap();
+    }
+}
+
 /// Its watcher and its sign go with an attempt that ends by itself.
 #[test]
 fn an_attempt_that_ends_leaves_no_watcher_and_no_sign() {
