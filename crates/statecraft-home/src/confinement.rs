@@ -484,7 +484,7 @@ pub fn import_objects(
     run_id: &str,
     variables: &BTreeMap<String, String>,
 ) -> Result<serde_json::Value, String> {
-    admission.retest(&std::env::current_exe().map_err(|e| e.to_string())?)?;
+    admission.retest(&statecraft_adapter::boundary::own_program().map_err(|e| e.to_string())?)?;
     let git = statecraft_run::trusted_git::program().map_err(|e| e.to_string())?;
     let path = variables.get("PATH").map(String::as_str).unwrap_or("");
     admission

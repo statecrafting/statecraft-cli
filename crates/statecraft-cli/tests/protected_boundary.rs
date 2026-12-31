@@ -488,3 +488,65 @@ fn candidate_reference_cannot_be_written_from_inside_the_confinement() {
     );
     assert!(!git.join("refs/statecraft/candidates/108-y").exists());
 }
+
+/// Section 3.18: a program the child could write is refused, and the program
+/// that runs is judged by where its file is, or was until it was replaced.
+/// This test starts copies of itself, for a process can only judge its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_running_program_from_a_writable_root_is_refused_also_once_replaced() {
+    const CASE: &str = "STATECRAFT_TEST_OWN_PROGRAM";
+    let name = "a_running_program_from_a_writable_root_is_refused_also_once_replaced";
+    if let Some(root) = std::env::var_os(CASE).map(std::path::PathBuf::from) {
+        let prepared = Prepared::prepare(Policy {
+            inaccessible: vec![root.join("home")],
+            readonly: vec![],
+            readable: vec![],
+            writable: vec![Grant {
+                path: root.join("workspace"),
+                directory: true,
+            }],
+            adjacent_prefixes: vec![],
+        })
+        .unwrap();
+        let path = std::env::current_exe().unwrap();
+        let answers = || {
+            let own = statecraft_adapter::boundary::own_program().unwrap();
+            prepared
+                .resolve(&own, "/usr/bin")
+                .map_err(|e| e.to_string())
+        };
+        let judged = |answer: Result<std::path::PathBuf, String>| {
+            if path.starts_with(root.join("workspace")) {
+                let why = answer.unwrap_err();
+                assert!(why.contains("writable program"), "{why}");
+            } else {
+                assert_eq!(answer.unwrap(), Path::new("/proc/self/exe"));
+            }
+        };
+        judged(answers());
+        // What takes its name lies elsewhere, and does not count.
+        fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", &path).unwrap();
+        judged(answers());
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    for directory in ["home", "workspace", "programs"] {
+        fs::create_dir(root.join(directory)).unwrap();
+    }
+    for folder in ["workspace", "programs"] {
+        let program = root.join(folder).join("copy");
+        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        let out = std::process::Command::new(&program)
+            .args(["--exact", name])
+            .env(CASE, &root)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{folder}: {said}");
+        assert!(said.contains("1 passed"), "{folder}: {said}");
+        assert!(fs::symlink_metadata(&program).unwrap().is_symlink());
+    }
+}

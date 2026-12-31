@@ -14,6 +14,9 @@ use std::process::Command;
 
 #[allow(unsafe_code)]
 mod native;
+mod own_program;
+
+pub use own_program::own_program;
 
 /// Open items remain open even after an operating-system probe passes.
 ///
@@ -377,6 +380,17 @@ impl Prepared {
                 ));
             }
         }
+        #[cfg(target_os = "linux")]
+        if program == Path::new(own_program::RUNNING) {
+            let place = own_program::place()?;
+            if self.inside_writable(&place) {
+                return Err(Refused::at(
+                    "program",
+                    format!("writable program {}", place.display()),
+                ));
+            }
+            return Ok(program.to_path_buf());
+        }
         let resolved = if program.is_absolute() {
             fs::canonicalize(program).map_err(|e| Refused::at("program", e))?
         } else if program.components().count() == 1 {
@@ -423,8 +437,12 @@ impl Prepared {
                 Err(error) => return Err(Refused::at("PATH", error)),
             }
         };
-        Ok(self
-            .record
+        Ok(self.inside_writable(&real))
+    }
+
+    /// Whether a real path lies where the child may write.
+    fn inside_writable(&self, real: &Path) -> bool {
+        self.record
             .policy
             .writable
             .iter()
@@ -433,7 +451,7 @@ impl Prepared {
                 real.as_os_str()
                     .as_encoded_bytes()
                     .starts_with(p.as_os_str().as_encoded_bytes())
-            }))
+            })
     }
 
     /// Build a command with the same program and arguments inside confinement.

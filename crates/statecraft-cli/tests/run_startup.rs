@@ -1634,6 +1634,41 @@ fn launched_pid(f: &Fixture) -> String {
     launched["pid"].as_u64().unwrap().to_string()
 }
 
+/// Put another program where a running one was started from. On Linux it would
+/// answer a self-test wrongly, so a run that passes never started it. macOS
+/// starts by the path, so there it is a build that works, as after an update.
+fn replace_program(program: &Path) {
+    let next = program.with_extension("next");
+    if cfg!(target_os = "linux") {
+        executable(&next, "#!/bin/sh\necho '{\"homeReadDenied\":false}'\n");
+    } else {
+        std::fs::copy(env!("CARGO_BIN_EXE_statecraft-cli"), &next).unwrap();
+    }
+    std::fs::rename(next, program).unwrap();
+}
+
+/// Spec 004 section 3.18: the self-test before a run's work is taken over
+/// starts the program that runs, also when an update replaced its file.
+#[test]
+fn a_run_whose_program_is_replaced_ends_with_its_candidate() {
+    let f = Fixture::new();
+    let program = f.dir.path().join("statecraft-cli");
+    std::fs::copy(env!("CARGO_BIN_EXE_statecraft-cli"), &program).unwrap();
+    let mut guard = run_program_until_blocked(&f, &program, "block");
+    replace_program(&program);
+    release_and_wait(&f, &mut guard);
+    let listed = f.cli(&["run", "list", &f.root(), "--json"]);
+    let row = json_naming::payload(&json(&listed))["runs"][0]["attempts"][0].clone();
+    assert_eq!(row["outcome"], "completed", "{row}");
+    let entries = halt_entries(&f);
+    let ended = entries
+        .iter()
+        .find(|e| e.detail.get("objectTransfer").is_some())
+        .unwrap();
+    assert!(ended.detail["objectTransfer"].get("Ok").is_some());
+    assert_eq!(ended.detail["candidate"]["state"], "committed");
+}
+
 /// Spec 210 section 3.1: a supervisor that is killed takes its provider with
 /// it, also when the program's file was replaced during the run. The attempt
 /// stays live: the watcher records nothing.

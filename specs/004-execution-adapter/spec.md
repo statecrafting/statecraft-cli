@@ -1089,6 +1089,16 @@ the record names that one. The test that sends several in a row therefore
 accepts any of them; a signal sent alone is named exactly. No requirement
 changes.
 
+**2026-12-31: a self-test starts the program that runs, not its path.** On
+Linux an update during a run left the path without that file, and the next
+self-test refused: the work was not taken over. The probe is now started from
+`/proc/self/exe`, the running file itself, with no other path tried when that
+cannot be read. Rule 4's check stays: a program that lies, or lay before it was
+replaced, in a writable root is refused, and so is one whose place cannot be
+told. The watcher of spec 210 is started the same way. macOS starts a confined
+program by its path only, so there the self-test asks what the path then holds:
+a working build passes, and anything else refuses.
+
 ## Verification
 
 Each line is one command. §3.5's suite is eight tests named `suite_1` to

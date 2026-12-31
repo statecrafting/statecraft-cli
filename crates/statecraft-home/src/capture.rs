@@ -311,7 +311,7 @@ pub fn launch(request: &Request) -> Result<Launched, Failed> {
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| Refused::Boundary("product home unavailable".into()))?;
-    let executable = std::env::current_exe()?;
+    let executable = statecraft_adapter::boundary::own_program()?;
     let path = request
         .environment
         .get("PATH")

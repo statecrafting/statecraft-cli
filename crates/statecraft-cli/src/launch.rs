@@ -641,7 +641,7 @@ pub fn launch_attempt(
     let Some(program) = preliminary_probe.resolved_executable() else {
         return boundary_refused("provider executable unavailable");
     };
-    let probe_executable = match std::env::current_exe() {
+    let probe_executable = match statecraft_adapter::boundary::own_program() {
         Ok(program) => program,
         Err(e) => return boundary_refused(&e.to_string()),
     };

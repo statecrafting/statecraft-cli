@@ -1802,3 +1802,51 @@ fn land_status_of_a_named_repository_is_its_own() {
     );
     assert_eq!(status(elsewhere.path(), &[&root, &root]).0, Some(3));
 }
+
+/// Spec 004 section 3.18: every later step of a loop starts its self-test from
+/// the program that runs, also when an update replaced its file at that step.
+/// On Linux the replacement answers wrongly, so it was never started; macOS
+/// starts by the path, so there it is a build that works.
+#[test]
+fn a_loop_whose_program_is_replaced_at_any_step_goes_on() {
+    for step in ["accept", "judge", "decide"] {
+        let f = Fixture::new();
+        let dir = tempfile::tempdir().unwrap();
+        let (program, next) = (dir.path().join("statecraft-cli"), dir.path().join("next"));
+        let built = env!("CARGO_BIN_EXE_statecraft-cli");
+        std::fs::copy(built, &program).unwrap();
+        if cfg!(target_os = "linux") {
+            let wrong = "#!/bin/sh\necho '{\"homeReadDenied\":false}'\n";
+            statecraft_adapter::fixture::install_script(&next, wrong, 0o755).unwrap();
+        } else {
+            std::fs::copy(built, &next).unwrap();
+        }
+        let root = f.root();
+        let asked = f.command(&["loop", "run", &root, "bart", "--json"]);
+        let mut command = Command::new(&program);
+        command.args(asked.get_args()).env_clear();
+        command.envs(asked.get_envs().filter_map(|(k, v)| Some((k, v?))));
+        let mut child = command
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let chain = statecraft_run::record::chain_path(f.home.path(), f.target.path());
+        let begun = format!("\"step\":\"{step}\"");
+        let mut replaced = false;
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            let record = std::fs::read_to_string(&chain).unwrap_or_default();
+            if !replaced && record.contains(&begun) {
+                std::fs::rename(&next, &program).unwrap();
+                replaced = true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        assert!(replaced, "{step}");
+        assert_eq!(status.code(), Some(0), "{step}: {:?}", f.steps());
+        assert!(f.steps().iter().any(|s| s == "deliver"), "{step}");
+    }
+}
