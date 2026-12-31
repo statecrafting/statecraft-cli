@@ -2,7 +2,7 @@
 id: "212-dry-run-no-credential"
 title: "A dry run refuses where no provider credential is stored"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-31"
 summary: >
   Amends spec 094. In a home that holds no provider account and no token, run
@@ -13,6 +13,9 @@ summary: >
   no value.
 amends:
   - "094-run-dry-run-and-run-path-doctor"
+extends:
+  # The dry run's account step gives the refusal `run` gives.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "042-per-run-provider-configuration"
   - "094-run-dry-run-and-run-path-doctor"
@@ -91,6 +94,11 @@ the launch: the step `providerCredential` is deferred there, as before.
 
 **2026-12-31 (owner's decision).** The dry run refuses where nothing is stored,
 as `run` does. It learns only that, and reads no value.
+
+**2026-12-31: the step is no longer left out.** Placement already looked at
+what is stored without reading it, so the dry run gives its answer in every
+case. Where an account is recorded and its token is gone, placement admits it as
+`run` does, and the launch refuses.
 
 ## Verification
 

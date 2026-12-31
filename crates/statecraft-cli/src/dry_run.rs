@@ -18,7 +18,6 @@ use crate::{adapters, bind, launch, slice};
 use serde::Serialize;
 use serde_json::Value;
 use statecraft_adapter::witness::posture::Requirement;
-use statecraft_home::provider_account::NoHeadroom;
 use std::path::{Path, PathBuf};
 
 /// What `run --dry-run` was asked: every operand and flag `run` takes.
@@ -510,22 +509,14 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
     let placed = order
         .as_ref()
         .map(|o| launch::place(home, ctx.clock, declared.per_run_config_dir, Some(o)));
-    match placed {
-        // A home with no account at all: section 3.3 leaves whether a token
-        // is present to `doctor`, so this is neither admitted nor refused.
-        Some(Err(NoHeadroom::NoAccountHeadroom(skipped))) if skipped.is_empty() => steps.deferred(
-            "providerAccount",
-            "whether the operator's token is stored is `doctor`'s question; it answers it",
-        ),
-        placed => {
-            steps.step("providerAccount", &["workOrder"], || {
-                placed
-                    .expect("asked with the order")
-                    .map(|_| ())
-                    .map_err(|e| launch::placement_refused(&e))
-            });
-        }
-    }
+    // Spec 212: a home with no account and no token is refused here too.
+    // Placement looks at what is stored and reads no credential.
+    steps.step("providerAccount", &["workOrder"], || {
+        placed
+            .expect("asked with the order")
+            .map(|_| ())
+            .map_err(|e| launch::placement_refused(&e))
+    });
     steps.step("liveAttempt", &["runRecord"], || {
         let chain = chain.as_ref().expect("read");
         match statecraft_run::session::live_attempt(chain) {
