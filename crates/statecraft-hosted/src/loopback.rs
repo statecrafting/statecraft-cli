@@ -79,12 +79,16 @@ mod tests {
             let refused = resolve(url).unwrap_err();
             assert!(matches!(refused, ureq::Error::HostNotFound), "{refused}");
         }
-        let client = format!("{:?}", crate::http::Http::new().direct);
-        assert!(client.contains("Loopback"), "{client}");
-        assert!(!client.contains("DefaultResolver"), "{client}");
-        // The name the line above looks for is the one a client without this
-        // resolver shows.
-        let other = format!("{:?}", ureq::Agent::new_with_defaults());
-        assert!(other.contains("DefaultResolver"), "{other}");
+        // The client asks this resolver: with the dot, the system's own would
+        // answer with this computer, where something listens.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let asked = crate::http::Http::new()
+            .direct
+            .get(format!("http://localhost.:{port}/"))
+            .call();
+        assert!(matches!(asked, Err(ureq::Error::HostNotFound)), "{asked:?}");
+        assert!(listener.accept().is_err());
     }
 }
