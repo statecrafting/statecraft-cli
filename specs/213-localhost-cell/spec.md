@@ -2,7 +2,7 @@
 id: "213-localhost-cell"
 title: "A cell on this computer may be named localhost"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-31"
 summary: >
   Amends specs 038, 121 and 182. A cell over plain http is admitted only by a
@@ -15,6 +15,11 @@ amends:
   - "038-hosted-client"
   - "121-host-mode-and-hub-login"
   - "182-session-events"
+extends:
+  # The origin rule, and where the client connects.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # The program's suites against a cell.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "038-hosted-client"
   - "121-host-mode-and-hub-login"
@@ -39,6 +44,8 @@ obligations:
     inputs:
       - "crates/statecraft-hosted/src/origin.rs"
       - "crates/statecraft-hosted/src/http.rs"
+      - "crates/statecraft-hosted/src/loopback.rs"
+      - "crates/statecraft-hosted/tests/direct.rs"
 ---
 
 # 213: A cell on this computer may be named localhost
@@ -129,6 +136,11 @@ reverse, though one program may answer both. The `Host` header names `localhost`
 
 **2026-12-31 (owner's decision).** A cell at `localhost` may be reached without
 encryption, always on this computer itself.
+
+**2026-12-31: the client holds the rule too.** The origin rule refuses every
+other plain `http` host before a request is made. The client's plain `http` side
+knows the three hosts only, and its `https` side sends nothing unencrypted, so
+an address that reached it another way is refused as well.
 
 ## Verification
 

@@ -3,10 +3,9 @@
 //!
 //! The origin is never inferred: it comes from the project's committed
 //! declaration or from `--cell`, never from a Git remote, an environment
-//! variable or a response. Plain `http` is admitted for a literal loopback
-//! address only (`127.0.0.1` or `[::1]`), as RFC 8252 treats a loopback
-//! redirect: such a request never leaves the machine, and it is how the
-//! acceptance tests stand up a cell without a certificate authority.
+//! variable or a response. Plain `http` is admitted for `localhost`,
+//! `127.0.0.1` and `[::1]` only, and the client then connects to this
+//! computer itself: such a request never leaves the machine.
 
 use crate::Error;
 
@@ -53,9 +52,9 @@ impl Origin {
         if !valid_host {
             return Err(refuse("names an invalid host"));
         }
-        if scheme == "http" && host != "127.0.0.1" && host != "[::1]" {
+        if scheme == "http" && crate::loopback::addresses(&host).is_none() {
             return Err(refuse(
-                "is plain http; only https, or http to a literal loopback address, is admitted",
+                "is plain http; only https, or http to localhost, 127.0.0.1 or [::1], is admitted",
             ));
         }
         let text = match port {
@@ -141,6 +140,8 @@ mod tests {
             "https://Cell.Example:8443",
             "http://127.0.0.1:9000",
             "http://[::1]:9000",
+            "http://localhost",
+            "http://LOCALHOST:9000/",
             "https://[2001:db8::1]",
         ] {
             assert!(Origin::parse(ok).is_ok(), "{ok}");
@@ -156,11 +157,24 @@ mod tests {
             "https://cell.example:99999",
             "https://cell.example:",
             "http://cell.example",
-            "http://localhost:9000",
+            "http://localhost.:9000",
+            "http://a.localhost",
+            "http://localhost.example",
+            "http://localhost:9000/api",
+            "http://user@localhost:9000",
+            "http://127.0.0.2:9000",
+            "http://[::2]:9000",
             "https://-cell.example",
             "https://cell_example",
         ] {
             assert!(Origin::parse(bad).is_err(), "{bad}");
+        }
+        let local = Origin::parse("http://LOCALHOST:9000/").unwrap();
+        assert_eq!(local.issuer(), "http://localhost:9000/auth/v1/");
+        for other in ["http://127.0.0.1:9000", "https://localhost:9000"] {
+            let other = Origin::parse(other).unwrap();
+            assert_ne!(local.digest(), other.digest());
+            assert!(!local.owns(&other.url("/token")));
         }
         let o = Origin::parse("https://Cell.Example:8443/").unwrap();
         assert_eq!(o.as_str(), "https://cell.example:8443");

@@ -41,6 +41,7 @@ impl Host {
         command
             .args(args)
             .env_clear()
+            .envs(cell::DEAD_PROXY)
             .env("STATECRAFT_HOME", self.home.path().join("product"))
             .env("HOME", self.home.path())
             .env("PATH", launchd::path(self.home.path()));
