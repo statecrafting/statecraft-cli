@@ -171,6 +171,10 @@ jobs:
           archive="target/distrib/statecraft-cli-$TARGET.tar.xz"
           [ -s "$archive" ] || { echo "::error::cargo-dist made no $archive"; ls -la target/distrib; exit 1; }
           [ -s "$archive.sha256" ] || { echo "::error::no SHA-256 sidecar for $archive"; exit 1; }
+          # cargo-dist ends the sidecar with an empty line, which sha256sum and
+          # shasum report as improperly formatted.
+          sum="$(cat "$archive.sha256")"
+          printf '%s\n' "$sum" > "$archive.sha256"
           # The installers job's cargo-dist embeds each archive's SHA-256 from
           # this target's manifest, read as target/distrib/*-dist-manifest.json.
           cp "dist-manifest-$TARGET.json" "target/distrib/$TARGET-dist-manifest.json"
@@ -308,6 +312,8 @@ jobs:
       # line and installed nothing. It takes this runner's archive from the
       # set, since nothing is published yet, and still checks its SHA-256.
       - name: Run the installer on the archive it will download
+        env:
+          VERSION: ${{ needs.admit.outputs.version }}
         run: |
           set -euo pipefail
           t=x86_64-unknown-linux-gnu
@@ -319,6 +325,11 @@ jobs:
           tar -xJf "release/statecraft-cli-$t.tar.xz" -C "$RUNNER_TEMP/archive" --strip-components 1
           [ -x "$RUNNER_TEMP/home/bin/statecraft-cli" ] || { echo "::error::the installer placed no program"; exit 1; }
           cmp "$RUNNER_TEMP/home/bin/statecraft-cli" "$RUNNER_TEMP/archive/statecraft-cli"
+          # Spec 211: the installed program states this release and this commit.
+          said="$(env -i "$RUNNER_TEMP/home/bin/statecraft-cli" --version)"
+          printf '%s\n' "$said"
+          grep -qxF "statecraft-cli $VERSION" <<<"$said" || { echo "::error::the program does not state version $VERSION"; exit 1; }
+          grep -qxF "commit $GITHUB_SHA" <<<"$said" || { echo "::error::the program does not state commit $GITHUB_SHA"; exit 1; }
 
   publish:
     name: publish the GitHub Release
