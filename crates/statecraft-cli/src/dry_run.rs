@@ -18,6 +18,7 @@ use crate::{adapters, bind, launch, slice};
 use serde::Serialize;
 use serde_json::Value;
 use statecraft_adapter::witness::posture::Requirement;
+use statecraft_home::provider_account::NoHeadroom;
 use std::path::{Path, PathBuf};
 
 /// What `run --dry-run` was asked: every operand and flag `run` takes.
@@ -488,6 +489,43 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         .resolved_executable()
         .ok_or_else(|| launch::boundary_refused("provider executable unavailable"))
     });
+    let declared = adapters::capabilities();
+    let fitted = statecraft_adapter::capabilities::fit(
+        &declared,
+        &statecraft_adapter::capabilities::Needs::launch(asked.witness, managed),
+    );
+    let requirement = fitted.witness_requirement(asked.witness);
+    let witnessed = crate::witness::Witness::resolve(home, requirement)
+        .degraded(&fitted.degraded)
+        .reserves();
+    steps.step("spendLimits", &["workOrder", "harnessRequirement"], || {
+        launch::spend_limits_refused(
+            order.as_ref().expect("resolved"),
+            witnessed,
+            statecraft_adapter_claude_code::gateway::route().is_some(),
+            declared.per_run_config_dir,
+        )
+        .map_or(Ok(()), Err)
+    });
+    let placed = order
+        .as_ref()
+        .map(|o| launch::place(home, ctx.clock, declared.per_run_config_dir, Some(o)));
+    match placed {
+        // A home with no account at all: section 3.3 leaves whether a token
+        // is present to `doctor`, so this is neither admitted nor refused.
+        Some(Err(NoHeadroom::NoAccountHeadroom(skipped))) if skipped.is_empty() => steps.deferred(
+            "providerAccount",
+            "whether the operator's token is stored is `doctor`'s question; it answers it",
+        ),
+        placed => {
+            steps.step("providerAccount", &["workOrder"], || {
+                placed
+                    .expect("asked with the order")
+                    .map(|_| ())
+                    .map_err(|e| launch::placement_refused(&e))
+            });
+        }
+    }
     steps.step("liveAttempt", &["runRecord"], || {
         let chain = chain.as_ref().expect("read");
         match statecraft_run::session::live_attempt(chain) {
@@ -502,11 +540,6 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
             )),
         }
     });
-    let declared = adapters::capabilities();
-    let fitted = statecraft_adapter::capabilities::fit(
-        &declared,
-        &statecraft_adapter::capabilities::Needs::launch(asked.witness, managed),
-    );
     let adapter_manifest = statecraft_adapter_claude_code::manifest();
     steps.step("capabilities", &["harnessRequirement"], || {
         match fitted.refusal(&adapter_manifest.adapter) {
@@ -528,6 +561,10 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         "compared at the launch from the base commit the intent records",
     );
     steps.deferred(
+        "providerCredential",
+        "a dry run never reads the credential of the account; the launch does",
+    );
+    steps.deferred(
         "boundarySelfTest",
         "it spawns a probe under the boundary; `doctor` runs it",
     );
@@ -539,7 +576,6 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         "startupAcknowledgment",
         "spec 002 section 3.32 reads it from the session itself",
     );
-    let requirement = fitted.witness_requirement(asked.witness);
     if requirement.requested {
         steps.deferred("witnessStart", "the producer is started at the launch");
     }
@@ -551,8 +587,6 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
     }
 
     // What `run` forms, where the steps it needs were admitted.
-    let witness = crate::witness::Witness::resolve(home, requirement).degraded(&fitted.degraded);
-    let witnessed = witness.reserves();
     let gateway_bound = declared.per_run_config_dir && !witnessed;
     let environment = planned.as_ref().map(|planned| {
         let constructed = adapters::child_environment_with(&[], Some(planned));

@@ -127,9 +127,13 @@ fn would_launch_names_the_work_order_run_then_records_and_writes_nothing() {
     for step in [
         "boundarySelfTest",
         "providerVersion",
+        "providerCredential",
         "startupAcknowledgment",
     ] {
         assert!(deferred.contains(&step), "{deferred:?}");
+    }
+    for step in ["spendLimits", "providerAccount"] {
+        assert!(!deferred.contains(&step), "{deferred:?}");
     }
     // R-1: the five forms, from the entry points `run` uses.
     let order = &report["workOrder"];
@@ -369,4 +373,59 @@ fn a_policy_naming_a_codex_judge_is_refused_as_run_refuses_it_and_doctor_says_so
         said.contains("question policy: run refuses it, question-judge-unavailable"),
         "{said}"
     );
+}
+
+/// The accounts a run may use are read from the home, credentials unread, so
+/// the dry run gives the refusal `run` gives before its intent.
+#[test]
+fn an_account_run_cannot_be_placed_on_is_refused_as_run_refuses_it() {
+    let f = Fixture::new();
+    let report = refused_as_run_with(&f, "providerAccount", &["--account", "missing"]);
+    let details = &report["refusal"]["details"];
+    assert_eq!(details["reason"], "no-such-account", "{report:#}");
+}
+
+/// A cost limit is counted on an API-key account alone, so an order that sets
+/// one is not placed on a subscription (spec 168 section 3.3).
+#[test]
+fn a_cost_limit_no_account_can_hold_is_refused_as_run_refuses_it() {
+    let f = Fixture::new();
+    let set = "provider account set default --type subscription";
+    let out = f.cli(&set.split(' ').collect::<Vec<_>>());
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let report = refused_as_run_with(&f, "providerAccount", &["--budget-cost", "1"]);
+    let details = &report["refusal"]["details"];
+    assert_eq!(details["reason"], "no-account-headroom", "{report:#}");
+}
+
+/// Section 3.3: whether a token is stored is `doctor`'s question. The dry run
+/// neither refuses for it nor says the account is admitted; `run` refuses.
+#[test]
+fn a_home_with_no_token_leaves_the_account_to_the_launch() {
+    let f = Fixture::new();
+    // `cli_on` would store the fixture token again.
+    std::fs::remove_file(f.home().join("credentials").join("claude-code-token")).unwrap();
+    let answer = |extra: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+            .args(["run", &f.root(), RUN, "--json"])
+            .args(extra)
+            .env_clear()
+            .env("STATECRAFT_HOME", f.home())
+            .env("STATECRAFT_NATIVE_ROOT", f.dir.path().join("native"))
+            .env("HOME", f.dir.path())
+            .env("USER", "fixture-operator")
+            .env("PATH", format!("{}:/usr/bin:/bin", f.bin().display()))
+            .output()
+            .unwrap();
+        (code(&out), json(&out))
+    };
+    let (exit, dry) = answer(&["--dry-run"]);
+    let steps = dry["report"]["steps"].as_array().unwrap();
+    let step = steps.iter().find(|s| s["step"] == "providerAccount");
+    let step = step.unwrap();
+    assert_eq!((exit, &step["verdict"]), (0, &"deferred-to-launch".into()));
+    assert!(step["detail"].as_str().unwrap().contains("`doctor`"));
+    let (exit, ran) = answer(&[]);
+    assert_eq!(exit, 2, "{ran}");
+    assert_eq!(ran["error"]["details"]["reason"], "no-account-headroom");
 }

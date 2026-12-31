@@ -2059,6 +2059,56 @@ type AccountPlacement = (
     Option<statecraft_home::confinement::SecretString>,
 );
 
+/// Spec 168 section 3.3: the account an Anthropic launch is placed on, by the
+/// records in the home. No credential is read and nothing is changed, so the
+/// dry run asks this too (spec 094 section 3.2). `None` when the adapter is
+/// given no per-run configuration.
+///
+/// # Errors
+///
+/// Why no account holds the attempt.
+pub fn place(
+    home: &std::path::Path,
+    clock: &dyn Clock,
+    authenticated: bool,
+    order: Option<&statecraft_run::work_order::WorkOrder>,
+) -> Result<
+    Option<statecraft_home::provider_account::Placement>,
+    statecraft_home::provider_account::NoHeadroom,
+> {
+    use statecraft_home::provider_account::{Provider, Request, place};
+    if !authenticated {
+        return Ok(None);
+    }
+    let now = statecraft_environment::time::rfc3339_utc(clock.now_unix());
+    let request = Request {
+        provider: Provider::Anthropic,
+        pin: order.and_then(|o| o.provider_account.clone()),
+        has_budget_cost: order.is_some_and(|o| o.budget_cost_micro_usd.is_some()),
+    };
+    place(home, request, &now).map(Some)
+}
+
+/// The refusal of a launch no account holds.
+#[must_use]
+pub fn placement_refused(error: &statecraft_home::provider_account::NoHeadroom) -> Response {
+    use statecraft_home::provider_account::NoHeadroom;
+    let reason = match error {
+        NoHeadroom::NoSuchAccount => "no-such-account",
+        NoHeadroom::NoAccountHeadroom(_) => "no-account-headroom",
+        NoHeadroom::Store(_) => "provider-account-unavailable",
+    };
+    Answer::new(
+        serde_json::json!({
+            "outcome": "refused",
+            "reason": reason,
+            "detail": error.to_string(),
+        }),
+        Exit::Refused,
+        format!("statecraft: {error}"),
+    )
+}
+
 /// Spec 168 section 3.3: place authenticated Anthropic launches before the intent.
 /// This launch path is Claude Code's; Codex, judges and captures use other paths.
 fn place_account(
@@ -2067,24 +2117,12 @@ fn place_account(
     authenticated: bool,
     order: Option<&statecraft_run::work_order::WorkOrder>,
 ) -> Result<AccountPlacement, Response> {
-    use statecraft_home::provider_account::{self, NoHeadroom, Provider, Request};
-    if !authenticated {
+    use statecraft_home::provider_account;
+    let Some(placed) =
+        place(home, clock, authenticated, order).map_err(|e| placement_refused(&e))?
+    else {
         return Ok((None, None));
-    }
-    let now = statecraft_environment::time::rfc3339_utc(clock.now_unix());
-    let placed = provider_account::place(home, Request {
-        provider: Provider::Anthropic,
-        pin: order.and_then(|o| o.provider_account.clone()),
-        has_budget_cost: order.is_some_and(|o| o.budget_cost_micro_usd.is_some()),
-    }, &now).map_err(|error| {
-        let reason = match &error {
-            NoHeadroom::NoSuchAccount => "no-such-account",
-            NoHeadroom::NoAccountHeadroom(_) => "no-account-headroom",
-            NoHeadroom::Store(_) => "provider-account-unavailable",
-        };
-        Answer::new(serde_json::json!({"outcome": "refused", "reason": reason, "detail": error.to_string()}),
-            Exit::Refused, format!("statecraft: {error}"))
-    })?;
+    };
     let account = provider_account::accounts(home)
         .and_then(|accounts| {
             accounts
