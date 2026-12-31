@@ -23,7 +23,8 @@ use serde_json::{Value, json};
 use statecraft_hosted::credential::Credential;
 use statecraft_hosted::http::Http;
 use statecraft_hosted::items::{
-    self, As, Cite, Kind, Listing, NotRead, NotTaken, Op, OpenItem, Publish, RECORDED_AT, WITHHELD,
+    self, ATTEMPT, As, Cite, DETAIL_ATTEMPT, Kind, Listing, NotRead, NotTaken, Op, OpenItem,
+    Publish, RECORDED_AT, WITHHELD,
 };
 use statecraft_hosted::moves::{self, Landed};
 use statecraft_hosted::{Clock, Origin, sha256_hex};
@@ -61,6 +62,10 @@ const PAGE: &str = "10000";
 /// The longest one request of the publisher may take, so that a hub that
 /// answers heartbeats and not this holds the next heartbeat no longer.
 pub const REQUEST: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The word for an item sent without its attempt, because the hub refused the
+/// member (spec 209 R-3).
+pub const ATTEMPT_NOT_ADMITTED: &str = "attempt-not-admitted";
 
 const MAX_LEDGER: u64 = 16 << 20;
 
@@ -160,6 +165,10 @@ pub struct Ledger {
     /// none until one is after a replay came due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved: Option<u64>,
+    /// The candidate items sent without their attempt, by the hash of the
+    /// acceptance each cites (spec 209 R-3).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unadmitted: BTreeMap<String, Refused>,
     /// The corpus published.
     #[serde(default, skip_serializing_if = "Corpus::is_empty")]
     pub corpus: Corpus,
@@ -558,6 +567,12 @@ fn close(opened: Publish, record: &Cite, how: End) -> Publish {
         detail: BTreeMap::new(),
         ..opened
     }
+}
+
+/// `item` with no attempt.
+fn without_attempt(mut item: Publish) -> Publish {
+    item.detail.remove(ATTEMPT);
+    item
 }
 
 /// What a repository needs sent, in order: closes, then opens, each in the
@@ -1214,7 +1229,7 @@ impl Pass<'_> {
             }
             let settling = &mut self.ledger.settling;
             match fold.placed(need, &shown) {
-                Ok(Some(open)) => {
+                Ok(Some(mut open)) => {
                     let first = settling.get(digest).filter(|first| **first <= now);
                     let first = first.copied().unwrap_or(now);
                     need.ready = held || now - first >= SETTLE_SECS;
@@ -1223,6 +1238,10 @@ impl Pass<'_> {
                     } else if let Some(known) = self.ledger.open.get_mut(&open.key()) {
                         // The words it stands under now, so that they are not
                         // asked for again. Its key and subject are the same.
+                        // One held without its attempt stays so (spec 209 I-1).
+                        if !known.detail.contains_key(ATTEMPT) {
+                            open.detail.remove(ATTEMPT);
+                        }
                         known.clone_from(&open);
                     }
                     need.open = Ok(open);
@@ -1310,7 +1329,8 @@ impl Pass<'_> {
                 digest: q.subject_digest.clone(),
             };
             let item = match fold.about(&q.source, &q.subject_digest) {
-                Some((_, asked)) => asked.clone(),
+                // The list does not say whether the hub's has an attempt.
+                Some((_, asked)) => without_attempt(asked.clone()),
                 // It may be the other project's to explain.
                 None if self.shared && q.kind != Kind::Ratify => {
                     l.notes
@@ -1437,6 +1457,8 @@ impl Pass<'_> {
                 l.settling.remove(&n.record.digest);
             }
         }
+        let open: BTreeSet<&String> = l.open.values().map(|i| &i.subject.digest).collect();
+        l.unadmitted.retain(|digest, _| open.contains(digest));
         // With opens or reads waiting, no cursor: the next cycle reads the
         // whole record again.
         self.ledger.cursor = fold.head.clone().filter(|_| waiting == 0 && !judged.unread);
@@ -1485,6 +1507,24 @@ impl Pass<'_> {
                     ..entry
                 };
                 return self.send(undated, true);
+            }
+            // A hub from before the member. It took nothing, so the item is
+            // sent once more without it, and that is said while it is open.
+            Err(NotTaken::Entry {
+                status: 422,
+                member,
+            }) if entry.kind == Kind::Candidate
+                && entry.detail.contains_key(ATTEMPT)
+                && member.as_deref() == Some(DETAIL_ATTEMPT) =>
+            {
+                let said = Refused {
+                    member,
+                    ..Refused::of(ATTEMPT_NOT_ADMITTED, Some(&entry.subject.id))
+                };
+                let of = entry.subject.digest.clone();
+                self.ledger.unadmitted.insert(of, said);
+                self.ledger.pending = None;
+                return self.send(without_attempt(entry), true);
             }
             Err(NotTaken::Entry { status, member }) => {
                 let refused = Refused {
@@ -1572,12 +1612,19 @@ impl Pass<'_> {
     fn report(self, hold: Option<Hold>) -> Step {
         let mut step = self.step;
         let l = self.ledger;
+        let open: BTreeSet<&String> = l.open.values().map(|i| &i.subject.digest).collect();
+        let unadmitted = l.unadmitted.into_iter();
+        let unadmitted: Vec<Refused> = unadmitted
+            .filter(|(digest, _)| open.contains(digest))
+            .map(|(_, said)| said)
+            .collect();
         step.cursor = l.cursor;
         step.open = l.open.len();
         step.unacknowledged = step.unacknowledged.max(usize::from(l.pending.is_some()));
         step.replayed_at = l.replayed_at;
         step.refusals = l.refusals;
         step.refusals.extend(l.notes);
+        step.refusals.extend(unadmitted);
         step.refusals.extend(l.refused.into_values());
         step.refusals.extend(l.corpus.says);
         step.refusals.extend(l.corpus.refused.into_values());

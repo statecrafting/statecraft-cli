@@ -136,7 +136,7 @@ fn each_next_the_row_names_opens_one_item_after_the_window() {
             "host": HOST, "op": "open", "kind": "candidate", "repository": "ab".repeat(32),
             "spec": "r1", "source": { "run": "r1", "candidate": C1 },
             "subject": { "id": accepted[1].0, "digest": accepted[1].1 }, "assignee": "ada",
-            "detail": { "next": "operator", "nextReason": "mode-operator" },
+            "detail": { "attempt": "1", "next": "operator", "nextReason": "mode-operator" },
         })
     );
     for (body, (next, reason)) in sent.iter().zip(PLACED) {
@@ -484,4 +484,177 @@ fn it_shares_the_bound_and_the_order_of_the_other_kinds() {
     w.step();
     // The one place freed goes to the earlier record.
     assert_eq!(w.ops(), ["open r1", "resolve r1", "open r2"]);
+}
+
+/// What a hub that does not know the member answers (spec 209 section 3.2).
+/// A test scripts it after a first cycle, whose corpus entries would take it.
+fn unknown() -> Value {
+    json!({ "error": "any words", "member": "detail.attempt" })
+}
+
+/// The attempt each candidate entry carries, in the order sent.
+fn attempts(w: &World) -> Vec<Option<String>> {
+    let of = |b: &Value| b["detail"]["attempt"].as_str().map(str::to_string);
+    w.sent().iter().map(of).collect()
+}
+
+/// What `host status` says of items sent without their attempt.
+fn unadmitted(step: &Step) -> Vec<(Option<&str>, Option<&str>)> {
+    let said = step.refusals.iter();
+    said.filter(|r| r.word == "attempt-not-admitted")
+        .map(|r| (r.member.as_deref(), r.record.as_deref()))
+        .collect()
+}
+
+/// Spec 209 R-1: the item names the attempt whose acceptance it cites, and no
+/// other kind of item names one.
+#[test]
+fn a_candidate_carries_the_attempt_its_acceptance_is_of() {
+    let w = World::new();
+    {
+        let mut c = w.host.alpha.borrow_mut();
+        c.accepted("r1");
+        c.attempt("r1", 2);
+        c.accept("r1", 2, Some(C2));
+        c.ask("r2", 1, "Bash");
+        c.stop("i1", ("s1", "none"), ("failed", None));
+        c.fail("r3");
+    }
+    w.answers("r1", "decide", None);
+    w.shows("r3", "decide", None);
+    let step = w.settle();
+    assert_eq!((step.open, step.refusals.len()), (4, 0));
+    for body in w.sent() {
+        let want = (body["kind"] == "candidate").then_some("2");
+        assert_eq!(body["detail"]["attempt"].as_str(), want, "{body}");
+    }
+}
+
+/// Spec 209 R-2 and R-3: refused by the member's name, the item is sent once
+/// more without it in the same cycle, and that is said while it is open.
+#[test]
+fn a_hub_that_does_not_know_the_attempt_is_sent_the_item_without_it() {
+    let w = World::new();
+    let accepted = w.host.alpha.borrow_mut().accepted("r1");
+    w.answers("r1", "decide", None);
+    w.step();
+    w.script(false, 422, unknown());
+    let step = w.settle();
+    let first = Some("1".to_string());
+    assert_eq!(attempts(&w), [first.clone(), None]);
+    let sent = w.sent();
+    let mut without = sent[0].clone();
+    without["detail"].as_object_mut().unwrap().remove("attempt");
+    assert_eq!((without, id(&sent[0])), (sent[1].clone(), id(&sent[1])));
+    let said = [(Some("detail.attempt"), Some(&*accepted.0))];
+    assert_eq!((step.open, unadmitted(&step)), (1, said.to_vec()));
+
+    // It is said by later cycles and after a restart, whose replay sends the
+    // item as the ledger holds it.
+    assert_eq!(unadmitted(&w.step()), said);
+    let step = w.cycle_as(EPOCH, true).steps.remove(0);
+    assert_eq!(unadmitted(&step), said);
+    assert_eq!(attempts(&w), [first.clone(), None, None]);
+
+    // Accepted again, the hub knowing the member by now: a new subject, sent
+    // with its attempt, and nothing is left to say.
+    w.host.alpha.borrow_mut().accept("r1", 1, Some(C1));
+    w.answers("r1", "decide", None);
+    let step = w.settle();
+    assert_eq!((step.open, step.refusals.len()), (1, 0));
+    assert_eq!(attempts(&w), [first.clone(), None, None, first]);
+    assert!(w.ledger().unadmitted.is_empty());
+}
+
+/// What is said ends with the item.
+#[test]
+fn an_item_sent_without_its_attempt_is_named_only_while_it_is_open() {
+    let w = World::new();
+    w.host.alpha.borrow_mut().accepted("r1");
+    w.answers("r1", "decide", None);
+    w.step();
+    w.script(false, 422, unknown());
+    assert_eq!(unadmitted(&w.settle()).len(), 1);
+    let land = w.host.alpha.borrow_mut().judged("r1", "land", None);
+    w.answers("r1", "deliver", None);
+    let step = w.step();
+    w.closed_by("resolve", &land);
+    assert_eq!((step.open, step.refusals.len()), (0, 0));
+    assert!(w.ledger().unadmitted.is_empty());
+}
+
+/// Any other refusal is kept as it was, the second entry's included: no third
+/// entry, and nothing is said of an item that is not open.
+#[test]
+fn only_a_422_naming_the_attempt_is_answered_with_a_second_entry() {
+    for (n, (first, entries)) in [
+        ((422, json!({ "member": "spec" })), 1),
+        ((422, json!({ "error": "detail.attempt" })), 1),
+        ((413, unknown()), 1),
+        ((422, unknown()), 2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = World::new();
+        w.host.alpha.borrow_mut().accepted("r1");
+        w.answers("r1", "decide", None);
+        w.step();
+        w.script(false, first.0, first.1);
+        if entries == 2 {
+            w.script(false, 422, unknown());
+        }
+        let step = w.settle();
+        let word = format!("refused-{}", if n == 2 { 413 } else { 422 });
+        assert_eq!((words(&step), step.open), (vec![&*word], 0), "case {n}");
+        assert_eq!(w.sent().len(), entries, "case {n}");
+        assert_eq!(words(&w.step()), [&*word], "case {n}");
+        assert_eq!(w.sent().len(), entries, "case {n}: sent again");
+    }
+}
+
+/// A lost answer leaves the entry owed as it was sent: with the attempt, or
+/// without it once the hub has refused that.
+#[test]
+fn an_answer_that_was_lost_is_asked_for_with_the_same_entry() {
+    for refused_first in [false, true] {
+        let w = World::new();
+        w.host.alpha.borrow_mut().accepted("r1");
+        w.answers("r1", "decide", None);
+        w.step();
+        if refused_first {
+            w.script(false, 422, unknown());
+        }
+        w.script(true, 503, json!({}));
+        let step = w.settle();
+        assert_eq!((step.open, unadmitted(&step).len()), (0, 0));
+        w.later(30);
+        let step = w.step();
+        let last = (!refused_first).then(|| "1".to_string());
+        let sent = attempts(&w);
+        assert_eq!(sent[sent.len() - 2..], [last.clone(), last]);
+        assert_eq!(sent.len(), 2 + usize::from(refused_first));
+        let said = unadmitted(&step).len();
+        assert_eq!((step.open, said), (1, usize::from(refused_first)));
+    }
+}
+
+/// Spec 209 I-1: an item the ledger holds without an attempt, from an earlier
+/// release or taken from the hub's own list, is replayed without one.
+#[test]
+fn an_item_already_open_gains_no_attempt() {
+    let w = World::new();
+    w.opened("r1", ("operator", Some("mode-operator")));
+    let path = w.ledger_path();
+    let mut ledger = w.ledger();
+    for item in ledger.open.values_mut() {
+        assert!(item.detail.remove("attempt").is_some());
+    }
+    std::fs::write(&path, serde_json::to_vec(&ledger).unwrap()).unwrap();
+    w.cycle_as(EPOCH, true);
+    std::fs::remove_file(&path).unwrap();
+    w.step();
+    assert_eq!(attempts(&w), [Some("1".to_string()), None, None]);
+    assert!(w.sent().iter().all(|b| b["detail"]["next"] == "operator"));
+    assert_eq!(w.hub_open(), 1);
 }

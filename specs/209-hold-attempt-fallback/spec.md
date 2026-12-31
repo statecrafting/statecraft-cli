@@ -2,7 +2,7 @@
 id: "209-hold-attempt-fallback"
 title: "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-30"
 summary: >
   Amends specs 129 and 186. Spec 186 lets a host send a candidate item's
@@ -15,6 +15,13 @@ summary: >
 amends:
   - "129-inbox-publisher"
   - "186-smaller-relayed-hold"
+extends:
+  # The publisher and its ledger.
+  - { spec: "121-host-mode-and-hub-login", unit: { kind: directory, path: "crates/statecraft-host/" }, nature: additive }
+  # The item's rule for the member.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
+  # The text of `host status`.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "121-host-mode-and-hub-login"
   - "129-inbox-publisher"
@@ -159,16 +166,25 @@ draft added one part the owner had not been asked about: each fallback is
 recorded and shown as `attempt-not-admitted` (R-3, section 3.3). The owner
 approved this spec with it.
 
+**2026-12-31: choices the implementing change made where this spec is silent.**
+- The word is one of the publisher's refusals of its project in `host status
+  --json`; the text names each, with its member and its acceptance record, after
+  the count.
+- A second entry whose answer is lost is owed as it was sent, without the
+  attempt, and the word appears once that item is open.
+- After a lost ledger the hub's list does not say whether an item has an
+  attempt, so the item is taken up, and replayed, without one. A word said of it
+  is lost with the ledger.
+
 ## 6. Open for the owner
 
 Nothing.
 
 ## Verification
 
-The change that builds this names its tests here.
-
 ```verify:cli
 cargo test -p statecraft-hosted --locked --test items
 cargo test -p statecraft-host --locked --test publish
 cargo test -p statecraft-host --locked --test publish_cycle
+cargo test -p statecraft-cli --locked --lib host_mode
 ```
