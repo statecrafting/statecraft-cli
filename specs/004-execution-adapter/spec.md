@@ -1083,6 +1083,12 @@ group itself; the verb it runs does, and ends it on the SIGTERM a forced stop
 sends. What a leader left behind when it ended by itself is ended by its
 supervisor, as before, and a signal in that moment can leave it.
 
+**2026-12-31: which of several signals is the first.** Where different signals
+wait for the process together, the kernel decides which it receives first, and
+the record names that one. The test that sends several in a row therefore
+accepts any of them; a signal sent alone is named exactly. No requirement
+changes.
+
 ## Verification
 
 Each line is one command. §3.5's suite is eight tests named `suite_1` to
