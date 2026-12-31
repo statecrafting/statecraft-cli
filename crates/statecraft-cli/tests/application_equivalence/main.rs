@@ -437,6 +437,7 @@ fn run_reconcile_refuses_as_the_verb_does() {
                         operator: "sam",
                         reason: "why",
                         evidence: &[],
+                        not_the_provider: false,
                     },
                 ))
             });

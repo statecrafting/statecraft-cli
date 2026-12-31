@@ -436,6 +436,9 @@ pub struct ReconcileOperands<'a> {
     pub reason: &'a str,
     /// Evidence files, hashed as read and never copied.
     pub evidence: &'a [String],
+    /// The operator says that what was found is not the provider (spec 210
+    /// section 3.3).
+    pub not_the_provider: bool,
 }
 
 /// `run reconcile`: read the launch records, never launch, and record the
@@ -446,7 +449,8 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
     let usage = || {
         Usage(
             "usage: run reconcile <path> <run-id> <attempt> <confirmed|absent|unknown> \
-             <launch-state> <operator> <reason...> [--evidence <file>]..."
+             <launch-state> <operator> <reason...> [--evidence <file>]... \
+             [--not-the-provider]"
                 .to_string(),
         )
     };
@@ -505,16 +509,6 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
         Ok(c) => c,
         Err(e) => return Ok(failed(&e.to_string())),
     };
-    // Spec 050 section 5, 2026-11-01: a halt request a supervisor did not
-    // live to apply is appended before this write; one that does not read
-    // refuses it, since it may be a halt.
-    if let Err(e) = statecraft_run::halt::apply_pending(&mut chain, home, &root) {
-        return Ok(match e {
-            statecraft_run::halt::HaltError::Unreadable(r) => slice::halt_refused_answer(&r),
-            other => failed(&other.to_string()),
-        });
-    }
-
     // Rule 2: read the launch records; never launch, signal or replay.
     // Rule 3: the attempt's gate log is read whatever the manifest says, and a
     // log that exists and cannot be read fails rather than reading as
@@ -567,6 +561,8 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
             gate_released_tool_call,
             confirmed_pid: None,
             pid_exists: None,
+            provider: None,
+            confirmed_at: None,
             files: vec![gate_log_path],
         },
         Ok(Some(_)) => {
@@ -592,6 +588,10 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
                         gate_released_tool_call,
                         confirmed_pid: pid,
                         pid_exists: pid.map(statecraft_run::reconcile::process_exists),
+                        provider: shown.launched.as_ref().map(|l| {
+                            statecraft_adapter::identity::standing(l.pid, l.identity.as_ref())
+                        }),
+                        confirmed_at: shown.launched.as_ref().map(|l| l.confirmed_at.clone()),
                         files: vec![
                             shown.intent_path.clone(),
                             shown.launched_path.clone(),
@@ -620,6 +620,7 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
         operator: op.operator,
         reason: op.reason,
         evidence,
+        not_the_provider: op.not_the_provider,
         at: &at,
     };
     let audit = match statecraft_run::tamper::read_audit(home, &root) {
@@ -629,6 +630,20 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
             .collect(),
         Err(e) => return Ok(failed(&e)),
     };
+    // What is refused writes nothing, a queued halt request included.
+    if let Err(refused) = statecraft_run::reconcile::check(&chain, &request, &observation) {
+        return Ok(slice::reconcile_answer(Err(refused), audit).erase());
+    }
+    // Spec 050 section 5, 2026-11-01: a halt request a supervisor did not
+    // live to apply is appended before this write; one that does not read
+    // refuses it, since it may be a halt.
+    if let Err(e) = statecraft_run::halt::apply_pending(&mut chain, home, &root) {
+        return Ok(match e {
+            statecraft_run::halt::HaltError::Unreadable(r) => slice::halt_refused_answer(&r),
+            other => failed(&other.to_string()),
+        });
+    }
+
     Ok(slice::reconcile_answer(
         statecraft_run::reconcile::reconcile(&mut chain, &request, observation),
         audit,

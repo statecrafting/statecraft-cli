@@ -2828,7 +2828,7 @@ pub fn reconcile_answer(
     >,
     audit: Vec<statecraft_run::tamper::AuditFinding>,
 ) -> Answer<serde_json::Value> {
-    use statecraft_run::reconcile::ReconcileError;
+    use statecraft_run::reconcile::{ProviderStanding, ReconcileError};
     match result {
         Ok(r) => {
             let mut summary = format!("{}\n", r.describe());
@@ -2841,13 +2841,14 @@ pub fn reconcile_answer(
             });
             if let Some(pid) = r.observed.confirmed_pid {
                 summary.push_str(&format!(
-                    "process {pid} was confirmed at launch; a process with that id {} now. A \
-                     provider process a dead supervisor started may still be running, and \
-                     reconciling stops nothing\n",
-                    if r.observed.pid_exists == Some(true) {
-                        "exists"
-                    } else {
-                        "does not exist"
+                    "process {pid} was confirmed at launch; {}. Reconciling stops nothing\n",
+                    match r.observed.provider {
+                        Some(ProviderStanding::Another) =>
+                            "that id is not this provider's any more, by its start or its boot",
+                        Some(ProviderStanding::Unknown(_)) =>
+                            "whether it still runs could not be told, and the operator said that \
+                             what was found is not the provider",
+                        _ => "it does not run now, nor does any process of its group",
                     }
                 ));
             }
@@ -2858,6 +2859,23 @@ pub fn reconcile_answer(
             value["audit"] = serde_json::to_value(&audit).unwrap_or_default();
             Answer::new(value, Exit::Ok, summary)
         }
+        Err(ReconcileError::Provider {
+            word,
+            pid,
+            confirmed_at,
+            command,
+            why,
+        }) => Answer::new(
+            serde_json::json!({
+                "refused": why,
+                "reason": word,
+                "pid": pid,
+                "confirmedAt": confirmed_at,
+                "command": command,
+            }),
+            Exit::Refused,
+            format!("refused: {why}\n"),
+        ),
         Err(ReconcileError::Refused(why)) => Answer::new(
             serde_json::json!({ "refused": why }),
             Exit::Refused,

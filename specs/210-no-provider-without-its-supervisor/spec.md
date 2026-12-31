@@ -2,7 +2,7 @@
 id: "210-no-provider-without-its-supervisor"
 title: "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-30"
 summary: >
   Amends specs 003, 004 and 015. A supervisor that is killed or crashes can
@@ -15,6 +15,15 @@ amends:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
   - "015-managed-session-evidence"
+extends:
+  # A provider's identity, and the watcher that ends its group.
+  - { spec: "004-execution-adapter", unit: { kind: directory, path: "crates/statecraft-adapter/" }, nature: additive }
+  # The refusals of a reconciliation.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The launch record's identity, and the gate's question for a supervisor.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
+  # The verbs over these.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "004-execution-adapter"
@@ -231,11 +240,23 @@ seen, so its provider's calls are refused until it goes on (section 3.2); and
 `--not-the-provider` lets an operator who has looked reconcile where the records
 cannot tell (section 3.3). The owner approved this spec with them.
 
+**2026-12-31: how the build reads section 3.3.** It is built in two changes,
+this section's first. A provider that ended and is not reaped yet counts as
+ended, so only its group can still be in doubt. An identity is the start and the
+boot as the system writes them, compared and never read as a time. A refusal
+leaves a halt request that waits (spec 050) unapplied too, for it writes nothing.
+The record says `notTheProvider` only where the flag answered a doubt: given
+where nothing was in doubt, it is accepted and not recorded. A refusal carries
+its word as `reason`, and `pid`, `confirmedAt` and `command`, beside `refused`.
+
 ## Verification
 
-The change that builds this names its tests here.
+Section 3.3's rows are `a_reconciliation_asks_for_the_recorded_provider_first`
+in the CLI's `run_startup` suite, and the unit tests of the adapter crate's
+`identity` module.
 
 ```verify:cli
 cargo test -p statecraft-adapter --locked
 cargo test -p statecraft-run --locked
+cargo test -p statecraft-cli --locked --test run_startup
 ```

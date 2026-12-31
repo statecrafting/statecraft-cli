@@ -1421,6 +1421,15 @@ fn release(f: &Fixture, pid: &str) {
         .args(["-s", "KILL", "--", &format!("-{pid}")])
         .output();
     std::fs::write(f.bin().join("release"), "").unwrap();
+    // Until it is reaped, a reconciliation cannot tell that it ended.
+    let (pid, started) = (pid.parse().unwrap(), std::time::Instant::now());
+    while statecraft_run::reconcile::group_exists(pid) {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(60),
+            "the provider's group did not end"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
 }
 
 fn reconcile(f: &Fixture, finding: &str, state: &str, extra: &[&str]) -> Output {
@@ -1446,14 +1455,15 @@ fn reconcile(f: &Fixture, finding: &str, state: &str, extra: &[&str]) -> Output 
 fn an_unknown_attempt_stays_live_until_an_operator_reconciles_it_and_nothing_is_replayed() {
     let f = Fixture::new();
     let (pid, _unblock) = crash_mid_session(&f, "block");
-    let released = || release(&f, &pid);
-
     // Inspection releases nothing.
     assert_eq!(code(&f.show(None)), 1);
     assert_eq!(code(&f.cli(&["run", "show", &f.root(), RUN])), 0);
     let again = f.run();
     assert_eq!(code(&again), 2, "{}", text(&again));
     assert!(text(&again).contains("run reconcile"), "{}", text(&again));
+
+    // Spec 210 section 3.3: nothing is reconciled while the provider runs.
+    release(&f, &pid);
 
     // Stale: the operator names a state the records do not show.
     let out = reconcile(&f, "absent", "launch-unknown", &[]);
@@ -1558,7 +1568,6 @@ fn an_unknown_attempt_stays_live_until_an_operator_reconciles_it_and_nothing_is_
     assert_eq!(f.launches(), 1, "reconciliation replayed a launch");
 
     // The next attempt is the operator's, and it names what it follows.
-    released();
     f.mode("faithful");
     let next = f.run();
     assert!(code(&next) <= 1, "{}", text(&next));
@@ -1577,6 +1586,97 @@ fn an_unknown_attempt_stays_live_until_an_operator_reconciles_it_and_nothing_is_
     assert_eq!(second.detail["follows"][0]["finding"], "absent");
 }
 
+/// Spec 210 section 3.3's table: what `run reconcile` does by what has the
+/// recorded id now. The attempt's own provider has ended; each row's launch
+/// record names a process of this test's instead.
+#[test]
+fn a_reconciliation_asks_for_the_recorded_provider_first() {
+    use std::os::unix::process::CommandExt;
+    let f = Fixture::new();
+    let (pid, _unblock) = crash_mid_session(&f, "block");
+    release(&f, &pid);
+    let file = f.attempt_dir(1).join("launched.json");
+    let launched: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(launched["identity"]["started"].is_string(), "{launched}");
+    assert!(launched["identity"]["boot"].is_string(), "{launched}");
+
+    let mut stand_in = Command::new("/bin/sleep")
+        .arg("300")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let id = stand_in.id();
+    let own = serde_json::to_value(statecraft_adapter::identity::of(id).unwrap()).unwrap();
+    let names = |identity: Option<serde_json::Value>| {
+        let mut v = launched.clone();
+        v["pid"] = id.into();
+        match identity {
+            Some(identity) => v["identity"] = identity,
+            None => drop(v.as_object_mut().unwrap().remove("identity")),
+        }
+        std::fs::write(&file, v.to_string()).unwrap();
+    };
+    let asked = |flag: &[&str]| {
+        let before = chain_bytes(&f);
+        let out = reconcile(
+            &f,
+            "unknown",
+            "outcome-unknown",
+            &[flag, &["--json"]].concat(),
+        );
+        let answer = json_naming::payload(&json(&out)).clone();
+        (code(&out), answer, chain_bytes(&f) == before)
+    };
+    let refused = |flag: &[&str], word: &str| {
+        let (exit, answer, unchanged) = asked(flag);
+        assert_eq!(exit, 2, "{answer}");
+        assert!(unchanged, "a refused reconciliation wrote");
+        assert_eq!(answer["reason"], word, "{answer}");
+        assert_eq!(answer["pid"], id, "{answer}");
+        assert_eq!(answer["command"], format!("kill -s KILL -- -{id}"));
+        assert_eq!(answer["confirmedAt"], launched["confirmedAt"], "{answer}");
+        let why = answer["refused"].as_str().unwrap();
+        let confirmed = launched["confirmedAt"].as_str().unwrap();
+        for named in [confirmed, answer["command"].as_str().unwrap()] {
+            assert!(why.contains(named), "{named}: {why}");
+        }
+    };
+    let recorded = |flag: &[&str], provider: serde_json::Value, said: bool| {
+        let (exit, answer, _) = asked(flag);
+        assert_eq!(exit, 0, "{answer}");
+        assert_eq!(answer["observed"]["provider"], provider, "{answer}");
+        assert_eq!(answer.get("notTheProvider").is_some(), said, "{answer}");
+    };
+    let flag = &["--not-the-provider"][..];
+
+    // It is the recorded process: the flag changes nothing.
+    names(Some(own.clone()));
+    refused(&[], "provider-running");
+    refused(flag, "provider-running");
+    // An older release's record, without a start.
+    names(None);
+    refused(&[], "provider-may-run");
+    recorded(flag, serde_json::json!({ "unknown": "not-recorded" }), true);
+    // The id is another process's, by its start or by the boot.
+    for key in ["started", "boot"] {
+        let mut other = own.clone();
+        other[key] = "another".into();
+        names(Some(other));
+        recorded(&[], "another".into(), false);
+        // The flag is not needed, so nothing is said to have been said.
+        recorded(flag, "another".into(), false);
+    }
+    // It ended.
+    stand_in.kill().unwrap();
+    stand_in.wait().unwrap();
+    for identity in [Some(own), None] {
+        names(identity);
+        recorded(&[], "ended".into(), false);
+    }
+    assert_eq!(f.launches(), 1, "reconciliation replayed a launch");
+}
+
 #[test]
 fn absent_is_refused_when_the_gate_released_a_tool_call_and_confirmed_is_recorded() {
     let f = Fixture::new();
@@ -1586,6 +1686,7 @@ fn absent_is_refused_when_the_gate_released_a_tool_call_and_confirmed_is_recorde
     assert!(!f.attempt_dir(1).join("gate.log").exists());
     let gate = std::fs::read_to_string(f.exchange_dir(1).join("gate.log")).unwrap_or_default();
     assert!(gate.lines().any(|l| l == "admitted"), "{gate}");
+    release(&f, &pid);
     let out = reconcile(&f, "absent", "outcome-unknown", &[]);
     assert_eq!(code(&out), 2, "{}", text(&out));
     assert!(text(&out).contains("conflicting"), "{}", text(&out));
@@ -1595,7 +1696,6 @@ fn absent_is_refused_when_the_gate_released_a_tool_call_and_confirmed_is_recorde
         json_naming::payload(&json(&out))["observed"]["gateReleasedToolCall"],
         true
     );
-    release(&f, &pid);
 }
 
 #[test]
