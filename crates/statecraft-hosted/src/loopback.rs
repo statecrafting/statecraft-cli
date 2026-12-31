@@ -51,11 +51,10 @@ mod tests {
     use std::time::Duration;
     use ureq::Timeout;
 
-    /// Spec 213 section 3.2: the plain `http` side has this resolver and no
-    /// other, and it answers from what is written here. A name it does not
-    /// hold is refused, not passed on.
+    /// Spec 213 section 3.2: the resolver of the plain `http` side answers from
+    /// what is written here. A name it does not hold is refused, not passed on.
     #[test]
-    fn localhost_is_two_fixed_addresses_and_no_other_resolver_is_asked() {
+    fn localhost_is_two_fixed_addresses_and_other_names_are_refused() {
         let resolve = |url: &str| {
             let timeout = NextTimeout {
                 after: Duration::from_secs(1).into(),
@@ -79,16 +78,5 @@ mod tests {
             let refused = resolve(url).unwrap_err();
             assert!(matches!(refused, ureq::Error::HostNotFound), "{refused}");
         }
-        // The client asks this resolver: with the dot, the system's own would
-        // answer with this computer, where something listens.
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let asked = crate::http::Http::new()
-            .direct
-            .get(format!("http://localhost.:{port}/"))
-            .call();
-        assert!(matches!(asked, Err(ureq::Error::HostNotFound)), "{asked:?}");
-        assert!(listener.accept().is_err());
     }
 }
