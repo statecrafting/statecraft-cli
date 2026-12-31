@@ -109,6 +109,8 @@ impl Exchange {
         )
         .unwrap();
         std::fs::write(dir.path().join(files::GATE_LOG), "").unwrap();
+        // Its supervisor is this test, for as long as it runs.
+        std::mem::forget(statecraft_home::sign::Sign::keep(dir.path()).unwrap());
         if let Some(decision) = decision {
             std::fs::write(
                 dir.path().join(files::ADMISSION),

@@ -189,7 +189,8 @@ pub fn retain_stream(
 /// content: no revision's digest covers it.
 ///
 /// It reads the tool call, waits for `admission.json`, and lets the call run
-/// only when the decision is `admitted`. Exit 2 is the provider's documented
+/// only when the decision is `admitted` and it sees the supervisor's sign
+/// ([`crate::sign`]). Exit 2 is the provider's documented
 /// blocking code for a `PreToolUse` hook.
 ///
 /// Spec 099 section 3.2: it is a gate, so every failure it can see refuses.
@@ -224,6 +225,40 @@ fi
 [ "$st" -eq 0 ] && exit 0
 exit 2' EXIT
 trap 'ended=signal; [ -n "${held:-}" ] && rm -f "$held"; printf "withheld: ended by a signal\n" >> "$dir/gate.log" 2>/dev/null; exit 2' HUP INT TERM
+# Spec 210 section 3.2: a call is admitted only while a supervisor is seen. Its
+# sign is a count and the time, replaced every second. It is seen when that time
+# is not later than now and at most sign_wait seconds earlier, asked once; or
+# when the count changes within sign_wait seconds, whatever the clocks say.
+sign_wait=10
+supervised() {
+  seen=
+  tries=0
+  while :; do
+    count=
+    at=
+    { read -r count at < "$dir/supervisor.sign"; } 2>/dev/null
+    case "$count" in '' | *[!0-9]*) count= ;; esac
+    if [ -n "$count" ] && [ -n "$seen" ] && [ "$count" != "$seen" ]; then
+      return 0
+    fi
+    if [ "$tries" -eq 0 ] && [ -n "$count" ]; then
+      case "$at" in
+        '' | *[!0-9]*) ;;
+        *)
+          clock=$(date +%s 2>/dev/null) || clock=0
+          [ "$at" -le "$clock" ] && [ "$((clock - at))" -le "$sign_wait" ] && return 0
+          ;;
+      esac
+    fi
+    [ -n "$seen" ] || seen=$count
+    [ "$tries" -lt "$((sign_wait * 2))" ] || break
+    sleep 0.5
+    tries=$((tries + 1))
+  done
+  printf 'withheld: no supervisor\n' >> "$dir/gate.log" 2>/dev/null
+  echo "statecraft: no supervisor was seen for this attempt; tool use withheld" >&2
+  return 1
+}
 # The first argument is how long to wait for a decision, in tenths of a
 # second; the launcher registers the command with it.
 limit=${1:-300}
@@ -346,6 +381,7 @@ if grep -q '"decision":"admitted"' "$dir/admission.json" 2>/dev/null; then
     fi
     case "$bound$word" in
       1admit | 1allow)
+        supervised || exit 2
         # The delivery is recorded before the call is released; an answer
         # whose delivery cannot be recorded is withheld.
         if ! printf 'answer %s %s\n' "$name" "$word" >> "$dir/gate.log" 2>/dev/null; then
@@ -364,6 +400,8 @@ if grep -q '"decision":"admitted"' "$dir/admission.json" 2>/dev/null; then
         exit 2
         ;;
     esac
+  else
+    supervised || exit 2
   fi
   printf 'admitted\n' >> "$dir/gate.log" 2>/dev/null
   # Spec 053 section 3.3: at most one operator note the supervisor placed,
@@ -4991,6 +5029,8 @@ mod tests {
         let gate = dir.join(files::GATE);
         // Staged, not written in place: spec 004's `ETXTBSY` entry.
         statecraft_adapter::fixture::install_script(&gate, GATE_SCRIPT, 0o755).unwrap();
+        // Its supervisor is this test, for as long as it runs.
+        std::mem::forget(crate::sign::Sign::keep(dir).unwrap());
         gate
     }
 

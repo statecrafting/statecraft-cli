@@ -162,6 +162,13 @@ extern "C" fn boundary_probe() {
     if args.len() == 2 && args[0] == "__boundary_probe" {
         std::process::exit(statecraft_adapter::boundary::probe(&args[1]));
     }
+    // Spec 210 section 3.1: and as a provider's watcher.
+    if args
+        .first()
+        .is_some_and(|a| a == statecraft_adapter::watcher::ARGUMENT)
+    {
+        std::process::exit(statecraft_adapter::watcher::watch(&args[1..]));
+    }
 }
 
 /// The operation's side of a case, when this process was re-entered for one;
@@ -645,6 +652,7 @@ impl Fixture {
         census_pids(&mut tree, Path::new(&self.target()));
         let pids = provider_pids(&mut tree);
         random_names(&mut tree);
+        signs(&mut tree);
         Side {
             answer: answer.map(|(code, envelope)| (code, unpid(&envelope, &pids))),
             tree,
@@ -890,6 +898,24 @@ fn unpid(text: &str, pids: &BTreeSet<(u64, String)>) -> String {
         }
     }
     text
+}
+
+/// Spec 210 section 3.2: a supervisor that was killed leaves its sign, a count
+/// and a time, and the next one where it was writing it. The sign is compared
+/// by its shape.
+fn signs(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) {
+    use statecraft_home::sign::SIGN;
+    let named = |path: &Path| path.file_name().map(|n| n.to_string_lossy().into_owned());
+    tree.retain(|path, _| named(path) != Some(format!(".{SIGN}.next")));
+    for (path, bytes) in tree.iter_mut() {
+        let Some(bytes) = bytes else { continue };
+        if named(path).as_deref() == Some(SIGN) {
+            let text = String::from_utf8_lossy(bytes).into_owned();
+            let (count, at) = text.trim_end().split_once(' ').unwrap();
+            assert!(count.parse::<u64>().is_ok() && at.parse::<u64>().is_ok());
+            *bytes = b"count time\n".to_vec();
+        }
+    }
 }
 
 /// The temporary files a killed process leaves behind carry tempfile's random

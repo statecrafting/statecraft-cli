@@ -102,7 +102,7 @@
     "sectionDigests": {
       "1-purpose": "3dfb0503e9cb55cb7e75560cf4cd106118d2a4b96c9acd161dc943de47b1d03f",
       "2-territory": "b871a194bfade8a6cf22b4dfe07a578b7342e58dbd98f6b59d1fbaf290700d8e",
-      "210-no-provider-without-its-supervisor": "ac2ea9155752f0b0d8ee7162837fd79c3a66a971cdd66fcce3aac935bcbd2f0b",
+      "210-no-provider-without-its-supervisor": "4abf3fe0633e61b73ddb6fcf8956a18f226e5b98fb28ae4af1cd89dcb9f1babe",
       "3-1-the-watcher": "990fca1a3ef19dbd00220c2fcb50845a8e9ecffc0da8f8e2900568e39bbbad46",
       "3-2-the-gate": "811263fdb53ae5e96cb20df4620e7da0a73ecb55cfea678ad44cf71a5425abd4",
       "3-3-reconciling": "a12af2f2baef78bbee4c7e10bb7d83ed2fd634884e6781c408e2774ff1853a69",
@@ -110,8 +110,8 @@
       "3-5-scenarios": "6fd98aaca8e523de4ec9e707da17745e91496532b0bcbf9b0f4d7c58d432f845",
       "3-behavior": "7f75771910ac1aa22e897ef57fe7c417d597f4eae545fe1236c948f6ba98fbc5",
       "4-out-of-scope": "729652ac076550df8843a8c6cb721992e2561c0cb9cd593e0044f72d7d81cbdc",
-      "5-resolved-decisions": "22aac7b509d0d13f343eb702fc114bb62c0fbe752bbc5fcbf7ae8013d33030fa",
-      "verification": "c1a5c17aac7b35c24046262bffabe9b807a8a1e61f2bfd380ce92dba14764951"
+      "5-resolved-decisions": "927e94451c503f25e739d27a3b1777b674153e187d78afdac748ae2118a293ee",
+      "verification": "704df7e95545b001ddcf48fbbdb51333edfdebc8115768c1a73fd35cc6dc3af3"
     },
     "sectionHeadings": [
       "210: No provider without its supervisor",
@@ -132,6 +132,6 @@
     "summary": "Amends specs 003, 004 and 015. A supervisor that is killed or crashes can handle nothing, so its provider goes on without a deadline, a halt or a record, and the admission gate goes on admitting its calls. A watcher outside the confinement ends the provider's group when the supervisor's pipe closes, the gate refuses a call when no supervisor has been seen for a bounded time, and run reconcile refuses while the recorded provider may still run.\n",
     "title": "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
   },
-  "shardHash": "16ba99c35fd775d3cea9e35e3068db931f9d7cfd835989df271b58fe35f0261f",
+  "shardHash": "2cd8f22618f143bee69a20c95a7af499fc4dd137ea977981a73321931b52b6a1",
   "specVersion": "1.11.0"
 }

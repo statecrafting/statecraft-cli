@@ -100,6 +100,7 @@ pub mod session;
 pub mod settings;
 pub mod setup;
 pub mod setup_input;
+pub mod sign;
 pub mod spec_spine;
 pub mod startup;
 pub mod team;
