@@ -293,6 +293,11 @@ suite passed again on the 0.7.0 build over the same captures and suite version
 025.3.5. The record names build 0.7.0 on codex-cli 0.166.0, dated 2026-12-31,
 with the same limits.
 
+**2026-12-31: requalified for the 0.7.1 build.** Under the same rule, the
+suite passed again on the 0.7.1 build over the same captures and suite version
+025.3.5. The record names build 0.7.1 on codex-cli 0.166.0, dated 2026-12-31,
+with the same limits.
+
 ## Appendix A: other harnesses (reference only)
 
 Recorded from preloop at revision
