@@ -257,6 +257,16 @@ struct Side {
     tree: BTreeMap<PathBuf, Option<Vec<u8>>>,
 }
 
+/// A port no process holds now, from below the ranges Linux (32768) and macOS
+/// (49152) hand out by default. A launch binds listeners of its own on ports
+/// the kernel chooses before its gateway binds this one; were this port in
+/// that range, the kernel could give it to one of them.
+fn gateway_port() -> u16 {
+    (20_000..30_000)
+        .find(|&port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok())
+        .expect("a free port between 20000 and 30000")
+}
+
 impl Fixture {
     pub fn new() -> Fixture {
         let one = LAUNCHING.lock().unwrap_or_else(|e| e.into_inner());
@@ -278,14 +288,9 @@ impl Fixture {
         let f = Fixture {
             dir,
             aside: tempfile::tempdir().unwrap(),
-            // A free port, released at once: the binary under test binds it,
-            // once per side and in turn, so no listener here may hold it. A
-            // process that took it in between makes the launch fail to bind,
-            // which fails the test loudly rather than passing it wrongly.
-            gateway_port: std::net::TcpListener::bind("127.0.0.1:0")
-                .and_then(|l| l.local_addr())
-                .map(|a| a.port())
-                .unwrap(),
+            // The binary under test binds it, once per side and in turn, so
+            // no listener here may hold it.
+            gateway_port: gateway_port(),
             _one: one,
         };
         std::fs::create_dir_all(f.project()).unwrap();
