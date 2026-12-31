@@ -45,6 +45,7 @@
 //!   programs the attempt's suite names, read independently (section 3.17).
 //! - [`posture`] is what every attempt reports, so an operator never has to ask.
 //! - [`supervisor`] spawns, holds a deadline, and kills descendants.
+//! - [`identity`] tells a process from another that had, or gets, its id.
 //! - [`sockets`] is spec 096's socket census of a process group before the
 //!   supervisor ends it, and the holder of a port a bind found in use. The
 //!   platform code is copied from `listeners` 0.6.1 (`src/sockets/PROVENANCE.md`).
@@ -73,6 +74,7 @@ pub mod fixed_export;
 pub mod fixture;
 pub mod groups;
 pub mod hook_class;
+pub mod identity;
 pub mod manifest;
 pub mod posture;
 pub mod protocol;

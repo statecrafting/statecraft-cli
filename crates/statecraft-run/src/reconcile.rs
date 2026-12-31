@@ -90,9 +90,55 @@ pub struct Observation {
     /// Whether a process with that id exists now. An observation, not an
     /// identification.
     pub pid_exists: Option<bool>,
+    /// What became of the process `launched.json` names (spec 210 section
+    /// 3.3). Absent where it names none, and in a record written before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<ProviderStanding>,
+    /// When `launched.json` confirmed that process, RFC 3339 UTC: what an
+    /// operator compares with the start `ps` shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_at: Option<String>,
     /// The files the observation was read from.
     pub files: Vec<String>,
 }
+
+/// Whether the provider a launch record names may still run: its process id
+/// now, compared with the identity recorded at its launch (spec 210 section
+/// 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ProviderStanding {
+    /// No process has the id, and none is in its group.
+    Ended,
+    /// The id is another process's, or the system has started again since.
+    Another,
+    /// It is the recorded process.
+    Running,
+    /// It cannot be told, and why.
+    Unknown(Doubt),
+}
+
+/// Why it cannot be told whether the recorded provider runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Doubt {
+    /// An older release recorded the id alone.
+    NotRecorded,
+    /// The system does not say when the process started.
+    Unreadable,
+    /// The process ended, and its group still has members.
+    GroupRemains,
+}
+
+/// The refusal of a reconciliation while the recorded provider runs.
+pub const PROVIDER_RUNNING: &str = "provider-running";
+
+/// The refusal while it cannot be told whether it does.
+pub const PROVIDER_MAY_RUN: &str = "provider-may-run";
+
+/// The option with which an operator says that what they found is not the
+/// provider. It answers [`PROVIDER_MAY_RUN`] and nothing else.
+pub const NOT_THE_PROVIDER: &str = "--not-the-provider";
 
 /// One file the operator offered as supporting evidence. Its content is not
 /// copied and not read for a decision.
@@ -124,6 +170,9 @@ pub struct Request<'a> {
     pub reason: &'a str,
     /// Supporting files.
     pub evidence: Vec<EvidenceFile>,
+    /// The operator looked and says that what has the recorded id, or is in
+    /// its group, is not the provider.
+    pub not_the_provider: bool,
     /// Now, RFC 3339 UTC.
     pub at: &'a str,
 }
@@ -150,6 +199,10 @@ pub struct Reconciliation {
     pub evidence: Vec<EvidenceFile>,
     /// What this product observed.
     pub observed: Observation,
+    /// Whether the operator said that what was found is not the provider,
+    /// where that could not be told (spec 210 section 3.3).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_the_provider: bool,
     /// Whether a later `run` is permitted (rule 4).
     pub retry_allowed: bool,
     /// Whether the effect is idempotent by a key (section 3.6).
@@ -172,7 +225,7 @@ impl Reconciliation {
     /// One line an operator reads.
     pub fn describe(&self) -> String {
         format!(
-            "reconciled {} by {} ({}, {}{}), observed {}: {}",
+            "reconciled {} by {} ({}, {}{}), observed {}{}: {}",
             match self.verdict {
                 Verdict::Confirmed => "confirmed",
                 Verdict::Absent => "absent",
@@ -187,6 +240,11 @@ impl Reconciliation {
                 ", not corroborated"
             },
             self.observed.launch_state.word(),
+            if self.not_the_provider {
+                ", what was found said not to be the provider"
+            } else {
+                ""
+            },
             self.reason
         )
     }
@@ -210,18 +268,32 @@ pub enum ReconcileError {
     /// A precondition failed; nothing was written.
     #[error("{0}")]
     Refused(String),
+    /// The provider runs, or may; nothing was written.
+    #[error("{why}")]
+    Provider {
+        /// [`PROVIDER_RUNNING`] or [`PROVIDER_MAY_RUN`].
+        word: &'static str,
+        /// The process id `launched.json` confirmed.
+        pid: u32,
+        /// When `launched.json` confirmed it, RFC 3339 UTC.
+        confirmed_at: Option<String>,
+        /// The command that ends its group.
+        command: String,
+        /// What an operator reads.
+        why: String,
+    },
     /// The record could not be written.
     #[error(transparent)]
     Record(#[from] crate::record::RecordError),
 }
 
-/// Record one reconciliation (rules 1 to 5). The caller holds the repository
-/// lock and read `observation` just before calling.
-pub fn reconcile(
-    chain: &mut Chain,
+/// Whether [`reconcile`] would record this one (rules 1 and 3, and spec 210
+/// section 3.3). Writes nothing.
+pub fn check(
+    chain: &Chain,
     request: &Request<'_>,
-    observation: Observation,
-) -> Result<Reconciliation, ReconcileError> {
+    observation: &Observation,
+) -> Result<(), ReconcileError> {
     let refuse = |why: String| {
         Err(ReconcileError::Refused(format!(
             "{why}; nothing was written"
@@ -266,7 +338,66 @@ pub fn reconcile(
                 .into(),
         );
     }
+    provider_gone(request, observation)
+}
 
+/// Spec 210 section 3.3: the recorded provider does not run, as far as this
+/// product can tell, or as the operator says where it cannot.
+fn provider_gone(request: &Request<'_>, observation: &Observation) -> Result<(), ReconcileError> {
+    let (Some(pid), Some(standing)) = (observation.confirmed_pid, observation.provider) else {
+        return Ok(());
+    };
+    let command = format!("kill -s KILL -- -{pid}");
+    let process = match &observation.confirmed_at {
+        Some(at) => format!("process {pid}, confirmed at {at}"),
+        None => format!("process {pid}"),
+    };
+    let (word, why) = match standing {
+        ProviderStanding::Ended | ProviderStanding::Another => return Ok(()),
+        ProviderStanding::Unknown(_) if request.not_the_provider => return Ok(()),
+        ProviderStanding::Running => (
+            PROVIDER_RUNNING,
+            format!(
+                "the attempt's provider, {process}, still runs, and a new run would work \
+                 beside it. End it and its group with `{command}`, then reconcile"
+            ),
+        ),
+        ProviderStanding::Unknown(doubt) => (
+            PROVIDER_MAY_RUN,
+            format!(
+                "the attempt's provider, {process}, may still run: {}. Look at it with `ps -o \
+                 pid,pgid,lstart,command -ax`. If it is the provider, end its group with \
+                 `{command}`; if it is not, give {NOT_THE_PROVIDER}",
+                match doubt {
+                    Doubt::NotRecorded =>
+                        "its launch record does not say when it started, and a process has its id",
+                    Doubt::Unreadable =>
+                        "a process has its id, and the system does not say when that one started",
+                    Doubt::GroupRemains => "it ended, and its process group still has members",
+                }
+            ),
+        ),
+    };
+    Err(ReconcileError::Provider {
+        word,
+        pid,
+        confirmed_at: observation.confirmed_at.clone(),
+        command,
+        why: format!("{word}: {why}; nothing was written"),
+    })
+}
+
+/// Record one reconciliation (rules 1 to 5). The caller holds the repository
+/// lock and read `observation` just before calling.
+pub fn reconcile(
+    chain: &mut Chain,
+    request: &Request<'_>,
+    observation: Observation,
+) -> Result<Reconciliation, ReconcileError> {
+    check(chain, request, &observation)?;
+
+    let operator = request.operator.trim();
+    let reason = request.reason.trim();
     let entries = chain.positioned_entries();
     let intent = entries.iter().map(|(_, e)| e).find(|e| {
         e.kind == Kind::Intent
@@ -298,6 +429,8 @@ pub fn reconcile(
         operator_provenance: OPERATOR_PROVENANCE.to_string(),
         reason: reason.to_string(),
         evidence: request.evidence.clone(),
+        not_the_provider: request.not_the_provider
+            && matches!(observation.provider, Some(ProviderStanding::Unknown(_))),
         observed: observation,
         retry_allowed: request.finding.retry_allowed(),
         idempotent_by_key: idempotency_key.is_some(),
@@ -363,6 +496,20 @@ pub fn process_exists(pid: u32) -> bool {
     }
 }
 
+/// Whether any process of the group `group` exists now.
+pub fn group_exists(group: u32) -> bool {
+    let Some(group) = i32::try_from(group)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+    else {
+        return false;
+    };
+    !matches!(
+        rustix::process::test_kill_process_group(group),
+        Err(rustix::io::Errno::SRCH)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +522,8 @@ mod tests {
             gate_released_tool_call: false,
             confirmed_pid: None,
             pid_exists: None,
+            provider: None,
+            confirmed_at: None,
             files: vec![],
         }
     }
@@ -418,6 +567,7 @@ mod tests {
             operator: "alice",
             reason: "looked",
             evidence: vec![],
+            not_the_provider: false,
             at: "2026-09-23T00:00:00Z",
         }
     }

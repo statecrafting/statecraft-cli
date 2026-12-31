@@ -316,6 +316,7 @@ fn a_confirmed_reconciliation_keeps_the_workspace_and_refuses_an_advanced_base()
             operator: "operator",
             reason: "the session wrote its work",
             evidence: Vec::new(),
+            not_the_provider: false,
             at: "t",
         },
         Observation {
@@ -323,6 +324,8 @@ fn a_confirmed_reconciliation_keeps_the_workspace_and_refuses_an_advanced_base()
             gate_released_tool_call: false,
             confirmed_pid: None,
             pid_exists: None,
+            provider: None,
+            confirmed_at: None,
             files: Vec::new(),
         },
     )

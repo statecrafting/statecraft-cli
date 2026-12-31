@@ -126,6 +126,7 @@ impl Operation {
                     operator: "sam",
                     reason: "a reason",
                     evidence: &[],
+                    not_the_provider: false,
                 },
             ),
         };
@@ -521,10 +522,18 @@ impl Fixture {
             &std::fs::read(self.attempt_dir(attempt).join("launched.json")).unwrap(),
         )
         .unwrap();
-        let pid = launched["pid"].as_u64().unwrap();
+        let pid = u32::try_from(launched["pid"].as_u64().unwrap()).unwrap();
         let _ = Command::new("kill")
             .args(["-s", "KILL", "--", &format!("-{pid}")])
             .output();
+        // Until it is reaped, a reconciliation cannot tell that it ended.
+        while statecraft_run::reconcile::group_exists(pid) {
+            assert!(
+                started.elapsed() < Duration::from_secs(300),
+                "the provider's group did not end"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// The startup decision is written, both where the records keep it and
@@ -729,14 +738,16 @@ fn reflog(rel: &Path, bytes: &[u8], before: &str, window: (u64, u64)) -> Vec<u8>
 
 /// The pid each launch record names, checked against the pid the fake
 /// reported where its report survives, and then written as `provider-pid`
-/// in the records that carry it. Returns the pids, so the answer is read the
-/// same way.
-fn provider_pids(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) -> BTreeSet<u64> {
+/// in the records that carry it, and so is when that process started (spec 210
+/// section 3.1); its boot is compared as written. Returns both, so the answer
+/// is read the same way.
+fn provider_pids(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) -> BTreeSet<(u64, String)> {
     let mut pids = BTreeSet::new();
     for (path, bytes) in tree.iter() {
         if path.starts_with("home/records") && path.ends_with("launched.json") {
             let v: serde_json::Value = serde_json::from_slice(bytes.as_ref().unwrap()).unwrap();
-            pids.insert(v["pid"].as_u64().unwrap());
+            let started = v["identity"]["started"].as_str().unwrap().to_string();
+            pids.insert((v["pid"].as_u64().unwrap(), started));
         }
     }
     for (path, bytes) in tree.iter_mut() {
@@ -744,7 +755,7 @@ fn provider_pids(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>) -> BTreeSet<u64>
         if path.ends_with(".fixture-output/pid") {
             let reported: u64 = String::from_utf8_lossy(bytes).trim().parse().unwrap();
             assert!(
-                pids.contains(&reported),
+                pids.iter().any(|(pid, _)| *pid == reported),
                 "the fake ran as {reported}, which no launch record names: {pids:?}"
             );
             *bytes = b"provider-pid\n".to_vec();
@@ -863,10 +874,14 @@ fn census_pids(tree: &mut BTreeMap<PathBuf, Option<Vec<u8>>>, target: &Path) {
 /// `text` with each of `pids` written as `provider-pid` where a record or an
 /// answer states it: a `"pid"` member and a summary's `process <pid> `. Any
 /// other number, and any pid no launch record names, is left as it is.
-fn unpid(text: &str, pids: &BTreeSet<u64>) -> String {
+fn unpid(text: &str, pids: &BTreeSet<(u64, String)>) -> String {
     let mut text = text.to_string();
-    for pid in pids {
+    for (pid, started) in pids {
         for (from, to) in [
+            (
+                format!("\"started\": \"{started}\""),
+                "\"started\": \"provider-start\"",
+            ),
             (format!("\"pid\": {pid},"), "\"pid\": \"provider-pid\","),
             (format!("\"pid\": {pid}\n"), "\"pid\": \"provider-pid\"\n"),
             (format!("process {pid} "), "process provider-pid "),

@@ -1748,6 +1748,11 @@ pub struct Launched {
     pub attempt: AttemptIdentity,
     /// The process id the spawn call returned.
     pub pid: u32,
+    /// What tells that process from another of its id, read while this
+    /// supervisor held it (spec 210 section 3.1). Absent in a record an older
+    /// release wrote, and where the system does not give it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<statecraft_adapter::identity::ProcessIdentity>,
     /// When the confirmation was written, RFC 3339 UTC.
     pub confirmed_at: String,
     /// SHA-256 of the `intent.json` bytes this launch followed.
@@ -2019,6 +2024,7 @@ impl Watch<(usize, ProviderEvent)> for LaunchWatch<'_> {
             version: LAUNCH_VERSION,
             attempt: intent.attempt.clone(),
             pid,
+            identity: statecraft_adapter::identity::of(pid),
             confirmed_at: (self.now)(),
             intent_digest: self.prepared.digest.clone(),
         };

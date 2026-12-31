@@ -1610,15 +1610,19 @@ fn reconcile_verb(
         usage(
             format,
             "usage: run reconcile <path> <run-id> <attempt> <confirmed|absent|unknown> \
-             <launch-state> <operator> <reason...> [--evidence <file>]..."
+             <launch-state> <operator> <reason...> [--evidence <file>]... \
+             [--not-the-provider]"
                 .to_string(),
         )
     };
     let mut positional: Vec<&String> = Vec::new();
     let mut evidence: Vec<String> = Vec::new();
+    let mut not_the_provider = false;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
-        if arg == "--evidence" {
+        if arg == statecraft_run::reconcile::NOT_THE_PROVIDER {
+            not_the_provider = true;
+        } else if arg == "--evidence" {
             match args.next() {
                 Some(p) => evidence.push(p.clone()),
                 None => return show_usage(),
@@ -1653,6 +1657,7 @@ fn reconcile_verb(
             operator: positional[5],
             reason: &reason,
             evidence: &evidence,
+            not_the_provider,
         },
     ) {
         Ok(answer) => emit(&answer, format),
