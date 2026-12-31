@@ -317,6 +317,13 @@ record different evidence for the same behaviour. In that mode
 its last output and stays alive until the launcher stops it. What is compared
 is unchanged.
 
+**2026-12-31: the gateway's test port is one the kernel does not hand out.**
+Both sides bind the port the fixture names. The fixture took it from the
+kernel's own range, where a launch also gets its self-test listeners, so a
+launch could be given that port for one of them and then find it in use. The
+fixture now takes a free port between 20000 and 30000, below the default
+ranges of Linux and macOS. What is compared is unchanged.
+
 ## Verification
 
 These commands are required for final implementation acceptance. While

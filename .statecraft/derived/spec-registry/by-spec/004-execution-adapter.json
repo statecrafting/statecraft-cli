@@ -67,7 +67,7 @@
     "id": "004-execution-adapter",
     "implementation": "complete",
     "sectionDigests": {
-      "004-the-execution-adapter-boundary-and-the-first-provider": "4d8e52fbd01e9a4236b6474dcf677fd1a5ddb330780432fc0465a2e266d4d4b0",
+      "004-the-execution-adapter-boundary-and-the-first-provider": "ff494365bda9009fcab274b6145d5208614dc6077c5616066b39f4035cdae38f",
       "1-purpose": "ec32f21fea438da7d976970679b1977cba384f38738e9877fdd934bfa2aed41d",
       "2-territory": "1c1c65e2d69832b369606d257498f77c77c85f26f8ac0083451508143f6055d1",
       "3-1-the-protocol": "0dce0247a589f2e9b1dedb094952fd1bccd6df4e1ab0d90f1dfff31b88d4fd45",
@@ -90,7 +90,7 @@
       "3-9-what-is-spawned-and-the-three-parts": "f934b0c7a7d9a0a867f78eb191aba0ccd5c6250a4cdb19e4279fdc42408d03b6",
       "3-behavior": "2c2d1c1a1d18775d7a93a273923c21b00f81bde7489b3692fa85dde17c3fdb23",
       "4-out-of-scope": "cecc06485b9197d91bdec31e514a78cfa32f498d481abdcf074f50adee3a38c5",
-      "5-resolved-decisions": "9d0494420001cd2ca9991dd366290aff02264f0930cb3f70ccfcc988f75d56b8",
+      "5-resolved-decisions": "5723ef5684c8168d549c9fd18cf92f808416024af7a4968b496674bb07382e58",
       "verification": "2b489e1a5c9b6e1e43daba3dd6db9d7b7f9f7aa960357dd349a795aa36b5e50d"
     },
     "sectionHeadings": [
@@ -125,6 +125,6 @@
     "summary": "The single seam through which this product runs an agent, and the first provider behind it. Fixes the three-part protocol (a request the supervisor writes, an event stream it reads, a result it records), the closed capability vocabulary with required tokens refusing before any process starts and preferred tokens degrading visibly, the negative suite that qualifies an adapter binary version, and the constructed rather than filtered child environment whose property is a complete record and explicitly not containment of hostile code. Sections 3.9 to 3.16 name Claude Code as the first provider and fix what its stream can and cannot witness: which capability tokens the manifest may declare, each against a measurement rather than a reading of the flags; the finding that a mid-stream denial notification accompanies the terminal refusal record and that a denied session still classifies itself as a success; which of two denial mechanisms the adapter must use, because they have opposite evidence properties; and what a qualification record binds to.\n",
     "title": "The execution adapter boundary and the first provider: one protocol, declared capabilities, a qualification suite, a constructed child environment, and what a real stream can witness"
   },
-  "shardHash": "744505287920527e585e2943b57c5ad59762a6ca9ad294ead8e850910f80390f",
+  "shardHash": "755cbc8ee65e90189cd30a0ba7b98235a77db5a0b45d897c09ac00efa22b763b",
   "specVersion": "1.11.0"
 }
