@@ -1,7 +1,7 @@
 ---
 id: "210-no-provider-without-its-supervisor"
 title: "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-30"
 summary: >
@@ -223,6 +223,13 @@ smaller and would have left the process.
 process may still run, with section 3.3's flag as the way past where the records
 cannot tell. A warning is what it gives today, and a new run then worked beside
 the old provider.
+
+**2026-12-31 (owner's decision): approved, with what the draft added.** Three
+parts were not in the two questions above: a launch whose watcher cannot be
+started is refused (R-2); a supervisor that is stopped, as Control+Z does, is not
+seen, so its provider's calls are refused until it goes on (section 3.2); and
+`--not-the-provider` lets an operator who has looked reconcile where the records
+cannot tell (section 3.3). The owner approved this spec with them.
 
 ## Verification
 
