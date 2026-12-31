@@ -284,7 +284,7 @@ fn kill_group(child: &mut std::process::Child) {
         .args(["-s", "KILL", "--", &format!("-{}", child.id())])
         .output();
     let _ = child.kill();
-    let _ = child.wait();
+    let _ = statecraft_adapter::groups::wait(child);
 }
 
 /// Spawn `program`, give it `input`, and collect its standard output by
@@ -299,13 +299,7 @@ pub(crate) fn supervised(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command
-        .spawn()
+    let mut child = statecraft_adapter::groups::spawn(command)
         .map_err(|e| format!("the provider could not be spawned: {e}"))?;
     let mut stdin = child.stdin.take().ok_or("no standard input")?;
     let writer = std::thread::spawn(move || {
@@ -321,7 +315,7 @@ pub(crate) fn supervised(
     });
     let started = Instant::now();
     let killed = loop {
-        match child.try_wait() {
+        match statecraft_adapter::groups::try_wait(&mut child) {
             Ok(Some(_)) => break false,
             Ok(None) if started.elapsed() >= deadline => {
                 kill_group(&mut child);

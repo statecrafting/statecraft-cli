@@ -55,3 +55,67 @@ pub fn ended(mut run: Child, group: u32) -> Output {
     }
     run.wait_with_output().unwrap()
 }
+
+/// The process group `run` started for the process whose arguments hold
+/// `mark`, once that process exists: its leader is a child of `run`, in a
+/// group of its own.
+pub fn group_of(run: &mut Child, mark: &str) -> u32 {
+    let started = Instant::now();
+    loop {
+        let out = Command::new("/bin/ps")
+            .args(["-axo", "pid=,ppid=,pgid=,args="])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let rows: Vec<(u32, u32, u32, &str)> = text
+            .lines()
+            .filter_map(|line| {
+                let mut words = line.split_whitespace();
+                let mut number = || words.next()?.parse().ok();
+                Some((number()?, number()?, number()?, line))
+            })
+            .collect();
+        let group = rows
+            .iter()
+            .filter(|(.., args)| args.contains(mark))
+            .map(|(_, _, group, _)| *group)
+            .find(|g| rows.iter().any(|(p, pp, ..)| p == g && *pp == run.id()));
+        if let Some(group) = group {
+            return group;
+        }
+        if let Some(status) = run.try_wait().unwrap() {
+            panic!("the process ended first: {status}");
+        }
+        if started.elapsed() > Duration::from_secs(90) {
+            let _ = run.kill();
+            panic!("nothing held {mark}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Send `signal` to `run`, which holds a process marked `mark`: `run` ends by
+/// that signal and the process's group is gone with it.
+pub fn assert_ends_what_it_holds(mut run: Child, mark: &str, signal: &str, number: i32) {
+    use std::os::unix::process::ExitStatusExt;
+    let group = group_of(&mut run, mark);
+    send(run.id(), signal);
+    // One that follows it changes nothing, if it still finds the process.
+    try_send(run.id(), "TERM");
+    // Until `run` has gone, and then its group: one that was killed is a
+    // zombie until it is reaped. A process left behind can hold `run`'s own
+    // standard error, so nothing is read before it is ended here.
+    let asked = Instant::now();
+    while run.try_wait().unwrap().is_none() && asked.elapsed() < Duration::from_secs(30) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let asked = Instant::now();
+    while group_lives(group) && asked.elapsed() < Duration::from_secs(3) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let lives = group_lives(group);
+    end_group(group);
+    let out = ended(run, group);
+    assert!(!lives, "SIG{signal} left {mark} running");
+    assert_eq!(out.status.signal(), Some(number), "SIG{signal}: {out:?}");
+}

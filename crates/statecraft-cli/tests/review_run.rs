@@ -22,6 +22,9 @@ mod json_naming;
 #[path = "support/provider_token.rs"]
 mod provider_token;
 
+#[path = "support/interrupt.rs"]
+mod interrupt;
+
 use serde_json::{Value, json};
 use statecraft_review::verdict::{
     Finding, Independence, Party, Reason, Severity, Verdict, Word, finding_id,
@@ -250,7 +253,12 @@ impl Fixture {
     }
 
     fn cli(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+        self.command(args).output().unwrap()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_statecraft-cli"));
+        command
             .args(args)
             .env_clear()
             .env(
@@ -262,8 +270,16 @@ impl Fixture {
                 "PATH",
                 format!("{}:/usr/bin:/bin", self.bin.path().display()),
             )
-            .env("USER", "fixture-operator")
-            .output()
+            .env("USER", "fixture-operator");
+        command
+    }
+
+    /// [`Self::command`], started, with its output kept.
+    fn started(&self, args: &[&str]) -> std::process::Child {
+        self.command(args)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .unwrap()
     }
 
@@ -914,4 +930,34 @@ fn judge_grant_denied_read_is_still_judge_refused() {
     );
     let outcome = &f.judge_entries()[1].1;
     assert!(outcome["grantedDirectory"].is_string(), "{outcome}");
+}
+
+/// Spec 004 section 5, 2026-12-31: a signal that ends `review run` ends the
+/// judge's process group with it. No verdict is recorded, as when the verb
+/// was ended before.
+#[test]
+fn a_signal_to_review_run_ends_its_judge() {
+    for (signal, number, mark) in [
+        ("INT", 2, "sleep 3141"),
+        ("TERM", 15, "sleep 3142"),
+        ("HUP", 1, "sleep 3143"),
+    ] {
+        let f = Fixture::accepted(None, &["--judges", "1", "--check", "spec-conformance"]);
+        f.judge("", &format!("/bin/{mark}\n"));
+        let run = f.started(&["review", "run", &f.root(), RUN, "--json"]);
+        interrupt::assert_ends_what_it_holds(run, mark, signal, number);
+        assert!(f.verdicts().is_empty(), "SIG{signal} left a verdict");
+    }
+}
+
+/// The same for the acceptance suite `accept` runs.
+#[test]
+fn a_signal_to_accept_ends_its_suite() {
+    let f = Fixture::new(None);
+    let (code, answer) = f.run(&[]);
+    assert_eq!(code, 0, "{answer}");
+    let mark = "sleep 3144";
+    std::fs::write(f.bin.path().join("suite"), format!("/bin/{mark}")).unwrap();
+    let run = f.started(&["accept", &f.root(), RUN, "--json"]);
+    interrupt::assert_ends_what_it_holds(run, mark, "TERM", 15);
 }

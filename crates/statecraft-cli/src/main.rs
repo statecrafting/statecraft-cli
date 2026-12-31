@@ -252,6 +252,15 @@ fn dispatch(invocation: &Invocation) -> i32 {
             Err(message) => usage(format, message),
         };
     }
+    // Spec 004 section 5, 2026-12-30 and 2026-12-31: what a verb started in a
+    // process group of its own, a provider, a suite or a query, is ended before
+    // a signal ends the verb. Set for every verb from here, because many start
+    // one; no verb above does, and `host run` has its own handler.
+    #[cfg(unix)]
+    if let Err(e) = host_signals::end_what_was_started() {
+        eprintln!("statecraft: signals cannot be handled: {}", e.kind());
+        return Exit::Failed.code();
+    }
     // Spec 052 section 3.5: the capture spends provider usage, so it runs
     // only when invoked by name; it writes only the directory it is given.
     if invocation.verb == Verb::ProviderCapture {
@@ -283,17 +292,6 @@ fn dispatch(invocation: &Invocation) -> i32 {
         Err(e) => return fail(&e.to_string(), format),
     };
 
-    // Spec 004 section 5, 2026-12-30: the verbs that launch an attempt end its
-    // provider before a signal ends them.
-    #[cfg(unix)]
-    if matches!(
-        invocation.verb,
-        Verb::Run | Verb::LoopRun | Verb::StartupTrial | Verb::ProposalAdmit
-    ) && let Err(e) = host_signals::hold_for_attempts()
-    {
-        eprintln!("statecraft: signals cannot be handled: {}", e.kind());
-        return Exit::Failed.code();
-    }
     match invocation.verb {
         Verb::ProjectRegister => {
             let Some(path) = invocation.rest.first() else {

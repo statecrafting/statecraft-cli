@@ -71,6 +71,7 @@ pub mod early_end;
 pub mod environment;
 pub mod fixed_export;
 pub mod fixture;
+pub mod groups;
 pub mod hook_class;
 pub mod manifest;
 pub mod posture;
