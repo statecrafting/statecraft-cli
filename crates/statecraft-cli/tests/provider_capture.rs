@@ -7,6 +7,9 @@
 #[path = "support/json_naming.rs"]
 mod json_naming;
 
+#[path = "support/interrupt.rs"]
+mod interrupt;
+
 use serde_json::Value;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -760,5 +763,36 @@ fn pre_hook_with_another_measurement_is_a_usage_error() {
         let o = hold(bin.path(), &out, args, &[]);
         assert_eq!(o.status.code(), Some(3), "{args:?}");
         assert!(!out.exists(), "{args:?}");
+    }
+}
+
+/// Spec 004 section 5, 2026-12-31: a signal that ends `provider capture` ends
+/// the provider it runs, in a scenario and in a hook measurement.
+#[test]
+fn a_signal_to_provider_capture_ends_its_provider() {
+    for (measure, mark) in [
+        (&[][..], "sleep 3145"),
+        (&["--hook-hold", "60"][..], "sleep 3146"),
+    ] {
+        let bin = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let script = bin.path().join("claude");
+        let body = format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo '{VERSION} (Claude Code)'; exit 0; fi\n/bin/{mark}\n"
+        );
+        fs::write(&script, body).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let run = Command::new(binary())
+            .args(["provider", "capture"])
+            .arg(out.path().join("captures"))
+            .args(measure)
+            .arg("--json")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.path().display()))
+            .env("HOME", bin.path())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        interrupt::assert_ends_what_it_holds(run, mark, "TERM", 15);
     }
 }

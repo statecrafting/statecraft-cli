@@ -152,13 +152,7 @@ fn run(scenario: &Scenario, program: &Path, path: &str) -> Result<String, String
     }
     // Its own process group, so the deadline ends everything the provider
     // started, as spec 004's supervisor does.
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command
-        .spawn()
+    let mut child = statecraft_adapter::groups::spawn(&mut command)
         .map_err(|e| format!("{} could not be spawned: {e}", program.display()))?;
     // Spec 004 section 3.1: the prompt is delivered on a stream.
     let mut stdin = child.stdin.take().ok_or("no standard input")?;
@@ -174,7 +168,7 @@ fn run(scenario: &Scenario, program: &Path, path: &str) -> Result<String, String
     });
     let started = Instant::now();
     let timed_out = loop {
-        match child.try_wait() {
+        match statecraft_adapter::groups::try_wait(&mut child) {
             Ok(Some(_)) => break false,
             Ok(None) if started.elapsed() >= DEADLINE => {
                 // The group, then the child: `-s KILL -- -PID`, with the `--`
@@ -186,7 +180,7 @@ fn run(scenario: &Scenario, program: &Path, path: &str) -> Result<String, String
                     .args(["-s", "KILL", "--", &format!("-{}", child.id())])
                     .output();
                 let _ = child.kill();
-                let _ = child.wait();
+                let _ = statecraft_adapter::groups::wait(&mut child);
                 break true;
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),

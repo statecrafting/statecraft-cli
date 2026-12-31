@@ -22,6 +22,9 @@ mod provider_token;
 #[path = "support/fake_provider.rs"]
 mod fake_provider;
 
+#[path = "support/interrupt.rs"]
+mod interrupt;
+
 #[path = "support/run_path_fixture.rs"]
 mod run_path_fixture;
 
@@ -178,4 +181,26 @@ fn no_executable_is_absent_and_what_depends_on_it_is_unknown_never_present() {
     assert_eq!(state(&facts, "qualification"), "unknown", "{facts:?}");
     // The self-test does not depend on the executable.
     assert_eq!(state(&facts, "boundarySelfTest"), "present", "{facts:?}");
+}
+
+/// Spec 004 section 5, 2026-12-31: the version query's deadline is kept by
+/// `doctor` alone, so a signal that ends `doctor` ends the query with it.
+#[test]
+fn a_signal_to_doctor_ends_its_version_query() {
+    let f = Fixture::new();
+    let mark = "sleep 3148";
+    std::fs::write(f.bin().join("claude"), format!("#!/bin/sh\n/bin/{mark}\n")).unwrap();
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+        .args(["doctor", &f.root(), "--json"])
+        .env_clear()
+        .env("STATECRAFT_HOME", f.home())
+        .env("STATECRAFT_NATIVE_ROOT", f.dir.path().join("native"))
+        .env("HOME", f.dir.path())
+        .env("USER", "fixture-operator")
+        .env("PATH", format!("{}:/usr/bin:/bin", f.bin().display()))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    interrupt::assert_ends_what_it_holds(run, mark, "INT", 2);
 }

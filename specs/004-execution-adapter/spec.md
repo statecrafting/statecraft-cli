@@ -1064,11 +1064,24 @@ under `interruption`; the exit code is that of any interrupted attempt. Later
 signals are ignored, by the helpers that conclude the attempt too: a terminal
 sends Control+C to them all, and one that died left a false record. A loop
 then stops as it does for any attempt that did not complete; one whose attempt
-had already ended when the signal came starts nothing more. A signal ignored when the process started stays ignored, and
-outside an attempt a signal has its default effect. SIGKILL and a crash cannot
-be handled, and the residual of spec 003 section 3.6.1 stands for them.
-This does not cover a provider process that no attempt holds: a review judge's
-and a capture's still outlive a verb that a signal ends.
+had already ended when the signal came starts nothing more. A signal ignored
+when the process started stays ignored, and outside an attempt a signal has its
+default effect. SIGKILL and a crash cannot be handled, and the residual of spec
+003 section 3.6.1 stands for them. What no attempt holds is the next entry's.
+
+**2026-12-31: and what no attempt holds.** A review judge, an acceptance suite
+and a capture's provider have a process group of their own too, and outlived
+the verb that a signal ended. The process now lists each such group from its
+start until its leader is reaped, and a signal that ends the process kills every
+listed group first. An unreaped leader keeps its number, so no other process is
+signalled. Nothing is recorded: such a step is one that did not finish, as
+before. While an attempt is held the entry above applies and the list is not
+used. Shorter steps are covered too, for the deadline of each is kept by the
+verb alone: a version query, a boundary self-test, the reading of a plan, an
+object import, and the refresh a ratification runs. `host run` starts no such
+group itself; the verb it runs does, and ends it on the SIGTERM a forced stop
+sends. What a leader left behind when it ended by itself is ended by its
+supervisor, as before, and a signal in that moment can leave it.
 
 ## Verification
 

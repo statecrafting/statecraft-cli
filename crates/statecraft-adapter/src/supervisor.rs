@@ -404,14 +404,8 @@ fn spawn_supervised(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // Its own process group, so the deadline kills descendants too.
-        command.process_group(0);
-    }
-
-    let mut child = command.spawn()?;
+    // Its own process group, so the deadline kills descendants too.
+    let mut child = crate::groups::spawn(&mut command)?;
     let deadline = Instant::now() + Duration::from_secs(request.deadline_seconds);
 
     // The caller confirms the spawn before the process is given any work. A
@@ -584,7 +578,13 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
         // descendant. Keep all of these observations under the same deadline,
         // without blocking on wait or join. The exit code is not a verdict on
         // the work.
-        if ended && child.try_wait()?.is_some() && reader.is_finished() && writer.is_finished() {
+        // The child is reaped last: until then a signal that ends this process
+        // still ends the group (`groups`).
+        if ended
+            && reader.is_finished()
+            && writer.is_finished()
+            && crate::groups::try_wait(&mut child)?.is_some()
+        {
             break;
         }
         // Between events, and after the stream has ended while a process is
@@ -639,7 +639,7 @@ fn read_supervised<E: Send + 'static, R: Read + Send + 'static>(
     // it, makes an early end. The status is the one the loop above reaped.
     let ended_early =
         if events.is_empty() && read_failure.is_none() && !timed_out && stopped.is_none() {
-            child.try_wait()?.and_then(Exit::of)
+            crate::groups::try_wait(&mut child)?.and_then(Exit::of)
         } else {
             None
         };
@@ -851,12 +851,7 @@ fn capture_with_boundary(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command.spawn()?;
+    let mut child = crate::groups::spawn(&mut command)?;
     let deadline = Instant::now() + deadline;
 
     let mut input = child.stdin.take().expect("stdin was piped");
@@ -883,11 +878,13 @@ fn capture_with_boundary(
     let mut status = None;
     let mut timed_out = false;
     loop {
-        if status.is_none() {
-            status = child.try_wait()?;
-        }
-        if status.is_some() && out.is_finished() && err.is_finished() {
-            break;
+        // The child is reaped last: until then a signal that ends this process
+        // still ends the group (`groups`).
+        if out.is_finished() && err.is_finished() {
+            status = crate::groups::try_wait(&mut child)?;
+            if status.is_some() {
+                break;
+            }
         }
         if Instant::now() >= deadline {
             timed_out = true;
@@ -898,9 +895,7 @@ fn capture_with_boundary(
 
     let surviving = if timed_out {
         let residual = kill_tree(&mut child);
-        if status.is_none() {
-            status = child.try_wait()?;
-        }
+        status = crate::groups::try_wait(&mut child)?;
         // The group is dead, so its pipes close and the readers finish with
         // what was written before the deadline, which is the evidence a
         // timeout keeps. Bounded: a writer that escaped the group is a
@@ -1134,7 +1129,7 @@ fn kill_tree(child: &mut std::process::Child) -> Option<String> {
         .args(["-s", "KILL", "--", &format!("-{pid}")])
         .output();
     let _ = child.kill();
-    let _ = child.wait();
+    let _ = crate::groups::wait(child);
 
     if let Err(e) = group {
         return Some(format!("could not kill process group {pid}: {e}"));
@@ -1180,7 +1175,7 @@ fn kill_tree(child: &mut std::process::Child) -> Option<String> {
 fn kill_tree(child: &mut std::process::Child) -> Option<String> {
     let pid = child.id();
     let _ = child.kill();
-    let _ = child.wait();
+    let _ = crate::groups::wait(child);
     Some(format!(
         "descendants of {pid} are not killed on this platform; \
          a surviving process is possible and is reported rather than assumed away"

@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 // The same numbers on every unix this product builds for.
 const SIGINT: c_int = 2;
 const SIGTERM: c_int = 15;
+const SIGKILL: c_int = 9;
 /// `SIG_ERR`, which is `(void (*)(int))-1`.
 const SIG_ERR: usize = usize::MAX;
 /// `SIG_DFL`.
@@ -72,8 +73,9 @@ pub fn listen(on: Sink) -> std::io::Result<()> {
 
 /// Give SIGHUP, SIGINT and SIGTERM to the attempt this process holds, from
 /// now on. Outside an attempt each still ends the process by itself, and one
-/// that was ignored when the process started, as `nohup` does, stays ignored.
-pub fn hold_for_attempts() -> std::io::Result<()> {
+/// that was ignored when the process started, as `nohup` does, stays ignored;
+/// what it had started in a process group of its own is killed first.
+pub fn end_what_was_started() -> std::io::Result<()> {
     use statecraft_cli::interrupt::{Signal as Held, end_with, note};
     end_with(|held| end_by(held as c_int));
     let (mut received, sent) = std::io::pipe()?;
@@ -87,6 +89,9 @@ pub fn hold_for_attempts() -> std::io::Result<()> {
                     continue;
                 };
                 if !note(held) {
+                    // No attempt is held, so nobody else would end what this
+                    // process started in a group of its own.
+                    statecraft_adapter::groups::end_all(end_group);
                     // Nothing is ignored after this: that would discard the
                     // signal just sent, where it is still pending.
                     end_by(held as c_int);
@@ -114,6 +119,16 @@ pub fn hold_for_attempts() -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Kill the process group `group`, which this process started.
+fn end_group(group: u32) {
+    if let Ok(group) = i32::try_from(group)
+        && group > 1
+    {
+        // SAFETY: `kill` takes two integers and touches no memory here.
+        unsafe { kill(-group, SIGKILL) };
+    }
 }
 
 /// End this process by `signum`, as if it had never been handled.

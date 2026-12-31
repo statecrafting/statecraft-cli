@@ -862,6 +862,22 @@ fn a_signal_during_a_run_step_ends_its_provider_and_stops_the_loop() {
     }
 }
 
+/// Spec 004 section 5, 2026-12-31: during a `judge` step no attempt is held,
+/// so the signal ends `loop run` itself, and the judge with it.
+#[test]
+fn a_signal_during_a_judge_step_ends_the_judge() {
+    let f = Fixture::new();
+    let mark = "sleep 3147";
+    std::fs::write(f.bin.path().join("judge.sh"), format!("/bin/{mark}\n")).unwrap();
+    let run = f
+        .command(&["loop", "run", &f.root(), "bart", "--json"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    interrupt::assert_ends_what_it_holds(run, mark, "INT", 2);
+}
+
 impl Fixture {
     /// Replay a recorded stream from the adapter's test data.
     fn stream(&self, name: &str) {
