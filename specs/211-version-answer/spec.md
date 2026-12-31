@@ -2,7 +2,7 @@
 id: "211-version-answer"
 title: "The program says which release it is"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-30"
 summary: >
   Amends spec 006. No verb states which release of statecraft-cli is installed,
@@ -14,6 +14,9 @@ summary: >
   so instead of naming a commit.
 amends:
   - "006-command-surface"
+extends:
+  # The verb, and the build script that fixes the commit.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "006-command-surface"
   - "007-family-envelope"
@@ -138,6 +141,12 @@ is set up.
 **2026-12-31 (owner's decision): approved as drafted.** `version` and
 `--version` state the release, the linked spec-spine version and the commit, and
 a build that this project's release did not make names no commit.
+
+**2026-12-31: built.** The rule of section 3.2 is one function in
+`crates/statecraft-cli/src/release_commit.rs`, which the build script and the
+tests both compile. A build that a tag of this repository started and that is
+given no commit fails: its program would deny being the release it is. The
+tests are in `crates/statecraft-cli/tests/version.rs`.
 
 ## Verification
 

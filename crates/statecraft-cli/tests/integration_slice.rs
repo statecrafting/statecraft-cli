@@ -524,6 +524,8 @@ fn the_grown_command_tree_still_has_no_verb_that_publishes() {
     // host directory and sends nothing;
     // and five more with spec 194's `pane` verbs: start and stop make and end
     // one tmux session of the person's own, list, attach and show change no
-    // file, and none of them sends or publishes anything.
-    assert_eq!(statecraft_cli::commands::Verb::all().len(), 128);
+    // file, and none of them sends or publishes anything;
+    // and one more with spec 211's `version`, which prints what the build
+    // fixed.
+    assert_eq!(statecraft_cli::commands::Verb::all().len(), 129);
 }

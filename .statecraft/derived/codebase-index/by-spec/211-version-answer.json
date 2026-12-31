@@ -8,10 +8,30 @@
       "007-family-envelope",
       "057-release-delivery"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      }
+    ],
     "specId": "211-version-answer",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "8bd3199987a6170d27148e4136c37bdf7684d4a210c023d82b72f53680baa94c"
+  "shardHash": "d1d2574055fad56347397e4742c7466e1d09445718e181bbb1ce4bc0fe37f270"
 }

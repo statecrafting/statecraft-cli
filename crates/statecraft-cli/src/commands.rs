@@ -273,6 +273,8 @@ pub enum Verb {
     LandRatify,
     /// `record events <path> [--after <position>:<record-hash>] [--limit <n>]`
     RecordEvents,
+    /// `version`, also spelled `--version` as the first argument
+    Version,
     /// `--help`, optionally with a group or a verb as its topic.
     ///
     /// Not part of the command tree: [`Verb::all`] lists the operations, and a
@@ -423,6 +425,7 @@ impl Verb {
             Verb::SpecRatify => "spec ratify",
             Verb::LandRatify => "land ratify",
             Verb::RecordEvents => "record events",
+            Verb::Version => "version",
             Verb::Help => "--help",
         }
     }
@@ -617,6 +620,8 @@ impl Verb {
             // Spec 125: the reads the Desk lacks. The fold is the run crate's
             // and the verb writes nothing.
             Verb::RecordEvents | Verb::ReviewList | Verb::RunSupervision => "125-desk-aggregate-reads",
+            // Spec 211: what the build fixed, and nothing read.
+            Verb::Version => "211-version-answer",
             Verb::Help => "006-command-surface",
         }
     }
@@ -755,11 +760,12 @@ impl Verb {
             Verb::SpecRatify,
             Verb::LandRatify,
             Verb::RecordEvents,
+            Verb::Version,
         ]
     }
 
     /// The groups a help topic may name.
-    pub const GROUPS: [&'static str; 32] = [
+    pub const GROUPS: [&'static str; 33] = [
         "project",
         "env",
         "work",
@@ -792,6 +798,7 @@ impl Verb {
         "loop",
         "spec",
         "record",
+        "version",
     ];
 
     /// Parse a verb from the leading arguments, returning how many it consumed.
@@ -833,6 +840,9 @@ impl Verb {
             ("env", Some("upgrade")) => Some((Verb::EnvUpgrade, 2)),
             ("env", Some("remove")) => Some((Verb::EnvRemove, 2)),
             ("doctor", _) => Some((Verb::Doctor, 1)),
+            // Spec 211 section 3.1: the option is taken here only, as the
+            // first argument; after a verb it is that verb's.
+            ("version" | "--version", _) => Some((Verb::Version, 1)),
             // Spec 050: one-word verbs, as `doctor` is.
             ("halt", _) => Some((Verb::Halt, 1)),
             ("resume", _) => Some((Verb::Resume, 1)),

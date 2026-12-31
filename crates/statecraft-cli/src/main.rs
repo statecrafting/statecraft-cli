@@ -13,6 +13,7 @@ use statecraft_cli::exit::Exit;
 use statecraft_cli::product_home;
 use statecraft_cli::render::{Answer, Format, usage_envelope};
 use statecraft_cli::slice;
+use statecraft_cli::version;
 use statecraft_environment::claimant::{ForeignClaims, UnobservedShadows};
 use statecraft_environment::manifest::Manifest;
 use statecraft_environment::registry::Registry;
@@ -128,6 +129,18 @@ fn appends(verb: Verb) -> bool {
 }
 
 fn dispatch(invocation: &Invocation) -> i32 {
+    // Spec 211 section 3.3: answered before anything is read.
+    if invocation.verb == Verb::Version {
+        let format = if invocation.json {
+            Format::Json(invocation.verb)
+        } else {
+            Format::Human
+        };
+        return match invocation.rest.first() {
+            None => emit(&version::answer(version::built_from()), format),
+            Some(extra) => usage(format, format!("`version` takes no operand: `{extra}`")),
+        };
+    }
     if invocation.verb == Verb::LandWait {
         return statecraft_cli::land::run(&invocation.rest, invocation.json);
     }
@@ -890,7 +903,8 @@ fn dispatch(invocation: &Invocation) -> i32 {
         | Verb::LandPush
         | Verb::LandRestack
         | Verb::LandCancelSuperseded
-        | Verb::LandStatus => {
+        | Verb::LandStatus
+        | Verb::Version => {
             unreachable!("dispatched before product home reads")
         }
         // A help request is not an operation, so it consults nothing and

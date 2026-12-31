@@ -114,6 +114,7 @@ pub mod trace;
 pub mod trajectory;
 pub mod transfer;
 pub mod trust;
+pub mod version;
 pub mod witness;
 
 // Spec 157 section 3.1: the test modules obtain git only through the
