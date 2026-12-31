@@ -409,6 +409,15 @@ reason says it was the candidate's.
 section 3.9's second case is in force: a path the run's spec plans at the base
 is `own`.
 
+**2026-12-30: which answers of `scope evaluate` are read.** Every spec-spine
+read document shares one version, so spec-spine 0.35.0 moved it to 0.14 for a
+new document and left this one as it was. A real answer of each version over
+this repository, compared, differs only in that version and the index hash;
+0.14 is read. An answer that carries a version of its own, `documentVersion`,
+which spec-spine plans for 0.36.0, is judged by it alone: 1.0 is read, and any
+other value is a schema this build does not read, whatever the shared version
+says.
+
 ## Verification
 
 Each line is one command.

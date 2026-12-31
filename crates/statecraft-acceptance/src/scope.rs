@@ -15,8 +15,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The read-document lines whose `scope evaluate` answer this build reads:
 /// each carries `ownSpec`, `indexHash` and per entry `path` and `owners`, and
-/// `planned` from 0.13.
-pub const READS_SCOPE_SCHEMAS: [&str; 5] = ["0.8", "0.10", "0.11", "0.12", "0.13"];
+/// `planned` from 0.13. 0.14 (spec-spine 0.35.0) adds another document and
+/// leaves this one as it was.
+pub const READS_SCOPE_SCHEMAS: [&str; 6] = ["0.8", "0.10", "0.11", "0.12", "0.13", "0.14"];
+
+/// The lines of this document's own version, `documentVersion`, that this
+/// build reads. Every spec-spine read document shares `schemaVersion`, so that
+/// one moves when an unrelated document is added; an answer that carries its
+/// own version is judged by it alone.
+pub const READS_SCOPE_DOCUMENTS: [&str; 1] = ["1.0"];
 
 /// One `scope evaluate` answer. The findings are not read (section 3.3): one
 /// is raised for a crossing even when the own spec owns the path too.
@@ -55,11 +62,24 @@ impl Evaluation {
                 message.lines().next().unwrap_or_default()
             ));
         }
-        let schema = value["schemaVersion"].as_str().unwrap_or("none");
-        let line = schema.rsplit_once('.').map_or(schema, |(line, _)| line);
-        if !READS_SCOPE_SCHEMAS.contains(&line) {
+        let (what, version, reads): (_, _, &[&str]) = match value.get("documentVersion") {
+            Some(own) => (
+                "document version",
+                own.as_str().map_or_else(|| own.to_string(), str::to_string),
+                &READS_SCOPE_DOCUMENTS,
+            ),
+            None => (
+                "schema",
+                value["schemaVersion"].as_str().unwrap_or("none").into(),
+                &READS_SCOPE_SCHEMAS,
+            ),
+        };
+        let line = version
+            .rsplit_once('.')
+            .map_or(version.as_str(), |(line, _)| line);
+        if !reads.contains(&line) {
             return Err(format!(
-                "`scope evaluate` answered schema {schema}, which this build does not read"
+                "`scope evaluate` answered {what} {version}, which this build does not read"
             ));
         }
         serde_json::from_value(value).map_err(|error| {
@@ -361,6 +381,44 @@ mod tests {
         assert_eq!(holding(verdict(), &scope), verdict());
     }
 
+    /// What spec-spine 0.35.0 answered over this repository, 2026-12-30.
+    const ANSWER_0_35: &str = r#"{"entries":[{"owners":["001-boundaries-and-authority","012-remote-desired-state","031-engine-in-bin"],"path":"docs/decisions/00-founding-decisions.md","role":"mutable"},{"owners":[],"path":"notes/none.txt","role":"mutable"},{"owners":[],"path":"specs/128-scope-held/spec.md","role":"mutable"}],"findings":[{"code":"S-002","ownSpec":"128-scope-held","owners":["001-boundaries-and-authority","012-remote-desired-state","031-engine-in-bin"],"path":"docs/decisions/00-founding-decisions.md"},{"code":"S-001","path":"notes/none.txt"},{"code":"S-001","path":"specs/128-scope-held/spec.md"}],"id":"a","indexHash":"7974a615bf0fe1075d0233a4772c8edeb2dd960077c7a2b4c4e1d4e56d3dc4fa","ownSpec":"128-scope-held","schemaVersion":"0.14.0"}"#;
+
+    #[test]
+    fn scope_the_recorded_0_35_answer_is_read() {
+        let recorded = Evaluation::from_json(ANSWER_0_35.as_bytes()).unwrap();
+        assert_eq!(recorded.own_spec, "128-scope-held");
+        let owners = |path| recorded.entry(path).unwrap().owners.len();
+        assert_eq!(owners("docs/decisions/00-founding-decisions.md"), 3);
+        assert_eq!(owners("notes/none.txt"), 0);
+    }
+
+    #[test]
+    fn scope_an_answer_with_its_own_version_is_judged_by_that_alone() {
+        let with = |own: serde_json::Value, shared: &str| {
+            let mut value: serde_json::Value = serde_json::from_str(ANSWER_0_35).unwrap();
+            value["documentVersion"] = own;
+            value["schemaVersion"] = shared.into();
+            read(value)
+        };
+        for shared in ["0.15.0", "0.14.0", "7.0.0"] {
+            assert!(with(json!("1.0.0"), shared).is_ok(), "{shared}");
+        }
+        // A shared version this build reads does not stand in for one it
+        // does not.
+        for own in [
+            json!("1.1.0"),
+            json!("2.0.0"),
+            json!("0.14.0"),
+            json!("1"),
+            json!(1.0),
+            json!(null),
+        ] {
+            let refused = with(own.clone(), "0.14.0").unwrap_err();
+            assert!(refused.contains("document version"), "{own}: {refused}");
+        }
+    }
+
     #[test]
     fn scope_owners_that_cannot_be_read_are_unknown_and_refuse() {
         let stale = json!({"error": {"kind": "stale", "message": "index is stale: x\n  y"},
@@ -369,7 +427,7 @@ mod tests {
             read(stale).unwrap_err(),
             "`scope evaluate` refused: index is stale: x"
         );
-        for schema in ["0.14.0", "0.1.0", "1.1.0", "13"] {
+        for schema in ["0.15.0", "0.1.0", "1.1.0", "13"] {
             let document = json!({"schemaVersion": schema, "ownSpec": OWN, "indexHash": "ix",
                 "entries": []});
             assert!(read(document).unwrap_err().contains(schema));
