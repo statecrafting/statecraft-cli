@@ -21,7 +21,7 @@
       }
     ],
     "id": "211-version-answer",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-answer",
@@ -84,6 +84,6 @@
     "summary": "Amends spec 006. No verb states which release of statecraft-cli is installed, so a person, and the release's own installer step, can only compare files. This adds `version`, also spelled `--version`: the release version, the spec-spine version the build links and the commit a release was built from, in text and with --json. It reads nothing outside the program, so it needs no project and no home. A build that this project's release did not make says so instead of naming a commit.\n",
     "title": "The program says which release it is"
   },
-  "shardHash": "d1d2574055fad56347397e4742c7466e1d09445718e181bbb1ce4bc0fe37f270",
+  "shardHash": "657da8f11f4c3e6ad4d2cac5ea01844f63c5432916d04fb8a7f4ad278219e457",
   "specVersion": "1.11.0"
 }
