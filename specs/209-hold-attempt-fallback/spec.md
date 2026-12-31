@@ -2,7 +2,7 @@
 id: "209-hold-attempt-fallback"
 title: "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-30"
 summary: >
   Amends specs 129 and 186. Spec 186 lets a host send a candidate item's
