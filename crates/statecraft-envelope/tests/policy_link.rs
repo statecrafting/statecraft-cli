@@ -1,5 +1,5 @@
 //! Spec 172 section 3.6.1: a policy link's exact form, and the disclosure
-//! record rebuilt from links. The two vectors are the platform's, byte for
+//! record rebuilt from links. The three vectors are the platform's, byte for
 //! byte.
 
 use serde_json::Value as Json;
@@ -10,6 +10,7 @@ use statecraft_envelope::value::Value;
 
 const LATENCY: &str = include_str!("vectors/policy-latency-v1.json");
 const DISCLOSURE: &str = include_str!("vectors/policy-disclosure-v1.json");
+const PRESET: &str = include_str!("vectors/policy-preset-v2.json");
 
 fn vector(text: &str) -> Json {
     serde_json::from_str(text).unwrap()
@@ -105,6 +106,10 @@ fn the_vectors_are_the_platforms_files() {
             DISCLOSURE,
             "149713e3059c0dd9e6fd6d5d4cf9533803c52d1b66ce0695a4c9bc75eb700e32",
         ),
+        (
+            PRESET,
+            "6b4bd4d8be4a96b2a4d33d8e14194daa856662e98c88be0b89d6acba48e5c815",
+        ),
     ] {
         assert_eq!(
             statecraft_envelope::hash::sha256_hex(text.as_bytes()),
@@ -146,6 +151,63 @@ fn both_vectors_records_are_rebuilt_byte_for_byte() {
     }
 }
 
+/// A link names preset version 1 or 2, in any order in a chain, and the exact
+/// reset may name either; any other version refuses the link whole.
+#[test]
+fn both_preset_versions_are_read_and_any_other_is_refused() {
+    let v = vector(PRESET);
+    let read_whole = |l: &Json| {
+        let read = link(&l["bytes"]);
+        assert_eq!(read.digest.to_hex(), l["digest"]);
+        read
+    };
+    let balanced = read_whole(&v["balanced_v2"]);
+    assert_eq!(balanced.latency.len(), 7);
+    assert!(!balanced.is_strict_reset());
+    for version in ["v1", "v2"] {
+        let reset = read_whole(&v["strict_reset"][version]);
+        assert!(reset.is_strict_reset(), "{version}");
+    }
+    let chain: Vec<Link> = v["chain"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(read_whole)
+        .collect();
+    assert_eq!(chain.len(), 3);
+    for pair in chain.windows(2) {
+        assert_eq!(pair[1].previous, Some(pair[0].digest));
+    }
+    let refused = v["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 3);
+    for case in refused {
+        let got = Link::decode(&unhex(&case["bytes"])).unwrap_err();
+        assert_eq!(got.word(), case["refusal"], "{}", case["preset_version"]);
+    }
+}
+
+/// Between two versions of one preset the record names the limits that are
+/// given up and never the version.
+#[test]
+fn a_change_of_preset_version_alone_discloses_nothing() {
+    let v = vector(PRESET);
+    let record = |case: &Json| {
+        let in_force = link(&case["in_force"]);
+        let standing = Standing {
+            tenant: Some(&in_force),
+            overrides: vec![],
+        };
+        disclosure(&standing, &link(&case["new"]))
+    };
+    let (up, down) = (&v["disclosure"]["up"], &v["disclosure"]["down"]);
+    assert_eq!(up["record"], Json::Null);
+    assert!(record(up).is_none());
+    let given_up = record(down).unwrap();
+    assert_eq!(hex::encode(&given_up), down["record"]);
+    assert_eq!(Hash::of(&given_up).to_hex(), down["digest"]);
+    assert_eq!(items(&given_up).len(), 7);
+}
+
 #[test]
 fn a_link_outside_the_form_is_refused_whole() {
     let good = tenant(1, None, &[("run.decide", t("owner"))]);
@@ -179,7 +241,7 @@ fn a_link_outside_the_form_is_refused_whole() {
         ("no tenant", with("tenant", t("")), bad),
         ("a tenant with a space", with("tenant", t("a b")), bad),
         ("an unknown preset", preset("loose", 1), bad),
-        ("another preset version", preset("strict", 2), bad),
+        ("another preset version", preset("strict", 3), bad),
         (
             "an override without its tenant link",
             with("repository", t(&"11".repeat(32))),
