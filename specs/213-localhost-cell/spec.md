@@ -142,6 +142,10 @@ other plain `http` host before a request is made. The client's plain `http` side
 knows the three hosts only, and its `https` side sends nothing unencrypted, so
 an address that reached it another way is refused as well.
 
+**2026-12-31: that no name is looked up is tested at the resolver.** The plain
+`http` client has one resolver. It answers from fixed addresses, and refuses a
+name it does not hold.
+
 ## Verification
 
 ```verify:cli

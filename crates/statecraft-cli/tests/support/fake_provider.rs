@@ -140,6 +140,11 @@ if [ "$mode" = block ] || [ "$mode" = tool-then-block ]; then
   log blocked
   while [ ! -f "$here/release" ]; do /bin/sleep 0.05; done
 fi
+# One more call first, made while the test holds the supervisor stopped.
+if [ -f "$here/call-while-stopped" ]; then
+  tool sentinel-stopped
+  while [ ! -f "$here/continued" ]; do /bin/sleep 0.05; done
+fi
 # A session whose only governed call is the write request above makes no other.
 if [ "$mode" != write-request-only ]; then tool sentinel-after; fi
 /usr/bin/sed -n '4,$p' "$here/native.jsonl"

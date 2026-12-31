@@ -265,6 +265,11 @@ delivered. The watcher signals by the system call, so no `kill` program has to b
 there. The supervisor reaps its watcher however supervision ends, and kills one
 that has not exited after 7 seconds. The sign is removed when supervision ends.
 
+**2026-12-31: a stopped supervisor is tested as one run.** It is stopped with
+SIGSTOP and goes on: the call made meanwhile is refused after the wait, the
+watcher ends nothing, and the run then completes. Two rows have no test, for a
+test cannot set the clock or make the system withhold a start time.
+
 ## Verification
 
 Section 3.1's rows are `a_killed_supervisor_leaves_no_provider` and

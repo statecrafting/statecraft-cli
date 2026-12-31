@@ -67,14 +67,14 @@
     "sectionDigests": {
       "1-purpose": "93133f682c553d5dded8799fa05f2009c115cd64150f14aad6ab5eacb8f290e9",
       "2-territory": "f7a757aeb409fb997b8f72a9d1cbea2c6ac4fdc03d7eb1055e74e80cb7cfd2d5",
-      "213-a-cell-on-this-computer-may-be-named-localhost": "115a47c85c2ba1a1a652c22a4305b9204b00fcb2fc1dcd23ccff764142f82e60",
+      "213-a-cell-on-this-computer-may-be-named-localhost": "ff55440fa29883e77ebc0e450848dc28a0e3c3fefc9c6e3a1b1fddf06a857693",
       "3-1-the-origins-admitted": "9b56fccf87be589a09b370000460d9c45b63fe03a977d9e8c04f5cb0e147d1f6",
       "3-2-where-the-connection-goes": "6926783373045c97d7675f5cd57414f4e495e74481aab9cfd1084c20a43260f0",
       "3-3-one-origin-one-cell": "bd04d8bf0f49710e497f72c62b4df334e55fc7a20997c7270d7f045d9e076694",
       "3-4-scenarios": "b0852fef8ea059293bcec0fd8c15b4bf248e3b3fb1c977aa338f6987e53c2ec0",
       "3-behavior": "21e400e4102d57c017794698fa003dd8289c037d0b2e55d35b7427b0d7880f56",
       "4-out-of-scope": "d801ddffa94409886ce5cc85de7bf524079e2b2e23e8c4d46929c4f466a7784f",
-      "5-resolved-decisions": "bc2dd622f9d352b877bce0f796ec553a944d2daf9ded7df99426edd96dc7df5f",
+      "5-resolved-decisions": "bdbea71d95b9c887c79bb5117646144b3a3aa054d077a4b4efe691eb6de57fd8",
       "verification": "b39d94f6f1b77013faf65e791ac859fe9ee6061d9e3b102236e36134bb4c3b1a"
     },
     "sectionHeadings": [
@@ -95,6 +95,6 @@
     "summary": "Amends specs 038, 121 and 182. A cell over plain http is admitted only by a literal loopback address. A browser lets a passkey be made for the name localhost and for no address, so a cell on the operator's own computer, whose sign-in uses passkeys, has an origin this product refuses. This admits http://localhost, always connected to this computer itself: the name is never looked up, and no proxy stands between. No other name gains anything.\n",
     "title": "A cell on this computer may be named localhost"
   },
-  "shardHash": "b87cbdcaa70fb569e0d458b101e88abda1e5b9fb7e2b2580cfcb11680e9e19cd",
+  "shardHash": "183a7addabb6cbc00d7b0c7c7dc4a6a2c73beba07ba6247e0fdb4b7747ed1a2d",
   "specVersion": "1.11.0"
 }

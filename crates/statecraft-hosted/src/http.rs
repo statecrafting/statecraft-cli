@@ -66,7 +66,7 @@ pub struct Http {
     /// For `https` cells.
     agent: ureq::Agent,
     /// For plain `http` cells: this computer only, and no proxy.
-    direct: ureq::Agent,
+    pub(crate) direct: ureq::Agent,
     /// When every request must have ended, for a client made by
     /// [`Http::until`].
     deadline: Option<Instant>,

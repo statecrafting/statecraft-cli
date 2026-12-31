@@ -1670,6 +1670,52 @@ fn a_killed_supervisor_leaves_no_provider() {
     }
 }
 
+/// Spec 210 section 3.2: a supervisor that is stopped, as Control+Z does, is
+/// not seen. Its provider's calls are refused, the watcher does nothing, and
+/// when it goes on later calls are admitted and the run ends as any other.
+#[test]
+fn a_stopped_supervisor_has_its_calls_refused_until_it_goes_on() {
+    let f = Fixture::new();
+    std::fs::write(f.bin().join("call-while-stopped"), "").unwrap();
+    let mut guard = run_until_blocked(&f, "block");
+    let provider = launched_pid(&f);
+    let supervisor = guard.launcher.as_ref().unwrap().id().to_string();
+    let signal = |name: &str| {
+        let sent = Command::new("/bin/kill")
+            .args(["-s", name, &supervisor])
+            .status();
+        assert!(sent.unwrap().success(), "{name}");
+    };
+    let has = |line: &str| f.order().iter().any(|l| l == line);
+
+    signal("STOP");
+    // Until then the last sign is still fresh, and a call would be admitted.
+    let wait = u64::from(statecraft_home::sign::SIGN_WAIT_SECONDS);
+    std::thread::sleep(std::time::Duration::from_secs(wait + 2));
+    std::fs::write(f.bin().join("release"), "").unwrap();
+    within(60, "the call was answered", || {
+        has("gate sentinel-stopped exit=2") || has("gate sentinel-stopped exit=0")
+    });
+    assert!(has("gate sentinel-stopped exit=2"), "{:?}", f.order());
+    assert!(!has("effect sentinel-stopped"), "{:?}", f.order());
+    assert_eq!(watchers(&provider), 1);
+    assert!(statecraft_run::reconcile::group_exists(
+        provider.parse().unwrap()
+    ));
+
+    signal("CONT");
+    std::fs::write(f.bin().join("continued"), "").unwrap();
+    release_and_wait(&f, &mut guard);
+    assert!(has("gate sentinel-after exit=0"), "{:?}", f.order());
+    assert!(has("effect sentinel-after"), "{:?}", f.order());
+    // The refused call is not made again.
+    assert!(!has("effect sentinel-stopped"), "{:?}", f.order());
+    assert_eq!(watchers(&provider), 0);
+    let listed = f.cli(&["run", "list", &f.root(), "--json"]);
+    let row = json_naming::payload(&json(&listed))["runs"][0]["attempts"][0].clone();
+    assert_eq!(row["outcome"], "completed", "{row}");
+}
+
 /// A supervision that failed drops its watcher: the provider's group ends, and
 /// the watcher is reaped too, so a long loop collects none.
 #[test]
