@@ -514,6 +514,8 @@ impl CliWorld<'_, '_> {
 
 impl World for CliWorld<'_, '_> {
     fn halt(&mut self) -> Result<Option<(String, String)>, String> {
+        // Read before every step, when none is open.
+        crate::interrupt::end_if_received();
         halted(&self.chain()?)
     }
 
