@@ -289,6 +289,16 @@ for a project with no environment. Nothing is prepared or recorded by then. The
 launch keeps its own refusal behind it. No question of spec 080 changes: such a
 run was refused before.
 
+**2026-12-31: a spending limit and the account are steps too.** `run` refuses a
+limit it could not count (spec 095 section 3.5) and an order no provider account
+holds (spec 168 section 3.3) before its intent, and the dry run answered
+`would-launch`. Both only read, so section 3.2 asks for them: `spendLimits` and
+`providerAccount` call what `run` calls. Placement reads no credential.
+`providerCredential`, which does, is `deferred-to-launch`. So is
+`providerAccount` in a home with no account and no token: section 3.3 leaves
+whether a token is present to `doctor`, so the dry run neither refuses for it
+nor says that an account was found.
+
 ## Verification
 
 Each line is one command. The test files are written by the implementation.
