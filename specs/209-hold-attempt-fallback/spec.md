@@ -1,7 +1,7 @@
 ---
 id: "209-hold-attempt-fallback"
 title: "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-30"
 summary: >
@@ -153,6 +153,11 @@ would change what a repeated `open` means.
 **2026-12-30: one member, matched exactly.** The hub stops at the first member it
 refuses, so another fault may be named first. The entry is then refused without a
 fallback, because going without the attempt would not cure that fault.
+
+**2026-12-30 (owner's decision): approved, with the line in `host status`.** The
+draft added one part the owner had not been asked about: each fallback is
+recorded and shown as `attempt-not-admitted` (R-3, section 3.3). The owner
+approved this spec with it.
 
 ## 6. Open for the owner
 

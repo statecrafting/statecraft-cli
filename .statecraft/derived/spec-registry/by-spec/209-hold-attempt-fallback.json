@@ -54,7 +54,7 @@
     "sectionDigests": {
       "1-purpose": "563a5929f2efd660ed99c60614e8d7623a7155b54e11513caa512e29aab1718e",
       "2-territory": "8a7fc0c000423af5c71f150d7b2a8794caed465268f42a69367467e9e88aeb0c",
-      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "3b6997a93dc129c8333834661074f0c62ae24e155fbb3ee89e3c0a71e694e76e",
+      "209-a-candidate-s-attempt-and-a-hub-that-does-not-know-it": "786fb48a8d50aee0052a7cb05d59c04c285150c422f77c5ff142e35eadf2abb0",
       "3-1-what-is-sent": "928698075ff916cfbe0cdbe77718a71be120b1977227e3405fcb9c0a8480eee5",
       "3-2-the-fallback": "f54c11a05c0a868da0733246f5398837b2a29e798ceafc1163149655d8be1712",
       "3-3-what-an-operator-sees": "8e727067f0f230561d31340cb6ab9f849b451e13dac8a37f6feff4e138b48a19",
@@ -62,7 +62,7 @@
       "3-5-scenarios": "de0fe1c93309d31e6981c74313ec6c945d1433922388332feb80825374b0cf60",
       "3-behavior": "6e8a4243462729f1e8518276d885d7bc46716bba0ce0792d9d63f4ac906bd5e8",
       "4-out-of-scope": "aab8efbd0d6f884fc2c5671b894538758a32165f93105cbb24ba7a23aca9f9b5",
-      "5-resolved-decisions": "55e9ae12db561bd5a8831eb4c7ce742fa0b98d58e409059cacfc339016b635cc",
+      "5-resolved-decisions": "51b395a5d30b1d8d1893e1ce0905c13aea4ad593ed1604c1a3ac3e08f374db86",
       "6-open-for-the-owner": "fe0ba3608068e641c23fd571d84cd3143bc76fd24d2ae71168bab97e162e9425",
       "verification": "4cb1f39c40cd5b7fc964da8a2634f46260f58d0689baead9ab935b810c662cc4"
     },
@@ -82,10 +82,10 @@
       "Verification"
     ],
     "specPath": "specs/209-hold-attempt-fallback/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 129 and 186. Spec 186 lets a host send a candidate item's attempt, which a phone needs to offer Hold, only to a hub that admits the member, and no hub says whether it does. By the owner's decision of 2026-12-30 the host sends it, and where the hub refuses the entry naming that member, sends the item once more without it. Each such fallback is shown in host status, because the same refusal could hide a mistake of the host's own. Items already open when a host is updated stay as they are.\n",
     "title": "A candidate item carries its attempt, and goes once more without it where the hub does not know the member"
   },
-  "shardHash": "0fe7d7e9e8492dc7460d1ecddb46e86f3b6e061c3542ae8d313a90e2164385f7",
+  "shardHash": "69461b0fa7fbc344a9ec35e360854ca2a0aff13f6e60851e825e23513dffb250",
   "specVersion": "1.11.0"
 }
