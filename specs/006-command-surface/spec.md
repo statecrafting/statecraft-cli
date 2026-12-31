@@ -685,6 +685,13 @@ already signed, a spec 005 schema change no spec proposes. The list still
 shrinks only by the rule it states; this is the one addition, and it is this
 decision.
 
+**2026-12-31: `run` says where finished work lies when it is not taken over.**
+When the adapter claims `completed` and the supervisor decides another outcome,
+the text for people names the workspace and says to copy it before running
+again, since a new attempt may prepare it afresh (spec 093 section 3.2). The
+`--json` answer already carries both facts, `adapterClaimed` and
+`workspaceRetained`, so it gains no member.
+
 ## Verification
 
 Each line is one command. §3.7's rows are integration tests that **spawn the
