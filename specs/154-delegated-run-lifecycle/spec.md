@@ -8,7 +8,7 @@ summary: >
   The platform's design 12 (agent delegation) runs agent work under a chain
   of two blocks the cell signs. This spec is this product's half of the
   second one, the Execution block, written to say the same as the
-  platform's draft 028. Before each attempt of a delegated run, `run` asks
+  platform's spec 028. Before each attempt of a delegated run, `run` asks
   the cell to mint that attempt's block; it renews the block while it needs
   it, and stops when the delegation is revoked or its Root ends. A
   delegated run has a unique run id, so the spec a run is for is recorded
@@ -41,7 +41,6 @@ depends_on:
   - "123-run-record-submission"
   - "127-host-signing-key"
   - "135-return-file-digest-and-revision-run"
-  - "149-host-key-auth-no-refresh-token"
   - "150-host-request-and-commit-key"
   - "151-envelope-delegation-via"
   - "168-provider-account-pool"
@@ -125,14 +124,18 @@ delegation: a chain of two blocks, both signed by the platform issuer.
 
 | Block | Signed when | Holds |
 |---|---|---|
-| Root | After the person confirms a `delegation.grant` act | Tenant, the person's `sub` and generation, the role relied on, the repositories and specs in reach, the closed list of operations, a delegation id, `notAfter` (a week at most) |
+| Root | After the person confirms a `delegation.grant` act | Tenant, the person's `sub` and generation, the role relied on, the repositories and specs in reach, the closed list of operations, a delegation id, `notAfter` (a week at most for the grant this spec uses) |
 | Execution | Once per attempt, when a host asks, and again at each renewal | The Root's digest, one repository, one spec, one run and attempt, a branch prefix, the host (spec 127 host id and key), the provider, an opaque account reference, the operations the attempt needs, the lease (at most 4 hours, never past the Root) |
 
-No approved spec says how a host asks for an Execution block. The
-platform's half is its draft 028; this is the host's half. The owner
-directed on 2026-12-22 (item 32 of that day's decisions) that the two are
-drafted together. That settles the direction only: both texts still come to
-the owner to ratify, and neither is in force before ratification.
+The platform's spec 028 says how the cell signs an Execution block; this is
+the host's half. The owner directed on 2026-12-22 (item 32 of that day's
+decisions) that the two are drafted together. Each comes to the owner to
+ratify on its own, and this one is not in force before that.
+
+**A grant for acts is not used here.** The platform's spec 018 also has a
+grant under which a machine only decides. Spec 028 signs no block for it and
+answers `delegation-scope`, so a run started under one is refused with that
+word and nothing is launched (section 3.3). A later spec may add it.
 
 **How to read section 3.** Its choices are in section 5: item 14 is the
 owner's, the others are agents' until this spec is ratified.
@@ -216,15 +219,15 @@ reference or operations differ from what it sent: `execution-block-mismatch`,
 exit 2, before the intent. This check is advisory, as design 12 makes every
 verification on a host, and never replaces the cell's.
 
-**The header's length.** The platform draft proposes at most 7,680 bytes for
-the whole `Statecraft-Delegation-Chain` line, name and line end included,
+**The header's length.** The platform allows at most 7,680 bytes for the
+whole `Statecraft-Delegation-Chain` line, name and line end included,
 refused both when the grant is requested and at any request that presents it
-(its B-9, open there as O-14). The mint carries no chain, so a run could do
+(its B-9). The mint carries no chain, so a run could do
 its work and then fail to register it. The product therefore measures the
 line when it reads the mint's answer, refuses a longer one
-`execution-block-mismatch`, and never sends one. The number rests on an
-nginx default of 8 KiB a line that nobody has verified; it follows the
-platform's text if that changes.
+`execution-block-mismatch`, and never sends one. The number rests on nginx's
+documented default of 8 KiB a line, which no request has tested yet. It
+follows the platform's text if that changes.
 
 **The record.** The attempt's intent (spec 003 section 3.3) gains `spec`
 (section 3.11) and `delegation`: the delegation id, the chain's digest and
@@ -241,9 +244,9 @@ and a new signature; the cell answers an equal repeat with the stored block.
 The next launch places its account afresh and takes the number after the
 highest one the run has recorded or sent. The cell needs only a higher
 number, so it accepts the gap. The local record then has one too, so the
-four places that number an attempt by counting (`session.rs:633` and
-`attempt.rs:177` in `statecraft-run/src/`, `launch.rs:556` and
-`dry_run.rs:561` in `statecraft-cli/src/`) take the highest number instead.
+four places that number an attempt by counting (`session.rs:645` and
+`attempt.rs:196` in `statecraft-run/src/`, `launch.rs:608` and
+`dry_run.rs:590` in `statecraft-cli/src/`) take the highest number instead.
 A run whose first attempt was never launched has no local record, and the
 next invocation starts a new run id. The block of a number left behind is
 still live at the cell, so it holds other hosts off the spec until its lease
@@ -269,8 +272,9 @@ attempt runs, once half of the time from the block's `issuedAt` to its
 `notAfter` has passed. An attempt's budget may be a day
 (`MAX_BUDGET_SECONDS`) and a lease is 4 hours at most, so a long attempt
 renews more than once. A renewal sent earlier returns the current block and
-does no harm. A block that already ends with the Root also comes back
-unchanged, and the product then asks no more.
+does no harm. While the host's key is the same, a block that already ends
+with the Root also comes back unchanged, and the product then asks no more.
+After a key change the cell signs a new block there too.
 
 **The key.** The product reads the host's current key from disk for each
 request it signs. `host key rotate` deletes the retired seed, so after a
@@ -302,14 +306,13 @@ When it is a run's first attempt, the workspace and branch prepared for it
 are removed. A listed word is passed through unchanged; any other body is
 never printed, and its answer reads `hub-required` with the status.
 `delegation-lease-held`, `delegation-host-unbound` and
-`execution-request-invalid` are the platform draft's own words, open there
-as its O-9.
+`execution-request-invalid` are words of the platform's spec 028.
 
 ### 3.4 The GitHub token
 
 **Nothing mints these tokens today.** No platform route exists or is drafted.
-Platform specs 017 section 4 and 026 section 3.4 and draft 028 section 4 all
-leave them to the GitHub projection's own spec, which is not written. R-4
+Platform specs 017 section 4, 026 section 3.4 and 028 section 4 all leave
+them to the GitHub projection's own spec, which is not written. R-4
 and this section depend on it, and are written from design 12 only.
 
 - The tokens are GitHub App installation tokens for the attempt's lease,
@@ -373,10 +376,8 @@ signed under `host.request` with that chain's digest, and carries no bearer.
   registration's JSON body, beside `commit`, and at the top level of the
   intake's `submission` JSON, beside `repository` and `revision`, never
   inside `manifest`. The cell compares it with the block and answers
-  `delegation-scope` when it is absent or another. This depends on the
-  platform's draft amendment of its spec 017 (O-11 there), which is not
-  merged; the owner approved the member as the direction on 2026-12-22
-  (item 30). A direct submission sends none.
+  `delegation-scope` when it is absent or another (platform 017, amended
+  2026-12-24). A direct submission sends none.
 - **Which chain, a revision.** A revision is registered under the chain of
   the attempt that made it, since spec 170 reads the author from it. When
   that attempt's lease has ended the product renews it first. A revision
@@ -431,7 +432,7 @@ signed under `host.request` with that chain's digest, and carries no bearer.
     earlier attempt. `via` then names the wrong attempt, provider and
     account, and spec 170 reads the wrong author.
   - *With any live block* it can leave `base` out of a revision, or name a
-    wrong one. Left out, the registration names no author, and under draft
+    wrong one. Left out, the registration names no author, and under spec
     184 a delegated decision on it counts as none. A wrong one is recorded as
     sent. A candidate's only parent is its base, so whoever holds the
     repository can see it, but no reader is required to look.
@@ -452,8 +453,8 @@ signed under `host.request` with that chain's digest, and carries no bearer.
   registers its base under its own chain, with its branch, on which the base
   is an ancestor, and with no `base` member. A registration with no `base`
   names no author: its `via` says who submitted the commit, not who wrote
-  it. Draft 184 section 3.5 gives spec 170 that reading, and until it is in
-  force no delegated decision may be counted, or an attempt could be read as
+  it. Spec 184 section 3.5 gives spec 170 that reading, and until it is built
+  no delegated decision may be counted, or an attempt could be read as
   the author of its base. Later attempts on the same base use the kept id.
   No sign-in is needed. The cell writes `base: null` in the fact for a
   missing member, so a reader tests for `null`.
@@ -536,27 +537,28 @@ runs keep their ids and their meaning, and nothing is migrated.
 
 **The readers.** `spec_of_run` becomes the only place that turns a run into
 its spec, and `detail.revise`, not the run's name, becomes the only test for
-a revision. Read at `a290caf3`; paths are under `crates/`:
+a revision. Read at `6192adf8`; paths are under `crates/`:
 
 | Reader | What it assumes | What must change |
 |---|---|---|
 | `statecraft-run/src/spec_return.rs:67`, `:79` | `spec_of`, `spec_of_run`: the id less a recorded return id, else the id | read the recorded `spec` first |
-| `statecraft-cli/src/launch.rs:571` | derives the spec from the id before the intent exists | the launch plan carries the spec |
-| `statecraft-cli/src/application.rs:1092`, `:1101` | the run id is the spec id or the revision's name | choose or look up a delegated run's id |
-| `statecraft-cli/src/application.rs:871` | an id that is not its spec's id is a revision, so not reworkable | test `detail.revise` |
-| `statecraft-cli/src/application.rs:882` | `--rework` needs the run id equal to the spec id | compare the run's recorded spec |
-| `statecraft-cli/src/application.rs:1428` | `attempt.retry` passes the run id as the spec to run | pass the run's spec, and the run to append to |
+| `statecraft-cli/src/launch.rs:623` | derives the spec from the id before the intent exists | the launch plan carries the spec |
+| `statecraft-cli/src/application.rs:1110`, `:1119` | the run id is the spec id or the revision's name | choose or look up a delegated run's id |
+| `statecraft-cli/src/application.rs:889` | an id that is not its spec's id is a revision, so not reworkable | test `detail.revise` |
+| `statecraft-cli/src/application.rs:900` | `--rework` needs the run id equal to the spec id | compare the run's recorded spec |
+| `statecraft-cli/src/application.rs:1446` | `attempt.retry` passes the run id as the spec to run | pass the run's spec, and the run to append to |
 | `statecraft-cli/src/completion.rs:168` | the completion commit edits `specs/<run id>/spec.md`, refreshes and names it | use the run's spec for all three; keep the run id for the exchange directory |
 | `statecraft-cli/src/delivery.rs:166` | the pull request's `Statecraft-Spec` line prints the run id | print the run's spec |
 | `statecraft-cli/src/delivery.rs:412` | an id that is not its spec's id is titled as a revision | test `detail.revise` |
-| `statecraft-cli/src/loop_run.rs:478`, `:485`, `:491` | `--spec` filters on run ids, other ids are skipped as revisions, and the spec is the run id | filter on and report the run's spec; test `detail.revise` |
-| `statecraft-cli/src/loop_run.rs:522` | a spec's latest run is the run with its id | the last run recording that spec (section 3.12) |
-| `statecraft-cli/src/dry_run.rs:560`, `:567`, `:630` | the run id is the spec id | report the id as section 3.1 says |
+| `statecraft-cli/src/loop_run.rs:530`, `:537`, `:543` | `--spec` filters on run ids, other ids are skipped as revisions, and the spec is the run id | filter on and report the run's spec; test `detail.revise` |
+| `statecraft-cli/src/loop_run.rs:577` | a spec's latest run is the run with its id | the last run recording that spec (section 3.12) |
+| `statecraft-cli/src/dry_run.rs:589`, `:596`, `:659` | the run id is the spec id | report the id as section 3.1 says |
 | `statecraft-run/src/spec_return.rs:643`, `:746` | a revision's run has the name built from its return | find it by its recorded return |
 
 These already ask `spec_of_run` and need no change of their own:
-`judging.rs:505`, `trajectory.rs:249`, `completion.rs:57`, `delivery.rs:411`,
-`attestation.rs:283` and `application.rs:327`, all in `statecraft-cli/src/`.
+`judging.rs:505`, `trajectory.rs:252`, `completion.rs:57`, `delivery.rs:411`,
+`attestation.rs:283`, `application.rs:327` and `session_events.rs:186`, all in
+`statecraft-cli/src/`.
 The trace projection and the outcome report read the spec from the intent's
 contract and the outcome's `specId`. The run id stays only a name for
 workspaces, references and record directories, and the new form is valid in
@@ -605,11 +607,12 @@ No acceptance command is replaced, so there is no `amends_verification`.
 ## 4. Out of scope
 
 - The platform's side of both routes, its run record, bounds, retention and
-  the lease between hosts (platform draft 028).
+  the lease between hosts (platform spec 028), and a block for a grant for
+  acts.
 - The cell placing waiting attempts on hosts with headroom, and the headroom
   signal; provider terms.
 - The route that mints a GitHub token, and a GitHub ruleset for the prefix.
-- What a bound host sends outside a delegation (draft 149 section 6 item 6).
+- What a bound host sends outside a delegation (draft 149).
 - Moving a run to another host: a run's record lives in one host's chain, and
   another host starts its own run.
 - Splitting or shortening the chain header.
@@ -681,6 +684,15 @@ or while its own lease still lasts, or never as delegated. Not chosen: a
 renewal for submission only, with the attempt's last commit fixed at the next
 mint. Cost: work finished and not registered in time goes by the person's own
 sign-in.
+
+**2026-12-31 (record, not an owner act): the text follows what changed since.**
+The platform's spec 028 now leaves a grant for acts out, so section 1 says that
+none is used here. Section 3.2 says that a key change gives a new block. The
+platform's points once cited as open are settled there. The code places were
+read again: the four that count attempts and the thirteen readers are the same,
+and one more place already asks `spec_of_run`. This spec no longer depends on
+draft 149: it uses the host key of spec 127, the signature of spec 150 and the
+sign-in of spec 038, and none of 149's rules.
 
 ## 6. Open for the owner
 
