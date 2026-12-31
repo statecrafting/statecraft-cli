@@ -186,7 +186,8 @@ pub fn probe_reporting_version(
         .prefix("version-")
         .tempdir_in(&exchange_parent)
         .map_err(|error| error.to_string())?;
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    let executable =
+        statecraft_adapter::boundary::own_program().map_err(|error| error.to_string())?;
     let admission = statecraft_home::confinement::admit(
         statecraft_home::confinement::Roots {
             home,
@@ -296,7 +297,8 @@ pub fn run_path(home: &Path, target: &Path) -> RunPathProbe {
             .prefix("version-")
             .tempdir_in(&exchange_parent)
             .map_err(|error| error.to_string())?;
-        let probe_executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        let probe_executable =
+            statecraft_adapter::boundary::own_program().map_err(|error| error.to_string())?;
         let admission = statecraft_home::confinement::admit(
             statecraft_home::confinement::Roots {
                 home,

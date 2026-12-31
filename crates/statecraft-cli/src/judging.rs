@@ -544,8 +544,8 @@ impl Launch {
             )
             .resolved_executable()
             .ok_or_else(|| refused("boundary-unavailable", "provider executable unavailable"))?;
-        let probe_executable =
-            std::env::current_exe().map_err(|e| refused("boundary-unavailable", e.to_string()))?;
+        let probe_executable = statecraft_adapter::boundary::own_program()
+            .map_err(|e| refused("boundary-unavailable", e.to_string()))?;
         Ok(Self {
             spec,
             contract: pretty(&contract),

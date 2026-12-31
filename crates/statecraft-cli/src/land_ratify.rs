@@ -422,7 +422,7 @@ fn build(
     std::fs::write(tree.join(&spec), c.edited).map_err(|e| failure(e.to_string()))?;
     // 3. The refresh, confined, by the producer the base pins; it must then
     // report the spec `approved` and the tree fresh.
-    let probe = std::env::current_exe().map_err(|e| failure(e.to_string()))?;
+    let probe = statecraft_adapter::boundary::own_program().map_err(|e| failure(e.to_string()))?;
     let path = std::env::var("PATH").unwrap_or_default();
     statecraft_home::refresh::refresh(&statecraft_home::refresh::Refresh {
         home: ctx.home,

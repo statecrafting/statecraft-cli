@@ -393,8 +393,8 @@ fn prepare(
         attempt: number,
     };
     let exchange = identity.exchange_dir(&places);
-    let executable =
-        std::env::current_exe().map_err(|error| boundary("current-executable", &error))?;
+    let executable = statecraft_adapter::boundary::own_program()
+        .map_err(|error| boundary("current-executable", &error))?;
     let path = std::env::var("PATH").unwrap_or_default();
     let admitted = statecraft_home::confinement::admit(
         statecraft_home::confinement::Roots {
