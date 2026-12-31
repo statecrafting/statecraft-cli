@@ -134,6 +134,42 @@ pub fn ask_entries(file: Option<&[u8]>) -> Result<Option<Vec<String>>, String> {
         .map(Some)
 }
 
+/// Whether the attempt will have an admission gate to hold a question at.
+/// The launch registers one only for a project whose environment requires a
+/// harness revision (spec 015 section 3.32), so an attempt that can ask is
+/// refused without one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskGate {
+    /// The project declares no environment.
+    NoEnvironment,
+    /// Its environment requires no harness revision.
+    NoRequiredRevision,
+    /// One will be registered.
+    Registered,
+}
+
+impl AskGate {
+    /// For a project that declares an environment or not, and the revision it
+    /// requires.
+    #[must_use]
+    pub fn of(environment: bool, required: Option<&str>) -> Self {
+        match (environment, required) {
+            (false, _) => Self::NoEnvironment,
+            (true, None) => Self::NoRequiredRevision,
+            (true, Some(_)) => Self::Registered,
+        }
+    }
+
+    /// Why there will be none.
+    const fn missing(self) -> Option<&'static str> {
+        match self {
+            Self::NoEnvironment => Some("the project declares no environment"),
+            Self::NoRequiredRevision => Some("the project requires no harness revision"),
+            Self::Registered => None,
+        }
+    }
+}
+
 /// Spec 080 sections 3.2, 3.3 and 3.6, and spec 089 section 3.2: what an
 /// attempt's admission gate asks about, decided at dispatch, before anything
 /// is appended or launched. The checks run in this order, and the first that
@@ -147,8 +183,8 @@ pub fn ask_entries(file: Option<&[u8]>) -> Result<Option<Vec<String>>, String> {
 ///    lift it for one call ([`statecraft_home::question::hold_supported`]):
 ///    `boundary-unavailable`;
 /// 4. an attempt that can ask needs an admission gate to hold the call, so a
-///    project that declares no environment is refused `work-order-refused`
-///    naming `mode`;
+///    project that declares no environment, or whose environment requires no
+///    harness revision, is refused `work-order-refused` naming `mode`;
 /// 5. its question expiry must not exceed what some provider version was
 ///    measured holding a hook for (`expiry_refused`, normally
 ///    [`statecraft_home::question::refuses_every_version`]):
@@ -170,7 +206,7 @@ pub fn dispatch_asks(
     order: &statecraft_run::work_order::WorkOrder,
     declared: &statecraft_adapter::capabilities::AdapterCapabilities,
     ask: Result<Option<Vec<String>>, String>,
-    gated: bool,
+    gate: AskGate,
     expiry_refused: impl FnOnce(u64) -> Option<String>,
 ) -> Result<statecraft_home::question::Asks, Response> {
     use statecraft_home::question::{AskPaths, Asks};
@@ -231,12 +267,12 @@ pub fn dispatch_asks(
             paths.entries().join(", ")
         )));
     }
-    if !gated {
+    if let Some(why) = gate.missing() {
         return Err(work_order_refused(&statecraft_run::work_order::Refusal {
             member: "mode",
-            detail: "the project declares no environment, so no admission gate is registered to \
-                     hold a call as a question"
-                .to_string(),
+            detail: format!(
+                "{why}, so no admission gate is registered to hold a call as a question"
+            ),
         }));
     }
     if let Some(detail) = expiry_refused(order.question_expiry_seconds) {
@@ -312,7 +348,7 @@ pub fn admit_asks(
     root: &std::path::Path,
     base: &str,
     order: &statecraft_run::work_order::WorkOrder,
-    managed: bool,
+    gate: AskGate,
 ) -> Result<
     (
         statecraft_home::question::Asks,
@@ -329,7 +365,7 @@ pub fn admit_asks(
         order,
         &adapters::capabilities(),
         ask_entries(file.as_deref()),
-        managed,
+        gate,
         statecraft_home::question::refuses_every_version,
     )?;
     Ok((asks, policy))
@@ -537,10 +573,13 @@ pub fn launch_attempt(
     // 2026-12-05).
     let (asks, question_policy) = match &work_order {
         None => (statecraft_home::question::Asks::Nothing, None),
-        Some(order) => match admit_asks(root, &plan.base, order, project_manifest.is_some()) {
-            Ok(admitted) => admitted,
-            Err(refused) => return refused,
-        },
+        Some(order) => {
+            let gate = AskGate::of(project_manifest.is_some(), standing.required());
+            match admit_asks(root, &plan.base, order, gate) {
+                Ok(admitted) => admitted,
+                Err(refused) => return refused,
+            }
+        }
     };
     // Spec 100 section 3.1: the work order records the policy's digest.
     let work_order = work_order.map(|order| {
@@ -3037,7 +3076,14 @@ mod tests {
         let mut unmeasured = declared(true);
         unmeasured.hook_failure = None;
         let v = payload(
-            &dispatch_asks(&order(Mode::Ask), &unmeasured, Ok(None), true, admitted).unwrap_err(),
+            &dispatch_asks(
+                &order(Mode::Ask),
+                &unmeasured,
+                Ok(None),
+                AskGate::Registered,
+                admitted,
+            )
+            .unwrap_err(),
         );
         assert_eq!(
             v["reason"],
@@ -3064,7 +3110,14 @@ mod tests {
         assert_eq!(other.measured.as_deref(), Some("2.1.358"));
         let worktree = order(Mode::Worktree);
         assert_eq!(
-            dispatch_asks(&worktree, &unmeasured, Ok(None), true, admitted).ok(),
+            dispatch_asks(
+                &worktree,
+                &unmeasured,
+                Ok(None),
+                AskGate::Registered,
+                admitted
+            )
+            .ok(),
             Some(statecraft_home::question::Asks::Nothing)
         );
     }
@@ -3095,7 +3148,7 @@ mod tests {
             &order(Mode::Ask),
             &declared(false),
             Ok(None),
-            true,
+            AskGate::Registered,
             admitted,
         );
         let v = payload(&refused.unwrap_err());
@@ -3117,14 +3170,26 @@ mod tests {
         use statecraft_run::work_order::Mode;
         let ask = order(Mode::Ask);
         let unmeasured = |expiry| refuses_expiry(expiry, None);
-        let refused = dispatch_asks(&ask, &declared(true), Ok(None), true, unmeasured);
+        let refused = dispatch_asks(
+            &ask,
+            &declared(true),
+            Ok(None),
+            AskGate::Registered,
+            unmeasured,
+        );
         let v = payload(&refused.unwrap_err());
         assert_eq!(v["reason"], "work-order-refused", "{v}");
         assert_eq!(v["member"], "questionExpirySeconds");
         let table = [("9.9.9", 1800)];
         let measured = |expiry| refuses_expiry_in(&table, expiry, Some("9.9.9 (Claude Code)"));
-        let asks = dispatch_asks(&ask, &declared(true), Ok(None), true, measured)
-            .unwrap_or_else(|r| panic!("{}", r.value));
+        let asks = dispatch_asks(
+            &ask,
+            &declared(true),
+            Ok(None),
+            AskGate::Registered,
+            measured,
+        )
+        .unwrap_or_else(|r| panic!("{}", r.value));
         assert_eq!(
             asks,
             Asks::changing(&declared(true), "fixture").unwrap(),
@@ -3143,9 +3208,20 @@ mod tests {
         let ask = order(Mode::Ask);
         let table = [("9.9.9", 1830), ("9.9.8", 60)];
         let at_dispatch = |expiry| refuses_every_version_in(&table, expiry);
-        assert!(dispatch_asks(&ask, &declared(true), Ok(None), true, at_dispatch).is_ok());
+        assert!(
+            dispatch_asks(
+                &ask,
+                &declared(true),
+                Ok(None),
+                AskGate::Registered,
+                at_dispatch
+            )
+            .is_ok()
+        );
         let none = |expiry| refuses_every_version_in(&[], expiry);
-        let v = payload(&dispatch_asks(&ask, &declared(true), Ok(None), true, none).unwrap_err());
+        let v = payload(
+            &dispatch_asks(&ask, &declared(true), Ok(None), AskGate::Registered, none).unwrap_err(),
+        );
         assert_eq!(v["member"], "questionExpirySeconds", "{v}");
         assert!(
             v["detail"].as_str().unwrap().contains("for 0 seconds"),
@@ -3183,11 +3259,21 @@ mod tests {
         use statecraft_run::work_order::Mode;
         let worktree = order(Mode::Worktree);
         let classes = declared(true);
-        let nothing = dispatch_asks(&worktree, &declared(false), Ok(None), false, |_| {
-            Some("never asked".into())
-        });
+        let nothing = dispatch_asks(
+            &worktree,
+            &declared(false),
+            Ok(None),
+            AskGate::NoEnvironment,
+            |_| Some("never asked".into()),
+        );
         assert_eq!(nothing.ok(), Some(Asks::Nothing));
-        let empty = dispatch_asks(&worktree, &classes, Ok(Some(vec![])), true, admitted);
+        let empty = dispatch_asks(
+            &worktree,
+            &classes,
+            Ok(Some(vec![])),
+            AskGate::Registered,
+            admitted,
+        );
         assert_eq!(
             empty.ok(),
             Some(Asks::Nothing),
@@ -3198,20 +3284,45 @@ mod tests {
             Ok(Some(vec!["../Cargo.toml".to_string()])),
             Err("`project.ask` is not a list of paths".to_string()),
         ] {
-            let v = payload(&dispatch_asks(&worktree, &classes, ask, true, admitted).unwrap_err());
+            let v = payload(
+                &dispatch_asks(&worktree, &classes, ask, AskGate::Registered, admitted)
+                    .unwrap_err(),
+            );
             assert_eq!(v["reason"], ASK_PATHS_MALFORMED, "{v}");
         }
 
         let paths = Ok(Some(vec!["Cargo.toml".to_string()]));
-        let v = payload(&dispatch_asks(&worktree, &classes, paths, true, admitted).unwrap_err());
+        let v = payload(
+            &dispatch_asks(&worktree, &classes, paths, AskGate::Registered, admitted).unwrap_err(),
+        );
         assert_eq!(v["reason"], "boundary-unavailable", "{v}");
         assert!(v["detail"].as_str().unwrap().contains("Cargo.toml"), "{v}");
 
         let v = payload(
-            &dispatch_asks(&order(Mode::Ask), &classes, Ok(None), false, admitted).unwrap_err(),
+            &dispatch_asks(
+                &order(Mode::Ask),
+                &classes,
+                Ok(None),
+                AskGate::NoEnvironment,
+                admitted,
+            )
+            .unwrap_err(),
         );
         assert_eq!(v["reason"], "work-order-refused", "{v}");
         assert_eq!(v["member"], "mode", "{v}");
+        assert_eq!(
+            v["detail"],
+            "the work order's `mode` is refused: the project declares no environment, so no \
+             admission gate is registered to hold a call as a question"
+        );
+        let none = AskGate::of(true, None);
+        let v = payload(
+            &dispatch_asks(&order(Mode::Ask), &classes, Ok(None), none, admitted).unwrap_err(),
+        );
+        assert_eq!(v["reason"], "work-order-refused", "{v}");
+        assert_eq!(v["member"], "mode", "{v}");
+        assert_eq!(AskGate::of(false, None), AskGate::NoEnvironment);
+        assert_eq!(AskGate::of(true, Some("d")), AskGate::Registered);
     }
 
     /// Spec 080 section 3.3: `project.ask` is read as written, and anything

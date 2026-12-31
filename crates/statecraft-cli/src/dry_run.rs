@@ -470,7 +470,7 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
             root.expect("registered"),
             BASE,
             order.as_ref().expect("resolved"),
-            managed,
+            launch::AskGate::of(managed, harness.as_deref()),
         )
         .map(|_| ())
     });

@@ -81,8 +81,11 @@ fn dry(f: &Fixture, extra: &[&str]) -> (i32, serde_json::Value) {
 }
 
 /// What `run` itself answered: its exit, its kind and its details.
-fn ran(f: &Fixture) -> (i32, serde_json::Value, serde_json::Value) {
-    let out = f.cli(&["run", &f.root(), RUN, "--json"]);
+fn ran(f: &Fixture, extra: &[&str]) -> (i32, serde_json::Value, serde_json::Value) {
+    let root = f.root();
+    let mut args = vec!["run", root.as_str(), RUN, "--json"];
+    args.extend_from_slice(extra);
+    let out = f.cli(&args);
     let v = json(&out);
     let details = v["error"]
         .get("details")
@@ -196,8 +199,13 @@ fn would_launch_names_the_work_order_run_then_records_and_writes_nothing() {
 
 /// Every step's refusal, against what `run` gives.
 fn refused_as_run(f: &Fixture, step: &str) -> serde_json::Value {
+    refused_as_run_with(f, step, &[])
+}
+
+/// [`refused_as_run`], both given `extra`.
+fn refused_as_run_with(f: &Fixture, step: &str, extra: &[&str]) -> serde_json::Value {
     record_provider(f);
-    let (exit, report) = dry(f, &[]);
+    let (exit, report) = dry(f, extra);
     assert_eq!(exit, 1, "a would-refuse answer is a finding: {report:#}");
     assert_eq!(report["outcome"], "would-refuse", "{report:#}");
     let first = &report["refusal"];
@@ -209,7 +217,7 @@ fn refused_as_run(f: &Fixture, step: &str) -> serde_json::Value {
         .unwrap();
     assert_eq!(at["step"], step, "{report:#}");
     assert_eq!(&at["refusal"], first);
-    let (run_exit, kind, details) = ran(f);
+    let (run_exit, kind, details) = ran(f, extra);
     assert_eq!(first["exitCode"], run_exit, "{report:#}");
     assert_eq!(first["kind"], kind, "{report:#}");
     assert_eq!(first["details"], details, "{report:#}");
@@ -239,6 +247,39 @@ fn a_held_halt_is_refused_as_run_refuses_it() {
     assert_eq!(code(&out), 0, "{}", text(&out));
     let report = refused_as_run(&f, "halt");
     assert_eq!(report["refusal"]["details"]["reason"], "halted");
+}
+
+/// Spec 094 section 5, 2026-12-30: a project with an environment and no
+/// harness requirement registers no gate, so a run that asks is refused, by
+/// both, before a workspace is made or anything is recorded. One that asks
+/// nothing is not.
+#[test]
+fn an_asking_run_with_no_required_revision_is_refused_as_run_refuses_it() {
+    use statecraft_environment::manifest::Manifest;
+    let f = Fixture::new();
+    let mut manifest = Manifest::read(&f.project()).unwrap().unwrap();
+    let required = &mut manifest.project.requirements;
+    required
+        .remove(statecraft_home::required::REQUIREMENT_KEY)
+        .expect("the fixture requires a revision");
+    manifest.write(&f.project()).unwrap();
+    f.git(&["commit", "--quiet", "-am", "no harness requirement"]);
+    let (exit, report) = dry(&f, &[]);
+    assert_eq!(exit, 0, "asking nothing needs no gate: {report:#}");
+
+    let before = (snapshot(&f.project()), snapshot(&f.home()));
+    let report = refused_as_run_with(&f, "askAdmission", &["--mode", "ask"]);
+    let details = &report["refusal"]["details"];
+    assert_eq!(details["reason"], "work-order-refused", "{report:#}");
+    assert_eq!(details["member"], "mode", "{report:#}");
+    assert_eq!(report["refusal"]["exitCode"], 2, "{report:#}");
+    let detail = details["detail"].as_str().unwrap();
+    assert!(detail.contains("no harness revision"), "{detail}");
+    let (chain, _) = statecraft_run::record::Chain::open(&f.home(), &f.project()).unwrap();
+    assert!(statecraft_run::session::runs(&chain).is_empty());
+    let workspaces = f.project().join(".statecraft/state/workspaces").join(RUN);
+    assert!(!workspaces.exists());
+    assert_eq!(before.0, snapshot(&f.project()), "`run` changed the target");
 }
 
 #[test]

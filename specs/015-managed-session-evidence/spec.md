@@ -1032,6 +1032,12 @@ the run path was established in the same series. The evidence summary is in
 `docs/adoption/042-provider-measurements.md`. Another provider version is a
 new observation.
 
+**2026-12-30: the launch refuses an asking attempt it registers no gate for.**
+A project that requires no harness revision has no admission gate (section 3.32
+rule 26), so nothing could hold a question. The dispatch refuses such a run
+first (spec 094 section 5, same date). The launch's own refusal stays behind it,
+and now has a test.
+
 ## Verification
 
 Each line is one command.

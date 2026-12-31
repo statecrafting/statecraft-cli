@@ -279,6 +279,16 @@ not be admitted. The run-path section reports that as `boundarySelfTest`
 exits 1. The self-test is the one the confined version observation runs,
 made whether or not an executable resolves.
 
+**2026-12-30: an asking run without a gate is refused where both look.** A
+project with an environment and no harness requirement registers no admission
+gate, so a run that asks questions cannot be held. `run` refused it only at the
+launch, after it had made a workspace and recorded the attempt, and the dry run
+answered `would-launch`. Both now decide it at the ask admission step of
+section 3.1, from the manifest: `work-order-refused` naming `mode`, exit 2, as
+for a project with no environment. Nothing is prepared or recorded by then. The
+launch keeps its own refusal behind it. No question of spec 080 changes: such a
+run was refused before.
+
 ## Verification
 
 Each line is one command. The test files are written by the implementation.

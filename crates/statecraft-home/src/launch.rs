@@ -3623,6 +3623,10 @@ mod tests {
     }
 
     fn prepared(w: &World, attempt: u32) -> Prepared {
+        try_prepared(w, attempt, None).unwrap()
+    }
+
+    fn try_prepared(w: &World, attempt: u32, expiry: Option<u64>) -> Result<Prepared, NotPrepared> {
         prepare(&Preparation {
             root: &w.root,
             places: &w.places,
@@ -3637,9 +3641,20 @@ mod tests {
             manifest: &w.manifest,
             adapter: adapter(),
             program: "/bin/claude",
-            question_expiry_seconds: None,
+            question_expiry_seconds: expiry,
         })
-        .unwrap()
+    }
+
+    /// The launch's own guard behind the dispatch's: an attempt that can ask
+    /// is not prepared where no gate is registered.
+    #[test]
+    fn an_asking_attempt_without_a_required_revision_is_not_prepared() {
+        let w = world(false);
+        assert!(matches!(
+            try_prepared(&w, 1, Some(60)),
+            Err(NotPrepared::Ungated)
+        ));
+        assert!(try_prepared(&world(true), 1, Some(60)).is_ok());
     }
 
     /// The line the shipped hook would print for this intent, from `root`.
