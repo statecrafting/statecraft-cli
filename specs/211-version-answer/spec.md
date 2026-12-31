@@ -1,7 +1,7 @@
 ---
 id: "211-version-answer"
 title: "The program says which release it is"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-30"
 summary: >
@@ -135,7 +135,9 @@ is set up.
 
 ## 5. Resolved decisions
 
-None yet.
+**2026-12-31 (owner's decision): approved as drafted.** `version` and
+`--version` state the release, the linked spec-spine version and the commit, and
+a build that this project's release did not make names no commit.
 
 ## Verification
 
