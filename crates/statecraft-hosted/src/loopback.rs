@@ -44,3 +44,39 @@ impl Resolver for Loopback {
         Ok(found)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    use ureq::Timeout;
+
+    /// Spec 213 section 3.2: the resolver of the plain `http` side answers from
+    /// what is written here. A name it does not hold is refused, not passed on.
+    #[test]
+    fn localhost_is_two_fixed_addresses_and_other_names_are_refused() {
+        let resolve = |url: &str| {
+            let timeout = NextTimeout {
+                after: Duration::from_secs(1).into(),
+                reason: Timeout::Resolve,
+            };
+            let found = Loopback.resolve(&url.parse().unwrap(), &Config::default(), timeout);
+            found.map(|a| a.iter().map(ToString::to_string).collect::<Vec<_>>())
+        };
+        for (url, expected) in [
+            (
+                "http://localhost:9000/x",
+                &["127.0.0.1:9000", "[::1]:9000"][..],
+            ),
+            ("http://localhost/x", &["127.0.0.1:80", "[::1]:80"]),
+            ("http://127.0.0.1:9000/x", &["127.0.0.1:9000"]),
+            ("http://[::1]:9000/x", &["[::1]:9000"]),
+        ] {
+            assert_eq!(resolve(url).unwrap(), expected, "{url}");
+        }
+        for url in ["http://localhost.:9000/x", "http://cell.example/x"] {
+            let refused = resolve(url).unwrap_err();
+            assert!(matches!(refused, ureq::Error::HostNotFound), "{refused}");
+        }
+    }
+}

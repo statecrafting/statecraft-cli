@@ -210,3 +210,22 @@ impl Http {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec 213 section 3.2: the plain `http` side asks its own resolver. With
+    /// the dot, the system's would answer with this computer, where something
+    /// listens.
+    #[test]
+    fn the_plain_http_side_looks_up_no_name() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let url = format!("http://localhost.:{port}/");
+        let asked = Http::new().direct.get(url).call();
+        assert!(matches!(asked, Err(ureq::Error::HostNotFound)), "{asked:?}");
+        assert!(listener.accept().is_err());
+    }
+}
