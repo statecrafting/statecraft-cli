@@ -3683,28 +3683,45 @@ fn work_order_flags_are_recorded_as_given() {
 }
 
 /// Section 3.7: the budget replaces the fixed deadline. A session that never
-/// ends is stopped when a budget of one second is spent, and is `interrupted`.
+/// ends is stopped when its budget is spent, and is `interrupted`.
+///
+/// The budget runs from the spawn, and one that ends before the startup
+/// decision leaves an attempt that was never admitted, which is `refused`. How
+/// long a start takes is the machine's, so whether it came in time is read from
+/// the answer: a budget that was too short for it is asserted as that and
+/// doubled, in a fixture of its own.
 #[test]
 fn work_order_budget_is_the_deadline_and_a_spent_budget_interrupts() {
-    let f = Fixture::new();
-    f.mode("block");
-    let began = std::time::Instant::now();
-    let out = run_with(&f, &["--budget", "1s"]);
-    assert!(
-        began.elapsed() < std::time::Duration::from_secs(120),
-        "the default deadline of 900 seconds was not what stopped the session"
-    );
-    assert_eq!(answered(&out)["outcome"], "interrupted", "{}", text(&out));
-    let outcome = chain(&f)
-        .entries()
-        .into_iter()
-        .find(|e| {
-            e.kind == statecraft_run::Kind::Outcome
-                && e.subject == statecraft_run::session::OUTCOME_SUBJECT
-        })
-        .unwrap();
-    assert_eq!(outcome.detail["outcome"], "interrupted");
-    assert_eq!(outcome.detail["budget"]["seconds"], 1);
+    for seconds in [1_u64, 2, 4, 8, 16, 32] {
+        let f = Fixture::new();
+        f.mode("block");
+        let began = std::time::Instant::now();
+        let out = run_with(&f, &["--budget", &format!("{seconds}s")]);
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(120),
+            "the default deadline of 900 seconds was not what stopped the session"
+        );
+        let answer = answered(&out);
+        let outcome = chain(&f)
+            .entries()
+            .into_iter()
+            .find(|e| {
+                e.kind == statecraft_run::Kind::Outcome
+                    && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+            })
+            .unwrap();
+        assert_eq!(outcome.detail["outcome"], answer["outcome"]);
+        assert_eq!(outcome.detail["budget"]["seconds"], seconds);
+        let admitted = answer["startup"]["admission"]
+            .as_str()
+            .is_some_and(|a| a.starts_with("admitted"));
+        if admitted {
+            assert_eq!(answer["outcome"], "interrupted", "{}", text(&out));
+            return;
+        }
+        assert_eq!(answer["outcome"], "refused", "{}", text(&out));
+    }
+    panic!("no session started within 32 seconds of its spawn");
 }
 
 #[test]

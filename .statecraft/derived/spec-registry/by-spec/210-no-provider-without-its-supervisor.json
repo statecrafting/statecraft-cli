@@ -102,7 +102,7 @@
     "sectionDigests": {
       "1-purpose": "3dfb0503e9cb55cb7e75560cf4cd106118d2a4b96c9acd161dc943de47b1d03f",
       "2-territory": "b871a194bfade8a6cf22b4dfe07a578b7342e58dbd98f6b59d1fbaf290700d8e",
-      "210-no-provider-without-its-supervisor": "29f23cfa7793f0f8683e96360270a47a4c0d5009ebf6df4248dd24fd03f07d59",
+      "210-no-provider-without-its-supervisor": "997d1e50baeb7404222e6bee8f4005b3cd957c616b3646f4f1b56ac4c5a908f4",
       "3-1-the-watcher": "990fca1a3ef19dbd00220c2fcb50845a8e9ecffc0da8f8e2900568e39bbbad46",
       "3-2-the-gate": "811263fdb53ae5e96cb20df4620e7da0a73ecb55cfea678ad44cf71a5425abd4",
       "3-3-reconciling": "a12af2f2baef78bbee4c7e10bb7d83ed2fd634884e6781c408e2774ff1853a69",
@@ -110,7 +110,7 @@
       "3-5-scenarios": "6fd98aaca8e523de4ec9e707da17745e91496532b0bcbf9b0f4d7c58d432f845",
       "3-behavior": "7f75771910ac1aa22e897ef57fe7c417d597f4eae545fe1236c948f6ba98fbc5",
       "4-out-of-scope": "729652ac076550df8843a8c6cb721992e2561c0cb9cd593e0044f72d7d81cbdc",
-      "5-resolved-decisions": "2de42ae370cd0e869fc69c1286caa5ee018d65310f52a8ea0b2cbccc81a973c7",
+      "5-resolved-decisions": "0112051dd20c334206bb6ed571cea4d26fa7d35e9f6097a3b3f80a80af9c2009",
       "verification": "704df7e95545b001ddcf48fbbdb51333edfdebc8115768c1a73fd35cc6dc3af3"
     },
     "sectionHeadings": [
@@ -132,6 +132,6 @@
     "summary": "Amends specs 003, 004 and 015. A supervisor that is killed or crashes can handle nothing, so its provider goes on without a deadline, a halt or a record, and the admission gate goes on admitting its calls. A watcher outside the confinement ends the provider's group when the supervisor's pipe closes, the gate refuses a call when no supervisor has been seen for a bounded time, and run reconcile refuses while the recorded provider may still run.\n",
     "title": "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
   },
-  "shardHash": "d40e3bc574583aa957a25922d119e1e291007adb0292513cdbafe691e9cf553e",
+  "shardHash": "e95c6b692848bd1323141dbd897a9b946bc11e90c6b2e29b03b13dd3e8d8d10f",
   "specVersion": "1.11.0"
 }

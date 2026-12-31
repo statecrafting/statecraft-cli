@@ -28,9 +28,11 @@ done
 mode="$(/bin/cat "$here/mode" 2>/dev/null || echo faithful)"
 /bin/cp "$settings" "$output/received-settings"
 echo "$settings" > "$output/received-settings-path"
-/bin/ls -A "$(dirname "$settings")" > "$output/exchange-listing"
 /usr/bin/env > "$output/received-env"
 /bin/cat > "$output/received-prompt"
+# The prompt is given only once the spawn is confirmed and the first sign is
+# written, so its end is what makes the listing whole.
+/bin/ls -A "$(dirname "$settings")" > "$output/exchange-listing"
 echo launched >> "$output/launches"
 # Fixed width: a base that ignores this directory counts its bytes into the
 # candidate record (spec 081 section 3.5), and a pid's digits vary by run.
