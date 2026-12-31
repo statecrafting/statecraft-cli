@@ -1,0 +1,80 @@
+{
+  "record": {
+    "amends": [
+      "038-hosted-client",
+      "121-host-mode-and-hub-login",
+      "182-session-events"
+    ],
+    "created": "2026-12-31",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "038-hosted-client",
+      "121-host-mode-and-hub-login",
+      "182-session-events"
+    ],
+    "id": "213-localhost-cell",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-origins-admitted",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Plain http is admitted for a cell whose host is exactly localhost, 127.0.0.1 or [::1], with or without a port, and for no other host; https is admitted as before."
+      },
+      {
+        "anchor": "3-2-where-the-connection-goes",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "A request to a plain http cell connects to a loopback address of this computer: localhost is never looked up, whatever the system's resolver or hosts file says of it, and no proxy the environment names is used."
+      },
+      {
+        "anchor": "3-3-one-origin-one-cell",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The origin stays the text the operator named: the issuer, the resource identifier, the endpoints and the held credential of http://localhost are its own, and none of them is taken for those of 127.0.0.1, [::1] or https://localhost."
+      },
+      {
+        "anchor": "3-4-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-hosted/src/origin.rs",
+          "crates/statecraft-hosted/src/http.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.4's table gives the result that row names."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "93133f682c553d5dded8799fa05f2009c115cd64150f14aad6ab5eacb8f290e9",
+      "2-territory": "f7a757aeb409fb997b8f72a9d1cbea2c6ac4fdc03d7eb1055e74e80cb7cfd2d5",
+      "213-a-cell-on-this-computer-may-be-named-localhost": "f9fa92c9f652c947329fdab38a883b68e4df77859885fb3d02740ed242fa95eb",
+      "3-1-the-origins-admitted": "9b56fccf87be589a09b370000460d9c45b63fe03a977d9e8c04f5cb0e147d1f6",
+      "3-2-where-the-connection-goes": "6926783373045c97d7675f5cd57414f4e495e74481aab9cfd1084c20a43260f0",
+      "3-3-one-origin-one-cell": "bd04d8bf0f49710e497f72c62b4df334e55fc7a20997c7270d7f045d9e076694",
+      "3-4-scenarios": "b0852fef8ea059293bcec0fd8c15b4bf248e3b3fb1c977aa338f6987e53c2ec0",
+      "3-behavior": "21e400e4102d57c017794698fa003dd8289c037d0b2e55d35b7427b0d7880f56",
+      "4-out-of-scope": "d801ddffa94409886ce5cc85de7bf524079e2b2e23e8c4d46929c4f466a7784f",
+      "5-resolved-decisions": "d042fb1430f32a5020b63b769559276d6e5dd7ec9fc029c0c1c76f5465af67e5",
+      "verification": "b39d94f6f1b77013faf65e791ac859fe9ee6061d9e3b102236e36134bb4c3b1a"
+    },
+    "sectionHeadings": [
+      "213: A cell on this computer may be named localhost",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The origins admitted",
+      "3.2 Where the connection goes",
+      "3.3 One origin, one cell",
+      "3.4 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/213-localhost-cell/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 038, 121 and 182. A cell over plain http is admitted only by a literal loopback address. A browser lets a passkey be made for the name localhost and for no address, so a cell on the operator's own computer, whose sign-in uses passkeys, has an origin this product refuses. This admits http://localhost, always connected to this computer itself: the name is never looked up, and no proxy stands between. No other name gains anything.\n",
+    "title": "A cell on this computer may be named localhost"
+  },
+  "shardHash": "c2228e12ee303c4539aa8eb2b59242cbb4c3e84dd4a82bebecd42588f0e80995",
+  "specVersion": "1.11.0"
+}
