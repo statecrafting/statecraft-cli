@@ -1,0 +1,92 @@
+{
+  "record": {
+    "amends": [
+      "093-workspace-follows-base"
+    ],
+    "created": "2026-12-31",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "003-work-and-run-semantics",
+      "006-command-surface",
+      "048-run-operations",
+      "084-the-run-commits-the-candidate",
+      "093-workspace-follows-base",
+      "094-run-dry-run-and-run-path-doctor"
+    ],
+    "id": "214-finished-work-is-kept",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-refusal",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed; the refusal names that attempt, the workspace and the flag of R-2."
+      },
+      {
+        "anchor": "3-2-discarding-it",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "run --discard-work goes on where R-1 refuses, as spec 093 has it, and the preparation record says that a person asked for it; no other verb takes the flag or implies it."
+      },
+      {
+        "anchor": "3-3-the-dry-run",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "run --dry-run gives the refusal of R-1 where run would, and with the flag reports that the workspace would be removed; it removes nothing."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "A run with a candidate in force, a rework, and a start that would not remove the workspace behave as spec 093 has them."
+      },
+      {
+        "anchor": "3-5-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-run/src/session.rs",
+          "crates/statecraft-cli/src/application.rs",
+          "crates/statecraft-cli/src/dry_run.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.5's table gives the result that row names."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "bd11309c8a766a55c449c09204150df05691affbec1a067eda2be552d718399e",
+      "2-territory": "bcdc9d8223582efb32874bb74bf9a4759a51bad4af29bb21a66fbb0202877470",
+      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "17e1818fcc908e1ad1f1d4b3c95341f283a78ae28be09ff22da7dbb4255bd5e2",
+      "3-1-the-refusal": "a4db24813b54296ed7ecd9bf5239adb19c6414c8bae8b6da2c4c209b89966ca3",
+      "3-2-discarding-it": "8f330cb3ddc824f2316a9d2dbc5d7e7dbde5a5045e3f004f3cb27061c869c99e",
+      "3-3-the-dry-run": "13e22538995c7b108ca3c877446de72ef6d12b8ccd177e6213fc7bff8762db1e",
+      "3-4-what-does-not-change": "0c6c8289925cbc0b8d0c62d01c35dc60ebb442e692ab2170a0cbd3cc0023a6a2",
+      "3-5-scenarios": "0ec3eae7e802bea191dc7df8b5812f3322d659b11fa716543d2f1a87fcb8d0cd",
+      "3-behavior": "577b645ed1403198b0c3ce903fae5c8d757a828631a00c7c44fb3a2c2c2e5a27",
+      "4-out-of-scope": "a13083988a4df3ef5f52c2f245110af8e41ad10eda8794c1aba6364842757a64",
+      "5-resolved-decisions": "8f3176e1be4f8d44c0a36857e4cb66961a1879fe51a9566ba9c76c2affc477ba",
+      "6-open-for-the-owner": "3636ec10142f0e8fe906061229cb0301ab04ef434b902cffef2c9732a33b1b76",
+      "verification": "116cecca510e66156a5b071eb6b9d378abf889f8e627309fb97a63d8caa0d4cb"
+    },
+    "sectionHeadings": [
+      "214: A new start keeps finished work that no candidate holds",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The refusal",
+      "3.2 Discarding it",
+      "3.3 The dry run",
+      "3.4 What does not change",
+      "3.5 Scenarios",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/214-finished-work-is-kept/spec.md",
+    "status": "draft",
+    "summary": "Amends spec 093. When a provider finishes its work and the product then refuses to take it over, no candidate holds that work and the run's workspace is its only copy. Starting the run again removes the workspace, so the work is gone. This makes such a start refuse, name the workspace, and go on only when the person adds a flag that says to discard it.\n",
+    "title": "A new start keeps finished work that no candidate holds, until a person says to discard it"
+  },
+  "shardHash": "6a93be8eb2b51f3877e7ac23bfbba291428da131c2e396617e102d0f3eafa23a",
+  "specVersion": "1.11.0"
+}
