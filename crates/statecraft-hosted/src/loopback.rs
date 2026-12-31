@@ -82,5 +82,9 @@ mod tests {
         let client = format!("{:?}", crate::http::Http::new().direct);
         assert!(client.contains("Loopback"), "{client}");
         assert!(!client.contains("DefaultResolver"), "{client}");
+        // The name the line above looks for is the one a client without this
+        // resolver shows.
+        let other = format!("{:?}", ureq::Agent::new_with_defaults());
+        assert!(other.contains("DefaultResolver"), "{other}");
     }
 }
