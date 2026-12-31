@@ -398,34 +398,98 @@ fn a_cost_limit_no_account_can_hold_is_refused_as_run_refuses_it() {
     assert_eq!(details["reason"], "no-account-headroom", "{report:#}");
 }
 
-/// Section 3.3: whether a token is stored is `doctor`'s question. The dry run
-/// neither refuses for it nor says the account is admitted; `run` refuses.
+/// The program on this home as it is: `cli` stores the fixture token again on
+/// every call.
+fn on_home_as_is(f: &Fixture, args: &[&str]) -> std::process::Output {
+    std::process::Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
+        .args(args)
+        .env_clear()
+        .env("STATECRAFT_HOME", f.home())
+        .env("STATECRAFT_NATIVE_ROOT", f.dir.path().join("native"))
+        .env("HOME", f.dir.path())
+        .env("USER", "fixture-operator")
+        .env("PATH", format!("{}:/usr/bin:/bin", f.bin().display()))
+        .output()
+        .unwrap()
+}
+
+fn as_stored(f: &Fixture, extra: &[&str]) -> (i32, serde_json::Value) {
+    let root = f.root();
+    let out = on_home_as_is(f, &[&["run", &root, RUN, "--json"], extra].concat());
+    assert!(!text(&out).contains(provider_token::FIXTURE_TOKEN));
+    (code(&out), json(&out))
+}
+
+fn verdict<'a>(answer: &'a serde_json::Value, step: &str) -> &'a serde_json::Value {
+    let steps = answer["report"]["steps"].as_array().unwrap();
+    let at = steps.iter().find(|s| s["step"] == step).unwrap();
+    &at["verdict"]
+}
+
+fn token_file(f: &Fixture) -> std::path::PathBuf {
+    f.home().join("credentials").join("claude-code-token")
+}
+
+/// Spec 212 R-1: nothing is stored, so the dry run gives `run`'s refusal.
 #[test]
-fn a_home_with_no_token_leaves_the_account_to_the_launch() {
+fn a_home_with_no_account_and_no_token_is_refused_as_run_refuses_it() {
     let f = Fixture::new();
-    // `cli_on` would store the fixture token again.
-    std::fs::remove_file(f.home().join("credentials").join("claude-code-token")).unwrap();
-    let answer = |extra: &[&str]| {
-        let out = std::process::Command::new(env!("CARGO_BIN_EXE_statecraft-cli"))
-            .args(["run", &f.root(), RUN, "--json"])
-            .args(extra)
-            .env_clear()
-            .env("STATECRAFT_HOME", f.home())
-            .env("STATECRAFT_NATIVE_ROOT", f.dir.path().join("native"))
-            .env("HOME", f.dir.path())
-            .env("USER", "fixture-operator")
-            .env("PATH", format!("{}:/usr/bin:/bin", f.bin().display()))
-            .output()
-            .unwrap();
-        (code(&out), json(&out))
+    std::fs::remove_file(token_file(&f)).unwrap();
+    let before = snapshot(&f.home());
+    let (exit, dry) = as_stored(&f, &["--dry-run"]);
+    assert_eq!(before, snapshot(&f.home()), "the dry run changed the home");
+    assert_eq!(exit, 1, "{dry:#}");
+    assert_eq!(dry["report"]["outcome"], "would-refuse", "{dry:#}");
+    assert_eq!(verdict(&dry, "providerAccount"), "refused");
+    let refusal = &dry["report"]["refusal"];
+    let (exit, ran) = as_stored(&f, &[]);
+    assert_eq!(exit, 2, "{ran:#}");
+    assert_eq!(refusal["exitCode"], exit);
+    for member in ["kind", "message", "details"] {
+        assert!(!ran["error"][member].is_null(), "{ran:#}");
+        assert_eq!(refusal[member], ran["error"][member], "{member}: {dry:#}");
+    }
+    assert_eq!(refusal["details"]["reason"], "no-account-headroom");
+}
+
+/// Spec 212 I-1: a stored credential is found and not used. A token file no
+/// one may read and a helper that would record its start are both admitted,
+/// and whether they give a token is left to the launch.
+#[test]
+fn a_stored_credential_is_found_without_being_read_or_started() {
+    use std::os::unix::fs::PermissionsExt;
+    let found = |f: &Fixture, case: &str| {
+        let (exit, dry) = as_stored(f, &["--dry-run"]);
+        assert_eq!(exit, 0, "{case}: {dry:#}");
+        assert_eq!(verdict(&dry, "providerAccount"), "admitted", "{case}");
+        let credential = verdict(&dry, "providerCredential");
+        assert_eq!(credential, "deferred-to-launch", "{case}");
+        dry.to_string()
     };
-    let (exit, dry) = answer(&["--dry-run"]);
-    let steps = dry["report"]["steps"].as_array().unwrap();
-    let step = steps.iter().find(|s| s["step"] == "providerAccount");
-    let step = step.unwrap();
-    assert_eq!((exit, &step["verdict"]), (0, &"deferred-to-launch".into()));
-    assert!(step["detail"].as_str().unwrap().contains("`doctor`"));
-    let (exit, ran) = answer(&[]);
-    assert_eq!(exit, 2, "{ran}");
-    assert_eq!(ran["error"]["details"]["reason"], "no-account-headroom");
+    let f = Fixture::new();
+    found(&f, "a stored token");
+    let unreadable = std::fs::Permissions::from_mode(0o000);
+    std::fs::set_permissions(token_file(&f), unreadable).unwrap();
+    found(&f, "a token file no one may read");
+
+    let f = Fixture::new();
+    let set = "provider account set default --type subscription";
+    let out = f.cli(&set.split(' ').collect::<Vec<_>>());
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    std::fs::remove_file(token_file(&f)).unwrap();
+    found(&f, "an account whose token is gone");
+
+    let f = Fixture::new();
+    let (helper, started) = (f.bin().join("helper"), f.bin().join("helper-started"));
+    let script = format!("#!/bin/sh\necho yes > '{}'\nexit 1\n", started.display());
+    statecraft_adapter::fixture::install_script(&helper, &script, 0o755).unwrap();
+    let helper = helper.display().to_string();
+    std::fs::remove_file(token_file(&f)).unwrap();
+    let set = ["provider", "token", "set", "--helper", "--", &helper];
+    let out = on_home_as_is(&f, &set);
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    let _ = std::fs::remove_file(&started);
+    let said = found(&f, "a helper");
+    assert!(!started.exists(), "the dry run started the helper");
+    assert!(!said.contains(&helper), "{said}");
 }
