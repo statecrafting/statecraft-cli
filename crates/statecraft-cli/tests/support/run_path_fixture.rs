@@ -93,6 +93,12 @@ impl Fixture {
         f.git(&["config", "user.email", "fixture@example.invalid"]);
         f.git(&["config", "user.name", "fixture"]);
         f.git(&["config", "commit.gpgsign", "false"]);
+        // A commit starts maintenance, which can still hold a lock file under
+        // `.git` after the commit has returned: a snapshot would see it, or
+        // lose it while reading. Set here, so it holds for every git started
+        // in the repository, the program's own among them.
+        f.git(&["config", "maintenance.auto", "false"]);
+        f.git(&["config", "gc.auto", "0"]);
         std::fs::write(f.project().join("README.md"), "x\n").unwrap();
         f.git(&["add", "."]);
         f.git(&["commit", "--quiet", "-m", "base"]);

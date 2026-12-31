@@ -25,6 +25,10 @@ impl Fixture {
         std::fs::create_dir(&root).unwrap();
         let f = Self { scratch, root };
         f.git(&["init", "-q", "--initial-branch=main"]);
+        // Maintenance after a commit can hold a lock file under `.git`, which
+        // [`snapshot`] reads.
+        f.git(&["config", "maintenance.auto", "false"]);
+        f.git(&["config", "gc.auto", "0"]);
         f.write(
             "spec-spine.toml",
             b"[meta]\nrequired_version = \"=0.23.0\"\n",
