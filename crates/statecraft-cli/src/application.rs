@@ -630,7 +630,10 @@ pub fn run_reconcile(ctx: &Context<'_>, op: &ReconcileOperands<'_>) -> Result<Re
             .collect(),
         Err(e) => return Ok(failed(&e)),
     };
-    // What is refused writes nothing, a queued halt request included.
+    // What is refused writes nothing, a queued halt request included, so this
+    // is asked before that request is applied. `reconcile` asks it again for
+    // every caller. The answers are the same: applying a request adds records
+    // of the halt, and none of this attempt's launch, outcome or provider.
     if let Err(refused) = statecraft_run::reconcile::check(&chain, &request, &observation) {
         return Ok(slice::reconcile_answer(Err(refused), audit).erase());
     }

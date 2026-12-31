@@ -1677,6 +1677,51 @@ fn a_reconciliation_asks_for_the_recorded_provider_first() {
     assert_eq!(f.launches(), 1, "reconciliation replayed a launch");
 }
 
+/// Spec 210 section 5: a halt request that waits stays where it is when the
+/// reconciliation is refused, and is recorded before one that is not.
+#[test]
+fn a_waiting_halt_stays_with_a_refused_reconciliation_and_goes_before_a_recorded_one() {
+    use statecraft_run::halt::{self, Scope};
+    use statecraft_run::record::{Chain, Kind};
+    let f = Fixture::new();
+    let (pid, _unblock) = crash_mid_session(&f, "block");
+    release(&f, &pid);
+    let file = f.attempt_dir(1).join("launched.json");
+    let written = std::fs::read(&file).unwrap();
+    let request = halt::Request {
+        scopes: &[Scope::Dispatch],
+        operator: "bart",
+        reason: "incident review",
+        at: "2026-12-31T00:00:00Z",
+    };
+    let waiting = halt::queue(&f.home(), &f.project(), "halt", &request).unwrap();
+    let bytes = std::fs::read(&waiting).unwrap();
+    let before = chain_bytes(&f);
+
+    // The record names a process that runs: this test's own.
+    let own = std::process::id();
+    let mut running: serde_json::Value = serde_json::from_slice(&written).unwrap();
+    running["pid"] = own.into();
+    running["identity"] =
+        serde_json::to_value(statecraft_adapter::identity::of(own).unwrap()).unwrap();
+    std::fs::write(&file, running.to_string()).unwrap();
+    let out = reconcile(&f, "unknown", "outcome-unknown", &[]);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    assert!(text(&out).contains("provider-running"), "{}", text(&out));
+    assert_eq!(chain_bytes(&f), before, "a refused reconciliation wrote");
+    assert_eq!(std::fs::read(&waiting).unwrap(), bytes);
+
+    std::fs::write(&file, &written).unwrap();
+    let out = reconcile(&f, "unknown", "outcome-unknown", &[]);
+    assert_eq!(code(&out), 0, "{}", text(&out));
+    assert!(!waiting.exists());
+    let (chain, _) = Chain::read(&f.home(), &f.project()).unwrap();
+    let state = halt::fold(&chain).unwrap();
+    assert_eq!(state.of(Scope::Dispatch).unwrap().operator, "bart");
+    let last = chain.entries().pop().unwrap();
+    assert_eq!(last.kind, Kind::Reconciliation, "the halt came first");
+}
+
 #[test]
 fn absent_is_refused_when_the_gate_released_a_tool_call_and_confirmed_is_recorded() {
     let f = Fixture::new();

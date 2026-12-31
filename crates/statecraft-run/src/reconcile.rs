@@ -396,6 +396,8 @@ pub fn reconcile(
 ) -> Result<Reconciliation, ReconcileError> {
     check(chain, request, &observation)?;
 
+    let operator = request.operator.trim();
+    let reason = request.reason.trim();
     let entries = chain.positioned_entries();
     let intent = entries.iter().map(|(_, e)| e).find(|e| {
         e.kind == Kind::Intent
@@ -423,9 +425,9 @@ pub fn reconcile(
         verdict: request.finding,
         basis: BASIS.to_string(),
         corroborated,
-        operator: request.operator.trim().to_string(),
+        operator: operator.to_string(),
         operator_provenance: OPERATOR_PROVENANCE.to_string(),
-        reason: request.reason.trim().to_string(),
+        reason: reason.to_string(),
         evidence: request.evidence.clone(),
         not_the_provider: request.not_the_provider
             && matches!(observation.provider, Some(ProviderStanding::Unknown(_))),
