@@ -51,6 +51,10 @@ impl Sandbox {
         git(&["config", "user.email", "test@example.invalid"]);
         git(&["config", "user.name", "test"]);
         git(&["config", "commit.gpgsign", "false"]);
+        // Maintenance after a commit can hold a lock file under `.git`, which
+        // the comparison of the whole tree reads.
+        git(&["config", "maintenance.auto", "false"]);
+        git(&["config", "gc.auto", "0"]);
         std::fs::write(s.project().join("README.md"), b"x\n").unwrap();
         git(&["add", "."]);
         git(&["commit", "--quiet", "-m", "one"]);
