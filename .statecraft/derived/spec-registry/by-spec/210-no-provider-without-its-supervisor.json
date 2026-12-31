@@ -68,7 +68,7 @@
     "sectionDigests": {
       "1-purpose": "3dfb0503e9cb55cb7e75560cf4cd106118d2a4b96c9acd161dc943de47b1d03f",
       "2-territory": "b871a194bfade8a6cf22b4dfe07a578b7342e58dbd98f6b59d1fbaf290700d8e",
-      "210-no-provider-without-its-supervisor": "37fa188095a08e756a5ff85ed2ac3ecb18010f4e875bdcb45a204bdd4ba53cdd",
+      "210-no-provider-without-its-supervisor": "5a3747b2477bb19949b5c058423346215b95daa4a4b38e4ff129733083ac2014",
       "3-1-the-watcher": "990fca1a3ef19dbd00220c2fcb50845a8e9ecffc0da8f8e2900568e39bbbad46",
       "3-2-the-gate": "811263fdb53ae5e96cb20df4620e7da0a73ecb55cfea678ad44cf71a5425abd4",
       "3-3-reconciling": "a12af2f2baef78bbee4c7e10bb7d83ed2fd634884e6781c408e2774ff1853a69",
@@ -76,7 +76,7 @@
       "3-5-scenarios": "6fd98aaca8e523de4ec9e707da17745e91496532b0bcbf9b0f4d7c58d432f845",
       "3-behavior": "7f75771910ac1aa22e897ef57fe7c417d597f4eae545fe1236c948f6ba98fbc5",
       "4-out-of-scope": "729652ac076550df8843a8c6cb721992e2561c0cb9cd593e0044f72d7d81cbdc",
-      "5-resolved-decisions": "b2ec426ee3f95c68b1e0ffe55be45453e28823e37dd49776e962871b36c6f8b7",
+      "5-resolved-decisions": "81c69341f79f92b7e3c580b90929719416f2709bc3e3b5373c1a0f7dcd0f2865",
       "verification": "27f3889521b518ec8bf07774f426552d6960bf47d7a56d5b548a97a94a8ea870"
     },
     "sectionHeadings": [
@@ -94,10 +94,10 @@
       "Verification"
     ],
     "specPath": "specs/210-no-provider-without-its-supervisor/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends specs 003, 004 and 015. A supervisor that is killed or crashes can handle nothing, so its provider goes on without a deadline, a halt or a record, and the admission gate goes on admitting its calls. A watcher outside the confinement ends the provider's group when the supervisor's pipe closes, the gate refuses a call when no supervisor has been seen for a bounded time, and run reconcile refuses while the recorded provider may still run.\n",
     "title": "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
   },
-  "shardHash": "a13fa86e4bab26fe11385d5e78549aed98f5f6e05f6b087b9d93dbc0b698f118",
+  "shardHash": "87ca5f892c723b1f5da09ed9ac0e77d3c360b8f6caf97209277a19637e432e0c",
   "specVersion": "1.11.0"
 }
