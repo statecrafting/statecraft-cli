@@ -163,7 +163,7 @@ fn body(
         format!("Statecraft-Run: {} attempt {n}", l.run_id),
         format!(
             "Statecraft-Spec: {} contract {}",
-            l.run_id,
+            statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id),
             contract_digest(l).unwrap_or_else(none)
         ),
         format!("Statecraft-Base: {}", l.attempt.base_commit),
@@ -409,7 +409,7 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     // Spec 135 section 3.4 point 5: the title names the spec the run is for,
     // and a revision's says which return it answers.
     let spec_id = statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id);
-    let title = if spec_id == l.run_id {
+    let title = if statecraft_run::spec_return::revision_of_run(&l.chain, &l.run_id).is_none() {
         title(&l.root, &spec_id)
     } else {
         format!("{spec_id}: revision of the returned draft ({})", l.run_id)

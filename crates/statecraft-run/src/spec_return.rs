@@ -29,6 +29,10 @@ pub const MAX_FINDINGS: usize = 50;
 pub const MAX_SUMMARY_BYTES: usize = 500;
 /// The intent member a revise attempt records its findings under.
 pub const INTENT_KEY: &str = "revise";
+
+/// The attempt intent's member that names the spec its run is for (spec 154
+/// section 3.11). An intent without it is read by its run's name.
+pub const SPEC_KEY: &str = "spec";
 /// The word of a draft that has not moved since it was returned.
 pub const AWAITING_REVISION: &str = "awaiting-revision";
 /// The word of a draft whose text is no longer the returned text.
@@ -73,18 +77,55 @@ pub fn spec_of<'a>(run: &'a str, revise: Option<&Value>) -> &'a str {
         .unwrap_or(run)
 }
 
-/// The spec `run` is for, read from the run record (spec 135 section 3.4
-/// point 5): no reader takes a run's id for its spec's id.
-#[must_use]
-pub fn spec_of_run(chain: &crate::record::Chain, run: &str) -> String {
-    let revise = chain.entries().into_iter().find_map(|e| {
+/// The first value an attempt intent of `run` records under `member`.
+fn recorded(chain: &crate::record::Chain, run: &str, member: &str) -> Option<Value> {
+    chain.entries().into_iter().find_map(|e| {
         (e.kind == crate::record::Kind::Intent
             && e.subject == crate::session::INTENT_SUBJECT
             && e.run_id == run)
-            .then(|| e.detail.get(INTENT_KEY).cloned())
+            .then(|| e.detail.get(member).cloned())
             .flatten()
-    });
-    spec_of(run, revise.as_ref()).to_string()
+    })
+}
+
+/// The spec `run` is for, read from the run record (spec 135 section 3.4
+/// point 5): no reader takes a run's id for its spec's id. The `spec` its
+/// intent records is the answer where there is one (spec 154 section 3.11);
+/// without it the run is named after its spec, or is a revision.
+#[must_use]
+pub fn spec_of_run(chain: &crate::record::Chain, run: &str) -> String {
+    match recorded(chain, run, SPEC_KEY) {
+        Some(Value::String(spec)) if !spec.is_empty() => spec,
+        _ => spec_of(run, revision_of_run(chain, run).as_ref()).to_string(),
+    }
+}
+
+/// Whether an intent of `run` records its spec, so every later one does too.
+#[must_use]
+pub fn records_spec(chain: &crate::record::Chain, run: &str) -> bool {
+    recorded(chain, run, SPEC_KEY).is_some()
+}
+
+/// The `detail.revise` of a revision's run, and `None` for every other run.
+/// This, and never a run's name, says whether it is a revision (spec 154
+/// section 3.11).
+#[must_use]
+pub fn revision_of_run(chain: &crate::record::Chain, run: &str) -> Option<Value> {
+    recorded(chain, run, INTENT_KEY)
+}
+
+/// The last run that builds `spec` and has an attempt, and no revision of its
+/// draft.
+#[must_use]
+pub fn latest_build_of(chain: &crate::record::Chain, spec: &str) -> Option<String> {
+    crate::session::runs(chain)
+        .into_iter()
+        .rfind(|run| {
+            !run.attempts.is_empty()
+                && revision_of_run(chain, &run.id).is_none()
+                && spec_of_run(chain, &run.id) == spec
+        })
+        .map(|run| run.id)
 }
 
 /// A refusal of this spec's verbs. Exit 2; nothing was written.
@@ -629,9 +670,9 @@ impl View {
 
 /// The revise attempt of `spec_id` whose accepted candidate produced the
 /// spec.md that HEAD holds: `{ run, attempt }`, or [`OUTSIDE`]. The run is
-/// the revision's own (spec 135 section 3.4), and its attempts are the ones
-/// that record `detail.revise` for this return, with the candidate's digest
-/// read by `candidate_digest`.
+/// the revision's own (spec 135 section 3.4), found by the return its attempts
+/// record in `detail.revise` and not by its name (spec 154 section 3.11), with
+/// the candidate's digest read by `candidate_digest`.
 #[must_use]
 pub fn revised_by(
     chain: &crate::record::Chain,
@@ -640,16 +681,18 @@ pub fn revised_by(
     head_digest: &str,
     candidate_digest: &dyn Fn(&str) -> Option<String>,
 ) -> Value {
-    let run = run_id(spec_id, &entry.id);
-    let fold: Fold = crate::review::fold(chain, &run);
+    let mut folds: std::collections::BTreeMap<String, Fold> = std::collections::BTreeMap::new();
     for e in chain.entries() {
         if e.kind != crate::record::Kind::Intent
             || e.subject != crate::session::INTENT_SUBJECT
-            || e.run_id != run
             || e.detail[INTENT_KEY]["return"].as_str() != Some(entry.id.as_str())
+            || spec_of_run(chain, &e.run_id) != spec_id
         {
             continue;
         }
+        let fold = folds
+            .entry(e.run_id.clone())
+            .or_insert_with(|| crate::review::fold(chain, &e.run_id));
         let Some(acceptance) = fold.acceptance(e.attempt) else {
             continue;
         };
@@ -660,7 +703,7 @@ pub fn revised_by(
             continue;
         };
         if candidate_digest(candidate).as_deref() == Some(head_digest) {
-            return json!({ "run": run, "attempt": e.attempt });
+            return json!({ "run": e.run_id, "attempt": e.attempt });
         }
     }
     Value::String(OUTSIDE.to_string())

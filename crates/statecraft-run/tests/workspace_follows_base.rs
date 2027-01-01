@@ -415,6 +415,7 @@ fn a_base_that_moves_during_the_attempt_is_still_interrupted() {
 
 const DISCARD: IntentDetail<'static> = IntentDetail {
     discard_work: true,
+    spec: None,
     provider_account: None,
     contract: None,
     admission: None,

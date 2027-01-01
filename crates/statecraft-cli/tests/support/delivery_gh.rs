@@ -103,7 +103,7 @@ case "$1 $2" in
   *) exit 96 ;;
 esac
 case "$3 $4" in
-  'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x/'*) serve open-prs.json '[]' ;;
+  'GET repos/o/r/pulls?state=open&head=o:statecraft/107-x'[/.]*) serve open-prs.json '[]' ;;
   # Spec 130: the one branch `land ratify` pushes for a spec.
   'GET repos/o/r/pulls?state=open&head=o:statecraft/ratify/107-x') serve open-prs.json '[]' ;;
   'POST repos/o/r/pulls')
