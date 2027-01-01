@@ -69,6 +69,10 @@ pub enum Error {
     /// exit is the one its status alone gives.
     #[error("{0}")]
     Unregistered(Box<registration::Unregistered>),
+    /// The cell refused the chain a request was made under (spec 154 section
+    /// 3.3); the word says what may be done (exit 2).
+    #[error("{0}")]
+    Delegation(executions::Refusal),
 }
 
 impl Error {

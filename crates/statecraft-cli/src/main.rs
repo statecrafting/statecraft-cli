@@ -1018,7 +1018,7 @@ fn dispatch(invocation: &Invocation) -> i32 {
             let outcome = match invocation.verb {
                 Verb::HostedLogin => hosted::login(&home, &invocation.rest),
                 Verb::HostedLogout => hosted::logout(&home, &invocation.rest),
-                Verb::HostedSubmit => hosted::submit(&home, &invocation.rest),
+                Verb::HostedSubmit => hosted::submit(&home, &registry, &invocation.rest, absolute),
                 _ => hosted::decision(&home, &invocation.rest),
             };
             match outcome {

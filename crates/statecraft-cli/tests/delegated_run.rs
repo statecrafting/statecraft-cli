@@ -713,3 +713,416 @@ fn chainless_run_asks_no_cell_and_records_no_delegation() {
     let usage = f.cli(&["run", &f.root(), SPEC, "--delegation", "short"]);
     assert_eq!(usage.status.code(), Some(3), "{usage:?}");
 }
+
+// Sections 3.6 and 3.7: what a finished attempt sends.
+
+const SUBMISSIONS: &str = "/api/evidence/submissions";
+const REVISION: &str = "5656565656565656565656565656565656565656565656565656565656565656";
+
+fn revisions() -> String {
+    format!("/api/repositories/{REPOSITORY}/revisions")
+}
+
+type Change = fn(&mut Vec<(&str, Cbor)>);
+
+/// What a cell that takes every registration and submission answers; a renewal
+/// is answered with the mint's block, `renewed`.
+fn taking(minted: Change, renewed: Change) -> impl Fn(&Request) -> Answer + Send + Sync {
+    let mints = std::sync::Mutex::new(Vec::<Request>::new());
+    move |request| {
+        if request.path == MINT {
+            mints.lock().unwrap().push(request.clone());
+            return cell::json(201, json!({"chain": chain_for(request, minted)}));
+        }
+        if request.path == RENEW {
+            let mints = mints.lock().unwrap();
+            let asked = sent(request)["attempt"].clone();
+            let mint = mints.iter().find(|m| sent(m)["attempt"] == asked).unwrap();
+            // Signed by the key the host has now.
+            let mut mint = mint.clone();
+            let header = |(k, _): &&mut (String, String)| k.eq_ignore_ascii_case(HOST_REQUEST);
+            let now = request.header(HOST_REQUEST).unwrap().to_string();
+            mint.headers.iter_mut().find(header).unwrap().1 = now;
+            return cell::json(200, json!({"chain": chain_for(&mint, renewed)}));
+        }
+        cell::json(201, json!({"revision": REVISION}))
+    }
+}
+
+const HOST_REQUEST: &str = "Statecraft-Host-Request";
+const CHAIN: &str = "Statecraft-Delegation-Chain";
+
+fn later(members: &mut Vec<(&str, Cbor)>) {
+    for (name, value) in members {
+        match *name {
+            "issuedAt" => *value = Cbor::Int(4_000_000_000_001),
+            "notAfter" => *value = Cbor::Int(4_000_014_400_001),
+            _ => {}
+        }
+    }
+}
+
+/// One attempt under the delegation, accepted: its run and its receipt's file.
+fn accepted(f: &Fixture) -> (String, std::path::PathBuf) {
+    let (code, answer) = delegated(f);
+    assert_eq!(code, 0, "{answer}");
+    let (run, attempt) = attempts(f).pop().unwrap();
+    std::fs::write(f.bin.path().join("suite"), "true").unwrap();
+    let out = f.cli(&["accept", &f.root(), &run, "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    // The next launch plans no suite.
+    std::fs::remove_file(f.bin.path().join("suite")).unwrap();
+    let file = f.bin.path().join(format!("receipt-{attempt}.json"));
+    std::fs::write(&file, &out.stdout).unwrap();
+    (run, file)
+}
+
+fn submit(f: &Fixture, receipt: &std::path::Path) -> (i32, Value) {
+    let receipt = receipt.display().to_string();
+    f.json(&["hosted", "submit", &f.root(), "--receipt", &receipt])
+}
+
+/// What was asked of the cell after the mints.
+fn after_mints(cell: &Cell) -> Vec<Request> {
+    let asked = cell.requests().into_iter();
+    asked.filter(|r| r.path != MINT).collect()
+}
+
+/// The JSON of a submission's first part.
+fn submission(request: &Request) -> Value {
+    let body = String::from_utf8_lossy(&request.body).into_owned();
+    let part = body.split("\r\n\r\n").nth(1).unwrap();
+    serde_json::from_str(part.split("\r\n--").next().unwrap()).unwrap()
+}
+
+/// The chain a request presents, which its signature names by digest.
+fn presented(request: &Request) -> String {
+    assert_eq!(bearer(request), None, "{}", request.path);
+    let chain = request.header(CHAIN).unwrap().to_string();
+    let signed = request.header(HOST_REQUEST).unwrap();
+    let signed = B64.decode(signed.split('.').next().unwrap()).unwrap();
+    let signed = cbor::decode(&signed).unwrap();
+    let members = signed.as_map().unwrap();
+    assert_eq!(members["path"], Cbor::Text(request.path.clone()));
+    let digest = statecraft_envelope::hash::Hash::of(chain.as_bytes());
+    assert_eq!(members["chain_digest"], Cbor::Bytes(digest.0.to_vec()));
+    chain
+}
+
+fn records_of(f: &Fixture, run: &str, attempt: u32) -> std::path::PathBuf {
+    let places = statecraft_home::launch::Places::of(f.home.path(), f.target.path());
+    let of = statecraft_home::launch::AttemptIdentity {
+        run_id: run.into(),
+        attempt,
+    };
+    of.records_dir(&places)
+}
+
+/// The attempt's lease is over: its chain is one that ended long ago.
+fn lapse(f: &Fixture, cell: &Cell, run: &str, attempt: u32) {
+    let asked = cell.requests();
+    let mint = asked
+        .iter()
+        .find(|r| r.path == MINT && sent(r)["attempt"] == attempt)
+        .unwrap();
+    let chain = chain_for(mint, |members| {
+        for (name, value) in members {
+            match *name {
+                "issuedAt" => *value = Cbor::Int(1_000),
+                "notAfter" => *value = Cbor::Int(2_000),
+                _ => {}
+            }
+        }
+    });
+    let file = records_of(f, run, attempt).join("delegation-chain");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(file, chain).unwrap();
+}
+
+/// The revision and then its receipt, on the host's key alone, with the spec,
+/// the branch and the recorded parent. Sent again, it is not registered again.
+#[test]
+fn via_receipt_is_sent_under_the_attempts_chain() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    let (run, receipt) = accepted(&f);
+    let built = outcome(&f)["candidate"].clone();
+    let root = f.root();
+    let file = receipt.display().to_string();
+    let (code, plan) = f.json(&["hosted", "submit", &root, "--receipt", &file, "--plan"]);
+    assert_eq!(code, 0, "{plan}");
+    assert_eq!(after_mints(&cell).len(), 0);
+    let branch = format!("statecraft/{run}/1");
+    assert_eq!(plan["plan"]["delegation"]["branch"], branch);
+
+    let (code, answer) = submit(&f, &receipt);
+    assert_eq!(code, 0, "{answer}");
+    let asked = after_mints(&cell);
+    let [registration, intake] = asked.as_slice() else {
+        panic!("{asked:?}")
+    };
+    assert_eq!(registration.path, revisions());
+    assert_eq!(intake.path, SUBMISSIONS);
+    assert_eq!(presented(registration), presented(intake));
+    let oid = |id: &Value| json!({"format": "sha1", "oid": id});
+    assert_eq!(
+        sent(registration),
+        json!({"commit": oid(&built["commit"]), "tree": oid(&built["tree"]),
+               "base": oid(&built["parent"]), "spec": SPEC, "branch": branch})
+    );
+    let field = submission(intake);
+    assert_eq!(field["spec"], SPEC);
+    assert_eq!(field["revision"], REVISION);
+    assert!(field["manifest"].get("spec").is_none() && field.get("via").is_none());
+    let digest = statecraft_envelope::hash::Hash::of(presented(intake).as_bytes()).to_hex();
+    let under = &answer["submission"]["delegation"];
+    assert_eq!(under["chainDigest"], digest);
+    for said in [&answer.to_string(), &plan.to_string()] {
+        assert!(!said.contains("root.key.sig") && !said.contains(PERSON));
+    }
+
+    assert_eq!(submit(&f, &receipt).0, 0);
+    assert_eq!(cell.count("POST", &revisions()), 1);
+    assert_eq!(cell.count("POST", SUBMISSIONS), 2);
+}
+
+/// A lease that has ended, a key that was changed, and the cell's own word each
+/// lead to one renewal, and what follows is under the new chain.
+#[test]
+fn expiry_and_revocation_chain_is_renewed_before_it_is_presented() {
+    for case in ["lapsed", "rotated", "told"] {
+        let takes = taking(|_| (), later);
+        let cell = Cell::start(Box::new(move |_, request, count| {
+            if case == "told" && request.path == revisions() && count == 0 {
+                return word(404, "delegation-expired");
+            }
+            takes(request)
+        }));
+        let f = at_cell(&cell.origin, true);
+        let (run, receipt) = accepted(&f);
+        match case {
+            "lapsed" => lapse(&f, &cell, &run, 1),
+            "rotated" => assert_eq!(f.json(&["host", "key", "rotate"]).0, 0),
+            _ => {}
+        }
+        let (code, answer) = submit(&f, &receipt);
+        assert_eq!(code, 0, "{case}: {answer}");
+        let asked = after_mints(&cell);
+        let renewals: Vec<&Request> = asked.iter().filter(|r| r.path == RENEW).collect();
+        assert_eq!(renewals.len(), 1, "{case}");
+        assert_eq!(
+            sent(renewals[0]),
+            json!({"attempt": 1, "delegation": DELEGATION, "repository": REPOSITORY, "run": run})
+        );
+        assert!(renewals[0].header(CHAIN).is_none(), "{case}");
+        let [.., registration, intake] = asked.as_slice() else {
+            panic!("{case}: {asked:?}")
+        };
+        let kept = records_of(&f, &run, 1).join("delegation-chain.2");
+        let kept = std::fs::read_to_string(kept).unwrap();
+        assert_eq!(presented(registration), kept, "{case}");
+        assert_eq!(presented(intake), kept, "{case}");
+    }
+}
+
+/// Section 3.10 rule 2: the word stops the verb under either status.
+#[test]
+fn expiry_and_revocation_word_stops_a_submission() {
+    for status in [403, 404, 503] {
+        let takes = taking(|_| (), |_| ());
+        let cell = Cell::start(Box::new(move |_, request, _| {
+            if request.path == revisions() {
+                return word(status, "delegation-revoked");
+            }
+            takes(request)
+        }));
+        let f = at_cell(&cell.origin, true);
+        let (_, receipt) = accepted(&f);
+        let (code, answer) = submit(&f, &receipt);
+        assert_eq!(code, 2, "{status}: {answer}");
+        assert_eq!(answer["reason"], "delegation-revoked");
+        assert!(!answer.to_string().contains("own text"), "{answer}");
+        assert_eq!(after_mints(&cell).len(), 1);
+    }
+}
+
+/// Section 3.7: an earlier attempt registers its own candidate while its block
+/// lives, and never by a renewal. A later attempt's commit is not its own.
+#[test]
+fn via_earlier_attempt_registers_its_own_work_or_none() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    let (run, first) = accepted(&f);
+    std::fs::write(f.bin.path().join("session.sh"), "echo more > more.txt\n").unwrap();
+    let (again, second) = accepted(&f);
+    assert_eq!(again, run);
+
+    let text = std::fs::read_to_string(&second).unwrap();
+    let forged = f.bin.path().join("forged.json");
+    std::fs::write(
+        &forged,
+        text.replace(&format!("{run}/2"), &format!("{run}/1")),
+    )
+    .unwrap();
+    let (code, answer) = submit(&f, &forged);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "not-this-attempts-commit");
+    assert_eq!(after_mints(&cell).len(), 0);
+
+    assert_eq!(submit(&f, &first).0, 0);
+    let registered = after_mints(&cell);
+    assert_eq!(
+        sent(&registered[0])["branch"],
+        format!("statecraft/{run}/1")
+    );
+
+    // Sent before, and its lease is over: nothing goes out.
+    lapse(&f, &cell, &run, 1);
+    let (code, answer) = submit(&f, &first);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-scope");
+    assert_eq!(after_mints(&cell).len(), registered.len());
+}
+
+/// Section 3.6: a branch the block does not cover is neither pushed nor named.
+#[test]
+fn branch_prefix_of_the_block_covers_what_is_pushed_and_named() {
+    fn prefix(members: &mut Vec<(&str, Cbor)>, text: &str) {
+        for (name, value) in members {
+            if *name == "branchPrefix" {
+                *value = Cbor::Text(text.into());
+            }
+        }
+    }
+    let elsewhere: Change = |members| prefix(members, "statecraft/other/");
+    let empty: Change = |members| prefix(members, "");
+    for (named, said) in [
+        (elsewhere, "the block's prefix `statecraft/other/`"),
+        (empty, "the block names no branch prefix"),
+    ] {
+        let takes = taking(named, named);
+        let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+        let f = at_cell(&cell.origin, true);
+        let (run, receipt) = accepted(&f);
+        let root = f.root();
+        for (code, answer) in [submit(&f, &receipt), f.json(&["land", "open", &root, &run])] {
+            assert_eq!(code, 2, "{answer}");
+            assert_eq!(answer["reason"], "branch-outside-prefix");
+            assert!(
+                answer["detail"].as_str().unwrap().contains(said),
+                "{answer}"
+            );
+        }
+        assert_eq!(after_mints(&cell).len(), 0);
+    }
+}
+
+/// Section 3.7: the base is the recorded parent, whatever the receipt says, and
+/// a commit registered before keeps its id under a renewed chain. The plan says
+/// both, and what it would refuse.
+#[test]
+fn via_plan_says_what_is_renewed_and_what_is_registered() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    let (run, receipt) = accepted(&f);
+    let parent = outcome(&f)["candidate"]["parent"].clone();
+    let text = std::fs::read_to_string(&receipt).unwrap();
+    let mut without: Value = serde_json::from_str(&text).unwrap();
+    let named = without.pointer_mut("/report/receipt/base").unwrap();
+    assert_eq!(*named, parent);
+    *named = json!("");
+    std::fs::write(&receipt, without.to_string()).unwrap();
+    let plan = |receipt: &std::path::Path| {
+        let (root, file) = (f.root(), receipt.display().to_string());
+        f.json(&["hosted", "submit", &root, "--receipt", &file, "--plan"])
+    };
+    let said = |answer: &Value| {
+        let of = &answer["plan"]["delegation"];
+        (of["renewed"].clone(), of["registeredAs"].clone())
+    };
+    let (code, answer) = plan(&receipt);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(said(&answer), (json!(false), Value::Null));
+
+    // Another verb is at the kept ids.
+    let ids = f.home.path().join("executions/revisions.jsonl.lock");
+    let held = statecraft_run::lock::try_acquire_file(&ids).unwrap();
+    let (code, answer) = submit(&f, &receipt);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "submission-in-progress");
+    assert_eq!(after_mints(&cell).len(), 0);
+    drop(held);
+
+    assert_eq!(submit(&f, &receipt).0, 0);
+    assert_eq!(sent(&after_mints(&cell)[0])["base"]["oid"], parent);
+    lapse(&f, &cell, &run, 1);
+    let (code, answer) = plan(&receipt);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(said(&answer), (json!(true), json!(REVISION)));
+    assert_eq!(cell.count("POST", RENEW), 0);
+    assert_eq!(submit(&f, &receipt).0, 0);
+    assert_eq!(cell.count("POST", RENEW), 1);
+    assert_eq!(cell.count("POST", &revisions()), 1);
+    assert_eq!(cell.count("POST", SUBMISSIONS), 2);
+
+    // A later attempt, and the key is changed: the plan refuses as the verb
+    // does, and names the cause.
+    std::fs::write(f.bin.path().join("session.sh"), "echo more > more.txt\n").unwrap();
+    accepted(&f);
+    assert_eq!(f.json(&["host", "key", "rotate"]).0, 0);
+    let asked = after_mints(&cell).len();
+    for (code, answer) in [plan(&receipt), submit(&f, &receipt)] {
+        assert_eq!(code, 2, "{answer}");
+        assert_eq!(answer["reason"], "delegation-scope");
+        assert!(answer.to_string().contains("key was changed"), "{answer}");
+    }
+    assert_eq!(after_mints(&cell).len(), asked);
+}
+
+/// A delegated run's work is never sent as a person's: not when its record
+/// does not read, and not to another cell.
+#[test]
+fn via_is_not_dropped_for_the_persons_sign_in() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    let (run, receipt) = accepted(&f);
+    let (root, file) = (f.root(), receipt.display().to_string());
+    let (code, answer) = f.json(&[
+        "hosted",
+        "submit",
+        &root,
+        "--receipt",
+        &file,
+        "--cell",
+        "http://127.0.0.1:9",
+    ]);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-scope");
+    // A run this host has no record of.
+    let text = std::fs::read_to_string(&receipt).unwrap();
+    let other = f.bin.path().join("other.json");
+    let bits = "0123456789abcdef".repeat(2);
+    std::fs::write(&other, text.replace(&run, &format!("{SPEC}.{bits}"))).unwrap();
+    let (code, answer) = submit(&f, &other);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-invalid");
+    let records = statecraft_run::record::chain_path(f.home.path(), f.target.path());
+    std::fs::write(records, "not a record\n").unwrap();
+    let (code, answer) = submit(&f, &receipt);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "chain-unreadable");
+    // The directory has two registrations, so its record is not known.
+    let link = f.bin.path().join("link");
+    std::os::unix::fs::symlink(f.target.path(), &link).unwrap();
+    let link = link.display().to_string();
+    f.cli(&["project", "register", &link]);
+    let out = f.cli(&["hosted", "submit", &root, "--receipt", &file]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("more than one path"), "{out:?}");
+    assert_eq!(after_mints(&cell).len(), 0);
+}

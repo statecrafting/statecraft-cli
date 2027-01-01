@@ -13,6 +13,7 @@
 //! operator's own `git` and `gh`; the record and the order are this module's.
 
 use crate::application::{Context, Response, Usage, failed};
+use crate::attempt_chain;
 use crate::decision::{self, Loaded, judge_checks, now, refused};
 use crate::exit::Exit;
 use crate::render::Answer;
@@ -348,6 +349,11 @@ pub fn open(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
 
 fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     let n = l.attempt.number;
+    let branch = attempt_chain::delivery_branch(&l.fold, &l.run_id, n);
+    // Spec 154 section 3.6, before anything is written anywhere.
+    if let Some(delegation) = attempt_chain::recorded(&l.chain, &l.run_id, n) {
+        attempt_chain::within_prefix(&delegation, &branch)?;
+    }
     // Spec 154 section 3.4: no route mints a delegated run's GitHub token yet,
     // and the operator's credential never stands in for it.
     if statecraft_run::spec_return::delegation_of_run(&l.chain, &l.run_id).is_some() {
@@ -417,7 +423,6 @@ fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     }
     let candidate = acceptance.detail.candidate.clone().unwrap_or_default();
     let tree = acceptance.detail.tree.clone().unwrap_or_default();
-    let branch = format!("statecraft/{}/{n}", l.run_id);
     // Spec 135 section 3.4 point 5: the title names the spec the run is for,
     // and a revision's says which return it answers.
     let spec_id = statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id);

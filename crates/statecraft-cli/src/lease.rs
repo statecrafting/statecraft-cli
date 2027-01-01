@@ -22,7 +22,7 @@ const REVOKED: &str = "delegation-revoked";
 const UNSIGNED: &str = "request-not-sent";
 
 /// Milliseconds since the Unix epoch, which a block's times are in.
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()

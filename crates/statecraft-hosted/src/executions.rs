@@ -207,6 +207,20 @@ pub fn chain_line_fits(chain: &str) -> bool {
     CHAIN_HEADER.len() + ": ".len() + chain.len() + "\r\n".len() <= CHAIN_LINE_MAX
 }
 
+fn listed(said: &str) -> Option<&'static str> {
+    WORDS.into_iter().find(|word| *word == said)
+}
+
+/// The word of section 3.3's table that an answer under any `4xx` or `503`
+/// carries, compared byte for byte (spec 154 R-10).
+pub(crate) fn listed_word(reply: &Reply) -> Option<&'static str> {
+    if !(400..500).contains(&reply.status) && reply.status != 503 {
+        return None;
+    }
+    let body: Value = serde_json::from_slice(&reply.body).ok()?;
+    listed(body.get("error")?.as_str()?)
+}
+
 fn unanswered() -> NoChain {
     NoChain::Refused(Refusal {
         word: HUB_REQUIRED,
@@ -257,7 +271,7 @@ fn chain(reply: &Reply) -> Result<String, NoChain> {
     }
     let word = member("error")
         .filter(|_| (400..500).contains(&reply.status))
-        .and_then(|said| WORDS.into_iter().find(|w| *w == said))
+        .and_then(listed)
         .unwrap_or(HUB_REQUIRED);
     Err(NoChain::Refused(Refusal {
         word,
