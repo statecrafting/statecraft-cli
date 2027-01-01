@@ -26,15 +26,14 @@
       "123-run-record-submission",
       "127-host-signing-key",
       "135-return-file-digest-and-revision-run",
-      "149-host-key-auth-no-refresh-token",
       "150-host-request-and-commit-key",
       "151-envelope-delegation-via",
       "168-provider-account-pool"
     ],
     "implementingPaths": [],
     "specId": "154-delegated-run-lifecycle",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "5778ff05f66ec878adc05a1d46ad555e45bfd7221533f74cb92b093fe0aec684"
+  "shardHash": "7776b786e7b94cc1f7f59484bcdf29b7f9d2c1f6a2bffaa9b4d20f1fccf3cc62"
 }
