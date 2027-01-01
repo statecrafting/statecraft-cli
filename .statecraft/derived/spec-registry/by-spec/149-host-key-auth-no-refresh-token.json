@@ -74,10 +74,10 @@
       "Verification"
     ],
     "specPath": "specs/149-host-key-auth-no-refresh-token/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Amends spec 121. Spec 121's owner decision of 2026-12-09 (its former section 6 item 3) has the host worker hold the enrolling person's device-grant token, so the person's refresh token rests on the host. The platform's design 12 (agent delegation), adopted 2026-12-11, reverses that item: the device grant binds the host to the person once, and afterwards the host authenticates with its enrolled key and holds no refresh token of the person's. This spec states that change for host mode. The platform's spec 031, approved 2026-12-29, admits such calls on a host's own routes. Nothing is built before this spec is ratified.\n",
     "title": "Once the device grant binds a host, the host holds no refresh token of the person's and authenticates to the hub with its enrolled key"
   },
-  "shardHash": "90aca86629ccd1fb5998e247eec807ade245485e8711da65263c90abb7765976",
+  "shardHash": "901c1dc0c31a9138956300c57859ec28907fb6ce7ca796ec4d0ad93a7dce9ea3",
   "specVersion": "1.11.0"
 }

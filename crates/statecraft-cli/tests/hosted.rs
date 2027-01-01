@@ -275,6 +275,11 @@ fn submit_plans_without_a_request_and_refuses_without_a_receipt() {
     assert!(c.requests().is_empty());
 }
 
+/// What a cell answered to one submitted receipt, with its digests replaced.
+fn cell_answer() -> Value {
+    serde_json::from_str(include_str!("fixtures/cell-submission-answer.json")).unwrap()
+}
+
 #[test]
 fn submit_registers_submits_and_records_runtime_state_only() {
     let c = cell(|_, req, n| {
@@ -284,10 +289,7 @@ fn submit_registers_submits_and_records_runtime_state_only() {
                 json!({"revision": REV, "repository": REPO}),
             )
         } else if req.path == "/api/evidence/submissions" {
-            answer(
-                200,
-                json!({"attestations": ["x"], "verdicts": [{"integrity": "pass"}]}),
-            )
+            answer(200, cell_answer())
         } else {
             answer(404, json!({}))
         }
@@ -315,6 +317,7 @@ fn submit_registers_submits_and_records_runtime_state_only() {
     assert_eq!(again.status.code(), Some(0), "{again:?}");
     let a = json_naming::from_output(&first.stdout).unwrap();
     let b = json_naming::from_output(&again.stdout).unwrap();
+    assert_eq!(a["report"]["answer"], cell_answer());
     assert_eq!(a["report"]["submission"]["registered"], "new");
     assert_eq!(b["report"]["submission"]["registered"], "existing");
     assert_eq!(

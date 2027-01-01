@@ -14,8 +14,8 @@
     ],
     "implementingPaths": [],
     "specId": "216-acceptance-without-a-session",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "0db6ef24bc26ced30fae89e269d9515880c6fa187d6aa16eb769f63ac6318059"
+  "shardHash": "97d0521d5cf6dcfa1423a68649a6db10ee6115bfb7b7dceac31e8c29dc343706"
 }

@@ -1,7 +1,7 @@
 ---
 id: "216-acceptance-without-a-session"
 title: "The acceptance record behind a delegated decision is judged by its host's signature and its tree and need not name a session, and the authoring attempt's session gets a record that can be sent"
-status: draft
+status: approved
 implementation: pending
 created: "2027-01-01"
 summary: >

@@ -1,7 +1,7 @@
 ---
 id: "217-renewal-and-revocation"
 title: "A renewal the cell answers rate-limited is asked for again, and a run whose delegation is revoked no longer holds up a loop"
-status: draft
+status: approved
 implementation: pending
 created: "2027-01-01"
 summary: >

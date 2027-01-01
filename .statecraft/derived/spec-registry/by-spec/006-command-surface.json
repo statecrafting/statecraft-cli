@@ -37,7 +37,7 @@
     "id": "006-command-surface",
     "implementation": "complete",
     "sectionDigests": {
-      "006-the-command-surface": "617851d794119577da1759c29d1d7c721c0637025e70822a59ba12a2ed94daff",
+      "006-the-command-surface": "5c82bc9a2ba44683180d66cfe0991cc22b3b277c27459d35f0a47e923d768457",
       "1-purpose": "e6e22a8e8dc18f59110b16adb2684860ed768cf61e37d71ed95a9ab10064a607",
       "2-territory": "2a51dc6c2d08c14c669875b1a001da52a60b50885e44feac976b7f3cd2dd7441",
       "3-1-the-command-tree": "f08e1bfe0c4b8d39521b9e88c03633332f3642a72b856947b88466bcc07b795a",
@@ -62,7 +62,7 @@
       "3-9-inspection-is-a-fold-and-reads-nothing-else": "98671d6dcd95497894a5e7f80f2c8fbcc672b583b29c88af0b95b694f150bf38",
       "3-behavior": "3d5de434094500376621eeda474675cc07ba464ffdcb8b6822fa2936c468c42f",
       "4-out-of-scope": "55fb20ad589fed8825d78a3127c82be59f85d96bc4db3dba59887615afcb5c43",
-      "5-resolved-decisions": "bbabc72d588669a8d23e46b2348801d520b2359841e606cca8c49c89c4df63ad",
+      "5-resolved-decisions": "e39fa49b01e5fbf997ec1782ab3d597d7c9c2d20a139765ad07fe678ce321111",
       "verification": "2bfe419ddb94543d84747c3a99438655305ddc5e9c3b1adbd677fd85dd9c28f2"
     },
     "sectionHeadings": [
@@ -99,6 +99,6 @@
     "summary": "The binary, and every verb reachable through it. Specs 002 to 005 each describe operator verbs and then own only a library crate, so nothing they specify is runnable. This spec owns crates/statecraft-cli/ and binds those verbs to a process: the command tree, the rule that a command is a thin binding and never a second implementation, the closed exit-code vocabulary that distinguishes a refusal from a failure from a finding, human and --json output as two renderings of one value, and the binary's name being a recorded decision rather than a Cargo default. It also carries the work, run and accept bindings that were specified separately as 009: discovery as a join of two spec-spine reports because one of them does not carry status, inspection as a read-only fold of the run record and nothing else, and the rule that a binding needing a library entry point gets it from the crate that owns the behavior. Section 3.11.1 adds the five verbs 002 sections 3.25 to 3.29 need: inspecting and explicitly upgrading the required harness identity, obtaining the managed-session payload, and recording startup evidence beside submitting qualification evidence for admission.\n",
     "title": "The command surface: one binary, every verb the other specs name, and what an exit code means"
   },
-  "shardHash": "04e70c2250249e3bcddf8b80a5faec0c86ff6374782a9ef58e640921b9152369",
+  "shardHash": "ca80a0d9e8701811df08bae82585b9267fb5eafbaa01d0f4e4c2c18a39f6a4fd",
   "specVersion": "1.11.0"
 }
