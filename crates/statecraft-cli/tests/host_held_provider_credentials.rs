@@ -20,6 +20,8 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const PATH: &str = "/usr/bin:/bin";
 const BASE_URL: &str = "ANTHROPIC_BASE_URL";
@@ -184,8 +186,16 @@ fn the_child_gets_a_per_attempt_token_and_the_gateway_never_the_operators() {
     assert!(ask(&other, &preflight(&others)).starts_with("HTTP/1.1 200 "));
 
     // Dropped with the admission, the gateway and the token file are gone.
+    // Its acceptor holds the listener and the meter, so a meter nobody holds
+    // means a closed listener. The port itself shows nothing: another process
+    // may have it by now.
+    let meter = Arc::downgrade(&admission.provider_usage().expect("a gateway's meter"));
     drop(admission);
-    assert!(TcpStream::connect(endpoint).is_err());
+    let until = Instant::now() + Duration::from_secs(10);
+    while meter.strong_count() > 0 {
+        assert!(Instant::now() < until, "the gateway outlived its admission");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(!file.exists());
     scan_for_operator_token(&p);
 }
