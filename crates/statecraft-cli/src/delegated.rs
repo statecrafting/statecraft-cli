@@ -11,6 +11,7 @@ use crate::application::Response;
 use crate::decision::refused;
 use crate::execution_block::{self, Block, MISMATCH};
 use crate::host_key;
+use crate::lease::Lease;
 use serde_json::{Value, json};
 use statecraft_hosted::SystemClock;
 use statecraft_hosted::declaration::{Declaration, PATH};
@@ -90,6 +91,7 @@ pub struct Delegated {
     run: String,
     spec: String,
     sent: u32,
+    lease: std::cell::RefCell<Option<Lease>>,
 }
 
 /// The reason when the product could not keep what it has to: a failure, and
@@ -107,7 +109,57 @@ pub fn no_block_answer(word: &str, detail: &str) -> Response {
 }
 
 /// A refusal's word, and what was met.
-type NoBlock = (String, String);
+pub(crate) type NoBlock = (String, String);
+
+/// What a renewal needs, apart from the launch that minted the block.
+#[derive(Clone)]
+pub struct Renewer {
+    host: PathBuf,
+    cell: statecraft_hosted::Origin,
+    asked: Mint,
+}
+
+impl Renewer {
+    /// Ask once for a renewal (section 3.2), signed with the key this host has
+    /// now. The block is the one the attempt was minted, under a new lease.
+    ///
+    /// # Errors
+    ///
+    /// The refusal's word and what was met.
+    pub(crate) fn renew(&self) -> Result<Block, NoBlock> {
+        let sign = |method: &str, path: &str, body: &[u8]| sign(&self.host, method, path, body);
+        let chain =
+            executions::renew(&Http::new(), &self.cell, &sign, &self.asked.of).map_err(no_chain)?;
+        checked(&self.host, &chain, &self.asked)
+    }
+}
+
+fn sign(host: &Path, method: &str, path: &str, body: &[u8]) -> Result<String, String> {
+    host_key::sign_request_in(host, method, path, body, None)?
+        .map(|signed| signed.header())
+        .ok_or_else(|| "this host has no current key".to_string())
+}
+
+/// The block in `chain`, if it is the one `asked` for, given to this host
+/// under the key it has now.
+fn checked(host: &Path, chain: &str, asked: &Mint) -> Result<Block, NoBlock> {
+    let (host_id, key) = identity(host)?;
+    let mismatch = |why: String| (MISMATCH.to_string(), why);
+    let block = execution_block::read(chain).map_err(mismatch)?;
+    block.is_for(asked, &host_id, &key).map_err(mismatch)?;
+    Ok(block)
+}
+
+fn identity(host: &Path) -> Result<(String, [u8; 32]), NoBlock> {
+    host_key::current_identity_in(host).map_err(|why| ("host-key-unusable".into(), why))
+}
+
+fn no_chain(no: NoChain) -> NoBlock {
+    match no {
+        NoChain::Unsigned(why) => ("request-not-sent".to_string(), why),
+        NoChain::Refused(r) => (r.word.to_string(), r.to_string()),
+    }
+}
 
 /// What was kept in the product home `home`. No file is nothing kept; one that
 /// is there and does not read is never taken for that. A line that does not
@@ -178,6 +230,7 @@ impl Delegated {
         })?;
         Ok(Self {
             sent: highest_sent(home, run)?,
+            lease: std::cell::RefCell::default(),
             home: home.to_path_buf(),
             host,
             declared,
@@ -259,25 +312,32 @@ impl Delegated {
             provider_account: account.unwrap_or(SINGLE_TOKEN).to_string(),
             operations: OPERATIONS.map(str::to_string).to_vec(),
         };
-        let (host_id, _) = self.identity()?;
+        let (host_id, _) = identity(&self.host)?;
         let first = !self.tied(&host_id)?;
         self.keep("sent", &host_id, &asked)?;
         let chain = self.ask(&asked, first)?;
-        // Read again: the key may have been rotated while the cell answered.
-        let (host_id, key) = self.identity()?;
-        let mismatch = |why: String| (MISMATCH.to_string(), why);
-        let block = execution_block::read(&chain).map_err(mismatch)?;
-        block.is_for(&asked, &host_id, &key).map_err(mismatch)?;
+        // The key is read again: it may have been rotated while the cell
+        // answered.
+        let block = checked(&self.host, &chain, &asked)?;
         self.keep("minted", &host_id, &asked)?;
         let path = records.join(CHAIN_FILE);
         std::fs::create_dir_all(records)
             .and_then(|()| host_key::create_new(&path, block.chain.as_bytes()))
             .map_err(|e| not_kept(&path, &e))?;
-        Ok(recorded(&self.delegation, &block))
+        let recorded = recorded(&self.delegation, &block);
+        let renewer = Renewer {
+            host: self.host.clone(),
+            cell: self.declared.cell.clone(),
+            asked,
+        };
+        *self.lease.borrow_mut() = Some(Lease::new(renewer, block, records.to_path_buf()));
+        Ok(recorded)
     }
 
-    fn identity(&self) -> Result<(String, [u8; 32]), NoBlock> {
-        host_key::current_identity_in(&self.host).map_err(|why| ("host-key-unusable".into(), why))
+    /// The lease of the block [`Delegated::mint`] got, for the supervisor.
+    #[must_use]
+    pub fn take_lease(&self) -> Option<Lease> {
+        self.lease.borrow_mut().take()
     }
 
     /// Ask the cell, with the person's token when it has not tied this host
@@ -285,11 +345,7 @@ impl Delegated {
     fn ask(&self, asked: &Mint, first: bool) -> Result<String, NoBlock> {
         let http = Http::new();
         let cell = &self.declared.cell;
-        let sign = |method: &str, path: &str, body: &[u8]| {
-            host_key::sign_request_in(&self.host, method, path, body, None)?
-                .map(|signed| signed.header())
-                .ok_or_else(|| "this host has no current key".to_string())
-        };
+        let sign = |method: &str, path: &str, body: &[u8]| sign(&self.host, method, path, body);
         let with_person = || -> Result<Result<String, NoChain>, NoBlock> {
             let person = crate::hosted::credential(&self.home, &http, &self.declared, &SystemClock)
                 .map_err(|e| (UNBOUND.to_string(), unbound(&e.to_string())))?;
@@ -310,11 +366,10 @@ impl Delegated {
             answer = executions::renew(&http, cell, &sign, &asked.of);
         }
         answer.map_err(|no| match no {
-            NoChain::Unsigned(why) => ("request-not-sent".to_string(), why),
             NoChain::Refused(r) if r.word == UNBOUND && with_token => {
                 (UNBOUND.to_string(), unbound(&r.to_string()))
             }
-            NoChain::Refused(r) => (r.word.to_string(), r.to_string()),
+            other => no_chain(other),
         })
     }
 }
@@ -330,7 +385,7 @@ fn unbound(why: &str) -> String {
     )
 }
 
-fn not_kept(path: &Path, e: &std::io::Error) -> NoBlock {
+pub(crate) fn not_kept(path: &Path, e: &std::io::Error) -> NoBlock {
     (NOT_KEPT.into(), format!("{}: {e}", path.display()))
 }
 

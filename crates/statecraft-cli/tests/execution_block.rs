@@ -100,6 +100,8 @@ fn the_block_of_each_answer_is_read_and_is_the_one_asked_for() {
         assert_eq!(got.branch_prefix, said["branchPrefix"], "{name}");
         assert_eq!(got.issued_at, said["issuedAt"], "{name}");
         assert_eq!(got.not_after, said["notAfter"], "{name}");
+        let root = v["root"]["members"]["notAfter"].as_u64();
+        assert_eq!(got.root_not_after, root, "{name}");
         assert_eq!(hex::encode(got.host_key), said["hostKey"]["hex"], "{name}");
         let current = key(&v, seed).id().0.0;
         assert_eq!(got.is_for(&asked(&v), &host, &current), Ok(()), "{name}");

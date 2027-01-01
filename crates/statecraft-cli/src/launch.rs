@@ -1671,6 +1671,9 @@ pub fn launch_attempt(
         questions,
     );
     poller.meter.clone_from(&provider_usage);
+    poller.lease = delegated
+        .as_ref()
+        .and_then(crate::delegated::Delegated::take_lease);
     poller.beside = Some(Beside {
         program: probe_executable.clone(),
         signed: prepared
@@ -1758,6 +1761,7 @@ pub fn launch_attempt(
             // it left, as its own launch records are (section 5, 2026-11-01).
             let mut wrote = watched.wrote.clone();
             wrote.extend(halted.wrote.clone());
+            wrote.extend(halted.chains.clone());
             statecraft_run::tamper::Snapshot::take(home, root)
                 .map(|after| after.changes_since(&before, &wrote))
         })
@@ -2072,9 +2076,9 @@ pub fn launch_attempt(
     let mut termination = execution.termination();
     if halted.stop.is_some() || halted.abort.is_some() {
         termination.observed = statecraft_run::attempt::Outcome::Cancelled;
-    } else if halted.question_expired.is_some() || halted.spent.is_some() {
-        // Spec 080 section 3.6 and spec 095 section 3.4: nothing about the
-        // work was judged.
+    } else if halted.question_expired.is_some() || halted.spent.is_some() || halted.lease_ended {
+        // Spec 080 section 3.6, spec 095 section 3.4 and spec 154 section
+        // 3.10: nothing about the work was judged.
         termination.observed = statecraft_run::attempt::Outcome::Interrupted;
     }
     // A signal needs no override: the supervisor records a stop it was asked
@@ -2100,6 +2104,9 @@ pub fn launch_attempt(
     });
     if let Some(evidence) = halted.evidence() {
         detail["halt"] = evidence;
+    }
+    if let Some(delegation) = &halted.delegation {
+        detail["delegation"] = delegation.clone();
     }
     if let Some(signal) = halted.interruption {
         detail["interruption"] = serde_json::json!({ "signal": signal.name() });
@@ -2551,6 +2558,12 @@ struct HaltPolled {
     spent: Option<SpendStop>,
     /// Spec 004 section 5, 2026-12-30: the signal that stopped the attempt.
     interruption: Option<crate::interrupt::Signal>,
+    /// Spec 154 section 3.10: the lease ended the attempt.
+    lease_ended: bool,
+    /// Spec 154 sections 3.1 and 3.10: each renewal, and that end.
+    delegation: Option<serde_json::Value>,
+    /// The renewed chains' files, for the tamper comparison.
+    chains: Vec<(std::path::PathBuf, Vec<u8>)>,
 }
 
 impl HaltPolled {
@@ -2630,6 +2643,8 @@ struct HaltPoller<'c> {
     /// Spec 210: what stands beside the provider while it runs. The run path
     /// always sets it.
     beside: Option<Beside>,
+    /// Spec 154: the lease of a delegated attempt.
+    lease: Option<crate::lease::Lease>,
 }
 
 /// What stands beside a provider from its spawn until its group has ended
@@ -2718,6 +2733,7 @@ impl<'c> HaltPoller<'c> {
             questions,
             meter: None,
             beside: None,
+            lease: None,
         }
     }
 
@@ -2750,6 +2766,11 @@ impl<'c> HaltPoller<'c> {
                 "{} asked this process to end; the attempt is interrupted",
                 signal.name()
             ));
+        }
+        // Spec 154 section 3.10 rule 4, for the same reason read before it.
+        if let Some(why) = self.lease.as_mut().and_then(crate::lease::Lease::poll) {
+            self.done = true;
+            return Control::Stop(why);
         }
         if self.done {
             return Control::Continue;
@@ -3053,6 +3074,11 @@ impl<'c> HaltPoller<'c> {
             self.remember_bytes(&chain_path);
         }
         self.polled.waiting = self.waiting();
+        if let Some(lease) = &self.lease {
+            self.polled.lease_ended = lease.ended();
+            self.polled.delegation = lease.evidence();
+            self.polled.chains = lease.wrote();
+        }
         self.polled
     }
 }
