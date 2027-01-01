@@ -4701,8 +4701,11 @@ fn fail_closed_an_unreadable_response_under_a_token_limit_interrupts() {
         )],
     );
     let report = String::from_utf8_lossy(&f.received("hostile-report")).into_owned();
+    // The unreadable answer spends the limit when its head arrives, so the stop
+    // can end the child before its line for that answer, or for the next. What
+    // was forwarded and why the session stopped is read from the record below.
     assert!(
-        report == "403\n200\n" || report == "403\n200\n429\n",
+        ["403\n", "403\n200\n", "403\n200\n429\n"].contains(&report.as_str()),
         "{report:?} {}",
         text(&out)
     );
