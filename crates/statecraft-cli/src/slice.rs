@@ -445,6 +445,16 @@ pub fn run_answer_with_posture(
     if concluded.base_moved {
         summary.push_str("  the base revision moved during the attempt\n");
     }
+    // Only a completed attempt has a candidate built (spec 084 section 3.1), so
+    // what a provider finished otherwise lies in the workspace alone, and a new
+    // attempt may prepare that afresh (spec 093 section 3.2).
+    if concluded.outcome != Outcome::Completed && concluded.adapter_claimed == Outcome::Completed {
+        summary.push_str(&format!(
+            "  the work was not taken over; its files are in {}\n  \
+             copy that folder before running this again: a new attempt may replace it\n",
+            concluded.workspace_retained
+        ));
+    }
     if concluded.outcome == Outcome::Completed {
         summary.push_str("  completed says nothing about acceptance; run `accept` for that\n");
     }
@@ -2343,6 +2353,33 @@ mod tests {
         assert_eq!(a.value.adapter_claimed, "completed");
         assert_eq!(a.value.outcome, "refused");
         assert!(a.summary.contains("refusals counted: 2"));
+    }
+
+    /// The adapter's claim is what tells finished work from a dead attempt:
+    /// only then does the answer say where the files are.
+    #[test]
+    fn a_run_that_finished_and_was_not_taken_over_says_where_its_files_are() {
+        let told = |outcome, adapter_claimed| {
+            let a = run_answer(Concluded {
+                run_id: "r1".into(),
+                attempt: 1,
+                outcome,
+                adapter_claimed,
+                refusals: 0,
+                base_moved: false,
+                workspace_retained: "/w/r1".into(),
+            });
+            assert_eq!(a.value.workspace_retained, "/w/r1");
+            a.summary.contains(
+                "  the work was not taken over; its files are in /w/r1\n  \
+                 copy that folder before running this again: a new attempt may replace it\n",
+            )
+        };
+        for outcome in [Outcome::Refused, Outcome::Interrupted, Outcome::Cancelled] {
+            assert!(told(outcome, Outcome::Completed), "{outcome:?}");
+            assert!(!told(outcome, outcome), "{outcome:?}");
+        }
+        assert!(!told(Outcome::Completed, Outcome::Completed));
     }
 
     #[test]
