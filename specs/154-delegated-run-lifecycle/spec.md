@@ -730,6 +730,29 @@ at `2a9c9373`. No verb calls it yet. Three choices of the build:
   cannot be read is not sent again.
 - Operations are compared as a set; the cell may list them in another order.
 
+**2027-01-01: built third, a run started under a delegation (sections 3.1, 3.3 and
+3.11).** `run --delegation <id>` chooses the run, asks for the block once the
+boundary is admitted, and records it in the intent. `land open` refuses such a run
+`github-token-unavailable`. Choices of the build:
+
+- What was sent and what came back is kept in `executions/blocks.jsonl` of the
+  product home, for every repository. It says which numbers are used and whether
+  the cell has tied this host to a delegation. When it is there and does not read,
+  nothing is sent.
+- The attempt asks for two operations, `evidence.submit` and
+  `repository.revision.register`: what section 3.7 submits.
+- Four refusals are this host's own and come before anything is sent:
+  `no-hosted-declaration`, read at the attempt's base; `host-key-unusable`, also
+  where there is no key; `request-not-sent`; and a delegation's id of another form,
+  which is usage. A file the product cannot keep or read is a failure, exit 4.
+- A dry run reports `<spec-id>.<assigned>` for a run it would start, and the id of
+  one it would join.
+
+Not built yet: the renewal while an attempt runs and after a lapse, the branch
+check, the submissions and the loop. Nor is section 3.4's refusal of `land arm`:
+that verb takes a pull request and names no run, and no verb of this product opens
+one for a delegated run while `land open` refuses it.
+
 ## 6. Open for the owner
 
 Nothing. The numbers of former items are kept so that references hold.

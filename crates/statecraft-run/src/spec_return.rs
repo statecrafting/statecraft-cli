@@ -33,6 +33,10 @@ pub const INTENT_KEY: &str = "revise";
 /// The attempt intent's member that names the spec its run is for (spec 154
 /// section 3.11). An intent without it is read by its run's name.
 pub const SPEC_KEY: &str = "spec";
+
+/// The attempt intent's member that names the delegation the attempt runs
+/// under, with its chain's digest and its block (spec 154 section 3.1).
+pub const DELEGATION_KEY: &str = "delegation";
 /// The word of a draft that has not moved since it was returned.
 pub const AWAITING_REVISION: &str = "awaiting-revision";
 /// The word of a draft whose text is no longer the returned text.
@@ -112,6 +116,35 @@ pub fn records_spec(chain: &crate::record::Chain, run: &str) -> bool {
 #[must_use]
 pub fn revision_of_run(chain: &crate::record::Chain, run: &str) -> Option<Value> {
     recorded(chain, run, INTENT_KEY)
+}
+
+/// The delegation `run` was started under, and `None` for a chainless run
+/// (spec 154 section 3.1). It is fixed by the run's first intent.
+#[must_use]
+pub fn delegation_of_run(chain: &crate::record::Chain, run: &str) -> Option<String> {
+    recorded(chain, run, DELEGATION_KEY)?["id"]
+        .as_str()
+        .map(str::to_string)
+}
+
+/// The last run of `delegation` that builds `spec`, or revises it against
+/// `return_id` where one is given (spec 154 section 5 item 9).
+#[must_use]
+pub fn latest_delegated(
+    chain: &crate::record::Chain,
+    delegation: &str,
+    spec: &str,
+    return_id: Option<&str>,
+) -> Option<String> {
+    crate::session::runs(chain)
+        .into_iter()
+        .rfind(|run| {
+            let revises = revision_of_run(chain, &run.id);
+            delegation_of_run(chain, &run.id).as_deref() == Some(delegation)
+                && spec_of_run(chain, &run.id) == spec
+                && revises.as_ref().and_then(|r| r["return"].as_str()) == return_id
+        })
+        .map(|run| run.id)
 }
 
 /// The last run that builds `spec` and has an attempt, and no revision of its

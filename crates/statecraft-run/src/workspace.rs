@@ -273,6 +273,12 @@ pub fn release(target: &Path, workspace: &Workspace) -> Result<(), WorkspaceErro
     prune_references(target, &workspace.run_id)
 }
 
+/// Delete the private branch of a run whose workspace is gone. Only a run
+/// with no attempt is given up like this (spec 154 section 3.3).
+pub fn delete_branch(target: &Path, workspace: &Workspace) -> Result<(), WorkspaceError> {
+    git(target, &["branch", "-D", &workspace.branch]).map(|_| ())
+}
+
 /// Delete `refs/statecraft/candidates/<run-id>/*` and
 /// `refs/statecraft/building/<run-id>/*` with the trusted Git, and no other
 /// run's. Each is deleted only if it still holds what was listed. Every

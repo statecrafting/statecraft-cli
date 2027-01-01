@@ -348,6 +348,18 @@ pub fn open(ctx: &Context<'_>, path: &Path, run_id: Option<&str>) -> Result<Resp
 
 fn deliver(ctx: &Context<'_>, l: &mut Loaded) -> Result<Response, Response> {
     let n = l.attempt.number;
+    // Spec 154 section 3.4: no route mints a delegated run's GitHub token yet,
+    // and the operator's credential never stands in for it.
+    if statecraft_run::spec_return::delegation_of_run(&l.chain, &l.run_id).is_some() {
+        return Err(refused(
+            "github-token-unavailable",
+            format!(
+                "run {} was started under a delegation, and no GitHub token can be had for one \
+                 yet; its work stays local",
+                l.run_id
+            ),
+        ));
+    }
     if let Some(facts) = done(l, Effect::PullRequest) {
         let summary = format!(
             "already-delivered: pull request {} ({})\n",

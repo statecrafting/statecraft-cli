@@ -2148,7 +2148,7 @@ fn run_verb(
     format: Format,
 ) -> i32 {
     use statecraft_adapter::witness::posture::Requirement;
-    use statecraft_cli::application::{Context, RUN_USAGE, WorkOrderChoices, run_ordered};
+    use statecraft_cli::application::{Context, RUN_USAGE, Start, WorkOrderChoices, run_ordered};
     use statecraft_run::work_order::{Mode, parse_duration};
     let mut spec_id = None;
     let mut witness = Requirement::DEFAULT;
@@ -2164,6 +2164,8 @@ fn run_verb(
     let mut dry_run = false;
     // Spec 214: discard finished work that no candidate holds.
     let mut discard = false;
+    // Spec 154: the delegation the run is started under.
+    let mut delegation = None;
     // Spec 097 section 3.7: each `--session-metadata <key>=<value>`.
     let mut metadata: Vec<String> = Vec::new();
     let mut flags = 0;
@@ -2245,6 +2247,16 @@ fn run_verb(
                 Ok(())
             }
             "--session-metadata" => value("--session-metadata").map(|pair| metadata.push(pair)),
+            "--delegation" if delegation.is_none() => value("--delegation").and_then(|id| {
+                if statecraft_cli::delegated::is_delegation_id(&id) {
+                    delegation = Some(id);
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "{RUN_USAGE}; --delegation is a delegation's id, 64 lowercase hexadecimal digits"
+                    ))
+                }
+            }),
             flag if flag.starts_with("--") => Err(format!("{RUN_USAGE}; unknown {flag}")),
             operand if spec_id.is_none() => {
                 spec_id = Some(operand);
@@ -2283,6 +2295,10 @@ fn run_verb(
     // answer (section 3.8).
     let watch = statecraft_cli::trace::watch_typed(home, registry, path, &mut std::io::stderr());
     let context = context.as_deref();
+    let start = Start {
+        discard_work: discard,
+        delegation: delegation.as_deref(),
+    };
     let answer = match &rework {
         Some(run_id) => statecraft_cli::application::run_rework(&ctx, path, spec_id, run_id),
         None if revise.is_some() => statecraft_cli::application::run_revise(
@@ -2293,6 +2309,7 @@ fn run_verb(
             witness,
             context,
             &choices,
+            delegation.as_deref(),
         ),
         None if dry_run => statecraft_cli::dry_run::dry_run(
             &ctx,
@@ -2303,9 +2320,10 @@ fn run_verb(
                 context,
                 choices: &choices,
                 discard_work: discard,
+                delegation: delegation.as_deref(),
             },
         ),
-        None => run_ordered(&ctx, path, spec_id, witness, context, &choices, discard),
+        None => run_ordered(&ctx, path, spec_id, witness, context, &choices, &start),
     };
     let code = match answer {
         Ok(answer) => emit(&answer, format),

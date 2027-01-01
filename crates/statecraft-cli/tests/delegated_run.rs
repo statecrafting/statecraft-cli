@@ -2,8 +2,12 @@
 //! spec's id is retried, accepted, decided, completed and delivered as a run
 //! for the spec its intent records.
 //!
-//! Nothing mints a block here and no cell is asked: the run's first intent is
-//! written as a delegated launch writes it, without the delegation.
+//! Those runs' first intent is written as a delegated launch writes it, without
+//! the delegation, and no cell is asked.
+//!
+//! Sections 3.1 to 3.3, below them: `run --delegation` against a scripted cell
+//! that answers a mint with the block the request asks for. Its signatures are
+//! no signatures; the host verifies none.
 
 #![cfg(unix)]
 
@@ -22,8 +26,15 @@ mod review_fixture;
 #[path = "support/delivery_gh.rs"]
 mod delivery_gh;
 
+#[path = "../../statecraft-hosted/tests/support/cell.rs"]
+mod cell;
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
+use cell::{Answer, Cell, Request};
 use review_fixture::{Fixture, RUN as SPEC, git, two_findings};
 use serde_json::{Value, json};
+use statecraft_envelope::{cbor, value::Value as Cbor};
 use statecraft_run::record::{Entry, Identity, Kind};
 use statecraft_run::session::{INTENT_SUBJECT, OUTCOME_SUBJECT};
 use std::process::Command;
@@ -209,4 +220,385 @@ fn run_spec_decides_which_spec_a_rework_may_name() {
         !own.contains("revision") && !own.contains("is for spec"),
         "{own}"
     );
+}
+
+const DELEGATION: &str = "3434343434343434343434343434343434343434343434343434343434343434";
+const REPOSITORY: &str = "3131313131313131313131313131313131313131313131313131313131313131";
+const PERSON: &str = "the-persons-access-token";
+const MINT: &str = "/api/executions";
+const RENEW: &str = "/api/executions/renew";
+
+/// The chain a cell answers this mint with; `change` edits the block first.
+fn chain_for(request: &Request, change: fn(&mut Vec<(&str, Cbor)>)) -> String {
+    let body: Value = serde_json::from_slice(&request.body).unwrap();
+    let signed = request.header("Statecraft-Host-Request").unwrap();
+    let signed = B64.decode(signed.split('.').next().unwrap()).unwrap();
+    let signed = cbor::decode(&signed).unwrap();
+    let signed = signed.as_map().unwrap();
+    let text = |name: &str| Cbor::Text(body[name].as_str().unwrap_or_default().into());
+    let operations = body["operations"].as_array().cloned().unwrap_or_default();
+    let run = body["run"].as_str().unwrap();
+    let mut members = vec![
+        ("v", Cbor::Int(1)),
+        ("kind", Cbor::Text("delegation.execution".into())),
+        ("repository", text("repository")),
+        ("spec", text("spec")),
+        ("run", text("run")),
+        ("attempt", Cbor::Int(body["attempt"].as_i64().unwrap())),
+        ("branchPrefix", Cbor::Text(format!("statecraft/{run}/"))),
+        ("host", signed["host_id"].clone()),
+        ("hostKey", signed["key_id"].clone()),
+        ("provider", text("provider")),
+        ("providerAccount", text("providerAccount")),
+        (
+            "operations",
+            Cbor::Array(
+                operations
+                    .iter()
+                    .map(|o| Cbor::Text(o.as_str().unwrap().into()))
+                    .collect(),
+            ),
+        ),
+        ("issuedAt", Cbor::Int(1_800_000_000_000)),
+        ("notAfter", Cbor::Int(1_800_014_400_000)),
+    ];
+    change(&mut members);
+    let block = Cbor::Map(
+        members
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), value))
+            .collect(),
+    );
+    format!("root.key.sig.{}.key.sig", B64.encode(cbor::encode(&block)))
+}
+
+fn block(request: &Request) -> Answer {
+    cell::json(201, json!({"chain": chain_for(request, |_| ())}))
+}
+
+fn word(status: u16, word: &str) -> Answer {
+    cell::json(
+        status,
+        json!({"error": word, "detail": "the cell's own text"}),
+    )
+}
+
+/// A project that names `origin` as its cell, on a host with a key. `signed_in`
+/// leaves the login of the delegation's person.
+fn at_cell(origin: &str, signed_in: bool) -> Fixture {
+    let f = Fixture::new(None);
+    let t = f.target.path();
+    std::fs::create_dir_all(t.join(".statecraft")).unwrap();
+    let declared = json!({"schemaVersion": 1, "cell": origin, "repository": REPOSITORY,
+                          "clientId": "cli", "scopes": ["statecraft:submit"]});
+    std::fs::write(t.join(".statecraft/hosted.json"), declared.to_string()).unwrap();
+    git(t, &["add", "--force", ".statecraft/hosted.json"]);
+    git(t, &["commit", "--quiet", "-m", "the cell"]);
+    let (code, made) = f.json(&["host", "key", "init"]);
+    assert_eq!(code, 0, "{made}");
+    if signed_in {
+        let origin = statecraft_hosted::Origin::parse(origin).unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let held = json!({"origin": origin.as_str(), "accessToken": PERSON, "expiresIn": 86400,
+                          "issuedAt": now.as_secs()});
+        let held = serde_json::from_value(held).unwrap();
+        statecraft_hosted::credential::Store::new(f.home.path())
+            .save(&origin, &held)
+            .unwrap();
+    }
+    f
+}
+
+fn delegated(f: &Fixture) -> (i32, Value) {
+    f.json(&["run", &f.root(), SPEC, "--delegation", DELEGATION])
+}
+
+fn bearer(request: &Request) -> Option<&str> {
+    request.header("Authorization")
+}
+
+fn sent(request: &Request) -> Value {
+    serde_json::from_slice(&request.body).unwrap()
+}
+
+/// Every attempt of the record, as its run and its number.
+fn attempts(f: &Fixture) -> Vec<(String, u32)> {
+    statecraft_run::session::runs(&f.chain())
+        .into_iter()
+        .flat_map(|r| {
+            r.attempts
+                .iter()
+                .map(|a| (r.id.clone(), a.number))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Nothing of an attempt is left: no attempt, no workspace, no branch.
+fn nothing_began(f: &Fixture) {
+    assert_eq!(attempts(f), []);
+    let workspaces = f.target.path().join(".statecraft/state/workspaces");
+    let left = std::fs::read_dir(workspaces).map_or(0, Iterator::count);
+    assert_eq!(left, 0);
+    let mut command = hermetic_git::command();
+    let out = command
+        .args(["branch", "--list", "statecraft/*"])
+        .current_dir(f.target.path())
+        .output()
+        .unwrap();
+    assert!(out.stdout.is_empty(), "{out:?}");
+}
+
+#[test]
+fn hub_required_block_is_asked_for_each_attempt_and_recorded_with_it() {
+    let cell = Cell::start(Box::new(|_, request, _| block(request)));
+    let f = at_cell(&cell.origin, true);
+    for _ in 0..2 {
+        let (code, answer) = delegated(&f);
+        assert_eq!(code, 0, "{answer}");
+    }
+    let asked = cell.requests();
+    let [first, second] = asked.as_slice() else {
+        panic!("{asked:?}")
+    };
+    // The person's token goes with the first mint of a delegation here alone.
+    assert_eq!(bearer(first), Some(format!("Bearer {PERSON}").as_str()));
+    assert_eq!(bearer(second), None);
+    let run = sent(first)["run"].as_str().unwrap().to_string();
+    let (spec, bits) = run.split_once('.').unwrap();
+    assert_eq!((spec, bits.len()), (SPEC, 32));
+    assert_eq!(
+        sent(first),
+        json!({"attempt": 1, "delegation": DELEGATION, "repository": REPOSITORY, "run": run,
+               "spec": SPEC, "provider": "anthropic", "providerAccount": "default",
+               "operations": ["evidence.submit", "repository.revision.register"]})
+    );
+    assert_eq!(sent(second)["attempt"], 2);
+    assert_eq!(attempts(&f), [(run.clone(), 1), (run.clone(), 2)]);
+
+    let chain = f.chain();
+    let intents: Vec<Entry> = chain
+        .entries()
+        .into_iter()
+        .filter(|e| e.kind == Kind::Intent && e.subject == INTENT_SUBJECT)
+        .collect();
+    drop(chain);
+    for (intent, request) in intents.iter().zip(&asked) {
+        assert_eq!(intent.detail["spec"], SPEC);
+        let recorded = &intent.detail["delegation"];
+        assert_eq!(recorded["id"], DELEGATION);
+        assert_eq!(recorded["block"]["attempt"], intent.attempt);
+        assert_eq!(
+            recorded["block"]["branchPrefix"],
+            format!("statecraft/{run}/")
+        );
+        let text = chain_for(request, |_| ());
+        let digest = statecraft_envelope::hash::Hash::of(text.as_bytes()).to_hex();
+        assert_eq!(recorded["chainDigest"], digest);
+    }
+    // No record holds a chain or the person's token.
+    let records = f.home.path().join("records");
+    for entry in std::fs::read_dir(records).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            assert!(!text.contains(PERSON), "{}", path.display());
+            assert!(!text.contains("root.key.sig."), "{}", path.display());
+        }
+    }
+
+    // Nothing mints its GitHub token, and the operator's is not used.
+    let root = f.root();
+    std::fs::write(f.bin.path().join("suite"), "true").unwrap();
+    let (code, accepted) = f.json(&["accept", &root, &run]);
+    assert_eq!(code, 0, "{accepted}");
+    let (code, refused) = f.json(&["land", "open", &root, &run]);
+    assert_eq!(code, 2, "{refused}");
+    assert_eq!(refused["reason"], "github-token-unavailable");
+}
+
+#[test]
+fn hub_required_refusals_carry_the_cells_word_and_leave_nothing() {
+    // The answer, the word it is refused with, and the mints and renewals sent.
+    let cases: [(u16, &str, &str, usize, usize); 6] = [
+        (409, "delegation-lease-held", "delegation-lease-held", 1, 0),
+        (403, "delegation-revoked", "delegation-revoked", 1, 0),
+        (
+            403,
+            "delegation-host-unbound",
+            "delegation-host-unbound",
+            1,
+            0,
+        ),
+        (403, "delegation-expired", "delegation-expired", 1, 1),
+        (403, "a-word-of-no-list", "hub-required", 1, 0),
+        (503, "delegation-revoked", "hub-required", 1, 0),
+    ];
+    for (status, said, refused_with, mints, renewals) in cases {
+        let cell = Cell::start(Box::new(move |_, _, _| word(status, said)));
+        let f = at_cell(&cell.origin, true);
+        let (code, answer) = delegated(&f);
+        assert_eq!(code, 2, "{said}: {answer}");
+        assert_eq!(answer["reason"], refused_with, "{answer}");
+        assert!(!answer.to_string().contains("the cell's own text"));
+        if refused_with == "hub-required" {
+            assert!(!answer.to_string().contains(said), "{answer}");
+        }
+        let counted = (cell.count("POST", MINT), cell.count("POST", RENEW));
+        assert_eq!(counted, (mints, renewals), "{said}");
+        nothing_began(&f);
+    }
+}
+
+#[test]
+fn hub_required_when_no_cell_answers() {
+    let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", gone.local_addr().unwrap());
+    drop(gone);
+    let f = at_cell(&origin, true);
+    let (code, answer) = delegated(&f);
+    assert_eq!(
+        (code, &answer["reason"]),
+        (2, &json!("hub-required")),
+        "{answer}"
+    );
+    nothing_began(&f);
+}
+
+#[test]
+fn hub_required_block_for_something_else_is_refused() {
+    let cell = Cell::start(Box::new(|_, request, _| {
+        let other = chain_for(request, |members| {
+            for (name, value) in members {
+                if *name == "run" {
+                    *value = Cbor::Text("107-x.another".into());
+                }
+            }
+        });
+        cell::json(201, json!({"chain": other}))
+    }));
+    let f = at_cell(&cell.origin, true);
+    let (code, answer) = delegated(&f);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "execution-block-mismatch");
+    assert_eq!(answer["detail"], "it differs in run");
+    nothing_began(&f);
+}
+
+/// The word that the cell has not tied this host asks for the person's token
+/// once, and with no login nothing is sent.
+#[test]
+fn hub_required_person_signs_in_for_the_first_mint() {
+    let cell = Cell::start(Box::new(|_, request, _| block(request)));
+    let f = at_cell(&cell.origin, false);
+    let (code, answer) = delegated(&f);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-host-unbound");
+    assert!(answer["detail"].as_str().unwrap().contains("hosted login"));
+    assert_eq!(cell.requests().len(), 0);
+    nothing_began(&f);
+
+    let cell = Cell::start(Box::new(|_, request, before| {
+        match (before, bearer(request)) {
+            (0, _) | (_, Some(_)) => block(request),
+            _ => word(403, "delegation-host-unbound"),
+        }
+    }));
+    let f = at_cell(&cell.origin, true);
+    assert_eq!(delegated(&f).0, 0);
+    let (code, answer) = delegated(&f);
+    assert_eq!(code, 0, "{answer}");
+    let asked = cell.requests();
+    let with: Vec<bool> = asked.iter().map(|r| bearer(r).is_some()).collect();
+    assert_eq!(with, [true, false, true]);
+    assert_eq!(sent(&asked[1]), sent(&asked[2]));
+}
+
+/// Section 3.1: a number a mint was sent under is not used again, though the
+/// write before it was cut off; and the dry run names the number the launch
+/// takes. A kept file that does not read stops the run before anything is sent.
+#[test]
+fn hub_required_number_sent_is_never_used_again() {
+    let cell = Cell::start(Box::new(|_, request, before| match before {
+        1 => word(409, "delegation-lease-held"),
+        _ => block(request),
+    }));
+    let f = at_cell(&cell.origin, true);
+    assert_eq!(delegated(&f).0, 0);
+    let kept = f.home.path().join("executions/blocks.jsonl");
+    let mut torn = std::fs::read(&kept).unwrap();
+    torn.extend(b"{\"event\":\"sent\",\"ho");
+    std::fs::write(&kept, torn).unwrap();
+    assert_eq!(delegated(&f).1["reason"], "delegation-lease-held");
+
+    let run = attempts(&f)[0].0.clone();
+    let root = f.root();
+    let dry_run = ["run", &root, SPEC, "--dry-run", "--delegation", DELEGATION];
+    let before = std::fs::read(&kept).unwrap();
+    let (code, dry) = f.json(&dry_run);
+    assert_eq!(code, 0, "{dry}");
+    assert_eq!(dry["runId"], run);
+    let directory = dry["configuration"]["directory"].as_str().unwrap();
+    assert!(directory.ends_with("/3"), "{directory}");
+    assert_eq!(std::fs::read(&kept).unwrap(), before);
+
+    assert_eq!(delegated(&f).0, 0);
+    let numbers: Vec<Value> = cell
+        .requests()
+        .iter()
+        .map(|r| sent(r)["attempt"].clone())
+        .collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    assert_eq!(attempts(&f), [(run.clone(), 1), (run, 3)]);
+
+    std::fs::remove_file(&kept).unwrap();
+    std::fs::create_dir(&kept).unwrap();
+    for args in [
+        &dry_run[..],
+        &["run", &root, SPEC, "--delegation", DELEGATION],
+    ] {
+        let said = f.cli(&[args, &["--json"]].concat());
+        let said = String::from_utf8_lossy(&said.stdout).into_owned();
+        assert!(said.contains("execution-block-not-kept"), "{said}");
+    }
+    let refused = f.cli(&["run", &root, SPEC, "--delegation", DELEGATION]);
+    assert_eq!(refused.status.code(), Some(4), "{refused:?}");
+    assert_eq!(cell.requests().len(), 3);
+    assert_eq!(attempts(&f).len(), 2);
+}
+
+/// Without the flag a run is today's: its spec's id, no delegation, no cell. A
+/// dry run under a delegation asks no cell either.
+#[test]
+fn chainless_run_asks_no_cell_and_records_no_delegation() {
+    let cell = Cell::start(Box::new(|_, request, _| block(request)));
+    let f = at_cell(&cell.origin, true);
+    let (code, dry) = f.json(&[
+        "run",
+        &f.root(),
+        SPEC,
+        "--dry-run",
+        "--delegation",
+        DELEGATION,
+    ]);
+    assert_eq!(code, 0, "{dry}");
+    assert_eq!(dry["runId"], "107-x.<assigned>");
+    let steps = dry["steps"].as_array().unwrap();
+    assert!(steps.iter().any(|s| s["step"] == "executionBlock"), "{dry}");
+
+    f.run();
+    assert_eq!(attempts(&f), [(SPEC.to_string(), 1)]);
+    let chain = f.chain();
+    assert!(
+        chain
+            .entries()
+            .iter()
+            .all(|e| e.detail.get("delegation").is_none() && e.detail.get("spec").is_none())
+    );
+    assert_eq!(cell.requests().len(), 0);
+
+    let usage = f.cli(&["run", &f.root(), SPEC, "--delegation", "short"]);
+    assert_eq!(usage.status.code(), Some(3), "{usage:?}");
 }

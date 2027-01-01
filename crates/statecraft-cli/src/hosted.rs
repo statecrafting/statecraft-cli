@@ -111,7 +111,7 @@ fn declaration(root: &Path, o: &Opts) -> Result<Declaration, Answer<Value>> {
 }
 
 /// The held credential, renewed late if it has expired (section 3.3).
-fn credential(
+pub(crate) fn credential(
     home: &Path,
     http: &Http,
     d: &Declaration,
