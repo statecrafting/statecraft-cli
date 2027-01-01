@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use super::carriage::{FILE_BYTES, keyed};
 use super::erasure::{KEPT, TYPE, reference};
 use super::{ARTIFACT, Reader, Resolved, parse_object_key, platform_run, text};
-use crate::admission::Assurance;
+use crate::admission::{Assurance, RecordSigner};
 use crate::attestation::Attestation;
 use crate::dimensions::{IssuerTrust, Signature};
 use crate::entry::Entry;
@@ -99,6 +99,8 @@ pub struct HostRecord {
     pub reason: Option<&'static str>,
     /// What the key rests on, when something enrols it.
     pub anchor: Option<HostAnchor>,
+    /// The host the signature line names, when the line's signature passes.
+    pub host: Option<String>,
     /// For a key enrolled by act, `counts` or why the record is no evidence
     /// for a delegated decision (section 3.5).
     pub for_delegate: Option<&'static str>,
@@ -531,13 +533,16 @@ enum Bytes {
     NotCarried,
 }
 
-/// The host records and the signature lines of the bundle, in scope order.
+/// The host records and the signature lines of the bundle, in scope order, and
+/// whether an artifact beside them states no kind any more: its claim is erased
+/// and its attestation names none (spec 199 section 3.2).
 fn artifacts(
     r: &mut Reader<'_>,
     resolved: &Resolved,
     kept: Option<&BTreeMap<String, Vec<u8>>>,
-) -> Vec<Artifact> {
+) -> (Vec<Artifact>, bool) {
     let mut out = Vec::new();
+    let mut untyped = false;
     for (id, a) in &resolved.attestations {
         if a.body.predicate.0 != ARTIFACT {
             continue;
@@ -550,6 +555,7 @@ fn artifacts(
             .as_ref()
             .and_then(|m| text(m, "evidence_type"))
             .or_else(|| text(&a.body.extra, TYPE));
+        untyped |= kind.is_none();
         let Some(kind) = kind
             .filter(|k| [RUN_RECORD, SEGMENT, RECEIPT, HOST_SIGNATURE_EVIDENCE_TYPE].contains(k))
         else {
@@ -587,7 +593,7 @@ fn artifacts(
         });
     }
     out.sort_by_key(|a| resolved.issued_at[&a.id]);
-    out
+    (out, untyped)
 }
 
 /// Whether an evidence reference states these bytes' digest and length.
@@ -598,6 +604,59 @@ fn states(m: &BTreeMap<String, Value>, bytes: &[u8]) -> bool {
         && m.get("bytes") == i64::try_from(bytes.len()).ok().map(Value::Int).as_ref()
 }
 
+/// A record of a run, with what its signature says of it as evidence for a
+/// delegated decision.
+pub(super) struct RunRecord {
+    /// Its bytes; `None` when they are erased or not carried.
+    pub bytes: Option<Vec<u8>>,
+    /// The host whose enrolled key signed it (spec 170 section 3.4 rule 4,
+    /// spec 204 section 3.5), or why none did.
+    pub signer: RecordSigner,
+}
+
+/// The run records of the bundle, each with the judgement `judged` holds, or
+/// `None` when something erased may have been one and no longer says so.
+pub(super) fn run_records(
+    r: &mut Reader<'_>,
+    resolved: &Resolved,
+    judged: &[HostRecord],
+    reading: HostReading<'_>,
+) -> Option<Vec<RunRecord>> {
+    let (carried, untyped) = artifacts(r, resolved, reading.kept);
+    if untyped || resolved.erased_artifact {
+        return None;
+    }
+    let records = carried
+        .into_iter()
+        .filter(|a| a.kind == RUN_RECORD)
+        .map(|a| RunRecord {
+            bytes: match a.bytes {
+                Bytes::Carried(b) => Some(b),
+                Bytes::Erased | Bytes::NotCarried => None,
+            },
+            signer: judged
+                .iter()
+                .find(|j| j.attestation == a.id)
+                .map_or_else(|| RecordSigner::Unqualified("not-judged".into()), signer),
+        })
+        .collect();
+    Some(records)
+}
+
+fn signer(j: &HostRecord) -> RecordSigner {
+    let why = |w: &str| RecordSigner::Unqualified(w.into());
+    let (Signature::Pass, IssuerTrust::Pass, Some(host)) = (j.signature, j.issuer_trust, &j.host)
+    else {
+        return why(j.reason.unwrap_or("unsigned"));
+    };
+    match (&j.anchor, j.for_delegate) {
+        (Some(HostAnchor::RootSet(_)), _) | (Some(_), Some("counts")) => {
+            RecordSigner::Host(host.clone())
+        }
+        (_, word) => why(word.unwrap_or("not-enrolled")),
+    }
+}
+
 /// Judge every host record of the bundle (sections 3.4 to 3.6).
 pub(super) fn judge(
     r: &mut Reader<'_>,
@@ -606,7 +665,7 @@ pub(super) fn judge(
     keys: Option<&HostKeys>,
     reading: HostReading<'_>,
 ) -> Vec<HostRecord> {
-    let all = artifacts(r, resolved, reading.kept);
+    let (all, _) = artifacts(r, resolved, reading.kept);
     let (lines, records): (Vec<_>, Vec<_>) = all
         .into_iter()
         .partition(|a| a.kind == HOST_SIGNATURE_EVIDENCE_TYPE);
@@ -638,6 +697,7 @@ pub(super) fn judge(
             issuer_trust: IssuerTrust::Unknown,
             reason: Some(reason),
             anchor: None,
+            host: None,
             for_delegate: None,
         };
         let bytes = match &a.bytes {
@@ -676,6 +736,7 @@ pub(super) fn judge(
                 if v.signature != Signature::Pass {
                     return out;
                 }
+                out.host = Some(line.host_id.clone());
                 let key = &line.public_key;
                 if pinned.hosts.contains_key(&key.id()) {
                     out.anchor = Some(HostAnchor::RootSet(pinned.digest));
@@ -705,4 +766,70 @@ pub(super) fn judge(
         }));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Which judged records a host's enrolled key signed as evidence for a
+    /// delegated decision.
+    #[test]
+    fn only_a_passing_line_of_a_key_that_qualifies_names_its_host() {
+        let tenant_act = HostAnchor::TenantAct {
+            fact: Hash::of(b"fact"),
+            assurance: Assurance::Idp,
+        };
+        let whole = HostRecord {
+            attestation: Hash::of(b"a"),
+            evidence_type: RUN_RECORD.into(),
+            signature: Signature::Pass,
+            issuer_trust: IssuerTrust::Pass,
+            reason: None,
+            anchor: Some(HostAnchor::RootSet(Hash::of(b"set"))),
+            host: Some("h".into()),
+            for_delegate: None,
+        };
+        let enrolled = |word| HostRecord {
+            anchor: Some(tenant_act.clone()),
+            for_delegate: Some(word),
+            ..whole.clone()
+        };
+        let host = RecordSigner::Host("h".into());
+        assert_eq!(signer(&whole), host);
+        assert_eq!(signer(&enrolled("counts")), host);
+        let why = |w: &str| RecordSigner::Unqualified(w.into());
+        // It passes, and is no evidence for a delegate all the same.
+        assert_eq!(
+            signer(&enrolled("enrolment-not-by-passkey")),
+            why("enrolment-not-by-passkey")
+        );
+        for (record, expected) in [
+            (
+                HostRecord {
+                    issuer_trust: IssuerTrust::Fail,
+                    reason: Some("key-expired"),
+                    ..whole.clone()
+                },
+                "key-expired",
+            ),
+            (
+                HostRecord {
+                    signature: Signature::Unsigned,
+                    reason: Some("unsigned"),
+                    ..whole.clone()
+                },
+                "unsigned",
+            ),
+            (
+                HostRecord {
+                    anchor: None,
+                    ..whole.clone()
+                },
+                "not-enrolled",
+            ),
+        ] {
+            assert_eq!(signer(&record), why(expected));
+        }
+    }
 }

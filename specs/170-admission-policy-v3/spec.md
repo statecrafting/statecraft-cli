@@ -399,10 +399,38 @@ chain.
 Each delegated approval's count, and the first condition it fails, is in the
 verification's result; `hosted decision` does not show it yet.
 
-Not supplied yet: the evidence of section 3.4 and the owner key set of spec 179.
+Not supplied by this change: the evidence of section 3.4 and the owner key set of spec 179.
 So every delegated decision counts as none at the latest by condition 7, and spec
 179's hold stands behind it. The dry run of spec 049 pins no root set, so it
 supplies none of this.
+
+**2027-01-02 (implementation): the reader supplies the acceptance and the judge
+records.** They are read from the host records the bundle carries of the attempt
+the registration names, each with the host whose enrolled key signed it, or the
+reason none qualifies. For a key enrolled by act that is spec 204 section 3.5's
+answer.
+
+- **The acceptance in force** is the last in the bundle, by the record's id and by
+  its time. Where the two disagree, or two share a time, none is supplied.
+- **A verdict is in force** when it names that acceptance, by the digest of its
+  payload, and the same commit. `findings` are in force for the commit under any
+  acceptance of it (spec 082 section 3.5), though rule 1 reads only those under the
+  acceptance in force. A verdict names a commit and no tree, so its tree is that
+  acceptance's. An unknown word is read as `findings`, an empty session as none.
+- **The object format** of a tree is told by its length, since a run's record
+  writes the id alone.
+- **What is erased or does not read** may have been a judge's findings. With one such
+  run record in the bundle, an artifact whose kind nothing states any more, or an
+  erased fact, neither acceptance nor judge is supplied. Cost: every delegated
+  decision of that bundle then counts as none.
+- An acceptance names no session and none is supplied for it. By rule 3 as it
+  stands a decision resting on one counts as none.
+
+Not seen here: a record the host withheld, and an acceptance of the attempt that was
+sent for another revision, as one that names no candidate is. No record the cell
+itself produced is read, since none has a form yet. Not supplied yet: the authoring
+attempt's own record and the owner key set, so every delegated decision still counts
+as none.
 
 ## 6. Open for the owner
 
