@@ -1856,3 +1856,117 @@ fn a_loop_whose_program_is_replaced_at_any_step_goes_on() {
         assert!(f.steps().iter().any(|s| s == "deliver"), "{step}");
     }
 }
+
+// --------------------------------------------- a delegated run (spec 154)
+
+/// The record says that the run is under a delegation. `land open` refuses
+/// such a run, so it was delivered first. The fold takes a second intent of an
+/// attempt for no second attempt.
+fn under_a_delegation(f: &Fixture) {
+    let mut chain = f.chain();
+    let entry = Entry {
+        kind: Kind::Intent,
+        run_id: RUN.into(),
+        attempt: 1,
+        subject: statecraft_run::session::INTENT_SUBJECT.into(),
+        idempotency_key: None,
+        detail: json!({"spec": RUN, "delegation": {"id": "56".repeat(32)}}),
+        effect_id: Identity::Absent,
+    };
+    let id = format!("fixture/{}", chain.records().len());
+    chain.append(&id, "2027-01-01T00:00:00Z", &entry).unwrap();
+}
+
+/// Delivered, and stopped while the owner's approval waits. The review has not
+/// ended, so no result of it is recorded.
+fn delivered(f: &Fixture) {
+    let bin = f.bin.path();
+    delivery_gh::open(bin, false);
+    delivery_gh::review_running(bin);
+    delivery_gh::exception_waiting(bin);
+    let (code, answer) = f.loop_run(&[]);
+    let expected = (1, ("operator-required", Some("review-exception")));
+    assert_eq!((code, stop(&answer)), expected, "{answer}");
+    for name in ["waiting.json", "pending.json"] {
+        std::fs::remove_file(bin.join(name)).unwrap();
+    }
+    delivery_gh::review_ended(bin);
+}
+
+/// Spec 154 section 3.12 item 4: the same pull request that a chainless run's
+/// loop arms is left to a person.
+#[test]
+fn delegated_loop_arms_no_delegated_pull_request() {
+    for is_delegated in [false, true] {
+        let f = Fixture::landing();
+        delivered(&f);
+        if is_delegated {
+            under_a_delegation(&f);
+        }
+        delivery_gh::review(f.bin.path(), "no-findings", json!([]));
+        delivery_gh::after_arming(f.bin.path(), &delivery_gh::merged());
+        let (code, answer) = f.loop_run(&[]);
+        let expected = if is_delegated {
+            (1, ("operator-required", Some("land-arm-delegated")))
+        } else {
+            (0, ("idle", None))
+        };
+        assert_eq!((code, stop(&answer)), expected, "{answer}");
+        assert_eq!(f.calls().contains("pr merge"), !is_delegated);
+    }
+}
+
+/// Spec 154 R-12: a delivered run of another kind is carried to its end, and
+/// no attempt of it is started.
+#[test]
+fn delegated_loop_reworks_no_run_of_another_kind() {
+    let mut review = policy();
+    review["redelivery"] = json!({"mode": "policy"});
+    let f = Fixture::with_project(json!({
+        "commands": ["true", "false"],
+        "landing": {"default_branch": "main",
+                    "stack": {"depth": 1, "depth_by_spec": {}, "max_stacked": 1}},
+        "review": review,
+        "loop": loop_member(),
+    }));
+    delivered(&f);
+    under_a_delegation(&f);
+    delivery_gh::review(
+        f.bin.path(),
+        "findings",
+        json!([{"path": "session-work.txt", "line": 1, "severity": "high",
+                "summary": "the file is not what R-1 asks"}]),
+    );
+    let (code, answer) = f.loop_run(&[]);
+    let expected = (1, ("operator-required", Some("other-run-open")));
+    assert_eq!((code, stop(&answer)), expected, "{answer}");
+    assert_eq!(answer["stop"]["detail"], RUN);
+    assert_eq!(f.steps().last().map(String::as_str), Some("rework"));
+    let runs = statecraft_run::session::runs(&f.chain());
+    let run = runs.iter().find(|r| r.id == RUN).unwrap();
+    assert_eq!(run.attempts.len(), 1);
+}
+
+/// Spec 083 section 3.4 rule 4 holds for a delegated run too: neither a
+/// chainless loop nor one under the same delegation builds again what merged or
+/// was closed.
+#[test]
+fn delegated_loop_rule_builds_no_ended_spec_again() {
+    for (end, word) in [
+        (delivery_gh::merged(), "still-ready"),
+        (json!({"state": "closed", "merged": false}), "closed"),
+    ] {
+        let f = Fixture::landing();
+        std::fs::write(f.bin.path().join("keep-ready"), "").unwrap();
+        f.pull_request(end);
+        let (_, answer) = f.loop_run(&[]);
+        assert_eq!(stop(&answer), ("operator-required", Some(word)), "{answer}");
+        under_a_delegation(&f);
+        let own = "56".repeat(32);
+        for more in [&[][..], &["--delegation", own.as_str()]] {
+            let (_, answer) = f.loop_run(more);
+            assert_eq!(stop(&answer), ("operator-required", Some(word)), "{answer}");
+        }
+        assert_eq!(f.steps().iter().filter(|s| *s == "run").count(), 1);
+    }
+}

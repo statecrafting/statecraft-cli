@@ -147,18 +147,22 @@ pub fn latest_delegated(
         .map(|run| run.id)
 }
 
-/// The last run that builds `spec` and has an attempt, and no revision of its
-/// draft.
+/// The runs that build `spec` and have an attempt, and no revision of its
+/// draft, in the order of the record, each with the delegation it is under.
 #[must_use]
-pub fn latest_build_of(chain: &crate::record::Chain, spec: &str) -> Option<String> {
+pub fn builds_of(chain: &crate::record::Chain, spec: &str) -> Vec<(String, Option<String>)> {
     crate::session::runs(chain)
         .into_iter()
-        .rfind(|run| {
+        .filter(|run| {
             !run.attempts.is_empty()
                 && revision_of_run(chain, &run.id).is_none()
                 && spec_of_run(chain, &run.id) == spec
         })
-        .map(|run| run.id)
+        .map(|run| {
+            let delegation = delegation_of_run(chain, &run.id);
+            (run.id, delegation)
+        })
+        .collect()
 }
 
 /// A refusal of this spec's verbs. Exit 2; nothing was written.

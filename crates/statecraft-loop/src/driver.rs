@@ -71,6 +71,9 @@ pub struct Delivered {
     pub pull_request: u64,
     /// The head the branch was pushed at (spec 085 section 3.5).
     pub head: String,
+    /// The run is under a delegation, so a person arms it (spec 154 section
+    /// 3.12).
+    pub delegated: bool,
 }
 
 /// What closes an iteration, as far as the driver knows it. The world adds
@@ -105,8 +108,11 @@ pub trait World {
     /// `work list`'s admitted rows in the producer's order. A refusal of the
     /// read is the `Err`.
     fn ready(&mut self) -> Result<Vec<Row>, Box<Performed>>;
-    /// The spec's latest run, by the order of the record.
+    /// The spec's latest run of the loop's own kind (spec 154 section 3.12),
+    /// by the order of the record.
     fn latest_run(&mut self, spec: &str) -> Result<Option<String>, String>;
+    /// A run of the spec that is not of the loop's kind and has not ended.
+    fn other_open(&mut self, spec: &str) -> Result<Option<String>, String>;
     /// `review show <path> <run> --json`.
     fn account(&mut self, run: &str) -> Result<Account, String>;
     /// The run's delivered pull request.
@@ -206,6 +212,21 @@ fn after(verb: &str, performed: &Performed) -> Option<Stop> {
     }
 }
 
+/// [`after`] a verb that starts an attempt, where a delegation's word may be
+/// no refusal (spec 154 section 3.12).
+fn after_launch(verb: &str, performed: &Performed) -> Option<Stop> {
+    let stop = after(verb, performed)?;
+    let word = performed.reason.as_deref().filter(|_| performed.exit == 2);
+    match word.and_then(|w| Some((stop::of_delegation(w)?, w))) {
+        Some((kind, word)) => Some(Stop {
+            word: kind,
+            reason: Some(word.to_string()),
+            ..stop
+        }),
+        None => Some(stop),
+    }
+}
+
 impl<W: World> Driver<'_, W> {
     fn step(
         &mut self,
@@ -248,7 +269,8 @@ impl<W: World> Driver<'_, W> {
             self.any_step = true;
         }
         // Spec 109 section 3.4: a `run` step is taken only for a spec with no
-        // run, so the spec's latest run after it is the one it started.
+        // run of this loop's kind, so the latest such run after it is the one
+        // it started.
         let about = if it.run != NO_RUN {
             Some(it.run.clone())
         } else if step == Step::Run {
@@ -325,6 +347,11 @@ impl<W: World> Driver<'_, W> {
                     .world
                     .delivery(&run)
                     .map_err(|e| failed("delivery record").detail(e))?;
+                if delivered.delegated {
+                    return Err(Stop::new(Word::OperatorRequired)
+                        .reason(stop::LAND_ARM_DELEGATED)
+                        .detail(format!("pull request {}", delivered.pull_request)));
+                }
                 let pr = delivered.pull_request.to_string();
                 let performed = self.step(
                     it,
@@ -454,7 +481,7 @@ impl<W: World> Driver<'_, W> {
             argv.push("--operator".to_string());
             argv.push(self.options.operator.clone());
             let performed = self.step(it, Step::Run, "no-run", 0, argv)?;
-            if let Some(stop) = after("run", &performed) {
+            if let Some(stop) = after_launch("run", &performed) {
                 return Err(stop);
             }
             match self.world.latest_run(&it.spec) {
@@ -498,7 +525,11 @@ impl<W: World> Driver<'_, W> {
             };
             let verb = step.verb();
             let performed = self.step(it, step, account.next.word(), account.version, argv)?;
-            if let Some(stop) = after(verb, &performed) {
+            let stopped = match step {
+                Step::Rework => after_launch(verb, &performed),
+                _ => after(verb, &performed),
+            };
+            if let Some(stop) = stopped {
                 return Err(stop);
             }
             // Section 3.5 rule 2. A verb that wrote nothing and moved nothing
@@ -539,6 +570,15 @@ impl<W: World> Driver<'_, W> {
         };
         it.spec = row.spec;
         it.picked_from = row.source;
+        let other = self
+            .world
+            .other_open(&it.spec)
+            .map_err(|e| failed("run list").detail(e))?;
+        if let Some(run) = other {
+            return Err(Stop::new(Word::OperatorRequired)
+                .reason(stop::OTHER_RUN_OPEN)
+                .detail(run));
+        }
         let latest = self
             .world
             .latest_run(&it.spec)

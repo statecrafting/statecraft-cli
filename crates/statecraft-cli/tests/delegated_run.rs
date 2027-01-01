@@ -287,7 +287,11 @@ fn word(status: u16, word: &str) -> Answer {
 /// A project that names `origin` as its cell, on a host with a key. `signed_in`
 /// leaves the login of the delegation's person.
 fn at_cell(origin: &str, signed_in: bool) -> Fixture {
-    let f = Fixture::new(None);
+    project_at_cell(None, origin, signed_in)
+}
+
+fn project_at_cell(project: Option<Value>, origin: &str, signed_in: bool) -> Fixture {
+    let f = Fixture::with_project(project);
     let t = f.target.path();
     std::fs::create_dir_all(t.join(".statecraft")).unwrap();
     let declared = json!({"schemaVersion": 1, "cell": origin, "repository": REPOSITORY,
@@ -992,7 +996,7 @@ fn via_earlier_attempt_registers_its_own_work_or_none() {
 
 /// Section 3.6: a branch the block does not cover is neither pushed nor named.
 #[test]
-fn branch_prefix_of_the_block_covers_what_is_pushed_and_named() {
+fn branch_outside_prefix_covers_what_is_pushed_and_named() {
     fn prefix(members: &mut Vec<(&str, Cbor)>, text: &str) {
         for (name, value) in members {
             if *name == "branchPrefix" {
@@ -1479,4 +1483,196 @@ fn via_unread_delegation_is_no_persons_run() {
     let unread = withheld.iter().filter(|w| w["reason"] == "delegated-run");
     assert_eq!(unread.count(), 1, "{plan}");
     assert_eq!(cell.requests().len(), 0);
+}
+
+/// A project a loop may take, its default branch pushed to a bare `origin`.
+fn looping(origin: &str) -> Fixture {
+    let project = json!({
+        "commands": ["true", "false"],
+        "landing": {"default_branch": "main"},
+        "loop": {"max_runs": 5, "wait_seconds": 60, "work_order": {}},
+    });
+    let f = project_at_cell(Some(project), origin, true);
+    let t = f.target.path();
+    git(t, &["branch", "-M", "main"]);
+    let bare = f.bin.path().join("origin.git");
+    git(f.bin.path(), &["init", "--quiet", "--bare", "origin.git"]);
+    git(t, &["remote", "add", "origin", bare.to_str().unwrap()]);
+    git(t, &["push", "--quiet", "origin", "HEAD:refs/heads/main"]);
+    f
+}
+
+fn loop_run(f: &Fixture, more: &[&str]) -> (i32, Value) {
+    let root = f.root();
+    let mut args = vec!["loop", "run", &root, "ana"];
+    args.extend(more);
+    f.json(&args)
+}
+
+const UNDER: [&str; 2] = ["--delegation", DELEGATION];
+
+/// Section 3.12: the loop passes its delegation to the run it starts, and its
+/// next invocation continues that run.
+#[test]
+fn delegated_loop_starts_and_continues_its_own_run() {
+    let cell = Cell::start(Box::new(|_, request, _| block(request)));
+    let f = looping(&cell.origin);
+    std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+    let (code, answer) = loop_run(&f, &UNDER);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["stop"]["word"], "operator-required", "{answer}");
+    assert_eq!(answer["stop"]["reason"], "not-accepted", "{answer}");
+    let delegation = &answer["configuration"]["delegation"];
+    assert_eq!(
+        *delegation,
+        json!({"value": DELEGATION, "layer": "run-choice"})
+    );
+    let [(run, 1)] = &attempts(&f)[..] else {
+        panic!("{:?}", attempts(&f))
+    };
+    assert_eq!(answer["stop"]["run"], **run);
+    assert_eq!(answer["stop"]["spec"], SPEC);
+    assert!(run.starts_with(&format!("{SPEC}.")), "{run}");
+
+    let (code, answer) = loop_run(&f, &UNDER);
+    assert_eq!((code, &answer["stop"]["run"]), (1, &json!(run)), "{answer}");
+    assert_eq!(cell.count("POST", MINT), 1);
+    assert_eq!(attempts(&f).len(), 1);
+
+    for wrong in [&["--delegation", "x"][..], &["--delegation"]] {
+        let root = f.root();
+        let mut args = vec!["loop", "run", &root, "ana"];
+        args.extend(wrong);
+        assert_eq!(f.cli(&args).status.code(), Some(3));
+    }
+}
+
+/// Section 3.12 items 2 and 3, at a mint: nothing begins.
+#[test]
+fn delegated_loop_waits_for_the_lease_or_asks_a_person() {
+    for (status, said, stop) in [
+        (409, "delegation-lease-held", "waiting"),
+        (429, "rate-limited", "waiting"),
+        (403, "delegation-revoked", "operator-required"),
+    ] {
+        let cell = Cell::start(Box::new(move |_, _, _| word(status, said)));
+        let f = looping(&cell.origin);
+        let (code, answer) = loop_run(&f, &UNDER);
+        assert_eq!(code, 1, "{answer}");
+        assert_eq!(answer["stop"]["word"], stop, "{answer}");
+        assert_eq!(answer["stop"]["reason"], said);
+        assert!(!answer.to_string().contains("the cell's own text"));
+        assert_eq!(cell.count("POST", MINT), 1);
+        nothing_began(&f);
+    }
+}
+
+/// Item 3: a renewal's word is the reason, now and at the next invocation.
+#[test]
+fn delegated_loop_names_the_word_that_ended_an_attempt() {
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        if request.path == MINT {
+            cell::json(201, json!({"chain": chain_for(request, half_gone)}))
+        } else {
+            word(403, "delegation-revoked")
+        }
+    }));
+    let f = looping(&cell.origin);
+    std::fs::write(f.bin.path().join("session.sh"), "/bin/sleep 120\n").unwrap();
+    for _ in 0..2 {
+        let (code, answer) = loop_run(&f, &UNDER);
+        assert_eq!(code, 1, "{answer}");
+        assert_eq!(answer["stop"]["word"], "operator-required", "{answer}");
+        assert_eq!(answer["stop"]["reason"], "delegation-revoked");
+        assert!(answer.get("nextVerb").is_none(), "{answer}");
+    }
+    assert_eq!(cell.count("POST", MINT), 1);
+    assert_eq!(cell.count("POST", RENEW), 1);
+}
+
+/// Item 3 is about the cell's word. A lease that only ran out leaves the
+/// delegation, and the stop says how the run goes on.
+#[test]
+fn delegated_loop_does_not_take_a_lapse_for_an_ended_delegation() {
+    fn short(members: &mut Vec<(&str, Cbor)>) {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis();
+        let now = i64::try_from(now).unwrap();
+        for (name, value) in members {
+            match *name {
+                "issuedAt" => *value = Cbor::Int(now),
+                "notAfter" => *value = Cbor::Int(now + 6_000),
+                _ => {}
+            }
+        }
+    }
+    // The renewal gives the same block: it is the last.
+    let minted = std::sync::Mutex::new(String::new());
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        let mut chain = minted.lock().unwrap();
+        if request.path == MINT {
+            *chain = chain_for(request, short);
+        }
+        let status = if request.path == MINT { 201 } else { 200 };
+        cell::json(status, json!({"chain": *chain}))
+    }));
+    let f = looping(&cell.origin);
+    std::fs::write(f.bin.path().join("session.sh"), "/bin/sleep 120\n").unwrap();
+    let (code, answer) = loop_run(&f, &UNDER);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(
+        answer["stop"]["reason"], "attempt-not-completed",
+        "{answer}"
+    );
+    assert_eq!(answer["stop"]["detail"], "delegation-expired");
+    assert!(
+        answer["nextVerb"].is_string() || answer["nextVerb"].is_array(),
+        "{answer}"
+    );
+}
+
+/// Section 5 item 9: an open run of another kind stops the loop, whichever
+/// kind the loop is, until that run's Root has ended.
+#[test]
+fn delegated_loop_stops_on_an_open_run_of_another_kind() {
+    let other = "56".repeat(32);
+    for (first, then) in [
+        (vec![], UNDER.to_vec()),
+        (UNDER.to_vec(), vec![]),
+        (UNDER.to_vec(), vec!["--delegation", other.as_str()]),
+    ] {
+        let cell = Cell::start(Box::new(|_, request, _| block(request)));
+        let f = looping(&cell.origin);
+        let root = f.root();
+        let mut args = vec!["run", &root, SPEC];
+        args.extend(&first);
+        let (code, answer) = f.json(&args);
+        assert_eq!(code, 0, "{answer}");
+        let open = attempts(&f)[0].0.clone();
+        let (code, answer) = loop_run(&f, &then);
+        assert_eq!(code, 1, "{answer}");
+        assert_eq!(answer["stop"]["word"], "operator-required", "{answer}");
+        assert_eq!(answer["stop"]["reason"], "other-run-open");
+        assert_eq!(answer["stop"]["detail"], open);
+        assert_eq!(attempts(&f).len(), 1);
+
+        // The Root has ended, so the run has: the cell said so, or the chain
+        // does by this host's clock.
+        if then.is_empty() {
+            let kept = f.home.path().join("executions/ended.jsonl");
+            let line = json!({"cell": cell.origin, "delegation": DELEGATION,
+                              "word": "delegation-expired"});
+            std::fs::write(kept, format!("{line}\n")).unwrap();
+        } else if !first.is_empty() {
+            let file = records_of(&f, &open, 1).join("delegation-chain");
+            let chain = std::fs::read_to_string(&file).unwrap();
+            let root = Cbor::Map([("notAfter".to_string(), Cbor::Int(1_000))].into());
+            let root = B64.encode(cbor::encode(&root));
+            std::fs::remove_file(&file).unwrap();
+            std::fs::write(file, chain.replacen("root", &root, 1)).unwrap();
+        }
+        std::fs::write(f.bin.path().join("suite"), "false").unwrap();
+        let (_, answer) = loop_run(&f, &then);
+        let started = attempts(&f).len() == 2;
+        assert_eq!(started, !first.is_empty(), "{answer}");
+    }
 }
