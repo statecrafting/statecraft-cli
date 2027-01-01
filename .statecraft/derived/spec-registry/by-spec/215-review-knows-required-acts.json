@@ -1,0 +1,105 @@
+{
+  "record": {
+    "amends": [
+      "041-review-authority-context",
+      "056-review-guide"
+    ],
+    "created": "2026-12-31",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "041-review-authority-context",
+      "056-review-guide",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule",
+      "206-approved-text-needs-the-owner"
+    ],
+    "id": "215-review-knows-required-acts",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-list",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "ci-gate.sh owner-acts <base> <head> prints one line, a kind word of section 3.1 and a path, for each change from the base to the head for which the gate requires the owner exception whatever the review reports, decided by the same functions the gate decides with; it reads Git alone and takes no rule from the head."
+      },
+      {
+        "anchor": "3-2-who-asks",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "The review job runs that command from the copy of ci-gate.sh at the base and never from the candidate's; where the base has no such copy, no policy or no such command, or the command fails, the list is empty, and the review's comment and evidence record say so."
+      },
+      {
+        "anchor": "3-2-who-asks",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "A path with a character outside letters, digits, dot, underscore, hyphen and slash, and every line after the hundredth, is left off the list, and the comment and the evidence record say how many were."
+      },
+      {
+        "anchor": "3-3-what-the-reviewer-is-told",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "Where the list is not empty, the reviewer is given it as a trusted section and is told that the absence of an act on it is not a finding, and that every other defect is, the change's own claim to have that act included; where it is empty, the reviewer is asked exactly what it was asked before."
+      },
+      {
+        "anchor": "3-3-what-the-reviewer-is-told",
+        "id": "R-5",
+        "kind": "requirement",
+        "text": "The list counts as fixed input under spec 041 section 3.2, and the evidence record holds it."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "The gate requires the owner exception in every case in which it did before this revision and never reads the list; a verdict of findings needs what it needed before."
+      },
+      {
+        "anchor": "3-5-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-home/src/setup.rs",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ci-gate.sh",
+          "crates/statecraft-home/profiles/github-actions-rust/scripts/ai-review.sh"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.5's table gives the result that row names, with a stubbed reviewer and no provider."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "4ec8bcefe51a31683750c9e42c0967f4dab0a74e2b2a1e020705f496a2ca43c9",
+      "2-territory": "f2e4a57b6106067ae31bd09ef197eb8a84101c99cb2f7e3ca8919ce49649af7b",
+      "215-the-review-knows-which-owner-acts-the-gate-requires": "1e133a6c1b1da9f1876e0452999a8078e4be133ecfe8b8036d0b7fbe5cf23fe0",
+      "3-1-the-list": "a5b8e18d47359e3e4868eb8dea12ce6e5bcb67cbc0ceb70448ed40b358de29e3",
+      "3-2-who-asks": "5d23fadbcc0498cb63ebc1432dac025e1d6b6b96a50f4ca430e8ac26c71f997d",
+      "3-3-what-the-reviewer-is-told": "6d2ea7cad21c157896ee1df1a39e42a15ec1f64acd92a1f14cda16bf5b8696e0",
+      "3-4-what-does-not-change": "aa41880d0d51689717d0dfa8d064c83951b70bd36ae297f4b427c9b2ac3792b0",
+      "3-5-scenarios": "ec5741aa35dc00cfb3db2137706e01e1fdab8cd8bb13d9edd6a5017c6eebbde0",
+      "3-6-the-revision": "86e41ef06012ce0db3e0c9c810399e78f5b902e4a5e352f92fcf87bd461bf326",
+      "3-behavior": "2e78f1f47d482a1490f450a62e71056472c0623b0662bbf9544601cf9d053b0a",
+      "4-out-of-scope": "e73e792618bf6d58a8ab1059fab5eb226013b69e1dc16f43db2cb5590dc9aa13",
+      "5-resolved-decisions": "41d05a5528b7f27d2e38b3b669c4cd61423b41f1c1a9684e591fe795af111ce6",
+      "verification": "0e437f462addfaee0c144280e35954b28f9ea3fb528f4d48d480b17083ceac4d"
+    },
+    "sectionHeadings": [
+      "215: The review knows which owner acts the gate requires",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The list",
+      "3.2 Who asks",
+      "3.3 What the reviewer is told",
+      "3.4 What does not change",
+      "3.5 Scenarios",
+      "3.6 The revision",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/215-review-knows-required-acts/spec.md",
+    "status": "approved",
+    "summary": "Amends specs 041 and 056. The gate works out from the two trees when a change needs the owner's signed act, and blocks until it has it. The AI review does not know that and reports the same missing act as a finding, so a pull request that only waits for the owner shows a failed review. A new profile revision has the review job ask the base's own copy of the gate which acts it requires, and tell the reviewer. A missing act on that list is no finding. Everything else is reported as before, and the gate asks for the same acts as before.\n",
+    "title": "The review is told which owner acts the gate requires, and does not report that such an act is missing"
+  },
+  "shardHash": "00193050dbe9c9a6ea65bba5d9ba976f2f9cdc74ae8f27d3ec4af1695b8595f8",
+  "specVersion": "1.11.0"
+}

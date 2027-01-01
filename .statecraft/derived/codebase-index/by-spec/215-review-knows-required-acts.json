@@ -1,0 +1,21 @@
+{
+  "mapping": {
+    "amends": [
+      "041-review-authority-context",
+      "056-review-guide"
+    ],
+    "dependsOn": [
+      "002-environment-lifecycle",
+      "041-review-authority-context",
+      "056-review-guide",
+      "119-signed-owner-exception",
+      "133-mechanical-completion-rule",
+      "206-approved-text-needs-the-owner"
+    ],
+    "implementingPaths": [],
+    "specId": "215-review-knows-required-acts",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "00193050dbe9c9a6ea65bba5d9ba976f2f9cdc74ae8f27d3ec4af1695b8595f8"
+}
