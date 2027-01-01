@@ -718,8 +718,7 @@ boundary is admitted, and records it in the intent. `land open` refuses such a r
 `github-token-unavailable`. Choices of the build:
 
 - What was sent and what came back is kept in `executions/blocks.jsonl` of the
-  product home, for every repository. It says which numbers are used and whether
-  the cell has tied this host to a delegation. When it is there and does not read,
+  product home. When it is there and does not read,
   nothing is sent.
 - The attempt asks for two operations, `evidence.submit` and
   `repository.revision.register`: what section 3.7 submits.
@@ -757,8 +756,7 @@ and 3.10).** `hosted submit` registers a delegated attempt's revision and sends 
 receipt under that attempt's chain, on the host's key alone. Choices of the build:
 
 - `land open` checks the branch before it refuses `github-token-unavailable`, so the
-  check holds from now on and not only once a token can be had. A registration names
-  the branch by the same function.
+  check holds from now on and not only once a token can be had.
 - The cell and the repository are those declared at the attempt's base. Where the
   project now names others, or `--cell` does, the verb refuses `delegation-scope`: a
   signed request goes to no other cell.
@@ -787,8 +785,6 @@ and 3.10).** Choices of the build:
   `executions/ended.jsonl` of the product home; for a renewal refused
   `delegation-scope` it is kept for that attempt. The next invocation sends what is
   left by the person's sign-in, and a revision registered before keeps its id.
-- A submission over the cell's 1 MiB for a request under a chain is refused
-  `body-too-large`, and not split.
 
 **2027-01-01: built seventh, the loop (section 3.12).** Choices of the build:
 
@@ -803,6 +799,16 @@ and 3.10).** Choices of the build:
 - A chainless loop still stops `still-ready` or `closed` where the spec's latest run
   is a delegated one that ended so. A loop under a delegation with no run of its own
   starts one, as section 3.12 item 1 says.
+
+**2027-01-01: built eighth, submissions over the cell's limit (section 3.7).** Under a
+chain the cell reads 1 MiB of a request, so `submit-records` splits a larger one
+between records. Sent again after a failure, the last part differs, and seldom another;
+the cell keeps one attestation of a record (spec 123 section 3.6 rule 4).
+
+- The segment goes last, where need be with one small record alone. Where none of the
+  run's records fits beside it, the verb refuses `body-too-large`.
+- A record that fits in no request is withheld as `body-too-large`, exit 1. It goes
+  by the person's sign-in once the chain is over.
 
 ## 6. Open for the owner
 

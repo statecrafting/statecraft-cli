@@ -371,6 +371,10 @@ pub fn submit_recorded<'a>(
     }))
 }
 
+/// The most bytes the cell reads of a request's body under a delegation
+/// chain. A longer one is refused `body-too-large`.
+pub const DELEGATED_BODY_MAX: usize = 1 << 20;
+
 /// A `multipart/form-data` body: one `submission` field, then one
 /// `artifact` field per artifact. The boundary is derived from the content
 /// and checked against it, so the body is a function of its parts.
