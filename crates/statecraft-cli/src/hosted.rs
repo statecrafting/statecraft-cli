@@ -1053,7 +1053,7 @@ pub fn submit_records(
 
     // Section 3.4 rule 1: every secret this process can obtain, as spec 102's
     // export collects them, borrowed for the length of the selection.
-    let (plan, secrets_known, unobtainable) = {
+    let (mut plan, secrets_known, unobtainable) = {
         let token = statecraft_home::provider_token::resolve(home);
         let credentials = Store::new(home).held();
         let events = statecraft_hosted::session_events::store(home).held();
@@ -1149,6 +1149,37 @@ pub fn submit_records(
             }
         }
     };
+    // Spec 154 section 3.7: what the cell reads of one request under a chain.
+    if let (Some(chains), Some((origin, format))) = (&mut chains, &named) {
+        let attempts = chains.waits();
+        let chained = attempts.keys().filter_map(|n| {
+            let chain = chains.sends(Some(*n))?;
+            Some((*n, chain.spec().to_string()))
+        });
+        let sizes = record_submission::Sizes {
+            most: api::DELEGATED_BODY_MAX,
+            chained: chained.collect(),
+            repository: &d.repository,
+            origin,
+            format,
+            sign: &crate::host_key::sign_segment,
+        };
+        if let Err(length) =
+            record_submission::fit(&mut plan, &records, &accepted, &attempts, &sizes)
+        {
+            return refusal(
+                Reason::BodyTooLarge.word(),
+                format!(
+                    "the segment of this run's records is {length} bytes, and no record fits \
+                     beside it in the {} bytes the cell reads of a request under a chain; \
+                     nothing was sent",
+                    sizes.most
+                ),
+            );
+        }
+    }
+    // Every record left may have been withheld just now.
+    let named = named.filter(|_| !plan.groups.is_empty());
     // Section 3.5, host signatures, rule 2: signed when a current host key
     // is usable, and submitted unsigned otherwise.
     let segment_signature = plan
@@ -1156,9 +1187,16 @@ pub fn submit_records(
         .as_deref()
         .and_then(crate::host_key::sign_segment);
     let withheld = withheld_counts(&plan);
-    let no_revision = plan.withheld.iter().any(|w| w.reason == Reason::NoRevision);
+    let kept_back = |w: &record_submission::Withheld| {
+        matches!(w.reason, Reason::NoRevision | Reason::BodyTooLarge)
+    };
     // Section 3.9: a record with no revision is a finding; the others proceed.
-    let exit = if no_revision { Exit::Finding } else { Exit::Ok };
+    // So is one that no request can carry.
+    let exit = if plan.withheld.iter().any(kept_back) {
+        Exit::Finding
+    } else {
+        Exit::Ok
+    };
 
     if plan_only {
         // Section 3.1 item 3: every request it would make, and none made.

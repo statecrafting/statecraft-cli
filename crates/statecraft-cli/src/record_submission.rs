@@ -68,6 +68,8 @@ pub enum Reason {
     /// It is an attempt's own record, and the attempt's revision is not
     /// registered yet (spec 154 section 3.7).
     CandidateNotRegistered,
+    /// No request under a chain can carry it (spec 154 section 3.7).
+    BodyTooLarge,
 }
 
 impl Reason {
@@ -84,6 +86,7 @@ impl Reason {
             Reason::LineChanged => "line-changed",
             Reason::DelegatedRun => "delegated-run",
             Reason::CandidateNotRegistered => "candidate-not-registered",
+            Reason::BodyTooLarge => "body-too-large",
         }
     }
 }
@@ -662,6 +665,171 @@ fn hold_own_records(plan: &mut Plan, waits: &BTreeMap<u32, bool>) {
     plan.withheld.sort_by_key(|w| w.position);
 }
 
+/// How large a submission's request is, for [`fit`].
+pub struct Sizes<'a> {
+    /// The most bytes of a request under a chain.
+    pub most: usize,
+    /// The spec each attempt that sends under a chain names.
+    pub chained: BTreeMap<u32, String>,
+    /// The repository's id.
+    pub repository: &'a str,
+    /// The `origin` remote.
+    pub origin: &'a str,
+    /// The object format.
+    pub format: &'a str,
+    /// The segment's signature line, when this host signs one.
+    pub sign: &'a dyn Fn(&[u8]) -> Option<Vec<u8>>,
+}
+
+impl Sizes<'_> {
+    /// The request's bytes. Every `RevisionId` is as long as this one.
+    fn of(&self, group: &Group, spec: &str, segment: Option<(&[u8], Option<&[u8]>)>) -> usize {
+        let revision = "0".repeat(64);
+        let (field, artifacts) = submission(
+            self.repository,
+            &revision,
+            self.origin,
+            self.format,
+            group,
+            segment,
+            Some(spec),
+        );
+        statecraft_hosted::api::multipart(&field, &artifacts)
+            .1
+            .len()
+    }
+}
+
+/// Split each group that goes under a chain into parts whose requests the cell
+/// reads whole, between records. A record no request can carry is withheld.
+///
+/// The segment goes last, with the last part that has a record it fits beside.
+/// Where the whole part does not fit with it, its smallest record carries the
+/// segment alone. So that a part that failed is the same request when the verb
+/// is run again, this is decided with the segment of the whole run, and not of
+/// what is left of it. Three things still differ then: the part that carries
+/// the segment, which is shorter by then; the parts of a group whose segment
+/// went with one from its middle; and the parts divided where only the segment
+/// of what is left fits. The cell keeps one attestation of a record however
+/// often it comes (spec 123 section 3.6 rule 4). `records` are the chain's
+/// hashes, as [`plan`] read them.
+///
+/// # Errors
+///
+/// The segment's length, when no record fits beside it: nothing can be sent.
+pub fn fit(
+    plan: &mut Plan,
+    records: &[Stored],
+    accepted: &BTreeSet<String>,
+    attempts: &BTreeMap<u32, bool>,
+    sizes: &Sizes<'_>,
+) -> Result<(), usize> {
+    let spec_of = |g: &Group| g.attempt.and_then(|n| sizes.chained.get(&n));
+    // What each record adds to a request, by position; one byte is the comma
+    // before its reference.
+    let mut costs: BTreeMap<usize, usize> = BTreeMap::new();
+    let of = |g: &Group, records: Vec<Submit>| Group {
+        target: g.target.clone(),
+        attempt: g.attempt,
+        tree: g.tree.clone(),
+        records,
+    };
+    for group in &mut plan.groups {
+        let Some(spec) = spec_of(group) else { continue };
+        let mut one = of(group, Vec::new());
+        let bare = sizes.of(&one, spec, None);
+        for record in std::mem::take(&mut group.records) {
+            one.records = vec![record];
+            let size = sizes.of(&one, spec, None);
+            let record = one.records.remove(0);
+            if size > sizes.most {
+                plan.withheld.push(Withheld {
+                    position: record.position,
+                    hash: record.hash,
+                    reason: Reason::BodyTooLarge,
+                });
+            } else {
+                costs.insert(record.position, size - bare + 1);
+                group.records.push(record);
+            }
+        }
+    }
+    plan.groups.retain(|g| !g.records.is_empty());
+    // An attempt whose candidate's records are all withheld registers nothing.
+    hold_own_records(plan, attempts);
+    plan.segment = segment(records, plan, accepted);
+
+    let mut parts = Vec::new();
+    for mut group in std::mem::take(&mut plan.groups) {
+        let Some(spec) = spec_of(&group) else {
+            parts.push(group);
+            continue;
+        };
+        let whole = std::mem::take(&mut group.records);
+        let bare = sizes.of(&group, spec, None);
+        let mut size = bare;
+        for record in whole {
+            let cost = costs[&record.position];
+            if size + cost > sizes.most && !group.records.is_empty() {
+                let full = std::mem::take(&mut group.records);
+                parts.push(of(&group, full));
+                size = bare;
+            }
+            size += cost;
+            group.records.push(record);
+        }
+        parts.push(group);
+    }
+    plan.groups = parts;
+    let Some(bytes) = plan.segment.clone() else {
+        return Ok(());
+    };
+
+    // The segment over the whole run, and then, where that fits nowhere, as it
+    // is.
+    let runs: BTreeSet<&str> = plan
+        .groups
+        .iter()
+        .flat_map(|g| g.records.iter().map(|r| r.run.as_str()))
+        .collect();
+    let of_run = |r: &Stored| {
+        r.entry
+            .as_ref()
+            .is_some_and(|e| runs.contains(e.run_id.as_str()))
+    };
+    let whole = records
+        .iter()
+        .position(of_run)
+        .zip(records.iter().rposition(of_run));
+    let longest = segment_over(whole, records, plan, accepted);
+    for bytes in longest.iter().chain([&bytes]) {
+        let signature = (sizes.sign)(bytes);
+        let with = Some((bytes.as_slice(), signature.as_deref()));
+        let fits = |g: &Group| spec_of(g).is_none_or(|spec| sizes.of(g, spec, with) <= sizes.most);
+        // Each part's smallest record, which fits if any of them does.
+        let smallest =
+            |g: &Group| (0..g.records.len()).min_by_key(|i| costs.get(&g.records[*i].position));
+        let carries = |g: &Group| {
+            fits(g) || smallest(g).is_some_and(|i| fits(&of(g, vec![g.records[i].clone()])))
+        };
+        let Some(at) = plan.groups.iter().rposition(carries) else {
+            continue;
+        };
+        let mut part = plan.groups.remove(at);
+        if !fits(&part)
+            && let Some(i) = smallest(&part)
+        {
+            let carrier = part.records.remove(i);
+            let carrier = of(&part, vec![carrier]);
+            plan.groups.push(part);
+            part = carrier;
+        }
+        plan.groups.push(part);
+        return Ok(());
+    }
+    Err(bytes.len())
+}
+
 /// The segment's exact bytes (section 3.5): canonical JSON with sorted keys,
 /// no insignificant whitespace and no trailing newline. `records` lists
 /// every record of the chain from the first this invocation submits to the
@@ -669,12 +837,24 @@ fn hold_own_records(plan: &mut Plan, waits: &BTreeMap<u32, bool>) {
 /// the ledger records it accepted, and `withheld` otherwise. The local
 /// reason is never written.
 fn segment(records: &[Stored], plan: &Plan, accepted: &BTreeSet<String>) -> Option<Vec<u8>> {
+    segment_over(None, records, plan, accepted)
+}
+
+/// As [`segment`], over the positions of `range` too.
+fn segment_over(
+    range: Option<(usize, usize)>,
+    records: &[Stored],
+    plan: &Plan,
+    accepted: &BTreeSet<String>,
+) -> Option<Vec<u8>> {
     let positions: BTreeSet<usize> = plan
         .groups
         .iter()
         .flat_map(|g| g.records.iter().map(|r| r.position))
         .collect();
     let (first, last) = (*positions.first()?, *positions.last()?);
+    let (from, to) = range.unwrap_or((first, last));
+    let (first, last) = (first.min(from), last.max(to));
     let quoted = |s: &str| serde_json::to_string(s).expect("a string serializes");
     let marks: Vec<String> = (first..=last)
         .map(|i| {
@@ -1648,5 +1828,114 @@ mod tests {
             attestations(&json!({"attestations": ["a", {"id": "b"}, 3]})),
             ["a", "b"]
         );
+    }
+
+    /// Spec 154 section 3.7: the records keep their order, the segment goes in
+    /// the last group beside a record that leaves room for it, and where none
+    /// does nothing is to be sent.
+    #[test]
+    fn a_group_over_the_limit_is_split_and_the_segment_keeps_a_record_beside_it() {
+        let record = |position: usize, bytes: usize| Submit {
+            position,
+            hash: format!("sha256:{position:064}"),
+            subject: "question-answer".into(),
+            run: "r".into(),
+            attempt: 1,
+            line: vec![b'x'; bytes],
+            operator_text: false,
+            host: None,
+            signatures: Vec::new(),
+        };
+        let mut f = Fixture::new();
+        for _ in 0..60 {
+            f.append(Kind::Evidence, "r", 1, "question-answer", json!({}));
+        }
+        let records = stored(&f.chain);
+        let sign = |_: &[u8]| Some(vec![b's'; 300]);
+        // The groups' record lengths; those before `done` were accepted.
+        let split_after = |most: usize, groups: &[&[usize]], done: &[usize]| {
+            let mut position = 0;
+            let mut plan = Plan::default();
+            for (n, lengths) in groups.iter().enumerate() {
+                let mut kept = Vec::new();
+                for bytes in *lengths {
+                    if !done.contains(&position) {
+                        kept.push(record(position, *bytes));
+                    }
+                    position += 1;
+                }
+                if !kept.is_empty() {
+                    plan.groups.push(Group {
+                        target: Target {
+                            commit: [BASE, CANDIDATE][n].into(),
+                            base: (n == 1).then(|| BASE.into()),
+                        },
+                        attempt: Some(1),
+                        tree: CANDIDATE.into(),
+                        records: kept,
+                    });
+                }
+            }
+            let sizes = Sizes {
+                most,
+                chained: BTreeMap::from([(1, "107-x".to_string())]),
+                repository: BASE,
+                origin: "https://github.com/o/r.git",
+                format: "sha1",
+                sign: &sign,
+            };
+            let waits = BTreeMap::from([(1, false)]);
+            let accepted = done.iter().map(|i| records[*i].hash.clone()).collect();
+            let fitted = fit(&mut plan, &records, &accepted, &waits, &sizes);
+            for (i, group) in plan.groups.iter().enumerate() {
+                let signature = sign(&[]);
+                let segment = plan.segment.as_deref().map(|s| (s, signature.as_deref()));
+                let segment = segment.filter(|_| i == plan.groups.len() - 1);
+                assert!(fitted.is_err() || sizes.of(group, "107-x", segment) <= most);
+            }
+            let positions = |g: &Group| g.records.iter().map(|r| r.position).collect::<Vec<_>>();
+            let groups: Vec<Vec<usize>> = plan.groups.iter().map(positions).collect();
+            let withheld: Vec<usize> = plan.withheld.iter().map(|w| w.position).collect();
+            fitted.map(|()| (groups, withheld))
+        };
+        let split = |most: usize, lengths: &[usize]| split_after(most, &[lengths], &[]);
+        let all = split(1 << 20, &[10, 10, 10]);
+        assert_eq!(all, Ok((vec![vec![0, 1, 2]], vec![])));
+        // The segment fits beside nothing of the last part, nor with the whole
+        // of the one before it, whose smallest record then carries it alone.
+        // The record over the limit is left out.
+        let some = split(20_000, &[9_000, 30_000, 8_000, 18_500]);
+        assert_eq!(some, Ok((vec![vec![3], vec![0], vec![2]], vec![1])));
+        let parts = split(20_000, &[9_000, 9_000, 9_000, 9_000, 9_000]);
+        assert_eq!(parts, Ok((vec![vec![0, 1], vec![2, 3], vec![4]], vec![])));
+        // The last part is full without the segment.
+        let divided = split(20_000, &[9_600, 9_000]);
+        assert_eq!(divided, Ok((vec![vec![0], vec![1]], vec![])));
+        assert!(split(20_000, &[18_500]).is_err());
+        // A record of another group carries it where the last group's cannot.
+        let other = split_after(20_000, &[&[100, 100], &[18_500]], &[]);
+        assert_eq!(other, Ok((vec![vec![2], vec![0, 1]], vec![])));
+
+        // One entry of the segment is the difference between the last two parts
+        // as one and as two: what was accepted does not change which.
+        for middle in (11_000..16_000).step_by(50) {
+            let lengths: &[usize] = &[2_900, middle, 18_500];
+            let (parts, _) = split_after(20_000, &[lengths], &[]).unwrap();
+            let (left, _) = split_after(20_000, &[lengths], &parts[0]).unwrap();
+            assert_eq!(left, parts[1..], "{middle}");
+        }
+
+        // Run again after a part failed, each part left has the same records.
+        for shortest in [200, 900, 1_700, 2_600] {
+            let lengths: Vec<usize> = (0..60).map(|i| shortest + (i * 37) % 400).collect();
+            let (first, second) = lengths.split_at(35);
+            let (parts, _) = split_after(20_000, &[first, second], &[]).unwrap();
+            let mut done = Vec::new();
+            for (n, part) in parts.iter().enumerate() {
+                let (left, _) = split_after(20_000, &[first, second], &done).unwrap();
+                assert_eq!(left, parts[n..], "{shortest}: after {n} part(s)");
+                done.extend(part);
+            }
+        }
     }
 }

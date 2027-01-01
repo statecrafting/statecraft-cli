@@ -1676,3 +1676,154 @@ fn delegated_loop_stops_on_an_open_run_of_another_kind() {
         assert_eq!(started, !first.is_empty(), "{answer}");
     }
 }
+
+/// What the cell reads of one request under a chain.
+const BODY_MAX: usize = 1 << 20;
+
+/// A record of `bytes` bytes and a little more, of the attempt's own.
+fn answered_at_length(f: &Fixture, run: &str, bytes: usize) {
+    let mut chain = f.chain();
+    let entry = Entry {
+        kind: Kind::Evidence,
+        run_id: run.into(),
+        attempt: 1,
+        subject: "question-answer".into(),
+        idempotency_key: None,
+        detail: json!({"question": "q", "behavior": "x".repeat(bytes)}),
+        effect_id: Identity::Absent,
+    };
+    let id = format!("fixture/{}", chain.records().len());
+    chain.append(&id, "2027-01-01T00:00:00Z", &entry).unwrap();
+}
+
+/// How many times a request's body holds `what`.
+fn holds(request: &Request, what: &str) -> usize {
+    String::from_utf8_lossy(&request.body).matches(what).count()
+}
+
+/// What one request under a chain cannot carry goes in several, each whole for
+/// the cell and under a key of its own, with the segment in the last. A record
+/// that no request can carry stays here, and keeps nothing else back.
+#[test]
+fn via_records_over_the_cells_limit_go_in_several_submissions() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        if request.body.len() > BODY_MAX {
+            return word(413, "body-too-large");
+        }
+        takes(request)
+    }));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    let (run, _) = accepted(&f);
+    for bytes in [400_000, 400_000, 1_100_000, 400_000, 1_000_000] {
+        answered_at_length(&f, &run, bytes);
+    }
+    let (code, answer) = submit_records(&f, &["--run", &run, "--plan"]);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["plan"]["revisions"].as_array().unwrap().len(), 2);
+    assert_eq!(after_mints(&cell).len(), 0);
+
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(withheld(&answer, "body-too-large"), 1, "{answer}");
+    let asked = after_mints(&cell);
+    // Each revision once, however many submissions name it.
+    assert_eq!(of_path(&asked, &revisions()).len(), 2);
+    let submissions = of_path(&asked, SUBMISSIONS);
+    assert!(submissions.len() >= 4, "{}", submissions.len());
+    let long = "x".repeat(400_000);
+    let mut keys = std::collections::BTreeSet::new();
+    let mut sent = 0;
+    for (i, request) in submissions.iter().enumerate() {
+        assert!(request.body.len() <= BODY_MAX);
+        presented(request);
+        assert!(keys.insert(request.header("Idempotency-Key").unwrap().to_string()));
+        assert!(holds(request, "\"recordHash\"") > 0 || !attempts_in(request).is_empty());
+        let segments = holds(request, "\"segmentVersion\"");
+        assert_eq!(segments, usize::from(i == submissions.len() - 1));
+        sent += holds(request, &long);
+    }
+    // Three of 400,000 bytes, and two such runs in the one of 1,000,000.
+    assert_eq!(sent, 5);
+
+    // Only the one that no request carries is left.
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 1, "{answer}");
+    assert_eq!(answer["outcome"], "nothing-to-submit");
+    assert_eq!(after_mints(&cell).len(), asked.len());
+
+    // By the person's own sign-in it goes as any large record does.
+    let kept = f.home.path().join("executions/ended.jsonl");
+    let line = json!({"cell": cell.origin, "delegation": DELEGATION,
+                      "word": "delegation-expired"});
+    std::fs::write(kept, format!("{line}\n")).unwrap();
+    let (code, answer) = submit_records(&f, &["--run", &run, "--plan"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["plan"]["records"].as_array().unwrap().len(), 1);
+}
+
+/// Spec 123 section 3.6 rule 5: a part with no answer, and no segment in it, is
+/// the same request at the next invocation, key included, and the parts accepted
+/// stay accepted.
+#[test]
+fn via_part_that_failed_is_sent_again_as_it_was() {
+    let takes = taking(|_| (), |_| ());
+    let submitted = std::sync::atomic::AtomicUsize::new(0);
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        let add = usize::from(request.path == SUBMISSIONS);
+        let before = submitted.fetch_add(add, std::sync::atomic::Ordering::SeqCst);
+        if add == 1 && before == 1 {
+            return cell::json(503, json!({}));
+        }
+        takes(request)
+    }));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    let (run, _) = accepted(&f);
+    for _ in 0..4 {
+        answered_at_length(&f, &run, 600_000);
+    }
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 4, "{answer}");
+    assert_eq!(answer["groups"].as_array().unwrap().len(), 1, "{answer}");
+    let asked = after_mints(&cell);
+    let failed = of_path(&asked, SUBMISSIONS)[1].clone();
+
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    let again = after_mints(&cell)[asked.len()..].to_vec();
+    let again = of_path(&again, SUBMISSIONS)[0].clone();
+    let key = |r: &Request| r.header("Idempotency-Key").unwrap().to_string();
+    assert_eq!(key(&again), key(&failed));
+    assert!(again.body == failed.body);
+    assert_eq!(of_path(&after_mints(&cell), &revisions()).len(), 2);
+}
+
+/// A record that fits by itself, and not beside the segment, when it is the
+/// only one left: nothing is sent, and the word says why.
+#[test]
+fn via_segment_that_fits_beside_no_record_is_refused() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    let (run, _) = accepted(&f);
+    assert_eq!(submit_records(&f, &["--run", &run]).0, 0);
+    // The size of one such record's request with its segment.
+    answered_at_length(&f, &run, 1_000_000);
+    assert_eq!(submit_records(&f, &["--run", &run]).0, 0);
+    let asked = after_mints(&cell);
+    let with_segment = of_path(&asked, SUBMISSIONS).last().unwrap().body.len();
+    answered_at_length(&f, &run, 1_000_000 + BODY_MAX - with_segment + 200);
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "body-too-large");
+    assert_eq!(after_mints(&cell).len(), asked.len());
+
+    // Another record carries it.
+    answered(&f, &run, 1);
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["groups"].as_array().unwrap().len(), 2, "{answer}");
+}
