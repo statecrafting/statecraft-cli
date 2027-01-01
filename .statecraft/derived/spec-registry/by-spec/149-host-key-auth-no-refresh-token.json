@@ -45,7 +45,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "4dba000d3a5df026d8dccb0810ff223cffd9c15d5f4b3e0cce1a33be0471a03d",
-      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "864bfb4acfcdf21e3dee257700977154d2169048ce61118d033e6986985287f4",
+      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "c57aa3c6338ee5e74bdf22177ddb4db159b6c8209583d9686fc8588e1d42886d",
       "2-territory": "4c7a431f4263ecd553dfa200216eed541f6cf2ef477540a1bdcd6655fde64c2a",
       "3-1-no-refresh-token-after-binding": "ee05286aa2af30928be36422a09b4ddba8bf80b8e8ac26d2525e89d631de1a16",
       "3-2-the-host-authenticates-with-its-enrolled-key": "b54e710197799545595372bfcd875b6d64b7f13dd646ad2796f50c8cdf8b66ac",
@@ -54,7 +54,7 @@
       "3-5-a-host-logged-in-before-this-is-built": "9023836c66c9c9ff9b8bab83785b6f831f37f40a324faacc67b26387ba6f7c19",
       "3-behavior": "68ca17aa5764c6d9c83edb7c0eda4416ca65542bb7a5e64498593c0b6223dbe1",
       "4-out-of-scope": "8f472442db8ffa99eec9d151487fcbc9a832bc0e694345d48ef792c35ccc9e29",
-      "5-resolved-decisions": "238934bb8be0d5c7acd697c81676f4d98dde56bd074ee0b920a63f0c5950cf23",
+      "5-resolved-decisions": "14fcb0aee198cdf802045c1be009be51a054baeca3223b4de3f1afdb8c08885d",
       "6-open-for-the-owner": "e9047a3a1820e2d10cb6c39e2ccd24a421178c2ad8b2e89a7baac2549e1fa765",
       "verification": "78d2a4d5c20d4a54b3c2cbf81ad599129198a79b68410f2aac44b5d1ee253f15"
     },
@@ -78,6 +78,6 @@
     "summary": "Amends spec 121. Spec 121's owner decision of 2026-12-09 (its former section 6 item 3) has the host worker hold the enrolling person's device-grant token, so the person's refresh token rests on the host. The platform's design 12 (agent delegation), adopted 2026-12-11, reverses that item: the device grant binds the host to the person once, and afterwards the host authenticates with its enrolled key and holds no refresh token of the person's. This spec states that change for host mode. The platform's spec 031, approved 2026-12-29, admits such calls on a host's own routes. Nothing is built before this spec is ratified.\n",
     "title": "Once the device grant binds a host, the host holds no refresh token of the person's and authenticates to the hub with its enrolled key"
   },
-  "shardHash": "f3d30ead72b0da99fb8c52b958d6e108bbb69e812137f805421eae5d95b579b8",
+  "shardHash": "90aca86629ccd1fb5998e247eec807ade245485e8711da65263c90abb7765976",
   "specVersion": "1.11.0"
 }

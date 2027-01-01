@@ -270,8 +270,8 @@ already had them. The answers do not ratify the draft.
 
 | Item | Answer | What it costs |
 |---|---|---|
-| 10, a login whose binding fails | the tokens are revoked, nothing is stored and the host is logged out. Not chosen: the host keeps the tokens and the worker makes the binding later | after a short outage of the hub the person signs in once more |
-| 11, what the worker does on the other refusals | it goes on trying where time or a person's act can cure the refusal, and stops where it cannot. Not chosen: it stops at every one | the host of a person who was revoked for good goes on asking, at the longest backoff, until somebody stops it |
+| 10, a login whose binding fails | the tokens are revoked, nothing is stored and the host is logged out, so that no token of the person's rests on it while the hub does not answer | after a short outage of the hub the person signs in once more |
+| 11, what the worker does on the other refusals | it goes on trying where time or a person's act can cure the refusal, and stops where it cannot, so that nobody has to go to each machine after a short suspension | the host of a person who was revoked for good goes on asking, at the longest backoff, until somebody stops it |
 
 ## 6. Open for the owner
 
