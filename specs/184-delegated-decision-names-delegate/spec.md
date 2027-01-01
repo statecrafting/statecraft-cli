@@ -2,7 +2,7 @@
 id: "184-delegated-decision-names-delegate"
 title: "A delegated decision's record names the delegate, and the self-approval rule and the distinct-approver count apply to the person who made the grant, read from the carried grant act"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-22"
 summary: >
   Amends specs 170, 153 and 161. Spec 170 section 3.3 takes a delegated
@@ -23,6 +23,8 @@ amends:
 extends:
   # Section 2: the evaluator's typed inputs and its conditions.
   - { spec: "005-acceptance-and-evidence", unit: { kind: directory, path: "crates/statecraft-envelope/" }, nature: additive }
+  # Section 3.10 item 7: the admission dry run reads the registrant's kind too.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "005-acceptance-and-evidence"
   - "151-envelope-delegation-via"
@@ -379,6 +381,23 @@ decision's `via`, under every policy.
 No public call counts a delegated decision while spec 179's hold stands. The
 cases of V-1 that need one that counts are therefore unit tests in
 `admission.rs`, over the same checks with that hold alone left out.
+
+**2027-01-01 (implementation): the reader accepts the delegate, and reads the
+registrant's kind.** Section 3.3's first point and section 3.10 item 7 are built.
+- Under version 3 with the switch on, a decision that carries `via` is read
+  whatever kind its reviewer is. One that is no `service` or `runner` counts as
+  none, by condition 5, and fails no bundle.
+- Item 7's text is on the platform's main branch, in its spec 005 B-1 and R-26 at
+  `aaa531e5763999611063208c18cafe2c294034a1`, so item 7 waits for nothing. Every reader
+  of a registration uses the kind, the dry run of spec 049 included: one line of
+  `crates/statecraft-cli/`, which section 2 does not name.
+- The registrant is then compared with an approver by kind and id together, as the
+  platform's own evaluation compares them. A machine that registered a revision is
+  the submitter of that revision, and not a person of the same id.
+
+No decision counts that did not count before: the reader does not hand the
+evaluator the evidence yet, and spec 179's hold stands. Section 3.3's second
+point, the grant's own act for the evaluator, comes with spec 170's reader.
 
 ## 6. Open for the owner
 

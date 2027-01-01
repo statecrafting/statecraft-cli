@@ -13,7 +13,7 @@
 
 use serde_json::{Value, json};
 use statecraft_envelope::admission::{AdmissionInput, evaluate_traced};
-use statecraft_envelope::attestation::{Principal, PrincipalKind};
+use statecraft_envelope::attestation::Principal;
 use statecraft_envelope::bundle::{DecisionBundle, admission_inputs, policy_digest};
 use statecraft_envelope::dimensions::AdmissionPolicy;
 use statecraft_envelope::via::Submitter;
@@ -84,7 +84,7 @@ pub fn dry_run(rest: &[String]) -> Outcome {
         ));
     };
     let submitter = match Submitter::new(
-        Principal::new(PrincipalKind::Human, submitter),
+        Principal::new(inputs.submitter_kind, submitter),
         inputs.via.clone(),
     ) {
         Ok(s) => s,

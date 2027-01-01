@@ -111,13 +111,15 @@ pub fn via(delegation: &str, branch: Option<&str>) -> Via {
 
 /// A `delegation.granted` fact for `id`, granted by `sub`.
 pub fn granted(id: &str, sub: &str) -> FactEnvelope {
+    granted_by(id, sub, &Hash::of(b"TEST-ONLY grant attestation"))
+}
+
+/// The same, its `actRef` naming `attestation` beside the act `id` is.
+pub fn granted_by(id: &str, sub: &str, attestation: &Hash) -> FactEnvelope {
     let act_ref = Value::map()
         .with("act", Value::text(id))
         .unwrap()
-        .with(
-            "attestation",
-            Value::text(Hash::of(b"TEST-ONLY grant attestation").to_hex()),
-        )
+        .with("attestation", Value::text(attestation.to_hex()))
         .unwrap();
     let reach = Value::map()
         .with("repository", Value::text("acme/widgets"))
@@ -190,12 +192,20 @@ pub struct Repo {
 impl Repo {
     /// Registered by `by`, under `via` when given.
     pub fn new(issuer: Signer, by: &str, via: Option<&Via>) -> Repo {
+        Repo::registered(issuer, by, via, None)
+    }
+
+    /// The same, its fact naming `kind` as `registeredByKind` when given.
+    pub fn registered(issuer: Signer, by: &str, via: Option<&Via>, kind: Option<Value>) -> Repo {
         let mut body = BTreeMap::new();
         body.insert("repository".into(), Value::text("11".repeat(32)));
         body.insert("commit".into(), Value::text("c0ffee"));
         body.insert("tree".into(), Value::Null);
         body.insert("base".into(), Value::Null);
         body.insert("registeredBy".into(), Value::text(by));
+        if let Some(kind) = kind {
+            body.insert("registeredByKind".into(), kind);
+        }
         let mut fact = FactEnvelope::new("revision.registered", 1, body);
         if let Some(v) = via {
             fact = with_registration_via(fact, v).unwrap();
@@ -261,11 +271,13 @@ impl Repo {
 
     /// An approval claim by `reviewer`, without a human act.
     pub fn approval_claim(&self, reviewer: &str) -> Value {
+        self.approval_claim_of(&Principal::new(PrincipalKind::Human, reviewer))
+    }
+
+    /// The same by a reviewer of any kind.
+    pub fn approval_claim_of(&self, reviewer: &Principal) -> Value {
         Value::map()
-            .with(
-                "reviewer",
-                Principal::new(PrincipalKind::Human, reviewer).to_value(),
-            )
+            .with("reviewer", reviewer.to_value())
             .unwrap()
             .with("revision", Value::text(self.revision.to_hex()))
             .unwrap()
@@ -359,6 +371,7 @@ pub struct Platform {
     pub issuer: Signer,
     pub entries: Vec<Entry>,
     pub facts: BTreeMap<String, Vec<u8>>,
+    acts: BTreeMap<String, Vec<u8>>,
 }
 
 impl Platform {
@@ -369,6 +382,7 @@ impl Platform {
             issuer,
             entries: vec![first],
             facts: BTreeMap::new(),
+            acts: BTreeMap::new(),
         }
     }
 
@@ -388,8 +402,60 @@ impl Platform {
         DelegationFacts {
             entries: self.entries.iter().map(Entry::canonical_bytes).collect(),
             facts: self.facts.clone(),
-            acts: None,
+            acts: (!self.acts.is_empty()).then(|| self.acts.clone()),
         }
+    }
+
+    /// `sub`'s passkey act granting a delegation to `delegate`, its
+    /// attestation and the two facts it writes, all carried. The answer is the
+    /// delegation's id, which is the act's.
+    pub fn grant(&mut self, sub: &str, delegate: &str) -> String {
+        let named = |k: &str, v: &str| Value::map().with(k, Value::text(v)).unwrap();
+        let act = named("kind", "delegation.grant")
+            .with("actor", named("sub", sub))
+            .unwrap()
+            .with(
+                "subject",
+                Value::map()
+                    .with("delegate", named("sub", delegate))
+                    .unwrap(),
+            )
+            .unwrap();
+        let act = encode(&act);
+        let raw = Cid {
+            codec: statecraft_envelope::hash::Codec::Raw,
+            hash: Hash::of(&act),
+        };
+        let claim = Value::map()
+            .with("act", Value::Link(raw))
+            .unwrap()
+            .with("assurance", Value::text("passkey"))
+            .unwrap();
+        let a = UnsignedAttestation {
+            subject: raw.hash,
+            predicate: PredicateType::new(HUMAN_ACT).unwrap(),
+            issuer: Principal::new(PrincipalKind::Service, "platform"),
+            claim: cid_of(&claim),
+            at: at(1),
+            extra: BTreeMap::new(),
+        }
+        .issue(&self.issuer)
+        .unwrap();
+        let mut body = BTreeMap::new();
+        body.insert("attestation".into(), Value::Link(a.object_cid()));
+        let issued = FactEnvelope::new("attestation.issued", 1, body);
+        for (cid, bytes) in [
+            (raw, act),
+            (cid_of(&claim), encode(&claim)),
+            (a.object_cid(), a.canonical_bytes()),
+            (issued.cid(), issued.canonical_bytes()),
+        ] {
+            self.acts.insert(cid.to_string_key(), bytes);
+        }
+        self.append(&issued, false);
+        let id = raw.hash.to_hex();
+        self.append(&granted_by(&id, sub, &a.id().0), true);
+        id
     }
 }
 

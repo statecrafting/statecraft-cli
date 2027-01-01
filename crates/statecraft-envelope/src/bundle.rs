@@ -499,6 +499,9 @@ pub fn verify_with(
 pub struct AdmissionInputs {
     /// `registeredBy` of the revision, when the fact names one.
     pub submitter: Option<String>,
+    /// The kind its `registeredByKind` names, human when absent (spec 184
+    /// section 3.10).
+    pub submitter_kind: PrincipalKind,
     /// The registration's `via` (spec 151), when the submission was delegated.
     pub via: Option<Via>,
     /// The decisions the bundle names, resolved, in the scope's order.
@@ -554,6 +557,7 @@ pub fn admission_inputs(bundle: &DecisionBundle) -> Result<AdmissionInputs, Stri
     let (verdicts, erased_evidence) = erasure.counted(&mut r, &resolved)?.map_err(|why| why.0)?;
     Ok(AdmissionInputs {
         submitter: resolved.submitter,
+        submitter_kind: resolved.submitter_kind,
         via: resolved.via,
         decisions: resolved.decisions,
         evaluated: resolved.evaluated,
@@ -595,6 +599,7 @@ struct Resolved {
     /// The records each named decision's `basis` names.
     bases: BTreeMap<Hash, Vec<Hash>>,
     submitter: Option<String>,
+    submitter_kind: PrincipalKind,
     via: Option<Via>,
     /// The decisions named, in scope order.
     decisions: Vec<NamedDecision>,
@@ -690,6 +695,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
     let mut entry_of: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut issued_at: BTreeMap<Hash, usize> = BTreeMap::new();
     let mut submitter: Option<String> = None;
+    let mut submitter_kind = PrincipalKind::Human;
     let mut via: Option<Via> = None;
     let mut policy_changes: Vec<PolicyChange> = Vec::new();
     // Only a tombstone whose target is an entry's own payload; one naming a
@@ -732,6 +738,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             }
             submitter = text(&fact.body, "registeredBy").map(str::to_string);
             via = crate::via::registration_via(&fact).map_err(|e| format!("entry 0: {e}"))?;
+            submitter_kind = registrant_kind(&fact).map_err(|e| format!("entry 0: {e}"))?;
         }
         if fact.kind == POLICY_CHANGED {
             let digest = |k: &str| {
@@ -862,7 +869,9 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
             .and_then(|v| Principal::from_value(v).map_err(|e| format!("{what}: {e}")))?;
         // A decision is a person's act, never a delegation's (spec 153
         // section 3.2; platform spec 019 B-3), unless the pinned policy counts
-        // delegated ones (spec 190).
+        // delegated ones (spec 190). Its reviewer is then the delegate, of any
+        // kind here (spec 184 section 3.3): the evaluator counts as none one
+        // that is no `service` or `runner`.
         let at = entry_of[id];
         if !counts && carries_via(m) {
             return Err(format!(
@@ -871,12 +880,6 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         }
         let delegation =
             crate::via::decision_via(&claim).map_err(|e| format!("entry {at}: {what}: {e}"))?;
-        if delegation.is_some() && reviewer.kind != PrincipalKind::Human {
-            return Err(format!(
-                "entry {at}: {what} carries via under a reviewer of kind {}; only a human delegates",
-                reviewer.kind.as_str()
-            ));
-        }
         let act = human_act(r, &attestations, m, &reviewer, approves);
         let basis = m.get("basis").and_then(Value::as_array).unwrap_or_default();
         bases.insert(
@@ -908,6 +911,7 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         erased_at,
         bases,
         submitter,
+        submitter_kind,
         via,
         decisions,
         evaluated,
@@ -915,6 +919,25 @@ fn resolve(r: &mut Reader<'_>, counts: bool) -> Result<Resolved, String> {
         policy_changes,
         erased,
     })
+}
+
+/// The kind of a `revision.registered` fact's registrant (spec 184 section
+/// 3.10; platform spec 005 B-1): a person unless `registeredByKind` says
+/// `service` or `runner`. Any other word is refused, `human` included, and so
+/// is the member beside `via`, whose registrant is a person.
+fn registrant_kind(fact: &FactEnvelope) -> Result<PrincipalKind, String> {
+    const MEMBER: &str = "registeredByKind";
+    let Some(kind) = fact.body.get(MEMBER) else {
+        return Ok(PrincipalKind::Human);
+    };
+    if fact.body.contains_key(crate::via::VIA) {
+        return Err(format!("{MEMBER} stands beside via"));
+    }
+    match kind.as_text() {
+        Some("service") => Ok(PrincipalKind::Service),
+        Some("runner") => Ok(PrincipalKind::Runner),
+        _ => Err(format!("{MEMBER} is neither service nor runner")),
+    }
 }
 
 /// Whether an attestation of `predicate` is an approval or a change request.
@@ -1105,15 +1128,15 @@ fn delegated(r: &mut Reader<'_>, resolved: &Resolved) -> Result<Vec<DelegatedEnt
     let mut out = Vec::new();
     if let Some(via) = &resolved.via {
         let what = "entry 0 (revision.registered)";
-        // The registration's actor is `registeredBy`, which spec 038 reads
-        // as a human principal; it names no other kind.
+        // A registration with `via` names no `registeredByKind`, so its
+        // `registeredBy` is a person.
         let sub = resolved
             .submitter
             .as_deref()
             .ok_or_else(|| format!("{what} carries via and names no registeredBy"))?;
         out.push(DelegatedEntry {
             entry: what.into(),
-            actor: Principal::new(PrincipalKind::Human, sub),
+            actor: Principal::new(resolved.submitter_kind, sub),
             via: via.clone(),
             revoked: None,
         });
@@ -1564,7 +1587,7 @@ fn admit(
         ));
     };
     let submitter = match Submitter::new(
-        Principal::new(PrincipalKind::Human, &submitter),
+        Principal::new(resolved.submitter_kind, &submitter),
         resolved.via.clone(),
     ) {
         Ok(s) => s,
