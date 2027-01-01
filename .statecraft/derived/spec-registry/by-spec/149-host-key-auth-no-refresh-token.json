@@ -45,16 +45,16 @@
     ],
     "sectionDigests": {
       "1-purpose": "4dba000d3a5df026d8dccb0810ff223cffd9c15d5f4b3e0cce1a33be0471a03d",
-      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "cc48308abc8828a14470408a0ff5620dfddbd4ffc62bdaf05614da4287f083b6",
+      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "710bbd9eec5e7037f57d0657958e74845ef9a8e6691c337146ed92cf5d044d94",
       "2-territory": "4c7a431f4263ecd553dfa200216eed541f6cf2ef477540a1bdcd6655fde64c2a",
       "3-1-no-refresh-token-after-binding": "0d126f37b0dc04db8badc553ca0c8fb820e361f675bb84bfd513bcc685fd4946",
-      "3-2-the-host-authenticates-with-its-enrolled-key": "62626b4e19e9697d8de696c99ceeb23262a111af5f836a97935990da1fccec23",
+      "3-2-the-host-authenticates-with-its-enrolled-key": "466a98d6d2019a6fcbb41295cd5f1d7a422da0475ae26a5369e5c23f2b4f3e73",
       "3-3-what-this-changes-in-spec-121": "0d72d7e72a8eb2b985055c7b235483daa9d1dde45dbcc76c38f773b74d370ea0",
       "3-4-what-does-not-change": "7a67d5c908a43d5bd55c85626820e80682d2f9fee170b5aa030c4a215914f80a",
       "3-5-a-host-logged-in-before-this-is-built": "9023836c66c9c9ff9b8bab83785b6f831f37f40a324faacc67b26387ba6f7c19",
-      "3-behavior": "aa2ec4c723f07ee1fdf19fb80aaaf91e84f8f112baaa99c3e8db5c69c2e65033",
+      "3-behavior": "d3c9b44faa0de47f7546655cc50e72ca78587fdb8094c0affec8992151941bef",
       "4-out-of-scope": "8f472442db8ffa99eec9d151487fcbc9a832bc0e694345d48ef792c35ccc9e29",
-      "5-resolved-decisions": "3a443df39b0b9ecb1b143fc9e3580baa2246470538c21f7a98156d8206716905",
+      "5-resolved-decisions": "32615e3f5f0bac8cf7675984c851707890ad18058c47c95ed488422683d04a70",
       "6-open-for-the-owner": "ea3c85a9f685d687b3274dd59962d24c9d201a31864a19b7ce2d9a5201514d31",
       "verification": "78d2a4d5c20d4a54b3c2cbf81ad599129198a79b68410f2aac44b5d1ee253f15"
     },
@@ -78,6 +78,6 @@
     "summary": "Amends spec 121. Spec 121's owner decision of 2026-12-09 (its former section 6 item 3) has the host worker hold the enrolling person's device-grant token, so the person's refresh token rests on the host. The platform's design 12 (agent delegation), adopted 2026-12-11, reverses that item: the device grant binds the host to the person once, and afterwards the host authenticates with its enrolled key and holds no refresh token of the person's. This spec states that change for host mode. The platform's spec 031, approved 2026-12-29, admits such calls on a host's own routes. Nothing is built before this spec is ratified.\n",
     "title": "Once the device grant binds a host, the host holds no refresh token of the person's and authenticates to the hub with its enrolled key"
   },
-  "shardHash": "61c4dfe1c64d26c9e59fbb70d62f84d78b28129ddd475622c38f003c1488e54f",
+  "shardHash": "cc552a71fe246bfb0215f49334f40cfbc13b8c872544b803627c2cb95916889f",
   "specVersion": "1.11.0"
 }

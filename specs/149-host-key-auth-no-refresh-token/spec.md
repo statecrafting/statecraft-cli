@@ -126,7 +126,7 @@ additive `extends` edges; a draft declares none.
 
    | Answer | The worker |
    |---|---|
-   | `host-request-invalid` | the key is not admitted, or the host's clock is wrong: it shows `host-key-refused` in `host status`, with the key id and what login says of it (section 3.1 rule 3), and sends one signed heartbeat every five minutes until one is admitted. It makes no other call to the hub until then |
+   | `host-request-invalid` | the key is not admitted, or the host's clock is wrong: it shows `host-key-refused` in `host status`, with the key id and what login says of it (section 3.1 rule 3), and sends one signed heartbeat every five minutes until one is admitted. It makes no other call signed by its key until then; a host of section 3.5 goes on with its tokens |
    | `host-request-replay-capacity` | tries again with its capped backoff |
    | `principal-suspended`, `principal-revoked`, `role-not-held` (`403`) | the person who registered the host may not use the hub now: it reports the word and tries again with its capped backoff. A new key would not help |
    | `404` | the hub does not hold this host: it stops, and `host status` says that a person has to log in on this host again |
@@ -136,8 +136,8 @@ additive `extends` edges; a draft declares none.
    first are a proposal: section 6 item 11.
 5. A new key from `host key rotate` is admitted only once it is enrolled, and
    allowed where an act enrolled it. The retired key's seed is gone (spec 127
-   section 3.5), so the host is silent to the hub until then, and rule 4's
-   first row holds.
+   section 3.5), so a host with no tokens is silent to the hub until then, and
+   rule 4's first row holds.
 
 ### 3.3 What this changes in spec 121
 
@@ -261,8 +261,8 @@ what registers it. So on that way no key is admitted before login, and answer 3
 would have refused every such host. The platform's 031 now names the moves route.
 
 Sections 3.1, 3.2 and 3.5, R-1, R-2 and V-1 say so. Three details are this text's
-own: a host whose key is refused makes no call but the heartbeat; a host of section
-3.5 tries its key at the same five minutes; and its tokens are deleted even when the
+own: a host whose key is refused makes no call signed by it but the heartbeat; a host
+of section 3.5 tries its key at the same five minutes; and its tokens are deleted even when the
 revocation is not confirmed.
 
 ## 6. Open for the owner
