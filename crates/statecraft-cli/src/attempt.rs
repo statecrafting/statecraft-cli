@@ -62,6 +62,8 @@ pub struct AttemptPlan {
     /// section 3.6 rule 2), used only when the run has none recorded and the
     /// caller gave none.
     pub from_loop: Option<statecraft_trace::context::TraceContext>,
+    /// `run --discard-work` (spec 214 section 3.2). No other start sets it.
+    pub discard_work: bool,
 }
 
 /// The paragraph a `run` attempt's prompt carries after spec 084's (spec 085
@@ -111,6 +113,7 @@ impl AttemptPlan {
             rework: None,
             revise: None,
             from_loop: None,
+            discard_work: false,
         }
     }
 
@@ -131,6 +134,7 @@ impl AttemptPlan {
             rework: None,
             revise: None,
             from_loop: None,
+            discard_work: false,
         }
     }
 }

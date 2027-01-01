@@ -694,6 +694,7 @@ pub fn run(ctx: &Context<'_>, path: &Path, spec_id: Option<&str>) -> Result<Resp
         None,
         &WorkOrderChoices::default(),
         None,
+        false,
     )
 }
 
@@ -714,6 +715,7 @@ pub fn run_witnessed(
         witness,
         context,
         &WorkOrderChoices::default(),
+        false,
     )
 }
 
@@ -722,8 +724,10 @@ pub const RUN_USAGE: &str = "usage: run <path> <spec-id> [--witness | --require-
      [--context <file>] [--adapter <name>] [--mode <worktree|ask>] [--budget <duration>] \
      [--question-expiry <duration>] [--budget-tokens <n>] [--budget-cost <usd>] [--account <label>] \
      [--check <name>]... [--judges <n>] [--operator <name>] \
-     [--dry-run] [--session-metadata <key>=<value>]... | run <path> <spec-id> --rework <run-id> \
-     | run <path> <spec-id> --revise <return-id> [the flags above, without --dry-run]";
+     [--dry-run] [--discard-work] [--session-metadata <key>=<value>]... \
+     | run <path> <spec-id> --rework <run-id> \
+     | run <path> <spec-id> --revise <return-id> [the flags above, without --dry-run and \
+     --discard-work]";
 
 /// What `run` was told about its work order (spec 080 section 3.1).
 pub use statecraft_run::work_order::Choices as WorkOrderChoices;
@@ -732,7 +736,8 @@ pub use statecraft_run::work_order::Choices as WorkOrderChoices;
 /// section 3.1): `--adapter`, `--mode`, `--budget`, `--question-expiry`,
 /// `--check` and `--operator`. The order is resolved under the repository
 /// lock and written into the intent; a choice its rules refuse is refused
-/// before anything is appended.
+/// before anything is appended. `discard_work` is spec 214 section 3.2's
+/// `--discard-work`, which no other entry of the run path sets.
 pub fn run_ordered(
     ctx: &Context<'_>,
     path: &Path,
@@ -740,8 +745,19 @@ pub fn run_ordered(
     witness: Requirement,
     context: Option<&Path>,
     choices: &WorkOrderChoices,
+    discard_work: bool,
 ) -> Result<Response, Usage> {
-    run_from(ctx, path, spec_id, None, witness, context, choices, None)
+    run_from(
+        ctx,
+        path,
+        spec_id,
+        None,
+        witness,
+        context,
+        choices,
+        None,
+        discard_work,
+    )
 }
 
 /// [`run_ordered`], started by `loop run` (spec 097 section 3.6 rule 2): a
@@ -763,6 +779,7 @@ pub fn run_in_loop(
         None,
         choices,
         from_loop,
+        false,
     )
 }
 
@@ -795,6 +812,7 @@ pub fn run_admitted_proposal(
         None,
         &WorkOrderChoices::default(),
         None,
+        false,
     ) {
         Ok(answer) => answer,
         Err(Usage(detail)) => failed(&detail),
@@ -811,6 +829,7 @@ fn run_from(
     context: Option<&Path>,
     choices: &WorkOrderChoices,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
+    discard_work: bool,
 ) -> Result<Response, Usage> {
     let root = match registered(ctx.registry, path) {
         Ok(root) => root,
@@ -828,7 +847,17 @@ fn run_from(
         Err(e) => return Ok(failed(&e.to_string())),
     };
     run_held(
-        ctx, &root, spec_id, held, origin, witness, context, choices, None, from_loop,
+        ctx,
+        &root,
+        spec_id,
+        held,
+        origin,
+        witness,
+        context,
+        choices,
+        None,
+        from_loop,
+        discard_work,
     )
 }
 
@@ -942,6 +971,7 @@ pub fn run_rework(
         &WorkOrderChoices::default(),
         Some(&reworked),
         None,
+        false,
     )
 }
 
@@ -1024,6 +1054,7 @@ pub fn run_revise(
         &choices,
         Some(&revised),
         None,
+        false,
     )
 }
 
@@ -1042,6 +1073,7 @@ fn run_held(
     choices: &WorkOrderChoices,
     rework: Option<&Reworked>,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
+    discard_work: bool,
 ) -> Result<Response, Usage> {
     let report = match crate::judge::report_source(root).and_then(|cli| {
         use statecraft_run::report::ReportSource;
@@ -1063,8 +1095,19 @@ fn run_held(
         return Err(Usage(RUN_USAGE.to_string()));
     };
     Ok(run_admitted(
-        ctx, root, spec_id, work, &report, held, origin, witness, context, choices, rework,
+        ctx,
+        root,
+        spec_id,
+        work,
+        &report,
+        held,
+        origin,
+        witness,
+        context,
+        choices,
+        rework,
         from_loop,
+        discard_work,
     ))
 }
 
@@ -1083,6 +1126,7 @@ fn run_admitted(
     choices: &WorkOrderChoices,
     rework: Option<&Reworked>,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
+    discard_work: bool,
 ) -> Response {
     // A unit of work the policy did not admit is never run, and the reason is
     // the answer (spec 003 section 3.1.1).
@@ -1139,6 +1183,7 @@ fn run_admitted(
     plan.context = context.map(Path::to_path_buf);
     plan.choices = Some(choices.clone());
     plan.from_loop = from_loop.cloned();
+    plan.discard_work = discard_work;
     if let Some(origin) = origin {
         plan.base = origin.commit.to_string();
         plan.proposal = Some(origin.proposal.to_string());
@@ -1453,6 +1498,7 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
                 &WorkOrderChoices::default(),
                 None,
                 None,
+                false,
             ) {
                 Ok(answer) => answer,
                 Err(Usage(detail)) => failed(&detail),

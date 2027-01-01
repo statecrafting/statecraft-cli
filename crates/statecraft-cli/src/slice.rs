@@ -20,6 +20,7 @@ use statecraft_acceptance::outcome::{
     Acceptance, RecordedPosture, ReviewableOutcome, render_posture,
 };
 use statecraft_run::attempt::{Outcome, Run};
+use statecraft_run::candidate::State;
 use statecraft_run::report::ReportError;
 use statecraft_run::session::{Concluded, SessionError};
 use statecraft_run::work::{Eligibility, WorkList};
@@ -365,6 +366,10 @@ pub struct ConcludedView {
     pub base_moved: bool,
     /// The workspace retained for the next attempt.
     pub workspace_retained: String,
+    /// What the build of the candidate came to, as the outcome records it
+    /// (spec 214 section 3.5). Absent where the outcome has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<statecraft_run::candidate::Record>,
     /// The attempt's startup evidence (spec 006 section 3.11.3).
     pub startup: statecraft_home::launch::RunStartup,
     /// The contract the attempt was bound to (spec 003 section 3.1.3), as its
@@ -388,6 +393,7 @@ impl ConcludedView {
             refusals: c.refusals,
             base_moved: c.base_moved,
             workspace_retained: c.workspace_retained.clone(),
+            candidate: c.candidate.clone(),
             startup,
             contract: None,
         }
@@ -455,6 +461,22 @@ pub fn run_answer_with_posture(
             concluded.workspace_retained
         ));
     }
+    // Spec 214 section 3.5: completed, and no candidate to accept.
+    if let Some(built) = &concluded.candidate
+        && built.state != State::Committed
+    {
+        summary.push_str(&format!("  there is no candidate: {}", built.state.word()));
+        if let Some(detail) = &built.detail {
+            summary.push_str(&format!(": {detail}"));
+        }
+        summary.push('\n');
+        if built.state != State::Empty {
+            summary.push_str(&format!(
+                "  the files are in {}\n  copy that folder before running this again\n",
+                concluded.workspace_retained
+            ));
+        }
+    }
     if concluded.outcome == Outcome::Completed {
         summary.push_str("  completed says nothing about acceptance; run `accept` for that\n");
     }
@@ -480,6 +502,8 @@ pub fn session_error_answer(e: &SessionError) -> Answer<String> {
         SessionError::Halted(_) => Exit::Refused,
         // Spec 093 section 3.5: refused before any session, naming both bases.
         SessionError::BaseDiffers { .. } => Exit::Refused,
+        // Spec 214 section 3.1: finished work is kept until a person says.
+        SessionError::WorkNotTakenOver { .. } => Exit::Refused,
     };
     Answer::new(e.to_string(), exit, e.to_string())
 }
@@ -2333,6 +2357,7 @@ mod tests {
             refusals: 0,
             base_moved: false,
             workspace_retained: "/w".into(),
+            candidate: None,
         });
         assert_eq!(a.exit, Exit::Ok);
         assert!(a.summary.contains("says nothing about acceptance"));
@@ -2348,6 +2373,7 @@ mod tests {
             refusals: 2,
             base_moved: false,
             workspace_retained: "/w".into(),
+            candidate: None,
         });
         assert_eq!(a.exit, Exit::Finding);
         assert_eq!(a.value.adapter_claimed, "completed");
@@ -2368,6 +2394,7 @@ mod tests {
                 refusals: 0,
                 base_moved: false,
                 workspace_retained: "/w/r1".into(),
+                candidate: None,
             });
             assert_eq!(a.value.workspace_retained, "/w/r1");
             a.summary.contains(

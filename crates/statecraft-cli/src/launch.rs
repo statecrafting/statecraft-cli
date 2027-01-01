@@ -482,6 +482,31 @@ pub fn live_attempt_refused(
     .erase()
 }
 
+/// The refusal of spec 214 section 3.1, its word as the reason.
+fn not_taken_over(e: &statecraft_run::session::SessionError) -> Response {
+    let (word, text) = ("work-not-taken-over", e.to_string());
+    let detail = text.strip_prefix("work-not-taken-over: ").unwrap_or(&text);
+    crate::decision::refused(word, detail)
+}
+
+/// The workspace a start would remove, or the refusal of spec 214 section 3.1
+/// as `run` and its dry run both give it.
+///
+/// # Errors
+///
+/// The answer `run` gives.
+pub fn would_remove(
+    chain: &Chain,
+    root: &std::path::Path,
+    run_id: &str,
+    base: &str,
+    rework: bool,
+    discard: bool,
+) -> Result<Option<statecraft_run::session::Removal>, Response> {
+    statecraft_run::session::admit_removal(chain, root, run_id, base, rework, discard)
+        .map_err(|e| not_taken_over(&e))
+}
+
 /// One attempt through the adapter: begin, prepare, supervise, conclude. The
 /// run path, shared by `run` and by `startup trial`.
 pub fn launch_attempt(
@@ -553,6 +578,18 @@ pub fn launch_attempt(
     }
     if let Err(refusal) = statecraft_run::halt::admit(&chain) {
         return slice::halt_refused_answer(&refusal);
+    }
+    // Spec 214 section 3.1: finished work is refused here, before anything of
+    // the attempt is prepared; `begin_checked` asks it again.
+    if let Err(refused) = would_remove(
+        &chain,
+        root,
+        run_id,
+        &plan.base,
+        plan.rework.is_some(),
+        plan.discard_work,
+    ) {
+        return refused;
     }
     // Spec 080 section 3.1: the work order is resolved under the lock, from
     // what `run` was told and from what the run's earlier attempts record,
@@ -879,6 +916,7 @@ pub fn launch_attempt(
             revise: plan.revise.as_ref(),
             trace_context: trace_recorded.as_ref(),
             provider_account: placement_detail.as_ref(),
+            discard_work: plan.discard_work,
         },
         Some(&mut admission),
     ) {
@@ -975,6 +1013,9 @@ pub fn launch_attempt(
             }
             if let statecraft_run::session::SessionError::Halted(refusal) = &e {
                 return slice::halt_refused_answer(refusal);
+            }
+            if let statecraft_run::session::SessionError::WorkNotTakenOver { .. } = &e {
+                return not_taken_over(&e);
             }
             return slice::session_error_answer(&e).erase();
         }

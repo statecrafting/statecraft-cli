@@ -209,6 +209,26 @@ pub enum SessionError {
         /// The attempt's base.
         base: String,
     },
+    /// Spec 214 section 3.1: the start would remove a workspace that holds
+    /// work its provider finished and no candidate holds. Refused before
+    /// anything is recorded, removed or started.
+    #[error(
+        "work-not-taken-over: attempt {attempt} of run {run_id} finished its work and no \
+         candidate holds it ({why}). This start would remove its workspace, the only place with \
+         all its files. Copy that folder somewhere else first: {workspace}. {way_on}"
+    )]
+    WorkNotTakenOver {
+        /// The run.
+        run_id: String,
+        /// The latest attempt whose provider claimed `completed`.
+        attempt: u32,
+        /// Why its work was not taken over, as the record holds it.
+        why: String,
+        /// The workspace, by its full path.
+        workspace: String,
+        /// What discards the files.
+        way_on: String,
+    },
 }
 
 /// The subject a workspace preparation's intent and outcome carry (spec 093
@@ -305,6 +325,115 @@ struct Follow {
     previous_base: Option<String>,
     previous_head: Option<String>,
     discarded: Vec<u32>,
+    /// Spec 214 section 3.2: the work of a finished attempt is discarded
+    /// because a person asked for it.
+    discard_asked: bool,
+}
+
+/// The latest of `attempts` whose provider claimed `completed` and whose work
+/// no record says was none (spec 214 section 3.1). Only the record is read.
+fn finished_work(chain: &Chain, run: &Run, attempts: &[u32]) -> Option<u32> {
+    // An `empty` candidate was read from the workspace then: of that attempt
+    // and of every one before it nothing was left.
+    let empty = run
+        .attempts
+        .iter()
+        .filter(|a| {
+            a.candidate
+                .as_ref()
+                .is_some_and(|c| c.state == crate::candidate::State::Empty)
+        })
+        .map(|a| a.number)
+        .max()
+        .unwrap_or(0);
+    chain
+        .entries()
+        .into_iter()
+        .filter(|e| {
+            e.kind == Kind::Outcome
+                && e.subject == OUTCOME_SUBJECT
+                && e.run_id == run.id
+                && e.attempt > empty
+                && attempts.contains(&e.attempt)
+                && e.detail.get("adapterClaimed").and_then(|v| v.as_str())
+                    == Some(Outcome::Completed.word())
+        })
+        .map(|e| e.attempt)
+        .max()
+}
+
+/// Why `attempt`'s work was not taken over, as far as its records say.
+fn not_taken_over(chain: &Chain, run: &Run, attempt: u32) -> String {
+    let found = run.attempts.iter().find(|a| a.number == attempt);
+    let refusal = || {
+        chain
+            .entries()
+            .into_iter()
+            .rev()
+            .find(|e| e.kind == Kind::Accounting && e.run_id == run.id && e.attempt == attempt)
+            .and_then(|e| serde_json::from_value::<Accounting>(e.detail).ok())
+            .and_then(|a| a.sample.into_iter().next())
+            .map(|r| format!("{}: {}", r.guard, r.detail))
+    };
+    let why = match found.and_then(|a| a.candidate.as_ref()) {
+        Some(c) => match &c.detail {
+            Some(detail) => format!("{}: {detail}", c.state.word()),
+            None => c.state.word().to_string(),
+        },
+        None => refusal().unwrap_or_else(|| {
+            let word = found
+                .and_then(|a| a.outcome)
+                .map_or("unknown", Outcome::word);
+            format!("the attempt ended {word}")
+        }),
+    };
+    // A refused call's words are the provider's: one line, and not a long one.
+    let line: String = why
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(300)
+        .collect();
+    line.trim().to_string()
+}
+
+/// The workspace a start would remove (spec 214 section 3.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Removal {
+    /// Its path.
+    pub workspace: std::path::PathBuf,
+    /// The attempts whose tree goes with it.
+    pub attempts: Vec<u32>,
+}
+
+/// Spec 214 section 3.1, asked before anything of an attempt is prepared: the
+/// refusal [`begin_checked`] would give for finished work, or the workspace it
+/// would remove. Everything else a begin refuses is left to it.
+///
+/// # Errors
+///
+/// [`SessionError::WorkNotTakenOver`], and no other.
+pub fn admit_removal(
+    chain: &Chain,
+    target: &Path,
+    run_id: &str,
+    base_revision: &str,
+    rework: bool,
+    discard: bool,
+) -> Result<Option<Removal>, SessionError> {
+    if live_attempt(chain).is_some() {
+        return Ok(None);
+    }
+    let Ok(base) = workspace::resolve_base(target, base_revision) else {
+        return Ok(None);
+    };
+    match follow_base(chain, target, run_id, &base, rework, discard) {
+        Ok(Some(follow)) if follow.action == Action::Reprepared => Ok(Some(Removal {
+            workspace: workspace::workspace_path(target, run_id),
+            attempts: follow.discarded,
+        })),
+        Err(e @ SessionError::WorkNotTakenOver { .. }) => Err(e),
+        Ok(_) | Err(_) => Ok(None),
+    }
 }
 
 /// Spec 093 sections 3.2 and 3.5: what the workspace must do before an
@@ -316,6 +445,7 @@ fn follow_base(
     run_id: &str,
     base_commit: &str,
     rework: bool,
+    discard: bool,
 ) -> Result<Option<Follow>, SessionError> {
     if rework {
         return Ok(None);
@@ -352,7 +482,7 @@ fn follow_base(
     // The attempts whose tree is removed: every one since the workspace's
     // current preparation, or every one when no record names it.
     let since = prepared.map_or(0, |(_, planned)| planned);
-    let discarded = if action == Action::Reprepared {
+    let discarded: Vec<u32> = if action == Action::Reprepared {
         run.attempts
             .iter()
             .map(|a| a.number)
@@ -361,11 +491,35 @@ fn follow_base(
     } else {
         Vec::new()
     };
+    let finished = finished_work(chain, &run, &discarded);
+    if let Some(attempt) = finished
+        && !discard
+    {
+        // A revision's own way on is a new return: its verb takes no flag.
+        let way_on = if crate::spec_return::spec_of_run(chain, run_id) == run_id {
+            format!(
+                "To discard the files and start afresh, add the flag: \
+                 run <path> {run_id} --discard-work"
+            )
+        } else {
+            "A revision takes no flag that discards them (--discard-work is `run <path> \
+             <spec-id>`'s alone); return the draft again to start afresh"
+                .to_string()
+        };
+        return Err(SessionError::WorkNotTakenOver {
+            run_id: run_id.to_string(),
+            attempt,
+            why: not_taken_over(chain, &run, attempt),
+            workspace: path.display().to_string(),
+            way_on,
+        });
+    }
     Ok(Some(Follow {
         action,
         previous_base,
         previous_head: head,
         discarded,
+        discard_asked: finished.is_some(),
     }))
 }
 
@@ -396,6 +550,9 @@ fn record_preparation(
         "discarded": follow.discarded,
         "workspace": path,
     });
+    if follow.discard_asked {
+        detail["discardAsked"] = serde_json::Value::Bool(true);
+    }
     let entry = |kind, detail: serde_json::Value| Entry {
         kind,
         run_id: run_id.to_string(),
@@ -497,6 +654,7 @@ pub fn begin_admitted(
         base_revision,
         clock,
         &IntentDetail {
+            discard_work: false,
             contract,
             admission,
             posture_coverage: None,
@@ -518,6 +676,10 @@ pub fn begin_admitted(
 /// intent, before any effect.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IntentDetail<'a> {
+    /// Spec 214 section 3.2: a person asked that finished work no candidate
+    /// holds be discarded (`run --discard-work`). Recorded with the
+    /// preparation that does it, and not with the intent.
+    pub discard_work: bool,
     /// Spec 168 section 3.3: placement, written once before any effect.
     pub provider_account: Option<&'a serde_json::Value>,
     /// The attempt's contract (section 3.1.3 rule 2).
@@ -626,6 +788,7 @@ pub fn begin_checked(
         revise,
         trace_context,
         provider_account,
+        discard_work,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
     // opened under the lock, every time, before anything is appended. A halted
@@ -686,7 +849,14 @@ pub fn begin_checked(
     // Spec 093: the workspace follows the base while the run has no
     // candidate in force, and a run that has one is refused here, before
     // any record and any process, when its base is not the prepared one.
-    if let Some(follow) = follow_base(chain, target, run_id, &base_commit, rework.is_some())? {
+    if let Some(follow) = follow_base(
+        chain,
+        target,
+        run_id,
+        &base_commit,
+        rework.is_some(),
+        discard_work,
+    )? {
         record_preparation(
             chain,
             target,
@@ -861,6 +1031,10 @@ pub struct Concluded {
     pub base_moved: bool,
     /// The workspace this attempt used, retained for the next attempt.
     pub workspace_retained: String,
+    /// What the build of the candidate came to, as the outcome records it
+    /// (spec 084 section 3.6); `None` where the outcome has no such member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<crate::candidate::Record>,
 }
 
 /// The mapped termination beside the adapter's own claim about it.
@@ -999,7 +1173,7 @@ pub fn conclude_with_candidate(
     // a caller's `detail` that is not an object would otherwise drop it,
     // and section 3.1 requires a completed outcome to carry it.
     let built = if decided == Outcome::Completed {
-        candidate().map(|record| serde_json::to_value(record).unwrap_or(serde_json::Value::Null))
+        candidate()
     } else {
         None
     };
@@ -1014,8 +1188,11 @@ pub fn conclude_with_candidate(
         }),
         detail,
     );
-    if let (Some(value), Some(members)) = (built, record.as_object_mut()) {
-        members.insert("candidate".into(), value);
+    if let (Some(built), Some(members)) = (&built, record.as_object_mut()) {
+        members.insert(
+            "candidate".into(),
+            serde_json::to_value(built).unwrap_or(serde_json::Value::Null),
+        );
     }
 
     chain.append(
@@ -1061,6 +1238,7 @@ pub fn conclude_with_candidate(
         refusals: accounting.count,
         base_moved: moved,
         workspace_retained: session.workspace.path.display().to_string(),
+        candidate: built,
     })
 }
 
