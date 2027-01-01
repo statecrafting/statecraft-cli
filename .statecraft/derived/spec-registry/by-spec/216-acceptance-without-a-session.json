@@ -58,7 +58,7 @@
     "sectionDigests": {
       "1-purpose": "ece79c720abe1fa56a33970f91afe4cfbb0e87c5049111be3b65bfffdce0461c",
       "2-territory": "150eb0996a506d2494c6d18cb0e44de4e857f37a7c4b53dd685005f0b14145e1",
-      "216-an-acceptance-needs-no-session": "7dc9d6d4416baf725b909ef46091940d3c58923b18c04b29d0a09173ac6859b3",
+      "216-an-acceptance-needs-no-session": "db18d5595bb02c904906409b2107d27664dd4d5bfff11edf1755ba179991d653",
       "3-1-the-acceptance": "0e5bf920c69e8f0d253f3a4ddf0dff0ed32bc624deef3d74b5cd29ba982c2582",
       "3-2-the-judges": "617d72313daebab85ddf49051c6e365ec622f446ec65f806c3dd847a7ab81cd7",
       "3-3-the-session-of-the-authoring-attempt": "11626d79dd8851611f6c559811e99b5e5be04bcc66862a42a46893ad88f7db83",
@@ -68,8 +68,8 @@
       "3-7-the-platform": "f69a641655b9649bc40cbf056c7f70c43381c3e2370df56e230042fd7797149b",
       "3-behavior": "dd060bdbe1b1e17a8f1d337d95b3b4c622fd447382ca0ea26ed59d4d8afeae71",
       "4-out-of-scope": "e9a65b6111f80ecce192c8cd18a216eb2abcdb5942ce89c3eec4d608920615ad",
-      "5-resolved-decisions": "404b0e94deede2e5913c49306ef8f8a7aa61338182b4d384bfce175175cae2d8",
-      "6-open-for-the-owner": "e97de133bc14b5fcd6f67402fa6fb283a3c0409300fa99ef41efe2814335c5de",
+      "5-resolved-decisions": "6bbc87183853a9064ad0f1cbea0828d39ef20e26898b739e1d5b700da8f960e8",
+      "6-open-for-the-owner": "eb1dcb422424c1e6db860a7a7d4ad2f402b63dc8f5a312355fa678e7bf597d61",
       "verification": "a6950c2805eccda41287295df70b4b93f81ddc359b5f543c5b9c169edd81410d"
     },
     "sectionHeadings": [
@@ -94,6 +94,6 @@
     "summary": "Amends specs 170 and 123. Spec 170 section 3.4 has every record of the evidence name the provider session that produced it. An acceptance is formed by the verb accept, in the operator's process, and no provider session produces it, so it names none and every delegated decision counts as none. This spec lowers that requirement for the acceptance alone. Its host's enrolled signature and its binding to the candidate tree stand in its place. The rule for judge records does not change: at least one must come from another recorded session. The authoring attempt's session is compared with it, and the only record that names that session holds local paths, so it is never sent. A small record of its own now names it.\n",
     "title": "The acceptance record behind a delegated decision is judged by its host's signature and its tree and need not name a session, and the authoring attempt's session gets a record that can be sent"
   },
-  "shardHash": "58d59584ab107a23947dc14d30dd9e083b2ee47c08602204bd0f4d112a541cac",
+  "shardHash": "0db6ef24bc26ced30fae89e269d9515880c6fa187d6aa16eb769f63ac6318059",
   "specVersion": "1.11.0"
 }
