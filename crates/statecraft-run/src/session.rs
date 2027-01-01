@@ -495,16 +495,20 @@ fn follow_base(
     if let Some(attempt) = finished
         && !discard
     {
-        // A revision's own way on is a new return: its verb takes no flag.
-        let way_on = if crate::spec_return::revision_of_run(chain, run_id).is_none() {
-            format!(
-                "To discard the files and start afresh, add the flag: \
-                 run <path> {} --discard-work",
-                crate::spec_return::spec_of_run(chain, run_id)
-            )
-        } else {
+        // The command names a spec and reaches the run of that name alone. A
+        // revision's own way on is a new return: its verb takes no flag.
+        let way_on = if crate::spec_return::revision_of_run(chain, run_id).is_some() {
             "A revision takes no flag that discards them (--discard-work is `run <path> \
              <spec-id>`'s alone); return the draft again to start afresh"
+                .to_string()
+        } else if crate::spec_return::spec_of_run(chain, run_id) == run_id {
+            format!(
+                "To discard the files and start afresh, add the flag: \
+                 run <path> {run_id} --discard-work"
+            )
+        } else {
+            "No flag discards the files of a run that is not named after its spec; a new run \
+             starts afresh"
                 .to_string()
         };
         return Err(SessionError::WorkNotTakenOver {
