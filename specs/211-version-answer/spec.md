@@ -2,7 +2,7 @@
 id: "211-version-answer"
 title: "The program says which release it is"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-30"
 summary: >
   Amends spec 006. No verb states which release of statecraft-cli is installed,

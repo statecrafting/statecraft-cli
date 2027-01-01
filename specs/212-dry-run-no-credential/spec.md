@@ -2,7 +2,7 @@
 id: "212-dry-run-no-credential"
 title: "A dry run refuses where no provider credential is stored"
 status: approved
-implementation: in-progress
+implementation: complete
 created: "2026-12-31"
 summary: >
   Amends spec 094. In a home that holds no provider account and no token, run
