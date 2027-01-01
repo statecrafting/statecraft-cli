@@ -31,7 +31,7 @@
       }
     ],
     "id": "213-localhost-cell",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-origins-admitted",
@@ -95,6 +95,6 @@
     "summary": "Amends specs 038, 121 and 182. A cell over plain http is admitted only by a literal loopback address. A browser lets a passkey be made for the name localhost and for no address, so a cell on the operator's own computer, whose sign-in uses passkeys, has an origin this product refuses. This admits http://localhost, always connected to this computer itself: the name is never looked up, and no proxy stands between. No other name gains anything.\n",
     "title": "A cell on this computer may be named localhost"
   },
-  "shardHash": "183a7addabb6cbc00d7b0c7c7dc4a6a2c73beba07ba6247e0fdb4b7747ed1a2d",
+  "shardHash": "ec81afce1251f99d692d92f4b1b6b2073f0e0b72d981f14d82f47ba633cb3a96",
   "specVersion": "1.11.0"
 }
