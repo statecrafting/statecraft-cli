@@ -989,23 +989,34 @@ fn via_earlier_attempt_registers_its_own_work_or_none() {
 /// Section 3.6: a branch the block does not cover is neither pushed nor named.
 #[test]
 fn branch_prefix_of_the_block_covers_what_is_pushed_and_named() {
-    let elsewhere: Change = |members| {
+    fn prefix(members: &mut Vec<(&str, Cbor)>, text: &str) {
         for (name, value) in members {
             if *name == "branchPrefix" {
-                *value = Cbor::Text("statecraft/other/".into());
+                *value = Cbor::Text(text.into());
             }
         }
-    };
-    let takes = taking(elsewhere, elsewhere);
-    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
-    let f = at_cell(&cell.origin, true);
-    let (run, receipt) = accepted(&f);
-    let root = f.root();
-    for (code, answer) in [submit(&f, &receipt), f.json(&["land", "open", &root, &run])] {
-        assert_eq!(code, 2, "{answer}");
-        assert_eq!(answer["reason"], "branch-outside-prefix");
     }
-    assert_eq!(after_mints(&cell).len(), 0);
+    let elsewhere: Change = |members| prefix(members, "statecraft/other/");
+    let empty: Change = |members| prefix(members, "");
+    for (named, said) in [
+        (elsewhere, "the block's prefix `statecraft/other/`"),
+        (empty, "the block names no branch prefix"),
+    ] {
+        let takes = taking(named, named);
+        let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+        let f = at_cell(&cell.origin, true);
+        let (run, receipt) = accepted(&f);
+        let root = f.root();
+        for (code, answer) in [submit(&f, &receipt), f.json(&["land", "open", &root, &run])] {
+            assert_eq!(code, 2, "{answer}");
+            assert_eq!(answer["reason"], "branch-outside-prefix");
+            assert!(
+                answer["detail"].as_str().unwrap().contains(said),
+                "{answer}"
+            );
+        }
+        assert_eq!(after_mints(&cell).len(), 0);
+    }
 }
 
 /// Section 3.7: the base is the recorded parent, whatever the receipt says, and

@@ -59,20 +59,24 @@ fn detail(chain: &Chain, run: &str, attempt: u32, kind: Kind, subject: &str) -> 
 }
 
 /// Section 3.6: a branch a delegated run pushes, or names to the cell, starts
-/// with the block's prefix, compared as text. One that does not read is no
-/// prefix.
+/// with the block's prefix, compared as text. With no readable prefix, every
+/// branch is refused.
 ///
 /// # Errors
 ///
 /// `branch-outside-prefix`.
 pub fn within_prefix(delegation: &Value, branch: &str) -> Result<(), Response> {
-    let prefix = delegation["block"]["branchPrefix"].as_str().unwrap_or("");
-    if !prefix.is_empty() && branch.starts_with(prefix) {
-        return Ok(());
-    }
+    let prefix = delegation["block"]["branchPrefix"]
+        .as_str()
+        .filter(|prefix| !prefix.is_empty());
+    let why = match prefix {
+        Some(prefix) if branch.starts_with(prefix) => return Ok(()),
+        Some(prefix) => format!("{branch} does not start with the block's prefix `{prefix}`"),
+        None => "the block names no branch prefix".to_string(),
+    };
     Err(refused(
         "branch-outside-prefix",
-        format!("{branch} does not start with the block's prefix `{prefix}`; nothing was sent"),
+        format!("{why}; nothing was sent"),
     ))
 }
 
@@ -425,6 +429,29 @@ fn keep_chain(records: &Path, block: &Block) -> Result<(), NoBlock> {
 mod tests {
     use super::*;
     use statecraft_run::review::{Delivery, Effect, Recorded};
+
+    /// Section 3.6: an intent that records no readable prefix covers no branch.
+    #[test]
+    fn no_readable_prefix_refuses_every_branch() {
+        let block = |prefix: Value| json!({"block": {"branchPrefix": prefix}});
+        for recorded in [
+            json!({"block": {}}),
+            block(json!("")),
+            block(json!(7)),
+            Value::Null,
+        ] {
+            for branch in ["statecraft/r/1", "main", ""] {
+                let answer = within_prefix(&recorded, branch).unwrap_err();
+                assert_eq!(answer.exit, crate::exit::Exit::Refused);
+                assert_eq!(answer.value["reason"], "branch-outside-prefix");
+                let said = answer.value["detail"].as_str().unwrap();
+                assert!(said.contains("names no branch prefix"), "{said}");
+            }
+        }
+        let named = block(json!("statecraft/r/"));
+        assert!(within_prefix(&named, "statecraft/r/1").is_ok());
+        assert!(within_prefix(&named, "statecraft/other/1").is_err());
+    }
 
     /// Section 3.6: a redelivery goes to the branch the run first delivered
     /// to; an attempt before that one, or a run never delivered, has its own.
