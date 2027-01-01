@@ -396,11 +396,245 @@ fn a_base_that_moves_during_the_attempt_is_still_interrupted() {
         f.conclude(&mut chain, &first, Outcome::Completed, None),
         Outcome::Interrupted
     );
-    let second = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    // The provider claimed `completed`, so a person says to discard it (spec
+    // 214 section 3.1).
+    let discard = IntentDetail {
+        discard_work: true,
+        ..IntentDetail::default()
+    };
+    let second = f.begin(&mut chain, &discard).unwrap();
     assert_eq!(f.preparations(&chain)[0]["action"], "re-prepared");
     f.advance("c.txt");
     assert_eq!(
         f.conclude(&mut chain, &second, Outcome::Completed, None),
         Outcome::Interrupted
     );
+}
+
+// ------------------------------------------------------------- spec 214
+
+const DISCARD: IntentDetail<'static> = IntentDetail {
+    discard_work: true,
+    provider_account: None,
+    contract: None,
+    admission: None,
+    posture_coverage: None,
+    judge: None,
+    proposal: None,
+    context_manifest: None,
+    context_policy: None,
+    documentation_task: None,
+    work_order: None,
+    rework: None,
+    revise: None,
+    trace_context: None,
+};
+
+/// A file the provider committed and one it did not.
+fn work_in(session: &Session) {
+    let w = &session.workspace.path;
+    std::fs::write(w.join("done.txt"), "done").unwrap();
+    git(w, &["add", "done.txt"]);
+    git(w, &["commit", "--quiet", "-m", "the provider's"]);
+    std::fs::write(w.join("loose.txt"), "loose").unwrap();
+}
+
+/// What the supervisor concludes when the provider says `completed` and a
+/// call was refused: `refused`, with the refusal in the accounting.
+fn refused_after_completing(f: &Fixture, chain: &mut Chain, session: &Session) {
+    let mut accounting = Accounting::default();
+    accounting.observe(statecraft_run::refusal::RefusalEvent {
+        guard: "object-transfer".into(),
+        detail: "the check before the import\nfailed".into(),
+    });
+    let concluded = session::conclude(
+        chain,
+        f.t(),
+        session,
+        Outcome::Completed,
+        &accounting,
+        serde_json::json!({}),
+        &FixedClock(1),
+    )
+    .unwrap();
+    assert_eq!(concluded.outcome, Outcome::Refused);
+    assert_eq!(concluded.candidate, None);
+}
+
+/// A candidate member that built nothing.
+fn without(state: State, parent: &str) -> Option<Record> {
+    Some(Record::without_commit(state, parent, "why it is so"))
+}
+
+/// The start is refused `work-not-taken-over`, naming `attempt`, and nothing
+/// of the record, the branch or the files changed. Its text.
+fn keeps(f: &Fixture, chain: &mut Chain, intent: &IntentDetail<'_>, attempt: u32) -> String {
+    let path = statecraft_run::workspace::workspace_path(f.t(), "107-x");
+    let seen = |chain: &Chain| {
+        (
+            chain.records().len(),
+            git(&path, &["rev-parse", "HEAD"]),
+            git(&path, &["status", "--porcelain"]),
+            git(f.t(), &["for-each-ref"]),
+        )
+    };
+    let before = seen(chain);
+    let text = match f.begin(chain, intent) {
+        Err(e @ SessionError::WorkNotTakenOver { attempt: named, .. }) => {
+            assert_eq!(named, attempt);
+            e.to_string()
+        }
+        other => panic!("expected work-not-taken-over, got {other:?}"),
+    };
+    assert_eq!(seen(chain), before);
+    assert!(text.starts_with("work-not-taken-over: "), "{text}");
+    assert!(!text.contains('\n'), "{text}");
+    let copy = text
+        .find(&path.display().to_string())
+        .expect("the workspace");
+    let flag = text.find("--discard-work").expect("the flag");
+    assert!(copy < flag, "the safe way on comes first: {text}");
+    text
+}
+
+/// Section 3.6, rows one to three: finished work that was not taken over is
+/// kept, whatever the decided outcome, until a person says to discard it, and
+/// the preparation record then says that.
+#[test]
+fn finished_work_no_candidate_holds_is_kept_until_a_person_discards_it() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let first = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    work_in(&first);
+    refused_after_completing(&f, &mut chain, &first);
+
+    let text = keeps(&f, &mut chain, &IntentDetail::default(), 1);
+    assert!(
+        text.contains("object-transfer: the check before the import failed"),
+        "{text}"
+    );
+    assert!(text.contains("run <path> 107-x --discard-work"), "{text}");
+    let ask = |chain: &Chain, discard| {
+        session::admit_removal(chain, f.t(), "107-x", "HEAD", false, discard)
+    };
+    assert!(ask(&chain, false).is_err());
+    let removal = ask(&chain, true).unwrap().unwrap();
+    assert_eq!(removal.attempts, [1]);
+    assert_eq!(removal.workspace, first.workspace.path);
+    assert!(first.workspace.path.join("loose.txt").is_file());
+
+    let second = f.begin(&mut chain, &DISCARD).unwrap();
+    assert_eq!(second.attempt, 2);
+    assert!(!second.workspace.path.join("done.txt").exists());
+    assert!(!second.workspace.path.join("loose.txt").exists());
+    let records = f.preparations(&chain);
+    assert_eq!(records[0]["discardAsked"], true);
+    assert_eq!(records[0]["discarded"], serde_json::json!([1]));
+
+    // That work is gone with its preparation: a later dead attempt is
+    // discarded without a question, and the flag then records nothing.
+    std::fs::write(second.workspace.path.join("half.txt"), "half").unwrap();
+    f.conclude(&mut chain, &second, Outcome::Interrupted, None);
+    f.advance("b.txt");
+    let third = f.begin(&mut chain, &DISCARD).unwrap();
+    assert!(!third.workspace.path.join("half.txt").exists());
+    assert!(f.preparations(&chain)[1].get("discardAsked").is_none());
+}
+
+/// Section 3.6, rows four to six: a completed attempt that left no candidate
+/// keeps its work when the base moves, unless the record says `empty`; an
+/// earlier `empty` says nothing of a later attempt.
+#[test]
+fn only_a_recorded_empty_candidate_says_that_no_work_was_left() {
+    for state in [State::Unreadable, State::BaseDiffers, State::NotBuilt] {
+        let f = Fixture::new();
+        let mut chain = f.chain();
+        let base = f.head();
+        let first = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+        std::fs::write(first.workspace.path.join("loose.txt"), "loose").unwrap();
+        let ended = f.conclude(
+            &mut chain,
+            &first,
+            Outcome::Completed,
+            without(state, &base),
+        );
+        assert_eq!(ended, Outcome::Completed);
+        f.advance("b.txt");
+        let text = keeps(&f, &mut chain, &IntentDetail::default(), 1);
+        assert!(
+            text.contains(&format!("{}: why it is so", state.word())),
+            "{text}"
+        );
+    }
+
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let base = f.head();
+    let first = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    refused_after_completing(&f, &mut chain, &first);
+    let second = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    f.conclude(
+        &mut chain,
+        &second,
+        Outcome::Completed,
+        without(State::Empty, &base),
+    );
+    let moved = f.advance("b.txt");
+    // Attempts 1 and 2: the read of the second found the base's own tree.
+    let third = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    assert_eq!(third.base_commit, moved);
+    assert!(f.preparations(&chain)[0].get("discardAsked").is_none());
+
+    f.conclude(
+        &mut chain,
+        &third,
+        Outcome::Completed,
+        without(State::Empty, &moved),
+    );
+    let fourth = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    work_in(&fourth);
+    refused_after_completing(&f, &mut chain, &fourth);
+    keeps(&f, &mut chain, &IntentDetail::default(), 4);
+}
+
+/// Section 3.4: an attempt that did not claim `completed` is discarded as
+/// before, and a start that removes nothing asks nothing.
+#[test]
+fn partial_work_and_an_unmoved_workspace_ask_no_question() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let first = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    work_in(&first);
+    f.conclude(&mut chain, &first, Outcome::Interrupted, None);
+    let second = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    assert!(!second.workspace.path.join("done.txt").exists());
+
+    std::fs::write(second.workspace.path.join("loose.txt"), "loose").unwrap();
+    refused_after_completing(&f, &mut chain, &second);
+    let third = f.begin(&mut chain, &IntentDetail::default()).unwrap();
+    assert!(third.workspace.path.join("loose.txt").is_file());
+    assert_eq!(f.preparations(&chain).len(), 1);
+}
+
+/// Section 3.2: a revision is refused by the same word, and is told its own
+/// way on, since its verb takes no flag.
+#[test]
+fn a_revision_is_refused_by_the_same_word() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let detail = serde_json::json!({"return": "return-000001"});
+    let intent = IntentDetail {
+        revise: Some(&detail),
+        ..IntentDetail::default()
+    };
+    let run = "107-x.return-000001";
+    let begin =
+        |chain: &mut Chain| session::begin_with(chain, f.t(), run, "HEAD", &FixedClock(0), &intent);
+    let first = begin(&mut chain).unwrap();
+    work_in(&first);
+    refused_after_completing(&f, &mut chain, &first);
+    let text = begin(&mut chain).unwrap_err().to_string();
+    assert!(text.starts_with("work-not-taken-over: attempt 1 of run 107-x.return-000001"));
+    assert!(text.contains("return the draft again"), "{text}");
+    assert!(first.workspace.path.join("loose.txt").is_file());
 }

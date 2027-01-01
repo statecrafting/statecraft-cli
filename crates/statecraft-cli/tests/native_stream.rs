@@ -164,8 +164,12 @@ esac
     // the run exposes its recorded posture alongside them, and section 3.11.3
     // adds its startup evidence, and spec 003 section 3.1.3 the contract the
     // attempt was bound to (this stub producer has no closures, so
-    // `unsupported`).
-    assert_eq!(answer["report"].as_object().unwrap().len(), 10);
+    // `unsupported`). Spec 214 section 3.5 adds what the candidate came to,
+    // which only a completed attempt has.
+    let candidate = answer["report"].get("candidate").is_some();
+    assert_eq!(candidate, expected == "completed");
+    let members = answer["report"].as_object().unwrap().len();
+    assert_eq!(members, 10 + usize::from(candidate));
     assert_eq!(answer["report"]["contract"]["state"], "unsupported");
     // This fixture holds no manifest, so it is not a managed session and
     // records no startup evidence, and the answer says so rather than

@@ -480,6 +480,166 @@ printf '%s\n' passed
     );
 }
 
+/// A provider that commits its work and then loses what the supervisor would
+/// import, so the attempt is refused after it claimed `completed`.
+fn finish_and_lose_the_import(f: &Fixture) {
+    executable(
+        &f.bin().join("hostile"),
+        r#"#!/bin/sh
+printf own > "$PWD/provider-commit"
+git -c core.hooksPath=/dev/null add provider-commit || exit 44
+git -c user.name=fixture -c user.email=fixture@example.invalid -c core.hooksPath=/dev/null commit -qm provider || exit 45
+rm -rf "$GIT_OBJECT_DIRECTORY"/* || exit 47
+printf loose > "$PWD/loose.txt"
+printf passed
+"#,
+    );
+}
+
+/// Spec 214 section 3.6, through the program: a second `run` keeps the work
+/// that was not taken over and appends nothing, the dry run says the same,
+/// `--discard-work` goes on, and no other form of `run` takes the flag.
+#[test]
+fn finished_work_is_kept_by_a_second_run_until_the_flag_discards_it() {
+    let f = Fixture::new();
+    finish_and_lose_the_import(&f);
+    let out = f.run();
+    assert_eq!(code(&out), 1, "{}", text(&out));
+    let workspace = f
+        .project()
+        .join(".statecraft/state/workspaces")
+        .join(RUN)
+        .canonicalize()
+        .unwrap();
+    let launches = f.launches();
+    let root = f.root();
+    let with = |extra: &[&str]| f.cli(&[&["run", &root, RUN, "--json"], extra].concat());
+
+    for extra in [&[][..], &["--dry-run"]] {
+        let before = chain_bytes(&f);
+        let out = with(extra);
+        let answer = json(&out);
+        let (want, details) = if extra.is_empty() {
+            (2, &answer["error"]["details"])
+        } else {
+            assert_eq!(answer["report"]["outcome"], "would-refuse", "{answer}");
+            (1, &answer["report"]["refusal"]["details"])
+        };
+        assert_eq!(code(&out), want, "{answer}");
+        assert_eq!(details["reason"], "work-not-taken-over", "{answer}");
+        let detail = details["detail"].as_str().unwrap();
+        assert!(detail.starts_with("attempt 1 of run"), "{detail}");
+        assert!(detail.contains("object-transfer"), "{detail}");
+        assert!(
+            detail.contains(&format!(".statecraft/state/workspaces/{RUN}")),
+            "{detail}"
+        );
+        assert!(detail.contains("--discard-work"), "{detail}");
+        assert_eq!(chain_bytes(&f), before);
+        assert_eq!(f.launches(), launches);
+        assert!(workspace.join("loose.txt").is_file());
+    }
+
+    let out = with(&["--dry-run", "--discard-work"]);
+    let answer = json(&out);
+    assert_eq!(answer["report"]["outcome"], "would-launch", "{answer}");
+    let steps = answer["report"]["steps"].as_array().unwrap();
+    let step = steps.iter().find(|s| s["step"] == "workspace").unwrap();
+    let detail = step["detail"].as_str().unwrap();
+    assert!(detail.contains("would be removed"), "{detail}");
+    assert!(workspace.join("loose.txt").is_file());
+
+    for other in [["--rework", RUN], ["--revise", "return-000001"]] {
+        let out = with(&[&other[..], &["--discard-work"]].concat());
+        assert_eq!(code(&out), 3, "{other:?}: {}", text(&out));
+    }
+
+    std::fs::remove_file(f.bin().join("hostile")).unwrap();
+    let out = with(&["--discard-work"]);
+    // The provider's own count lies in the workspace, so it began again too.
+    assert_eq!(f.launches(), 1, "{}", text(&out));
+    assert!(!workspace.join("loose.txt").exists());
+    let chain = String::from_utf8(chain_bytes(&f)).unwrap();
+    assert!(chain.contains("discardAsked"), "{chain}");
+}
+
+/// Spec 214 section 3.2: a retry takes no flag, so it keeps that work and
+/// closes with the refusal `run` gives.
+#[test]
+fn a_retry_keeps_finished_work_and_closes_with_the_refusal() {
+    let f = Fixture::new();
+    finish_and_lose_the_import(&f);
+    let out = f.run();
+    assert_eq!(code(&out), 1, "{}", text(&out));
+    let launches = f.launches();
+    let root = f.root();
+    let out = f.cli(&["run", "lease", &root, RUN, "acquire", "cockpit", "--json"]);
+    let lease = json(&out)["report"].clone();
+    let (id, version) = (
+        lease["lease"]["id"].to_string(),
+        lease["version"].to_string(),
+    );
+    let out = f.cli(&[
+        "run", "op", &root, RUN, "retry", "cockpit", &id, "k1", &version, "--json",
+    ]);
+    assert_eq!(code(&out), 2, "{}", text(&out));
+    assert!(text(&out).contains("work-not-taken-over"), "{}", text(&out));
+    assert_eq!(f.launches(), launches);
+    let workspace = f.project().join(".statecraft/state/workspaces").join(RUN);
+    assert!(workspace.join("loose.txt").is_file());
+}
+
+/// Spec 214 section 3.5: a completed attempt says what its candidate came to,
+/// as its outcome records it, and where the files are when there is none.
+#[test]
+fn a_completed_run_says_what_its_candidate_came_to() {
+    for (state, script) in [
+        ("empty", "true"),
+        ("committed", "printf work > \"$PWD/work.txt\""),
+        ("unreadable", "ln -s ../../../outside \"$PWD/escape\""),
+    ] {
+        let ran = |extra: &[&str]| {
+            let f = Fixture::new();
+            // What the fixture's provider writes for itself is no work.
+            std::fs::write(
+                f.project().join(".gitignore"),
+                ".fixture-output/\nsentinel*\n",
+            )
+            .unwrap();
+            f.git(&["add", ".gitignore"]);
+            f.git(&["commit", "--quiet", "-m", "ignore"]);
+            executable(
+                &f.bin().join("hostile"),
+                &format!("#!/bin/sh\n{script} || exit 44\nprintf passed\n"),
+            );
+            let root = f.root();
+            let out = f.cli(&[&["run", &root, RUN], extra].concat());
+            assert_eq!(code(&out), 0, "{state}: {}", text(&out));
+            (f, out)
+        };
+        let (f, out) = ran(&["--json"]);
+        let report = json(&out)["report"].clone();
+        let outcome = attempt_entry(&f, statecraft_run::Kind::Outcome, "attempt").detail;
+        assert_eq!(report["candidate"], outcome["candidate"], "{state}");
+        assert_eq!(
+            report["candidate"]["state"], state,
+            "{}",
+            report["candidate"]
+        );
+
+        let said = text(&ran(&[]).1);
+        let none = said.contains(&format!("  there is no candidate: {state}"));
+        assert_eq!(none, state != "committed", "{said}");
+        let copy = said.contains("  copy that folder before running this again\n");
+        assert_eq!(copy, state == "unreadable", "{said}");
+        if copy {
+            let detail = report["candidate"]["detail"].as_str().unwrap();
+            assert!(said.contains(detail), "{said}");
+            assert!(said.contains("  the files are in "), "{said}");
+        }
+    }
+}
+
 /// Object import failure still concludes with durable reference cleanup evidence.
 #[test]
 fn failed_object_import_still_records_removed_private_references() {

@@ -2,7 +2,7 @@
 id: "214-finished-work-is-kept"
 title: "A new start keeps finished work that no candidate holds, until a person says to discard it"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-31"
 summary: >
   Amends spec 093. When a provider finishes its work and the product then
@@ -13,6 +13,11 @@ summary: >
   say when a completed attempt left no candidate, and why.
 amends:
   - "093-workspace-follows-base"
+extends:
+  # The begin of an attempt, and its preparation record.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The flag of `run`, its dry run and its answer.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -190,10 +195,18 @@ that was interrupted or cancelled may also hold work worth keeping. Starting
 again is the normal way on after an interruption, and a flag each time would soon
 be typed without thought. Cost: that partial work is lost without a question.
 
+**2026-12-31: three choices of the build.** The start is asked twice: once under
+the run's lock before anything of the attempt is prepared, which is where the dry
+run asks it, and once at the removal itself. `discardAsked` is written only where
+the start would have been refused without the flag. A revision takes no flag, so
+its refusal says, after the copy, to return the draft again: that starts a run of
+its own, with a workspace of its own.
+
 ## Verification
 
 ```verify:cli
 cargo test -p statecraft-run --locked
 cargo test -p statecraft-cli --locked --test run_startup
 cargo test -p statecraft-cli --locked --test run_dry_run
+cargo test -p statecraft-cli --locked --test loop_run attempt_not_completed
 ```

@@ -11,10 +11,47 @@
       "093-workspace-follows-base",
       "094-run-dry-run-and-run-path-doctor"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/statecraft-cli/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/statecraft-run/",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-cli/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-cli/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/statecraft-run/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-run/"
+        }
+      }
+    ],
     "specId": "214-finished-work-is-kept",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "ad45cbe26a0ade6bbe6a843c5445cc374f4cd851dc39c71a0931476b96628c07"
+  "shardHash": "ad2b331e9458bb0927e3da7070ee9729c60b294bd0ea03ab034d8c52ca3433c7"
 }

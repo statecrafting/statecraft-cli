@@ -794,6 +794,11 @@ fn attempt_not_completed_stops_the_loop_before_accept() {
     assert_eq!(shown["next"], "operator", "{shown}");
     assert_eq!(shown["nextReason"], "attempt-not-completed", "{shown}");
     assert_eq!(shown["acceptance"], "not-recorded", "{shown}");
+    // Spec 214 section 3.2: nothing of its work is removed either.
+    let left = (f.target.path().join(".statecraft/state/workspaces"))
+        .join(RUN)
+        .join("left.txt");
+    std::fs::write(&left, "left").unwrap();
 
     let (code, again) = f.loop_run(&[]);
     assert_eq!(
@@ -802,6 +807,7 @@ fn attempt_not_completed_stops_the_loop_before_accept() {
         "{again}"
     );
     assert_eq!(f.steps(), ["base", "run", "base"]);
+    assert!(left.is_file());
 }
 
 /// Spec 004 section 5, 2026-12-30: a signal that ends `loop run` during a

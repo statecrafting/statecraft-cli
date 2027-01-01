@@ -32,6 +32,8 @@ pub struct Asked<'a> {
     pub context: Option<&'a Path>,
     /// The work-order flags of spec 080 section 3.1.
     pub choices: &'a WorkOrderChoices,
+    /// `--discard-work` (spec 214 section 3.3).
+    pub discard_work: bool,
 }
 
 /// One admission step's verdict (section 3.2).
@@ -456,6 +458,28 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         statecraft_run::halt::admit_unapplied(chain.as_ref().expect("read"), home, root)
             .map_err(|r| slice::halt_refused_answer(&r))
     });
+    // Spec 214 section 3.3: what `run` would remove, or its refusal to.
+    let removal = steps.step("workspace", &["runRecord"], || {
+        launch::would_remove(
+            chain.as_ref().expect("read"),
+            root.expect("registered"),
+            spec_id,
+            BASE,
+            false,
+            asked.discard_work,
+        )
+    });
+    if let (Some(Some(removal)), Some(step)) = (removal, steps.0.last_mut()) {
+        let attempts: Vec<String> = removal.attempts.iter().map(u32::to_string).collect();
+        let left = match attempts.len() {
+            0 => String::new(),
+            _ => format!(", with what attempt {} left in it", attempts.join(", ")),
+        };
+        step.detail = Some(format!(
+            "the workspace {} would be removed{left}, and prepared afresh",
+            removal.workspace.display()
+        ));
+    }
     let order = steps.step("workOrder", &["runRecord"], || {
         launch::resolve_work_order(
             root.expect("registered"),
