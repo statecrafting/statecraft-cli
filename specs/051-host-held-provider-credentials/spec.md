@@ -202,6 +202,10 @@ and the session completed, so the gateway swapped and forwarded it. With the
 verification lines passing, the acceptance is met and `implementation` is
 `complete`.
 
+**2027-01-01: a closed gateway is shown by its own listener.** The tests of a dropped
+gateway wait until nothing holds its state, which its acceptor holds together with the
+listener. Its port shows nothing: another process can have it at once.
+
 ## Verification
 
 Ratified by the owner on 2026-10-31. Acceptance is declared by the

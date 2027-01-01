@@ -1210,10 +1210,16 @@ mod tests {
             received.recv_timeout(Duration::from_millis(200)).is_err(),
             "a refused request reached the provider"
         );
-        // Dropped, the gateway accepts nothing at all.
-        let address = gateway.address();
+        // Dropped, the gateway accepts nothing at all: the acceptor, which owns
+        // the listener, holds the state too. Another process may have the port
+        // by now, and a connection's thread may take a moment to end.
+        let state = Arc::downgrade(&gateway.state);
         drop(gateway);
-        assert!(TcpStream::connect(address).is_err());
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while state.strong_count() > 0 {
+            assert!(std::time::Instant::now() < until, "the acceptor lives on");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]
