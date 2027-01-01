@@ -29,6 +29,8 @@ amends:
 extends:
   # What an intent records of a run's spec, and who reads it.
   - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The client of the two routes that give a host a block.
+  - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
   # The run path and the verbs that name a run's spec.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
@@ -715,8 +717,18 @@ choices of the build:
   the table asks, and no longer the run.
 
 `dry_run.rs` reports the spec's id as the run's until a run can be started under a
-delegation. The blocks, the two routes, the submissions and the loop's rules are
-not built.
+delegation. The delegation itself, the submissions and the loop's rules are not
+built.
+
+**2026-12-31: built second, the client of the two routes (sections 3.1 to 3.3).**
+It is tested against the platform's vector, copied from statecrafting/statecraft
+at `2a9c9373`. No verb calls it yet. Three choices of the build:
+
+- A listed word counts under any `4xx`. Under a `5xx` the answer is
+  `hub-required`, whatever it says.
+- A mint counts as lost when no answer arrived whole. An answer that arrived and
+  cannot be read is not sent again.
+- Operations are compared as a set; the cell may list them in another order.
 
 ## 6. Open for the owner
 

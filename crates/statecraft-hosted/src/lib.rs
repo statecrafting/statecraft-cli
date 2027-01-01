@@ -29,6 +29,7 @@ pub mod api;
 pub mod credential;
 pub mod declaration;
 pub mod discovery;
+pub mod executions;
 pub mod grant;
 pub mod http;
 pub mod hub;

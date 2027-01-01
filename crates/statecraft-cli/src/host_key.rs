@@ -376,6 +376,14 @@ pub struct SignedRequest {
     pub signature: Signature,
 }
 
+impl SignedRequest {
+    /// The value of the `Statecraft-Host-Request` header (spec 150).
+    #[must_use]
+    pub fn header(&self) -> String {
+        statecraft_hosted::executions::host_request_value(&self.bytes, &self.signature.0)
+    }
+}
+
 /// Sign a request with this host's current key under `host.request`, at the
 /// current time with a fresh random nonce. `Ok(None)` when the host has no
 /// current key. A current key that is unusable is an error: the request is
