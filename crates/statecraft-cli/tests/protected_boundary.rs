@@ -538,7 +538,8 @@ fn a_running_program_from_a_writable_root_is_refused_also_once_replaced() {
     }
     for folder in ["workspace", "programs"] {
         let program = root.join(folder).join("copy");
-        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        statecraft_adapter::fixture::install_copy(&std::env::current_exe().unwrap(), &program)
+            .unwrap();
         let out = std::process::Command::new(&program)
             .args(["--exact", name])
             .env(CASE, &root)

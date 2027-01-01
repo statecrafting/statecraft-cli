@@ -1814,12 +1814,12 @@ fn a_loop_whose_program_is_replaced_at_any_step_goes_on() {
         let dir = tempfile::tempdir().unwrap();
         let (program, next) = (dir.path().join("statecraft-cli"), dir.path().join("next"));
         let built = env!("CARGO_BIN_EXE_statecraft-cli");
-        std::fs::copy(built, &program).unwrap();
+        statecraft_adapter::fixture::install_copy(built.as_ref(), &program).unwrap();
         if cfg!(target_os = "linux") {
             let wrong = "#!/bin/sh\necho '{\"homeReadDenied\":false}'\n";
             statecraft_adapter::fixture::install_script(&next, wrong, 0o755).unwrap();
         } else {
-            std::fs::copy(built, &next).unwrap();
+            statecraft_adapter::fixture::install_copy(built.as_ref(), &next).unwrap();
         }
         let root = f.root();
         let asked = f.command(&["loop", "run", &root, "bart", "--json"]);

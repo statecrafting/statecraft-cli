@@ -171,7 +171,8 @@ impl Fixture {
         // The pinned tool, where the rendered install script looks for it,
         // so no network is needed to satisfy the pin.
         std::fs::create_dir_all(p.join(".bin")).unwrap();
-        std::fs::copy(spec_spine(), p.join(".bin/spec-spine")).unwrap();
+        statecraft_adapter::fixture::install_copy(&spec_spine(), &p.join(".bin/spec-spine"))
+            .unwrap();
         f
     }
 

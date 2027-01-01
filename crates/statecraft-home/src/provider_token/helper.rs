@@ -814,7 +814,7 @@ mod tests {
         let later = f.bin.join("later");
         std::fs::create_dir_all(&later).unwrap();
         let moved = later.join("print");
-        std::fs::copy(&program, &moved).unwrap();
+        statecraft_adapter::fixture::install_copy(program.as_ref(), &moved).unwrap();
         f.configure(moved.display().to_string(), &[], 0);
         let document = Layout::new(&f.home).provider_token_helper_file();
         let written: serde_json::Value =

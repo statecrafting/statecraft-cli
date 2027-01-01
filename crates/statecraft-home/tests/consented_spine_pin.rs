@@ -565,7 +565,8 @@ fn exact_resolution_keeps_exclusive_override_and_supervisor_and_never_acquires()
     std::fs::write(&bad, "#!/bin/sh\necho 'spec-spine 9.9.9'\n").unwrap();
     std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::create_dir(s.project().join(".bin")).unwrap();
-    std::fs::copy(&good.path, s.project().join(".bin/spec-spine")).unwrap();
+    statecraft_adapter::fixture::install_copy(&good.path, &s.project().join(".bin/spec-spine"))
+        .unwrap();
     for managed in [false, true] {
         let selection = spec_spine::select_exact(&s.project(), &request, &|name| match name {
             ENV => Some(bad.display().to_string()),
@@ -629,7 +630,8 @@ fn rendered_installer_reads_supported_comment_crlf_forms_and_refuses_noncanonica
     let s = Sandbox::new();
     let j = Judge::new(&s);
     std::fs::create_dir(s.project().join(".bin")).unwrap();
-    std::fs::copy(&j.path, s.project().join(".bin/spec-spine")).unwrap();
+    statecraft_adapter::fixture::install_copy(&j.path, &s.project().join(".bin/spec-spine"))
+        .unwrap();
     let script = s.dir.path().join("installer.sh");
     let profile = statecraft_home::setup::Profile::registered();
     let template = profile

@@ -1099,6 +1099,12 @@ told. The watcher of spec 210 is started the same way. macOS starts a confined
 program by its path only, so there the self-test asks what the path then holds:
 a working build passes, and anything else refuses.
 
+**2026-12-31: a test that starts a copy of a program makes the copy in a child
+process.** Linux refuses to start a file that any process holds open for writing.
+A test that copies a program itself can hand that open file to a child another
+test starts at the same moment. Scripts were already installed this way; copies
+of programs now are too, by `fixture::install_copy`.
+
 ## Verification
 
 Each line is one command. §3.5's suite is eight tests named `suite_1` to
