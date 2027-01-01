@@ -3,6 +3,7 @@
 //! submission and decision retrieval (sections 3.5 and 3.6).
 
 use crate::credential::Credential;
+use crate::executions::{self, CHAIN_HEADER, HOST_REQUEST_HEADER, SignRequest};
 use crate::http::{Body, Http, Reply, Route};
 use crate::{Error, Origin};
 use serde::Deserialize;
@@ -20,6 +21,72 @@ const DECISION: Route = Route {
     method: "GET",
     template: "/api/repositories/{id}/revisions/{revisionId}/decision",
 };
+
+/// Who a request is from.
+#[derive(Clone, Copy)]
+pub enum Caller<'a> {
+    /// The person signed in on this host.
+    Person(&'a Credential),
+    /// This host, for an attempt of a delegated run (spec 154 section 3.7).
+    Attempt(Under<'a>),
+}
+
+impl<'a> From<&'a Credential> for Caller<'a> {
+    fn from(credential: &'a Credential) -> Self {
+        Caller::Person(credential)
+    }
+}
+
+/// What a request under an attempt's chain carries. It carries no bearer.
+#[derive(Clone, Copy)]
+pub struct Under<'a> {
+    /// The chain.
+    pub chain: &'a str,
+    /// Signs a request, with the chain's digest in what is signed.
+    pub sign: SignRequest<'a>,
+    /// The spec the chain's block names.
+    pub spec: &'a str,
+    /// The branch the attempt's work is delivered on.
+    pub branch: &'a str,
+}
+
+/// Send one request of `caller`'s. What the cell says of the chain is
+/// [`Error::Delegation`], whatever the status (spec 154 R-10); every other
+/// answer is the caller's to read.
+fn send(
+    http: &Http,
+    origin: &Origin,
+    route: Route,
+    path: &str,
+    caller: Caller<'_>,
+    headers: &[(&str, &str)],
+    (content_type, bytes): (&str, &[u8]),
+) -> Result<Reply, Error> {
+    let url = origin.url(path);
+    let body = Body::Bytes {
+        content_type,
+        bytes,
+    };
+    let under = match caller {
+        Caller::Person(person) => {
+            let token = Some(person.access_token.expose());
+            return http.send(route, &url, token, headers, body);
+        }
+        Caller::Attempt(under) => under,
+    };
+    let signed = (under.sign)(route.method, path, bytes)
+        .map_err(|why| Error::Refused(format!("the request was not sent: {why}")))?;
+    let mut headers = headers.to_vec();
+    headers.extend([(CHAIN_HEADER, under.chain), (HOST_REQUEST_HEADER, &signed)]);
+    let reply = http.send(route, &url, None, &headers, body)?;
+    match executions::listed_word(&reply) {
+        Some(word) => Err(Error::Delegation(executions::Refusal {
+            word,
+            status: Some(reply.status),
+        })),
+        None => Ok(reply),
+    }
+}
 
 /// Apply section 3.4 to a reply: `2xx` passes; `401` asks for a login; `403`
 /// with `insufficient_scope` is final and names the scope; any other `4xx`
@@ -87,10 +154,13 @@ pub struct Subject<'a> {
 /// Register `subject` under `repository` (section 3.5 rule 3). A repeat
 /// returns the existing `RevisionId`, which is success. Any other answer is
 /// [`Error::Unregistered`], with the cell's word where it is a listed one.
-pub fn register_revision(
+///
+/// Under an attempt's chain the body also names the block's spec and the
+/// branch (spec 154 section 3.7).
+pub fn register_revision<'a>(
     http: &Http,
     origin: &Origin,
-    credential: &Credential,
+    caller: impl Into<Caller<'a>>,
     repository: &str,
     subject: &Subject<'_>,
 ) -> Result<Registered, Error> {
@@ -105,16 +175,20 @@ pub fn register_revision(
     if let Some(b) = subject.base {
         body["base"] = oid(b);
     }
+    let caller = caller.into();
+    if let Caller::Attempt(under) = caller {
+        body["spec"] = under.spec.into();
+        body["branch"] = under.branch.into();
+    }
     let bytes = serde_json::to_vec(&body).expect("serializable");
-    let reply = http.send(
+    let reply = send(
+        http,
+        origin,
         REGISTER,
-        &origin.url(&format!("/api/repositories/{repository}/revisions")),
-        Some(credential.access_token.expose()),
+        &format!("/api/repositories/{repository}/revisions"),
+        caller,
         &[("Accept", "application/json")],
-        Body::Bytes {
-            content_type: "application/json",
-            bytes: &bytes,
-        },
+        ("application/json", &bytes),
     )?;
     let reply = crate::registration::classify(origin, REGISTER, reply)?;
     let parsed: RegisteredBody = serde_json::from_slice(&reply.body)
@@ -201,17 +275,17 @@ pub enum SubmissionOutcome {
 /// Submit the `submission` field (repository, revision and manifest, as
 /// JSON) and each artifact's bytes in manifest order, as one multipart body
 /// (platform 003 B-21).
-pub fn submit(
+pub fn submit<'a>(
     http: &Http,
     origin: &Origin,
-    credential: &Credential,
+    caller: impl Into<Caller<'a>>,
     repository: &str,
     revision: &str,
     submission: &[u8],
     artifacts: &[Vec<u8>],
 ) -> Result<Submitted, Error> {
     match submit_recorded(
-        http, origin, credential, repository, revision, submission, artifacts,
+        http, origin, caller, repository, revision, submission, artifacts,
     )? {
         SubmissionOutcome::Accepted(submitted) => Ok(submitted),
         SubmissionOutcome::Refused(refusal) => Err(refusal.error),
@@ -222,10 +296,10 @@ pub fn submit(
 /// 3.6 rule 6): a `4xx` is answered as a [`Refusal`] carrying the digest of
 /// the cell's answer, instead of as an error. A transport failure or a `5xx`
 /// is still [`Error::Failed`], and nothing is known of its outcome.
-pub fn submit_recorded(
+pub fn submit_recorded<'a>(
     http: &Http,
     origin: &Origin,
-    credential: &Credential,
+    caller: impl Into<Caller<'a>>,
     repository: &str,
     revision: &str,
     submission: &[u8],
@@ -235,15 +309,14 @@ pub fn submit_recorded(
     require_id("revision", revision)?;
     let key = idempotency_key(repository, revision, submission);
     let (content_type, body) = multipart(submission, artifacts);
-    let reply = http.send(
+    let reply = send(
+        http,
+        origin,
         SUBMIT,
-        &origin.url("/api/evidence/submissions"),
-        Some(credential.access_token.expose()),
+        SUBMIT.template,
+        caller.into(),
         &[("Accept", "application/json"), ("Idempotency-Key", &key)],
-        Body::Bytes {
-            content_type: &content_type,
-            bytes: &body,
-        },
+        (&content_type, &body),
     )?;
     let status = reply.status;
     let response_digest = crate::sha256_hex(&reply.body);

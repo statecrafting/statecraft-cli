@@ -311,6 +311,7 @@ fn retire_word(e: &HostedError) -> &'static str {
         HostedError::Refused(_) => "refused",
         // No retire registers a revision.
         HostedError::Unregistered(answer) => retire_word(&answer.error),
+        HostedError::Delegation(refusal) => refusal.word,
     }
 }
 

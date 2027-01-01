@@ -244,6 +244,19 @@ fn submit_plans_without_a_request_and_refuses_without_a_receipt() {
     assert_eq!(v["report"]["plan"]["register"]["commit"], p.head());
     assert_eq!(v["report"]["plan"]["repository"], REPO);
     assert!(c.requests().is_empty(), "the plan sent a request");
+    // A person's submission needs no run record, so a directory registered
+    // twice does not stop it.
+    let link = p.home.path().join("link");
+    std::os::unix::fs::symlink(p.root.path(), &link).unwrap();
+    for path in [p.path(), link.to_str().unwrap()] {
+        p.run(&["project", "register", path]);
+    }
+    let accept = p.run(&["accept", p.path(), "000-x.1"]);
+    let said = String::from_utf8_lossy(&accept.stdout);
+    assert!(said.contains("more than one path"), "{accept:?}");
+    let file = receipt.to_str().unwrap();
+    let out = p.run(&["hosted", "submit", p.path(), "--receipt", file, "--plan"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
     // An accept answer with no receipt.
     let failed = p.home.path().join("failed.json");
     std::fs::write(

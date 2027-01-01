@@ -31,7 +31,7 @@ pub const CHAIN_FILE: &str = "delegation-chain";
 
 /// The word for a host the cell has not tied to the delegation.
 const UNBOUND: &str = "delegation-host-unbound";
-const EXPIRED: &str = "delegation-expired";
+pub(crate) const EXPIRED: &str = "delegation-expired";
 
 /// What an attempt does at the cell, in the words of the platform's closed
 /// list: it registers its revision and submits its records (section 3.7).
@@ -96,7 +96,7 @@ pub struct Delegated {
 
 /// The reason when the product could not keep what it has to: a failure, and
 /// no refusal of the cell's.
-const NOT_KEPT: &str = "execution-block-not-kept";
+pub(crate) const NOT_KEPT: &str = "execution-block-not-kept";
 
 /// The answer of an attempt that got no block.
 #[must_use]
@@ -120,6 +120,15 @@ pub struct Renewer {
 }
 
 impl Renewer {
+    /// A renewal of what `asked` was minted, from the cell that minted it.
+    pub(crate) fn new(host: &Path, cell: &statecraft_hosted::Origin, asked: &Mint) -> Self {
+        Self {
+            host: host.to_path_buf(),
+            cell: cell.clone(),
+            asked: asked.clone(),
+        }
+    }
+
     /// Ask once for a renewal (section 3.2), signed with the key this host has
     /// now. The block is the one the attempt was minted, under a new lease.
     ///
@@ -127,15 +136,22 @@ impl Renewer {
     ///
     /// The refusal's word and what was met.
     pub(crate) fn renew(&self) -> Result<Block, NoBlock> {
-        let sign = |method: &str, path: &str, body: &[u8]| sign(&self.host, method, path, body);
+        let sign =
+            |method: &str, path: &str, body: &[u8]| sign(&self.host, method, path, body, None);
         let chain =
             executions::renew(&Http::new(), &self.cell, &sign, &self.asked.of).map_err(no_chain)?;
         checked(&self.host, &chain, &self.asked)
     }
 }
 
-fn sign(host: &Path, method: &str, path: &str, body: &[u8]) -> Result<String, String> {
-    host_key::sign_request_in(host, method, path, body, None)?
+pub(crate) fn sign(
+    host: &Path,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    chain_digest: Option<[u8; 32]>,
+) -> Result<String, String> {
+    host_key::sign_request_in(host, method, path, body, chain_digest)?
         .map(|signed| signed.header())
         .ok_or_else(|| "this host has no current key".to_string())
 }
@@ -150,7 +166,7 @@ fn checked(host: &Path, chain: &str, asked: &Mint) -> Result<Block, NoBlock> {
     Ok(block)
 }
 
-fn identity(host: &Path) -> Result<(String, [u8; 32]), NoBlock> {
+pub(crate) fn identity(host: &Path) -> Result<(String, [u8; 32]), NoBlock> {
     host_key::current_identity_in(host).map_err(|why| ("host-key-unusable".into(), why))
 }
 
@@ -165,7 +181,17 @@ fn no_chain(no: NoChain) -> NoBlock {
 /// is there and does not read is never taken for that. A line that does not
 /// read, which a crash in the middle of a write leaves, says nothing.
 fn kept(home: &Path) -> Result<Vec<Value>, NoBlock> {
-    let path = home.join(DIR).join(FILE);
+    kept_lines(home, FILE)
+}
+
+/// Where a file of `executions/` is.
+pub(crate) fn kept_at(home: &Path, file: &str) -> PathBuf {
+    home.join(DIR).join(file)
+}
+
+/// The lines of one file of `executions/`, as [`kept`] reads its own.
+pub(crate) fn kept_lines(home: &Path, file: &str) -> Result<Vec<Value>, NoBlock> {
+    let path = kept_at(home, file);
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -175,6 +201,50 @@ fn kept(home: &Path) -> Result<Vec<Value>, NoBlock> {
         .split(|b| *b == b'\n')
         .filter_map(|line| serde_json::from_slice(line).ok())
         .collect())
+}
+
+/// Add one line to a file of `executions/`, durable before it returns. A torn
+/// last line is ended first, so that this one reads.
+pub(crate) fn append_line(home: &Path, file: &str, line: &Value) -> Result<(), NoBlock> {
+    use std::io::{Read, Seek, SeekFrom};
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = kept_at(home, file);
+    std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .append(true)
+        .mode(0o600)
+        .open(&path)
+        .and_then(|mut f| {
+            let mut last = *b"\n";
+            if f.metadata()?.len() > 0 {
+                f.seek(SeekFrom::End(-1))?;
+                f.read_exact(&mut last)?;
+            }
+            let start = if last == *b"\n" { "" } else { "\n" };
+            f.write_all(format!("{start}{line}\n").as_bytes())?;
+            f.sync_all()
+        })
+        .map_err(|e| not_kept(&path, &e))
+}
+
+/// The cell and repository declared at `base`, which a delegated run is for.
+///
+/// # Errors
+///
+/// `no-hosted-declaration`.
+pub(crate) fn declared_at(root: &Path, base: &str) -> Result<Declaration, Response> {
+    let bytes = statecraft_run::trusted_git::output(root, &["show", &format!("{base}:{PATH}")])
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| out.stdout)
+        .ok_or_else(|| {
+            refused(
+                "no-hosted-declaration",
+                format!("{PATH} is not committed at {base}; it names the cell and the repository id a delegated run needs"),
+            )
+        })?;
+    Declaration::parse(&bytes).map_err(|e| refused("no-hosted-declaration", e.to_string()))
 }
 
 /// The highest number a mint was sent under for `run`, 0 for none. It writes
@@ -210,18 +280,7 @@ impl Delegated {
         run: &str,
         spec: &str,
     ) -> Result<Self, Response> {
-        let bytes = statecraft_run::trusted_git::output(root, &["show", &format!("{base}:{PATH}")])
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| out.stdout)
-            .ok_or_else(|| {
-                refused(
-                    "no-hosted-declaration",
-                    format!("{PATH} is not committed at {base}; it names the cell and the repository id a delegated run needs"),
-                )
-            })?;
-        let declared = Declaration::parse(&bytes)
-            .map_err(|e| refused("no-hosted-declaration", e.to_string()))?;
+        let declared = declared_at(root, base)?;
         let host = host_key::host_dir().unwrap_or_default();
         host_key::current_identity_in(&host).map_err(|why| refused("host-key-unusable", why))?;
         // Made before the boundary lists what of the home it protects.
@@ -240,37 +299,13 @@ impl Delegated {
         })
     }
 
-    fn file(&self) -> PathBuf {
-        self.home.join(DIR).join(FILE)
-    }
-
     fn keep(&self, event: &str, host: &str, asked: &Mint) -> Result<(), NoBlock> {
-        use std::io::{Read, Seek, SeekFrom};
-        use std::os::unix::fs::OpenOptionsExt;
         let line = json!({
             "event": event,
             "host": host,
             "asked": serde_json::from_slice::<Value>(&asked.body()).unwrap_or_default(),
         });
-        let path = self.file();
-        std::fs::OpenOptions::new()
-            .create(true)
-            .read(true)
-            .append(true)
-            .mode(0o600)
-            .open(&path)
-            .and_then(|mut f| {
-                // A torn last line is ended first, so that this record reads.
-                let mut last = *b"\n";
-                if f.metadata()?.len() > 0 {
-                    f.seek(SeekFrom::End(-1))?;
-                    f.read_exact(&mut last)?;
-                }
-                let start = if last == *b"\n" { "" } else { "\n" };
-                f.write_all(format!("{start}{line}\n").as_bytes())?;
-                f.sync_all()
-            })
-            .map_err(|e| not_kept(&path, &e))
+        append_line(&self.home, FILE, &line)
     }
 
     /// The highest number a mint was sent under for this run.
@@ -345,7 +380,8 @@ impl Delegated {
     fn ask(&self, asked: &Mint, first: bool) -> Result<String, NoBlock> {
         let http = Http::new();
         let cell = &self.declared.cell;
-        let sign = |method: &str, path: &str, body: &[u8]| sign(&self.host, method, path, body);
+        let sign =
+            |method: &str, path: &str, body: &[u8]| sign(&self.host, method, path, body, None);
         let with_person = || -> Result<Result<String, NoChain>, NoBlock> {
             let person = crate::hosted::credential(&self.home, &http, &self.declared, &SystemClock)
                 .map_err(|e| (UNBOUND.to_string(), unbound(&e.to_string())))?;

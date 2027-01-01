@@ -772,6 +772,35 @@ the build:
 - The host's key is not compared while an attempt runs, since nothing is signed
   under the chain then. The verbs that submit compare it.
 
+**2027-01-01: built fifth, the branch check and `hosted submit` (sections 3.6, 3.7
+and 3.10).** `hosted submit` registers a delegated attempt's revision and sends its
+receipt under that attempt's chain, on the host's key alone. Choices of the build:
+
+- `land open` checks the branch before it refuses `github-token-unavailable`, so the
+  check holds from now on and not only once a token can be had. A registration names
+  the branch by the same function.
+- The cell and the repository are those declared at the attempt's base. Where the
+  project now names others, or `--cell` does, the verb refuses `delegation-scope`: a
+  signed request goes to no other cell.
+- A run whose id has section 3.11's form and whose delegation this host cannot read
+  is refused, `chain-unreadable` or `delegation-invalid`. It is never sent by the
+  person's sign-in because something did not read.
+- Each `RevisionId` is kept in `executions/revisions.jsonl` of the product home, by
+  cell, repository, commit and base, and one verb at a time looks there and registers;
+  another is refused `submission-in-progress`. If the answer to a registration is
+  lost and the chain is renewed before the next try, the cell makes a second revision.
+- `--plan` says whether the chain is renewed first and which id is kept, and refuses
+  what the verb would refuse before it sends anything.
+- A renewal a verb asks for is kept as the next chain's file beside the attempt's
+  launch records, and the submission's own local record names the digest presented.
+  It adds no line to the run's record, as spec 123 section 3.8 has for
+  `hosted submit-records`.
+- A revision refused `delegation-scope` has no other way through `hosted submit`.
+  `submit-records` sends it with the attempt's records by the person's own sign-in.
+  Until it is built for a delegated run, it does so at any time.
+
+Not built yet: `hosted submit-records` for a delegated run, and the loop.
+
 ## 6. Open for the owner
 
 Nothing. The numbers of former items are kept so that references hold.

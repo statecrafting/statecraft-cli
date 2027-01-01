@@ -32,6 +32,8 @@ use statecraft_hosted::registration::Unregistered;
 use statecraft_hosted::{Clock, Error as HostedError, Origin, SystemClock};
 use std::path::{Path, PathBuf};
 
+use crate::attempt_chain::{AttemptChain, Stop};
+use crate::delegated::no_block_answer;
 use crate::exit::Exit;
 use crate::record_submission;
 use crate::render::{Answer, ErrorKind};
@@ -248,8 +250,55 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// The chain of the attempt a receipt is of and the recorded parent of its
+/// candidate, when that attempt was made under a delegation (spec 154 section
+/// 3.7). `None` for every other receipt, which is a person's to submit.
+fn under_delegation(
+    home: &Path,
+    root: &Path,
+    d: &Declaration,
+    receipt: &statecraft_acceptance::receipt::Receipt,
+) -> Result<Option<(AttemptChain, String)>, Answer<Value>> {
+    let Some((run, attempt)) = receipt
+        .attempt
+        .rsplit_once('/')
+        .and_then(|(run, n)| Some((run, n.parse::<u32>().ok()?)))
+    else {
+        return Ok(None);
+    };
+    // Only a delegated run has an id of this form, and its work is never sent
+    // as a person's because its delegation could not be read.
+    let unknown = |reason: &str, why: String| {
+        let why = format!("{why}; {run} was started under a delegation, and nothing was sent");
+        has_own_id(run).then(|| crate::decision::refused(reason, why))
+    };
+    let chain = match statecraft_run::record::Chain::read(home, root) {
+        Ok((chain, _)) => chain,
+        Err(e) => return unknown("chain-unreadable", e.to_string()).map_or(Ok(None), Err),
+    };
+    let Some(delegation) = crate::attempt_chain::recorded(&chain, run, attempt) else {
+        let why = format!("attempt {attempt} records no delegation here");
+        return unknown("delegation-invalid", why).map_or(Ok(None), Err);
+    };
+    let parent = crate::attempt_chain::parent_of(&chain, run, attempt, &receipt.candidate)?;
+    let under = AttemptChain::load(home, root, &chain, d, (run, attempt), &delegation)?;
+    Ok(Some((under, parent)))
+}
+
+/// Whether a run's id is a spec's with 128 random bits (spec 154 section 3.11).
+fn has_own_id(run: &str) -> bool {
+    run.rsplit_once('.').is_some_and(|(_, bits)| {
+        bits.len() == 32 && bits.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 /// `hosted submit <path> --receipt <accept-answer.json> [--plan]`.
-pub fn submit(home: &Path, rest: &[String]) -> Outcome {
+pub fn submit(
+    home: &Path,
+    registry: &Registry,
+    rest: &[String],
+    absolute: impl Fn(&str) -> PathBuf,
+) -> Outcome {
     let (root, o) = options(rest, &["receipt", "cell"], &["plan"], SUBMIT_USAGE)?;
     require(&o, &["receipt"], SUBMIT_USAGE)?;
     let d = match declaration(&root, &o) {
@@ -285,9 +334,26 @@ pub fn submit(home: &Path, rest: &[String]) -> Outcome {
     let format =
         git(&root, &["rev-parse", "--show-object-format"]).unwrap_or_else(|| "sha1".into());
     let tree = git(&root, &["rev-parse", &format!("{commit}^{{tree}}")]);
+    // The run's record is filed under the registered root. A directory that is
+    // registered twice stops a delegated run only: no other needs its record.
+    let own_id = |(run, _): (&str, &str)| has_own_id(run);
+    let stored = crate::application::stored_or_typed(registry, &absolute(&root.to_string_lossy()));
+    let under = match stored {
+        Ok(stored) => under_delegation(home, &stored, &d, &receipt),
+        Err(answer) if receipt.attempt.rsplit_once('/').is_some_and(own_id) => Err(answer),
+        Err(_) => Ok(None),
+    };
+    let mut under = match under {
+        Ok(under) => under,
+        Err(answer) => return Ok(answer),
+    };
     // The plan previews exactly what registration sends: no base when the
-    // receipt names none.
-    let base = Some(receipt.base.clone()).filter(|b| !b.is_empty());
+    // receipt names none, except that a delegated revision always names its
+    // recorded parent (spec 154 section 3.7).
+    let base = match &under {
+        Some((_, parent)) => Some(parent.clone()),
+        None => Some(receipt.base.clone()).filter(|b| !b.is_empty()),
+    };
     let receipt_bytes = serde_json::to_vec(&receipt).expect("a receipt serializes");
     let reference = Reference::over_file_bytes(RECEIPT_TYPE, "1", &receipt_bytes);
     let manifest = json!({
@@ -295,60 +361,89 @@ pub fn submit(home: &Path, rest: &[String]) -> Outcome {
         "producer": {"name": "statecraft-cli", "version": env!("CARGO_PKG_VERSION")},
         "artifacts": [reference],
     });
-    let plan = json!({
+    let mut plan = json!({
         "cell": d.cell.as_str(),
         "repository": d.repository,
         "register": {"format": format, "commit": commit, "tree": tree, "base": base},
         "artifacts": [{"reference": RECEIPT_TYPE, "digest": reference.digest, "length": reference.bytes}],
     });
+    if let Some((chain, _)) = &under {
+        plan["delegation"] = match chain.plan(&commit, base.as_deref()) {
+            Ok(said) => said,
+            Err((word, detail)) => return Ok(no_block_answer(&word, &detail)),
+        };
+    }
     if o.has("plan") {
+        let before = match plan["delegation"]["registeredAs"].as_str() {
+            Some(revision) => format!("{commit} is registered as {revision}; would"),
+            None => format!("would register {commit} with {} and", d.cell),
+        };
+        let renewed = match plan["delegation"]["renewed"].as_bool() {
+            Some(true) => "would renew the attempt's chain first; ",
+            _ => "",
+        };
         return Ok(Answer::new(
             json!({"plan": plan}),
             Exit::Ok,
             format!(
-                "would register {commit} with {} and submit 1 artifact ({} bytes); nothing was sent\n",
-                d.cell, reference.bytes
+                "{renewed}{before} submit 1 artifact ({} bytes); nothing was sent\n",
+                reference.bytes
             ),
         ));
     }
     let http = Http::new();
     let clock = SystemClock;
-    let run = || -> Result<(api::Registered, api::Submitted), HostedError> {
-        let c = credential(home, &http, &d, &clock)?;
-        let registered = api::register_revision(
-            &http,
-            &d.cell,
-            &c,
-            &d.repository,
-            &api::Subject {
-                format: &format,
-                commit: &commit,
-                tree: tree.as_deref(),
-                base: base.as_deref(),
-            },
-        )?;
-        let submission = serde_json::to_vec(&json!({
+    let subject = api::Subject {
+        format: &format,
+        commit: &commit,
+        tree: tree.as_deref(),
+        base: base.as_deref(),
+    };
+    let register = |caller: api::Caller<'_>| {
+        api::register_revision(&http, &d.cell, caller, &d.repository, &subject)
+    };
+    let submit = |caller: api::Caller<'_>, revision: &str| {
+        let mut submission = json!({
             "repository": d.repository,
-            "revision": registered.revision,
+            "revision": revision,
             "manifest": manifest,
-        }))
-        .expect("serializable");
-        let submitted = api::submit(
+        });
+        if let api::Caller::Attempt(under) = caller {
+            submission["spec"] = under.spec.into();
+        }
+        let submission = serde_json::to_vec(&submission).expect("serializable");
+        api::submit(
             &http,
             &d.cell,
-            &c,
+            caller,
             &d.repository,
-            &registered.revision,
+            revision,
             &submission,
             std::slice::from_ref(&receipt_bytes),
-        )?;
-        Ok((registered, submitted))
+        )
     };
-    let (registered, submitted) = match run() {
+    let sent = match &mut under {
+        None => credential(home, &http, &d, &clock)
+            .and_then(|c| {
+                let registered = register((&c).into())?;
+                let submitted = submit((&c).into(), &registered.revision)?;
+                Ok((registered, submitted))
+            })
+            .map_err(Stop::Request),
+        Some((chain, _)) => {
+            chain
+                .register(&commit, base.as_deref(), register)
+                .and_then(|registered| {
+                    let submitted = chain.send(|caller| submit(caller, &registered.revision))?;
+                    Ok((registered, submitted))
+                })
+        }
+    };
+    let (registered, submitted) = match sent {
         Ok(v) => v,
-        Err(e) => return Ok(hosted(&e)),
+        Err(stop) => return Ok(stop.answer(hosted)),
     };
-    let record = json!({
+    let mut record = json!({
         "cell": d.cell.as_str(),
         "repository": d.repository,
         "commit": commit,
@@ -357,6 +452,9 @@ pub fn submit(home: &Path, rest: &[String]) -> Outcome {
         "idempotencyKey": submitted.idempotency_key,
         "responseDigest": submitted.response_digest,
     });
+    if let Some((chain, _)) = &under {
+        record["delegation"] = chain.describe();
+    }
     if let Err(e) = append_record(&root, &record) {
         return Ok(Answer::new(
             record,
