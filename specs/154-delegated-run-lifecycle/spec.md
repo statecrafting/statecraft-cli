@@ -695,34 +695,22 @@ sign-in.
 **2026-12-31 (record, not an owner act): the text follows what changed since.**
 The platform's spec 028 now leaves a grant for acts out, so section 1 says that
 none is used here. Section 3.2 says that a key change gives a new block. The
-platform's points once cited as open are settled there. The code places were
-read again: the four that count attempts and the thirteen readers are the same,
-and one more place already asks `spec_of_run`. This spec no longer depends on
-draft 149: it uses the host key of spec 127, the signature of spec 150 and the
+platform's points once cited as open are settled there. This spec does not depend
+on draft 149: it uses the host key of spec 127, the signature of spec 150 and the
 sign-in of spec 038, and none of 149's rules.
-
-**2026-12-31 (record, not an owner act): what approval would settle.** The
-answers drafted on 2026-12-23 stay agents' choices until the owner's own act
-approves this spec. The platform's spec 028, as its main branch has it, was read
-again for this text.
 
 **2026-12-31: built first, the spec a run is for (section 3.11).** The readers of
 section 3.11's table and the four places that number an attempt are changed. Three
 choices of the build:
 
-- Nothing starts a delegated run yet, so nothing writes the first `spec` member. A
-  later attempt of a run whose record has one records it again.
+- A later attempt of a run whose record has a `spec` member records it again.
 - A retry of a revision is refused as before. It names no unit of work.
 - A revision's pull request now names its spec on the `Statecraft-Spec` line, as
   the table asks, and no longer the run.
 
-`dry_run.rs` reports the spec's id as the run's until a run can be started under a
-delegation. The delegation itself, the submissions and the loop's rules are not
-built.
-
 **2026-12-31: built second, the client of the two routes (sections 3.1 to 3.3).**
 It is tested against the platform's vector, copied from statecrafting/statecraft
-at `2a9c9373`. No verb calls it yet. Three choices of the build:
+at `2a9c9373`. Three choices of the build:
 
 - A listed word counts under any `4xx`. Under a `5xx` the answer is
   `hub-required`, whatever it says.
@@ -748,10 +736,9 @@ boundary is admitted, and records it in the intent. `land open` refuses such a r
 - A dry run reports `<spec-id>.<assigned>` for a run it would start, and the id of
   one it would join.
 
-Not built yet: the renewal after a lapse, the branch check, the submissions and the
-loop. Nor is section 3.4's refusal of `land arm`:
-that verb takes a pull request and names no run, and no verb of this product opens
-one for a delegated run while `land open` refuses it.
+Not built: section 3.4's refusal of `land arm`. That verb takes a pull request and
+names no run, and no verb of this product opens one for a delegated run while
+`land open` refuses it.
 
 **2027-01-01: built fourth, the lease while an attempt runs (sections 3.2 and
 3.10).** The supervisor asks for the renewal from half the lease, and ends the
@@ -797,9 +784,20 @@ receipt under that attempt's chain, on the host's key alone. Choices of the buil
   `hosted submit-records`.
 - A revision refused `delegation-scope` has no other way through `hosted submit`.
   `submit-records` sends it with the attempt's records by the person's own sign-in.
-  Until it is built for a delegated run, it does so at any time.
 
-Not built yet: `hosted submit-records` for a delegated run, and the loop.
+**2027-01-01: built sixth, `hosted submit-records` for a delegated run (sections 3.7
+and 3.10).** Choices of the build:
+
+- Without `--run` a delegated run's records are withheld as `delegated-run`.
+- An attempt that has not ended may still have a revision, so its own records wait.
+- The cell's word that a delegation is over stops the verb and is kept in
+  `executions/ended.jsonl` of the product home; for a renewal refused
+  `delegation-scope` it is kept for that attempt. The next invocation sends what is
+  left by the person's sign-in, and a revision registered before keeps its id.
+- A submission over the cell's 1 MiB for a request under a chain is refused
+  `body-too-large`, and not split.
+
+Not built yet: the loop.
 
 ## 6. Open for the owner
 

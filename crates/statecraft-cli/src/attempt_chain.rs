@@ -17,6 +17,7 @@ use statecraft_run::lock::{Held, LockError, try_acquire_file};
 use statecraft_run::record::{Chain, Kind};
 use statecraft_run::review::Fold;
 use statecraft_run::session::{INTENT_SUBJECT, OUTCOME_SUBJECT};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The word for work that no live chain may register any more.
@@ -26,6 +27,11 @@ const SCOPE: &str = "delegation-scope";
 /// home: an id holds the digest of the chain it was registered under, so a
 /// commit is registered once.
 const REVISIONS: &str = "revisions.jsonl";
+
+/// The delegations, and the attempts of one, that the cell said are over, in
+/// the same place: nothing more is asked under them (section 3.10).
+const ENDED: &str = "ended.jsonl";
+const REVOKED: &str = "delegation-revoked";
 
 /// The branch an attempt's work is delivered on (section 3.6): the one the run
 /// first delivered to, or the attempt's own.
@@ -122,6 +128,8 @@ pub struct AttemptChain {
     /// A later attempt is recorded, so this one is never renewed.
     followed: bool,
     renewed: bool,
+    /// The cell's word that the delegation, or this attempt's use, is over.
+    ended: Option<String>,
 }
 
 impl AttemptChain {
@@ -172,6 +180,12 @@ impl AttemptChain {
         let fold = statecraft_run::review::fold(chain, run);
         let branch = delivery_branch(&fold, run, attempt);
         within_prefix(delegation, &branch)?;
+        let ended = delegated::kept_lines(home, ENDED)
+            .map_err(|(word, detail)| no_block_answer(&word, &detail))?
+            .iter()
+            .filter(|l| l["delegation"] == delegation["id"] && l["cell"] == started.cell.as_str())
+            .find(|l| l["of"].is_null() || l["of"] == json!({"run": run, "attempt": attempt}))
+            .and_then(|l| l["word"].as_str().map(str::to_owned));
         let places = statecraft_home::launch::Places::of(home, root);
         let records = statecraft_home::launch::AttemptIdentity {
             run_id: run.to_string(),
@@ -188,7 +202,37 @@ impl AttemptChain {
             branch,
             followed: attempts.iter().any(|a| a.number > attempt),
             renewed: false,
+            ended,
         })
+    }
+
+    /// Whether a request may still be made under the attempt's chain: it lives,
+    /// or it may be renewed. What the cell then answers is the cell's.
+    ///
+    /// # Errors
+    ///
+    /// This host has no key that signs.
+    pub fn usable(&self) -> Result<bool, NoBlock> {
+        let root_ended = |b: &Block| {
+            b.root_not_after
+                .is_some_and(|end| crate::lease::now_ms() >= end)
+        };
+        if self.ended.is_some() || self.block.as_ref().is_some_and(root_ended) {
+            return Ok(false);
+        }
+        Ok(!self.followed || self.over()?.is_none())
+    }
+
+    /// The digest of the chain it presents, which the cell's `via` names.
+    #[must_use]
+    pub fn digest(&self) -> Option<String> {
+        self.block.as_ref().map(|b| b.chain_digest.clone())
+    }
+
+    /// The spec its requests name.
+    #[must_use]
+    pub fn spec(&self) -> &str {
+        &self.asked.spec
     }
 
     /// What a plan and the local record say of it.
@@ -212,6 +256,9 @@ impl AttemptChain {
     ///
     /// The refusal the verb itself would give before it sends anything.
     pub fn plan(&self, commit: &str, base: Option<&str>) -> Result<Value, NoBlock> {
+        if let Some(word) = &self.ended {
+            return Err(said_before(word));
+        }
         let over = self.over()?;
         if let Some(why) = over
             && self.followed
@@ -220,7 +267,7 @@ impl AttemptChain {
         }
         let mut plan = self.describe();
         plan["renewed"] = over.is_some().into();
-        plan["registeredAs"] = self.registered(&self.revision(commit, base))?.into();
+        plan["registeredAs"] = self.registered(commit, base)?.map(|r| r.revision).into();
         Ok(plan)
     }
 
@@ -246,17 +293,41 @@ impl AttemptChain {
         &mut self,
         request: impl Fn(Caller<'_>) -> Result<T, HostedError>,
     ) -> Result<T, Stop> {
+        if let Some(word) = &self.ended {
+            return Err(Stop::Chain(said_before(word)));
+        }
         if let Some(why) = self.over().map_err(Stop::Chain)? {
             self.renew(why).map_err(Stop::Chain)?;
         }
-        match self.ask(&request) {
+        let answer = match self.ask(&request) {
             Err(Stop::Chain((word, _))) if word == EXPIRED && !self.renewed => {
                 let why = "the cell says that its lease has ended";
                 self.renew(why).map_err(Stop::Chain)?;
                 self.ask(&request)
             }
             answer => answer,
+        };
+        if let Err(Stop::Chain((word, _))) = &answer
+            && word == REVOKED
+        {
+            self.end(REVOKED).map_err(Stop::Chain)?;
         }
+        answer
+    }
+
+    /// Keep the word that ended the delegation, or this attempt's use of it.
+    fn end(&mut self, word: &str) -> Result<(), NoBlock> {
+        self.ended = Some(word.to_string());
+        let line = json!({
+            "cell": self.cell.as_str(),
+            "delegation": self.asked.of.delegation,
+            "of": (word == SCOPE).then(|| json!({
+                "run": self.asked.of.run,
+                "attempt": self.asked.of.attempt,
+            })),
+            "word": word,
+        });
+        delegated::append_line(&self.home, ENDED, &line)
     }
 
     fn ask<T>(&self, request: impl Fn(Caller<'_>) -> Result<T, HostedError>) -> Result<T, Stop> {
@@ -283,7 +354,19 @@ impl AttemptChain {
             return Err(never_renewed(why));
         }
         self.renewed = true;
-        let block = Renewer::new(&self.host, &self.cell, &self.asked).renew()?;
+        let block = match Renewer::new(&self.host, &self.cell, &self.asked).renew() {
+            Ok(block) => block,
+            // On a renewal `delegation-expired` says that the Root has ended,
+            // and `delegation-scope` that this attempt is never renewed, as
+            // where the cell recorded a later one whose launch failed here
+            // (sections 3.2 and 3.10).
+            Err((word, detail)) => {
+                if [EXPIRED, REVOKED, SCOPE].contains(&word.as_str()) {
+                    self.end(&word)?;
+                }
+                return Err((word, detail));
+            }
+        };
         if self.block.as_ref().is_none_or(|b| b.chain != block.chain) {
             keep_chain(&self.records, &block)?;
         }
@@ -304,17 +387,13 @@ impl AttemptChain {
         base: Option<&str>,
         request: impl Fn(Caller<'_>) -> Result<Registered, HostedError>,
     ) -> Result<Registered, Stop> {
-        let of = self.revision(commit, base);
         let _held = self.hold().map_err(Stop::Chain)?;
-        if let Some(revision) = self.registered(&of).map_err(Stop::Chain)? {
-            return Ok(Registered {
-                revision,
-                existed: true,
-            });
+        if let Some(before) = self.registered(commit, base).map_err(Stop::Chain)? {
+            return Ok(before);
         }
         let registered = self.send(request)?;
         let line = json!({
-            "of": of,
+            "of": self.revision(commit, base),
             "revision": registered.revision,
             "under": self.describe(),
         });
@@ -328,24 +407,39 @@ impl AttemptChain {
         Ok(registered)
     }
 
-    /// The id the cell gave this host for a revision before.
-    fn registered(&self, of: &Value) -> Result<Option<String>, NoBlock> {
-        let kept = delegated::kept_lines(&self.home, REVISIONS)?;
-        let before = kept.iter().find(|line| line["of"] == *of);
-        Ok(before.and_then(|line| line["revision"].as_str().map(str::to_owned)))
-    }
-
     fn hold(&self) -> Result<Held, NoBlock> {
         let path = delegated::kept_at(&self.home, &format!("{REVISIONS}.lock"));
         try_acquire_file(&path).map_err(|e| match e {
             LockError::Busy { .. } => (
                 "submission-in-progress".into(),
-                "another command registers a revision under a delegation; nothing was sent".into(),
+                "another command registers a revision under a delegation; this one was not sent"
+                    .into(),
             ),
             LockError::Failed { path, detail } => {
                 (delegated::NOT_KEPT.into(), format!("{path}: {detail}"))
             }
         })
+    }
+
+    /// The id the cell gave `commit` before, whichever attempt registered it.
+    ///
+    /// # Errors
+    ///
+    /// What was kept does not read.
+    pub fn registered(
+        &self,
+        commit: &str,
+        base: Option<&str>,
+    ) -> Result<Option<Registered>, NoBlock> {
+        let of = self.revision(commit, base);
+        let kept = delegated::kept_lines(&self.home, REVISIONS)?;
+        let before = kept.iter().find(|line| line["of"] == of);
+        Ok(before
+            .and_then(|line| line["revision"].as_str())
+            .map(|revision| Registered {
+                revision: revision.to_owned(),
+                existed: true,
+            }))
     }
 
     fn revision(&self, commit: &str, base: Option<&str>) -> Value {
@@ -358,6 +452,96 @@ impl AttemptChain {
     }
 }
 
+/// The attempts of a named delegated run, and which of them still send under
+/// their own chain. The others go by the person's sign-in (section 3.7).
+pub struct RunChains {
+    attempts: BTreeMap<u32, (AttemptChain, bool)>,
+    waits: BTreeMap<u32, bool>,
+}
+
+impl RunChains {
+    /// Every attempt of `run`. Nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// The refusal, of the first attempt that gives one.
+    pub fn read(
+        home: &Path,
+        root: &Path,
+        chain: &Chain,
+        declared: &Declaration,
+        run: &str,
+    ) -> Result<Self, Response> {
+        let no_block = |(word, detail): NoBlock| no_block_answer(&word, &detail);
+        let attempts = statecraft_run::session::runs(chain)
+            .into_iter()
+            .find(|r| r.id == run)
+            .map(|r| r.attempts)
+            .unwrap_or_default();
+        let mut read = Self {
+            attempts: BTreeMap::new(),
+            waits: BTreeMap::new(),
+        };
+        for a in attempts {
+            let n = a.number;
+            let delegation = recorded(chain, run, n).unwrap_or_default();
+            let attempt = AttemptChain::load(home, root, chain, declared, (run, n), &delegation)?;
+            let usable = attempt.usable().map_err(no_block)?;
+            let waits = usable && {
+                match detail(chain, run, n, Kind::Outcome, OUTCOME_SUBJECT) {
+                    // One that has not ended may still have a revision. One
+                    // that an operator closed has ended without an outcome.
+                    None => a.outcome.is_none(),
+                    Some(outcome) => match candidate::Record::from_detail(&outcome) {
+                        Some(candidate::Record {
+                            state: State::Committed,
+                            commit: Some(commit),
+                            parent,
+                            ..
+                        }) => attempt
+                            .registered(&commit, Some(&parent))
+                            .map_err(no_block)?
+                            .is_none(),
+                        _ => false,
+                    },
+                }
+            };
+            read.waits.insert(n, waits);
+            read.attempts.insert(n, (attempt, usable));
+        }
+        Ok(read)
+    }
+
+    /// For each attempt, whether its own records wait for its revision.
+    #[must_use]
+    pub fn waits(&self) -> BTreeMap<u32, bool> {
+        self.waits.clone()
+    }
+
+    /// The chain attempt `n` sends under, when it still may.
+    pub fn sends(&mut self, n: Option<u32>) -> Option<&mut AttemptChain> {
+        let (attempt, usable) = self.attempts.get_mut(&n?)?;
+        usable.then_some(attempt)
+    }
+
+    /// The id an attempt got for `commit` under a chain.
+    ///
+    /// # Errors
+    ///
+    /// What was kept does not read.
+    pub fn registered(
+        &self,
+        n: Option<u32>,
+        commit: &str,
+        base: Option<&str>,
+    ) -> Result<Option<Registered>, NoBlock> {
+        match n.and_then(|n| self.attempts.get(&n)) {
+            Some((attempt, _)) => attempt.registered(commit, base),
+            None => Ok(None),
+        }
+    }
+}
+
 impl Stop {
     /// The answer a verb gives for it; `hosted` reads any other error.
     pub fn answer(self, hosted: impl Fn(&HostedError) -> Response) -> Response {
@@ -366,6 +550,11 @@ impl Stop {
             Stop::Request(e) => hosted(&e),
         }
     }
+}
+
+fn said_before(word: &str) -> NoBlock {
+    let why = "the cell said so before, and nothing was sent";
+    (word.into(), why.into())
 }
 
 fn never_renewed(why: &str) -> NoBlock {

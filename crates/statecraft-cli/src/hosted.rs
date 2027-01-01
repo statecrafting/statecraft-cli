@@ -30,9 +30,10 @@ use statecraft_hosted::grant::{self, Revocation};
 use statecraft_hosted::http::Http;
 use statecraft_hosted::registration::Unregistered;
 use statecraft_hosted::{Clock, Error as HostedError, Origin, SystemClock};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::attempt_chain::{AttemptChain, Stop};
+use crate::attempt_chain::{AttemptChain, RunChains, Stop};
 use crate::delegated::no_block_answer;
 use crate::exit::Exit;
 use crate::record_submission;
@@ -1022,7 +1023,29 @@ pub fn submit_records(
     let signatures =
         read(statecraft_run::host_signature::signature_path(home, &root)).unwrap_or_default();
     let accepted = record_submission::accepted(&ledger, d.cell.as_str(), &d.repository);
+    // Spec 154 section 3.7: a delegated run is sent by name and by attempt. One
+    // whose delegation does not read is still not a person's run.
+    let is_delegated = |run: &str| {
+        has_own_id(run) || statecraft_run::spec_return::delegation_of_run(&chain, run).is_some()
+    };
+    let mut chains = match &run {
+        Some(run) if is_delegated(run) => match RunChains::read(home, &root, &chain, &d, run) {
+            Ok(chains) => Some(chains),
+            Err(answer) => return Ok(answer),
+        },
+        _ => None,
+    };
+    let unnamed = match &run {
+        Some(_) => Default::default(),
+        None => statecraft_run::session::runs(&chain)
+            .into_iter()
+            .map(|r| r.id)
+            .filter(|run| is_delegated(run))
+            .collect(),
+    };
     let chosen = Options {
+        unnamed,
+        attempts: chains.as_ref().map(RunChains::waits),
         run,
         include_repository_paths: o.has("include-repository-paths"),
         withhold_operator_text: o.has("withhold-operator-text"),
@@ -1083,6 +1106,28 @@ pub fn submit_records(
         (plan, known.secrets(), unobtainable)
     };
 
+    // Spec 154 R-13, for every revision an attempt's chain would register.
+    for group in &plan.groups {
+        let sends = chains
+            .as_mut()
+            .and_then(|c| c.sends(group.attempt))
+            .is_some();
+        if let (true, Some(run), Some(n), Some(base)) =
+            (sends, &chosen.run, group.attempt, &group.target.base)
+        {
+            match crate::attempt_chain::parent_of(&chain, run, n, &group.target.commit) {
+                Ok(parent) if parent == *base => {}
+                Ok(parent) => {
+                    return refusal(
+                        "not-this-attempts-commit",
+                        format!("the recorded parent is {parent}, not {base}; nothing was sent"),
+                    );
+                }
+                Err(answer) => return Ok(answer),
+            }
+        }
+    }
+
     // Section 3.5: the Git subject needs the `origin` remote. Asked only
     // when a record would be declared with it.
     let named = if plan.groups.is_empty() {
@@ -1128,11 +1173,25 @@ pub fn submit_records(
             .iter()
             .filter(|w| w.reason == Reason::LocalPath)
             .count();
-        let report = json!({"plan": {
+        let mut new_revisions: Vec<&record_submission::Group> = Vec::new();
+        for g in &plan.groups {
+            let (commit, base) = (&g.target.commit, g.target.base.as_deref());
+            let known = match &chains {
+                Some(chains) => match chains.registered(g.attempt, commit, base) {
+                    Ok(known) => known.is_some(),
+                    Err((word, detail)) => return Ok(no_block_answer(&word, &detail)),
+                },
+                None => false,
+            };
+            if !known && !new_revisions.iter().any(|n| n.target == g.target) {
+                new_revisions.push(g);
+            }
+        }
+        let mut report = json!({"plan": {
             "cell": d.cell.as_str(),
             "repository": d.repository,
             "origin": named.as_ref().map(|(origin, _)| record_submission::without_userinfo(origin)),
-            "revisions": plan.groups.iter().map(|g| json!({
+            "revisions": new_revisions.iter().map(|g| json!({
                 "format": named.as_ref().map(|(_, format)| format),
                 "commit": g.target.commit,
                 "tree": g.tree,
@@ -1166,10 +1225,17 @@ pub fn submit_records(
             "secretsUnobtainable": unobtainable,
             "residual": record_submission::RESIDUAL,
         }});
+        if let Some(chains) = &mut chains {
+            let groups = plan.groups.iter().map(|g| {
+                let under = chains.sends(g.attempt).map(|c| c.describe());
+                json!({"attempt": g.attempt, "commit": g.target.commit, "under": under})
+            });
+            report["plan"]["submissions"] = groups.collect();
+        }
         let mut summary = format!(
             "would register {} revision(s) with {} and submit {} record(s) in {} submission(s); {}; \
              nothing was sent\n",
-            plan.groups.len(),
+            new_revisions.len(),
             d.cell,
             plan.submitted(),
             plan.groups.len(),
@@ -1191,6 +1257,11 @@ pub fn submit_records(
                 "the work order names the host: {}\n",
                 hosts.join(", ")
             ));
+        }
+        if !chosen.unnamed.is_empty() {
+            summary.push_str(
+                "a run started under a delegation is submitted only with --run <run-id>\n",
+            );
         }
         summary.push_str(&format!("{}\n", record_submission::RESIDUAL));
         return Ok(Answer::new(report, exit, summary));
@@ -1229,37 +1300,81 @@ pub fn submit_records(
 
     let http = Http::new();
     let clock = SystemClock;
-    let c = match credential(home, &http, &d, &clock) {
-        Ok(c) => c,
-        Err(e) => return Ok(hosted(&e)),
+    // The person's sign-in is asked for only where something goes by it.
+    let delegated = chains.is_some();
+    let mut by_chain = |n: Option<u32>| chains.as_mut().is_some_and(|c| c.sends(n).is_some());
+    let person = if plan.groups.iter().all(|g| by_chain(g.attempt)) {
+        None
+    } else {
+        match credential(home, &http, &d, &clock) {
+            Ok(c) => Some(c),
+            Err(e) => return Ok(hosted(&e)),
+        }
+    };
+    let signed_in = || {
+        let none = || HostedError::LoginRequired(d.cell.to_string());
+        person.as_ref().ok_or_else(none).map_err(Stop::Request)
     };
     // Section 3.6 rule 2 (R-6): every group's revision is registered before
     // any artifact is submitted. A refused or failed registration ends the
-    // invocation with nothing submitted and nothing recorded.
-    let mut revisions = Vec::new();
-    for group in &plan.groups {
-        match api::register_revision(
-            &http,
-            &d.cell,
-            &c,
-            &d.repository,
-            &api::Subject {
-                format: &format,
-                commit: &group.target.commit,
-                tree: Some(&group.tree),
-                base: group.target.base.as_deref(),
+    // invocation with nothing submitted and nothing recorded. An attempt's own
+    // revision goes before its base (spec 154 section 3.7).
+    let mut order: Vec<usize> = (0..plan.groups.len()).collect();
+    // What goes under a chain goes first, as a person's request reuses the id a
+    // chain was given and not the other way round.
+    if delegated {
+        order.sort_by_key(|i| {
+            let group = &plan.groups[*i];
+            (!by_chain(group.attempt), group.target.base.is_none())
+        });
+    }
+    let mut revisions: BTreeMap<usize, api::Registered> = BTreeMap::new();
+    let mut registered_now: BTreeMap<(&str, Option<&str>), String> = BTreeMap::new();
+    for i in order {
+        let group = &plan.groups[i];
+        let (commit, base) = (&group.target.commit, group.target.base.as_deref());
+        let subject = api::Subject {
+            format: &format,
+            commit,
+            tree: Some(&group.tree),
+            base,
+        };
+        let register = |caller: api::Caller<'_>| {
+            api::register_revision(&http, &d.cell, caller, &d.repository, &subject)
+        };
+        let now = registered_now.get(&(commit.as_str(), base));
+        let before = match (now, &chains) {
+            (Some(revision), _) => Ok(Some(api::Registered {
+                revision: revision.clone(),
+                existed: true,
+            })),
+            (None, Some(chains)) => chains
+                .registered(group.attempt, commit, base)
+                .map_err(Stop::Chain),
+            (None, None) => Ok(None),
+        };
+        let registered = before.and_then(|before| match before {
+            Some(before) => Ok(before),
+            None => match chains.as_mut().and_then(|c| c.sends(group.attempt)) {
+                Some(chain) => chain.register(commit, base, register),
+                None => register(signed_in()?.into()).map_err(Stop::Request),
             },
-        ) {
-            Ok(registered) => revisions.push(registered),
-            Err(e) => return Ok(hosted(&e)),
-        }
+        });
+        match registered {
+            Ok(registered) => {
+                registered_now.insert((commit, base), registered.revision.clone());
+                revisions.insert(i, registered)
+            }
+            Err(stop) => return Ok(stop.answer(hosted)),
+        };
     }
     // Section 3.6 rule 3: one submission per group, in order. The segment
     // rides in the last one, which is sent only after every earlier group
     // was accepted: each arm below that is not an acceptance returns.
     let mut done: Vec<Value> = Vec::new();
     let last = plan.groups.len() - 1;
-    for (i, (group, registered)) in plan.groups.iter().zip(&revisions).enumerate() {
+    for (i, (group, registered)) in plan.groups.iter().zip(revisions.values()).enumerate() {
+        let mut under = chains.as_mut().and_then(|c| c.sends(group.attempt));
         let segment = plan
             .segment
             .as_deref()
@@ -1272,8 +1387,40 @@ pub fn submit_records(
             &format,
             group,
             segment,
+            under.as_ref().map(|c| c.spec()),
         );
         let hashes: Vec<String> = group.records.iter().map(|r| r.hash.clone()).collect();
+        // A refusal that names the chain stops the chain; its digest is kept
+        // here, as any other refusal's is recorded.
+        let chain_refusal = std::cell::RefCell::new(None);
+        let submit = |caller: api::Caller<'_>| {
+            chain_refusal.take();
+            let answer = api::submit_recorded(
+                &http,
+                &d.cell,
+                caller,
+                &d.repository,
+                &registered.revision,
+                &field,
+                &artifacts,
+            )?;
+            match answer {
+                api::SubmissionOutcome::Refused(r) => match r.error {
+                    HostedError::Delegation(word) => {
+                        chain_refusal.replace(Some((r.idempotency_key, r.response_digest)));
+                        Err(HostedError::Delegation(word))
+                    }
+                    error => Ok(api::SubmissionOutcome::Refused(api::Refusal { error, ..r })),
+                },
+                accepted => Ok(accepted),
+            }
+        };
+        let sent = match &mut under {
+            Some(chain) => chain.send(submit),
+            None => signed_in().and_then(|c| submit(c.into()).map_err(Stop::Request)),
+        };
+        // After the request, which may have renewed the chain.
+        let chain_digest = under.as_ref().and_then(|c| c.digest());
         let entry =
             |outcome: &str, key: &str, digest: &str, attestations: Vec<String>| LedgerLine {
                 cell: d.cell.as_str().to_string(),
@@ -1290,6 +1437,7 @@ pub fn submit_records(
                 outcome: outcome.to_string(),
                 records: hashes.clone(),
                 segment: segment.map(|(bytes, _)| statecraft_hosted::sha256_hex(bytes)),
+                chain_digest: chain_digest.clone(),
                 attestations,
             };
         let shown = |line: &LedgerLine| {
@@ -1298,42 +1446,63 @@ pub fn submit_records(
             v["base"] = json!(group.target.base);
             v
         };
-        let sent = api::submit_recorded(
-            &http,
-            &d.cell,
-            &c,
-            &d.repository,
-            &registered.revision,
-            &field,
-            &artifacts,
-        );
         let line = match sent {
             // Section 3.6 rule 5: a transport failure or a 5xx records
             // nothing for the group; the next invocation recomputes it and,
             // unchanged, sends the same key and body.
-            Err(e) => {
-                let pending = json!({
-                    "group": i + 1,
-                    "of": plan.groups.len(),
-                    "commit": group.target.commit,
-                    "records": hashes,
+            Err(stop) => {
+                // The cell's word on the chain, or this host's on its own.
+                let (reason, code, e) = match stop {
+                    Stop::Chain((word, detail)) => {
+                        let code = if word == crate::delegated::NOT_KEPT {
+                            4
+                        } else {
+                            2
+                        };
+                        let why = format!("{word}: {detail}");
+                        (word, code, why)
+                    }
+                    Stop::Request(e) if e.exit_code() == 4 => {
+                        ("submission-failed".to_string(), 4, e.to_string())
+                    }
+                    Stop::Request(e) => ("cell-refused".to_string(), 2, e.to_string()),
+                };
+                let refusal = chain_refusal.take();
+                let recorded = refusal.is_some();
+                if let Some((key, digest)) = refusal {
+                    let line = entry(record_submission::REFUSED, &key, &digest, Vec::new());
+                    done.push(shown(&line));
+                    if let Err(e) = append_ledger(&ledger_path, &line) {
+                        return failure(format!(
+                            "the refusal of a submission ({reason}) could not be recorded: {e}"
+                        ));
+                    }
+                }
+                let pending = (!recorded).then(|| {
+                    json!({
+                        "group": i + 1,
+                        "of": plan.groups.len(),
+                        "commit": group.target.commit,
+                        "records": hashes,
+                    })
                 });
+                let kept = if recorded { "refused" } else { "not recorded" };
                 let summary = format!(
-                    "{e}; submission {} of {} (against {}) was not recorded, and no segment was \
+                    "{e}; submission {} of {} (against {}) was {kept}, and no segment was \
                      sent; run the verb again to resume\n",
                     i + 1,
                     plan.groups.len(),
                     group.target.commit
                 );
-                return Ok(match e.exit_code() {
+                return Ok(match code {
                     4 => Answer::new(
-                        report("failed", Some("submission-failed"), &done, Some(pending)),
+                        report("failed", Some(&reason), &done, pending),
                         Exit::Failed,
                         summary,
                     )
                     .with_kind(ErrorKind::Io),
                     _ => Answer::new(
-                        report("refused", Some("cell-refused"), &done, Some(pending)),
+                        report("refused", Some(&reason), &done, pending),
                         Exit::Refused,
                         summary,
                     )

@@ -62,6 +62,12 @@ pub enum Reason {
     /// The chain file's line no longer equals the record the reader verified
     /// at that position (section 3.2 item 2).
     LineChanged,
+    /// It is of a run started under a delegation, and `--run` names none
+    /// (spec 154 section 3.7).
+    DelegatedRun,
+    /// It is an attempt's own record, and the attempt's revision is not
+    /// registered yet (spec 154 section 3.7).
+    CandidateNotRegistered,
 }
 
 impl Reason {
@@ -76,6 +82,8 @@ impl Reason {
             Reason::LocalPath => "local-path",
             Reason::NoRevision => "no-revision",
             Reason::LineChanged => "line-changed",
+            Reason::DelegatedRun => "delegated-run",
+            Reason::CandidateNotRegistered => "candidate-not-registered",
         }
     }
 }
@@ -372,6 +380,11 @@ pub struct Options {
     pub include_repository_paths: bool,
     /// `--withhold-operator-text` (section 3.3).
     pub withhold_operator_text: bool,
+    /// The runs started under a delegation, when `--run` names none.
+    pub unnamed: BTreeSet<String>,
+    /// For a named delegated run: its attempts, and whether each one's own
+    /// records wait for its revision. Each group is then one attempt's.
+    pub attempts: Option<BTreeMap<u32, bool>>,
 }
 
 /// One record this invocation submits.
@@ -416,6 +429,8 @@ pub struct Withheld {
 pub struct Group {
     /// The revision.
     pub target: Target,
+    /// The one attempt the records are of, in a delegated run.
+    pub attempt: Option<u32>,
     /// The commit's tree.
     pub tree: String,
     /// Its records.
@@ -543,6 +558,12 @@ pub fn plan(
                 reason,
             });
         };
+        if let Some(entry) = &record.entry
+            && options.unnamed.contains(&entry.run_id)
+        {
+            withhold(Reason::DelegatedRun);
+            continue;
+        }
         let Some(entry) = record
             .entry
             .as_ref()
@@ -595,17 +616,50 @@ pub fn plan(
                 .collect(),
         };
         // Groups keep the order of their first record (section 3.6 rule 1).
-        match plan.groups.iter_mut().find(|g| g.target == target) {
+        let attempt = options.attempts.as_ref().map(|_| entry.attempt);
+        let same = |g: &&mut Group| g.target == target && g.attempt == attempt;
+        match plan.groups.iter_mut().find(same) {
             Some(group) => group.records.push(submit),
             None => plan.groups.push(Group {
                 target,
+                attempt,
                 tree,
                 records: vec![submit],
             }),
         }
     }
+    if let Some(attempts) = &options.attempts {
+        hold_own_records(&mut plan, attempts);
+    }
     plan.segment = segment(inputs.records, &plan, inputs.accepted);
     plan
+}
+
+/// Spec 154 section 3.7, "The revision first": an attempt's own records, which
+/// are against its base, stay here while its revision is not registered. A
+/// plan that submits to the revision registers it first.
+fn hold_own_records(plan: &mut Plan, waits: &BTreeMap<u32, bool>) {
+    let registers: BTreeSet<u32> = plan
+        .groups
+        .iter()
+        .filter(|g| g.target.base.is_some())
+        .filter_map(|g| g.attempt)
+        .collect();
+    let held = |g: &Group| {
+        g.target.base.is_none()
+            && g.attempt
+                .is_some_and(|n| waits.get(&n) != Some(&false) && !registers.contains(&n))
+    };
+    let (held, sent) = std::mem::take(&mut plan.groups).into_iter().partition(held);
+    plan.groups = sent;
+    let held: Vec<Group> = held;
+    plan.withheld
+        .extend(held.into_iter().flat_map(|g| g.records).map(|r| Withheld {
+            position: r.position,
+            hash: r.hash,
+            reason: Reason::CandidateNotRegistered,
+        }));
+    plan.withheld.sort_by_key(|w| w.position);
 }
 
 /// The segment's exact bytes (section 3.5): canonical JSON with sorted keys,
@@ -714,7 +768,8 @@ pub fn signature_reference(line: &[u8]) -> Reference {
 /// `submission` field that declares them (section 3.6 rule 3, in spec 038's
 /// form). Each record is followed by its signature lines; `segment`, given
 /// for the last group only, comes after every record, with its signature
-/// line when there is one.
+/// line when there is one. Under an attempt's chain the field names the
+/// block's `spec`, beside the repository (spec 154 section 3.7).
 #[must_use]
 pub fn submission(
     repository: &str,
@@ -723,6 +778,7 @@ pub fn submission(
     format: &str,
     group: &Group,
     segment: Option<(&[u8], Option<&[u8]>)>,
+    spec: Option<&str>,
 ) -> (Vec<u8>, Vec<Vec<u8>>) {
     let mut references = Vec::new();
     let mut artifacts = Vec::new();
@@ -743,7 +799,7 @@ pub fn submission(
             artifacts.push(signature.to_vec());
         }
     }
-    let field = serde_json::to_vec(&json!({
+    let mut field = json!({
         "repository": repository,
         "revision": revision,
         "manifest": {
@@ -751,8 +807,11 @@ pub fn submission(
             "producer": {"name": "statecraft-cli", "version": env!("CARGO_PKG_VERSION")},
             "artifacts": references,
         },
-    }))
-    .expect("serializable");
+    });
+    if let Some(spec) = spec {
+        field["spec"] = spec.into();
+    }
+    let field = serde_json::to_vec(&field).expect("serializable");
     (field, artifacts)
 }
 
@@ -780,6 +839,9 @@ pub struct LedgerLine {
     /// The segment's digest, when the submission carried it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segment: Option<String>,
+    /// The digest of the chain it was sent under (spec 154 section 3.7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_digest: Option<String>,
     /// The attestation ids the cell returned.
     #[serde(default)]
     pub attestations: Vec<String>,
@@ -1386,6 +1448,7 @@ mod tests {
             "sha1",
             group,
             Some((segment, Some(b"signature-line"))),
+            None,
         );
         assert_eq!(
             artifacts,
@@ -1542,6 +1605,7 @@ mod tests {
                 outcome: outcome.into(),
                 records: vec![hash.into()],
                 segment: None,
+                chain_digest: None,
                 attestations: vec![],
             })
             .unwrap();
