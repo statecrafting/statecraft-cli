@@ -303,6 +303,12 @@ suite passed again on the 0.7.2 build over the same captures and suite version
 025.3.5. The record names build 0.7.2 on codex-cli 0.166.0, dated 2026-12-31,
 with the same limits.
 
+**2027-01-01: the record of each build is kept in Appendix B.** A release that
+only moves the workspace version adds a row there and no entry here. An entry
+is written when something else changes: the Codex version, the captures, the
+suite or the limits. What qualification requires stays in section 3.5, and no
+row changes it.
+
 ## Appendix A: other harnesses (reference only)
 
 Recorded from preloop at revision
@@ -316,6 +322,28 @@ these providers is admitted.
 | OpenCode 1.18.32 | `experimental.chat.system.transform`, `session.deleted`, through a plugin | The plugin appends to the mutable `system` array before each model request. |
 | Copilot CLI | `sessionStart`, `sessionEnd`; `preToolUse` carries nothing | No verified model-visible field. |
 | Devin CLI | `SessionStart`, `UserPromptSubmit`, permission hooks | Session registration only; no verified carrier. |
+
+## Appendix B: qualification record
+
+Each row is a build for which section 3.5's suite passed, as
+`testdata/qualification.json` named it at that build. A record for one build
+does not transfer to another (spec 004 section 3.4). The limits are those of
+the section 5 entry of the date in the last column.
+
+| Build | codex-cli | Suite | Date | Limits |
+|---|---|---|---|---|
+| 0.0.0 | 0.166.0 | 025.3.5 | 2026-11-15 | 2026-11-15 |
+| 0.1.0 | 0.166.0 | 025.3.5 | 2026-12-16 | 2026-11-15 |
+| 0.2.0 | 0.166.0 | 025.3.5 | 2026-12-19 | 2026-11-15 |
+| 0.3.0 | 0.166.0 | 025.3.5 | 2026-12-24 | 2026-11-15 |
+| 0.3.1 | 0.166.0 | 025.3.5 | 2026-12-25 | 2026-11-15 |
+| 0.4.0 | 0.166.0 | 025.3.5 | 2026-12-26 | 2026-11-15 |
+| 0.5.0 | 0.166.0 | 025.3.5 | 2026-12-28 | 2026-11-15 |
+| 0.6.0 | 0.166.0 | 025.3.5 | 2026-12-30 | 2026-11-15 |
+| 0.6.1 | 0.166.0 | 025.3.5 | 2026-12-30 | 2026-11-15 |
+| 0.7.0 | 0.166.0 | 025.3.5 | 2026-12-31 | 2026-11-15 |
+| 0.7.1 | 0.166.0 | 025.3.5 | 2026-12-31 | 2026-11-15 |
+| 0.7.2 | 0.166.0 | 025.3.5 | 2026-12-31 | 2026-11-15 |
 
 ## Verification
 
