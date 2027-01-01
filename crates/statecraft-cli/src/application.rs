@@ -858,6 +858,7 @@ fn run_from(
         None,
         from_loop,
         discard_work,
+        None,
     )
 }
 
@@ -872,6 +873,8 @@ struct Reworked {
     /// `detail` is written as `revise` and whose admission is the return's,
     /// not the lifecycle policy's.
     revise: Option<String>,
+    /// The run the attempt is appended to.
+    run: String,
 }
 
 /// `run <path> <spec-id> --rework <run-id>` (spec 082 section 3.8): a new
@@ -915,7 +918,7 @@ pub fn run_rework(
     // Spec 135 section 3.4 point 7: `--rework` names a run of a spec's build.
     // A revision that was held is answered by `run --revise` again, or by a
     // new return.
-    if statecraft_run::spec_return::spec_of_run(&l.chain, run_id) != run_id {
+    if statecraft_run::spec_return::revision_of_run(&l.chain, run_id).is_some() {
         return Ok(refused(
             "not-held",
             format!(
@@ -924,12 +927,11 @@ pub fn run_rework(
             ),
         ));
     }
-    // A build's run id is its spec id (spec 006 section 3.1), so a run is
-    // for the spec it is named after.
-    if run_id != spec_id {
+    let recorded = statecraft_run::spec_return::spec_of_run(&l.chain, run_id);
+    if recorded != spec_id {
         return Ok(refused(
             "not-held",
-            format!("run {run_id} is for spec {run_id}, not {spec_id}"),
+            format!("run {run_id} is for spec {recorded}, not {spec_id}"),
         ));
     }
     let bound = match committed(&l.root, &l.attempt.base_commit) {
@@ -958,6 +960,7 @@ pub fn run_rework(
         base,
         detail: rework.detail(),
         revise: None,
+        run: run_id.to_string(),
     };
     drop(l);
     run_held(
@@ -972,6 +975,7 @@ pub fn run_rework(
         Some(&reworked),
         None,
         false,
+        None,
     )
 }
 
@@ -1042,6 +1046,7 @@ pub fn run_revise(
         base: revision.commit.clone(),
         detail: revision.detail.clone(),
         revise: Some(revision.id.clone()),
+        run: revision.run.clone(),
     };
     run_held(
         ctx,
@@ -1055,12 +1060,14 @@ pub fn run_revise(
         Some(&revised),
         None,
         false,
+        None,
     )
 }
 
 /// [`run_from`] once registration, arming and the repository lock are
 /// decided: the report, the policy and the journal read under that lock, and
-/// the attempt. Spec 048 section 3.5 enters here, holding the lock already.
+/// the attempt, appended to the run `again` names where that is not the
+/// spec's own. Spec 048 section 3.5 enters here, holding the lock already.
 #[allow(clippy::too_many_arguments)]
 fn run_held(
     ctx: &Context<'_>,
@@ -1074,6 +1081,7 @@ fn run_held(
     rework: Option<&Reworked>,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
     discard_work: bool,
+    again: Option<&str>,
 ) -> Result<Response, Usage> {
     let report = match crate::judge::report_source(root).and_then(|cli| {
         use statecraft_run::report::ReportSource;
@@ -1108,6 +1116,7 @@ fn run_held(
         rework,
         from_loop,
         discard_work,
+        again,
     ))
 }
 
@@ -1127,6 +1136,7 @@ fn run_admitted(
     rework: Option<&Reworked>,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
     discard_work: bool,
+    again: Option<&str>,
 ) -> Response {
     // A unit of work the policy did not admit is never run, and the reason is
     // the answer (spec 003 section 3.1.1).
@@ -1149,18 +1159,13 @@ fn run_admitted(
     // `<spec-id>.<return-id>` and never to the run named after the spec,
     // whose candidate, order and bound it would otherwise hold. A name that
     // is also a spec's is refused before anything is appended.
-    let revision_run = revising
-        .as_deref()
-        .map(|return_id| statecraft_run::spec_return::run_id(spec_id, return_id));
-    if let Some(run) = &revision_run
-        && report.lifecycle_of(run).is_some()
-    {
+    let run_id = rework.map_or(again.unwrap_or(spec_id), |r| r.run.as_str());
+    if revising.is_some() && report.lifecycle_of(run_id).is_some() {
         return crate::decision::refused(
             "run-id-taken",
-            format!("the revision's run would be named {run}, which is a spec id in the corpus"),
+            format!("the revision's run would be named {run_id}, which is a spec id in the corpus"),
         );
     }
-    let run_id = revision_run.as_deref().unwrap_or(spec_id);
     // Spec 004 section 3.17 rule 4: the command coverage at planning, before
     // anything is appended; each refusal here creates no process.
     let planned = match crate::coverage::at_planning(root, spec_id) {
@@ -1484,11 +1489,18 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
         Operation::Abort => (Exit::Ok, None),
         Operation::Retry => {
             let before = operation::fold(&chain, op.run_id).attempts.len();
+            // Spec 154 section 3.11: the run's own spec is built again, in
+            // that run. A revision is not: its name is no unit of work, and
+            // `run` says so.
+            let spec = match statecraft_run::spec_return::revision_of_run(&chain, op.run_id) {
+                Some(_) => op.run_id.to_string(),
+                None => statecraft_run::spec_return::spec_of_run(&chain, op.run_id),
+            };
             drop(chain);
             let answer = match run_held(
                 ctx,
                 &root,
-                Some(op.run_id),
+                Some(&spec),
                 Arc::clone(&held),
                 None,
                 Requirement::DEFAULT,
@@ -1499,6 +1511,7 @@ pub fn run_operation(ctx: &Context<'_>, op: &OperationOperands<'_>) -> Result<Re
                 None,
                 None,
                 false,
+                Some(op.run_id),
             ) {
                 Ok(answer) => answer,
                 Err(Usage(detail)) => failed(&detail),

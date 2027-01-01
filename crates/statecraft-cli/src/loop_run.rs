@@ -523,26 +523,26 @@ impl World for CliWorld<'_, '_> {
         let failed = |e: String| Box::new(landed(4, Some(e)));
         let chain = self.chain().map_err(failed)?;
         let mut out = Vec::new();
-        // A build's run id is its spec id (spec 006 section 3.1).
         for run in session::runs(&chain) {
             // The fold names every run id the chain carries, the loop's own
             // `none` among them; a run with no attempt has nothing delivered.
-            if run.attempts.is_empty() || (!specs.is_empty() && !specs.contains(&run.id)) {
+            if run.attempts.is_empty() {
+                continue;
+            }
+            let spec = statecraft_run::spec_return::spec_of_run(&chain, &run.id);
+            if !specs.is_empty() && !specs.contains(&spec) {
                 continue;
             }
             // A revision's run is not named after a spec (spec 135 section
             // 3.4), and its pull request is merged by the reviewer who
             // returned the draft (spec 131 section 5, 2026-12-07), never
             // landed by the loop as a spec's delivery.
-            if statecraft_run::spec_return::spec_of_run(&chain, &run.id) != run.id {
+            if statecraft_run::spec_return::revision_of_run(&chain, &run.id).is_some() {
                 continue;
             }
             let account = self.account(&run.id).map_err(failed)?;
             if account.next.delivered() {
-                out.push(RunRef {
-                    spec: run.id.clone(),
-                    run: run.id,
-                });
+                out.push(RunRef { spec, run: run.id });
             }
         }
         Ok(out)
@@ -572,10 +572,10 @@ impl World for CliWorld<'_, '_> {
     }
 
     fn latest_run(&mut self, spec: &str) -> Result<Option<String>, String> {
-        Ok(session::runs(&self.chain()?)
-            .into_iter()
-            .find(|r| r.id == spec && !r.attempts.is_empty())
-            .map(|r| r.id))
+        Ok(statecraft_run::spec_return::latest_build_of(
+            &self.chain()?,
+            spec,
+        ))
     }
 
     fn account(&mut self, run: &str) -> Result<Account, String> {

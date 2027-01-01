@@ -81,6 +81,8 @@ pub struct Fixture {
     pub home: tempfile::TempDir,
     pub bin: tempfile::TempDir,
     pub operator_home: tempfile::TempDir,
+    /// The run every verb but `run` names.
+    pub run_id: &'static str,
 }
 
 impl Fixture {
@@ -97,6 +99,7 @@ impl Fixture {
             home: tempfile::tempdir().unwrap(),
             bin: tempfile::tempdir().unwrap(),
             operator_home: tempfile::tempdir().unwrap(),
+            run_id: RUN,
         };
         std::fs::write(f.operator_home.path().join(".claude.json"), "{}").unwrap();
         let t = f.target.path();
@@ -160,7 +163,7 @@ impl Fixture {
     /// `accept`, with the suite the producer's plan names at that moment.
     pub fn accept(&self, suite: &str) -> (i32, Value) {
         std::fs::write(self.bin.path().join("suite"), suite).unwrap();
-        self.json(&["accept", &self.root(), RUN])
+        self.json(&["accept", &self.root(), self.run_id])
     }
 
     pub fn run(&self) {
@@ -176,7 +179,7 @@ impl Fixture {
         self.target
             .path()
             .join(".statecraft/state/workspaces")
-            .join(RUN)
+            .join(self.run_id)
     }
 
     pub fn cli(&self, args: &[&str]) -> Output {
@@ -215,7 +218,7 @@ impl Fixture {
     pub fn verb(&self, verb: &[&str], rest: &[&str]) -> (i32, Value) {
         let root = self.root();
         let mut args = verb.to_vec();
-        args.extend([root.as_str(), RUN]);
+        args.extend([root.as_str(), self.run_id]);
         args.extend(rest);
         self.json(&args)
     }
@@ -236,8 +239,8 @@ impl Fixture {
     pub fn attempt(&self) -> u32 {
         statecraft_run::session::runs(&self.chain())
             .into_iter()
-            .find(|r| r.id == RUN)
-            .map_or(0, |r| r.attempts.len() as u32)
+            .find(|r| r.id == self.run_id)
+            .map_or(0, |r| r.next_attempt() - 1)
     }
 
     /// Append a verdict as `review run` records one, bound to the candidate
@@ -245,7 +248,7 @@ impl Fixture {
     pub fn verdict(&self, check: &str, verdict: Verdict) {
         let n = self.attempt();
         let mut chain = self.chain();
-        let binding = review::fold(&chain, RUN).binding(n);
+        let binding = review::fold(&chain, self.run_id).binding(n);
         let party = |session: &str| Party {
             adapter: "claude-code".into(),
             model: Some("fixture-model".into()),
@@ -263,7 +266,16 @@ impl Fixture {
             candidate: binding.candidate.unwrap(),
             acceptance: binding.acceptance.unwrap(),
         };
-        review::append(&mut chain, RUN, n, VERDICT_SUBJECT, "verdict", &record, "t").unwrap();
+        review::append(
+            &mut chain,
+            self.run_id,
+            n,
+            VERDICT_SUBJECT,
+            "verdict",
+            &record,
+            "t",
+        )
+        .unwrap();
     }
 }
 

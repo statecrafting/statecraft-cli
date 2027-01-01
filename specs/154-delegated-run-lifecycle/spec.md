@@ -2,7 +2,7 @@
 id: "154-delegated-run-lifecycle"
 title: "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-12"
 summary: >
   The platform's design 12 (agent delegation) runs agent work under a chain
@@ -26,6 +26,11 @@ amends:
   - "083-loop-driver"
   - "123-run-record-submission"
   - "135-return-file-digest-and-revision-run"
+extends:
+  # What an intent records of a run's spec, and who reads it.
+  - { spec: "003-work-and-run-semantics", unit: { kind: directory, path: "crates/statecraft-run/" }, nature: additive }
+  # The run path and the verbs that name a run's spec.
+  - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -698,6 +703,20 @@ sign-in of spec 038, and none of 149's rules.
 answers drafted on 2026-12-23 stay agents' choices until the owner's own act
 approves this spec. The platform's spec 028, as its main branch has it, was read
 again for this text.
+
+**2026-12-31: built first, the spec a run is for (section 3.11).** The readers of
+section 3.11's table and the four places that number an attempt are changed. Three
+choices of the build:
+
+- Nothing starts a delegated run yet, so nothing writes the first `spec` member. A
+  later attempt of a run whose record has one records it again.
+- A retry of a revision is refused as before. It names no unit of work.
+- A revision's pull request now names its spec on the `Statecraft-Spec` line, as
+  the table asks, and no longer the run.
+
+`dry_run.rs` reports the spec's id as the run's until a run can be started under a
+delegation. The blocks, the two routes, the submissions and the loop's rules are
+not built.
 
 ## 6. Open for the owner
 

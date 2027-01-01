@@ -642,7 +642,7 @@ pub fn launch_attempt(
             let number = statecraft_run::session::runs(&chain)
                 .iter()
                 .find(|r| r.id == run_id)
-                .map_or(1, |r| r.attempts.len() as u32 + 1);
+                .map_or(1, |r| r.next_attempt());
             match crate::context::prepare(root, home, run_id, number, file) {
                 Ok(prepared) => Some(prepared),
                 Err(why) => return context_refused(&why),
@@ -653,11 +653,11 @@ pub fn launch_attempt(
     // The run id is the spec id: spec 006 section 3.1 says the operator names a
     // unit of work, and spec 003 section 3.4 makes a retry an appended attempt
     // of the same run, so a fresh id per invocation would turn every retry into
-    // a new run. A revision of a returned draft is the one run not named
-    // after its spec (spec 135 section 3.4): it is `<spec-id>.<return-id>`,
-    // and the spec it is for is read from the return it records.
+    // a new run. A revision of a returned draft is not named after its spec
+    // (spec 135 section 3.4), so the plan says which spec the run is for.
     let run_id = run_id.to_string();
-    let spec_id = statecraft_run::spec_return::spec_of(&run_id, plan.revise.as_ref()).to_string();
+    let spec_id = plan.spec.clone().unwrap_or_else(|| run_id.clone());
+    let records_spec = statecraft_run::spec_return::records_spec(&chain, &run_id);
     // Spec 004 section 3.17 rule 4: the intent records the planning verdict
     // and the digests of the plan and the allowance it read.
     let planning = plan.planned.as_ref().map(crate::coverage::planning_record);
@@ -917,6 +917,7 @@ pub fn launch_attempt(
             trace_context: trace_recorded.as_ref(),
             provider_account: placement_detail.as_ref(),
             discard_work: plan.discard_work,
+            spec: records_spec.then_some(spec_id.as_str()),
         },
         Some(&mut admission),
     ) {

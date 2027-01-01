@@ -415,6 +415,7 @@ fn a_base_that_moves_during_the_attempt_is_still_interrupted() {
 
 const DISCARD: IntentDetail<'static> = IntentDetail {
     discard_work: true,
+    spec: None,
     provider_account: None,
     contract: None,
     admission: None,
@@ -636,5 +637,28 @@ fn a_revision_is_refused_by_the_same_word() {
     let text = begin(&mut chain).unwrap_err().to_string();
     assert!(text.starts_with("work-not-taken-over: attempt 1 of run 107-x.return-000001"));
     assert!(text.contains("return the draft again"), "{text}");
+    assert!(first.workspace.path.join("loose.txt").is_file());
+}
+
+/// A run that is not named after its spec (spec 154 section 3.11) is not sent
+/// to a command that would reach the run of the spec's name instead.
+#[test]
+fn a_run_with_an_id_of_its_own_is_offered_no_flag() {
+    let f = Fixture::new();
+    let mut chain = f.chain();
+    let intent = IntentDetail {
+        spec: Some("107-x"),
+        ..IntentDetail::default()
+    };
+    let run = "107-x.0123456789abcdef0123456789abcdef";
+    let begin =
+        |chain: &mut Chain| session::begin_with(chain, f.t(), run, "HEAD", &FixedClock(0), &intent);
+    let first = begin(&mut chain).unwrap();
+    work_in(&first);
+    refused_after_completing(&f, &mut chain, &first);
+    let text = begin(&mut chain).unwrap_err().to_string();
+    assert!(text.starts_with(&format!("work-not-taken-over: attempt 1 of run {run}")));
+    assert!(text.ends_with("a new run starts afresh"), "{text}");
+    assert!(!text.contains("--discard-work"), "{text}");
     assert!(first.workspace.path.join("loose.txt").is_file());
 }

@@ -165,11 +165,12 @@ fn build(
     signed: bool,
 ) -> Result<(String, Vec<String>), (Reason, String)> {
     let failed = |detail: String| (Reason::RefreshFailed, detail);
-    let spec_id = l.run_id.as_str();
+    let spec = statecraft_run::spec_return::spec_of_run(&l.chain, &l.run_id);
+    let spec_id = spec.as_str();
     // 1. Export, into the attempt's exchange area of the product home.
     let places = statecraft_home::launch::Places::of(ctx.home, &l.root);
     let exchange = statecraft_home::launch::AttemptIdentity {
-        run_id: spec_id.into(),
+        run_id: l.run_id.clone(),
         attempt: l.attempt.number,
     }
     .exchange_dir(&places);

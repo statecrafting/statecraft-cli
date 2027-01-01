@@ -187,13 +187,23 @@ impl Run {
             .count() as u32
     }
 
+    /// The number the next attempt takes: one more than the highest there is,
+    /// for a number can be left out (spec 154 section 3.1).
+    pub fn next_attempt(&self) -> u32 {
+        self.attempts.iter().map(|a| a.number).max().unwrap_or(0) + 1
+    }
+
     /// Append a new attempt.
     ///
     /// The only way to add one. There is deliberately no method that mutates an
     /// earlier attempt's outcome: a retry is an append, and an outcome is
     /// written once.
     pub fn append_attempt(&mut self, base_commit: &str) -> &Attempt {
-        let number = self.attempts.len() as u32 + 1;
+        self.append_recorded(self.next_attempt(), base_commit)
+    }
+
+    /// [`Run::append_attempt`] under the number its record gives.
+    pub fn append_recorded(&mut self, number: u32, base_commit: &str) -> &Attempt {
         self.attempts
             .push(Attempt::start(&self.id, number, base_commit));
         self.attempts.last().expect("just pushed")

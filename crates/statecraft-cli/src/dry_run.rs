@@ -611,7 +611,7 @@ pub fn dry_run(ctx: &Context<'_>, asked: &Asked<'_>) -> Result<Response, Usage> 
         statecraft_run::session::runs(chain)
             .iter()
             .find(|r| r.id == spec_id)
-            .map_or(1, |r| r.attempts.len() as u32 + 1)
+            .map_or(1, |r| r.next_attempt())
     });
     let configuration = root.map(|root| {
         configuration(

@@ -14,6 +14,9 @@ use statecraft_run::record::Chain;
 /// managed-startup trial asks for the sentinel read (spec 002 section 3.33
 /// rule 30), and nothing else differs.
 pub struct AttemptPlan {
+    /// The spec the run is for, which its id need not be (spec 154 section
+    /// 3.11). The trial has none.
+    pub spec: Option<String>,
     /// The prompt the session is given.
     pub prompt: Vec<u8>,
     /// The turn cap, if any.
@@ -97,6 +100,7 @@ impl AttemptPlan {
         held: std::sync::Arc<statecraft_run::lock::Held>,
     ) -> Self {
         Self {
+            spec: Some(spec_id.to_string()),
             // Spec 084 section 3.8: the fixed paragraph follows the sentence;
             // spec 085 section 3.1's follows it.
             prompt: run_prompt(spec_id).into_bytes(),
@@ -120,6 +124,7 @@ impl AttemptPlan {
     /// What the managed-startup trial asks: the sentinel read.
     pub fn trial(deadline_seconds: u64) -> Self {
         Self {
+            spec: None,
             prompt: statecraft_home::trial::prompt().into_bytes(),
             max_turns: Some(statecraft_home::trial::MAX_TURNS),
             deadline_seconds,

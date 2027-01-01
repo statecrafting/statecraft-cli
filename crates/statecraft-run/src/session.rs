@@ -77,7 +77,7 @@ pub fn runs(chain: &Chain) -> Vec<Run> {
                 // second attempt: the record is append-only and a replayed
                 // intent must not multiply what it describes.
                 if !run.attempts.iter().any(|a| a.number == entry.attempt) {
-                    run.append_attempt(base);
+                    run.append_recorded(entry.attempt, base);
                     // Section 3.1.4 rule 5. An intent without the key predates
                     // the section and stays not recorded.
                     let admission: Option<crate::work::Admission> = entry
@@ -495,15 +495,20 @@ fn follow_base(
     if let Some(attempt) = finished
         && !discard
     {
-        // A revision's own way on is a new return: its verb takes no flag.
-        let way_on = if crate::spec_return::spec_of_run(chain, run_id) == run_id {
+        // The command names a spec and reaches the run of that name alone. A
+        // revision's own way on is a new return: its verb takes no flag.
+        let way_on = if crate::spec_return::revision_of_run(chain, run_id).is_some() {
+            "A revision takes no flag that discards them (--discard-work is `run <path> \
+             <spec-id>`'s alone); return the draft again to start afresh"
+                .to_string()
+        } else if crate::spec_return::spec_of_run(chain, run_id) == run_id {
             format!(
                 "To discard the files and start afresh, add the flag: \
                  run <path> {run_id} --discard-work"
             )
         } else {
-            "A revision takes no flag that discards them (--discard-work is `run <path> \
-             <spec-id>`'s alone); return the draft again to start afresh"
+            "No flag discards the files of a run that is not named after its spec; a new run \
+             starts afresh"
                 .to_string()
         };
         return Err(SessionError::WorkNotTakenOver {
@@ -655,6 +660,7 @@ pub fn begin_admitted(
         clock,
         &IntentDetail {
             discard_work: false,
+            spec: None,
             contract,
             admission,
             posture_coverage: None,
@@ -680,6 +686,9 @@ pub struct IntentDetail<'a> {
     /// holds be discarded (`run --discard-work`). Recorded with the
     /// preparation that does it, and not with the intent.
     pub discard_work: bool,
+    /// Spec 154 section 3.11: the spec the run is for, where its id does not
+    /// say so. Absent for every run named after its spec.
+    pub spec: Option<&'a str>,
     /// Spec 168 section 3.3: placement, written once before any effect.
     pub provider_account: Option<&'a serde_json::Value>,
     /// The attempt's contract (section 3.1.3 rule 2).
@@ -789,6 +798,7 @@ pub fn begin_checked(
         trace_context,
         provider_account,
         discard_work,
+        spec,
     } = *intent;
     // Spec 050 section 3.3: the halt state is folded from the chain the caller
     // opened under the lock, every time, before anything is appended. A halted
@@ -805,7 +815,7 @@ pub fn begin_checked(
 
     let base_commit = workspace::resolve_base(target, base_revision)?;
     let existing = runs(chain).into_iter().find(|r| r.id == run_id);
-    let number = existing.map(|r| r.attempts.len() as u32 + 1).unwrap_or(1);
+    let number = existing.map_or(1, |r| r.next_attempt());
     let timestamp = rfc3339_utc(clock.now_unix());
     // Spec 019 section 3.6: a manifest for another attempt binds nothing, so
     // it refuses before any effect rather than being recorded.
@@ -927,6 +937,9 @@ pub fn begin_checked(
                     "baseRevision": base_revision,
                     "baseCommit": base_commit,
                 });
+                if let Some(spec) = spec {
+                    detail[crate::spec_return::SPEC_KEY] = spec.into();
+                }
                 if let Some(account) = provider_account {
                     detail["providerAccount"] = account.clone();
                 }
