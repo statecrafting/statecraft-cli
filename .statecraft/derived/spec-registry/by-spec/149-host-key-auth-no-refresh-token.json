@@ -18,13 +18,13 @@
         "anchor": "3-1-no-refresh-token-after-binding",
         "id": "R-1",
         "kind": "requirement",
-        "text": "Once login has bound the host to the person who completed the device grant, no refresh token of the person's and no other token of that grant is held on the host: none is in the host directory, in any other file of the product home, or in the worker's memory, and no host verb presents one or asks the issuer's token endpoint for another."
+        "text": "Once login has bound the host to the person who completed the device grant, no refresh token of the person's and no other token of that grant is held on the host: none is in the host directory, in any other file of the product home, or in the worker's memory, and no host verb presents one or asks the issuer's token endpoint for another. A host logged in before this is built keeps and uses the tokens it has until the hub has admitted its key once (section 3.5), and no longer."
       },
       {
         "anchor": "3-2-the-host-authenticates-with-its-enrolled-key",
         "id": "R-2",
         "kind": "requirement",
-        "text": "After the binding, the host makes its own calls to the hub (section 3.2's table) signed under `host.request` (spec 150) by its current key, with no `chain_digest`, no delegation and no token of a person's; a call the hub refuses is never made again with a token."
+        "text": "After the binding, the host makes its own calls to the hub (section 3.2's table) signed under `host.request` (spec 150) by its current key, with no `chain_digest`, no delegation and no token of a person's; a call the hub refuses is never made again with a token. Only a host of section 3.5 makes calls with a token, until its key is admitted once."
       },
       {
         "anchor": "3-4-what-does-not-change",
@@ -40,22 +40,23 @@
           "crates/statecraft-hosted/src/grant.rs"
         ],
         "kind": "verification",
-        "text": "Against a loopback test cell: after host login no file under the host directory or the product home holds the bytes of any token of the grant, and the cell's token endpoint receives no refresh_token grant; each later call of section 3.2's table reaches the cell with a `host.request` signature by the host's current key, without `chain_digest` and without a bearer; each refusal of section 3.2 rule 4 has the effect stated there, and none is answered with a token."
+        "text": "Against a loopback test cell: after host login no file under the host directory or the product home holds the bytes of any token of the grant, and the cell's token endpoint receives no refresh_token grant; each later call of section 3.2's table reaches the cell with a `host.request` signature by the host's current key, without `chain_digest` and without a bearer; each refusal of section 3.2 rule 4 has the effect stated there, and none is answered with a token. Login with a key the hub does not admit succeeds, names the key and what an owner has to do, and the worker sends the next signed heartbeat five minutes after the refused one. A host logged in before uses its tokens until a signed heartbeat is admitted; then they are revoked and deleted, and no later call carries a bearer."
       }
     ],
     "sectionDigests": {
       "1-purpose": "4dba000d3a5df026d8dccb0810ff223cffd9c15d5f4b3e0cce1a33be0471a03d",
-      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "d14a50cddcc0eface8ea60f1479bf268cc74351e820e12beebc1c12b31651959",
+      "149-no-refresh-token-on-a-host-after-the-device-grant-binds-it": "cc48308abc8828a14470408a0ff5620dfddbd4ffc62bdaf05614da4287f083b6",
       "2-territory": "4c7a431f4263ecd553dfa200216eed541f6cf2ef477540a1bdcd6655fde64c2a",
-      "3-1-no-refresh-token-after-binding": "2baeca5228b36cb8fedcaf80f51b29051b32d4cd21914f44b741b8be7cdd708e",
-      "3-2-the-host-authenticates-with-its-enrolled-key": "4adeca00306f37e08d454cf9d7194b330f2d66e75be391b9ef2f8a80c14bc78b",
-      "3-3-what-this-changes-in-spec-121": "b716abde2712195307c8a327d1a7259b7a88fe5813975536b85b1db692c93ff7",
+      "3-1-no-refresh-token-after-binding": "0d126f37b0dc04db8badc553ca0c8fb820e361f675bb84bfd513bcc685fd4946",
+      "3-2-the-host-authenticates-with-its-enrolled-key": "62626b4e19e9697d8de696c99ceeb23262a111af5f836a97935990da1fccec23",
+      "3-3-what-this-changes-in-spec-121": "0d72d7e72a8eb2b985055c7b235483daa9d1dde45dbcc76c38f773b74d370ea0",
       "3-4-what-does-not-change": "7a67d5c908a43d5bd55c85626820e80682d2f9fee170b5aa030c4a215914f80a",
-      "3-behavior": "78dc1c45ada4f971efb39c5c45af219cfa912444cb7090d7b09b8794a0a0fc64",
+      "3-5-a-host-logged-in-before-this-is-built": "9023836c66c9c9ff9b8bab83785b6f831f37f40a324faacc67b26387ba6f7c19",
+      "3-behavior": "aa2ec4c723f07ee1fdf19fb80aaaf91e84f8f112baaa99c3e8db5c69c2e65033",
       "4-out-of-scope": "8f472442db8ffa99eec9d151487fcbc9a832bc0e694345d48ef792c35ccc9e29",
-      "5-resolved-decisions": "8b7c522d4c460880a3e43e3d11f2d17fd0cb0ee13858b7b7a4cd50dbfbafdd18",
-      "6-open-for-the-owner": "eca08bd40878e3313669786d27aec3966d9302c66d04192f4eb6867dfd57b5df",
-      "verification": "1d4dffeaa806a634bed3514644856a3391853f2a55d210bc2477e1c70c3e95a8"
+      "5-resolved-decisions": "3a443df39b0b9ecb1b143fc9e3580baa2246470538c21f7a98156d8206716905",
+      "6-open-for-the-owner": "ea3c85a9f685d687b3274dd59962d24c9d201a31864a19b7ce2d9a5201514d31",
+      "verification": "78d2a4d5c20d4a54b3c2cbf81ad599129198a79b68410f2aac44b5d1ee253f15"
     },
     "sectionHeadings": [
       "149: No refresh token on a host after the device grant binds it",
@@ -66,6 +67,7 @@
       "3.2 The host authenticates with its enrolled key",
       "3.3 What this changes in spec 121",
       "3.4 What does not change",
+      "3.5 A host logged in before this is built",
       "4. Out of scope",
       "5. Resolved decisions",
       "6. Open for the owner",
@@ -76,6 +78,6 @@
     "summary": "Amends spec 121. Spec 121's owner decision of 2026-12-09 (its former section 6 item 3) has the host worker hold the enrolling person's device-grant token, so the person's refresh token rests on the host. The platform's design 12 (agent delegation), adopted 2026-12-11, reverses that item: the device grant binds the host to the person once, and afterwards the host authenticates with its enrolled key and holds no refresh token of the person's. This spec states that change for host mode. The platform's spec 031, approved 2026-12-29, admits such calls on a host's own routes. Nothing is built before this spec is ratified.\n",
     "title": "Once the device grant binds a host, the host holds no refresh token of the person's and authenticates to the hub with its enrolled key"
   },
-  "shardHash": "669e9387a025f6c299ff002a06cbb02ccf2f2c219cb449d1e1d13f43369ab888",
+  "shardHash": "61c4dfe1c64d26c9e59fbb70d62f84d78b28129ddd475622c38f003c1488e54f",
   "specVersion": "1.11.0"
 }
