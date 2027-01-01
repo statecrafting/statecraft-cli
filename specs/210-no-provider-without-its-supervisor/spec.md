@@ -270,6 +270,12 @@ SIGSTOP and goes on: the call made meanwhile is refused after the wait, the
 watcher ends nothing, and the run then completes. Two rows have no test, for a
 test cannot set the clock or make the system withhold a start time.
 
+**2026-12-31: two run tests read what they had assumed about time.** The fake
+provider lists its exchange folder once it has its prompt, which it gets only
+after the first sign is written. The test of a spent budget (spec 080 section
+3.7) reads from the answer whether the session was admitted before the budget
+ended, and doubles a budget that was too short for the start.
+
 ## Verification
 
 Section 3.1's rows are `a_killed_supervisor_leaves_no_provider` and
