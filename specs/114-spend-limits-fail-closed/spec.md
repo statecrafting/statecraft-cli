@@ -318,6 +318,13 @@ below `refusedRequests`, and `refusedRequests` at or below the requests the
 child made after the limit, rather than equal to what the child recorded.
 That no request after the limit reaches the provider is unchanged.
 
+**2026-12-31: and so can the unreadable answer itself be missing.** A response
+whose head says that its body cannot be read is counted at that head, before the
+child has the whole answer. The stop can therefore end the child before it records
+that answer too. The test through the built binary reads from the record that the
+request was forwarded and counted, and why the session stopped, and not from what
+the child wrote.
+
 ## Verification
 
 The gateway's tests run it against a recording stand-in provider over plain
