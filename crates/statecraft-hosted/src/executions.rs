@@ -153,17 +153,18 @@ pub fn mint(
     asked: &Mint,
 ) -> Result<String, NoChain> {
     let body = asked.body();
-    match send(http, origin, MINT, bearer, sign, &body)? {
-        Some(reply) => chain(&reply),
-        None => match send(http, origin, MINT, bearer, sign, &body)? {
-            Some(reply) => chain(&reply),
-            None => Err(unanswered()),
-        },
-    }
+    let reply = match send(http, origin, MINT, bearer, sign, &body)? {
+        Some(reply) => reply,
+        None => send(http, origin, MINT, bearer, sign, &body)?.ok_or_else(unanswered)?,
+    };
+    // At a mint every `503` is `hub-required` (section 3.3's table).
+    let word = listed_word(&reply).filter(|_| reply.status != 503);
+    chain(&reply, word)
 }
 
 /// Ask for a new block for an attempt the cell knows (section 3.2). Sent once:
-/// how often to ask again is the caller's.
+/// how often to ask again is the caller's. A listed word counts under `503` too
+/// (R-10): a delegation the cell says is revoked is not asked for again.
 pub fn renew(
     http: &Http,
     origin: &Origin,
@@ -171,7 +172,7 @@ pub fn renew(
     attempt: &Attempt,
 ) -> Result<String, NoChain> {
     match send(http, origin, RENEW, None, sign, &attempt.renewal_body())? {
-        Some(reply) => chain(&reply),
+        Some(reply) => chain(&reply, listed_word(&reply)),
         None => Err(unanswered()),
     }
 }
@@ -258,23 +259,18 @@ fn send(
     }
 }
 
-/// The chain in a `200` or `201`, or the word in a refusal. A refusal reads the
-/// same under `403` in the caller's tenant and `404` outside it, so the word
+/// The chain in a `200` or `201`, or the refusal `word` names. A refusal reads
+/// the same under `403` in the caller's tenant and `404` outside it, so the word
 /// decides and not the status (section 3.10).
-fn chain(reply: &Reply) -> Result<String, NoChain> {
+fn chain(reply: &Reply, word: Option<&'static str>) -> Result<String, NoChain> {
     let body: Option<Value> = serde_json::from_slice(&reply.body).ok();
-    let member = |name: &str| body.as_ref()?.get(name)?.as_str();
     if matches!(reply.status, 200 | 201)
-        && let Some(chain) = member("chain")
+        && let Some(chain) = body.as_ref().and_then(|b| b.get("chain")?.as_str())
     {
         return Ok(chain.to_string());
     }
-    let word = member("error")
-        .filter(|_| (400..500).contains(&reply.status))
-        .and_then(listed)
-        .unwrap_or(HUB_REQUIRED);
     Err(NoChain::Refused(Refusal {
-        word,
+        word: word.unwrap_or(HUB_REQUIRED),
         status: Some(reply.status),
     }))
 }
