@@ -195,7 +195,8 @@ fn an_answer_without_a_listed_word_is_hub_required_and_is_never_quoted() {
         assert_eq!((refusal.word, refusal.status), (word, Some(status)));
         assert!(!refusal.to_string().contains("secret"), "{refusal}");
 
-        // At a mint the same answer gives the same word, but under `503`.
+        // A mint reads the same word, except under `503`, where every answer
+        // is `hub-required`.
         let got = blocks::mint(&Http::new(), &origin(&cell), None, &sign, &asked(&v));
         let word = if status == 503 { HUB_REQUIRED } else { word };
         assert_eq!(refused(got), (word, Some(status)));

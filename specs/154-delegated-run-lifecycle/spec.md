@@ -706,8 +706,8 @@ choices of the build:
 It is tested against the platform's vector, copied from statecrafting/statecraft
 at `2a9c9373`. Three choices of the build:
 
-- At a mint a listed word counts under `4xx`, not `5xx`. At a renewal also
-  under `503` (since 2027-01-01).
+- A listed word counts under any `4xx`. Under a `5xx` the answer is
+  `hub-required`, whatever it says.
 - A mint counts as lost when no answer arrived whole. An answer that arrived and
   cannot be read is not sent again.
 - Operations are compared as a set; the cell may list them in another order.
@@ -734,9 +734,7 @@ names no run, and no verb of this product opens one for a delegated run while
 `land open` refuses it.
 
 **2027-01-01: built fourth, the lease while an attempt runs (sections 3.2 and
-3.10).** The supervisor asks for the renewal from half the lease, and ends the
-attempt `interrupted` when the lease ends or the delegation is revoked. Choices of
-the build:
+3.10).** Choices of the build:
 
 - The request is sent from a thread of its own, so a slow cell holds up neither an
   operator's stop nor the budget.
@@ -752,8 +750,7 @@ the build:
   under the chain then. The verbs that submit compare it.
 
 **2027-01-01: built fifth, the branch check and `hosted submit` (sections 3.6, 3.7
-and 3.10).** `hosted submit` registers a delegated attempt's revision and sends its
-receipt under that attempt's chain, on the host's key alone. Choices of the build:
+and 3.10).** Choices of the build:
 
 - `land open` checks the branch before it refuses `github-token-unavailable`, so the
   check holds from now on and not only once a token can be had.
@@ -809,6 +806,10 @@ the cell keeps one attestation of a record (spec 123 section 3.6 rule 4).
   run's records fits beside it, the verb refuses `body-too-large`.
 - A record that fits in no request is withheld as `body-too-large`, exit 1. It goes
   by the person's sign-in once the chain is over.
+
+**2027-01-01: a renewal reads a listed word under `503` too (R-10).** The choice of
+2026-12-31 to read none under a `5xx` did not meet R-10 for a renewal. A mint keeps
+it: section 3.3's table gives every `503` at a mint as `hub-required`.
 
 ## 6. Open for the owner
 
