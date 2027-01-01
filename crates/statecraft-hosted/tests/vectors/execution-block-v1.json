@@ -1,0 +1,400 @@
+{
+  "description": "One Root, and what the cell answers a host that asks for an attempt's Execution block. mint: the first attempt, sent with the person's bearer, which is not in the vector. renewal: the same attempt with the same key, at the first moment a new block is signed; its end is the Root's. renewal_new_key: one hour later with the host's new key; the block before it already ends with the Root, and a new one is signed all the same. refused: each differs from the mint in one respect and is judged as if nothing were recorded; case is its row in section 3.11, chain_header is null where none is sent. path is where the call goes; the signed bytes name the same path except in the R-5 case. body and response are the exact bytes, as text. Block bytes and request_bytes are lowercase hex; in members a byte string is an object with the one member hex. segments is the block as a chain carries it, and a chain is the Root's segments, a dot and the block's. chain_digest is BLAKE3-256 of the chain's text. Both host keys are enrolled for host_id at every time here. domains names the domain each signature is made under: the Root and the block by the issuer, the request by the host. All seeds are for tests only.",
+  "form": "statecraft/execution-block/v1",
+  "in": {
+    "body_max": 4096,
+    "chain_line_max": 7680,
+    "domains": {
+      "execution": "statecraft.delegation-execution",
+      "request": "host.request",
+      "root": "statecraft.delegation-root"
+    },
+    "execution_segments_max": 1371,
+    "generation": 2,
+    "host_id": "3a3b3c3d-3e3f-4a4b-8c4d-4e4f50515253",
+    "host_public_key": "c91cb3ce2b84e4ba85f562ece41edfe4e27afc52d88d507f66a18638df823e9f",
+    "host_seed": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2",
+    "human_sub": "vector-human",
+    "issuer_public_key": "25fc32c478a5a4f84e4557a0342e08278c883641b6149bdb0b4a986ab6c2cb78",
+    "issuer_seed": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+    "lease_ms": 14400000,
+    "new_host_public_key": "4dd9b6496a27571acb089a5e3482dfc86acdeddc4d1f28e15a9b04f026d7f226",
+    "new_host_seed": "e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3",
+    "providers": [
+      "anthropic",
+      "openai"
+    ],
+    "root_segments_max": 6200,
+    "skew_ms": 60000,
+    "tenant": "vector-tenant",
+    "window_ms": 300000
+  },
+  "mint": {
+    "block": {
+      "bytes": "af6176016372756e78333135342d64656c6567617465642d72756e732e333533353335333533353335333533353335333533353335333533353335333564686f7374782433613362336333642d336533662d346134622d386334642d346534663530353135323533646b696e647464656c65676174696f6e2e657865637574696f6e64726f6f745820c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea46473706563723135342d64656c6567617465642d72756e7367617474656d70740167686f73744b657958203033e5e668314b5814bbfc4509c85dc3d9c674eb383cceed96809479780335da6869737375656441741b000001a318933e80686e6f7441667465721b000001a3196ef8806870726f7669646572666f70656e61696a6f7065726174696f6e73826f65766964656e63652e7375626d6974781c7265706f7369746f72792e7265766973696f6e2e72656769737465726a7265706f7369746f72797840333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133316c6272616e6368507265666978783f737461746563726166742f3135342d64656c6567617465642d72756e732e33353335333533353335333533353335333533353335333533353335333533352f6f70726f76696465724163636f756e7478203336333633363336333633363336333633363336333633363336333633363336",
+      "digest": "472be974cfcc5d00d50b19e3a8e9c8ba1b7fc6428f9768bf5e2d7756a01e9480",
+      "members": {
+        "attempt": 1,
+        "branchPrefix": "statecraft/154-delegated-runs.35353535353535353535353535353535/",
+        "host": "3a3b3c3d-3e3f-4a4b-8c4d-4e4f50515253",
+        "hostKey": {
+          "hex": "3033e5e668314b5814bbfc4509c85dc3d9c674eb383cceed96809479780335da"
+        },
+        "issuedAt": 1800003600000,
+        "kind": "delegation.execution",
+        "notAfter": 1800018000000,
+        "operations": [
+          "evidence.submit",
+          "repository.revision.register"
+        ],
+        "provider": "openai",
+        "providerAccount": "36363636363636363636363636363636",
+        "repository": "3131313131313131313131313131313131313131313131313131313131313131",
+        "root": {
+          "hex": "c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea4"
+        },
+        "run": "154-delegated-runs.35353535353535353535353535353535",
+        "spec": "154-delegated-runs",
+        "v": 1
+      },
+      "segments": "r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAwM-XmaDFLWBS7_EUJyF3D2cZ06zg8zu2WgJR5eAM12mhpc3N1ZWRBdBsAAAGjGJM-gGhub3RBZnRlchsAAAGjGW74gGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.1_BdUySqH1TYx8WEwX3HT47n4Pijiv5GCiHcT0p9gqrYwIM0m3sG-wktQ3MyaCclbazQpTw275lKFHRpaanoDQ"
+    },
+    "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+    "chain_digest": "08d6ef90346595c8ab69c7820c11bb5895530fbed4dc5556b469b04c2785e0d3",
+    "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBBQUFBQUFBQUFBQUFBQUFBZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggONnCq2-gVnUMrcBPy-TxDsq34mAN9vb185bXnN7MY6I.Hn5ppgFgO6xzJrPXPA5_bBotqZDWwYcpEseCOJNcgrQJ2j8eSf-t9iFamfSVLgdXXWs7bjDPtNbMvrNv3vRACQ",
+    "method": "POST",
+    "nonce": "41414141414141414141414141414141",
+    "now_ms": 1800003600000,
+    "path": "/api/executions",
+    "request_bytes": "a764706174686f2f6170692f657865637574696f6e73656e6f6e63655041414141414141414141414141414141666b65795f696458203033e5e668314b5814bbfc4509c85dc3d9c674eb383cceed96809479780335da666d6574686f6464504f535467686f73745f6964782433613362336333642d336533662d346134622d386334642d346534663530353135323533697369676e65645f61741b000001a318933e806b626f64795f736861323536582038d9c2ab6fa056750cadc04fcbe4f10ecab7e2600df6f6f5f396d79cdecc63a2",
+    "response": "{\"chain\":\"q2F2AWNzdWJsdmVjdG9yLWh1bWFuZGtpbmRvZGVsZWdhdGlvbi5yb290ZHJvbGVpc3VibWl0dGVyZnRlbmFudG12ZWN0b3ItdGVuYW50aGlzc3VlZEF0GwAAAaMYXFAAaG5vdEFmdGVyGwAAAaMZwV5AamRlbGVnYXRpb254QDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzRqZ2VuZXJhdGlvbgJqb3BlcmF0aW9uc4NvZXZpZGVuY2Uuc3VibWl0aGhvc3QuaHVieBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVybHJlcG9zaXRvcmllc4KiZXNwZWNzY2FueWpyZXBvc2l0b3J5eEAzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxomVzcGVjc4JrMTQ5LXRoZS1odWJyMTU0LWRlbGVnYXRlZC1ydW5zanJlcG9zaXRvcnl4QDMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzI.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Skm3zS7CPHQerXol9xtavipg4QsGhyCO-jhyahwwgD4zrEnHUFXiKJ8POWr7LE88W3OhpWquk5MU0YNEZGz1AA.r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAwM-XmaDFLWBS7_EUJyF3D2cZ06zg8zu2WgJR5eAM12mhpc3N1ZWRBdBsAAAGjGJM-gGhub3RBZnRlchsAAAGjGW74gGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.1_BdUySqH1TYx8WEwX3HT47n4Pijiv5GCiHcT0p9gqrYwIM0m3sG-wktQ3MyaCclbazQpTw275lKFHRpaanoDQ\"}",
+    "status": 201
+  },
+  "refused": [
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-3",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBQUFBQUFBQUFBQUFBQUFBQZmtleV9pZFggDeUbTO9jivvTlAMiHH4DxsHsksMJXAF7OD7sUFYqLcRmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggONnCq2-gVnUMrcBPy-TxDsq34mAN9vb185bXnN7MY6I.WOSlEqtlNfnWME1DnCS0xOXPrwZJGPE7Rt-e3MyOKZrqNmvXJ6rB2QwmpzzwVIziifhHxY3cV4icA4AWBvCPBw",
+      "method": "POST",
+      "name": "a-key-not-enrolled-for-the-host",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"host-request-invalid\"}",
+      "status": 404,
+      "word": "host-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-4",
+      "chain_header": null,
+      "header": "qGRwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBRUVFRUVFRUVFRUVFRUVFRZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggONnCq2-gVnUMrcBPy-TxDsq34mAN9vb185bXnN7MY6JsY2hhaW5fZGlnZXN0WCAI1u-QNGWVyKtpx4IMEbtYlVMPvtTcVVa0abBMJ4Xg0w.jucOaDKjNc-DVpGiRDWaohdJIchDUbO2jYM-NkGR0xR-Ot0mou-KTJvLFMefM_f_1IAlgBbWTNOhLh4JgOs2Dw",
+      "method": "POST",
+      "name": "a-signed-chain-digest",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"host-request-invalid\"}",
+      "status": 404,
+      "word": "host-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-4",
+      "chain_header": "q2F2AWNzdWJsdmVjdG9yLWh1bWFuZGtpbmRvZGVsZWdhdGlvbi5yb290ZHJvbGVpc3VibWl0dGVyZnRlbmFudG12ZWN0b3ItdGVuYW50aGlzc3VlZEF0GwAAAaMYXFAAaG5vdEFmdGVyGwAAAaMZwV5AamRlbGVnYXRpb254QDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzRqZ2VuZXJhdGlvbgJqb3BlcmF0aW9uc4NvZXZpZGVuY2Uuc3VibWl0aGhvc3QuaHVieBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVybHJlcG9zaXRvcmllc4KiZXNwZWNzY2FueWpyZXBvc2l0b3J5eEAzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxomVzcGVjc4JrMTQ5LXRoZS1odWJyMTU0LWRlbGVnYXRlZC1ydW5zanJlcG9zaXRvcnl4QDMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzI.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Skm3zS7CPHQerXol9xtavipg4QsGhyCO-jhyahwwgD4zrEnHUFXiKJ8POWr7LE88W3OhpWquk5MU0YNEZGz1AA.r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAwM-XmaDFLWBS7_EUJyF3D2cZ06zg8zu2WgJR5eAM12mhpc3N1ZWRBdBsAAAGjGJM-gGhub3RBZnRlchsAAAGjGW74gGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.1_BdUySqH1TYx8WEwX3HT47n4Pijiv5GCiHcT0p9gqrYwIM0m3sG-wktQ3MyaCclbazQpTw275lKFHRpaanoDQ",
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBSUlJSUlJSUlJSUlJSUlJSZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggONnCq2-gVnUMrcBPy-TxDsq34mAN9vb185bXnN7MY6I.czxQtmlGQRyrNCnyfb7fIPMwMKqGjPV5OqjxLxPUC_BVJ9T8ccrWS-1G4LFaID_4MdsBmjhVZR5qtwJUmDgDAg",
+      "method": "POST",
+      "name": "a-chain-header",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"host-request-invalid\"}",
+      "status": 404,
+      "word": "host-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-5",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBTU1NTU1NTU1NTU1NTU1NTZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggONnCq2-gVnUMrcBPy-TxDsq34mAN9vb185bXnN7MY6I.oYfI8jcxOyjESmgO8zKj5Oj_p6n5iysaDPN_tTkAlIOFJCWIZYmoL0ZI4xjFsDe7mrZI9cUEDcv9fFkA22BmBQ",
+      "method": "POST",
+      "name": "a-mint-presented-on-the-other-route",
+      "now_ms": 1800003600000,
+      "path": "/api/executions/renew",
+      "response": "{\"error\":\"host-request-invalid\"}",
+      "status": 404,
+      "word": "host-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\",\"tenant\":\"vector-tenant\"}",
+      "case": "R-9",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBUVFRUVFRUVFRUVFRUVFRUZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggTHtdK-rmJjio_85v6VV4OI43TUc_J-QaZ3Ga_25B4oQ.YTXSFex6BqWkA5-IR_RLV6ftmKZrhj-I-jxhW_enjsnmDkOUsDMmBKU8hhNPFEiD3PBkaiqDvp_ETbMOCx2MAA",
+      "method": "POST",
+      "name": "a-tenant",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"notAfter\":1800007200000,\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-9",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBVVVVVVVVVVVVVVVVVVVVVZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggTkmR84t6Z4all0GVsVEPf2SS52rhyE90FpaSvjdUPgI.bv1jaDOFGygjaxcInUUM8R7UoF4_S6qzZQ_3R4ZVtxpudGUhKrUeELDU3SAL-cPkDkXgiYeJiNSwWhh6ucaBCA",
+      "method": "POST",
+      "name": "a-lease",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"branchPrefix\":\"main/\",\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-9",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBWVlZWVlZWVlZWVlZWVlZWZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggA-p0SENKpYlvflZY2h5TEkCVaK5Ur57mn26I2RAxWlY.j9ITH95WAIyjbnfuOi-dJ1IiP5PjA9UYrSH7xvU0mpE-6lcqdLoMY0yuOLbvGMVkX06sNHUEb_baaUARsIZ5DQ",
+      "method": "POST",
+      "name": "a-branch-prefix",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"host\":\"3a3b3c3d-3e3f-4a4b-8c4d-4e4f50515253\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-9",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBXV1dXV1dXV1dXV1dXV1dXZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1Nlggc2QTgPJRG2NYLwoBXc_F6uSw9IysEoWBJ-yT1PmWLQw.f1u5tLdFMpv3fVYgPP3tHM64sRkOW_UnSPxb2GfDBNyCRFtW0JklFhT6RDu1Lp4rf_7DlxAqPCmSzhDpUhr3Aw",
+      "method": "POST",
+      "name": "a-host-id",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-10",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBYWFhYWFhYWFhYWFhYWFhYZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggReMyJTK9WZTt0OzGus9UtEAP-KBq6uS1yXGEVeyGp7g.RohfQzizMPc_pc1sOmGDKtc3Ex5WOLJ_B7RQxbG4UdMbV5oiaNaKFqgiIz8EP8ZBh_iOH62-Xus_HMkNGqDXAQ",
+      "method": "POST",
+      "name": "a-repository-outside-the-root",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"delegation-scope\"}",
+      "status": 403,
+      "word": "delegation-scope"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3232323232323232323232323232323232323232323232323232323232323232\",\"run\":\"150-another.35353535353535353535353535353535\",\"spec\":\"150-another\"}",
+      "case": "R-10",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBZWVlZWVlZWVlZWVlZWVlZZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlgghlJ5Vxf6ospjRgK4ZvvbkZsXhkZ12nzIs1EF67D4Gf4.zgCZCnGjbmuQ6IoI0qWB56mzDMXj6cwX_xaVHuUzZ8q7iP2rPoVxxCqY85dWtXR4W27NKwX8GOUMbf4rBpAMCQ",
+      "method": "POST",
+      "name": "a-spec-outside-the-root",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"delegation-scope\"}",
+      "status": 403,
+      "word": "delegation-scope"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"150-another.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-12",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBaWlpaWlpaWlpaWlpaWlpaZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggyvUPe5GpreVfmTo58h3EPjlclV6rxwAbg-Y34KJL_No.ov85XJ6eXsZK9cb839foy4gHrB5coJlfwB2qiJYMpcVuuagDOmckPuVHf7GwB4JLtIyGzyQ4KasOEdgpPL1yBA",
+      "method": "POST",
+      "name": "a-run-of-another-spec",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-12",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBbW1tbW1tbW1tbW1tbW1tbZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1Nlgg8tzce0THyhDj07fOTn51atI-HBKwWqsnVGffzU7nyO8.BoMPOvNF8dfWWnRj1BtlbrQF6idhsUEF-2SM6sb-bz_jvYU8-ZD7DQ5a6xRpXfLpE_EdRYT0yxwZ6WB7fzJtCA",
+      "method": "POST",
+      "name": "a-bare-spec-id-as-the-run",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\"],\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\"}",
+      "case": "R-16",
+      "chain_header": null,
+      "header": "p2RwYXRodS9hcGkvZXhlY3V0aW9ucy9yZW5ld2Vub25jZVBcXFxcXFxcXFxcXFxcXFxcZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1Nlggr7V77q7sxcuvoqk2Vlzx7r-o4p5sC2psYnHff0JtmGA.XhMVgblsLaAbF32luw97RxYuCWQCo7VdnTI0Km49DcVU8Lk4h0aq-FF788jmT0ujLFqKI70AKuVlt8zNg-GoDA",
+      "method": "POST",
+      "name": "a-renewal-with-operations",
+      "now_ms": 1800003600000,
+      "path": "/api/executions/renew",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"openai\",\"providerAccount\":\"someone@example.test\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-20",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBdXV1dXV1dXV1dXV1dXV1dZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1NlggLdh5rmxite61wm6UB1Kw4xsbDUxbxk_tKkcA62WatHY.NcPg2AjsJrfzcvCEQ8zKLjvMpJlpw3tDfH6FUmRANwh95ofwIOWCO34HD6s3OMYEJ4mCU1luLEne8Nd1s1qKCw",
+      "method": "POST",
+      "name": "an-account-that-is-no-reference",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"another\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-26",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBeXl5eXl5eXl5eXl5eXl5eZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1Nlgg2XJ6Qc33mfd4s9f7-ePeSn0NLMeEO6w2Oo8S8FeFd0E.8pPYhPCgKL77ppLDJcOG-9GFZyi7ELDOi1VmJTBI9hISyfjKSokIKk58o6xkeRFhnCFxxXY2EyrYiddobFo_AQ",
+      "method": "POST",
+      "name": "an-unlisted-provider",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    },
+    {
+      "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"operations\":[\"evidence.submit\",\"repository.revision.register\"],\"provider\":\"OpenAI\",\"providerAccount\":\"36363636363636363636363636363636\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\",\"spec\":\"154-delegated-runs\"}",
+      "case": "R-26",
+      "chain_header": null,
+      "header": "p2RwYXRoby9hcGkvZXhlY3V0aW9uc2Vub25jZVBfX19fX19fX19fX19fX19fZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGJM-gGtib2R5X3NoYTI1Nlgg3Yw0VKpza33SPsxYhDqEQLRJ3xxpvw4YPUkUtPVp5h0.orXxyqqDq8ZQ0bHx6lmGAzoeGwHDYkh1uGEe6djREMNmfL-AOnnxe9xW0f0KZXrqqttN4prftXBw3Jps_Y5YCQ",
+      "method": "POST",
+      "name": "a-listed-provider-in-another-case",
+      "now_ms": 1800003600000,
+      "path": "/api/executions",
+      "response": "{\"error\":\"execution-request-invalid\"}",
+      "status": 422,
+      "word": "execution-request-invalid"
+    }
+  ],
+  "renewal": {
+    "block": {
+      "bytes": "af6176016372756e78333135342d64656c6567617465642d72756e732e333533353335333533353335333533353335333533353335333533353335333564686f7374782433613362336333642d336533662d346134622d386334642d346534663530353135323533646b696e647464656c65676174696f6e2e657865637574696f6e64726f6f745820c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea46473706563723135342d64656c6567617465642d72756e7367617474656d70740167686f73744b657958203033e5e668314b5814bbfc4509c85dc3d9c674eb383cceed96809479780335da6869737375656441741b000001a319011b80686e6f7441667465721b000001a319c15e406870726f7669646572666f70656e61696a6f7065726174696f6e73826f65766964656e63652e7375626d6974781c7265706f7369746f72792e7265766973696f6e2e72656769737465726a7265706f7369746f72797840333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133316c6272616e6368507265666978783f737461746563726166742f3135342d64656c6567617465642d72756e732e33353335333533353335333533353335333533353335333533353335333533352f6f70726f76696465724163636f756e7478203336333633363336333633363336333633363336333633363336333633363336",
+      "digest": "7ce349a27470d78e1c68a83efe6458813aebdc491b98d388fdf45db57c3eaa76",
+      "members": {
+        "attempt": 1,
+        "branchPrefix": "statecraft/154-delegated-runs.35353535353535353535353535353535/",
+        "host": "3a3b3c3d-3e3f-4a4b-8c4d-4e4f50515253",
+        "hostKey": {
+          "hex": "3033e5e668314b5814bbfc4509c85dc3d9c674eb383cceed96809479780335da"
+        },
+        "issuedAt": 1800010800000,
+        "kind": "delegation.execution",
+        "notAfter": 1800023400000,
+        "operations": [
+          "evidence.submit",
+          "repository.revision.register"
+        ],
+        "provider": "openai",
+        "providerAccount": "36363636363636363636363636363636",
+        "repository": "3131313131313131313131313131313131313131313131313131313131313131",
+        "root": {
+          "hex": "c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea4"
+        },
+        "run": "154-delegated-runs.35353535353535353535353535353535",
+        "spec": "154-delegated-runs",
+        "v": 1
+      },
+      "segments": "r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAwM-XmaDFLWBS7_EUJyF3D2cZ06zg8zu2WgJR5eAM12mhpc3N1ZWRBdBsAAAGjGQEbgGhub3RBZnRlchsAAAGjGcFeQGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.wRsQKX802dEUrMW-N_ZEhCsO0Htl-vIKChBUBipOj0LnU1GgLkqFoN2ZDO_LepotjpOMgPH_3qsCp-IZ0_XPAg"
+    },
+    "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\"}",
+    "chain_digest": "a38aec12fe58acec233cd18c2c9ddb187d2a7852b27c73bf008b4b283358ae0b",
+    "header": "p2RwYXRodS9hcGkvZXhlY3V0aW9ucy9yZW5ld2Vub25jZVBCQkJCQkJCQkJCQkJCQkJCZmtleV9pZFggMDPl5mgxS1gUu_xFCchdw9nGdOs4PM7tloCUeXgDNdpmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGQEbgGtib2R5X3NoYTI1NlggRHlRTy_nSELzrO6BOHBcCwsUIvfpJFr3hijCsRnmg68.CcduBhrPa_rhmUVBK_1Ey5J0zDSso0rAEnpuNMM4FZtt8k3wDnFBU-apGsbz72DQ88JokJsHbvOo3Dr1eeKqBg",
+    "method": "POST",
+    "nonce": "42424242424242424242424242424242",
+    "now_ms": 1800010800000,
+    "path": "/api/executions/renew",
+    "request_bytes": "a76470617468752f6170692f657865637574696f6e732f72656e6577656e6f6e63655042424242424242424242424242424242666b65795f696458203033e5e668314b5814bbfc4509c85dc3d9c674eb383cceed96809479780335da666d6574686f6464504f535467686f73745f6964782433613362336333642d336533662d346134622d386334642d346534663530353135323533697369676e65645f61741b000001a319011b806b626f64795f73686132353658204479514f2fe74842f3acee8138705c0b0b1422f7e9245af78628c2b119e683af",
+    "response": "{\"chain\":\"q2F2AWNzdWJsdmVjdG9yLWh1bWFuZGtpbmRvZGVsZWdhdGlvbi5yb290ZHJvbGVpc3VibWl0dGVyZnRlbmFudG12ZWN0b3ItdGVuYW50aGlzc3VlZEF0GwAAAaMYXFAAaG5vdEFmdGVyGwAAAaMZwV5AamRlbGVnYXRpb254QDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzRqZ2VuZXJhdGlvbgJqb3BlcmF0aW9uc4NvZXZpZGVuY2Uuc3VibWl0aGhvc3QuaHVieBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVybHJlcG9zaXRvcmllc4KiZXNwZWNzY2FueWpyZXBvc2l0b3J5eEAzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxomVzcGVjc4JrMTQ5LXRoZS1odWJyMTU0LWRlbGVnYXRlZC1ydW5zanJlcG9zaXRvcnl4QDMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzI.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Skm3zS7CPHQerXol9xtavipg4QsGhyCO-jhyahwwgD4zrEnHUFXiKJ8POWr7LE88W3OhpWquk5MU0YNEZGz1AA.r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAwM-XmaDFLWBS7_EUJyF3D2cZ06zg8zu2WgJR5eAM12mhpc3N1ZWRBdBsAAAGjGQEbgGhub3RBZnRlchsAAAGjGcFeQGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.wRsQKX802dEUrMW-N_ZEhCsO0Htl-vIKChBUBipOj0LnU1GgLkqFoN2ZDO_LepotjpOMgPH_3qsCp-IZ0_XPAg\"}",
+    "status": 201
+  },
+  "renewal_new_key": {
+    "block": {
+      "bytes": "af6176016372756e78333135342d64656c6567617465642d72756e732e333533353335333533353335333533353335333533353335333533353335333564686f7374782433613362336333642d336533662d346134622d386334642d346534663530353135323533646b696e647464656c65676174696f6e2e657865637574696f6e64726f6f745820c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea46473706563723135342d64656c6567617465642d72756e7367617474656d70740167686f73744b657958200443395c54b262af186f3f02353e5737e7524107d0252415b022c90cdfda5b506869737375656441741b000001a319380a00686e6f7441667465721b000001a319c15e406870726f7669646572666f70656e61696a6f7065726174696f6e73826f65766964656e63652e7375626d6974781c7265706f7369746f72792e7265766973696f6e2e72656769737465726a7265706f7369746f72797840333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133316c6272616e6368507265666978783f737461746563726166742f3135342d64656c6567617465642d72756e732e33353335333533353335333533353335333533353335333533353335333533352f6f70726f76696465724163636f756e7478203336333633363336333633363336333633363336333633363336333633363336",
+      "digest": "7a4790b3089324e75b495242559bf9a3a285d32b495dfdf09ffb33202dd76667",
+      "members": {
+        "attempt": 1,
+        "branchPrefix": "statecraft/154-delegated-runs.35353535353535353535353535353535/",
+        "host": "3a3b3c3d-3e3f-4a4b-8c4d-4e4f50515253",
+        "hostKey": {
+          "hex": "0443395c54b262af186f3f02353e5737e7524107d0252415b022c90cdfda5b50"
+        },
+        "issuedAt": 1800014400000,
+        "kind": "delegation.execution",
+        "notAfter": 1800023400000,
+        "operations": [
+          "evidence.submit",
+          "repository.revision.register"
+        ],
+        "provider": "openai",
+        "providerAccount": "36363636363636363636363636363636",
+        "repository": "3131313131313131313131313131313131313131313131313131313131313131",
+        "root": {
+          "hex": "c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea4"
+        },
+        "run": "154-delegated-runs.35353535353535353535353535353535",
+        "spec": "154-delegated-runs",
+        "v": 1
+      },
+      "segments": "r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAEQzlcVLJirxhvPwI1Plc351JBB9AlJBWwIskM39pbUGhpc3N1ZWRBdBsAAAGjGTgKAGhub3RBZnRlchsAAAGjGcFeQGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Fa2egI96SYA3DpwKhIwDEY-dMkYZPRFpYNX4bqERyMBkLu5ZHs1Ve84fOIavGuh6jLREECR_AgyB92IxNNC0AQ"
+    },
+    "body": "{\"attempt\":1,\"delegation\":\"3434343434343434343434343434343434343434343434343434343434343434\",\"repository\":\"3131313131313131313131313131313131313131313131313131313131313131\",\"run\":\"154-delegated-runs.35353535353535353535353535353535\"}",
+    "chain_digest": "a3610c3aab3b09f354badd1316a95abe494e798ed9246360929c7270071ce751",
+    "header": "p2RwYXRodS9hcGkvZXhlY3V0aW9ucy9yZW5ld2Vub25jZVBDQ0NDQ0NDQ0NDQ0NDQ0NDZmtleV9pZFggBEM5XFSyYq8Ybz8CNT5XN-dSQQfQJSQVsCLJDN_aW1BmbWV0aG9kZFBPU1RnaG9zdF9pZHgkM2EzYjNjM2QtM2UzZi00YTRiLThjNGQtNGU0ZjUwNTE1MjUzaXNpZ25lZF9hdBsAAAGjGTgKAGtib2R5X3NoYTI1NlggRHlRTy_nSELzrO6BOHBcCwsUIvfpJFr3hijCsRnmg68.oSwo0MXKM0h2kwCo1RHmZGJhXClS73fhDCxlNWQzYyE0qmPuSHx9MXlrPWfOAg9s-ZvijpBwCN7B5-zqat3sCA",
+    "method": "POST",
+    "nonce": "43434343434343434343434343434343",
+    "now_ms": 1800014400000,
+    "path": "/api/executions/renew",
+    "request_bytes": "a76470617468752f6170692f657865637574696f6e732f72656e6577656e6f6e63655043434343434343434343434343434343666b65795f696458200443395c54b262af186f3f02353e5737e7524107d0252415b022c90cdfda5b50666d6574686f6464504f535467686f73745f6964782433613362336333642d336533662d346134622d386334642d346534663530353135323533697369676e65645f61741b000001a319380a006b626f64795f73686132353658204479514f2fe74842f3acee8138705c0b0b1422f7e9245af78628c2b119e683af",
+    "response": "{\"chain\":\"q2F2AWNzdWJsdmVjdG9yLWh1bWFuZGtpbmRvZGVsZWdhdGlvbi5yb290ZHJvbGVpc3VibWl0dGVyZnRlbmFudG12ZWN0b3ItdGVuYW50aGlzc3VlZEF0GwAAAaMYXFAAaG5vdEFmdGVyGwAAAaMZwV5AamRlbGVnYXRpb254QDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzRqZ2VuZXJhdGlvbgJqb3BlcmF0aW9uc4NvZXZpZGVuY2Uuc3VibWl0aGhvc3QuaHVieBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVybHJlcG9zaXRvcmllc4KiZXNwZWNzY2FueWpyZXBvc2l0b3J5eEAzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxomVzcGVjc4JrMTQ5LXRoZS1odWJyMTU0LWRlbGVnYXRlZC1ydW5zanJlcG9zaXRvcnl4QDMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzI.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Skm3zS7CPHQerXol9xtavipg4QsGhyCO-jhyahwwgD4zrEnHUFXiKJ8POWr7LE88W3OhpWquk5MU0YNEZGz1AA.r2F2AWNydW54MzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNWRob3N0eCQzYTNiM2MzZC0zZTNmLTRhNGItOGM0ZC00ZTRmNTA1MTUyNTNka2luZHRkZWxlZ2F0aW9uLmV4ZWN1dGlvbmRyb290WCDJ8U4JAgHN5l7iYf4GX_Ln8P2EES8oDFjPZkxpb-gepGRzcGVjcjE1NC1kZWxlZ2F0ZWQtcnVuc2dhdHRlbXB0AWdob3N0S2V5WCAEQzlcVLJirxhvPwI1Plc351JBB9AlJBWwIskM39pbUGhpc3N1ZWRBdBsAAAGjGTgKAGhub3RBZnRlchsAAAGjGcFeQGhwcm92aWRlcmZvcGVuYWlqb3BlcmF0aW9uc4JvZXZpZGVuY2Uuc3VibWl0eBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVyanJlcG9zaXRvcnl4QDMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzFsYnJhbmNoUHJlZml4eD9zdGF0ZWNyYWZ0LzE1NC1kZWxlZ2F0ZWQtcnVucy4zNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNTM1MzUzNS9vcHJvdmlkZXJBY2NvdW50eCAzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNjM2MzYzNg.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Fa2egI96SYA3DpwKhIwDEY-dMkYZPRFpYNX4bqERyMBkLu5ZHs1Ve84fOIavGuh6jLREECR_AgyB92IxNNC0AQ\"}",
+    "status": 201
+  },
+  "root": {
+    "bytes": "ab617601637375626c766563746f722d68756d616e646b696e646f64656c65676174696f6e2e726f6f7464726f6c65697375626d69747465726674656e616e746d766563746f722d74656e616e746869737375656441741b000001a3185c5000686e6f7441667465721b000001a319c15e406a64656c65676174696f6e7840333433343334333433343334333433343334333433343334333433343334333433343334333433343334333433343334333433343334333433343334333433346a67656e65726174696f6e026a6f7065726174696f6e73836f65766964656e63652e7375626d697468686f73742e687562781c7265706f7369746f72792e7265766973696f6e2e72656769737465726c7265706f7369746f7269657382a265737065637363616e796a7265706f7369746f7279784033313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331333133313331a2657370656373826b3134392d7468652d687562723135342d64656c6567617465642d72756e736a7265706f7369746f7279784033323332333233323332333233323332333233323332333233323332333233323332333233323332333233323332333233323332333233323332333233323332",
+    "digest": "c9f14e090201cde65ee261fe065ff2e7f0fd84112f280c58cf664c696fe81ea4",
+    "members": {
+      "delegation": "3434343434343434343434343434343434343434343434343434343434343434",
+      "generation": 2,
+      "issuedAt": 1800000000000,
+      "kind": "delegation.root",
+      "notAfter": 1800023400000,
+      "operations": [
+        "evidence.submit",
+        "host.hub",
+        "repository.revision.register"
+      ],
+      "repositories": [
+        {
+          "repository": "3131313131313131313131313131313131313131313131313131313131313131",
+          "specs": "any"
+        },
+        {
+          "repository": "3232323232323232323232323232323232323232323232323232323232323232",
+          "specs": [
+            "149-the-hub",
+            "154-delegated-runs"
+          ]
+        }
+      ],
+      "role": "submitter",
+      "sub": "vector-human",
+      "tenant": "vector-tenant",
+      "v": 1
+    },
+    "segments": "q2F2AWNzdWJsdmVjdG9yLWh1bWFuZGtpbmRvZGVsZWdhdGlvbi5yb290ZHJvbGVpc3VibWl0dGVyZnRlbmFudG12ZWN0b3ItdGVuYW50aGlzc3VlZEF0GwAAAaMYXFAAaG5vdEFmdGVyGwAAAaMZwV5AamRlbGVnYXRpb254QDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzQzNDM0MzRqZ2VuZXJhdGlvbgJqb3BlcmF0aW9uc4NvZXZpZGVuY2Uuc3VibWl0aGhvc3QuaHVieBxyZXBvc2l0b3J5LnJldmlzaW9uLnJlZ2lzdGVybHJlcG9zaXRvcmllc4KiZXNwZWNzY2FueWpyZXBvc2l0b3J5eEAzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxMzEzMTMxomVzcGVjc4JrMTQ5LXRoZS1odWJyMTU0LWRlbGVnYXRlZC1ydW5zanJlcG9zaXRvcnl4QDMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzIzMjMyMzI.L8gMN1c5_ARFeM6wCIyMWfCFWh2aO3nGe6sziVzgOwo.Skm3zS7CPHQerXol9xtavipg4QsGhyCO-jhyahwwgD4zrEnHUFXiKJ8POWr7LE88W3OhpWquk5MU0YNEZGz1AA"
+  },
+  "source": "statecraft platform spec 028, V-1"
+}
