@@ -194,6 +194,13 @@ pub fn block_payload(chain: &str) -> Option<Vec<u8>> {
     B64.decode(payload).ok()
 }
 
+/// The payload of the Root in `chain`, its first segment. No signature is
+/// verified.
+#[must_use]
+pub fn root_payload(chain: &str) -> Option<Vec<u8>> {
+    B64.decode(chain.split('.').next()?).ok()
+}
+
 /// Whether the cell takes this chain's header line (section 3.1).
 #[must_use]
 pub fn chain_line_fits(chain: &str) -> bool {

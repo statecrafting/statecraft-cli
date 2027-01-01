@@ -90,6 +90,7 @@ pub mod judge;
 pub mod judging;
 pub mod land_ratify;
 pub mod launch;
+pub mod lease;
 pub mod loop_run;
 pub mod loops;
 pub mod manage;

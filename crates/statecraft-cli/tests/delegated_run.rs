@@ -259,8 +259,9 @@ fn chain_for(request: &Request, change: fn(&mut Vec<(&str, Cbor)>)) -> String {
                     .collect(),
             ),
         ),
-        ("issuedAt", Cbor::Int(1_800_000_000_000)),
-        ("notAfter", Cbor::Int(1_800_014_400_000)),
+        // Late enough that no renewal is due, whenever this runs.
+        ("issuedAt", Cbor::Int(4_000_000_000_000)),
+        ("notAfter", Cbor::Int(4_000_014_400_000)),
     ];
     change(&mut members);
     let block = Cbor::Map(
@@ -567,6 +568,116 @@ fn hub_required_number_sent_is_never_used_again() {
     assert_eq!(refused.status.code(), Some(4), "{refused:?}");
     assert_eq!(cell.requests().len(), 3);
     assert_eq!(attempts(&f).len(), 2);
+}
+
+/// A block issued an hour ago that ends in an hour: its renewal is due.
+fn half_gone(members: &mut Vec<(&str, Cbor)>) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let now = i64::try_from(now.as_millis()).unwrap();
+    for (name, value) in members {
+        match *name {
+            "issuedAt" => *value = Cbor::Int(now - 3_600_000),
+            "notAfter" => *value = Cbor::Int(now + 3_600_000),
+            _ => {}
+        }
+    }
+}
+
+/// The detail of the run's last outcome.
+fn outcome(f: &Fixture) -> Value {
+    let chain = f.chain();
+    let ended = chain.entries().into_iter().rfind(|e| {
+        e.kind == Kind::Outcome && e.subject == statecraft_run::session::OUTCOME_SUBJECT
+    });
+    ended.unwrap().detail
+}
+
+/// Sections 3.2 and 3.10: the supervisor renews the lease while the provider
+/// runs, with the four members and the host key alone.
+#[test]
+fn expiry_and_revocation_lease_is_renewed_while_the_attempt_runs() {
+    let first = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let minted = first.clone();
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        if request.path == MINT {
+            *minted.lock().unwrap() = Some(request.clone());
+            return cell::json(201, json!({"chain": chain_for(request, half_gone)}));
+        }
+        // The renewal's request names less than the block does.
+        let mint = minted.lock().unwrap().clone().unwrap();
+        cell::json(201, json!({"chain": chain_for(&mint, |_| ())}))
+    }));
+    let f = at_cell(&cell.origin, true);
+    std::fs::write(f.bin.path().join("session.sh"), "/bin/sleep 5\n").unwrap();
+    let (code, answer) = delegated(&f);
+    assert_eq!(code, 0, "{answer}");
+
+    assert_eq!(cell.count("POST", RENEW), 1);
+    let asked = cell.requests();
+    let renewal = asked.iter().find(|r| r.path == RENEW).unwrap();
+    assert_eq!(bearer(renewal), None);
+    let run = attempts(&f)[0].0.clone();
+    assert_eq!(
+        sent(renewal),
+        json!({"attempt": 1, "delegation": DELEGATION, "repository": REPOSITORY, "run": run})
+    );
+    let mint = first.lock().unwrap().clone().unwrap();
+    let chain = chain_for(&mint, |_| ());
+    let digest = statecraft_envelope::hash::Hash::of(chain.as_bytes()).to_hex();
+    let detail = outcome(&f);
+    assert_eq!(
+        detail["delegation"],
+        json!({"ended": null, "renewals": [{
+            "chainDigest": digest,
+            "issuedAt": 4_000_000_000_000_u64,
+            "notAfter": 4_000_014_400_000_u64,
+        }]})
+    );
+    // Its file is the supervisor's own write, beside the first chain's.
+    assert!(!detail.to_string().contains("delegation-chain"), "{detail}");
+    let places = statecraft_home::launch::Places::of(f.home.path(), f.target.path());
+    let records = statecraft_home::launch::AttemptIdentity {
+        run_id: run,
+        attempt: 1,
+    }
+    .records_dir(&places);
+    let kept = std::fs::read_to_string(records.join("delegation-chain.2")).unwrap();
+    assert_eq!(kept, chain);
+    assert_ne!(
+        std::fs::read_to_string(records.join("delegation-chain")).unwrap(),
+        chain
+    );
+}
+
+/// Section 3.10 rules 2 and 4: the word ends the attempt in flight, under
+/// either status, and nothing more is asked.
+#[test]
+fn expiry_and_revocation_ends_the_attempt_in_flight() {
+    for status in [403, 404] {
+        let cell = Cell::start(Box::new(move |_, request, _| {
+            if request.path == MINT {
+                cell::json(201, json!({"chain": chain_for(request, half_gone)}))
+            } else {
+                word(status, "delegation-revoked")
+            }
+        }));
+        let f = at_cell(&cell.origin, true);
+        std::fs::write(f.bin.path().join("session.sh"), "/bin/sleep 120\n").unwrap();
+        let began = std::time::Instant::now();
+        let (code, answer) = delegated(&f);
+        assert!(began.elapsed().as_secs() < 100, "the provider was ended");
+        assert_ne!(code, 0, "{answer}");
+        assert_eq!(cell.count("POST", RENEW), 1);
+        let detail = outcome(&f);
+        assert_eq!(detail["outcome"], "interrupted", "{detail}");
+        let ended = &detail["delegation"]["ended"];
+        assert_eq!(ended["reason"], "delegation-revoked");
+        assert_eq!(detail["delegation"]["renewals"], json!([]));
+        let runs = statecraft_run::session::runs(&f.chain());
+        assert!(runs[0].attempts[0].candidate.is_none());
+    }
 }
 
 /// Without the flag a run is today's: its spec's id, no delegation, no cell. A

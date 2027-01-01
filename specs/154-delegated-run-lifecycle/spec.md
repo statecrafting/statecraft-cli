@@ -748,10 +748,29 @@ boundary is admitted, and records it in the intent. `land open` refuses such a r
 - A dry run reports `<spec-id>.<assigned>` for a run it would start, and the id of
   one it would join.
 
-Not built yet: the renewal while an attempt runs and after a lapse, the branch
-check, the submissions and the loop. Nor is section 3.4's refusal of `land arm`:
+Not built yet: the renewal after a lapse, the branch check, the submissions and the
+loop. Nor is section 3.4's refusal of `land arm`:
 that verb takes a pull request and names no run, and no verb of this product opens
 one for a delegated run while `land open` refuses it.
+
+**2027-01-01: built fourth, the lease while an attempt runs (sections 3.2 and
+3.10).** The supervisor asks for the renewal from half the lease, and ends the
+attempt `interrupted` when the lease ends or the delegation is revoked. Choices of
+the build:
+
+- The request is sent from a thread of its own, so a slow cell holds up neither an
+  operator's stop nor the budget.
+- Asked again after a minute: a renewal with no answer this reader knows, and one
+  this host could not sign. Every other word ends the asking, `rate-limited`
+  included, and the attempt runs to the end of its lease.
+- The Root's end is read from the chain. A block that comes back unchanged before
+  that end was asked for too early by the cell's clock, and is asked for again.
+  Where the Root does not read, an unchanged block is taken for the last.
+- The outcome records `delegation`: each renewal's digest and times, and the word
+  that ended the attempt. Each renewed chain has a file of its own beside the first,
+  `delegation-chain.2` and on.
+- The host's key is not compared while an attempt runs, since nothing is signed
+  under the chain then. The verbs that submit compare it.
 
 ## 6. Open for the owner
 

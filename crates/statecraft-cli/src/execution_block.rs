@@ -6,7 +6,7 @@
 
 use statecraft_envelope::hash::Hash;
 use statecraft_envelope::{cbor, value::Value};
-use statecraft_hosted::executions::{Attempt, Mint, block_payload, chain_line_fits};
+use statecraft_hosted::executions::{Attempt, Mint, block_payload, chain_line_fits, root_payload};
 
 /// The refusal for an answer that is not the block that was asked for.
 pub const MISMATCH: &str = "execution-block-mismatch";
@@ -42,6 +42,8 @@ pub struct Block {
     pub issued_at: u64,
     /// When the lease ends, the same.
     pub not_after: u64,
+    /// When the Root ends, the same, if the Root reads. No renewal passes it.
+    pub root_not_after: Option<u64>,
 }
 
 /// Read the block in `chain`.
@@ -92,7 +94,16 @@ pub fn read(chain: &str) -> Result<Block, String> {
         operations: operations.ok_or_else(|| missing("operations"))?,
         issued_at: number("issuedAt")?,
         not_after: number("notAfter")?,
+        root_not_after: root_not_after(chain),
     })
+}
+
+fn root_not_after(chain: &str) -> Option<u64> {
+    let root = cbor::decode(&root_payload(chain)?).ok()?;
+    match root.as_map()?.get("notAfter")? {
+        Value::Int(n) => u64::try_from(*n).ok(),
+        _ => None,
+    }
 }
 
 impl Block {
