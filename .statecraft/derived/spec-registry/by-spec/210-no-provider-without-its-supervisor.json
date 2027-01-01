@@ -49,7 +49,7 @@
       }
     ],
     "id": "210-no-provider-without-its-supervisor",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "obligations": [
       {
         "anchor": "3-1-the-watcher",
@@ -132,6 +132,6 @@
     "summary": "Amends specs 003, 004 and 015. A supervisor that is killed or crashes can handle nothing, so its provider goes on without a deadline, a halt or a record, and the admission gate goes on admitting its calls. A watcher outside the confinement ends the provider's group when the supervisor's pipe closes, the gate refuses a call when no supervisor has been seen for a bounded time, and run reconcile refuses while the recorded provider may still run.\n",
     "title": "A provider whose supervisor is gone is stopped, its calls are refused, and reconciling asks for it first"
   },
-  "shardHash": "e95c6b692848bd1323141dbd897a9b946bc11e90c6b2e29b03b13dd3e8d8d10f",
+  "shardHash": "5227ee5831b85f272867853becb88e6d7b8caa8653e261f8d52cb9ea79b96345",
   "specVersion": "1.11.0"
 }
