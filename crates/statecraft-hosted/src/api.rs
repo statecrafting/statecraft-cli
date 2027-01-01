@@ -60,6 +60,23 @@ fn send(
     path: &str,
     caller: Caller<'_>,
     headers: &[(&str, &str)],
+    content: (&str, &[u8]),
+) -> Result<Reply, Error> {
+    let reply = send_unread(http, origin, route, path, caller, headers, content)?;
+    match of_chain(caller, &reply) {
+        Some(error) => Err(error),
+        None => Ok(reply),
+    }
+}
+
+/// As [`send`], with the cell's answer as it came.
+fn send_unread(
+    http: &Http,
+    origin: &Origin,
+    route: Route,
+    path: &str,
+    caller: Caller<'_>,
+    headers: &[(&str, &str)],
     (content_type, bytes): (&str, &[u8]),
 ) -> Result<Reply, Error> {
     let url = origin.url(path);
@@ -78,14 +95,20 @@ fn send(
         .map_err(|why| Error::Refused(format!("the request was not sent: {why}")))?;
     let mut headers = headers.to_vec();
     headers.extend([(CHAIN_HEADER, under.chain), (HOST_REQUEST_HEADER, &signed)]);
-    let reply = http.send(route, &url, None, &headers, body)?;
-    match executions::listed_word(&reply) {
-        Some(word) => Err(Error::Delegation(executions::Refusal {
+    http.send(route, &url, None, &headers, body)
+}
+
+/// What the cell says of the chain in an answer to a request under one.
+fn of_chain(caller: Caller<'_>, reply: &Reply) -> Option<Error> {
+    let Caller::Attempt(_) = caller else {
+        return None;
+    };
+    executions::listed_word(reply).map(|word| {
+        Error::Delegation(executions::Refusal {
             word,
             status: Some(reply.status),
-        })),
-        None => Ok(reply),
-    }
+        })
+    })
 }
 
 /// Apply section 3.4 to a reply: `2xx` passes; `401` asks for a login; `403`
@@ -309,18 +332,24 @@ pub fn submit_recorded<'a>(
     require_id("revision", revision)?;
     let key = idempotency_key(repository, revision, submission);
     let (content_type, body) = multipart(submission, artifacts);
-    let reply = send(
+    let caller = caller.into();
+    let reply = send_unread(
         http,
         origin,
         SUBMIT,
         SUBMIT.template,
-        caller.into(),
+        caller,
         &[("Accept", "application/json"), ("Idempotency-Key", &key)],
         (&content_type, &body),
     )?;
     let status = reply.status;
     let response_digest = crate::sha256_hex(&reply.body);
-    let reply = match classify(origin, SUBMIT, reply) {
+    let read = match of_chain(caller, &reply) {
+        Some(error) if status >= 500 => return Err(error),
+        Some(error) => Err(error),
+        None => classify(origin, SUBMIT, reply),
+    };
+    let reply = match read {
         Ok(reply) => reply,
         Err(failed @ Error::Failed { .. }) => return Err(failed),
         Err(error) => {

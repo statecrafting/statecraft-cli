@@ -717,7 +717,11 @@ fn chainless_run_asks_no_cell_and_records_no_delegation() {
 // Sections 3.6 and 3.7: what a finished attempt sends.
 
 const SUBMISSIONS: &str = "/api/evidence/submissions";
-const REVISION: &str = "5656565656565656565656565656565656565656565656565656565656565656";
+
+/// The id the cell gives a registration: the same for the same body.
+fn revision_of(registration: &Request) -> String {
+    statecraft_envelope::hash::Hash::of(&registration.body).to_hex()
+}
 
 fn revisions() -> String {
     format!("/api/repositories/{REPOSITORY}/revisions")
@@ -745,7 +749,7 @@ fn taking(minted: Change, renewed: Change) -> impl Fn(&Request) -> Answer + Send
             mint.headers.iter_mut().find(header).unwrap().1 = now;
             return cell::json(200, json!({"chain": chain_for(&mint, renewed)}));
         }
-        cell::json(201, json!({"revision": REVISION}))
+        cell::json(201, json!({"revision": revision_of(request)}))
     }
 }
 
@@ -873,7 +877,7 @@ fn via_receipt_is_sent_under_the_attempts_chain() {
     );
     let field = submission(intake);
     assert_eq!(field["spec"], SPEC);
-    assert_eq!(field["revision"], REVISION);
+    assert_eq!(field["revision"], revision_of(registration));
     assert!(field["manifest"].get("spec").is_none() && field.get("via").is_none());
     let digest = statecraft_envelope::hash::Hash::of(presented(intake).as_bytes()).to_hex();
     let under = &answer["submission"]["delegation"];
@@ -1056,12 +1060,14 @@ fn via_plan_says_what_is_renewed_and_what_is_registered() {
     assert_eq!(after_mints(&cell).len(), 0);
     drop(held);
 
-    assert_eq!(submit(&f, &receipt).0, 0);
+    let (code, first) = submit(&f, &receipt);
+    assert_eq!(code, 0, "{first}");
+    let revision = first["submission"]["revision"].clone();
     assert_eq!(sent(&after_mints(&cell)[0])["base"]["oid"], parent);
     lapse(&f, &cell, &run, 1);
     let (code, answer) = plan(&receipt);
     assert_eq!(code, 0, "{answer}");
-    assert_eq!(said(&answer), (json!(true), json!(REVISION)));
+    assert_eq!(said(&answer), (json!(true), revision));
     assert_eq!(cell.count("POST", RENEW), 0);
     assert_eq!(submit(&f, &receipt).0, 0);
     assert_eq!(cell.count("POST", RENEW), 1);
@@ -1125,4 +1131,352 @@ fn via_is_not_dropped_for_the_persons_sign_in() {
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(said.contains("more than one path"), "{out:?}");
     assert_eq!(after_mints(&cell).len(), 0);
+}
+
+/// A record of an attempt's own that holds no local path, and the remote every
+/// declared record names.
+fn answered(f: &Fixture, run: &str, attempt: u32) {
+    let mut chain = f.chain();
+    let entry = Entry {
+        kind: Kind::Evidence,
+        run_id: run.into(),
+        attempt,
+        subject: "question-answer".into(),
+        idempotency_key: None,
+        detail: json!({"question": "q1", "behavior": "allow"}),
+        effect_id: Identity::Absent,
+    };
+    let id = format!("fixture/{}", chain.records().len());
+    chain.append(&id, "2027-01-01T00:00:00Z", &entry).unwrap();
+}
+
+fn with_origin(f: &Fixture) {
+    let url = "https://github.com/o/r.git";
+    git(f.target.path(), &["remote", "add", "origin", url]);
+}
+
+fn submit_records(f: &Fixture, more: &[&str]) -> (i32, Value) {
+    let root = f.root();
+    let mut args = vec!["hosted", "submit-records", &root];
+    args.extend(more);
+    f.json(&args)
+}
+
+/// How many records an answer withholds for `reason`.
+fn withheld(answer: &Value, reason: &str) -> u64 {
+    let counts = answer["withheld"].as_array().unwrap();
+    let of = counts.iter().find(|c| c["reason"] == reason);
+    of.map_or(0, |c| c["count"].as_u64().unwrap())
+}
+
+/// What each submission carries: its attempts, as the records it declares say.
+fn attempts_in(request: &Request) -> Vec<u32> {
+    let body = String::from_utf8_lossy(&request.body).into_owned();
+    let mut found: Vec<u32> = body
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|record| record["payload"]["attempt"].as_u64())
+        .map(|n| u32::try_from(n).unwrap())
+        .collect();
+    found.dedup();
+    found
+}
+
+fn of_path<'a>(asked: &'a [Request], path: &str) -> Vec<&'a Request> {
+    asked.iter().filter(|r| r.path == path).collect()
+}
+
+/// Two attempts on one base: the base is registered once and names no base,
+/// each revision names its own, and each submission holds one attempt's records
+/// under that attempt's chain.
+#[test]
+fn via_records_of_each_attempt_go_under_its_own_chain() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    let (run, _) = accepted(&f);
+    answered(&f, &run, 1);
+    std::fs::write(f.bin.path().join("session.sh"), "echo more > more.txt\n").unwrap();
+    accepted(&f);
+    answered(&f, &run, 2);
+
+    // Without the run's name none of it is sent.
+    let (code, answer) = submit_records(&f, &[]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["outcome"], "nothing-to-submit");
+    assert!(withheld(&answer, "delegated-run") > 3, "{answer}");
+    assert_eq!(after_mints(&cell).len(), 0);
+
+    // Two attempts share a base, which is one revision of the three.
+    let (code, plan) = submit_records(&f, &["--run", &run, "--plan"]);
+    assert_eq!(code, 0, "{plan}");
+    assert_eq!(plan["plan"]["revisions"].as_array().unwrap().len(), 3);
+    let submissions = plan["plan"]["submissions"].as_array().unwrap();
+    assert_eq!(submissions.len(), 4, "{plan}");
+    let under = |s: &Value| s["under"]["attempt"] == s["attempt"];
+    assert!(submissions.iter().all(under), "{plan}");
+    assert_eq!(after_mints(&cell).len(), 0);
+
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    let asked = after_mints(&cell);
+    let registered = of_path(&asked, &revisions());
+    let bodies: Vec<Value> = registered.iter().map(|r| sent(r)).collect();
+    let based = |body: &&Value| body.get("base").is_some();
+    assert_eq!(bodies.len(), 3, "{bodies:?}");
+    assert_eq!(bodies.iter().filter(based).count(), 2);
+    // The revisions first.
+    assert!(bodies[2].get("base").is_none());
+    assert_eq!(bodies[2]["commit"], bodies[0]["base"]);
+
+    let mints: Vec<Request> = cell.requests();
+    let mints = of_path(&mints, MINT);
+    let submissions = of_path(&asked, SUBMISSIONS);
+    assert_eq!(submissions.len(), 4);
+    for request in &submissions {
+        let [n] = attempts_in(request)[..] else {
+            panic!("{:?}", attempts_in(request))
+        };
+        let own = chain_for(mints[n as usize - 1], |_| ());
+        assert_eq!(presented(request), own, "attempt {n}");
+        assert_eq!(submission(request)["spec"], SPEC);
+    }
+    for body in &bodies {
+        assert_eq!(body["spec"], SPEC);
+        let branch = body["branch"].as_str().unwrap();
+        assert!(
+            branch.starts_with(&format!("statecraft/{run}/")),
+            "{branch}"
+        );
+    }
+    let digests = answer["groups"].as_array().unwrap().iter();
+    assert!(
+        digests.clone().all(|g| g["chainDigest"].is_string()),
+        "{answer}"
+    );
+
+    // All of it is at the cell.
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!((code, &answer["outcome"]), (0, &json!("nothing-to-submit")));
+    assert_eq!(after_mints(&cell).len(), asked.len());
+}
+
+/// "The revision first": an attempt's own records wait for it, and a revision
+/// that `hosted submit` registered is not registered again.
+#[test]
+fn via_own_records_wait_for_the_revision() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    assert_eq!(delegated(&f).0, 0);
+    let run = attempts(&f)[0].0.clone();
+    answered(&f, &run, 1);
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["outcome"], "nothing-to-submit");
+    assert_eq!(withheld(&answer, "candidate-not-registered"), 1, "{answer}");
+    assert_eq!(after_mints(&cell).len(), 0);
+
+    std::fs::write(f.bin.path().join("suite"), "true").unwrap();
+    let out = f.cli(&["accept", &f.root(), &run, "--json"]);
+    let receipt = f.bin.path().join("receipt.json");
+    std::fs::write(&receipt, &out.stdout).unwrap();
+    assert_eq!(submit(&f, &receipt).0, 0);
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    let asked = after_mints(&cell);
+    // The revision by `hosted submit`, and the base by this verb.
+    let bodies: Vec<Value> = of_path(&asked, &revisions())
+        .iter()
+        .map(|r| sent(r))
+        .collect();
+    assert_eq!(bodies.len(), 2, "{bodies:?}");
+    assert!(bodies[0].get("base").is_some() && bodies[1].get("base").is_none());
+    assert_eq!(of_path(&asked, SUBMISSIONS).len(), 3);
+}
+
+/// What can no longer go under its chain goes by the person's own sign-in, and
+/// carries no chain: an attempt that lapsed and was followed, and every one
+/// once the cell has said that the delegation is revoked.
+#[test]
+fn expiry_and_revocation_leave_the_persons_own_sign_in() {
+    for case in ["followed", "revoked", "root-ended", "never-renewed"] {
+        let takes = taking(|_| (), |_| ());
+        let cell = Cell::start(Box::new(move |_, request, _| {
+            if case == "revoked" && request.header(CHAIN).is_some() {
+                return word(404, "delegation-revoked");
+            }
+            // The Root has ended, or the cell has a later attempt whose launch
+            // failed on this host.
+            if request.path == RENEW && case == "root-ended" {
+                return word(403, "delegation-expired");
+            }
+            if request.path == RENEW && case == "never-renewed" {
+                return word(403, "delegation-scope");
+            }
+            takes(request)
+        }));
+        let f = at_cell(&cell.origin, true);
+        with_origin(&f);
+        let (run, _) = accepted(&f);
+        if case == "followed" {
+            std::fs::write(f.bin.path().join("session.sh"), "echo more > more.txt\n").unwrap();
+            accepted(&f);
+            lapse(&f, &cell, &run, 1);
+        } else {
+            let expected = match case {
+                "revoked" => "delegation-revoked",
+                "root-ended" => "delegation-expired",
+                _ => "delegation-scope",
+            };
+            if case != "revoked" {
+                lapse(&f, &cell, &run, 1);
+            }
+            let (code, answer) = submit_records(&f, &["--run", &run]);
+            assert_eq!(code, 2, "{answer}");
+            assert_eq!(answer["reason"], expected);
+            assert_eq!(after_mints(&cell).len(), 1);
+        }
+        let before = after_mints(&cell).len();
+        let (code, answer) = submit_records(&f, &["--run", &run]);
+        assert_eq!(code, 0, "{case}: {answer}");
+        let asked = after_mints(&cell)[before..].to_vec();
+        let submissions = of_path(&asked, SUBMISSIONS);
+        let by_person = |r: &&&Request| r.header(CHAIN).is_none();
+        assert_eq!(submissions.iter().filter(by_person).count(), 1, "{case}");
+        for request in &asked {
+            if request.header(CHAIN).is_some() {
+                presented(request);
+                continue;
+            }
+            assert_eq!(bearer(request), Some(format!("Bearer {PERSON}").as_str()));
+            assert!(request.header(HOST_REQUEST).is_none());
+            if request.path == SUBMISSIONS {
+                assert_eq!(attempts_in(request), [1], "{case}");
+                assert!(submission(request).get("spec").is_none());
+            } else {
+                assert!(sent(request).get("branch").is_none());
+            }
+        }
+        assert_eq!(asked.iter().filter(|r| r.path == RENEW).count(), 0);
+        // A revision of two attempts is registered once.
+        let mut subjects: Vec<String> = of_path(&asked, &revisions())
+            .iter()
+            .map(|r| format!("{} {}", sent(r)["commit"], sent(r)["base"]))
+            .collect();
+        let registered = subjects.len();
+        subjects.sort();
+        subjects.dedup();
+        assert_eq!(subjects.len(), registered, "{case}");
+        let expected = if case == "followed" { 2 } else { 1 };
+        assert_eq!(submissions.len(), expected, "{case}");
+    }
+}
+
+/// Spec 123 section 3.6 rule 6 holds under a chain too: a refused submission
+/// is a line of the ledger, whichever word refused it.
+#[test]
+fn via_refused_submission_is_recorded() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| {
+        if request.path == SUBMISSIONS {
+            return word(403, "delegation-scope");
+        }
+        takes(request)
+    }));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    let (run, _) = accepted(&f);
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-scope");
+    let groups = answer["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 1, "{answer}");
+    assert_eq!(groups[0]["outcome"], "refused");
+    assert!(groups[0]["responseDigest"].is_string());
+    assert!(answer.get("notRecorded").is_none(), "{answer}");
+    let ledgers = f.home.path().join("hosted/run-records");
+    let kept = std::fs::read_dir(ledgers).unwrap().next().unwrap().unwrap();
+    let kept = std::fs::read_to_string(kept.path()).unwrap();
+    assert_eq!(kept.lines().count(), 1, "{kept}");
+}
+
+/// An attempt that an operator closed has no outcome and never a revision: its
+/// own records go under its chain and do not wait for one.
+#[test]
+fn via_reconciled_attempt_sends_its_own_records() {
+    let takes = taking(|_| (), |_| ());
+    let cell = Cell::start(Box::new(move |_, request, _| takes(request)));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    assert_eq!(delegated(&f).0, 0);
+    let run = attempts(&f)[0].0.clone();
+    // The supervisor died before it wrote the outcome.
+    let path = statecraft_run::record::chain_path(f.home.path(), f.target.path());
+    let text = std::fs::read_to_string(&path).unwrap();
+    let ended = |e: &Entry| e.kind == Kind::Outcome && e.subject == OUTCOME_SUBJECT;
+    let at = f.chain().entries().iter().position(ended).unwrap();
+    let before: Vec<&str> = text.lines().take(at).collect();
+    std::fs::write(&path, before.join("\n") + "\n").unwrap();
+    answered(&f, &run, 1);
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    assert!(
+        withheld(&answer, "candidate-not-registered") > 0,
+        "{answer}"
+    );
+    assert_eq!(after_mints(&cell).len(), 0);
+
+    let root = f.root();
+    let out = f.cli(&[
+        "run",
+        "reconcile",
+        &root,
+        &run,
+        "1",
+        "absent",
+        "unrecorded",
+        "alice",
+        "inspected",
+        "it",
+    ]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let (code, answer) = submit_records(&f, &["--run", &run]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(withheld(&answer, "candidate-not-registered"), 0, "{answer}");
+    let asked = after_mints(&cell);
+    let submissions = of_path(&asked, SUBMISSIONS);
+    assert_eq!(submissions.len(), 1, "{answer}");
+    presented(submissions[0]);
+}
+
+/// A run with a delegated run's id is never a person's, though its intent names
+/// no delegation that reads.
+#[test]
+fn via_unread_delegation_is_no_persons_run() {
+    let cell = Cell::start(Box::new(|_, _, _| cell::json(500, json!({}))));
+    let f = at_cell(&cell.origin, true);
+    with_origin(&f);
+    f.run();
+    let mut chain = f.chain();
+    let intent = chain
+        .entries()
+        .into_iter()
+        .find(|e| e.subject == INTENT_SUBJECT);
+    let mut entry = intent.unwrap();
+    entry.run_id = format!("{SPEC}.{}", "0123456789abcdef".repeat(2));
+    entry.detail["delegation"] = json!({"id": 7});
+    chain
+        .append("fixture/unread", "2027-01-01T00:00:00Z", &entry)
+        .unwrap();
+    let (code, answer) = submit_records(&f, &["--run", &entry.run_id]);
+    assert_eq!(code, 2, "{answer}");
+    assert_eq!(answer["reason"], "delegation-invalid");
+    let (_, plan) = submit_records(&f, &["--plan"]);
+    let withheld = plan["plan"]["withheld"].as_array().unwrap();
+    let unread = withheld.iter().filter(|w| w["reason"] == "delegated-run");
+    assert_eq!(unread.count(), 1, "{plan}");
+    assert_eq!(cell.requests().len(), 0);
 }
