@@ -108,6 +108,35 @@ pub fn parent_of(chain: &Chain, run: &str, attempt: u32, commit: &str) -> Result
         })
 }
 
+/// Whether the Root that `run` is under has ended: by this host's clock, or
+/// because the cell said so. The run has then ended too (section 3.10 rule 5).
+///
+/// # Errors
+///
+/// What was kept does not read.
+pub fn root_ended(home: &Path, root: &Path, chain: &Chain, run: &str) -> Result<bool, NoBlock> {
+    let runs = statecraft_run::session::runs(chain);
+    let attempts = runs.iter().find(|r| r.id == run).map(|r| &r.attempts);
+    let Some((attempt, delegation)) = attempts
+        .into_iter()
+        .flatten()
+        .rev()
+        .find_map(|a| Some((a.number, recorded(chain, run, a.number)?)))
+    else {
+        return Ok(false);
+    };
+    let over = |l: &Value| l["delegation"] == delegation["id"] && l["word"] == EXPIRED;
+    if delegated::kept_lines(home, ENDED)?.iter().any(over) {
+        return Ok(true);
+    }
+    let places = statecraft_home::launch::Places::of(home, root);
+    let run_id = run.to_string();
+    let records = statecraft_home::launch::AttemptIdentity { run_id, attempt }.records_dir(&places);
+    Ok(asked(&delegation)
+        .and_then(|asked| latest(&records, &asked)?.root_not_after)
+        .is_some_and(|end| crate::lease::now_ms() >= end))
+}
+
 /// Why a request under a chain gave no answer to go on with.
 pub enum Stop {
     /// The chain: its word, and what was met.

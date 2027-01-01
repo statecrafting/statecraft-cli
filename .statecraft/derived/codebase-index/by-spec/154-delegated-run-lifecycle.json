@@ -40,6 +40,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/statecraft-loop/",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/statecraft-run/",
         "source": "spec-edge"
       }
@@ -74,6 +78,19 @@
       {
         "locations": [
           {
+            "file": "crates/statecraft-loop/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-loop/"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/statecraft-run/"
           }
         ],
@@ -89,5 +106,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "9c600ca883e2ef2a724a0337494fe1f0f9ae3ec1bd73636f0147f02a3ec35c68"
+  "shardHash": "f5b0fef2b994588e2be8b4ab2ee3ca3ae5c770d366410f0ed7a150b5338c46b4"
 }

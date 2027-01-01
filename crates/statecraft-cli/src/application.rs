@@ -770,6 +770,7 @@ pub fn run_in_loop(
     spec_id: Option<&str>,
     choices: &WorkOrderChoices,
     from_loop: Option<&statecraft_trace::context::TraceContext>,
+    delegation: Option<&str>,
 ) -> Result<Response, Usage> {
     run_from(
         ctx,
@@ -780,7 +781,10 @@ pub fn run_in_loop(
         None,
         choices,
         from_loop,
-        &Start::default(),
+        &Start {
+            discard_work: false,
+            delegation,
+        },
     )
 }
 

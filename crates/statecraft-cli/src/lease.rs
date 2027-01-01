@@ -17,7 +17,9 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 /// a minute.
 const AGAIN_MS: u64 = 60_000;
 
-const EXPIRED: &str = "delegation-expired";
+pub(crate) const EXPIRED: &str = "delegation-expired";
+/// The detail of [`EXPIRED`] where no answer of the cell's said so.
+pub(crate) const LAPSED: &str = "the lease ended and no block follows it";
 const REVOKED: &str = "delegation-revoked";
 const UNSIGNED: &str = "request-not-sent";
 
@@ -70,10 +72,10 @@ impl Schedule {
 
     fn turn(&self, now: u64) -> Turn {
         if self.revoked || now >= self.not_after {
-            let (word, detail) = self.last.clone().unwrap_or_else(|| {
-                let why = "the lease ended and no block follows it";
-                (EXPIRED.to_string(), why.to_string())
-            });
+            let (word, detail) = self
+                .last
+                .clone()
+                .unwrap_or_else(|| (EXPIRED.to_string(), LAPSED.to_string()));
             return Turn::End(word, detail);
         }
         match self.ask_at {

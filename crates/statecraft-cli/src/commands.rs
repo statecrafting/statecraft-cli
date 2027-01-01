@@ -259,7 +259,8 @@ pub enum Verb {
     LandOpen,
     /// `land record <path> <run-id>`
     LandRecord,
-    /// `loop run <path> <operator> [--max-runs <n>] [--spec <id>]...`
+    /// `loop run <path> <operator> [--max-runs <n>] [--spec <id>]...
+    /// [--delegation <id>]`
     LoopRun,
     /// `run answer <path> <run-id> <question-id> <allow|deny> <operator> <reason...> [--note <text>]`
     RunAnswer,

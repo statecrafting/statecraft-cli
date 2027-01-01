@@ -58,6 +58,10 @@ pub struct Fake {
     pub delivered: Vec<RunRef>,
     /// Spec to its latest run.
     pub runs: BTreeMap<String, String>,
+    /// Spec to a run of it that is not of the loop's kind and has not ended.
+    pub others: BTreeMap<String, String>,
+    /// The delivered run is under a delegation.
+    pub delegated: bool,
     pub next: BTreeMap<String, Next>,
     pub next_reason: Option<String>,
     /// The detail the record gives beside `next_reason`.
@@ -153,6 +157,10 @@ impl World for Fake {
         Ok(self.runs.get(spec).cloned())
     }
 
+    fn other_open(&mut self, spec: &str) -> Result<Option<String>, String> {
+        Ok(self.others.get(spec).cloned())
+    }
+
     fn account(&mut self, run: &str) -> Result<Account, String> {
         self.current = Some(run.to_string());
         let next = *self.next.get(run).ok_or("unknown run")?;
@@ -172,6 +180,7 @@ impl World for Fake {
         Ok(Delivered {
             pull_request: 41,
             head: "abc123".into(),
+            delegated: self.delegated,
         })
     }
 

@@ -115,7 +115,7 @@ fn run_spec_is_read_from_the_intent_and_from_the_name_only_without_it() {
 fn run_spec_finds_the_latest_run_that_builds_it() {
     let f = Fixture::new();
     let mut chain = f.chain();
-    let latest = |chain: &Chain, spec| returns::latest_build_of(chain, spec);
+    let latest = |chain: &Chain, spec| returns::builds_of(chain, spec).pop().map(|(run, _)| run);
     assert_eq!(latest(&chain, SPEC), None);
     intent(&mut chain, SPEC, 1, json!({}));
     assert_eq!(latest(&chain, SPEC).as_deref(), Some(SPEC));

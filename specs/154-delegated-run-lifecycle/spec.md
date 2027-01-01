@@ -33,6 +33,8 @@ extends:
   - { spec: "038-hosted-client", unit: { kind: directory, path: "crates/statecraft-hosted/" }, nature: additive }
   # The run path and the verbs that name a run's spec.
   - { spec: "006-command-surface", unit: { kind: directory, path: "crates/statecraft-cli/" }, nature: additive }
+  # What a delegation changes in the loop's stops and its pick.
+  - { spec: "083-loop-driver", unit: { kind: directory, path: "crates/statecraft-loop/" }, nature: additive }
 depends_on:
   - "003-work-and-run-semantics"
   - "006-command-surface"
@@ -643,12 +645,6 @@ jointly.** One platform amendment covers minting an Execution block, and it
 and this spec agree. Both still come to the owner; no choice in section 6 is
 settled by it.
 
-**2026-12-22 (record, not an owner act): what the two sessions agree to
-recommend.** Two routes; the bearer once per delegation and host; a renewal
-that names four members; a prefix the cell sets; a run record the first mint
-creates; unique run ids; a rework as an attempt and a revision as a run;
-placement before the mint; and a run that ends with its Root.
-
 **2026-12-22: the delegation words on a registration are read here.** Draft
 155 R-4 asked for them, but only a delegated run of this spec sends such a
 request, so 155 could not have been completed alone. R-10 carries it.
@@ -700,13 +696,11 @@ on draft 149: it uses the host key of spec 127, the signature of spec 150 and th
 sign-in of spec 038, and none of 149's rules.
 
 **2026-12-31: built first, the spec a run is for (section 3.11).** The readers of
-section 3.11's table and the four places that number an attempt are changed. Three
+section 3.11's table and the four places that number an attempt are changed. Two
 choices of the build:
 
 - A later attempt of a run whose record has a `spec` member records it again.
 - A retry of a revision is refused as before. It names no unit of work.
-- A revision's pull request now names its spec on the `Statecraft-Spec` line, as
-  the table asks, and no longer the run.
 
 **2026-12-31: built second, the client of the two routes (sections 3.1 to 3.3).**
 It is tested against the platform's vector, copied from statecrafting/statecraft
@@ -754,8 +748,7 @@ the build:
   that end was asked for too early by the cell's clock, and is asked for again.
   Where the Root does not read, an unchanged block is taken for the last.
 - The outcome records `delegation`: each renewal's digest and times, and the word
-  that ended the attempt. Each renewed chain has a file of its own beside the first,
-  `delegation-chain.2` and on.
+  that ended the attempt. Each renewed chain has a file of its own beside the first.
 - The host's key is not compared while an attempt runs, since nothing is signed
   under the chain then. The verbs that submit compare it.
 
@@ -797,7 +790,19 @@ and 3.10).** Choices of the build:
 - A submission over the cell's 1 MiB for a request under a chain is refused
   `body-too-large`, and not split.
 
-Not built yet: the loop.
+**2027-01-01: built seventh, the loop (section 3.12).** Choices of the build:
+
+- Section 5 item 9 holds for a chainless loop too: an open delegated run of the spec
+  stops it. Only a Root's end excepts a run, not a revocation.
+- A delivered run of another kind is carried to its end, but a rework of it stops the
+  loop `other-run-open`. A person arms every delegated run, in either loop.
+- `delegation-expired` at a mint stops it as from a renewal. Any other word that ended
+  an attempt is the detail of `attempt-not-completed`.
+- A lease that only lapsed is that detail too: a person's `run` goes on under the
+  delegation.
+- A chainless loop still stops `still-ready` or `closed` where the spec's latest run
+  is a delegated one that ended so. A loop under a delegation with no run of its own
+  starts one, as section 3.12 item 1 says.
 
 ## 6. Open for the owner
 

@@ -68,6 +68,27 @@ pub const STILL_READY: &str = "still-ready";
 pub const CLOSED: &str = "closed";
 /// `operator-required` when a run waits on the owner's Environment.
 pub const REVIEW_EXCEPTION: &str = "review-exception";
+/// `operator-required` where `land arm` would act on a delegated run's pull
+/// request (spec 154 section 3.12).
+pub const LAND_ARM_DELEGATED: &str = "land-arm-delegated";
+/// `operator-required` when another run of the spec has not ended (spec 154
+/// section 5 item 9).
+pub const OTHER_RUN_OPEN: &str = "other-run-open";
+
+/// Spec 154 section 3.12: the stop for a word that kept an attempt under a
+/// delegation from starting or ended one, and for this product's own
+/// [`OTHER_RUN_OPEN`]; `None` for every word that is a refusal.
+#[must_use]
+pub fn of_delegation(word: &str) -> Option<Word> {
+    match word {
+        "delegation-lease-held" | "rate-limited" => Some(Word::Waiting),
+        "delegation-host-unbound"
+        | "delegation-revoked"
+        | "delegation-expired"
+        | OTHER_RUN_OPEN => Some(Word::OperatorRequired),
+        _ => None,
+    }
+}
 
 /// A stop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

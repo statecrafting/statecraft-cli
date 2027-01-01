@@ -56,6 +56,14 @@
           "kind": "directory",
           "path": "crates/statecraft-cli/"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "083-loop-driver",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-loop/"
+        }
       }
     ],
     "id": "154-delegated-run-lifecycle",
@@ -159,7 +167,7 @@
     ],
     "sectionDigests": {
       "1-purpose": "6683ec1b5fa52e86d864cf1f21139df0ac63086bbb341be8daf90fb74aad48ae",
-      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "9af3a70f75214c620426f8be9891dd2e5fa3ff5353ed68c12bb199d91a0631bf",
+      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "5cabb741b486be322c5900b62ae9588216ad77402de16f32cfb537336e6abdcb",
       "2-territory": "546a23d9d908d90de56eb34e6b5847c56813b1e1180e79ec6b9430bfdee13187",
       "3-1-a-delegated-attempt": "1e9a7b58dea34f5f862bbd264921562ddd1df153c5e7004ece5ef8cefd75f7ed",
       "3-10-expiry-and-revocation": "544389629d967905faa6ce7b151a65740decca81314653286727ecf63e44115a",
@@ -176,7 +184,7 @@
       "3-9-not-run-dispatch": "d9e1756720f616d12751e4ba117760f5a70a90434f0a2d32a978e5f0d20fce63",
       "3-behavior": "2f9e2a866d660247ea33edabd964ad5c793d331d6e7ffd2e14e8343c9c86abc4",
       "4-out-of-scope": "d9aaeed5ade08770a34b6015de2a70a8f14055f021a90cff8df6e4954746a9d6",
-      "5-resolved-decisions": "75eb0f04132f75fc0afe0498e6eda6a0ffce444eed43093e33659100378bceb0",
+      "5-resolved-decisions": "8651b6d92ac16ce3caf16506397b4fc20d01e559cf91a5dae5a0c47d84c24d91",
       "6-open-for-the-owner": "d2fcbf3f527246a74fe7413db2411ce08d9428f33d953091c2c002fdff9ab252",
       "verification": "9409569e2555b8d96db0b6b9bbebc29748cf37c0ea87fb3ccf5e5b3712734f71"
     },
@@ -208,6 +216,6 @@
     "summary": "The platform's design 12 (agent delegation) runs agent work under a chain of two blocks the cell signs. This spec is this product's half of the second one, the Execution block, written to say the same as the platform's spec 028. Before each attempt of a delegated run, `run` asks the cell to mint that attempt's block; it renews the block while it needs it, and stops when the delegation is revoked or its Root ends. A delegated run has a unique run id, so the spec a run is for is recorded and no longer read from the id. A run with no delegation stays the local run it is today and needs no hub. Delivery under a delegation waits for a platform spec that is not written. An earlier attempt is never renewed once a later one exists, by the owner's decision.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "9c600ca883e2ef2a724a0337494fe1f0f9ae3ec1bd73636f0147f02a3ec35c68",
+  "shardHash": "f5b0fef2b994588e2be8b4ab2ee3ca3ae5c770d366410f0ed7a150b5338c46b4",
   "specVersion": "1.11.0"
 }

@@ -27,13 +27,14 @@ use statecraft_run::record::{Chain, Kind, RecordError};
 use statecraft_run::refusal::RefusalEvent;
 use statecraft_run::report::ReportSource;
 use statecraft_run::review::{self, Effect};
+use statecraft_run::spec_return::builds_of;
 use statecraft_run::{base, lock, loop_record, question, session, work_order};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 /// The verb's usage line.
 pub const USAGE: &str = "usage: loop run <path> <operator> [--max-runs <n>] [--spec <id>]... \
-     [--session-metadata <key>=<value>]...";
+     [--session-metadata <key>=<value>]... [--delegation <id>]";
 
 /// `review show`'s `nextReason` for a run whose latest attempt did not complete.
 const NOT_COMPLETED: &str = "attempt-not-completed";
@@ -52,6 +53,9 @@ pub struct Operands {
     /// `--session-metadata`: the pairs every run the loop starts records
     /// (spec 097 section 3.7), as given, already validated.
     pub session_metadata: Vec<String>,
+    /// `--delegation`: the one every run the loop starts is under, and whose
+    /// runs alone it continues (spec 154 section 3.12).
+    pub delegation: Option<String>,
 }
 
 /// Read the operands. Anything that cannot be read is usage.
@@ -62,6 +66,7 @@ pub struct Operands {
 pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Operands, String> {
     let mut words = Vec::new();
     let (mut max_runs, mut specs, mut metadata) = (None, Vec::new(), Vec::new());
+    let mut delegation = None;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
         let mut value = |flag: &str| {
@@ -81,6 +86,16 @@ pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Oper
             }
             "--spec" => specs.push(value("--spec")?),
             "--session-metadata" => metadata.push(value("--session-metadata")?),
+            "--delegation" if delegation.is_none() => {
+                let id = value("--delegation")?;
+                if !crate::delegated::is_delegation_id(&id) {
+                    return Err(format!(
+                        "{USAGE}; --delegation is a delegation's id, 64 lowercase hexadecimal \
+                         digits"
+                    ));
+                }
+                delegation = Some(id);
+            }
             flag if flag.starts_with("--") => return Err(format!("{USAGE}; unknown {flag}")),
             word => words.push(word.to_string()),
         }
@@ -95,6 +110,7 @@ pub fn parse(rest: &[String], absolute: impl Fn(&str) -> PathBuf) -> Result<Oper
         max_runs,
         specs,
         session_metadata: metadata,
+        delegation,
     })
 }
 
@@ -252,7 +268,11 @@ fn operator_detail(
                 .pop()?;
             use statecraft_run::attempt::Outcome;
             match attempt.outcome? {
-                Outcome::Interrupted => {}
+                Outcome::Interrupted => {
+                    if let Some(word) = lease_word(chain, run, attempt.number) {
+                        return Some(word);
+                    }
+                }
                 Outcome::Refused => return refusal_word(chain, run, attempt.number),
                 Outcome::Failed => return failure_word(chain, run, attempt.number),
                 _ => return None,
@@ -318,6 +338,31 @@ fn failure_word(chain: &Chain, run: &str, n: u32) -> Option<String> {
         .find_map(|member| one_word(terminal[member].as_str()?))
 }
 
+/// The word that ended attempt `n` with its lease (spec 154 section 3.10).
+fn lease_word(chain: &Chain, run: &str, n: u32) -> Option<String> {
+    let detail = attempt_record(chain, run, n, Kind::Outcome, session::OUTCOME_SUBJECT)?;
+    one_word(detail.pointer("/delegation/ended/reason")?.as_str()?)
+}
+
+/// Whether the run's latest attempt ended with its lease and no word of the
+/// cell's.
+fn lease_lapsed(chain: &Chain, run: &str) -> bool {
+    let runs = session::runs(chain);
+    let latest = runs.iter().find(|r| r.id == run);
+    latest
+        .and_then(|r| r.attempts.last())
+        .and_then(|a| {
+            attempt_record(
+                chain,
+                run,
+                a.number,
+                Kind::Outcome,
+                session::OUTCOME_SUBJECT,
+            )
+        })
+        .is_some_and(|d| d["delegation"]["ended"]["detail"] == crate::lease::LAPSED)
+}
+
 fn landed(exit: i32, reason: Option<String>) -> Performed {
     Performed {
         exit,
@@ -356,6 +401,8 @@ fn run_choices(flags: &[String]) -> Result<application::WorkOrderChoices, String
                 );
             }
             "--operator" => choices.operator = Some(value),
+            // The world's own, which the step's argument vector names.
+            "--delegation" => {}
             "--session-metadata" => metadata.push(value),
             other => return Err(format!("unknown {other}")),
         }
@@ -379,6 +426,8 @@ struct CliWorld<'a, 'c> {
     /// The invocation's trace context (spec 097 section 3.6), handed to every
     /// run it starts.
     trace: Option<statecraft_trace::context::TraceContext>,
+    /// The delegation the loop is under.
+    delegation: Option<String>,
 }
 
 impl CliWorld<'_, '_> {
@@ -572,10 +621,34 @@ impl World for CliWorld<'_, '_> {
     }
 
     fn latest_run(&mut self, spec: &str) -> Result<Option<String>, String> {
-        Ok(statecraft_run::spec_return::latest_build_of(
-            &self.chain()?,
-            spec,
-        ))
+        for (run, delegation) in builds_of(&self.chain()?, spec).into_iter().rev() {
+            // With no delegation, spec 083 section 3.4 rule 4 holds as it is:
+            // a run that merged or was closed is not built again, whichever
+            // kind it was.
+            if delegation == self.delegation
+                || self.delegation.is_none() && self.account(&run)?.next.ended()
+            {
+                return Ok(Some(run));
+            }
+        }
+        Ok(None)
+    }
+
+    fn other_open(&mut self, spec: &str) -> Result<Option<String>, String> {
+        let chain = self.chain()?;
+        for (run, delegation) in builds_of(&chain, spec) {
+            if delegation == self.delegation {
+                continue;
+            }
+            let (home, root) = (self.ctx.home, &self.root);
+            let over = delegation.is_some()
+                && crate::attempt_chain::root_ended(home, root, &chain, &run)
+                    .map_err(|(word, detail)| format!("{word}: {detail}"))?;
+            if !over && !self.account(&run)?.next.ended() {
+                return Ok(Some(run));
+            }
+        }
+        Ok(None)
     }
 
     fn account(&mut self, run: &str) -> Result<Account, String> {
@@ -584,10 +657,25 @@ impl World for CliWorld<'_, '_> {
         let next = Next::parse(word)
             .ok_or_else(|| format!("`{word}` is not a `next` word this build reads"))?;
         let chain = self.chain()?;
-        let next_reason = value["nextReason"].as_str().map(str::to_string);
+        let mut next_reason = value["nextReason"].as_str().map(str::to_string);
+        let mut detail = operator_detail(&chain, run, next_reason.as_deref(), &value);
+        // Spec 154 section 3.12 item 3: a renewal's word that only a person
+        // can answer is the reason itself. A lease that only lapsed is not
+        // one: the delegation may go on.
+        let lapsed = lease_lapsed(&chain, run)
+            && !crate::attempt_chain::root_ended(self.ctx.home, &self.root, &chain, run)
+                .map_err(|(word, detail)| format!("{word}: {detail}"))?;
+        let person = |word: &mut String| {
+            !lapsed && stop::of_delegation(word) == Some(Word::OperatorRequired)
+        };
+        if next_reason.as_deref() == Some(NOT_COMPLETED)
+            && let Some(word) = detail.take_if(person)
+        {
+            next_reason = Some(word);
+        }
         Ok(Account {
             next,
-            detail: operator_detail(&chain, run, next_reason.as_deref(), &value),
+            detail,
             next_reason,
             version: loop_record::run_version(&chain, run),
         })
@@ -611,7 +699,12 @@ impl World for CliWorld<'_, '_> {
             .or_else(|| fact(Effect::Push, "commit"))
             .and_then(|c| c.as_str().map(str::to_string))
             .ok_or_else(|| format!("run {run} records no pushed commit"))?;
-        Ok(Delivered { pull_request, head })
+        let delegated = statecraft_run::spec_return::delegation_of_run(&self.chain()?, run);
+        Ok(Delivered {
+            pull_request,
+            head,
+            delegated: delegated.is_some(),
+        })
     }
 
     fn last_record(&mut self, run: &str) -> Option<RecordRef> {
@@ -644,15 +737,30 @@ impl World for CliWorld<'_, '_> {
                     arg(2),
                     &choices,
                     self.trace.as_ref(),
+                    self.delegation.as_deref(),
                 )),
                 Err(e) => performed(Err(Usage(e))),
             },
-            Step::Rework => performed(application::run_rework(
-                ctx,
-                &path,
-                arg(2),
-                arg(4).unwrap_or_default(),
-            )),
+            Step::Rework => {
+                let run = arg(4).unwrap_or_default();
+                // A delivered run of another kind is carried to its end, and
+                // no attempt of it is started (spec 154 R-12).
+                match self.chain() {
+                    Ok(chain)
+                        if statecraft_run::spec_return::delegation_of_run(&chain, run)
+                            == self.delegation =>
+                    {
+                        performed(application::run_rework(ctx, &path, arg(2), run))
+                    }
+                    Ok(_) => Performed {
+                        exit: 2,
+                        reason: Some(stop::OTHER_RUN_OPEN.into()),
+                        detail: Some(run.to_string()),
+                        ..Performed::default()
+                    },
+                    Err(e) => landed(4, Some(e)),
+                }
+            }
             Step::Accept => performed(application::accept(ctx, &path, arg(2))),
             Step::Judge => performed(
                 judging::parse(&argv[2..], |p: &str| PathBuf::from(p))
@@ -744,17 +852,20 @@ fn work_report(root: &Path) -> Result<statecraft_run::CorpusReport, Box<Performe
 
 /// The verb that starts a new attempt of a run whose latest did not complete
 /// (spec 147 section 3.4). The loop starts none itself.
-fn next_attempt(path: &Path, stop: &Stop) -> Option<Vec<String>> {
+fn next_attempt(path: &Path, stop: &Stop, delegation: Option<&str>) -> Option<Vec<String>> {
     let spec = stop.spec.as_ref().or(stop.run.as_ref())?;
+    let mut verb = vec!["run".into(), path.display().to_string(), spec.clone()];
+    if let Some(id) = delegation {
+        verb.extend(["--delegation".into(), id.into()]);
+    }
     (stop.word == Word::OperatorRequired && stop.reason.as_deref() == Some(NOT_COMPLETED))
-        .then(|| vec!["run".into(), path.display().to_string(), spec.clone()])
+        .then_some(verb)
 }
 
 /// The answer of section 3.8: one object, and the exit its stop gives.
 fn answer(
     invocation: &str,
-    path: &Path,
-    operator: &str,
+    op: &Operands,
     configuration: Value,
     iterations: Vec<Value>,
     stop: &Stop,
@@ -766,6 +877,7 @@ fn answer(
         2 => Exit::Refused,
         _ => Exit::Failed,
     };
+    let operator = &op.operator;
     let mut summary = format!("loop {invocation} by {operator}: {}", stop.word.word());
     for part in [&stop.reason, &stop.detail].into_iter().flatten() {
         summary.push_str(&format!(", {part}"));
@@ -781,7 +893,7 @@ fn answer(
         "iterations": iterations,
         "stop": stop,
     });
-    if let Some(next) = next_attempt(path, stop) {
+    if let Some(next) = next_attempt(&op.path, stop, op.delegation.as_deref()) {
         summary.push_str(&format!(
             "a new attempt is: statecraft-cli {}\n",
             next.join(" ")
@@ -795,15 +907,7 @@ fn answer(
 pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
     let invocation = format!("loop-{}-{}", ctx.clock.now_unix(), std::process::id());
     let refuse = |stop: Stop, configuration: Value| {
-        answer(
-            &invocation,
-            &op.path,
-            &op.operator,
-            configuration,
-            Vec::new(),
-            &stop,
-            false,
-        )
+        answer(&invocation, op, configuration, Vec::new(), &stop, false)
     };
     let refused =
         |reason: &str, detail: String| Stop::new(Word::Refused).reason(reason).detail(detail);
@@ -839,10 +943,13 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
         }
         Err(e) => return refuse(refused("halt-state-unreadable", e), Value::Null),
     }
-    let configured = match configured(&root, op.max_runs) {
+    let mut configured = match configured(&root, op.max_runs) {
         Ok(c) => c,
         Err(stop) => return refuse(stop, Value::Null),
     };
+    if let Some(id) = &op.delegation {
+        configured.view["delegation"] = json!({"value": id, "layer": Layer::RunChoice.word()});
+    }
     // Spec 002 section 3.16: a run choice outside a constraint is refused.
     if configured.max_runs > configured.member.max_runs {
         let detail = format!(
@@ -885,6 +992,9 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
     for pair in &op.session_metadata {
         run_flags.extend(["--session-metadata".to_string(), pair.clone()]);
     }
+    if let Some(id) = &op.delegation {
+        run_flags.extend(["--delegation".to_string(), id.clone()]);
+    }
     let options = Options {
         invocation: invocation.clone(),
         path: op.path.display().to_string(),
@@ -906,6 +1016,7 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
         stepping: NO_RUN.to_string(),
         started: Instant::now(),
         trace,
+        delegation: op.delegation.clone(),
     };
     // Section 3.10 rule 1, once admission has passed and under the loop lock,
     // so a refused invocation appends nothing.
@@ -935,8 +1046,7 @@ pub fn run(ctx: &Context<'_>, op: &Operands) -> Response {
     };
     answer(
         &invocation,
-        &op.path,
-        &op.operator,
+        op,
         view,
         closed,
         &outcome.stop,
