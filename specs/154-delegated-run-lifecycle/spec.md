@@ -129,8 +129,8 @@ delegation: a chain of two blocks, both signed by the platform issuer.
 
 The platform's spec 028 says how the cell signs an Execution block; this is
 the host's half. The owner directed on 2026-12-22 (item 32 of that day's
-decisions) that the two are drafted together. The platform's half was approved
-first, on its own.
+decisions) that the two are drafted together. The platform's half is a
+spec of its own, with its own approval.
 
 **A grant for acts is not used here.** The platform's spec 018 also has a
 grant under which a machine only decides. Spec 028 signs no block for it and
@@ -138,9 +138,8 @@ answers `delegation-scope`, so a run started under one is refused with that
 word and nothing is launched (section 3.3). A later spec may add it.
 
 **How to read section 3.** Its choices are in section 5: item 14 is the
-owner's; the others were agents' choices, settled by the owner's approval of
-this spec.
-"Section 5 item N" is a row of that section's table of 2026-12-23.
+owner's; the others are agents' choices, which only the owner's act that
+approves this spec settles. "Section 5 item N" is a row of that section's table of 2026-12-23.
 
 A delegated run exists against a fake cell only until the platform lifts its
 own block. Platform spec 026, approved, holds the conditions, and the
@@ -695,9 +694,10 @@ and one more place already asks `spec_of_run`. This spec no longer depends on
 draft 149: it uses the host key of spec 127, the signature of spec 150 and the
 sign-in of spec 038, and none of 149's rules.
 
-**2026-12-31: approved by the owner's merge of this change.** With it the
-answers drafted on 2026-12-23 are the owner's. The platform's spec 028 was
-approved the same day, and its text was read again for this.
+**2026-12-31 (record, not an owner act): what approval would settle.** The
+answers drafted on 2026-12-23 stay agents' choices until the owner's own act
+approves this spec. The platform's spec 028, as its main branch has it, was read
+again for this text.
 
 ## 6. Open for the owner
 
