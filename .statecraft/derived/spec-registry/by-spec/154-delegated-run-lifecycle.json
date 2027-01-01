@@ -132,9 +132,9 @@
       }
     ],
     "sectionDigests": {
-      "1-purpose": "1b8859ea3a43d7365f32f77db1920df3aafc2069bb6660b2e4e6c626c401f438",
-      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "6f174c6d6c31dbab05f69e608f028abc90766542090b219b590a3809ba93a6c2",
-      "2-territory": "95cdf9c37d3542788e6f592af2ee1a0bc6ca247e2514e8329a9035a1812ef673",
+      "1-purpose": "963cec7a6348dcc4a41551378ec08e79d21435c4ec89e38473aa08bc05bc9eae",
+      "154-a-delegated-run-s-lifecycle-and-the-chainless-local-run": "99255acb507c9a62568d4daee12defd6e4d62abcdc1bc561b14533e97ce7ad0b",
+      "2-territory": "546a23d9d908d90de56eb34e6b5847c56813b1e1180e79ec6b9430bfdee13187",
       "3-1-a-delegated-attempt": "1e9a7b58dea34f5f862bbd264921562ddd1df153c5e7004ece5ef8cefd75f7ed",
       "3-10-expiry-and-revocation": "544389629d967905faa6ce7b151a65740decca81314653286727ecf63e44115a",
       "3-11-the-run-id-and-the-spec-it-is-for": "a437197d880943af2b061e9e9e2790e679d86c24df232d1d50ca38a12eb3238e",
@@ -150,7 +150,7 @@
       "3-9-not-run-dispatch": "d9e1756720f616d12751e4ba117760f5a70a90434f0a2d32a978e5f0d20fce63",
       "3-behavior": "2f9e2a866d660247ea33edabd964ad5c793d331d6e7ffd2e14e8343c9c86abc4",
       "4-out-of-scope": "d9aaeed5ade08770a34b6015de2a70a8f14055f021a90cff8df6e4954746a9d6",
-      "5-resolved-decisions": "0c6a76375fd82bedcbc0fc0e8a33f4a42e6988760982c37827bc27655a3b5469",
+      "5-resolved-decisions": "7e331469d2d468cb277e0ba781ff95b3b6bbd40a5afde6c8a3f6fc3e9202275a",
       "6-open-for-the-owner": "d2fcbf3f527246a74fe7413db2411ce08d9428f33d953091c2c002fdff9ab252",
       "verification": "9409569e2555b8d96db0b6b9bbebc29748cf37c0ea87fb3ccf5e5b3712734f71"
     },
@@ -178,10 +178,10 @@
       "Verification"
     ],
     "specPath": "specs/154-delegated-run-lifecycle/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "The platform's design 12 (agent delegation) runs agent work under a chain of two blocks the cell signs. This spec is this product's half of the second one, the Execution block, written to say the same as the platform's spec 028. Before each attempt of a delegated run, `run` asks the cell to mint that attempt's block; it renews the block while it needs it, and stops when the delegation is revoked or its Root ends. A delegated run has a unique run id, so the spec a run is for is recorded and no longer read from the id. A run with no delegation stays the local run it is today and needs no hub. Delivery under a delegation waits for a platform spec that is not written. An earlier attempt is never renewed once a later one exists, by the owner's decision.\n",
     "title": "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
   },
-  "shardHash": "a29353c8ca227b8e372060c853385aab6e5f59c69147511d4fafb1d77eb90de4",
+  "shardHash": "3c6d7ba35d9a6b2f4a8f89f5c0c9c1434a85d9f8e830a680b33635cefe411370",
   "specVersion": "1.11.0"
 }

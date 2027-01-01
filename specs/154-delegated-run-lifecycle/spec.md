@@ -1,7 +1,7 @@
 ---
 id: "154-delegated-run-lifecycle"
 title: "A delegated run's attempts each run under a cell-signed Execution block and need the hub, and a run with no delegation stays the local run it is today"
-status: draft
+status: approved
 implementation: pending
 created: "2026-12-12"
 summary: >
@@ -129,8 +129,8 @@ delegation: a chain of two blocks, both signed by the platform issuer.
 
 The platform's spec 028 says how the cell signs an Execution block; this is
 the host's half. The owner directed on 2026-12-22 (item 32 of that day's
-decisions) that the two are drafted together. Each comes to the owner to
-ratify on its own, and this one is not in force before that.
+decisions) that the two are drafted together. The platform's half was approved
+first, on its own.
 
 **A grant for acts is not used here.** The platform's spec 018 also has a
 grant under which a machine only decides. Spec 028 signs no block for it and
@@ -138,7 +138,8 @@ answers `delegation-scope`, so a run started under one is refused with that
 word and nothing is launched (section 3.3). A later spec may add it.
 
 **How to read section 3.** Its choices are in section 5: item 14 is the
-owner's, the others are agents' until this spec is ratified.
+owner's; the others were agents' choices, settled by the owner's approval of
+this spec.
 "Section 5 item N" is a row of that section's table of 2026-12-23.
 
 A delegated run exists against a fake cell only until the platform lifts its
@@ -151,8 +152,8 @@ request is answered `delegation-not-admitted`.
 This spec establishes no file. The implementing change extends
 `crates/statecraft-run/`, `crates/statecraft-loop/`,
 `crates/statecraft-land/`, `crates/statecraft-hosted/` and
-`crates/statecraft-cli/`, and declares those edges when this spec is
-ratified; this draft carries none.
+`crates/statecraft-cli/`, and declares those edges itself; this text carries
+none.
 
 ## 3. Behavior
 
@@ -693,6 +694,10 @@ read again: the four that count attempts and the thirteen readers are the same,
 and one more place already asks `spec_of_run`. This spec no longer depends on
 draft 149: it uses the host key of spec 127, the signature of spec 150 and the
 sign-in of spec 038, and none of 149's rules.
+
+**2026-12-31: approved by the owner's merge of this change.** With it the
+answers drafted on 2026-12-23 are the owner's. The platform's spec 028 was
+approved the same day, and its text was read again for this.
 
 ## 6. Open for the owner
 

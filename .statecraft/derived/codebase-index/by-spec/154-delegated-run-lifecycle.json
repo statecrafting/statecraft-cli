@@ -32,8 +32,8 @@
     ],
     "implementingPaths": [],
     "specId": "154-delegated-run-lifecycle",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a29353c8ca227b8e372060c853385aab6e5f59c69147511d4fafb1d77eb90de4"
+  "shardHash": "3c6d7ba35d9a6b2f4a8f89f5c0c9c1434a85d9f8e830a680b33635cefe411370"
 }
