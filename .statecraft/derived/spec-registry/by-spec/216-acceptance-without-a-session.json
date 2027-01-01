@@ -1,0 +1,99 @@
+{
+  "record": {
+    "amends": [
+      "123-run-record-submission",
+      "170-admission-policy-v3"
+    ],
+    "created": "2027-01-01",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "005-acceptance-and-evidence",
+      "082-judges-and-decision",
+      "123-run-record-submission",
+      "127-host-signing-key",
+      "170-admission-policy-v3",
+      "204-host-key-enrolled-by-act"
+    ],
+    "id": "216-acceptance-without-a-session",
+    "implementation": "pending",
+    "obligations": [
+      {
+        "anchor": "3-1-the-acceptance",
+        "id": "R-1",
+        "kind": "requirement",
+        "text": "Spec 170 section 3.4 rule 3 no longer asks a session identity of the acceptance record: the evaluator counts an acceptance that names none, and compares none it is given with the authoring attempt's; every other condition of section 3.4 on the acceptance holds unchanged, its word, its tree and its qualifying signature, and an acceptance that fails one counts the decision as none."
+      },
+      {
+        "anchor": "3-2-the-judges",
+        "id": "R-2",
+        "kind": "requirement",
+        "text": "Every judge record is held to spec 170 section 3.4 rule 3 as written: its session identity is recorded and differs from the authoring attempt's, which is recorded too, and for a kind critical_decision_kinds names it comes from a host other than the authoring attempt's or from the cell."
+      },
+      {
+        "anchor": "3-3-the-session-of-the-authoring-attempt",
+        "id": "R-3",
+        "kind": "requirement",
+        "text": "When an attempt's provider session reported its identity, the launch appends one evidence record of subject attempt-session before the attempt's outcome, holding the adapter, the model and that session identity and nothing else; hosted submit-records admits that subject with kind evidence and sends it against the attempt's base; the authoring attempt's session is read from it, and where it is absent or its signature does not qualify the delegated decision counts as none."
+      },
+      {
+        "anchor": "3-4-what-does-not-change",
+        "id": "I-1",
+        "kind": "invariant",
+        "text": "No existing record changes form: an acceptance and an outcome gain and lose no member, and none already written is rewritten or signed after the fact; every undelegated decision, every evaluation under policy versions 1 and 2 and under version 3 switched off, and every other condition of spec 170 are unchanged."
+      },
+      {
+        "anchor": "3-5-scenarios",
+        "id": "V-1",
+        "inputs": [
+          "crates/statecraft-envelope/src/admission.rs",
+          "crates/statecraft-envelope/tests/admission_policy_v3.rs",
+          "crates/statecraft-cli/src/launch.rs",
+          "crates/statecraft-cli/src/record_submission.rs",
+          "crates/statecraft-cli/tests/hosted_submit_records.rs"
+        ],
+        "kind": "verification",
+        "text": "Each row of section 3.5's table gives the result that row names, from a fixture in which every other condition of spec 170 holds; and a launched attempt of a fixture repository leaves one attempt-session record, signed when the host has a key, which hosted submit-records sends from a home whose path is known to it while it withholds that attempt's outcome as local-path."
+      }
+    ],
+    "sectionDigests": {
+      "1-purpose": "ece79c720abe1fa56a33970f91afe4cfbb0e87c5049111be3b65bfffdce0461c",
+      "2-territory": "150eb0996a506d2494c6d18cb0e44de4e857f37a7c4b53dd685005f0b14145e1",
+      "216-an-acceptance-needs-no-session": "7dc9d6d4416baf725b909ef46091940d3c58923b18c04b29d0a09173ac6859b3",
+      "3-1-the-acceptance": "0e5bf920c69e8f0d253f3a4ddf0dff0ed32bc624deef3d74b5cd29ba982c2582",
+      "3-2-the-judges": "617d72313daebab85ddf49051c6e365ec622f446ec65f806c3dd847a7ab81cd7",
+      "3-3-the-session-of-the-authoring-attempt": "11626d79dd8851611f6c559811e99b5e5be04bcc66862a42a46893ad88f7db83",
+      "3-4-what-does-not-change": "d7c5c6634081cbc8e41f1279de301ee43570427eda80333b5b7c33118c90f761",
+      "3-5-scenarios": "58899b189e6b30ed944c86da2d383045fffe1f4f624908b393476a90bbdd81e3",
+      "3-6-what-this-does-not-prove": "92cbe11728492c6479f81b9516aa30e5da8052bf83ea86ba4c6d43f73d63faae",
+      "3-7-the-platform": "f69a641655b9649bc40cbf056c7f70c43381c3e2370df56e230042fd7797149b",
+      "3-behavior": "dd060bdbe1b1e17a8f1d337d95b3b4c622fd447382ca0ea26ed59d4d8afeae71",
+      "4-out-of-scope": "e9a65b6111f80ecce192c8cd18a216eb2abcdb5942ce89c3eec4d608920615ad",
+      "5-resolved-decisions": "404b0e94deede2e5913c49306ef8f8a7aa61338182b4d384bfce175175cae2d8",
+      "6-open-for-the-owner": "e97de133bc14b5fcd6f67402fa6fb283a3c0409300fa99ef41efe2814335c5de",
+      "verification": "a6950c2805eccda41287295df70b4b93f81ddc359b5f543c5b9c169edd81410d"
+    },
+    "sectionHeadings": [
+      "216: An acceptance needs no session",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "3.1 The acceptance",
+      "3.2 The judges",
+      "3.3 The session of the authoring attempt",
+      "3.4 What does not change",
+      "3.5 Scenarios",
+      "3.6 What this does not prove",
+      "3.7 The platform",
+      "4. Out of scope",
+      "5. Resolved decisions",
+      "6. Open for the owner",
+      "Verification"
+    ],
+    "specPath": "specs/216-acceptance-without-a-session/spec.md",
+    "status": "draft",
+    "summary": "Amends specs 170 and 123. Spec 170 section 3.4 has every record of the evidence name the provider session that produced it. An acceptance is formed by the verb accept, in the operator's process, and no provider session produces it, so it names none and every delegated decision counts as none. This spec lowers that requirement for the acceptance alone. Its host's enrolled signature and its binding to the candidate tree stand in its place. The rule for judge records does not change: at least one must come from another recorded session. The authoring attempt's session is compared with it, and the only record that names that session holds local paths, so it is never sent. A small record of its own now names it.\n",
+    "title": "The acceptance record behind a delegated decision is judged by its host's signature and its tree and need not name a session, and the authoring attempt's session gets a record that can be sent"
+  },
+  "shardHash": "58d59584ab107a23947dc14d30dd9e083b2ee47c08602204bd0f4d112a541cac",
+  "specVersion": "1.11.0"
+}
