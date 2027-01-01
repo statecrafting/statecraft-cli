@@ -20,7 +20,7 @@
         "anchor": "3-1-the-refusal",
         "id": "R-1",
         "kind": "requirement",
-        "text": "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed; the refusal names that attempt and the workspace, says to copy the workspace first, and names the flag of R-2."
+        "text": "An attempt whose begin would remove the run's workspace under spec 093 section 3.2 is refused work-not-taken-over, exit 2, before any record is appended, any file is removed and any process exists, when an attempt since the workspace's current preparation ended with its provider claiming completed and no later or same attempt's record says that its candidate was empty; the refusal names that attempt and the workspace, says to copy the workspace first, and names the flag of R-2."
       },
       {
         "anchor": "3-2-discarding-it",
@@ -35,13 +35,19 @@
         "text": "run --dry-run gives the refusal of R-1 where run would, and with the flag reports that the workspace would be removed; it removes nothing."
       },
       {
+        "anchor": "3-5-what-run-says",
+        "id": "R-4",
+        "kind": "requirement",
+        "text": "The --json answer of run carries the candidate member its outcome records, and has none where the outcome has none; where that member's state is not committed, the text says that there is no candidate and why, and, unless the state is empty, where the files are and to copy them before running again."
+      },
+      {
         "anchor": "3-4-what-does-not-change",
         "id": "I-1",
         "kind": "invariant",
         "text": "A run with a candidate in force, a rework, and a start that would not remove the workspace behave as spec 093 has them."
       },
       {
-        "anchor": "3-5-scenarios",
+        "anchor": "3-6-scenarios",
         "id": "V-1",
         "inputs": [
           "crates/statecraft-run/src/session.rs",
@@ -49,22 +55,22 @@
           "crates/statecraft-cli/src/dry_run.rs"
         ],
         "kind": "verification",
-        "text": "Each row of section 3.5's table gives the result that row names."
+        "text": "Each row of section 3.6's table gives the result that row names."
       }
     ],
     "sectionDigests": {
-      "1-purpose": "e1849c03dc8fc451c3b7044c291329c8f539bc0f6f0f16ffbdb4e6aa4b3ed518",
+      "1-purpose": "549cd42edb8b87d6f0a669128969e171002baa30826ce11095a251ea65f5375d",
       "2-territory": "bcdc9d8223582efb32874bb74bf9a4759a51bad4af29bb21a66fbb0202877470",
-      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "d0d7a8968270d0e020f059eabe8dccfae528bd44015f18eecbd3784a8600a533",
-      "3-1-the-refusal": "57c9d580c8b1957c5ccd66c33b60e5323ee04e324768520e300ea10628a08ff4",
+      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "1b5f622cf47039ca69859357121ce4b8dfa34638d8750826f2738225be508051",
+      "3-1-the-refusal": "f0c576fc23e1a7eb4481726ea05e95f6047e131408414f7b55eaff7b2c8f83d8",
       "3-2-discarding-it": "bd4a173a9a4a72f8b308b42721a79324b8bf7ed12c8ee89dc6a9bf3405badfde",
       "3-3-the-dry-run": "13e22538995c7b108ca3c877446de72ef6d12b8ccd177e6213fc7bff8762db1e",
-      "3-4-what-does-not-change": "0c6c8289925cbc0b8d0c62d01c35dc60ebb442e692ab2170a0cbd3cc0023a6a2",
-      "3-5-scenarios": "0d416072a288cd02dda2b0dd05583c4b08350383e3fb1ae37f991cef08ba105d",
-      "3-behavior": "f3a73f4e0bb330ec87718fd0f09eeee4a546ea40cce05a6c6f7b0de55f4f27d0",
+      "3-4-what-does-not-change": "c6f472e701f2567a6760f1c166a4ffbf80028722e4b1910f8ac83e0909cdfe92",
+      "3-5-what-run-says": "74a48898833d9f16390470195f0dbd7075d73a7338b4c484bb157f4c90cb03f3",
+      "3-6-scenarios": "64097909627a2f22ea17573ecd8f9852636937ccb650c2715d9ef22d2e8dede2",
+      "3-behavior": "27e4a02719052ee42fd1500d447015a4b06aeef0c1935d6bcdc42f743e29c03d",
       "4-out-of-scope": "a13083988a4df3ef5f52c2f245110af8e41ad10eda8794c1aba6364842757a64",
-      "5-resolved-decisions": "8f3176e1be4f8d44c0a36857e4cb66961a1879fe51a9566ba9c76c2affc477ba",
-      "6-open-for-the-owner": "3636ec10142f0e8fe906061229cb0301ab04ef434b902cffef2c9732a33b1b76",
+      "5-resolved-decisions": "267c38b581f264b4a94cdd13cfbe10ee52f96974a9bce1ceb44f874ce99a801f",
       "verification": "116cecca510e66156a5b071eb6b9d378abf889f8e627309fb97a63d8caa0d4cb"
     },
     "sectionHeadings": [
@@ -76,17 +82,17 @@
       "3.2 Discarding it",
       "3.3 The dry run",
       "3.4 What does not change",
-      "3.5 Scenarios",
+      "3.5 What run says",
+      "3.6 Scenarios",
       "4. Out of scope",
       "5. Resolved decisions",
-      "6. Open for the owner",
       "Verification"
     ],
     "specPath": "specs/214-finished-work-is-kept/spec.md",
-    "status": "draft",
-    "summary": "Amends spec 093. When a provider finishes its work and the product then refuses to take it over, no candidate holds that work and the run's workspace is the only place with all its files. Starting the run again removes the workspace. This makes such a start refuse, say how to keep the files, and go on only when the person adds a flag that says to discard them.\n",
+    "status": "approved",
+    "summary": "Amends spec 093. When a provider finishes its work and the product then refuses to take it over, no candidate holds that work and the run's workspace is the only place with all its files. Starting the run again removes the workspace. This makes such a start refuse, say how to keep the files, and go on only when the person adds a flag that says to discard them. It also makes run say when a completed attempt left no candidate, and why.\n",
     "title": "A new start keeps finished work that no candidate holds, until a person says to discard it"
   },
-  "shardHash": "b37ea81ab22985706dba4156fe8ee6793641cf4d9e980eb24539c2024ec7b9ca",
+  "shardHash": "3794d9ce278c946b62dffd22a83a2fc6821f2babb833ee5be39821cb52c2e4c4",
   "specVersion": "1.11.0"
 }
