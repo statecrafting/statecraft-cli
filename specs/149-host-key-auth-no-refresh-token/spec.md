@@ -85,7 +85,7 @@ additive `extends` edges; a draft declares none.
    person's sign-in binds a host; the host's key cannot.
 2. Login then revokes the whole token set and forgets it. No token of it is
    ever written to disk (R-1). A binding that fails leaves the host logged
-   out, with the tokens revoked (section 6 item 10).
+   out, with the tokens revoked.
 3. Login then tries one heartbeat signed by the host's key, and says whether
    the hub admits it. When it does not, login still succeeds: the host is
    bound. It names the key id and says what is left to do: an owner of the
@@ -132,8 +132,7 @@ additive `extends` edges; a draft declares none.
    | `404` | the hub does not hold this host: it stops, and `host status` says that a person has to log in on this host again |
    | `host-request-malformed`, `body-too-large` | a defect of the request: it stops and reports the word |
 
-   No refusal is answered with a token. The effects of the rows other than the
-   first are a proposal: section 6 item 11.
+   No refusal is answered with a token.
 5. A new key from `host key rotate` is admitted only once it is enrolled, and
    allowed where an act enrolled it. The retired key's seed is gone (spec 127
    section 3.5), so a host with no tokens is silent to the hub until then, and
@@ -265,28 +264,19 @@ own: a host whose key is refused makes no call signed by it but the heartbeat; a
 of section 3.5 tries its key at the same five minutes; and its tokens are deleted even when the
 revocation is not confirmed.
 
+**2027-01-01 (owner's decision of that date, "all decisions as recommended (A)").**
+Items 10 and 11 of section 6 as recommended, which is how sections 3.1 and 3.2
+already had them. The answers do not ratify the draft.
+
+| Item | Answer | What it costs |
+|---|---|---|
+| 10, a login whose binding fails | the tokens are revoked, nothing is stored and the host is logged out, so that no token of the person's rests on it while the hub does not answer | after a short outage of the hub the person signs in once more |
+| 11, what the worker does on the other refusals | it goes on trying where time or a person's act can cure the refusal, and stops where it cannot, so that nobody has to go to each machine after a short suspension | the host of a person who was revoked for good goes on asking, at the longest backoff, until somebody stops it |
+
 ## 6. Open for the owner
 
-Items 1 to 9 are answered (section 5). Two are proposals of this text that no
-answer covers. The ratification of this spec approves them as they stand.
-
-10. **A login whose binding fails** (section 3.1 rule 2). The hub refuses the first
-    heartbeat, or does not answer it.
-    - (a) The tokens are revoked, nothing is stored, and the host is logged out.
-      Cost: after a short outage of the hub the person signs in once more.
-    - (b) Login keeps the tokens and the worker makes the binding later. Cost: the
-      person's tokens rest on the host for as long as the hub does not answer, which
-      R-1 is to end.
-    - Recommended: (a), as written.
-11. **What the worker does on the other refusals** (section 3.2 rule 4).
-    - (a) As the table has it: it goes on trying where time or a person's act can
-      cure the refusal (too many requests; the person suspended, revoked or without
-      the role), and stops where it cannot (the hub does not hold the host; a
-      defect of the request). Cost: the host of a person who was revoked for good
-      goes on asking, at the longest backoff, until somebody stops it.
-    - (b) It stops at every one of them. Cost: after a short suspension somebody has
-      to go to each machine and start the worker.
-    - Recommended: (a), as written.
+Nothing. Items 1 to 11 are answered in section 5, and their numbers are kept so
+that references hold.
 
 ## Verification
 
