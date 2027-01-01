@@ -224,24 +224,20 @@ reader that does not know it, it is a record of no known kind.
 
 ## 5. Resolved decisions
 
-None.
+**2027-01-01 (owner's decision of that date, "all decisions as recommended (A)").**
+An acceptance may stand without a session: its host's enrolled signature and its
+binding to the candidate tree stand in for one. Sections 3.1 and 3.3 stand as
+written. The answer does not ratify the draft.
+
+- **What it costs.** It amends spec 170, and the platform amends two texts of its
+  own (section 3.7).
+- **Not chosen:** `accept` records an id of its own process, which is compared. That
+  id is new at every `accept`, so it always differs from the authoring session's and
+  the comparison can never fail. It would read as proof and be none.
 
 ## 6. Open for the owner
 
-1. **May an acceptance stand without a session?** Options:
-   - **(a) Yes: its host's enrolled signature stands for it.** What this text says.
-     It amends spec 170, and the platform amends two texts of its own. No record
-     changes, and a signed acceptance that exists can count.
-   - **(b) No: `accept` records an id of its own process, and that id is
-     compared.** It amends specs 082 and 170 and no platform text. Acceptances that
-     exist stay refused until they are made again.
-
-   Either way section 3.3's record is needed.
-
-   **Recommendation: (a).** Under (b) the id is new at every `accept`, so it always
-   differs from the authoring session's and the comparison can never fail. It would
-   read as proof and be none. (b) changes fewer approved texts, and that is its
-   only advantage.
+Nothing. Item 1 is answered in section 5.
 
 ## Verification
 
