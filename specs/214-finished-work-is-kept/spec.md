@@ -190,8 +190,6 @@ that was interrupted or cancelled may also hold work worth keeping. Starting
 again is the normal way on after an interruption, and a flag each time would soon
 be typed without thought. Cost: that partial work is lost without a question.
 
-**2026-12-31: approved by the owner's merge of this change.**
-
 ## Verification
 
 ```verify:cli

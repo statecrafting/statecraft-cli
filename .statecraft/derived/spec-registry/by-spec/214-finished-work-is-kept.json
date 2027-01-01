@@ -61,7 +61,7 @@
     "sectionDigests": {
       "1-purpose": "549cd42edb8b87d6f0a669128969e171002baa30826ce11095a251ea65f5375d",
       "2-territory": "bcdc9d8223582efb32874bb74bf9a4759a51bad4af29bb21a66fbb0202877470",
-      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "1b5f622cf47039ca69859357121ce4b8dfa34638d8750826f2738225be508051",
+      "214-a-new-start-keeps-finished-work-that-no-candidate-holds": "eb8eede73ff1db57d632b1e49b1dd1380e3198936e1a85185a03668ac34eec30",
       "3-1-the-refusal": "f0c576fc23e1a7eb4481726ea05e95f6047e131408414f7b55eaff7b2c8f83d8",
       "3-2-discarding-it": "bd4a173a9a4a72f8b308b42721a79324b8bf7ed12c8ee89dc6a9bf3405badfde",
       "3-3-the-dry-run": "13e22538995c7b108ca3c877446de72ef6d12b8ccd177e6213fc7bff8762db1e",
@@ -70,7 +70,7 @@
       "3-6-scenarios": "64097909627a2f22ea17573ecd8f9852636937ccb650c2715d9ef22d2e8dede2",
       "3-behavior": "27e4a02719052ee42fd1500d447015a4b06aeef0c1935d6bcdc42f743e29c03d",
       "4-out-of-scope": "a13083988a4df3ef5f52c2f245110af8e41ad10eda8794c1aba6364842757a64",
-      "5-resolved-decisions": "267c38b581f264b4a94cdd13cfbe10ee52f96974a9bce1ceb44f874ce99a801f",
+      "5-resolved-decisions": "4dd5f4f7cd24417e8d3127b1268ec9adf617e5fc28edbeabd2c6bff6ad9e3184",
       "verification": "116cecca510e66156a5b071eb6b9d378abf889f8e627309fb97a63d8caa0d4cb"
     },
     "sectionHeadings": [
@@ -93,6 +93,6 @@
     "summary": "Amends spec 093. When a provider finishes its work and the product then refuses to take it over, no candidate holds that work and the run's workspace is the only place with all its files. Starting the run again removes the workspace. This makes such a start refuse, say how to keep the files, and go on only when the person adds a flag that says to discard them. It also makes run say when a completed attempt left no candidate, and why.\n",
     "title": "A new start keeps finished work that no candidate holds, until a person says to discard it"
   },
-  "shardHash": "3794d9ce278c946b62dffd22a83a2fc6821f2babb833ee5be39821cb52c2e4c4",
+  "shardHash": "ad45cbe26a0ade6bbe6a843c5445cc374f4cd851dc39c71a0931476b96628c07",
   "specVersion": "1.11.0"
 }
