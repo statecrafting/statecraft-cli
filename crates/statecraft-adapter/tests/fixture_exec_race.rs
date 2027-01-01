@@ -26,6 +26,7 @@
 #![cfg(target_os = "linux")]
 
 use statecraft_adapter::fixture::{self, Behavior};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -33,10 +34,25 @@ const WRITERS: usize = 6;
 const HOLDERS: usize = 6;
 const ROUNDS: usize = 40;
 
-/// One round: write a fixture and exec it, reporting any refusal.
-fn write_and_exec(thread: usize, round: usize) -> Option<String> {
+/// Puts the program one round starts into a directory.
+type Place = fn(&Path) -> PathBuf;
+
+/// The fixture adapter, a script this process wrote.
+fn script(dir: &Path) -> PathBuf {
+    fixture::write(dir, Behavior::CompletedWithNoCost).unwrap()
+}
+
+/// A copy of a program.
+fn copy(dir: &Path) -> PathBuf {
+    let program = dir.join("copy");
+    fixture::install_copy(Path::new("/bin/true"), &program).unwrap();
+    program
+}
+
+/// One round: put the program in place and exec it, reporting any refusal.
+fn write_and_exec(place: Place, thread: usize, round: usize) -> Option<String> {
     let dir = tempfile::tempdir().unwrap();
-    let adapter = fixture::write(dir.path(), Behavior::CompletedWithNoCost).unwrap();
+    let adapter = place(dir.path());
     // Spawned directly rather than through `supervise`: the race is in the
     // exec, and this keeps the reproduction free of the supervisor's deadline
     // and reader threads.
@@ -57,6 +73,17 @@ fn write_and_exec(thread: usize, round: usize) -> Option<String> {
 
 #[test]
 fn a_freshly_written_fixture_is_never_refused_as_busy_by_a_concurrent_exec() {
+    never_busy(script);
+}
+
+/// A copy made with `std::fs::copy` meets the same refusal: that call opens the
+/// copy for writing in this process.
+#[test]
+fn a_freshly_copied_program_is_never_refused_as_busy_by_a_concurrent_exec() {
+    never_busy(copy);
+}
+
+fn never_busy(place: Place) {
     let stop = AtomicBool::new(false);
     let failures: Vec<String> = std::thread::scope(|scope| {
         // The other half of the race. Each of these forks a child that outlives
@@ -82,7 +109,7 @@ fn a_freshly_written_fixture_is_never_refused_as_busy_by_a_concurrent_exec() {
             .map(|thread| {
                 scope.spawn(move || {
                     (0..ROUNDS)
-                        .filter_map(|round| write_and_exec(thread, round))
+                        .filter_map(|round| write_and_exec(place, thread, round))
                         .collect::<Vec<_>>()
                 })
             })

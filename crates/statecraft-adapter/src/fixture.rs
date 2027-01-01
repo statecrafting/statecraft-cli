@@ -244,6 +244,13 @@ pub fn install_script(path: &Path, contents: impl AsRef<[u8]>, mode: u32) -> std
     Ok(())
 }
 
+/// Install a copy of the program at `from` as `path`, its mode kept, without
+/// this process ever holding `path` open for writing: for a test that starts a
+/// copy of a program rather than a script it wrote ([`install_script`]).
+pub fn install_copy(from: &Path, path: &Path) -> std::io::Result<()> {
+    copy_through_a_child(from, path)
+}
+
 /// Copy `from` to `to` in a child process, so this process never holds a
 /// descriptor open for writing on `to`.
 ///

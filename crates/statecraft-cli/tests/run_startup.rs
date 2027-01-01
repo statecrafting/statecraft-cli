@@ -1642,7 +1642,11 @@ fn replace_program(program: &Path) {
     if cfg!(target_os = "linux") {
         executable(&next, "#!/bin/sh\necho '{\"homeReadDenied\":false}'\n");
     } else {
-        std::fs::copy(env!("CARGO_BIN_EXE_statecraft-cli"), &next).unwrap();
+        statecraft_adapter::fixture::install_copy(
+            env!("CARGO_BIN_EXE_statecraft-cli").as_ref(),
+            &next,
+        )
+        .unwrap();
     }
     std::fs::rename(next, program).unwrap();
 }
@@ -1653,7 +1657,11 @@ fn replace_program(program: &Path) {
 fn a_run_whose_program_is_replaced_ends_with_its_candidate() {
     let f = Fixture::new();
     let program = f.dir.path().join("statecraft-cli");
-    std::fs::copy(env!("CARGO_BIN_EXE_statecraft-cli"), &program).unwrap();
+    statecraft_adapter::fixture::install_copy(
+        env!("CARGO_BIN_EXE_statecraft-cli").as_ref(),
+        &program,
+    )
+    .unwrap();
     let mut guard = run_program_until_blocked(&f, &program, "block");
     replace_program(&program);
     release_and_wait(&f, &mut guard);
@@ -1677,7 +1685,11 @@ fn a_killed_supervisor_leaves_no_provider() {
     for replaced in [false, true] {
         let f = Fixture::new();
         let program = f.dir.path().join("statecraft-cli");
-        std::fs::copy(env!("CARGO_BIN_EXE_statecraft-cli"), &program).unwrap();
+        statecraft_adapter::fixture::install_copy(
+            env!("CARGO_BIN_EXE_statecraft-cli").as_ref(),
+            &program,
+        )
+        .unwrap();
         let mut guard = run_program_until_blocked(&f, &program, "block");
         let pid = launched_pid(&f);
         assert_eq!(watchers(&pid), 1);
