@@ -14,8 +14,18 @@
       "133-mechanical-completion-rule",
       "206-approved-text-needs-the-owner"
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "002-environment-lifecycle",
+        "unit": {
+          "kind": "directory",
+          "path": "crates/statecraft-home/"
+        }
+      }
+    ],
     "id": "215-review-knows-required-acts",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "obligations": [
       {
         "anchor": "3-1-the-list",
@@ -68,7 +78,7 @@
     "sectionDigests": {
       "1-purpose": "4ec8bcefe51a31683750c9e42c0967f4dab0a74e2b2a1e020705f496a2ca43c9",
       "2-territory": "f2e4a57b6106067ae31bd09ef197eb8a84101c99cb2f7e3ca8919ce49649af7b",
-      "215-the-review-knows-which-owner-acts-the-gate-requires": "1e133a6c1b1da9f1876e0452999a8078e4be133ecfe8b8036d0b7fbe5cf23fe0",
+      "215-the-review-knows-which-owner-acts-the-gate-requires": "3bd38987e568cb121f30793ce3f0f0ac2b5e576ca3eaa852cf31893a701ad6c8",
       "3-1-the-list": "a5b8e18d47359e3e4868eb8dea12ce6e5bcb67cbc0ceb70448ed40b358de29e3",
       "3-2-who-asks": "5d23fadbcc0498cb63ebc1432dac025e1d6b6b96a50f4ca430e8ac26c71f997d",
       "3-3-what-the-reviewer-is-told": "6d2ea7cad21c157896ee1df1a39e42a15ec1f64acd92a1f14cda16bf5b8696e0",
@@ -77,8 +87,8 @@
       "3-6-the-revision": "86e41ef06012ce0db3e0c9c810399e78f5b902e4a5e352f92fcf87bd461bf326",
       "3-behavior": "2e78f1f47d482a1490f450a62e71056472c0623b0662bbf9544601cf9d053b0a",
       "4-out-of-scope": "e73e792618bf6d58a8ab1059fab5eb226013b69e1dc16f43db2cb5590dc9aa13",
-      "5-resolved-decisions": "41d05a5528b7f27d2e38b3b669c4cd61423b41f1c1a9684e591fe795af111ce6",
-      "verification": "0e437f462addfaee0c144280e35954b28f9ea3fb528f4d48d480b17083ceac4d"
+      "5-resolved-decisions": "f1e644872689488b3725cdb0f3f1f447c4c42ce8e80c2d254c87abe9c52cfd0e",
+      "verification": "20931bf3b4ab4474c9abada3784647960d75f070148e4d689ace4826f13a87b7"
     },
     "sectionHeadings": [
       "215: The review knows which owner acts the gate requires",
@@ -100,6 +110,6 @@
     "summary": "Amends specs 041 and 056. The gate works out from the two trees when a change needs the owner's signed act, and blocks until it has it. The AI review does not know that and reports the same missing act as a finding, so a pull request that only waits for the owner shows a failed review. A new profile revision has the review job ask the base's own copy of the gate which acts it requires, and tell the reviewer. A missing act on that list is no finding. Everything else is reported as before, and the gate asks for the same acts as before.\n",
     "title": "The review is told which owner acts the gate requires, and does not report that such an act is missing"
   },
-  "shardHash": "00193050dbe9c9a6ea65bba5d9ba976f2f9cdc74ae8f27d3ec4af1695b8595f8",
+  "shardHash": "a52011777461d38cd6b2e11df13d794097aa024c5e8d2ded9bd720965936da30",
   "specVersion": "1.11.0"
 }

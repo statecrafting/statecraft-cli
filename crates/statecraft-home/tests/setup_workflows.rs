@@ -68,6 +68,8 @@ mod profile_r51;
 mod profile_r52;
 #[path = "support/profile_r53.rs"]
 mod profile_r53;
+#[path = "support/profile_r54.rs"]
+mod profile_r54;
 
 const TOML: &str = "[meta]\nrequired_version = \"=0.26.0\"\n";
 
@@ -6616,7 +6618,7 @@ fn run_mutated(repo: &Repo, script: &str, extra: &[(&'static str, &str)]) -> Ran
 /// 058), captured byte for byte from main at 6c6f394.
 fn revision_seventeen() -> Profile {
     let mut p = Profile::registered();
-    assert_eq!(p.revision, 54, "the registered profile is revision 54");
+    assert_eq!(p.revision, 55, "the registered profile is revision 55");
     // Revision 22 (spec 044) added two scripts, and revision 23 (spec 056)
     // the review guide, that revision 17 did not have.
     p.templates.retain(|t| {
@@ -10992,11 +10994,24 @@ fn revision_thirty_five() -> Profile {
     p
 }
 
-/// Revision 53 of the registered profile: the scripts revision 54 changed
+/// Revision 54 of the registered profile: the templates revision 55 changed
+/// (spec 215) as revision 54 held them, byte for byte (`profile_r54`).
+fn revision_fifty_four() -> Profile {
+    let mut p = Profile::registered();
+    assert_eq!(p.revision, 55, "the registered profile is revision 55");
+    p.revision = 54;
+    for (path, _) in profile_r54::CHANGED {
+        let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
+        t.body = profile_r54::before(path, &t.body);
+    }
+    p
+}
+
+/// Revision 53: the scripts revision 54 changed
 /// (spec 207) as revision 53 held them, byte for byte (`profile_r53`).
 fn revision_fifty_three() -> Profile {
-    let mut p = Profile::registered();
-    assert_eq!(p.revision, 54, "the registered profile is revision 54");
+    let mut p = revision_fifty_four();
+    assert_eq!(p.revision, 54);
     p.revision = 53;
     for (path, _) in profile_r53::CHANGED {
         let t = p.templates.iter_mut().find(|t| t.path == path).unwrap();
@@ -14944,7 +14959,7 @@ fn supply_chain_selection_refuses_each_malformed_declaration() {
         let err = plan_bare(root, &block).unwrap_err();
         assert!(
             err.contains(
-                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 54"
+                "jobs.supply-chain.enabled: `supply-chain` is not optional in revision 55"
             ),
             "{value}: {err}"
         );
@@ -17957,6 +17972,8 @@ fn an_unread_review_in_the_merge_queue_needs_the_recorded_exception() {
 
 #[path = "support/gate_trust.rs"]
 mod gate_trust;
+#[path = "support/owner_acts.rs"]
+mod owner_acts;
 #[path = "support/verified_engine.rs"]
 mod verified_engine;
 

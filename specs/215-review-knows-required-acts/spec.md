@@ -2,7 +2,7 @@
 id: "215-review-knows-required-acts"
 title: "The review is told which owner acts the gate requires, and does not report that such an act is missing"
 status: approved
-implementation: pending
+implementation: in-progress
 created: "2026-12-31"
 summary: >
   Amends specs 041 and 056. The gate works out from the two trees when a change
@@ -15,6 +15,9 @@ summary: >
 amends:
   - "041-review-authority-context"
   - "056-review-guide"
+extends:
+  # The gate and review scripts, the managed guide, the revision and their tests.
+  - { spec: "002-environment-lifecycle", unit: { kind: directory, path: "crates/statecraft-home/" }, nature: additive }
 depends_on:
   - "002-environment-lifecycle"
   - "041-review-authority-context"
@@ -225,11 +228,16 @@ follow the prompt still reports such an act.
 reports too much, as today. Stopping the review would block a project on the
 first pull request after its upgrade.
 
+**2026-12-31 (build): a changed path with a line break no longer stops the
+review.** Section 3.5 has such a path left off the list and counted, so the
+review must get that far. The review's own list of files to read holds one path
+a line and now shows the line break as `?`. The diff itself is shown as before.
+
 ## Verification
 
-Pending implementation. The implementing change writes the tests and adds their
-commands here.
+The implementing change wrote the tests.
 
 ```verify:cli
-cargo test -p statecraft-home --locked --test setup_workflows
+cargo test -p statecraft-home --locked --test setup_workflows owner_acts
+cargo test -p statecraft-home --locked --test setup_upgrade a_revision_fifty_four_project_
 ```
