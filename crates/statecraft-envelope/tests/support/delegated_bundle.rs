@@ -406,6 +406,11 @@ impl Platform {
         }
     }
 
+    /// Carry an object of a grant's own act.
+    pub fn carry_act(&mut self, cid: Cid, bytes: Vec<u8>) {
+        self.acts.insert(cid.to_string_key(), bytes);
+    }
+
     /// `sub`'s passkey act granting a delegation to `delegate`, its
     /// attestation and the two facts it writes, all carried. The answer is the
     /// delegation's id, which is the act's.
